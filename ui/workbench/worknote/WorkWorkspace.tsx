@@ -1,4 +1,5 @@
 import {ChatAgentScope,useStudioRecipient} from '../../../src/components/chat/ChatAgent';
+import {useConversationEntry} from '../../../src/components/chat/ConversationAccess';
 import {useChatDraft} from './useChatDraft';
 import { effectsReduced } from '../../../src/components/ui/useReducedEffects';
 import {currentProduction} from '../../../src/data/workProduction';
@@ -426,6 +427,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
    revealEditor:compact?()=>onChat(false):undefined,
    reveal:returnChat,edit:()=>leave(()=>formattingOpen(true)),empty:!formatting.hasWork,
    startInChat:!formatting.hasWork||!!job||!!info.pending||!!progressId||!!initial.remarks?.length||!!initial.quote||!!initial.action||!!initial.text.trim()});
+ useConversationEntry('note',ref,side.chat,side.field);
  const planReading=useCallback((draft:ChatDraft)=>requestWork(
    {...note,title:readingPreview.title,body:paperText(readingPreview.blocks)},{...dir,tasks},
    draft.text.trim(),draft.action,cursor,draft.quote,readingPreview,pending?.data.type==='matrix'?pending.data:undefined,

@@ -367,7 +367,7 @@ import {routeQuery} from '../desktop/app/travel-query.mjs';
   assert.deepEqual(saved.favorites,[]);
 }
 
-import {tripStopScope} from '../src/data/tripPlaceScope';
+import {missingTripCards,tripStopScope} from '../src/data/tripPlaceScope';
 {
   const question='岐阜县有什么好玩的';
   const turn={mode:'ideas',id:'gifu-request',question,dialogue:true} as StudioTurn;
@@ -392,4 +392,23 @@ import {tripStopScope} from '../src/data/tripPlaceScope';
   }
   const later={...next,id:'later'};
   assert(!tripStopScope({...studio,turns:[turn,next,later]},next));
+}
+
+// A public lookup on reopen may only repair the same saved reply.
+// Switching the request, selecting another tool or quoting a note must
+// not turn the previous itinerary into an implicit external search.
+{
+  const question='给我一条京都两天的路线';
+  const result={requestId:'route',mode:'consult',noteId:'n',revision:4,sourceIds:['n@4'],
+    shape:{places:[['p','庭园','日本·京都','庭园','','','',null,null]],profiles:[{id:'p',photos:[]}]},
+    catalog:{lookup:'empty'}};
+  const turn={id:'route',mode:'consult',dialogue:true,question,result} as unknown as StudioTurn;
+  const studio={kind:'travel',seed:question,turns:[turn],clips:[],favorites:[]} as Studio;
+  assert.equal(missingTripCards(studio,'n')?.places.length,1);
+  assert.equal(missingTripCards(studio,'other'),undefined);
+  assert.equal(missingTripCards({...studio,turns:[turn,{...turn,id:'follow',question:'那大阪呢？',result:undefined}]},'n'),undefined);
+  for(const change of [{channel:'research'},{reference:{}},{question:'仅本机：给我一条京都两天的路线'},
+    {workspace:{}},{stopped:true},{dismissed:true},{basedOnBrief:3},{result:{...result,sourceIds:['n@3']}}]){
+    assert.equal(missingTripCards({...studio,turns:[{...turn,...change} as StudioTurn]},'n'),undefined);
+  }
 }

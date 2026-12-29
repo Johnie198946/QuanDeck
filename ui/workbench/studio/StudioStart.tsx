@@ -30,6 +30,7 @@ import {currentUpdate,updateTitle} from '../../../src/data/projections/tripUpdat
 import {FoldActions} from '../../../src/components/ui/FoldActions';
 import {Organize,type OutputType} from '../worknote/Organize';
 import {isTripFlightSearch} from '../../../src/data/studioFlights';
+import {useConversationEntry} from '../../../src/components/chat/ConversationAccess';
 import {TripSetup} from './TripSetup';
 import {suggestBrief,type TripBrief} from '../../../src/data/tripBrief';
 import {type StudioMode} from '../../../src/data/travelStudio';
@@ -116,6 +117,7 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
   const {text,intent,clips}=draft;
   const [pending,busy]=useState(false),[adding,attach]=useState(false),[saved,cache]=useState(true);
   const field=useRef<HTMLTextAreaElement>(null),menu=useRef<HTMLDivElement>(null),menuId=useId();
+  useConversationEntry('start',field);
   const lock=useRef(false);
   const {api,toast,projectSnapshots,refreshProjects,snap}=useWorkdeck();
   const pasted=useNotePaste(field,s=>toast(s,'error'),pending);

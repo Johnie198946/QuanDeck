@@ -382,7 +382,7 @@ dialog.qds-modal[open]+dialog.qds-modal::backdrop{background:#10111221;backdrop-
 .qds-fields,.qds-fields label,.qds-route-input{display:grid;gap:13px;min-width:0}
 .qds-fields label{gap:5px;color:var(--qr-muted);font-size:12.5px}
 .qds-fields textarea{resize:vertical;min-height:70px}
-.qds-modal .qds-fields .qds-visual{height:115px}
+.qds-modal .qds-fields>.qds-visual{height:115px}
 .qds-fields .qds-ok{display:flex;align-items:center;gap:7px}
 .qds-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .qds-fields p{font-size:13px}

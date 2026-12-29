@@ -95,7 +95,8 @@ await withBrowser(async newPage=>{
       await next.press('Enter');
       await Promise.all([
         page.getByText(lead,{exact:false}).first().waitFor().then(()=>record('visible text')),
-        page.locator('.qds-thread .qds-suggestion').first().waitFor().then(()=>record('visible cards'))
+        page.locator('.qds-thread .qds-suggestion').first().waitFor().then(()=>record('visible cards')),
+        page.locator('#qds-article .qds-ideas .qds-tile').first().waitFor().then(()=>record('right cards'))
       ]);
       await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].studio.turns[1]?.result,key);
       record('saved');
@@ -111,6 +112,20 @@ await withBrowser(async newPage=>{
       assert.equal(current.result.catalog.lookup,scenario==='timeout'?'timeout':scenario==='offline'?'unavailable':'hit');
       assert.equal(current.result.shape.places[0][1],'白川乡');
       assert.equal(current.result.shape.places.filter(p=>p[1]==='白川乡').length,1);
+      const paper=page.locator('#qds-article');
+      assert.equal(await paper.locator('.qds-trip-outline,.qds-proposal,.qds-agenda-day').count(),0);
+      if(route){
+        await next.fill('刚才选的地点');
+        await page.getByRole('button',{name:'收起侧栏'}).first().click();
+        await page.getByRole('tab',{name:'行程',exact:true}).click();
+        await paper.locator('.qds-agenda').waitFor();
+        assert.equal(await paper.locator('.qds-trip-outline,.qds-proposal,.qds-slot').count(),0);
+        await page.getByRole('button',{name:'打开对话',exact:true}).click();
+        await next.waitFor();
+        assert.equal(await next.inputValue(),'刚才选的地点');
+        assert.equal(await page.getByRole('tab',{name:'行程',exact:true}).getAttribute('aria-selected'),'true');
+        assert.equal(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).notes[0].projectTripPlan,key),undefined);
+      }
       assert.equal(calls,1);assert.equal(reads,1);
       assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
       assert(at('decision')<=at('cloud start'));

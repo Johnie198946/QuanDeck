@@ -15,7 +15,7 @@ export { tripFlightInstructions } from './publicResearch';
 export { readAgentFlightReply } from './flightReplyFormats';
 export { readAgentTravelReply } from './agentTravelCards';
 export { itineraryBrief } from './itineraryDraft';
-export { tripPlaceScope,tripStopScope } from './tripPlaceScope';
+export { tripPlaceScope,tripStopScope,missingTripCards } from './tripPlaceScope';
 export { outlineScope } from './tripOutline';
 export {operationContext,tripOperationContext} from './tripOperations';
 export {readAlternatives} from './tripAlternatives';

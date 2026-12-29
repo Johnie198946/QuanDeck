@@ -13,6 +13,31 @@ const isList=(v,n)=>Array.isArray(v)&&v.length>0&&v.length<=n;
 const dateSpan=(a,b)=>day(a)&&day(b)&&b>=a;
 const stamp=now=>Math.floor((now??Date.now())/1000);
 
+// One rule for the Agent prompt, provisional services and user edits.
+// Walking, station changes, luggage and buying tickets consume real time.
+// Only time actually spent ready at the gate can count towards the buffer.
+export const travelPace='根据本轮要求、已选地点和项目记忆就近串联，先定锁定项和返程，再尽量缩短在途时间、少折返。每天只安排一到两个主景点，其余顺路短停。给每处留足游玩、餐食和交通时间，装不下先移走次要点，不压缩主要体验。重要乘车点如新干线、特急、长途巴士、末班和船班，扣除步行、取票、寄存和站内换乘后，建议提前 30 分钟到，不能低于 15 分钟。标明建议到站时间，来不及就换班或减点。航班至少留 90 分钟，按机场要求从严。衔接看出行当天的时刻表，Google Maps 优先，缺班次再查运营方。无依据的只给时间窗口。';
+
+export function importantDeparture(mode,title='',detail='',fixed=false){
+  if(!['train','bus','boat'].includes(mode))return false;
+  const text=title+' '+detail;
+  if(fixed||mode==='boat'||/新[幹干][線线]|特急|高[铁鐵]|動車|动车|长途|長途|城际|城際|高速|航站|机场|機場|空港|机场快线|首班|末班|终班|終班|指定席|已[购订]|预[订约]|預[訂約]|不[可能]改|shinkansen|skyliner|limited express|intercity|eurostar|tgv|\bice\b/i.test(text))return true;
+  return mode==='train'&&!/地铁|地鐵|地下鉄|市内电车|轻轨|轻铁|每.{1,6}分钟一班|metro|subway|tram/i.test(text);
+}
+
+export function departureWindow(before,after){
+  const from=before?.mode,to=after?.mode;
+  const empty={minimum:0,goal:0,important:false,credit:0};
+  if(!['train','flight','boat','bus','car'].includes(to))return empty;
+  if(from===to&&/同车直通|无需换车|无需下车|直通运转/.test(after.detail))return empty;
+  const important=importantDeparture(to,after.title,after.detail,after.fixed);
+  const flight=from==='flight'||to==='flight';
+  const minimum=flight?90:important||to==='car'||!['walk','bike','visit'].includes(from)?15:10;
+  const goal=important&&!flight?30:minimum;
+  const credit=Math.max(0,Math.min(goal,before?.credit||0));
+  return {minimum:minimum-Math.min(credit,minimum),goal:goal-credit,important:important&&!flight,credit};
+}
+
 export function currentTiming(timing,now){
   if(!Number.isSafeInteger(timing?.checked))return;
   const age=stamp(now)-timing.checked;
@@ -273,10 +298,13 @@ export function dayTiming(stops,date='',now,prior){
       const buffer=Number.isInteger(st.margin)&&st.margin>0?st.margin:0;
       const left=gap-buffer;
       buffers+=Math.min(buffer,Math.max(gap,0));
-      if(gap>=0&&buffer>0&&left<10){
+      const goal=Number.isInteger(st.goal)&&st.goal>buffer?st.goal:buffer&&buffer+10;
+      if(gap>=0&&gap<goal){
         const target=st.mode==='flight'?'登机':'接驳';
-        add('connect',left<0?'late':'tight',st,fmt(st.start)+' '+st.title+' · '+target+'预留 '+buffer+' 分钟，'+
-            (left<0?'还差 '+(-left):'仅余 '+left)+' 分钟。',-left,previous.id);
+        const wording=st.goal>buffer?('建议提前 30 分钟到站，至少 15 分钟。'+
+          (left<0?'距底线还差 '+(-left):'距建议还差 '+(goal-gap))+' 分钟。'):
+          target+'预留 '+buffer+' 分钟，'+(left<0?'还差 '+(-left):'仅余 '+left)+' 分钟。';
+        add('connect',left<0?'late':'tight',st,fmt(st.start)+' '+st.title+' · '+wording,-left,previous.id);
       }
       const direct=st.place&&previous.place&&st.place!==previous.place&&kind!=='road'&&previous.kind!=='road'&&kind!=='wait'&&previous.kind!=='wait';
       if(direct&&gap>=0){

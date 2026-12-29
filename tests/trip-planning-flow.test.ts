@@ -319,7 +319,7 @@ const plan=placePlan(lunch,walk,wait,ride,shop);
  draft.schedule={startDate:start,dayCount:2,heldIdeaIds:[],automaticIds:[]};
  const conflict=reviewDay(draft,baggage,0,'08:30',35);
  assert.ok(conflict.issues.length);
- assert.equal(conflict.transfer?.after,'09:15');
+ assert.equal(conflict.transfer?.after,'09:20');
  const offer={dep:'09:21',arr:'10:01',line:'空港特急',train:'特急 7 号',fare:1200,icFare:1190,
    url:'https://www.keisei.co.jp/times',tariff:'https://www.keisei.co.jp/cost'};
  const departure={...conflict.transfer!,offer};
@@ -1006,8 +1006,8 @@ lifecycle().catch(e=>{console.error(e);process.exitCode=1});
   const before=structuredClone(trip);
   const offer=reviewDay(trip,train,0,'07:41',86);
   assert.ok(offer.issues.length);
-  assert.equal(offer.earlier?.at,'07:01');
-  assert.equal(offer.earlier?.margin,20);
+  assert.equal(offer.earlier?.at,'06:51');
+  assert.equal(offer.earlier?.margin,30);
   assert.deepEqual(trip,before);
   const opt={earlierWalk:true};
   for(const spare of [0,2,9]){
@@ -1017,13 +1017,14 @@ lifecycle().catch(e=>{console.error(e);process.exitCode=1});
     assert.equal(tight.issues.length,0);
     assert.equal(reviewDay(trip,train,0,at,86,true,opt).boardingGap,undefined);
   }
-  assert.equal(reviewDay(trip,train,0,'08:40',86).boardingGap,undefined);
+  assert.equal(reviewDay(trip,train,0,'08:40',86).boardingGap,10);
+  assert.equal(reviewDay(trip,train,0,'08:45',86).boardingGap,undefined);
   // The planner can use a real station name, without the generic word 车站.
   for(const stop of ['东京站','東京駅','Tokyo Station']){
     const there={...walk,title:'前往'+stop,journey:{...walk.journey!,to:stop}};
     const rail={...train,journey:{...train.journey!,from:stop}};
     const pair=placePlan(there,rail);
-    assert.equal(reviewDay(pair,rail,0,'07:41',86,true,opt).earlier?.at,'07:01');
+    assert.equal(reviewDay(pair,rail,0,'07:41',86,true,opt).earlier?.at,'06:51');
     assert.equal(reviewDay(placePlan({...there,title:'看老站房'},rail),rail,0,'07:41',86).earlier,undefined);
   }
   for(const locked of [{...walk,timeLocked:true},{...walk,confirmedBooking:true},
@@ -1037,8 +1038,8 @@ lifecycle().catch(e=>{console.error(e);process.exitCode=1});
   assert.throws(()=>rescheduleDay(early,train,0,'07:41',86,false,true,opt));
   assert.ok(!reviewDay(trip,train,0,'00:20',86,true,opt).earlier);
   rescheduleDay(trip,train,0,'07:41',86,false,true,opt);
-  assert.deepEqual(trip.days[0].items.map(i=>i.visitTime!.start),['07:01','07:41','11:00']);
-  assert.equal(trip.days[0].items[0].journey!.end,'07:21');
+  assert.deepEqual(trip.days[0].items.map(i=>i.visitTime!.start),['06:51','07:41','11:00']);
+  assert.equal(trip.days[0].items[0].journey!.end,'07:11');
   assert.equal(trip.days[0].items[1].journey!.end,'09:07');
   assert.deepEqual(trip.days[1],before.days[1]);
 }

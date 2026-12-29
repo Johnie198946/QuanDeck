@@ -247,14 +247,15 @@ def checked_item(item, root, now):
     )
     uid = item["id"]
     require(
-        isinstance(uid, str) and re.fullmatch(r"Q[1-9]\d{0,12}|[CNR][a-f0-9]{64}", uid)
+        isinstance(uid, str) and re.fullmatch(r"[QW][1-9]\d{0,12}|[CNR][a-f0-9]{64}", uid)
     )
     guide = visit_notes(item["guide"], now) if "guide" in item else None
     article = uid.startswith("Q")
+    way = uid.startswith("W")
     camp = uid.startswith("C")
     supplement = uid.startswith("R")
     located = item["lat"] is not None or item["lon"] is not None
-    require(article or (guide and not located))
+    require(article or (way and guide and located) or (not way and guide and not located))
     require(located or guide)
     cc = item["country"]
     require(cc in COUNTRIES)
@@ -339,6 +340,17 @@ def checked_item(item, root, now):
             }
         )
         require(source.path.startswith("/wiki/") and len(source.path) > 6)
+    elif way:
+        # A reviewed public site may have no encyclopedia article. Require
+        # the exact public way and independent tourism authority evidence.
+        # A guide's approximate reference location is never promoted.
+        require(row["source"] == "https://www.openstreetmap.org/way/" + uid[1:])
+        require(cc == "JP" and row["photo"] and guide_key(row) in topics)
+        require(24 <= item["lat"] <= 46 and 122 <= item["lon"] <= 154)
+        sources = {ref for _, ref in guide["references"]}
+        require(row["source"] in sources)
+        require("https://www.openstreetmap.org/copyright" in sources)
+        require(any(urlsplit(ref).hostname == "www.kyoto-uji-kankou.or.jp" for ref in sources))
     elif camp:
         require(source.hostname in CAMP_SOURCES and uid == "C" + guide_key(row))
         row["kind"] = "露营地"

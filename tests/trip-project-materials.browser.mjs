@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const key='quandeck.personal-knowledge.v1';
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({viewport:{width:1440,height:852},locale:'zh-CN'});
+await withIsolatedPage({viewport:{width:1440,height:852},locale:'zh-CN'},async page=>{
 const errors=[];
 page.setDefaultTimeout(10000);
 page.setDefaultNavigationTimeout(60000);
@@ -85,7 +84,7 @@ try{
   await banner.waitFor({state:'detached'});
   await page.setViewportSize({width:1440,height:852});
   await btn('资料与成果',page.getByRole('navigation',{name:'项目空间页面'})).click();
-  assert.match(await page.locator('.qspace-recent-section').innerText(),/海岸线时刻表/);
+  assert.match(await page.getByRole('list',{name:'资料与成果列表'}).innerText(),/海岸线时刻表/);
   await project('周末远足');await empty.waitFor();
   await note();
   const shortcut=btn('从项目资料引用',panel.locator('.qds-trip-start'));
@@ -102,7 +101,7 @@ try{
   await btn('引用 2 份资料',pick).click();await pick.waitFor({state:'hidden'});
   await panel.getByText(pdf,{exact:true}).waitFor();await shot('ideas');
   assert.equal(await panel.getByRole('button',{name:'从项目资料引用'}).count(),1);
-  assert.equal(await panel.locator('.qds-original-card button').count(),2);
+  assert.equal(await panel.locator('.qds-original-card .qds-original-open').count(),2);
   assert.ok(await shortcut.evaluate(el=>el===document.activeElement));
   const saved=await read();assert.equal(saved.studio.collected.length,2);
   assert.equal(saved.studio.turns.length,0);assert.equal(saved.attachments.length,0);
@@ -134,7 +133,7 @@ try{
   const direct=await read();
   assert.equal(direct.studio.collected.length,2);assert.equal(direct.attachments.length,0);
   assert.equal(direct.studio.turns.length,0);assert.ok(!JSON.stringify(direct).includes('餐厅位于东岸'));
-  assert.equal(await panel.locator('.qds-original-card button').count(),2);
+  assert.equal(await panel.locator('.qds-original-card .qds-original-open').count(),2);
   assert.match(await panel.locator('.qds-original-open').filter({hasText:extra}).innerText(),/项目资料 · MD/);
   await shot('direct');
   await page.setViewportSize({width:890,height:530});
@@ -142,7 +141,7 @@ try{
   const chatSwitch=page.locator('.qds-trip-nav').getByRole('button',{name:'对话',exact:true});
   await chatSwitch.waitFor();
   assert.equal(await page.locator('.qds-mobile').count(),0);
-  assert.equal(await page.locator('.qds-work').getByText('素材',{exact:true}).count(),1);
+  assert.equal(await views.getByRole('tab',{name:'素材',selected:true}).count(),1);
   assert.ok(await views.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   assert.ok(Math.abs((await views.boundingBox()).y-(await chatSwitch.boundingBox()).y)<3);
   const fileRow=panel.locator('.qds-original-open').filter({hasText:extra});
@@ -161,6 +160,7 @@ try{
   await panel.waitFor();
   assert.ok(await chatSwitch.evaluate(el=>document.activeElement===el));
   await views.getByRole('tab',{name:'探索'}).press('End');
+  await views.getByRole('tab',{name:'成品',selected:true}).press('ArrowLeft');
   await fileRow.waitFor();
   assert.ok(await views.getByRole('tab',{name:'素材',selected:true}).evaluate(el=>document.activeElement===el));
   for(const width of [360,540,360,390]){
@@ -185,8 +185,10 @@ try{
   assert.ok(await views.evaluate(el=>el.scrollWidth>el.clientWidth+1));
   await views.getByRole('tab',{name:'素材'}).press('Home');
   await views.getByRole('tab',{name:'想法',selected:true}).press('End');
-  await fileRow.waitFor();
+  await views.getByRole('tab',{name:'成品',selected:true}).waitFor();
   assert.ok(await views.evaluate(el=>el.scrollLeft>0&&el.lastElementChild.getBoundingClientRect().right<=el.getBoundingClientRect().right+1));
+  await views.getByRole('tab',{name:'成品',selected:true}).press('ArrowLeft');
+  await fileRow.waitFor();
   await page.setViewportSize({width:890,height:530});
   await fileRow.press('Enter');
   await reader.getByText('餐厅位于东岸').waitFor();
@@ -205,4 +207,5 @@ try{
   console.log('PASS menu clipping, keyboard, cancel, file input, project isolation, PDF and text references, restart, unlink, reassignment');
 }catch(e){
   await shot('failure');console.error(errors,(await page.locator('body').innerText()).slice(0,800));throw e;
-}finally{await browser.close()}
+}
+});

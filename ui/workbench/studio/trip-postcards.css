@@ -1,0 +1,80 @@
+/* The landmarks and hearts keep their own native buttons. Only the photos
+   overlap in the resting stack, so the surrounding text never jumps. */
+.qds-work .qds-suggestions .qds-suggestion>.qds-fave{
+  padding:0;border:0;min-width:28px;min-height:28px;align-items:center;justify-content:center;
+}
+.qds-work .qds-suggestions .qds-suggestion>.qds-fave svg{display:block;flex:none;width:17px;height:17px}
+.qds-work .qds-suggestions[data-capsules]{
+  container:stops / inline-size;isolation:isolate;gap:7px;width:100%;padding-block:8px;
+}
+.qds-work [data-capsules]>.qds-suggestion{
+  --chip-size:clamp(31px,8.6cqi,45px);
+  --overlap:min(9cqi,42px);
+  display:grid;grid-template-columns:minmax(0,1fr) 28px;align-items:center;
+  background:var(--qr-surface);border:1px solid var(--qr-hairline);
+  box-shadow:0 3px 9px #211a130a,0 1px 2px #211a1309;border-radius:100px;
+  padding:4px 6px 4px 4px;gap:1px;align-self:start;
+}
+.qds-work [data-capsules]>.qds-suggestion>button:first-child{
+  display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:clamp(4px,1.3cqi,8px);
+  border:0;padding:0;min-width:0;background:transparent;box-shadow:none;line-height:1.45;border-radius:99px;
+}
+.qds-work [data-capsules]>.qds-suggestion>button:first-child>.qds-visual{
+  flex:none;margin:0;width:var(--chip-size);height:var(--chip-size);border-radius:50%;overflow:hidden;
+}
+.qds-work [data-capsules]>.qds-suggestion>button:first-child>span:last-child{
+  display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;min-width:0;font-weight:590;
+  font-size:clamp(12px,2.9cqi,14px);line-height:1.4;
+}
+.qds-work [data-capsules]>.qds-suggestion small{
+  display:block;max-width:100%;font-size:11px;line-height:1.4;margin:2px 0 0;overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.qds-work [data-capsules]>.qds-suggestion :is(.qds-no-image>span,.qds-illustration>span,.qds-place-time){display:none}
+.qds-work [data-capsules]>.qds-suggestion .qds-no-image>svg{width:17px;height:17px}
+.qds-work .qds-suggestions[data-capsules]>.qds-suggestion>.qds-fave{
+  position:static;display:flex;width:28px;height:28px;color:var(--qr-muted);
+  background:transparent;backdrop-filter:none;filter:none;box-shadow:none;
+}
+.qds-work .qds-suggestions[data-capsules]>.qds-suggestion>.qds-fave:is([aria-pressed=true],:hover,:focus-visible){
+  color:var(--qr-coral);background:var(--qr-peach);
+}
+.qds-work [data-capsules]>.qds-suggestion:has(.qds-fave[aria-pressed=true]){border-color:color-mix(in srgb,var(--qr-coral) 40%,var(--qr-surface))}
+.qds-work [data-capsules]>.qds-suggestion>.qds-supplement{
+  position:absolute;top:100%;left:12px;padding:0;margin:2px 0;line-height:1.3;
+}
+.qds-work [data-capsules]:has(.qds-supplement)>.qds-suggestion{margin-bottom:24px}
+@media(hover:hover) and (pointer:fine){
+  .qds-work [data-capsules]:not(:hover,:has(:focus-visible))>.qds-suggestion:first-child{rotate:-3deg;translate:1px 1px}
+  .qds-work [data-capsules]:not(:hover,:has(:focus-visible))>.qds-suggestion:nth-child(2){translate:calc(-1 * var(--overlap)) -3px}
+  .qds-work [data-capsules]:not(:hover,:has(:focus-visible))>.qds-suggestion:nth-child(3){rotate:2.5deg;translate:calc(-2 * var(--overlap)) 1px}
+  .qds-work [data-capsules]:not(:hover,:has(:focus-visible))>.qds-suggestion:nth-child(-n+2)>.qds-fave{opacity:0;pointer-events:none}
+  .qds-work [data-capsules]>.qds-suggestion:is(:hover,:focus-within){
+    border-color:var(--qr-line);box-shadow:0 5px 16px #23150712,0 2px 3px #23150708;
+  }
+}
+@container stops (max-width:386px){
+  .qds-work [data-capsules]>.qds-suggestion{
+    --chip-size:29px;--overlap:23px;grid-template-columns:minmax(0,1fr) 22px;padding:3px;
+  }
+  .qds-work .qds-suggestions[data-capsules]>.qds-suggestion>.qds-fave{width:22px;min-width:22px}
+  .qds-work [data-capsules]>.qds-suggestion small{display:none}
+}
+@container stops (max-width:306px){
+  .qds-work .qds-suggestions[data-capsules]>.qds-suggestion:nth-child(n){
+    grid-column:1/-1;translate:none;rotate:none;--chip-size:32px;grid-template-columns:minmax(0,1fr) 30px;
+  }
+  .qds-work .qds-suggestions[data-capsules]>.qds-suggestion:nth-child(n)>.qds-fave{opacity:1;pointer-events:auto}
+}
+@media(prefers-reduced-motion:no-preference){
+  html:not([data-motion=reduced]){
+    & .qds-work [data-capsules]>.qds-suggestion{
+      transition:translate .4s var(--qr-in),rotate .46s var(--qr-in),box-shadow .26s ease,border-color .26s ease;
+    }
+    & .qds-work [data-capsules]>.qds-suggestion:nth-child(2){transition-delay:32ms}
+    & .qds-work [data-capsules]>.qds-suggestion:nth-child(3){transition-delay:64ms}
+    & .qds-work [data-capsules]>.qds-suggestion>.qds-fave{transition:opacity .19s .08s,color .18s,background-color .18s}
+    & .qds-work [data-capsules]>.qds-suggestion:is(:hover,:focus-within) img,
+    & .qds-stop-choice:is(:hover,:focus-visible) img{transform:scale(1.08)}
+  }
+}

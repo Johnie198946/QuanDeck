@@ -120,7 +120,8 @@ try{
   await send('我喜欢清淡素食，玩两天');
   await page.locator('.qds-answer').nth(1).waitFor();
   await send('帮我生成行程');
-  await right.locator('.qds-proposal').click();
+  await page.locator('.qds-thread .qds-receipt').last().click();
+  assert.equal(await right.locator('.qds-proposal,.qds-trip-outline').count(),0);
   await button(page,'采用到行程').click();
   await page.waitForFunction(k=>!!JSON.parse(localStorage.getItem(k)).notes[0].projectTripPlan,key);
   const before=await read();

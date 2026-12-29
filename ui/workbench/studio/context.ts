@@ -12,6 +12,8 @@ export type Tab=keyof typeof tabs;
 // changeMapRoute may turn a preview into a private, synced route.
 export type MapRouteTarget=string|{route:import('../../../src/data/tripMapImport').MapRoutePreview;selected:number;batch?:string[]};
 export interface StudioTools {
+  pace?:import('../../../src/data/tripPace').TripPace;
+  services?:ReadonlyMap<string,import('../../../src/data/tripTimetable').ServiceCheck>;
   travelPrompt:boolean;
   library:import('../../../src/data/knowledgeNotes').KnowledgeLibrary;
   range:{start?:string;days?:number};
@@ -35,6 +37,7 @@ export interface StudioTools {
   showDay:(index:number)=>void;
   previewDay:(id:string,index:number)=>void;
   notify:(msg:string,error?:boolean)=>void;
+  tripChange:(message:string)=>void;
 }
 export const StudioContext=createContext<StudioTools|undefined>(undefined);
 export function useStudio(){

@@ -85,7 +85,7 @@ export function matchTripPlaces(text:string,current:StudioPlace[],exact=false,ro
   }
   for(const row of rows){
     if(!fresh(row))continue;
-    const labels=[row.name,row.local,article(new URL(row.source))].map(clean);
+    const labels=[row.name,row.local,article(new URL(row.source))].map(name=>clean(name));
     add(row,labels,'',()=>existingRow(row,current)??fromRow(row));
   }
   return matched.sort((a,b)=>a.rank-b.rank||b.name.length-a.name.length)

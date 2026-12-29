@@ -137,7 +137,7 @@ await withBrowser(async newPage=>{
       await page.evaluate(n=>window.progress(n),count);
       for(const scope of ['.qds-ideas','.qds-progress']){
         const list=page.locator(scope+' .qds-idea-text');
-        await list.getByText('初步建议 · '+(count?'傍晚沿岸散步':'傍晚'),{exact:true}).first().waitFor();
+        await list.getByText(count?'傍晚沿岸散步':'傍晚',{exact:true}).first().waitFor();
         await list.locator('li').nth(Math.max(0,count-1)).waitFor();
         assert.deepEqual(await list.locator('strong').allTextContents(),names.slice(0,count||1));
       }

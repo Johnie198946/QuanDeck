@@ -1,6 +1,6 @@
 import {activeReview,passageAt} from './tripReview';
 import type {TripDay,TripItem,TripPlan} from './tripPlan';
-import {boardingMargin,isBoardingWait,ticketWaitCredit,platformChange} from './studioSchedule';
+import {boardingWindow,isBoardingWait,ticketWaitCredit,platformChange} from './studioSchedule';
 import {pendingArrival} from './travelTime';
 import {clockLabel,clockMinutes,dateNotice,resultPlaces,travelDay,type RailOffer,type StudioResult} from './travelStudio';
 
@@ -56,7 +56,7 @@ export function tripChecks(plan:TripPlan,result?:StudioResult){
           add(day,label+(!h.operator?'缺经营方依据。':'缺第二份依据。')+'请核对清扫和最后入场时间。',ride.id);
       }
       const link=onward(d,k);
-      if(!link||link.slack>=10)continue;
+      if(!link||!link.tight&&link.slack>=0)continue;
       const next=d.items.find(x=>x.id===link.nextId);
       if(!next||carried.some(v=>v.day===day&&v.kind==='change'&&v.why.includes('「'+next.title+'」')))continue;
       if(link.tight){
@@ -115,7 +115,7 @@ export function onward(day:TripDay,index:number,options:RailOffer[]=[]){
     }
     const interval=clockMinutes(at.start)-end;
     if(interval<0||interval>240)return;
-    const margin=boardingMargin(lastWalk||first,next);
+    const {minimum:margin,goal,important}=boardingWindow(lastWalk||first,next);
     const included=lastStop?ticketWaitCredit(lastStop,next):0;
     work-=included;
     const slack=interval-work-margin;
@@ -125,13 +125,15 @@ export function onward(day:TripDay,index:number,options:RailOffer[]=[]){
     const later=options.filter(v=>clockMinutes(v.dep)>clockMinutes(start.start)&&clockMinutes(v.arr)>clockMinutes(v.dep))
       .sort((a,b)=>a.dep.localeCompare(b.dep));
     // A later express can make a connection that the first local misses.
-    const alternate=later.find(v=>clockMinutes(v.arr)<=deadline)??later[0];
+    const alternate=later.find(v=>clockMinutes(v.arr)<=deadline-(goal-margin))??
+      later.find(v=>clockMinutes(v.arr)<=deadline)??later.reduce<typeof later[number]|undefined>(
+        (best,v)=>!best||v.arr<best.arr?v:best,undefined);
     const remaining=alternate?deadline-clockMinutes(alternate.arr):0;
-    const tight=slack>=0&&slack<10;
+    const tight=slack>=0&&slack<(important?goal-margin:10);
     const text=[name+' '+at.start+(next.journey.mode==='flight'?' 起飞前共 ':' 出发前共 ')+interval+' 分钟',work?'途中安排 '+work+' 分钟':'',
       margin?'预留 '+margin+' 分钟'+(included?'（购票候车时段已含 '+included+' 分钟）':''):'',slack>=0?(tight?'衔接紧，余量 ':'余量 ')+slack+' 分钟':'还差 '+(-slack)+' 分钟'].filter(Boolean).join(' · ');
     const backup=alternate?'改乘 '+alternate.dep+' → '+alternate.arr+'，'+
       (remaining<0?'还差 '+(-remaining)+' 分钟，需调整下一程':'预计仍余 '+remaining+' 分钟'):'';
-    return {interval,work,margin,slack,tight,latest,alternate,remaining,backup,text,nextId:next.id};
+    return {interval,work,margin,goal,important,slack,tight,latest,alternate,remaining,backup,text,nextId:next.id};
   }
 }

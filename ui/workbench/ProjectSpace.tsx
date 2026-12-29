@@ -16,6 +16,7 @@ import {useKnowledgeLibrary} from '../../src/components/knowledge/useKnowledgeLi
 import {Icon,type IconName} from '../../src/components/ui/Icon';
 import type {ProductAttention} from '../../src/data/productAttention';
 import {HomeTaskDialog} from '../../src/components/homepage/HomeTaskDialog';
+import {useConversationEntry} from '../../src/components/chat/ConversationAccess';
 import type {Snapshot} from '../../src/data/types';
 import {projectCoverId,useNoteCover} from './coverStore';
 import {analysisNoteId} from './projectAnalysisNotes';
@@ -98,6 +99,7 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
   const [guideVisited,visitGuide]=useState(false);
   const container=useRef<HTMLElement>(null),focusButton=useRef<HTMLButtonElement>(null);
   const discussionButton=useRef<HTMLButtonElement>(null);
+  useConversationEntry('project',container,()=>showDiscussion(target));
   function showDiscussion(next:Focus={}){
     if(!discussion)scrollBefore.current=container.current?.scrollTop??0;
     setFocus(false);aim(next);talk(true);

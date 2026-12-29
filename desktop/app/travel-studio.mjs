@@ -283,7 +283,7 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
                   const start=catalogJob?.agentFirst?dialogueStart(e.text):{text:e.text};
                   if(start.decision)catalogJob.decide(start.decision);
                   if(!start.text)return;
-                  const partial=dialoguePreview(start.text);
+                  const partial=dialoguePreview(start.text,start.decision?.kind);
                   const key=JSON.stringify(partial);
                   if(lastPreview!==key)report(stage,partial);
                   lastPreview=key;

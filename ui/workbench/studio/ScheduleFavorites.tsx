@@ -6,12 +6,13 @@ import {plannedVisits} from '../../../src/data/studioSchedule';
 import {travelDay,type StudioPlace} from '../../../src/data/travelStudio';
 import type {TripDay} from '../../../src/data/tripPlan';
 import {PlaceCover} from './Pictures';
+import {Favorite} from './PlaceFavorite';
 import {message,useStudio} from './context';
 
 const format='application/x-quandeck-trip-favorite';
 
 export function useFavoriteDrops(){
-  const {note,selectDay,foldDay,notify}=useStudio();
+  const {note,selectDay,foldDay,notify,tripChange}=useStudio();
   const drag=useRef<{key:string;token:string;revision:number;brief:number}|undefined>(undefined);
   const writing=useRef(false);
   const [over,highlight]=useState<number>();
@@ -26,7 +27,7 @@ export function useFavoriteDrops(){
       const day=saved.projectTripPlan!.days[index];
       const row=day.items.find(t=>t.journey?.mode==='visit'&&t.journey.placeKey===key)!;
       foldDay('schedule/'+day.id,false);selectDay(index);
-      notify(row.title+' · 暂排在第 '+(index+1)+' 天 '+row.visitTime!.start);
+      tripChange(row.title+' · 第 '+(index+1)+' 天 '+row.visitTime!.start);
       requestAnimationFrame(()=>document.getElementById('qds-agenda-'+day.id)?.scrollIntoView({block:'nearest'}));
     }catch(error){notify(message(error),true)}
     finally{writing.current=false;pending(false)}
@@ -68,14 +69,15 @@ function FavoriteRow({p,days,start,drop}:{p:StudioPlace;days:TripDay[];start?:st
   const {plan,open,places,arrange}=useStudio();
   const visits=plannedVisits(plan,p.key);
   const nearby=visits.length?undefined:relatedViewpoints(plan,places,p)[0];
-  const scheduled=nearby?'第 '+(nearby.day+1)+' 天 · '+nearby.label:visits.map(v=>'第 '+(v.day+1)+' 天').join('、');
+  const scheduled=nearby?'第 '+(nearby.day+1)+' 天 · '+nearby.label:visits.map(v=>
+    '第 '+(v.day+1)+' 天'+(visits.length===1&&v.item.visitTime?' · '+v.item.visitTime.start:'')).join('、');
   const label=[p.region,p.kind].filter(Boolean).join(' · ');
   return <article className="qds-saved-place" draggable={!drop.saving} data-moving={drop.moving===p.key||undefined}
     onDragStart={e=>drop.start(e,p.key)} onDragEnd={drop.end}>
     <Icon name="grip" size={15}/>
     <button type="button" className="qds-saved-detail" onClick={()=>open(p)} aria-label={'查看'+p.name} title={p.name}>
       <PlaceCover place={p} compact>
-        <strong>{p.name}</strong><small data-planned={!!scheduled||undefined}>{scheduled||label}</small>
+        <strong>{p.name}</strong><small key={scheduled} data-planned={!!scheduled||undefined}>{scheduled||label}</small>
       </PlaceCover>
     </button>
     {nearby?<button type="button" className="qds-assign" title={'查看'+nearby.target.name+'的安排'} aria-label={'查看'+p.name+'已排的机位'}
@@ -97,16 +99,32 @@ function FavoriteRow({p,days,start,drop}:{p:StudioPlace;days:TripDay[];start?:st
 }
 
 export function ScheduleFavorites({days,drop}:{days:TripDay[];drop:Drops}){
-  const {studio,places,range,go}=useStudio();
+  const {studio,places,range,go,open}=useStudio();
   const byKey=new Map(places.map(p=>[p.key,p]));
   const saved=studio.favorites.flatMap(key=>byKey.get(key)??[]);
+  const stops=new Map<string,number>();
+  days.forEach((d,i)=>d.items.forEach(item=>{
+    const key=item.journey?.placeKey;
+    if(item.journey?.mode==='visit'&&key&&!stops.has(key))stops.set(key,i);
+  }));
+  const suggestions=(stops.size?Array.from(stops.keys()).flatMap(k=>byKey.get(k)??[]):places.slice(0,6))
+    .filter(p=>!studio.favorites.includes(p.key));
   const {start}=range;
   return <aside className="qds-saved-column" aria-label="想去的地点">
     <header><h3>想去 <span>{saved.length}</span></h3>
       <button type="button" className="qds-text" onClick={()=>go('ideas')}><Icon name="plus" size={13}/>选地点</button>
     </header>
-    {saved.length?<><p>拖到对应日期，或点右侧按钮选一天</p>
-      <div className="qds-saved-list">{saved.map(p=><FavoriteRow key={p.key} p={p} days={days} start={start} drop={drop}/>)}</div>
-    </>:<p>在「想法」里点爱心，想去的地点会出现在这里。</p>}
+    {!!saved.length&&<p>拖到对应日期，或点右侧按钮选一天</p>}
+    {saved.length||suggestions.length?<div className="qds-saved-list">
+      {saved.map(p=><FavoriteRow key={p.key} p={p} days={days} start={start} drop={drop}/>)}
+      {!!suggestions.length&&<p>{stops.size?'沿途地点':'推荐地点'} · 点爱心加入想去</p>}
+      {suggestions.map(p=><article key={p.key} className="qds-saved-place" data-candidate>
+        <button type="button" className="qds-saved-detail" onClick={()=>open(p)} aria-label={'查看'+p.name}>
+          <PlaceCover place={p} compact>
+            <strong>{p.name}</strong><small data-planned={stops.has(p.key)||undefined}>{stops.has(p.key)?'第 '+(stops.get(p.key)!+1)+' 天':p.kind}</small>
+          </PlaceCover>
+        </button>
+        <Favorite place={p}/>
+      </article>)}</div>:<p>在「想法」里点爱心，想去的地点会出现在这里。</p>}
   </aside>;
 }

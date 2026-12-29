@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({headless:true,channel:'chrome'});
-try {
-  const page=await browser.newPage({viewport:{width:1440,height:920}});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+await withIsolatedPage({viewport:{width:1440,height:920}},async page=>{
   page.setDefaultTimeout(9000);
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
@@ -93,4 +91,4 @@ try {
     items:[['溪流散步','下午沿溪散步，预留休息时间。']],ideas:0,exclusions:1,
   });
   console.log('PASS: two old collections appear automatically, note → project → note edits, removing from this itinerary persists and preserves both original records.');
-} finally {await browser.close();}
+});

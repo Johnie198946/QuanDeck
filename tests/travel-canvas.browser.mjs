@@ -2,12 +2,11 @@ import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
 
-const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4943';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/travel';
 await mkdir(output, {recursive:true});
-const browser = await chromium.launch({channel:'chrome'});
-const page = await browser.newPage({viewport:{width:1440,height:900}});
+await withIsolatedPage({viewport:{width:1440,height:900}},async page=>{
 page.setDefaultTimeout(8000);
 const errors = [];
 page.on('pageerror', error => errors.push(error.message));
@@ -15,21 +14,24 @@ const key = 'quandeck.personal-knowledge.v1';
 const button = name => page.getByRole('button',{name,exact:true});
 const read = () => page.evaluate(k => JSON.parse(localStorage.getItem(k)),key);
 async function enter() {
-  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你想'}).click();
-  await page.getByRole('heading',{name:'帮你想 · 灵感逻辑'}).waitFor();
+  await button('展开导航').click();
+  await button('帮你想').click();
+  await page.getByRole('region',{name:'画布与方法模板'}).waitFor();
 }
 const hotel = () => page.getByRole('button',{name:/^画布灵感「.*酒店.*」$/}).first();
-try {
-  await page.goto(origin);
-  await page.evaluate(k => {
+  await page.addInitScript(k => {
+    if(window!==window.top||localStorage.getItem(k))return;
     localStorage.setItem(k,JSON.stringify({schema:1,notes:[],decisions:[],inspirationCanvas:{
       nodes:[{noteId:'existing',x:60,y:60,idea:{origin:'manual',title:'原有工作流',detail:''}}],links:[]}}));
   },key);
+  await page.goto(origin);
   await enter();
   await button('新建画布').click();
   const createDialog = page.getByRole('dialog', {name:'新建画布'});
   await createDialog.waitFor();
-  assert.equal(await createDialog.getByText(/日本/).count(), 0);
+  // The current directory offers the built-in travel template separately.
+  await createDialog.getByRole('button',{name:'日本行前规划',exact:true}).waitFor();
+  assert.equal(await createDialog.getByLabel('画布名称').inputValue(),'');
   assert.equal(await createDialog.getByPlaceholder(/日本/).count(), 0);
   await createDialog.getByLabel('画布名称').fill('独立的空白画布');
   await page.screenshot({path:path.join(output,'new-blank-canvas.png')});
@@ -63,6 +65,7 @@ try {
   await page.screenshot({path:path.join(output,'hotel-settings.png'),animations:'disabled'});
   await page.reload();
   await enter();
+  await button('打开画布：'+(await read()).inspirationBoards.active.title).click();
   await hotel().click();
   assert.equal(await page.getByLabel('预算金额',{exact:true}).inputValue(),'18000');
   assert.equal(await page.getByLabel('位置',{exact:true}).inputValue(),'京都站中央口');
@@ -88,10 +91,12 @@ try {
   await page.waitForFunction(k => JSON.parse(localStorage.getItem(k)).inspirationCanvas.nodes.some(n=>n.configuration?.location==='大阪站'),key);
   assert.equal((await read()).inspirationCanvas.nodes.length,2);
   await button('关闭说明').click();
+  await button('更多操作「原有工作流」').click();
   await button('重命名「原有工作流」').click();
   const nameField = page.getByRole('textbox',{name:'卡片名称',exact:true});
   await nameField.fill('取消改名');
   await nameField.press('Escape');
+  if(!await button('重命名「原有工作流」').isVisible())await button('更多操作「原有工作流」').click();
   await button('重命名「原有工作流」').click();
   await nameField.fill('航线资料');
   await nameField.press('Enter');
@@ -105,23 +110,22 @@ try {
   await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).inspirationCanvas.links.length===1,key);
   await page.reload();
   await enter();
-  await button('查找卡片').click();
-  const lookup = page.getByRole('dialog',{name:'查找卡片'});
-  await lookup.getByRole('searchbox').fill('核对');
-  await lookup.getByRole('button',{name:'核对机场'}).click();
-  await page.getByRole('region',{name:'展开卡片「核对机场」'}).waitFor();
+  // Reopen the saved canvas from the current directory and locate its node.
+  await button('打开画布：'+(await read()).inspirationBoards.active.title).click();
+  await button('画布灵感「核对机场」').waitFor();
+  assert.equal((await read()).inspirationCanvas.links.length,1);
+  await button('更多操作「核对机场」').click();
   await button('删除「核对机场」').click();
   const confirm = page.getByRole('dialog',{name:'删除卡片'});
   assert.match(await confirm.innerText(),/1 条连线/);
   await confirm.getByRole('button',{name:'取消'}).click();
   assert.equal((await read()).inspirationCanvas.links.length,1);
+  await button('更多操作「核对机场」').click();
   await button('删除「核对机场」').click();
-  await confirm.getByRole('button',{name:'删除卡片'}).click();
+  await confirm.getByRole('button',{name:'删除',exact:true}).click();
   await confirm.waitFor({state:'hidden'});
   assert.equal((await read()).inspirationCanvas.links.length,0);
   assert.equal((await read()).inspirationCanvas.nodes.length,2);
   assert.deepEqual(errors,[]);
   console.log('PASS: blank creation, template shelf selection, independent 9-card travel workflow, hotel settings, persistence, template snapshot, previous canvases preserved');
-} finally {
-  await browser.close();
-}
+});

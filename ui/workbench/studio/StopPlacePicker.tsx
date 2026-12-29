@@ -27,8 +27,9 @@ export function StopPlacePicker({initial='',onChoose,onName,onText,label,searchO
   const points=useMemo<ReadingPlace[]>(()=>places.map(pickerPlace),[places]);
   const area=tripBrief(studio,plan).destination?.trim()||tripSearchArea(studio);
   const region=area.length<=40&&!hasSecret(area)&&/^[\p{L}\p{M}·\s-]+$/u.test(area)?area:'';
+  const scheduled=new Set(plan?.days.flatMap(d=>d.items.map(t=>t.journey?.placeKey)));
   const saved=places.filter(p=>studio.favorites.includes(p.key));
-  const quick=(saved.length?saved:places).slice(0,4);
+  const quick=(saved.length?saved:places).slice().sort((a,b)=>Number(scheduled.has(a.key))-Number(scheduled.has(b.key))).slice(0,4);
   return <div className="qds-stop-search">
     <ReadingPlaceSearch picker textOnly={activity} placesOnly={!onText} places={points} initialQuery={seed} region={region}
       inputLabel={label} placeholder={onText?'活动名称、地点或地图链接':undefined} openInitially={searchOnOpen} onDirty={(_,value)=>{change(value);onName?.(value);warn('')}}
@@ -42,7 +43,7 @@ export function StopPlacePicker({initial='',onChoose,onName,onText,label,searchO
     {error&&<div role="alert" className="qds-risk">{error}</div>}
     {!query.trim()&&quick.length>0&&<div className="qds-stop-recent">
       <span>{saved.length?'想去':'本次旅行'}</span>
-      {quick.map(p=><button type="button" key={p.key} className="qds-action" onClick={()=>onChoose(p)}
+      {quick.map(p=><button type="button" key={p.key} className="qds-stop-choice" aria-label={'选择'+p.name} onClick={()=>onChoose(p)}
         title={[p.name,p.profile.address||p.region].filter(Boolean).join(' · ')}><PlaceCover place={p} placeArt/><span>{p.name}</span></button>)}
     </div>}
   </div>;

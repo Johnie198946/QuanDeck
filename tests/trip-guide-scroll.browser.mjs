@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser=await chromium.launch({headless:true,channel:'chrome'});
-try {
-  const page=await browser.newPage({viewport:{width:1200,height:405},locale:'zh-CN'});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+await withIsolatedPage({viewport:{width:1200,height:405},locale:'zh-CN'},async page=>{
   page.setDefaultTimeout(6500);
   const placeTitles=['第一站海岸','第二站街区','第三站展馆'];
   const name='海岸与城市旅行';
@@ -98,4 +96,4 @@ try {
   await page.mouse.wheel(0,900);
   await page.waitForFunction(el=>el.scrollTop>0,await drawerScroll.elementHandle());
   console.log('PASS: three candidates reached by project wheel and PageDown, note wheel, and independent drawer scrolling.');
-} finally {await browser.close();}
+});

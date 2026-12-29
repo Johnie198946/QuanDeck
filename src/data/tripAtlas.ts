@@ -1,5 +1,5 @@
 import {timingOn,durationText,referenceTrip,type ReferenceTrip} from '../../desktop/app/travel-timing.mjs';
-import type {StudioPlace,TravelPhotoRef} from './travelStudio';
+import type {StudioPlace,StudioResult,TravelPhotoRef} from './travelStudio';
 import {hasSecret,isLocalOnly} from './chat/privacy';
 
 // The desktop bridge supplies validated rows from a live public response.
@@ -35,8 +35,9 @@ export type VisitCard={
   dining?:{city:string;name:string;branch:string;site:string;menu:string;checked:string;
     scope:'branch'|'shared'|'description';description:string};
 };
-export type AtlasSearch={food?:boolean;anchor?:[number,number];question:string;area?:string;kind:'chat'|'material'|'suggest'|'near'|'guide'|'visit';center?:string;nearPage?:number};
-export type AtlasReply={rows:AtlasRow[];supplement?:VisitCard;guide?:VisitNotes;city?:string;nextNearPage?:number;route?:string[];missing?:string[];unavailable?:boolean;secluded?:boolean;labels?:string[]};
+export type AtlasSearch={food?:boolean;anchor?:[number,number];question:string;area?:string;kind:'chat'|'material'|'suggest'|'near'|'guide'|'visit'|'receipt';center?:string;nearPage?:number;noteId?:string;requestId?:string};
+export type AtlasReply={rows:AtlasRow[];supplement?:VisitCard;guide?:VisitNotes;city?:string;nextNearPage?:number;route?:string[];missing?:string[];unavailable?:boolean;secluded?:boolean;labels?:string[];
+  receipt?:Pick<StudioResult,'noteId'|'requestId'|'revision'|'shape'|'ground'|'catalog'>};
 export type AtlasReader=(input:AtlasSearch)=>Promise<AtlasReply>;
 
 export function permittedLookup({kind,question,center,area}:AtlasSearch){

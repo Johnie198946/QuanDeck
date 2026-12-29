@@ -530,6 +530,38 @@ const preference=/小众|冷门|人少|清静|清幽|安静|隐秘|宁静|幽静
 const textKey=s=>clean(s||'').replace(/\s+/gu,'')
   .replace(/hirayuonsen/gu,'平汤温泉').replace(/shinhotakaonsen/gu,'新穗高温泉');
 
+// Full, reviewed public names only. These spellings still need an approved
+// name digest and a unique result in the same region. Never trim a prefix
+// out of prose, a street address or a longer venue name.
+const stopAliases=new Map([
+  ['白川乡合掌村','白川乡'],['白川郷荻町合掌造り集落','白川郷'],
+  ['三町传统建筑群','高山三町老街'],['三町伝統的建造物群保存地区','三町'],
+  ['二宁坂','二年坂'],
+].map(([name,alias])=>[textKey(name),textKey(alias)]));
+export function stopName(name){
+  const key=textKey(name);
+  return stopAliases.get(key)??key;
+}
+
+// Only for joining one named stop. A free-standing search for a city must
+// never be widened to its parent. Keep conflicting municipalities apart.
+function prefecturalStop(value){
+  const line=clean(value).replace(/^日本·?/u,'');
+  const parent=prefectures.find(([name])=>line.startsWith(name))?.[0];
+  if(!parent||!publicAreas(value).every(p=>p.country==='日本'))return;
+  const tail=line.slice(parent.length);
+  if(tail==='市')return {parent,area:parent};
+  if(tail&&!/^(?:[县県縣府]·?|·)[\p{Script=Han}ヶ]{0,14}$/u.test(tail))return;
+  const local=tail.replace(/^[县県縣府]?·?/u,'').replace(/[市村]$/u,'');
+  const area=local==='白川乡'?'白川':/^(飞驒高山|奥飞驒)$/u.test(local)?'高山':local;
+  return {parent,area};
+}
+export function samePrefecturalStop(left,right){
+  const a=prefecturalStop(left),b=prefecturalStop(right);
+  if(!a||!b)return;
+  return a.parent===b.parent&&(!a.area||!b.area||a.area===b.area);
+}
+
 export function articleAlias(url){
   if(!/^(en|ja|zh|th)\.wikipedia\.org$/.test(url.host)||!url.pathname.startsWith('/wiki/'))return '';
   try{return decodeURIComponent(url.pathname.slice(6)).replace(/_/g,' ').trim()}catch{return ''}

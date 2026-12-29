@@ -278,6 +278,24 @@ class AtlasTest(unittest.IsolatedAsyncioTestCase):
             "references": [["示例资料", "https://www.mct.gov.cn/sample"]],
         }
 
+    def test_reviewed_way_needs_matching_map_and_independent_evidence(self):
+        p = self.place(5)
+        p["id"] = "W5"
+        p["card"]["source"] = "https://www.openstreetmap.org/way/5"
+        p["topics"][guide_key(p["card"])] = 1
+        p["guide"] = self.notes()
+        refs = p["guide"]["references"] = [
+            ["地图", p["card"]["source"]],
+            ["许可", "https://www.openstreetmap.org/copyright"],
+        ]
+        with self.assertRaises(Problem):
+            self.publish([p])
+        refs.append(["观光协会", "https://www.kyoto-uji-kankou.or.jp/sample"])
+        for change in [{"id": "W6"}, {"lat": 0}, {"guide": None}, {"topics": {self.key: 2}}]:
+            with self.assertRaises(Problem):
+                self.publish([{**p, **change}])
+        self.publish([p])
+
     def test_reviewed_camps_can_share_a_listing_without_a_guessed_pin(self):
         self.publish([self.place(1)])
         places = []

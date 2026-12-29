@@ -4,6 +4,7 @@ import type {RailOffer} from './travelStudio';
 import {clockLabel,clockMinutes} from './travelTime';
 
 export type DepartureSearch={
+  operatorOnly?:true;
   connections?:boolean;
   from:string;to:string;day:string;after:string;kind:'skyliner'|'bullet'|'express'|'regular';
 };

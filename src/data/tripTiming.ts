@@ -44,7 +44,7 @@ export function visitChoices(choices:TimeChoice[],timing:VenueTiming|undefined,d
 export function initialVisitTime(day:TripDay|undefined,item:TripItem|undefined,minutes:number,
   timing:VenueTiming|undefined,date:string,accept?:(start:string)=>boolean,places:StudioPlace[]=[]){
   const info=timingOn(timing,date);
-  if(!info||!item||!visit(item))return availableTime(day,item,minutes,accept);
+  if(!item||!visit(item))return availableTime(day,item,minutes,accept);
   const rows=day?.items.filter(r=>r.id!==item.id&&r.visitTime).sort((a,b)=>at(a)-at(b))??[];
   const point=places.find(p=>p.key===item.journey?.placeKey);
   // Enforce the sourced travel floor for one-click moves. Adjacent
@@ -54,7 +54,7 @@ export function initialVisitTime(day:TripDay|undefined,item:TripItem|undefined,m
     const inbound=p&&point?referenceTrip(where(p),where(point))?.minutes:0;
     const outbound=p&&point?referenceTrip(where(point),where(p))?.minutes:0;
     return {at:at(r),end:end(r),before:Math.max(inbound||0,boardingMargin(r,item)),
-      after:Math.max(outbound||0,boardingMargin(item,r))};
+      after:Math.max(outbound||0,boardingMargin(item,r,true))};
   });
   const slot=availableTime(day,item,minutes,time=>{
     const start=clockMinutes(time);
@@ -79,7 +79,7 @@ function toStops(items:TripItem[],places:StudioPlace[]):TimedStop[]{
     const location=p?.key||j?.placeKey||r.map?.from?.placeId;
     return {id:r.id,title:r.title,detail:[r.body,r.travelerNote].filter(Boolean).join('。'),
       mode:j?.mode,category:r.category,at:r.visitTime?.start,length:r.visitTime?.minutes,
-      pending:pendingArrival(r),margin:boardingMargin(items[i-1],r),
+      pending:pendingArrival(r),margin:boardingMargin(items[i-1],r),goal:boardingMargin(items[i-1],r,true),
       reference:!!r.reviewTime||!!j&&j.mode!=='visit'&&j.basis!=='dated'&&!r.confirmedBooking,
       place:location,name:p?.name,country:p?.region.split('·')[0],timing:p&&!r.reviewAddress?p.profile.timing:undefined};
   });
@@ -104,7 +104,7 @@ export function timelineFor(items:TripItem[],places:StudioPlace[],date='',nextDa
   // different rides. Prefer its net margin over the final adjacent gap.
   for(const [index,row] of items.entries()){
     const link=onward({id:'',title:'',items},index);
-    if(!link||link.slack>=10||items[index+1]?.id===link.nextId)continue;
+    if(!link||!link.tight&&link.slack>=0||items[index+1]?.id===link.nextId)continue;
     const next=items.find(r=>r.id===link.nextId);
     if(!next)continue;
     const existing=summary.alerts.findIndex(a=>a.code==='connect'&&a.id===link.nextId);

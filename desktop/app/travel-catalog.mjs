@@ -267,7 +267,10 @@ export function selection(items,topics,limit,seen){
         seen&&alreadySeen(clean,seen))continue;
       if(row.recorded<Date.now()/1000-7*86400)clean.fee=clean.hours=clean.feeSource=clean.hoursSource='';
       if(reviewed&&row.kind==='露营地')clean.kind=row.kind;
-      const point=reviewed&&/^https:\/\/(?:ja|en|th|zh)\.wikipedia\.org\/wiki\//.test(clean.source)&&
+      const sourcePoint=reviewed&&(/^https:\/\/(?:ja|en|th|zh)\.wikipedia\.org\/wiki\//.test(clean.source)||
+        /^https:\/\/www\.openstreetmap\.org\/way\/[1-9]\d{0,12}$/.test(clean.source)&&clean.photo&&
+        visitNotes(row.guide)?.references.some(([,ref])=>ref===clean.source));
+      const point=sourcePoint&&
         Array.isArray(row.point)&&row.point.length===2&&row.point.every((x,i)=>Number.isFinite(x)&&Math.abs(x)<=(i?90:180))&&
         row.point.some(x=>x!==0)?row.point:undefined;
       const timing=reviewed&&point&&readTiming(row.timing,url,plain);

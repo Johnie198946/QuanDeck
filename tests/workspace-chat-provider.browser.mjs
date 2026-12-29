@@ -1,11 +1,9 @@
 import {conversation} from './fixtures/existing-conversation.mjs';
 /** Exercise the renderer against an isolated, deliberately unreliable assistant. No personal profiles or network calls. */
 import assert from 'node:assert/strict';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
-const browser=await chromium.launch({channel:'chrome',headless:true});
-try{
-  const page=await browser.newPage({timezoneId:'Asia/Shanghai',locale:'zh-CN'});
+await withIsolatedPage({timezoneId:'Asia/Shanghai',locale:'zh-CN'},async page=>{
   await page.route('**/*',route=>new URL(route.request().url()).origin===new URL(url).origin?route.continue():route.abort());
   await page.goto(url);
   // Finish mounting with the browser host before swapping in the deliberately partial desktop bridge.
@@ -267,4 +265,4 @@ try{
   });
   result.push('historical destination in a card only, direct navigation to original answer');
   console.log('PASS',result.join(', '));
-}finally{await browser.close()}
+});

@@ -1,4 +1,5 @@
 import type {TripDay,TripItem,TripPlan} from './tripPlan';
+import {departureWindow,importantDeparture} from '../../desktop/app/travel-timing.mjs';
 import {clockLabel,clockMinutes,journeyMode,modeName,type JourneyMode,type RailOffer} from './travelStudio';
 
 // A train arriving at a station is not a booked visit to that station.
@@ -70,7 +71,8 @@ export function ticketWaitCredit(before:TripItem,after:TripItem){
   if(before.journey?.mode!=='visit'||!['train','bus'].includes(after.journey?.mode||'')||
      !/(?:购票|买票|取票|取车票)/.test(before.title)||!/(?:候车|等车|候車|等車)/.test(before.title)||
      otherWork.test(before.title.replace(/购票|买票|取票|取车票/g,'')))return 0;
-  return Math.min(10,Math.max(0,(before.visitTime?.minutes||0)-ticketMinutes(before)));
+  const max=importantDeparture(after.journey?.mode,after.title,after.body,!!after.confirmedBooking)?30:10;
+  return Math.min(max,Math.max(0,(before.visitTime?.minutes||0)-ticketMinutes(before)));
 }
 function ticketMinutes(row:TripItem){
   const stated=[...row.body.matchAll(/(?:购票|买票|取票|进站|安检|排队|至少|预留)[^。；，\d]{0,6}(\d{1,3})\s*分钟/gu)].map(m=>Number(m[1]));
@@ -97,14 +99,17 @@ export function ticketDeadline(row:TripItem){
 
 // Scheduling margins are planning hints. Exiting a train on foot is not
 // another departure. Check-in, the platform and through services are distinct.
-export function boardingMargin(before?:TripItem,after?:TripItem){
-  const from=before?.journey?.mode,to=after?.journey?.mode;
-  if(!before||!after||!from||!to||to==='walk'||to==='visit'||to==='bike')return 0;
-  if(from===to&&/同车直通|无需换车|无需下车|直通运转/.test(after.body))return 0;
-  const prep=isBoardingWait(before);
-  if(from==='flight'||to==='flight')return prep&&/候机|值机|登机/.test(before.title)?0:90;
-  const margin=to==='car'||!['walk','bike','visit'].includes(from)?15:10;
-  return Math.max(0,margin-(prep?(before.visitTime?.minutes||0):ticketWaitCredit(before,after)));
+export function boardingWindow(before:TripItem|undefined,after:TripItem){
+  const mode=after.journey?.mode??(after.flight?'flight':undefined);
+  const waiting=before&&isBoardingWait(before)&&(mode!=='flight'||/候机|值机|登机/.test(before.title));
+  const credit=!before?0:waiting?before.visitTime?.minutes:ticketWaitCredit(before,after);
+  return departureWindow(before&&{mode:before.journey?.mode??(before.flight?'flight':'visit'),credit},
+    {mode,title:after.title,detail:after.body,fixed:!!(after.confirmedBooking||after.timeLocked||after.journey?.chosenService)});
+}
+export function boardingMargin(before?:TripItem,after?:TripItem,preferred=false){
+  if(!before||!after)return 0;
+  const window=boardingWindow(before,after);
+  return preferred?window.goal:window.minimum;
 }
 export function rideConflict(day:TripDay,item:TripItem,ride:RailOffer){
   const events=day.items,at=events.findIndex(t=>t.id===item.id);

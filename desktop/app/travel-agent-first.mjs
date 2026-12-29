@@ -2,7 +2,7 @@ import {recalled} from './travel-catalog.mjs';
 import {discoverPlaces,searchPlaces} from './travel-outline.mjs';
 import {publicationCards} from './travel-recommendations.mjs';
 import {lookupStops} from './travel-search.mjs';
-import {areaOf,atlasLabel,broad,normalizeScope,publicAreas,textKey} from './travel-query.mjs';
+import {areaOf,atlasLabel,broad,normalizeScope,publicAreas,samePrefecturalStop,stopName} from './travel-query.mjs';
 import {publicName} from './travel-locations.mjs';
 
 // These are ceilings on optional I/O, never deadlines for an Agent answer.
@@ -21,14 +21,14 @@ function matchingRegion(left,right){
 }
 
 function matches(a,b){
-  if(!matchingRegion(a[2],b[2]))return false;
-  const names=[a[1],a[6]].filter(Boolean).map(textKey);
-  return [b[1],b[6]].some(name=>name&&names.includes(textKey(name)));
+  const names=[a[1],a[6]].filter(Boolean).map(stopName);
+  if(![b[1],b[6]].some(name=>name&&names.includes(stopName(name))))return false;
+  return samePrefecturalStop(a[2],b[2])??matchingRegion(a[2],b[2]);
 }
 
 // Join by a unique public name AND area, never array position. Keep the
 // identity already shown or saved. Only the vetted row supplies evidence.
-export function supplementPlaces(result,batch,{onlyStops=false,cloudFirst=false}={}){
+export function supplementPlaces(result,batch,{onlyStops=false,cloudFirst=false,eligible}={}){
   const shape=result.shape,cloud=batch.shape;
   const used=new Set(),ids=new Map(),places=[],profiles=[];
   const add=(row,profile)=>{places.push(row);profiles.push(profile)};
@@ -45,7 +45,7 @@ export function supplementPlaces(result,batch,{onlyStops=false,cloudFirst=false}
   for(const row of shape.places){
     const profile=shape.profiles.find(p=>p.id===row[0]);
     const found=cloud.places.filter(r=>matches(r,row));
-    if(found.length!==1||profile?.catalogAt||onlyStops&&row[5]){
+    if(found.length!==1||profile?.catalogAt||onlyStops&&row[5]||eligible&&!eligible.has(row[0])){
       add(row,profile);
       continue;
     }
@@ -165,6 +165,29 @@ export function readStops(input,places,catalog,signal){
   });
 }
 
+// Existing receipts stay immutable. Only already-bound public rows can be
+// enriched, and a late answer cannot populate a different turn.
+export async function restoreTripCards(input,read,catalog){
+  const {noteId,requestId}=input;
+  const saved=read();
+  if(!saved||saved.result.requestId!==requestId||saved.result.noteId!==noteId)return {rows:[]};
+  const {revision,shape,ground}=saved.result;
+  const job=readStops(saved.result,saved.places,catalog,new AbortController().signal);
+  job.limit(cardBudget);
+  const {value}=await job.pending;
+  if(!value)return {rows:[]};
+  const latest=read();
+  if(latest?.result.requestId!==requestId||latest.result.revision!==revision||
+    JSON.stringify(latest.result.shape)!==JSON.stringify(shape)||JSON.stringify(latest.result.ground)!==JSON.stringify(ground))return {rows:[]};
+  const receipt=structuredClone({noteId,requestId,revision,shape,ground});
+  const eligible=new Set(latest.places.map(p=>p[0]));
+  const count=supplementPlaces(receipt,value,{onlyStops:true,eligible});
+  if(!count)return {rows:[]};
+  const original=latest.result.catalog;
+  receipt.catalog={...original,lookup:'hit',saved:original?.saved??0,reused:(original?.reused??0)+count};
+  return {rows:[],receipt};
+}
+
 // A provider may return a route line without a card attachment. Accept
 // complete arrow-separated names only. Never infer stops from prose or use
 // a broad destination page as a substitute for a specific itinerary.
@@ -182,6 +205,17 @@ function show(input,options,partial){
   options.signal.throwIfAborted();
   if(!options.current(input.noteId,input.revision))throw Error('旅行条件已更新，请按最新条件继续。');
   options.progress?.({stage:'checking',provider:options.connection.tool,...partial});
+}
+
+// A bare destination plus trip length has no category to filter by. Only
+// the user's own complete public label can authorize this page. A request
+// for a route, a neighbourhood, a preference or an exclusion cannot.
+function introductoryArea(text,decision){
+  if(!decision||typeof text!=='string'||text.length>80)return;
+  const label=text.normalize('NFKC').trim().match(/^(?:我(?:们)?)?(?:过年|春节|寒假|暑假|国庆)?(?:想|打算|准备|计划)?(?:去|到)\s*([\p{L}· ]{2,32}?)(?:玩|旅行|旅游|度假|游玩)?(?:\s*(?:[1-9]\d?|[一二两三四五六七八九十]{1,3})\s*天)?[。!！]?$/u)?.[1];
+  if(!label||/市$|不要|避开|不去|不想|仅限|只去/.test(label))return;
+  const target=atlasLabel(label.trim());
+  if(target&&target===atlasLabel(decision)&&target===areaOf(text))return target;
 }
 
 export async function agentFirst(input,options,generate){
@@ -209,7 +243,8 @@ export async function agentFirst(input,options,generate){
         started();
         show(input,options,{stage:'searching',travelStep:'matching',update:'正在匹配云端地点'});
       };
-      const hit=scope&&await searchPlaces(input,{...scope,onLookup},stop);
+      const initial=!discovery?.more&&introductoryArea(q,next.area);
+      const hit=scope&&await searchPlaces(input,{...scope,onLookup,initial},stop);
       if(!sent&&scope&&!discovery?.more&&options.recommendationCatalog){
         const cards=await publicationCards(q,options.recommendationCatalog,stop,onLookup);
         if(cards.length)return recalled(input,[{city:target}],cards);

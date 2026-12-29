@@ -1,4 +1,5 @@
 import {WorkspaceDrawer,type DeskActions} from '../../../ui/workbench/WorkspaceDrawer';
+import {useOpenConversation} from '../chat/ConversationAccess';
 import {ObsidianLogo} from '../ui/ObsidianLogo';
 import { useState } from 'react';
 import { settingsSections } from '../../data/chat/catalog';
@@ -34,6 +35,7 @@ export function ProductNavigation({ actions, page, onOpenTask, onNavigate, onSet
   offline: boolean;
 }) {
   const { preferences } = usePreferences();
+  const enter=useOpenConversation();
   const [drawer,show]=useState<'nav'|'add'>();
   const dock = { 'data-dock': 'start', 'data-qd-press': 'off' };
   const reportButton=<button {...dock} className="qd-rail-report" type="button" data-work-report-nav data-activity-control="action.report"
@@ -49,7 +51,12 @@ export function ProductNavigation({ actions, page, onOpenTask, onNavigate, onSet
         {item.page==='projects' && projectAttentionCount>0 && <span className="qd-nav-badge" aria-hidden="true">{projectAttentionCount>99?'99+':projectAttentionCount}</span>}
       </button>)}
     </nav>
-    <>{reportButton}<hr className="qr-rail-line"/><button {...dock} aria-expanded={drawer==="add"} type="button" className="qr-rail-new" aria-label="新建" onClick={()=>show('add')}>
+    <>{reportButton}<hr className="qr-rail-line"/>
+      {enter&&<button {...dock} type="button" className="qr-rail-conversation" aria-label="打开对话"
+        aria-keyshortcuts="Meta+J Control+J" title="打开对话 · ⌘ / Ctrl + J" onClick={enter}>
+        <Icon name="message" size={19}/><span>打开对话</span>
+      </button>}
+      <button {...dock} aria-expanded={drawer==="add"} type="button" className="qr-rail-new" aria-label="新建" onClick={()=>show('add')}>
       <Icon name="add-square" size={19}/><span>新建</span></button>
       {drawer&&<WorkspaceDrawer page={reportOpen?'report':page} createOnly={drawer==='add'} actions={actions} navigate={onNavigate} report={onOpenReport}
         name={preferences.name} settings={()=>onSettings()} close={()=>show(undefined)} projects={projects.filter(p=>!p.project.deletedAt).length}/>}

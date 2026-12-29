@@ -2,10 +2,9 @@ import assert from 'node:assert/strict';
 import {readIdeas} from '../desktop/app/travel-ideas.mjs';
 import {noteMapPage,noteMapRequest} from '../desktop/app/note-google-map.mjs';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({viewport:{width:1440,height:890},locale:'zh-CN'});
+await withIsolatedPage({viewport:{width:1440,height:890},locale:'zh-CN'},async page=>{
 page.setDefaultTimeout(12000);
 const key='quandeck.personal-knowledge.v1';
 const read=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)).notes[0],key);
@@ -233,4 +232,5 @@ try{
     firstMapMs:Math.round(timings.firstMap-timings.start),blanks:timings.blanks,searches,media}));
 }catch(error){
   console.error({errors,searches,media});await shot('hotel-issue');throw error;
-}finally{gate.resolve();pictures.resolve();await browser.close()}
+}finally{gate.resolve();pictures.resolve();}
+});

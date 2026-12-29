@@ -73,12 +73,17 @@ function TimingNote({item}:{item:TimingAlert}){
   </div>;
 }
 
-export function DayTime({day,index,date}:{day:TripDay;index:number;date:string}){
-  const {places,plan}=useStudio();
+export function DayTime({day,index,date,reading}:{day:TripDay;index:number;date:string;reading?:boolean}){
+  const {places,plan,pace,services}=useStudio();
   const next=plan?.days[index+1],prior=plan?.days[index-1];
   const summary=useMemo(()=>timelineFor(day.items,places,date,next,prior),[day,places,date,next,prior]);
   if(!day.items.length)return null;
-  const [top,...rest]=summary.alerts;
+  const notice=!reading&&pace?.days[index]?.notice;
+  const [top,...rest]=summary.alerts.filter(a=>{
+    if(!reading&&a.code==='route'&&services?.get(a.id)?.source==='Google Maps')return false;
+    return !notice||!(a.text&&notice.reason.includes(a.text)||
+      notice.issue==='connection'&&a.id===notice.id&&a.code==='connect');
+  });
   return <div className="qds-time-rail" aria-label={'第 '+(index+1)+' 天用时'} role="group">
     <Rail value={summary}/>
     {top&&<TimingNote item={top}/>}
@@ -102,6 +107,7 @@ export function PlaceTime({place,date='',full=false}:{place:StudioPlace;date?:st
 }
 
 export function SavedTime({places}:{places:StudioPlace[]}){
+  const {pace}=useStudio();
   const value=selectionTime(places);
   if(!value.total)return null;
   const ref=selectedConnection(places);
@@ -111,6 +117,7 @@ export function SavedTime({places}:{places:StudioPlace[]}){
       {value.pending?' · '+(value.known?'另 '+value.pending+' 处':'')+'停留待核':''}
       {value.total>1&&!ref?' · 路程另计':''}</span>
       {ref&&<PathDetails route={ref}/>}
+      {pace?.selection&&!pace.selection.startsWith('已记下')&&<span className="qds-saved-advice">{pace.selection}</span>}
     </div>
   </div>;
 }

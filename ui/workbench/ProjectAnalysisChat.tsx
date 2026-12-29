@@ -1,4 +1,5 @@
 import {ChatAgent,ChatAgentScope,useChatRecipient} from '../../src/components/chat/ChatAgent';
+import {useConversationEntry} from '../../src/components/chat/ConversationAccess';
 import {asksToContinue} from '../../src/data/noteContinuation';
 import {currentTaskExecution,transferTaskConversation} from '../../src/data/projectTaskInput';
 import {sameDiscussion} from '../../src/data/chat/handoff';
@@ -209,6 +210,7 @@ export function ProjectAnalysisChat({ snapshot, ready, inspect,historyOpen,hideH
   const mounted=useRef(true),follow=useRef(true),loadedNote=useRef('');
   const [awayFromLatest,setAwayFromLatest]=useState(false);
   const thread=useRef<HTMLDivElement>(null),input=useRef<HTMLTextAreaElement>(null);
+  useConversationEntry('discussion',input,()=>{if(historyOpen)hideHistory()});
   const busy=!!generation || !!live || mutating || uploading;
   useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;void sending.current?.controller.stop().catch(()=>{});};},[]);
   useLayoutEffect(()=>{

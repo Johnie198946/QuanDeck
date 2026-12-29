@@ -79,7 +79,9 @@ try{
   await button(right,'想去 · 海湾塔').first().click();
   await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k))?.notes[0]?.studio?.favorites?.length===1,key);
   await send('帮我生成行程');
-  await right.locator('.qds-proposal').click();await button(page,'采用到行程').click();
+  await page.locator('.qds-thread .qds-receipt').last().click();
+  assert.equal(await right.locator('.qds-proposal,.qds-trip-outline').count(),0);
+  await button(page,'采用到行程').click();
   await button(page,'加一站').waitFor();await shot('schedule');
   const count=prompts.length;
   await button(page,'在 海湾塔 与 江心寺 之间加一站').click();

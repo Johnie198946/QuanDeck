@@ -122,12 +122,12 @@ assert.equal(atlasPlace(row,[{...stale,point:{...stale.point,openSource:undefine
   const walk=stop('站内通道','09:00',12,'walk');
   const train=stop('列车','09:15',35,'train');
   const ledger=timelineFor([walk,train],[]);
-  assert.equal(ledger.alerts[0].delta,7);
+  assert.equal(ledger.alerts[0].delta,12);
   assert.equal(ledger.minutes.road,47);
   assert.equal(ledger.minutes.gap,3);
   const withWait=timelineFor([stop('候车','09:03',12),train],[]);
   assert.equal(withWait.minutes.wait,12);
-  assert.equal(withWait.alerts.filter(a=>a.code==='connect').length,0);
+  assert.equal(withWait.alerts.find(a=>a.code==='connect')?.delta,3);
   const changing=timelineFor([stop('下车','08:00',60,'train'),walk,train],[]);
   assert.equal(changing.alerts.filter(a=>a.code==='connect'&&a.id===train.id).length,1);
   const later=stop('办理入住','18:40',20);

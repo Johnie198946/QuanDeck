@@ -1,7 +1,10 @@
 import {hasSecret,isLocalOnly} from './chat/privacy';
 import {tripBrief} from './tripBrief';
 import {outsideTrip,sameTripRequest,tripStatements} from './tripContinuity';
-import {placeItem,resultPlaces,type Studio,type StudioTurn} from './travelStudio';
+import {resultPlaces,type Studio,type StudioTurn} from './travelStudio';
+import {outlineDayText,outlineVisits} from './tripVisitWindows';
+import {missingTripCards} from './tripPlaceScope';
+import {travelDay} from './travelTime';
 import type {TripPlan} from './tripPlan';
 
 // Only the main process reads this scope, from the committed turn. Free text
@@ -45,12 +48,13 @@ export function currentOutline(s:Studio){
   if(!result||!outline||result.requestId!==turn.id||!Array.isArray(outline.days)||!outline.days.length||
     outline.days.length>21||outline.days.length!==tripBrief(s).days)return;
   const places=resultPlaces(result);
-  const days=outline.days.map(day=>({...day,places:day.ids.flatMap(id=>places.filter(p=>p.profile.id===id))}));
+  const days=outline.days.map((day,i)=>({...day,hint:outlineDayText(result.shape.answer,i+1),
+    places:day.ids.flatMap(id=>places.filter(p=>p.profile.id===id))}));
   if(days.some(d=>d.places.length!==d.ids.length)||!places.length)return;
   return {id:turn.id,days,places,summary:result.shape.answer,local:outline.local,agent:!!result.stats?.length};
 }
 
-// Ideas, the map and the schedule offer exactly the same unadopted draft.
+// A suggestion is available in the conversation and on the map until adopted.
 // The chat can still link to individual visits after a manual change.
 export function unappliedOutline(s:Studio,plan?:TripPlan){
   if(plan?.days.some(d=>d.items.length||d.title?.trim()||d.routeCard))return;
@@ -58,12 +62,31 @@ export function unappliedOutline(s:Studio,plan?:TripPlan){
   if(!plan||plan.days.length===route?.days.length)return route;
 }
 
+// On an explicit add, copy the verified points and covers the traveller saw
+// into the new visits. The saved reply stays untouched. Never use a view
+// built from a different note, an edited response or a superseded request.
+export function outlineWithCards(current:Studio,saved:Studio|undefined,view:Studio){
+  if(!saved||saved===view)return current;
+  const shown=view.turns.at(-1)?.result;
+  const base=saved.turns.at(-1)?.result;
+  if(!shown||!base||shown===base||base.noteId!==shown.noteId||base.requestId!==shown.requestId||
+     base.revision!==shown.revision||base.shape.answer!==shown.shape.answer)return current;
+  const turn=current.turns.at(-1);
+  if(!turn||missingTripCards(current,base.noteId)?.result!==turn.result||
+     JSON.stringify(turn.result)!==JSON.stringify(base))return current;
+  const identity=(rows:typeof base.shape.places)=>JSON.stringify(rows.map(([id,name,region,kind,summary,,local])=>
+    [id,name,region,kind,summary,local]));
+  if(identity(shown.shape.places)!==identity(base.shape.places))return current;
+  const result={...base,shape:shown.shape,ground:shown.ground};
+  return {...current,turns:current.turns.map(t=>t===turn?{...t,result}:t)};
+}
+
 export function applyOutline(plan:TripPlan,s:Studio,id:string){
   const route=unappliedOutline(s,plan);
   if(!route||route.id!==id)throw Error('行程或条件已有变化，请先查看最新安排。');
   for(const [index,day] of route.days.entries()){
     plan.days[index].title=day.label;
-    plan.days[index].items=day.places.map(placeItem);
+    plan.days[index].items=outlineVisits(day.places,travelDay(plan.schedule?.startDate,index),day.hint);
   }
 }
 
@@ -81,7 +104,7 @@ export function remainingOutline(s:Studio,plan?:TripPlan){
     const places=d.places.filter(p=>!visits.some(t=>t.journey?.placeKey===p.key||
       p.point.openSource&&p.point.openSource===t.map?.from.openSource));
     if(d.places.length&&!places.length)return [];
-    return [{i,places,title:places.length===d.places.length?d.label:d.area+' · '+places[0].name}];
+    return [{i,places,hint:d.hint,title:places.length===d.places.length?d.label:d.area+' · '+places[0].name}];
   });
   return rows.length?{id:route.id,rows}:undefined;
 }
@@ -92,6 +115,6 @@ export function fillOutline(plan:TripPlan,s:Studio,id:string){
   for(const row of rest.rows){
     const day=plan.days[row.i];
     day.title=row.title;
-    day.items=row.places.map(placeItem);
+    day.items=outlineVisits(row.places,travelDay(plan.schedule?.startDate,row.i),row.hint);
   }
 }

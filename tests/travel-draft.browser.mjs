@@ -252,7 +252,9 @@ async function checkTrip(newPage,start){
   assert.equal(await suggestion.evaluate(el=>el===document.activeElement),true);
   await page.getByRole('tab',{name:'行程',exact:true}).click();
   assert.equal(await schedule.locator('.qds-draft-days').count(),0);
-  await schedule.locator('.qds-proposal').click();
+  assert.equal(await schedule.count(),0);
+  await page.locator('#qds-article .qds-agenda').waitFor();
+  await suggestion.click();
   await draft.locator('summary').nth(1).click();
   await draft.getByText(names[1],{exact:true}).first().waitFor();
   await button('采用到行程').click();

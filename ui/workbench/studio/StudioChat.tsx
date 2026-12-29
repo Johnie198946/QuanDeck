@@ -206,7 +206,7 @@ function Suggestions({matches,ideas}:{matches:StudioPlace[];ideas:boolean}){
   const {open,studio,plan}=useStudio();
   return matches.slice(0,3).map(p=>{
     const fit=ideas&&placeFit(p,studio,plan);
-    return <button type="button" key={p.key} onClick={()=>open(p)}>
+    return <button type="button" key={p.key} title={p.name} onClick={()=>open(p)}>
     <PlaceCover place={p}/><span>{p.name}<PlaceTime place={p}/>
       {ideas&&p.summary?<small className="qds-idea-play">{fit?[fit.label,fit.reason].filter(Boolean).join(' · '):p.summary}</small>:<small>{p.kind}</small>}
     </span>
@@ -245,7 +245,7 @@ function Responses({result,turn}:{result:StudioResult;turn:StudioTurn}){
   const matches=options.map(place=>places.find(p=>p.capture?.parent&&p.key===place.key&&p.turn===place.turn)||findVenue(places,place)||place)
     .filter((p,i,all)=>all.findIndex(x=>x.key===p.key)===i);
   return <>
-    {matches.length>0&&<div className="qds-suggestions">
+    {matches.length>0&&<div className="qds-suggestions" data-capsules={studio.kind==='travel'&&matches.length>=3||undefined}>
       <SavedSuggestions matches={matches} ideas={ideas} selectable={studio.kind==='travel'&&!!(turn.result||turn.candidates)}/>
       {studio.kind==='travel'&&ideas&&<button type="button" className="qds-text" onClick={()=>mapPlaces(matches)}><Icon name="map" size={14}/>在地图上看这 {matches.length} 处</button>}
       {(!latest||matches.length>3)&&<button type="button" className="qds-text" onClick={()=>exploreRound(turn.id)}>看全部地点 <Icon name="arrow-right" size={14}/></button>}
@@ -497,9 +497,9 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
     {turn.dialogue&&replies?.map(({question,answer},i)=><div className="qds-me" key={i}><small>{question}</small>{answer}</div>)}
     {turn.dialogue&&issue&&<p className="qds-meta" role="status">{issue}</p>}
     {side&&<ImpactFindings check={side.check} turn={turn}/>}
-    {outline&&<div className="qds-trip-outline-answer">
-      {early&&!receipt&&<><strong>地点库建议</strong><p>{early.shape.answer}</p></>}
-      {early&&!receipt&&latest&&!turn.stopped&&<ChatOutline/>}
+    {early&&!receipt&&!live&&<div className="qds-trip-outline-answer">
+      <ResultMarkdown text={early.shape.answer}/>
+      {latest&&!turn.stopped&&<ChatOutline turnId={turn.id}/>}
     </div>}
     {live&&p?.planning&&!receipt?<div className="qds-progress">
       <Author name={p.provider} connection={turn.agentConnectionId}/>
@@ -515,12 +515,14 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
           label={activity?.looking?[activity.label,activity.detail].filter(Boolean).join(' · '):undefined}/>}
       {flightSearch&&!!p.flightCards?.length&&<TravelFlightList cards={p.flightCards} inline/>}
       {p.update&&!p.text&&!live.cancelled&&<p className="qds-meta" role="status">{p.update}</p>}
+      {!p.text&&early&&<ResultMarkdown text={early.shape.answer}/>}
       {p.text&&<StreamingResponse text={p.text} className="qds-stream" active={!live.cancelled&&!live.background}><ResultMarkdown text={streamingMarkdownPreview(p.text)}/></StreamingResponse>}
+      {early&&latest&&!turn.stopped&&!live.cancelled&&<ChatOutline turnId={turn.id}/>}
       {turn.mode==='ideas'&&p.stage==='searching'&&!outline&&!p.text&&!p.ideas?.length&&!turn.candidates&&!live.cancelled&&<PreviousIdeas question={turn.question}/>}
       {live.background&&turn.mode==='plan'?
         active&&<button type="button" className="qds-text" onClick={()=>go(studio.planning?'schedule':'body')}>
           {studio.planning?'行程已采用，可继续查交通':'查看正文'} <Icon name="arrow-right" size={14}/></button>:
-        turn.candidates&&(live.background||turn.mode==='ideas'||turn.dialogue)?<Responses result={turn.candidates} turn={turn}/>:turn.mode==='ideas'&&<IdeaText/>}
+        turn.candidates&&(live.background||turn.mode==='ideas'||turn.dialogue)?<Responses result={turn.candidates} turn={turn}/>:turn.mode==='ideas'&&(!turn.dialogue||!p.text)&&<IdeaText/>}
       {!flightSearch&&(!activity?.looking||live.background)&&<div className={live.background?'qds-status qds-actions':'qds-status'}>{!activity?.looking&&<StudioStatus job={live} turn={turn}/>}
         {live.background&&<button type="button" className="qds-text" disabled={live.cancelled}
           onClick={()=>void stopStudio(note.id,turn.id).catch(e=>notify(message(e),true))}>{turn.candidates?.catalog?.ready?'停止建议':turn.dialogue?'停止同步':'停止补充'}</button>}
@@ -539,7 +541,7 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
         </details></>:replyText}
       {!typing&&<>
       {turn.media?.photoBrief&&<PhotoBriefSources note={note} turn={turn}/>}
-      {outline&&latest&&!turn.stopped&&<ChatOutline/>}
+      {outline&&latest&&!turn.stopped&&<ChatOutline turnId={turn.id}/>}
       {!pendingDays&&receipt.planning&&<PlanChecks value={receipt.planning}/>}
       {receipt.unstructured&&<p className="qds-meta">已保留原回复，这次未生成结构化卡片。</p>}
       {!!turn.findings?.length&&<details className="qds-finding-reply"><summary>{findingSummary(turn.findings)}</summary><TripFindingList turn={turn}/></details>}

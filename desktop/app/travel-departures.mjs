@@ -104,7 +104,7 @@ export function oneChange(html,query,after){
   return found.sort((a,b)=>a.dep.localeCompare(b.dep)||a.arr.localeCompare(b.arr));
 }
 
-export async function laterServices(input,{read,holidays,normalize}){
+export async function laterServices(input,{read,holidays,normalize,operator}){
   const {from,to,day,after,kind}=input||{};
   if(!/^\d{4}-\d\d-\d\d$/.test(day)||!Number.isFinite(Date.parse(day))||
      new Date(day).toISOString().slice(0,10)!==day||typeof after!=='string'||!after||clock(after)!==after||
@@ -115,6 +115,12 @@ export async function laterServices(input,{read,holidays,normalize}){
     return regularExpress(input,html,fares,calendar);
   }
   if(!['regular','express','bullet'].includes(kind))return [];
+  if(input.operatorOnly===true){
+    // Background checks may read a carrier timetable, never a third-party
+    // search result. Do not include personal text in the provider query.
+    if(!operator)return [];
+    return operator({from,to,day,after,kind});
+  }
   const type=kind==='bullet'?'新幹線':kind==='express'?'特急':'';
   const names=value=>input.connections===true?normalize(value,[]).replace(/银/g,'銀'):normalize(value,[]);
   const query=stationQuery([after,after,'train',type,from,to],day,names,[],after);

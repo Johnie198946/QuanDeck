@@ -1677,8 +1677,19 @@ if (ownsInstance) app.whenReady().then(async () => {
     finally{readingTravelUpload=false}
   });
   const readPlaces=placeReader(()=>online.travelCatalog());
-  handle('knowledge-travel-places', input=>{
+  handle('knowledge-travel-places', async input=>{
     if(maintenanceActive||!input)return {rows:[]};
+    if(input.kind==='receipt'){
+      const {noteId,requestId}=input;
+      if(typeof noteId!=='string'||typeof requestId!=='string')return {rows:[]};
+      const [{missingTripCards},{restoreTripCards}]=await Promise.all([
+        import('./workdeck-core.mjs'),import('./travel-agent-first.mjs')]);
+      const current=store.watchDocument(knowledgeKey,library=>library?.notes.find(n=>n.id===noteId&&!n.archivedAt));
+      return restoreTripCards({noteId,requestId},()=>{
+        const note=!maintenanceActive&&current();
+        return note?.studio&&missingTripCards(note.studio,noteId);
+      },online.travelCatalog());
+    }
     if(input.kind==='visit'){
       const {kind,question,area,food,anchor}=input;
       return readPlaces({kind,question,area,food:food===true,anchor});

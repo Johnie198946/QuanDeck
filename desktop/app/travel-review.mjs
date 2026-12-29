@@ -1,4 +1,4 @@
-import {dayTiming} from './travel-timing.mjs';
+import {dayTiming,travelPace} from './travel-timing.mjs';
 import {reviewSources} from './travel-review-sources.mjs';
 // Domain-independent reconciliation. This module has no named destinations or prefilled times.
 import {photoWindow,waitingInfo,railPhotoVisit,stationPhotoWindow,descentRisk,photoReturn} from './travel-window.mjs';
@@ -98,9 +98,16 @@ function walkingShoot(events,request){
  return {key:JSON.stringify(keys),times};
 }
 
+// Local audit metadata only. Comparing the underlying service avoids
+// coupling a second pass to translated warning text or quoted place names.
+const auditRide=new WeakMap();
 export function planAudit(plan,request,evidence={},planning){
  const ds=array(plan?.days),slips=[],daysOff=new Set(array(evidence?.holidays).map(h=>h.day));
- const put=(kind,index,why,level=2,comparedDay)=>slips.push({kind,day:index==null?0:index+1,why,level,...(comparedDay&&{comparedDay})});
+ const put=(kind,index,why,level=2,comparedDay,ride)=>{
+   const slip={kind,day:index==null?0:index+1,why,level,...(comparedDay&&{comparedDay})};
+   if(ride)auditRide.set(slip,JSON.stringify(ride.slice(2,6)));
+   slips.push(slip);
+ };
  const dayCount=planning?.total||requestedDays(request);
  const floating=planning?.flexible&&!plan.start;
  if(!ds.length||!floating&&!Number.isFinite(Date.parse(plan.start+'T12:00Z'))){put('empty',null,'缺少日程或出发日',100);return slips}
@@ -183,9 +190,13 @@ export function planAudit(plan,request,evidence={},planning){
    if(!Array.isArray(e)){put('fields',i,'缺少该项目的时段与起讫。',15);continue}
    const prev=events[k-1],from=minutes(e[0]),to=minutes(e[1]),prior=minutes(prev?.[1]),body=[e[3],e[6],e[11]].join(' ');
    if(from==null||to==null||to<=from)put('time',i,'「'+e[3]+'」起止时间需要检查。',6);
-   else if(prior!=null&&prior>from)put('overlap',i,'「'+prev[3]+'」与「'+e[3]+'」重叠 '+(prior-from)+' 分钟。',9);
-   else if(prev&&prior!=null&&moving.test(e[2])&&from-prior<buffer(prev,e))
-     put('change',i,'「'+prev[3]+'」到「'+e[3]+'」只留 '+(from-prior)+' 分钟，建议预留 '+buffer(prev,e)+' 分钟。请查实可行接驳，建议窗口可前移，已知班次保持原时刻。',4);
+   else if(prior!=null&&prior>from)put('overlap',i,'「'+prev[3]+'」与「'+e[3]+'」重叠 '+(prior-from)+' 分钟。',moving.test(e[2])?43:9,undefined,e);
+   else if(prev&&prior!=null&&moving.test(e[2])&&from-prior<buffer(prev,e)){
+     const high=buffer(prev,e,true)>buffer(prev,e);
+     put('change',i,'「'+prev[3]+'」到「'+e[3]+'」只留 '+(from-prior)+' 分钟，'+
+       (high?'重要班次建议提前 30 分钟到，至少留足 15 分钟。':'建议预留 '+buffer(prev,e)+' 分钟。')+
+       '请查实可行接驳，建议窗口可前移，已知班次保持原时刻。',high?42:4,undefined,e);
+   }
    const hotelRest=!!e[7]&&/(?:休息|午休|休整|歇息)/.test(e[3])&&
      !/候车|等车|等候|换乘|站厅|站前广场/.test(e[3])&&
      array(plan.places).some(p=>p[0]===e[7]&&/住宿|酒店|旅店|旅馆|旅館|ホテル|民宿|inn|hotel/i.test(p[3]));
@@ -285,7 +296,8 @@ export function requestCheck({plan,issues,ground,days},sources=[]){
 遇到铁路参考班次时，能排入的按表中出发和实际到达精确填写，标 reference，标明原表适用月份并引用新列车链接。更换车次需另附可靠出处。没有凭据不得编造。在站内拍列车时核对该站的到发时间。只拍站房不用提供列车时刻。避免把次日拍摄或返程提醒当成此刻的拍摄。不同编号的桥梁和车站到发应分开核对。先查资料版本。多条可行窗口优先选择能同时拍到不同方向列车、准备与撤离充裕的时段。已约束的行程优先。不要把预约截止错当发车时刻。下撤后若赶不上车，改拍较早的车次或先落实替代返程，再放弃原接驳。在桥边或观景机位拍列车时要看原始通过时刻表的图片，把拍摄参考按「下行约 HH:MM 过桥」写入合适的活动的做法，先留足到位和下山时间，按具体方向写活动说明，核对接驳和预约截止，标为参考；碰到周末或节假日要看实际停运范围。拍摄不等于乘车，原表图片读不出时，再找沿线官网按机位列出的文字版通过时间，须同名同方向并附原页。仍读不到就标待核，绝不以车站时间代替。上山后先留15分钟准备，明确最迟下山时刻。用餐、入浴接待时段与返回班次要衔接。整天项目从前一晚开始就住在当地。保持原始日期和用户亲自固定的安排。
 对日归温泉，优先沿官网或市町村旅游页「問合せ先 / URL」找实际运营公司的该馆专页。检索日文全名＋日帰り入浴時間＋清掃＋休館日。旧骑行导览、订房平台、物产店和住客用浴场不是当日外客入浴依据。若有时段问题，至少核对经营方与观光部门两页，冲突时只排当天能用的交集，接车相应后移。无可比依据则写明待核和同地备选。即使只补充资料也返回对应整天 patches，在 profiles 里用既有地点 id 更新 hours、fee、sources、entryHours。entryHours 按原格式，每个来源单列 [来源id,"operator"或"guide","开始HH:MM","结束HH:MM","最后入场HH:MM或空串",[每周休馆日数字周一1至周日7]]。运营方和导览页各自核价，写清按哪页选择，不可让旧文案继续声称上午可用。
 遇接车、送站或预约巴士时，回到车站、设施或运营方的原页核实预约规则、绝对截止日期、服务时间、是否仅按到发班次接送。抵达早于营业且接送只配合列车时，等到开门并不能保证有车。改选适用班次或写清无法确认时无需接送的备选。不得从开门时间推导接车时间。
-核对每对相邻的列车、巴士、轮船和飞机。转乘留足步行、等车、行李时间，同分钟换乘请改为可行班次；如无对应日期时刻，仅标建议窗口，不挪用已公布班次。出发机场办理手续按 visit 记录，不等于航班。\n原方案首日 ${plan.start}，共 ${plan.days.length} 天。需解决的冲突如下
+${travelPace}
+核对每对相邻的列车、巴士、轮船和飞机。同分钟换乘请改为可行班次。如无对应日期时刻，仅标建议窗口，不挪用已公布班次。出发机场办理手续按 visit 记录，不等于航班。\n原方案首日 ${plan.start}，共 ${plan.days.length} 天。需解决的冲突如下
 ${JSON.stringify(issues.slice(0,22).map(v=>[v.day,v.why]))}
 按日号、项目序号、起讫站、时刻、车次、资料年月与运营方链接排列的公开参考（非预订）
 ${JSON.stringify(rs)}
@@ -355,7 +367,11 @@ export function unpackReview(text){
 }
 export function assess(before,after){
  const critical=x=>x.filter(y=>y.level>=8);
- return penalty(after)<penalty(before)&&critical(after).every(q=>critical(before).some(p=>q.kind===p.kind&&(!p.day||!q.day||q.day===p.day)))
+ // Replacing an overlap with an insufficient buffer is progress only for
+ // the same departure. It still blocks adoption and triggers the second pass.
+ return penalty(after)<penalty(before)&&critical(after).every(q=>critical(before).some(p=>
+   (q.kind===p.kind||q.kind==='change'&&p.kind==='overlap'&&p.level===43&&q.day===p.day&&
+     auditRide.has(q)&&auditRide.get(q)===auditRide.get(p))&&(!p.day||!q.day||q.day===p.day)))
 }
 
 

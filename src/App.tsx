@@ -1,4 +1,5 @@
 import {OutlineCenter} from './components/projects/OutlineReview';
+import {ConversationAccess} from './components/chat/ConversationAccess';
 import {useExperienceLearning} from './state/useExperienceLearning';
 import { readNoteAnswerHref } from './data/noteAnswerHref';
 import { taskKey } from './data/collaboration';
@@ -511,6 +512,15 @@ function Workbench() {
                 renderEditor={(note,library)=><ProjectWorkingEditor embedded key={note.id} note={note} isSaved library={library} projects={[snap]} onOpenReceipt={openReceipt} onOpenWorkspaceSource={openWorkspaceSource}/>}
                 />;
   return <WorkspaceAssistantProvider projects={projects} openSource={openWorkspaceSource} navigate={openChatTool}>
+    <ConversationAccess start={()=>{
+      if(activePage==='projects'&&snap.project.id&&(workspace||projectView==='journal'||projectView==='results')){
+        void openProject(snap.project.id,'analysis');return 'discussion';
+      }
+      showNotes({view:'start'});
+      setSelectedNote(undefined);setNoteDraft(undefined);
+      drillInto('notes');
+      return 'start';
+    }}>
     <OutlineCenter group={(id,task)=>void openProject(id,'space',task?'task:'+task:'')}
     note={ref=>openNote(ref.noteId,ref.todoId,ref.lineIndex,ref.selection?.quote,ref.selection,ref.answerRef?.id)}>
     <div className={'qd-product-shell' + (activePage === 'home' ? ' qd-home-shell' : activePage === 'notes' ? ' qd-notes-shell' : activePage === 'projects' ? ' qd-projects-shell' : '')}>
@@ -572,7 +582,7 @@ function Workbench() {
     <MergeFxLayer />
     <AgentToolPrompts/>
     <Toasts projectSpace={activePage==='projects' && projectView==='space'}/>
-  </div></OutlineCenter></WorkspaceAssistantProvider>;
+  </div></OutlineCenter></ConversationAccess></WorkspaceAssistantProvider>;
 }
 
 export default function App() {

@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs';
 import {readTravelPage} from './online-client.mjs';
 import {publicVenuePage,selection,visitNotes} from './travel-catalog.mjs';
 import {filterKey,permitSearch,venueIdentity} from './travel-place-keys.mjs';
-import {freshPlace,areaOf,atlasLabel,browseQuery,destinationArea,textKey,routeQuery} from './travel-query.mjs';
+import {freshPlace,areaOf,atlasLabel,browseQuery,destinationArea,stopName,textKey,routeQuery} from './travel-query.mjs';
 import {stopLabels,visitCard} from './travel-visit.mjs';
 import {travelTopics,wantsPlaces} from './travel-topics.mjs';
 
@@ -173,25 +173,32 @@ export async function queryPlaces(catalog,request,signal,seen,onLookup){
 export async function lookupStops(catalog,places,signal,onLookup){
   const allow=permissions();
   const keys=[...new Set(places.flatMap(([,name,,,,,local])=>{
-    const key=allow.approved('name',textKey(name))||local&&allow.approved('name',textKey(local));
+    const key=allow.approved('name',stopName(name))||local&&allow.approved('name',stopName(local));
     return key?[key]:[];
   }))];
   if(!keys.length)return [];
   onLookup?.();
   if(!catalog)throw Error('Missing catalogue');
-  return readTravelPage(signal,async stop=>{
-    const rows=[];
-    for(let start=0;start<keys.length;start+=4){
-      stop.throwIfAborted();
-      const batch=keys.slice(start,start+4);
-      const result=await catalog.search(batch,stop);
-      if(result?.local||!Array.isArray(result?.items)||result.items.length>batch.length*6)throw Error('Invalid catalogue');
-      for(const card of reviewed(result.items,batch)){
-        if(!rows.some(r=>r.source===card.source))rows.push(card);
-      }
+  // Keep completed groups even if one connection hangs. The owner still
+  // checks cancellation and the turn revision before applying any results.
+  const groups=[];
+  let cursor=0,failed;
+  async function worker(){
+    while(cursor<keys.length&&!signal?.aborted){
+      const start=cursor;
+      cursor+=4;
+      const batch=keys.slice(start,cursor);
+      try{
+        const result=await readTravelPage(signal,stop=>catalog.search(batch,stop));
+        if(result?.local||!Array.isArray(result?.items)||result.items.length>batch.length*6)throw Error('Invalid catalogue');
+        groups[start/4]=reviewed(result.items,batch);
+      }catch(error){failed=error}
     }
-    return rows;
-  });
+  }
+  await Promise.all(Array.from({length:Math.min(3,Math.ceil(keys.length/4))},worker));
+  const rows=groups.flat();
+  if(!rows.length&&failed)throw failed;
+  return [...new Map(rows.map(card=>[card.source,card])).values()];
 }
 
 // Independent lookups can share a pending transport only. A new action after

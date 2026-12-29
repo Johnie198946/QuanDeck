@@ -1,3 +1,4 @@
+import {useSidebar} from './StudioInspector';
 import {routeQuery} from '../../../desktop/app/travel-query.mjs';
 import {PlaceTime} from './TimeRail';
 import {useTripPlaces} from '../useTripPlaces';
@@ -72,6 +73,7 @@ function ratingLine(detail?:{rating?:number;reviews?:number;priceTier?:number}){
 export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTarget?:MapRouteTarget;located?:StudioPlace;origin:Tab;single:boolean;keys?:string[];subset?:boolean}){
   const {travelPrompt,plan,day,selectDay,places,note,go,arrange,open,studio,entries:byItem,collectText,busy,notify,capturePlace,locate,brief}=useStudio();
   const suggestions=useMemo(()=>recommendedPlaces(studio,places).all,[studio,places]);
+  const side=useSidebar();
   const draft=useMemo(()=>unappliedOutline(studio,plan),[studio,plan]);
   const where=useMemo(()=>listedDestinations(studio.trip),[studio.trip]);
   const {entries:destinations,route:whereRoute}=useMemo(()=>destinationMap(where,places,plan),[where,places,plan]);
@@ -392,8 +394,8 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
         <button key={key} type="button" aria-pressed={!layer&&scope===key} onClick={()=>choose(key)}>{text}</button>)}</TravelDates></div>}
       {!!studio.mapRoutes?.length&&<button type="button" className="qds-btn qds-ride-toggle" aria-expanded={shelf&&expanded}
         onClick={()=>{reset();if(!shelf||!expanded){showShelf(true);expand(true)}}}>已存路线 {studio.mapRoutes.length}</button>}
-      {draft&&<button type="button" className="qds-btn" onClick={()=>go('schedule')}>
-        {draft.days.length} 天草案<Icon name="chevron-right" size={13}/></button>}
+      {draft&&side&&<button type="button" className="qds-btn" onClick={()=>side.locate(draft.id)}>
+        查看路线建议<Icon name="chevron-right" size={13}/></button>}
       {typeof scope==='number'&&!!plan&&plan.days[scope]?.items.length>1&&<PlanRecheck day={scope}/>}
       {scope!=='places'&&scope!=='picks'&&scope!=='where'&&<CheckStations/>}
     </div>}

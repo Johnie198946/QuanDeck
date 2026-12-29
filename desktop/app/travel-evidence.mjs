@@ -299,7 +299,15 @@ function japanStation(a,places){
  return clean(token).replace(/[东见宫桥县汤庄泷驿泽岛滨广线户后关冈长]/g,k=>
    ({'东':'東','见':'見','宫':'宮','桥':'橋','县':'県','汤':'湯','庄':'荘','泷':'滝','驿':'駅','泽':'沢','岛':'島','滨':'浜','广':'広','线':'線','户':'戸','后':'後','关':'関','冈':'岡','长':'長'})[k]||k)
 }
-export const nextDirectTrains=input=>laterServices(input,{read:publicText,holidays,normalize:japanStation});
+async function operator({from,to,day,after,kind}){
+ const signal=AbortSignal.timeout(12000);
+ const dates=await holidays(signal).catch(()=>new Map());
+ const services=await listedWindows([after,after,'train','',from,to,'','','','plan'],day,[],dates,signal);
+ return services.filter(s=>s.checkedRoute&&s.forDay===day&&s.serviceDay==='listed'&&s.dep>=after&&s.arr>s.dep&&
+   pathOnly(s.url,home)&&(!kind||kind==='regular'||(kind==='bullet'?/新幹線/:/特急/).test(s.train+' '+s.boardName)))
+   .map(s=>({dep:s.dep,arr:s.arr,train:s.train,line:s.boardName,timetable:day+' JR 东日本时刻表',operator:true,url:s.url}));
+}
+export const nextDirectTrains=input=>laterServices(input,{read:publicText,holidays,normalize:japanStation,operator});
 async function railCheck(leg,date,places,evidence,hols,signal){
  const [, , mode,,start,end,,,,kind]=leg;
  if(mode!=='train'||!start||!end||!Number.isFinite(min(leg[0])))return;

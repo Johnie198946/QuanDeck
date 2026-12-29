@@ -37,6 +37,21 @@ export function tripStopScope(s:Studio,t:StudioTurn){
     !s.clips?.length&&!s.collected?.length&&!s.work?.refs?.length;
 }
 
+// Restore an empty or partial public read when revisiting a saved response.
+// Both processes check the saved scope. IPC carries IDs, never place labels.
+export function missingTripCards(s:Studio,noteId:string){
+  const t=s.turns.at(-1),r=t?.result;
+  if(s.kind!=='travel'||!t?.dialogue||!r||!plain(t)||!sameTripRequest(s,t)||!safe(t.question)||
+    !r.catalog?.lookup||r.requestId!==t.id||r.noteId!==noteId||r.mode!==t.mode||
+    !r.sourceIds?.includes(noteId+'@'+r.revision)||s.clips?.length||s.collected?.length||s.work?.refs?.length||
+    !r.shape.places.length||r.shape.places.length>36)return;
+  const places=r.shape.places.filter(row=>{
+    const profile=r.shape.profiles.find(p=>p.id===row[0]);
+    return !row[5]&&profile&&!profile.catalogAt&&!profile.photos.length&&!profile.address&&!profile.mapMarker;
+  });
+  if(places.length)return {result:r,places};
+}
+
 // This gate authorizes no network operation. Only the committed latest turn
 // may supply a read-only query after a decision or for a guest search.
 export function tripPlaceScope(s:Studio,t:StudioTurn){

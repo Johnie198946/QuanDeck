@@ -1,4 +1,5 @@
 import {ChatAgent} from '../../src/components/chat/ChatAgent';
+import {useConversationEntry} from '../../src/components/chat/ConversationAccess';
 import {AgentLogo} from '../../src/components/ui/AgentLogo';
 import {isLocalOnly} from '../../src/data/chat/privacy';
 import {PromptButton} from '../../src/components/ui/ai/PromptButton';
@@ -43,6 +44,7 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,sele
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const fileInput=useRef<HTMLInputElement>(null),locked=useRef(false),alive=useRef(true);
   const latest=useRef(draft),field=useRef<HTMLTextAreaElement>(null);
+  useConversationEntry('task',field);
   const [experience,setExperience]=useState<{id:string;label:string}>();
   async function rememberInput(id:string,text:string) {
     try {

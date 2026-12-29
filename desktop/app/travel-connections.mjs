@@ -2,6 +2,7 @@
 // services. Never interpret a commuter pass, an IC discount, a fare for a
 // different time, or a multi-train search result as this leg's ordinary fare.
 import {terminalDescription,terminalStation} from './rail-stop-name.mjs';
+import {departureWindow} from './travel-timing.mjs';
 const minute=s=>/^([01]\d|2[0-3]):[0-5]\d$/.test(s)?+s.slice(0,2)*60+ +s.slice(3):NaN;
 const norm=s=>String(s||'').normalize('NFKC').trim();
 const station=s=>norm(s).replace(/(?:駅|站)$/u,'').replace(/\s/g,'');
@@ -129,7 +130,7 @@ export function readRailChoices(html,query,points=[]){
 // A search from the proposed departure hides earlier services even when the
 // day has a multi-hour wait. Keep both results, never shorten a booked visit.
 const clockText=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
-const fixedRide=e=>!['plan','reference'].includes(e?.[9])||/已购|已订|已预订|不可改|已锁定|指定时间|固定班次/.test(e[3]+e[6]);
+const fixedRide=e=>!['plan','reference'].includes(e?.[9])||/已购|已买票|已出票|已订|已预订|不可改|已锁定|指定时间|固定班次/.test(e[3]+e[6]);
 function flexibleStop(e,stationName){
   if(e?.[2]!=='visit'||e[9]!=='plan'||minute(e[1])-minute(e[0])<150)return false;
   if(!/候车|等车|等候|等待|取暖|休息|避寒|午餐|用餐|站房|暖身/.test(e[3])||
@@ -244,15 +245,41 @@ export function matchServices(e,i,k,day,ground={}){
   return rows.filter(t=>minute(t.arr)>minute(t.dep)).sort((a,b)=>minute(a.dep)-minute(b.dep));
 }
 
-const boarding=(row)=>['bus','train','flight','boat','car'].includes(row?.[2]);
-export function buffer(prev,row){
-  if(!prev||!boarding(row))return 0;
-  if(prev[2]===row[2]&&/同车直通|无需换车|无需下车|直通运转/.test(row[6]))return 0;
-  if(prev[2]==='visit'&&/检票|站台|候车|乘车|月台|等车|上车|ホーム|改札|候机|值机|登机/.test(prev[3]))return 0;
-  if(prev[2]==='flight'||row[2]==='flight')return 90;
-  return boarding(prev)||row[2]==='car'?15:10;
+export function buffer(prev,row,preferred=false){
+  if(!prev||!row)return 0;
+  const wait=prev[2]==='visit'&&/检票|站台|候车|乘车|月台|等车|上车|ホーム|改札|候机|值机|登机/.test(prev[3])&&
+    !/步行|换站|寄存|行李|[购取买]票|吃|餐|拍摄|购物|换乘|换月台/.test(prev[3]);
+  const credit=wait?minute(prev[1])-minute(prev[0]):0;
+  const rule=departureWindow({mode:prev[2],credit},{mode:row[2],title:row[3],detail:row[6]});
+  return preferred?rule.goal:rule.minimum;
 }
 const gapBefore=(a,b)=>a?minute(b.dep)-minute(a[1]):999;
+export function prepareTransfers(batch,scheduled=[]){
+  let unsafe='';
+  for(const {n,events} of batch){
+    for(let k=1;k<events.length;k++){
+      const row=events[k],prev=events[k-1];
+      const goal=buffer(prev,row,true),minimum=buffer(prev,row);
+      if(goal<=minimum)continue;
+      const start=minute(prev[0]),end=minute(prev[1]),dep=minute(row[0]);
+      if(dep-end>=goal)continue;
+      // Never invent a departure, trim the activity or overwrite an authored
+      // approach. Move only an unsourced walk/bike into an unoccupied gap.
+      if(['walk','bike'].includes(prev[2])&&!prev[8]&&(!prev[9]||prev[9]==='plan')&&
+         !/固定|预[订约]|[0-9]{1,2}[:：][0-9]{2}/.test(prev.slice(3,7).join(' '))&&
+         !scheduled.some(r=>r[0]===n)){
+        const earliest=k>1?minute(events[k-2][1]):0;
+        const shift=Math.min(start-earliest,goal-(dep-end));
+        if(shift>0&&dep-end+shift>=minimum){
+          prev[0]=clockText(start-shift);
+          prev[1]=clockText(end-shift);
+        }
+      }
+      if(dep-minute(prev[1])<minimum&&!unsafe)unsafe='第 '+n+' 天，'+prev[1]+' 结束后赶不上 '+row[0]+' 的「'+row[3]+'」。';
+    }
+  }
+  return unsafe;
+}
 const gapAfter=(a,b)=>b?minute(b[0])-minute(a.arr):999;
 const validTimes=e=>!e||minute(e[1])>minute(e[0]);
 const travelFare=t=>'JPY '+t.fare.toLocaleString('en-US')+' / 人 · 单程'+(t.seat?' · '+t.seat:'')+
@@ -263,7 +290,7 @@ function fits(row,service,prev,next){
   if(!validTimes(row)||!validTimes(prev)||!validTimes(next))return false;
   if(gapBefore(prev,service)<buffer(prev,row)||gapAfter(service,next)<buffer(row,next))return false;
   if(Math.abs(minute(service.dep)-minute(row[0]))>75||Math.abs(minute(service.arr)-minute(row[1]))>90)return false;
-  if(row[9]!=='plan'||/已购|已订|已预订|不可改|已锁定|指定时间|固定班次/.test(row[3]+row[6]))return false;
+  if(row[9]!=='plan'||fixedRide(row))return false;
   if(/\d{1,2}:\d\d/.test(row[3]+row[6])||/\d{2,5}[A-Z号]/.test(row[3]))return false;
   return true;
 }
@@ -280,10 +307,12 @@ export function alignRail(shape,ground){
     const prev=d.events[k-1],next=d.events[k+1];
     const claimed=norm(e[3]+' '+e[6]).match(/(?:^|[^0-9A-Z])([0-9]{2,5}[BDMFGK])(?=$|[^0-9A-Z])/)?.[1];
     const before=[e[0],e[1]],exact=options.find(x=>x.dep===e[0]&&x.arr===e[1]&&(!claimed||!x.train||claimed===x.train));
-    const score=x=>Math.abs(minute(x.dep)-minute(e[0]))*2+Math.abs(minute(x.arr)-minute(e[1]));
+    const comfortable=x=>gapBefore(prev,x)>=buffer(prev,e,true)&&gapAfter(x,next)>=buffer(e,next,true);
+    const score=x=>(comfortable(x)?0:300)+Math.abs(minute(x.dep)-minute(e[0]))*2+Math.abs(minute(x.arr)-minute(e[1]));
     const can=claimed?[]:options.filter(x=>fits(e,x,prev,next)).sort((a,b)=>score(a)-score(b));
-    const selected=exact||can[0];
-    const changed=!!selected&&!exact;
+    const safe=exact&&gapBefore(prev,exact)>=buffer(prev,e)&&gapAfter(exact,next)>=buffer(e,next);
+    const selected=safe&&(comfortable(exact)||!can.some(comfortable))?exact:can[0];
+    const changed=!!selected&&selected!==exact;
     const suggestion=selected||options.slice().sort((a,b)=>score(a)-score(b))[0];
     const available={i,k,day,before,options,selected,changed,beforeGap:gapBefore(prev,suggestion),afterGap:gapAfter(suggestion,next)};
     matched.push(available);
@@ -298,7 +327,7 @@ export function alignRail(shape,ground){
     if(e[9]==='plan')e[9]='reference';
     e[8]=[...new Set([...String(e[8]||'').split(','),reference,cost].filter(Boolean))].join(',');
     if(cost&&selected.fare&&!alreadyPaid.test(e[10])&&!money.test(e[10]))e[10]=travelFare(selected);
-    const fallback=options.find(x=>minute(x.dep)>minute(selected.dep));
+    const fallback=options.find(x=>minute(x.dep)>minute(selected.dep)&&gapBefore(prev,x)>=buffer(prev,e));
     if(fallback&&(!e[11]||/待查|再查|下一班/.test(e[11]))&&!/\d{1,2}:\d\d/.test(e[11])){
       const note=next&&gapAfter(fallback,next)<buffer(e,next)?'，会影响下一项，需重排':'';
       e[11]=('后续参考 '+fallback.dep+'–'+fallback.arr+note+'。'+(e[11]||'')).slice(0,400);

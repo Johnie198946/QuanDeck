@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser=await chromium.launch({headless:true,channel:'chrome'});
-try {
-  const page=await browser.newPage({viewport:{width:1200,height:840}});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+await withIsolatedPage({viewport:{width:1200,height:840}},async page=>{
   const app=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
   page.setDefaultTimeout(6500);
   const photo='https://example.test/landmark.png';
@@ -115,4 +113,4 @@ try {
   await result.waitFor();
   assert.equal(await search.inputValue(),name);
   console.log('PASS: photos and place pills load without interaction; drag preview animates, keyboard reorders, order persists; double-click edits rendered bold text and saves formatting.');
-} finally {await browser.close();}
+});

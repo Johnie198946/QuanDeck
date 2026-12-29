@@ -1,11 +1,9 @@
 import {conversation} from './fixtures/existing-conversation.mjs';
 import assert from 'node:assert/strict';
 import {seedManagePrototype} from './fixtures/manage-prototype.mjs';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
-const browser=await chromium.launch({channel:'chrome',headless:true});
-try{
-  const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+await withIsolatedPage({viewport:{width:1440,height:900},reducedMotion:'reduce'},async page=>{
   page.setDefaultTimeout(8000);
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
@@ -27,8 +25,7 @@ try{
   await detail.getByRole('tab',{name:'进展记录'}).click();
   const progress=detail.getByRole('textbox',{name:'记录进展或补充任务要求'});
   const count=(personal=false)=>page.evaluate(async ({id,personal})=>{
-    const {localDataSource:api}=await import('/src/data/repository.ts');
-    const current=(await api.listProjects()).find(row=>row.project.id===id.ppt);
+    const current=JSON.parse(localStorage.getItem('quandeck.projects.v1')).projects[id.ppt];
     return current.tasks[id.slides][personal?'personalRecords':'inputs']?.length||0;
   },{id:ids,personal});
   const before=await count(),privateBefore=await count(true);
@@ -52,6 +49,7 @@ try{
   assert.equal(await detail.getByRole('button',{name:'清除本次问答'}).count(),0);
   const memo='仅本机，查看我的笔记';
   await progress.fill(memo);await progress.press('Control+Enter');
+  await detail.getByText('个人记录已保存。',{exact:true}).waitFor();
   await detail.locator('.qps-event-text').getByText(memo,{exact:true}).waitFor();
   assert.equal(await count(),before);
   assert.equal(await count(true),privateBefore+1);
@@ -75,4 +73,4 @@ try{
   assert.equal(await page.locator('.qchat-turn:visible,dialog[open]').count(),0);
   assert.deepEqual(errors,[]);
   console.log('PASS task conversation, numbered follow-up, settings, private draft isolation, no progress writes or home replies');
-}finally{await browser.close()}
+});

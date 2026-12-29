@@ -40,6 +40,7 @@ export async function runRoute({page,b,tab,data,jobs,searches,calls,nav,live}){
   await seed.press('Enter');
   const chat=page.locator('.qds-chat');
   const heart=b('聊天中想去 · 中尊寺',chat);
+  await chat.locator('.qds-suggestion').filter({hasText:'中尊寺'}).first().hover();
   await heart.click({trial:true});
   const visible=Math.round(performance.now()-begin);
   console.log(live?'live':'fixture','route clickable ms',visible,'server ms',searches[0]?.ms);

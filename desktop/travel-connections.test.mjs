@@ -145,7 +145,8 @@ test('boarding, arrivals on foot and through services have different margins',()
   const wait=event();wait[2]='visit';wait[3]='在站台候车';
   const direct=event();direct[6]='同车直通';
   assert.equal(buffer(train,walk),0);
-  assert.equal(buffer(walk,train),10);
+  assert.equal(buffer(walk,train),15);
+  assert.equal(buffer(walk,train,true),30);
   assert.equal(buffer(train,train),15);
   assert.equal(buffer(wait,train),0);
   assert.equal(buffer(train,direct),0);

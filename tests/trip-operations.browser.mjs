@@ -80,7 +80,9 @@ try{
   await button(right,'想去 · 海湾塔').first().click();
   await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k))?.notes[0]?.studio?.favorites?.length===1,key);
   await send('帮我生成行程');
-  await right.locator('.qds-proposal').click();await button(page,'采用到行程').click();
+  await page.locator('.qds-thread .qds-receipt').last().click();
+  assert.equal(await right.locator('.qds-proposal,.qds-trip-outline').count(),0);
+  await button(page,'采用到行程').click();
   await button(page,'加一站').waitFor();
   const initial=await plan(),count=requests.length;
   const add=async()=>{
@@ -196,7 +198,7 @@ try{
   await page.getByRole('navigation',{name:'主导航'}).waitFor();
   await inject();
   await button(page,'展开导航').click();
-  await button(page.getByRole('dialog',{name:'工作台导航'}),'笔记库').click();
+  await button(page.getByRole('dialog',{name:'工作台导航'}),'笔记库').press('Enter');
   await page.locator('[data-library-id="'+savedNote.id+'"]').click();
   await page.getByRole('tab',{name:'行程',exact:true}).click();
   assert.deepEqual(await plan(),savedNote.projectTripPlan);

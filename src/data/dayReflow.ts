@@ -183,13 +183,13 @@ export function reviewDay(plan:TripPlan|undefined,item:TripItem,day:number,start
      (/乘车|上车|车站|巴士站|站台|车站口|打车|乗り場|乗場|のりば|候车|タクシー|taxi|platform/i.test(lastWalk.title)||
       (moving.journey.mode==='train'&&lastWalk.journey.to.trim()===moving.journey.from.trim()&&
        /(?:站|駅|\bstation)$/i.test(lastWalk.journey.to.trim())&&lastWalk.title.trim().endsWith(lastWalk.journey.to.trim())))){
-    const margin=boardingMargin(lastWalk,moving);
-    const idle=at-finish(lastWalk)-margin;
+    const preferred=boardingMargin(lastWalk,moving,true);
+    const idle=at-finish(lastWalk)-preferred;
     if(idle<0&&moving.journey.mode==='train'&&at<begin(old!)&&
        lastWalk.journey.to.trim()&&lastWalk.journey.to.trim()===moving.journey.from.trim()){
       // A new departure must not reverse the trip to the station. Keep the
       // original boarding allowance, the whole walk, and all preceding stops.
-      const reserved=Math.max(margin,begin(old!)-finish(lastWalk));
+      const reserved=Math.max(preferred,begin(old!)-finish(lastWalk));
       const minutes=lastWalk.visitTime!.minutes;
       const next=at-reserved-minutes;
       if(next>=0&&before.slice(0,-1).every(t=>finish(t)+boardingMargin(t,lastWalk)<=next)&&
@@ -200,7 +200,7 @@ export function reviewDay(plan:TripPlan|undefined,item:TripItem,day:number,start
     }
     if(idle>=30){
       const later=begin(lastWalk)+idle;
-      review.approach={title:lastWalk.title,at:clockLabel(later),margin,idle};
+      review.approach={title:lastWalk.title,at:clockLabel(later),margin:preferred,idle};
       if(options.laterWalk){
         const source=known.find(t=>t.id===lastWalk.id)!;
         // Extending the meal may already have shifted this very walk.

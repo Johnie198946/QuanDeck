@@ -1,5 +1,5 @@
-// Real renderer + native composition. The provider stays pending until the
-// test explicitly releases it, so the cards cannot be an effect of its reply.
+// The Agent decides that the user wants recommendations, then holds its
+// answer. Only the first line can start the parallel catalogue read.
 import assert from 'node:assert/strict';
 import {runRoute,withTestTimes} from './fixtures/trip-timing.mjs';
 import {withBrowser} from './fixtures/isolated-chromium.mjs';
@@ -104,13 +104,15 @@ await withBrowser(async newPage=>{
           trip:true,current:()=>true,signal:controller.signal,connection:{tool:'codex',connectionId:'test-connection'},
           route:route&&{...route,catalog},discovery:{...discovery,catalog},
           progress:studio=>{sent=sent.then(()=>page.evaluate(e=>window.sendProgress(e),{requestId,noteId,studio}))},
-          assist:async request=>{
+          assist:async (request,progress)=>{
             calls.push(requestId);
+            const intent='[[qd:places]]\n';
+            progress({text:intent});
             const answer=await done.promise;
             controller.signal.throwIfAborted();
             return {projectId:request.projectId,requestId,connectionId:'test-connection',
               tool:'codex',contextPolicy:'new-agent-session',toolPolicy:'agent-defaults',sourceSessionId:'simulated',
-              output:{answer}};
+              output:{answer:intent+answer}};
           },
         });
         await sent;
@@ -157,6 +159,7 @@ await withBrowser(async newPage=>{
       await seed.fill('我想去日本');
       const began=performance.now();
       await seed.press('Enter');
+      await page.locator('.qds-suggestions .qds-suggestion').first().hover();
       await b('聊天中想去 · 清水寺').click({trial:true});
       const initial=performance.now()-began;
       assert.equal((await data()).length,0);
@@ -173,6 +176,7 @@ await withBrowser(async newPage=>{
       const follow=performance.now();
       await input.press('Enter');
       if(entry==='notes-explore')await b('展开一起梳理').click();
+      await page.locator('.qds-suggestions .qds-suggestion').filter({hasText:'福地温泉'}).first().hover();
       await b('聊天中想去 · 福地温泉').click({trial:true});
       console.log(entry,'clickable ms',Math.round(initial),Math.round(performance.now()-follow));
       assert.equal(searches.length,2);

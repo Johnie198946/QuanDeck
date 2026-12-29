@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
-try {
-  const page=await browser.newPage({viewport:{width:1512,height:945},locale:'zh-CN'});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+await withIsolatedPage({viewport:{width:1512,height:945},locale:'zh-CN'},async page=>{
   page.setDefaultTimeout(9000);
   const errors=[];
   page.on('pageerror',reason=>errors.push(reason.message));
@@ -74,6 +72,4 @@ try {
   assert.deepEqual(await plan(),second);
   assert.deepEqual(errors,[]);
   console.log('Travel conversations: preview, saved itinerary context, explicit Day 2 replacement, Day 1 identity, and durable reload passed with a synthetic browser model.');
-} finally {
-  await browser.close();
-}
+});

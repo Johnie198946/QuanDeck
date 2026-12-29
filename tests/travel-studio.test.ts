@@ -485,9 +485,9 @@ async function run(){
   preview.shape.days[1].events[0][1]='10:01';
   assert.equal(draftRailLabel({stage:'supplement',preview}),'当日时刻相符 0 / 3 段');
   const handoff=onward(connect,0,[offer,{...offer,dep:'09:30',arr:'10:20'}])!;
-  assert.deepEqual([handoff.interval,handoff.work,handoff.margin,handoff.slack,handoff.latest,handoff.remaining],[30,12,10,8,'10:08',-12]);
-  assert.match(handoff.backup,/还差 12 分钟/);
-  const express=onward(connect,0,[{...offer,dep:'09:20',arr:'10:24'},{...offer,dep:'09:35',arr:'10:04'}])!;
+  assert.deepEqual([handoff.interval,handoff.work,handoff.margin,handoff.slack,handoff.latest,handoff.remaining],[30,12,15,3,'10:03',-17]);
+  assert.match(handoff.backup,/还差 17 分钟/);
+  const express=onward(connect,0,[{...offer,dep:'09:20',arr:'10:24'},{...offer,dep:'09:35',arr:'09:59'}])!;
   assert.equal(express.alternate?.dep,'09:35');
   assert.equal(express.remaining,4);
   assert.equal(onward(connect,0,[{...offer,dep:'23:45',arr:'00:10'}])?.alternate,undefined);
@@ -519,25 +519,25 @@ async function run(){
   const internal={...connect,items:[ride,leg('transfer','10:00',18,'visit','城市站内换乘'),
     leg('gate','10:18',10,'visit','候车'),leg('rail','10:28',50,'train','第二程')]};
   const atStation=onward(internal,0)!;
-  assert.deepEqual([atStation.interval,atStation.work,atStation.margin,atStation.slack],[28,18,10,0]);
+  assert.deepEqual([atStation.interval,atStation.work,atStation.margin,atStation.slack],[28,18,15,-5]);
   const transferStop=leg('inside','10:00',20,'visit','东岸站换乘');
   transferStop.body='由在来线转新干线，10:20前到站台，另留十分钟候车。';
   const nextTrain=leg('change','10:30',40,'train','快车');
   const cut=onward({...connect,items:[ride,transferStop,nextTrain]},0)!;
-  assert.deepEqual([cut.interval,cut.work,cut.margin,cut.slack],[30,20,10,0]);
-  assert.deepEqual(legNotice(nextTrain,transferStop),{text:'站内换乘 20 分钟 · 上车前 10 分钟',risk:false});
+  assert.deepEqual([cut.interval,cut.work,cut.margin,cut.slack],[30,20,15,-5]);
+  assert.deepEqual(legNotice(nextTrain,transferStop),{text:'站内换乘 20 分钟 · 上车前 10 分钟，时间偏紧',risk:true});
   transferStop.body='从新干线换乘口去另一站台，完成换乘后再留10分钟候车。';
   assert.equal(onward({...connect,items:[ride,transferStop,nextTrain]},0)?.work,20);
   const combined={...connect,items:[ride,leg('gate','10:00',26,'walk','步行换站'),
     leg('errand','10:26',43,'visit','购票、进站与候车'),leg('train','11:09',45,'train','换乘列车')]};
-  assert.equal(onward(combined,0)?.slack,0,'the final ten minutes of a long ticketing and waiting slot are already reserved');
+  assert.equal(onward(combined,0)?.slack,13,'of 43 minutes, 15 for tickets and 15 for boarding are protected');
   assert.equal(legNotice(combined.items[3],combined.items[2])?.risk,false);
   combined.items[2].body='购票排队需40分钟。';
-  assert.equal(onward(combined,0)?.slack,-7);
+  assert.equal(onward(combined,0)?.slack,-12);
   combined.items[2].title='行李寄存、购票及候车';
-  assert.equal(onward(combined,0)?.slack,-10);
+  assert.equal(onward(combined,0)?.slack,-15);
   connect.items[2].title='取行李后进站';
-  assert.equal(onward(connect,0)?.slack,-10);
+  assert.equal(onward(connect,0)?.slack,-15);
   connect.items[1]=leg('tour','10:00',180,'visit','温泉');
   assert.equal(onward(connect,0),undefined);
   connect.items=[leg('arrive','08:00',30,'visit','航站楼入境','暂定，按实际航班调整'),

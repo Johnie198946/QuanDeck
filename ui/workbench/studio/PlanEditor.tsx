@@ -2,6 +2,7 @@ import {journeyIcon} from '../../../src/data/maps/transportShapes';
 import {EditTime} from './TimeRail';
 import { effectsReduced } from '../../../src/components/ui/useReducedEffects';
 import {TripPlaceThumb} from './TripPlaceThumb';
+import {PlaceIllustration} from './PlaceIllustration';
 import {SinglePlaceField} from '../SinglePlaceField';
 import {pickerPlace} from '../../../src/data/maps/tripDestinations';
 import {pickedPoint} from '../../../src/data/maps/routeEditing';
@@ -86,7 +87,7 @@ export function PlanEditor(props:EditorProps){
   </EntryForm>;
 }
 function EntryForm({item,initialDay,close,applied,children,base,filling,prefill,initialPlace}:EditorProps&{children?:ReactNode;base:KnowledgeNote;filling?:boolean}){
-  const {places,selectDay,notify,ask,busy,day:currentDay}=useStudio();
+  const {places,selectDay,tripChange,ask,busy,day:currentDay}=useStudio();
   const plan=base.projectTripPlan;
   const {range,entries}=useStudio();
   const first=range.start;
@@ -218,7 +219,7 @@ function EntryForm({item,initialDay,close,applied,children,base,filling,prefill,
     if(!item||saving)return;
     if(!removing){confirm(true);return}
     setBusy(true);warn('');
-    try{await removeItem(base,item.id);applied(base);notify('已从日程移除')}
+    try{await removeItem(base,item.id);applied(base);tripChange('已从日程移除')}
     catch(e){warn(message(e))}finally{setBusy(false)}
   };
   const update=async()=>{
@@ -228,7 +229,8 @@ function EntryForm({item,initialDay,close,applied,children,base,filling,prefill,
       if(item){
         if(!ride&&!title.trim())throw Error('请填写活动名称。');
         if(conflicts)throw Error(impact!.issues[0]);
-        const adjusted={...candidate!,title:title.trim(),body,travelerNote:memo.trim()||undefined,timeLocked:locked||undefined,reviewAddress:addressChecked?undefined:item.reviewAddress,reviewTime:body===item.body?item.reviewTime:undefined};
+        const adjusted={...candidate!,title:title.trim(),body,travelerNote:memo.trim()||undefined,timeLocked:locked||undefined,reviewAddress:addressChecked?undefined:item.reviewAddress,
+          reviewTime:body===item.body&&(!changesTime||ride)&&!locked?item.reviewTime:undefined};
         if(ride){
           const j=adjusted.journey={...ride};
           if(openFlight)j.pendingArrival=pending;
@@ -254,8 +256,8 @@ function EntryForm({item,initialDay,close,applied,children,base,filling,prefill,
         await setStudioPlan(base,()=>{}, {start,days:count});selectDay(0);
       }
       applied(base,item&&(!editing||initialDay!==day)?day:undefined);
-      if(setting||shifted)notify(setting?'已更新行程日期':'已同步到 '+(date||'第 '+(day+1)+' 天')+'，调整 '+shifted+' 项');
-      else if(!editing||initialDay!==day)notify('已安排到第 '+(day+1)+' 天'+(start?' · '+date:'，具体日期待定'));
+      if(setting||shifted)tripChange(setting?'已更新行程日期':'已同步到 '+(date||'第 '+(day+1)+' 天')+'，调整 '+shifted+' 项');
+      else if(!editing||initialDay!==day)tripChange('已安排到第 '+(day+1)+' 天'+(date?' · '+date:'，具体日期待定'));
     }catch(e){warn(message(e))}finally{setBusy(false)}
   };
   const stops=plan?.days[day]?.items??[];
@@ -267,12 +269,19 @@ function EntryForm({item,initialDay,close,applied,children,base,filling,prefill,
     el.scrollTop=row.offsetTop-(el.clientHeight-row.offsetHeight)/2;
   },[day,time,calendar,stops.length]);
   const more=!!ride||!!quote||!!suggestion||!!item?.reviewAddress;
-  return <ModalDialog className="qds-modal qds-plan-editor" aria-label={setting?'行程日期':'安排到哪天'} onDismiss={close} busy={saving}
+  return <ModalDialog className={'qds-modal qds-plan-editor'+(!setting&&!ride?' qds-visit-editor':'')} aria-label={setting?'行程日期':'安排到哪天'} onDismiss={close} busy={saving}
     initialFocus={searching?'[role="combobox"]':untimed?'.qds-stop-day select':item?'.qds-clock input':undefined}>
     <header><strong>{setting?'行程日期':ride?editing?'调整交通':'加交通':editing?'调整安排':'加一站'}</strong><DialogCloseButton label="返回" onClick={close}/></header>
     <div className="qds-dialog-scroll qds-schedule-grid">
       <div className="qds-edit-day">{children}
         {!setting&&!ride&&<>
+          {place&&!searching?<div className="qds-picked-stop" key={place.key}>
+            <TripPlaceThumb place={place} point={place.point}/>
+            <span><strong>{place.name}</strong>
+              <small>{place.profile.address||place.point.address||place.region||'待核对地址'}</small></span>
+          </div>:<div className="qds-destination-art" aria-hidden="true">
+            <PlaceIllustration place={{name:'旅行',kind:'风景',key:base.id+day}}/>
+          </div>}
           <div className="qds-stop-day">
             <select aria-label="安排到哪天" value={day} disabled={count<2} onChange={e=>{select(+e.target.value);setTime(undefined);warn('')}}>
               {Array.from({length:Math.min(60,count)},(_,i)=><option key={i} value={i}>第 {i+1} 天{start?' · '+travelDay(start,i).slice(5).replace('-','/'):''}</option>)}
@@ -281,7 +290,6 @@ function EntryForm({item,initialDay,close,applied,children,base,filling,prefill,
               <Icon name="calendar" size={14}/>{calendar?'收起日历':start?'日历':'设置日期'}</button>
           </div>
           {!calendar&&<div className="qds-day-peek" ref={peek}>
-            {plan?.days[day]?.title&&<strong>{plan.days[day].title}</strong>}
             {[...stops.filter(t=>t.id!==item?.id),{id:item!.id,title:title.trim()||'新安排',visitTime:untimed?undefined:{start:time,minutes:duration}}]
               .sort((a,b)=>(a.visitTime?.start||'99').localeCompare(b.visitTime?.start||'99')).map(t=>
               <div key={t.id} data-current={t.id===item!.id||undefined}>
@@ -311,17 +319,14 @@ function EntryForm({item,initialDay,close,applied,children,base,filling,prefill,
         {item&&<>
           {proposal&&<p className="qds-meta">{priorItem?'将替换「'+priorItem.title+'」。':''}请先确认班次和衔接，保存后可在行程中调整时间。</p>}
           {!ride&&<div className="qds-place-field">
-            <div className="qds-section-head"><span>{activity?'活动名称':searching?replacing?'搜索地点':'活动或地点':place?'已选地点':'活动名称'}</span>
+            <div className="qds-section-head"><span>{activity?'活动名称':searching?replacing?'搜索地点':'活动或地点':place?'停留安排':'活动名称'}</span>
               {!activity&&!filling&&!item.confirmedBooking&&!item.timeLocked&&!item.flight&&<button type="button" className="qds-text"
                 onClick={()=>{search(!searching);warn('')}}>{searching?replacing?'取消更换':'自定义活动':place?'更换地点':'查找地点'}</button>}
             </div>
             {searching?<StopPlacePicker activity={activity} initial={!place?title:''} label="名称" searchOnOpen={!!title&&!place}
               onChoose={changePlace} onName={replacing?undefined:name}
               onText={replacing?undefined:value=>{name(value);search(false);focusTime()}}/>:
-              place?<div className="qds-picked-stop">
-                <TripPlaceThumb place={place} point={place.point}/><span><strong>{place.name}</strong>
-                <small>{place.profile.address||place.point.address||place.region||'待核对地址'}</small></span>
-              </div>:<input aria-label="名称" value={title} onChange={e=>name(e.target.value)} maxLength={180} placeholder="添加活动或地点"/>}
+              !place&&<input aria-label="名称" value={title} onChange={e=>name(e.target.value)} maxLength={180} placeholder="添加活动或地点"/>}
             {swapped&&editing&&!!memo&&<small className="qds-meta">将替换地点资料，保留你的备注。</small>}
             {searching&&!replacing&&!activity&&!!title.trim()&&<small className="qds-meta qds-unselected">选择地点后可查看路线和介绍</small>}
           </div>}
@@ -350,6 +355,11 @@ function EntryForm({item,initialDay,close,applied,children,base,filling,prefill,
             <PlanClock label="开始时间" value={service?.offer.dep??inputTime} change={moveStart}/>
             {ride?<PlanClock label="到达时间" value={pending?'':service?.offer.arr??arrivalInput??(until<1440&&duration>0?clockLabel(until):'')} change={moveEnd} disabled={!time}/>:
             <label>停留（分钟）<input aria-label="停留分钟" type="number" min={1} max={1439} value={duration||''} onChange={e=>{warn('');editedDuration.current=true;if(options.insertBefore)adjust({});setDuration(+e.target.value)}}/></label>}
+          </div>}
+          {!ride&&!untimed&&<div className="qds-stay-length" role="group" aria-label="快速选择停留时长">
+            {[30,60,90,120].map(length=><button key={length} type="button" aria-pressed={length===duration}
+              onClick={()=>{warn('');editedDuration.current=true;if(options.insertBefore)adjust({});setDuration(length)}}>
+              {length%60===0?length/60+' 小时':length+' 分钟'}</button>)}
           </div>}
           {preview&&impact&&draft&&
             <EditTime plan={plan} suggested={quickTimes} places={known} day={day} count={count} date={date} timing={visitTiming} result={preview} draft={draft} impact={impact}

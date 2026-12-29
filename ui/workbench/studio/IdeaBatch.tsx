@@ -12,11 +12,11 @@ export function IdeaText(){
   const rows=job?.progress.ideas;
   // Keep the lines mounted while the validated receipt is being saved. A
   // blank frame here shrinks the thread and looks like a manual scroll up.
-  if(!job||!rows?.length||turn?.mode!=='ideas'||turn.id!==job.id||job.cancelled||turn.candidates||turn.result)return null;
-  return <ul className="qds-idea-text" aria-label="正在推荐的地点">
+  if(!job||!rows?.length||!turn||turn.mode!=='ideas'&&!turn.dialogue||turn.id!==job.id||job.cancelled||turn.candidates||turn.outline||turn.result)return null;
+  return <ul className="qds-idea-text" data-stream={turn.dialogue||undefined} aria-label="正在推荐的地点">
     {rows.map(([id,name,region,summary])=><li key={id}>
       {!turn.dialogue&&<span className="qds-visual"><PlaceIllustration id={id} place={{name,kind:'',key:id+name}}/></span>}
-      <div><strong>{name}</strong>{region&&<small>{region}</small>}{summary&&<p>初步建议 · {summary}</p>}</div>
+      <div><strong>{name}</strong>{region&&<small>{region}</small>}{summary&&<p>{!turn.dialogue&&'初步建议 · '}{summary}</p>}</div>
     </li>)}
   </ul>;
 }

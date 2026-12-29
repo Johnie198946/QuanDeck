@@ -135,7 +135,7 @@ export async function searchPlaces(input,scope,signal){
   const seen=input.expandIdeas?.seen;
   if(scope.more?(!Array.isArray(seen)||!seen.length||seen.length>240||input.mode!=='ideas'):
     (input.expandIdeas||scope.question!==input.question))return;
-  const hit=await queryPlaces(scope.catalog,{question:scope.question,area:scope.area},signal,seen,scope.onLookup);
+  const hit=await queryPlaces(scope.catalog,{question:scope.initial||scope.question,area:scope.area},signal,seen,scope.onLookup);
   if(hit.unavailable)return hit;
   if(!hit.rows.length||!hit.city)return;
   const cards=hit.rows;

@@ -1,0 +1,114 @@
+/* All journeys share the same saved column, date tabs and daily summary.
+   Times and links below use a single vertical axis, even without a photo. */
+.qds-work .qds-run>div{container:journal / inline-size}
+.qds-plan-actions .qds-trip-update{color:var(--qr-forest);font-size:12px;min-width:0;max-width:45%;overflow:hidden}
+.qds-trip-update:empty{display:none}
+.qds-trip-update>span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.qds-run .qds-saved-place[data-candidate],.qds-run .qds-saved-place[data-candidate] button{cursor:pointer}
+.qds-work .qds-saved-column .qds-fave{
+  display:grid;place-items:center;position:static;background:var(--qr-hover);color:var(--qr-note);
+  border-radius:50%;width:30px;height:30px;flex:none;padding:0;
+}
+.qds-saved-column .qds-fave svg{width:16px;height:16px}
+.qds-work .qds-saved-column .qds-fave:is(:hover,:focus-visible){background:var(--qr-peach);color:var(--qr-coral)}
+.qds-day-path{
+  --at:86px;--ring:9px;--step:15px;--way:color-mix(in srgb,var(--qr-forest) 35%,var(--qr-surface));
+  position:relative;isolation:isolate;
+}
+.qds-day-path::before{
+  content:"";position:absolute;inset:22px auto 22px var(--at);border-left:1.5px dashed var(--way);pointer-events:none;z-index:-1;
+}
+.qds-work .qds-day-path .qds-slot{padding:11px 5px 11px 0;gap:6px}
+.qds-work .qds-day-path .qds-slot-info{gap:var(--step);min-width:0}
+.qds-visit-clock{
+  position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:stretch;align-self:stretch;
+  justify-content:space-between;flex:none;width:calc(var(--at) + var(--ring)/2 + 1px);min-height:64px;
+}
+.qds-visit-clock::before{
+  content:"";position:absolute;top:11px;bottom:11px;left:calc(var(--at) - .5px);width:2px;
+  background:var(--qr-forest);transform-origin:top;pointer-events:none;z-index:-1;
+}
+.qds-visit-clock[data-moving]::before{background:var(--qr-info)}
+.qds-work .qds-visit-clock time,.qds-visit-clock[data-free]>span{
+  display:flex;justify-content:flex-end;gap:5px;align-items:center;line-height:22px;
+  font-size:14px;font-weight:620;color:var(--qr-copy);white-space:nowrap;
+}
+.qds-work .qds-visit-clock time>span{font-size:11px;font-weight:450;color:var(--qr-note)}
+.qds-work .qds-visit-clock time:last-child{color:var(--qr-muted);font-weight:470}
+.qds-visit-clock time::after,.qds-visit-clock[data-free]>span::after{
+  content:"";box-sizing:border-box;width:var(--ring);height:var(--ring);border-radius:50%;margin-left:5px;
+  border:2px solid var(--qr-forest);background:var(--qr-forest);box-shadow:0 0 0 3px var(--qr-surface);
+}
+.qds-visit-clock[data-moving] time::after{border-color:var(--qr-info);background:var(--qr-info)}
+.qds-work .qds-visit-clock time:last-child::after,.qds-visit-clock[data-free]>span::after{background:var(--qr-surface)}
+.qds-visit-clock[data-free]{justify-content:center;min-height:46px}
+.qds-visit-clock[data-free]::before{display:none}
+.qds-visit-clock[data-free]>small{margin-right:19px;text-align:right}
+.qds-work .qds-day-path .qds-slot-title{overflow-wrap:anywhere}
+.qds-work .qds-day-path .qds-slot-title b{font-size:15px;line-height:1.5;font-weight:610}
+.qds-work .qds-day-path .qds-slot-info .qds-visual{width:clamp(72px,15cqi,100px);height:auto;aspect-ratio:1.34;border-radius:12px;overflow:hidden}
+.qds-work .qds-day-path .qds-slot-info .qds-visual img{width:100%;height:100%;object-fit:cover}
+.qds-day-path .qds-slot-title>small:empty{display:none}
+.qds-visit-length{display:flex;gap:4px;align-items:center;flex-wrap:wrap;font-weight:480;font-size:12px;color:var(--qr-forest);line-height:1.45;margin:2px 0}
+.qds-main-stop{display:inline-flex;align-items:center;gap:5px;color:var(--qr-sienna);margin-inline-start:6px;font-size:11px}
+.qds-main-stop::before{content:"";width:4px;height:4px;rotate:45deg;background:currentColor}
+.qds-work .qds-day-path .qds-between{margin-left:calc(var(--at) + var(--step) + 6px);gap:4px 12px;padding-block:2px;font-size:12px}
+.qds-day-path .qds-visit-gap{color:var(--qr-note);font-size:12px;overflow-wrap:anywhere}
+.qds-work .qds-day-path .qds-gap-add{order:2}
+.qds-work .qds-day-path .qds-slot[data-transport]{background:linear-gradient(90deg,transparent var(--at),var(--qr-subtle) calc(var(--at) + 30px))}
+.qds-work .qds-day-path .qds-slot:hover{background:linear-gradient(90deg,transparent var(--at),var(--qr-hover) calc(var(--at) + 30px))}
+.qds-day-path .qds-slot>:is(.qds-stop-note.has-note,.qds-inline-note,.qds-departure-note){
+  order:3;margin-inline-start:calc(var(--at) + var(--step) + 6px);flex:1 0 calc(100% - var(--at) - var(--step) - 6px);
+  max-width:calc(100% - var(--at) - var(--step) - 6px)
+}
+.qds-departure-note{display:grid;gap:4px;color:var(--qr-sienna);font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+.qds-service-label{display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px 8px;color:var(--qr-note)}
+.qds-service-label:is([data-status=tight],[data-status=access]){color:var(--qr-sienna)}
+.qds-service-label a{color:var(--qr-copy);text-decoration:underline;text-underline-offset:3px}
+.qds-google-credit{font-size:12px;white-space:nowrap;color:var(--qr-copy);font-weight:550}
+.qds-tabs button[data-review]::after,.qds-run .qds-days-nav button[data-review]::after{
+  content:"";align-self:center;background:var(--qr-sienna);width:6px;height:6px;display:inline-block;border-radius:50%;flex:none;
+}
+.qds-run .qds-days-nav button[data-review]::after{margin-left:5px;vertical-align:middle}
+.qds-run .qds-days-nav button[aria-pressed=true][data-review]::after{background:var(--qr-surface)}
+.qds-work .qds-facts .qds-pace-jump{color:var(--qr-sienna)}
+.qds-day-notice{display:flex;align-items:center;flex-wrap:wrap;gap:9px;padding:9px 12px;border-radius:13px;margin:3px 0 12px;
+  color:var(--qr-copy);font-size:13px;line-height:1.6;background:var(--qr-subtle)}
+.qds-day-notice>span{min-width:0;flex:1 1 195px;overflow-wrap:anywhere}
+.qds-day-notice>svg{color:var(--qr-forest)}
+.qds-day-notice[data-urgent]{background:var(--qr-peach)}
+.qds-day-notice[data-urgent]>svg,.qds-saved-time .qds-saved-advice{color:var(--qr-sienna)}
+.qds-work .qds-day-notice button{font-size:12px;min-height:32px;background:var(--qr-surface);padding:5px 11px;border-radius:99px;margin-left:auto}
+.qds-saved-time .qds-saved-advice{display:block;margin-top:4px;font-size:13px}
+@container journal (max-width:489px){
+  .qds-day-path{--at:70px;--step:8px;--ring:8px}
+  .qds-work .qds-day-path .qds-slot-info .qds-visual{width:clamp(50px,15cqi,70px);aspect-ratio:1.05;border-radius:10px}
+  .qds-work .qds-day-path .qds-slot-title b{font-size:14px}
+  .qds-work .qds-day-path .qds-slot-title small{font-size:12px;line-height:1.4}
+  .qds-work .qds-day-path .qds-slot{padding-inline:0;gap:2px}
+  .qds-work .qds-visit-clock time{font-size:12px;gap:3px}
+  .qds-work .qds-visit-clock time>span{font-size:10px}
+  .qds-visit-clock time::after{margin-left:2px}
+  .qds-work .qds-visit-length{font-size:11px}
+}
+@container journal (max-width:355px){
+  .qds-day-path{--at:48px;--step:7px}
+  .qds-work .qds-visit-clock time{flex-wrap:wrap;line-height:14px;gap:1px}
+  .qds-work .qds-visit-clock time>span{width:100%;text-align:right;padding-right:11px}
+  .qds-visit-clock{min-height:70px}
+  .qds-visit-clock::before{top:22px;bottom:7px}
+  .qds-work .qds-day-path .qds-slot-info .qds-visual{width:43px;height:47px}
+  .qds-work .qds-day-path .qds-slot .qds-icon,.qds-work .qds-day-path .qds-slot .qds-stop-note:not(.has-note){width:25px;padding:3px}
+  .qds-day-path .qds-slot>:is(.qds-stop-note.has-note,.qds-inline-note,.qds-departure-note){margin-inline-start:0;max-width:100%;flex-basis:100%;background:var(--qr-surface)}
+}
+@keyframes qds-day-suggestion{from{opacity:0;translate:0 -5px}to{opacity:1;translate:0 0}}
+@keyframes qds-day-connect{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@media(prefers-reduced-motion:no-preference){
+  html:not([data-motion=reduced]) {
+    & .qds-day-notice,& .qds-saved-advice,& .qds-trip-update>span,& .qds-saved-detail small[data-planned]{animation:qds-day-suggestion .28s var(--qr-in)}
+    & .qds-visit-clock::before{animation:qds-day-connect .38s var(--qr-in)}
+    & .qds-run .qds-slot-info img{transition:transform .5s var(--qr-in)}
+    & .qds-run .qds-slot-info:is(:hover,:focus-visible) img{transform:scale(1.055)}
+    & .qds-run .qds-days-nav button,& .qds-run .qds-slot{transition:background-color .26s var(--qr-in),color .24s ease}
+  }
+}

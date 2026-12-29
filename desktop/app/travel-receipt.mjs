@@ -34,7 +34,7 @@ function previewRows(snapshot,field) {
 export function previewSources(snapshot) {
   return readSources(previewRows(snapshot,/"sources"\s*:\s*\[/).filter(r=>r.length===3));
 }
-// Only the leading, flat picks array can stream incomplete strings. An escape
+// Only the top-level picks array can stream incomplete strings. An escape
 // or surrogate split between deltas stays hidden until the next snapshot.
 function previewPicks(rest) {
   const ideas=[];
@@ -61,7 +61,7 @@ function previewPicks(rest) {
   return ideas;
 }
 export function previewIdeas(snapshot) {
-  const picks=typeof snapshot==='string'&&snapshot.slice(0,16000).match(/^\s*(?:\x60{3}(?:json|quandeck-travel)?\s*)?\{\s*"picks"\s*:\s*\[\s*/i);
+  const picks=typeof snapshot==='string'&&snapshot.slice(0,16000).match(/^\s*(?:\x60{3}(?:json|quandeck-travel)?\s*)?\{\s*(?:"area"\s*:\s*"(?:[^"\\\x00-\x1f]|\\.){0,640}"\s*,\s*)?"picks"\s*:\s*\[\s*/i);
   if(picks)return {sources:[],ideas:previewPicks(picks.input.slice(picks[0].length))};
   const sources=previewSources(snapshot);
   const ids=new Set(sources.map(r=>r[0]));

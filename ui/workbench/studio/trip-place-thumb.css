@@ -5,7 +5,10 @@
 .qds-map-option[aria-pressed=true]>.qds-result-thumb>i {background:var(--qr-copy);color:var(--qr-surface)}
 .qds-map-option>.qds-result-thumb ~ span {padding-left:3px}
 
-.qds-picked-stop>.qds-result-thumb{width:52px;height:48px;margin-right:5px}
+.qds-picked-stop>.qds-result-thumb{width:100%;height:clamp(110px,22dvh,226px);border-radius:16px}
+.qds-picked-stop>.qds-result-thumb>:is(.qds-visual,.qr-place-visual){border-radius:inherit}
+.qds-picked-stop>.qds-result-thumb>i{width:30px;height:30px;right:10px;bottom:10px}
+.qds-picked-stop>.qds-result-thumb:has([data-map-photo])>i{display:none}
 .qds-picked-stop>.qds-result-thumb+span{min-width:0;overflow-wrap:anywhere}
 .qds-column{container-type:inline-size}
 .qds-block:has(>.qds-result-thumb){display:grid;grid-template-columns:minmax(0,1fr) 48px;column-gap:8px;align-items:center}
