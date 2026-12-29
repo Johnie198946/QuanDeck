@@ -1,3 +1,4 @@
+import {ChatAgent} from '../../src/components/chat/ChatAgent';
 import {Icon} from '../../src/components/ui/Icon';
 import {ReplyAgent,replyIdentity} from '../../src/components/ui/ReplyAgent';
 import {formatInboxTime} from '../../src/data/projections/agentInboxData';
@@ -9,9 +10,10 @@ export function TaskRoundTrail({branch,previous,open}:{
   branch:ProjectBranch;previous:TaskReplyEdition;open:(id:string)=>void;
 }) {
   const agent=branch.row.snapshot.agents.find(a=>a.id===previous.agentId);
-  return <button type="button" className="qps-round" onClick={()=>open(previous.id)}
-    aria-label={'查看第 '+previous.number+' 轮回复'}>
-    <span className="qps-round-node"><ReplyAgent agent={agent} provider={previous.tool} size={23}/></span>
+  return <div className="qps-round">
+    <span className="qps-round-node"><ChatAgent author={agent?.name}><ReplyAgent agent={agent} provider={previous.tool} size={23}/></ChatAgent></span>
+    <button type="button" className="qps-round-open" onClick={()=>open(previous.id)}
+      aria-label={'查看第 '+previous.number+' 轮回复'}>
     <span className="qps-round-lines">
       <span className="qps-round-meta">
         <strong>第 {previous.number} 轮回复</strong>
@@ -22,7 +24,8 @@ export function TaskRoundTrail({branch,previous,open}:{
       <span className="qps-round-excerpt">{resultExcerpt(previous.text,120)}</span>
     </span>
     <span className="qps-round-read">看原文<Icon name="chevron-right" size={14}/></span>
-  </button>;
+    </button>
+  </div>;
 }
 
 /** Explain the route chosen when this request was sent. The current default

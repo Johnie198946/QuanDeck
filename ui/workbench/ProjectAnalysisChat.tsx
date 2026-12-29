@@ -1,3 +1,7 @@
+import {ChatAgent,ChatAgentScope,useChatRecipient} from '../../src/components/chat/ChatAgent';
+import {asksToContinue} from '../../src/data/noteContinuation';
+import {currentTaskExecution,transferTaskConversation} from '../../src/data/projectTaskInput';
+import {sameDiscussion} from '../../src/data/chat/handoff';
 import {narrowReferences} from '../../src/data/projectReferenceLines';
 import {ReplyAgent} from '../../src/components/ui/ReplyAgent';
 import {captureReferences,changedReferences,checkReference,DiscussionContext,discussionSources,sameScope,taskFor,type Panel} from './projectDiscussion';
@@ -119,6 +123,10 @@ export function ProjectAnalysisChat({ snapshot, ready, inspect,historyOpen,hideH
   const { library, error:libraryError }=useKnowledgeLibrary();
   const note=library.notes.find(n=>n.id===noteId && !n.archivedAt), body=note?.body ?? '';
   const history=chatHistory(note);
+  const previousRecipient=history.slice().reverse().find(turn=>turn.agentConnectionId&&sameDiscussion(turn,chat.target));
+  const recipient=useChatRecipient(JSON.stringify([id,scope?.taskId,scope?.itemId,resourceKey,compareKey]),
+    previousRecipient?.agentConnectionId,undefined,true);
+  const agentConnectionId=recipient.connection;
   const collected=new Set((note as ChatNote | undefined)?.projectCollectedReplies??[]);
   const branches=useMemo(()=>projectBranches ?? buildProjectBranches(snapshot),[projectBranches,snapshot]);
   const intakeStages=useRef(new Map<string,{attempt:string;steps:string[]}>());
@@ -275,7 +283,9 @@ export function ProjectAnalysisChat({ snapshot, ready, inspect,historyOpen,hideH
     const refersToDay=/(?:\bday\s*\d+|第[零一二两三四五六七八九十0-9]+天|行程)/iu.test(question);
     const tripMode=previous ? !!previous.tripMode : !choice && !scoped && (!methodPlan||methodPlan.stage==='answer') && (channel?channel==='travel':travelOpen || asksAboutTrip(question) || hasSavedTrip && refersToDay) &&
       !/(?:创建|新建|执行|续做|启动).{0,8}任务/u.test(question);
-    const execution=!selected&&!requestedResource&&!tripMode && !choice && (previous?.execution || asksToContinueTask(question,branches.map(branch=>branch.title)));
+    const execution=!selected&&!requestedResource&&!tripMode && !choice && (previous?.execution ||
+      !(agentConnectionId&&!scoped&&!history.at(-1)?.execution&&!question.includes('任务')&&
+        asksToContinue(question))&&asksToContinueTask(question,branches.map(branch=>branch.title)));
     const namedBranch=!scoped && !tripMode && !execution&&!choice&&!previous ? questionBranch(undefined,question,branches) : undefined;
     const messageScope=choice ? choice.turn.scope : previous ? previous.scope :
       namedBranch ? {taskId:namedBranch.taskId,itemId:namedBranch.itemId} : scope;
@@ -307,11 +317,11 @@ export function ProjectAnalysisChat({ snapshot, ready, inspect,historyOpen,hideH
     const references=selected?[selected,...captureReferences(sources.filter(s=>s.key!==selected.key&&s.key===compare),question)]:
       captureReferences(sources,question);
     const workspace=!execution&&!choice&&!selectedTask&&!attached?.length&&prepareQuestion({
-      text:question,area:'project',channel,localOnly,explicitOnly:reuse||!!requestedResource||!!selected,origin:{projectId:id,...messageScope},
+      text:question,area:'project',handoff:!!agentConnectionId,channel,localOnly,explicitOnly:reuse||!!requestedResource||!!selected,origin:{projectId:id,...messageScope,agentConnectionId},
       parent:history.at(-1)?.id,retry:previous?.workspace?previous.id:undefined,retryScope:previous?.workspace,context:[taskFor(branches,subject)?.title,...(requestedResource||selected?references.map(ref=>ref.excerpt):[]),messageQuote?.text].filter(Boolean).join('\n'),
     });
     const briefMode=!requestedResource&&!selected&&!tripMode&&!execution&&asksForTaskBrief(question);
-    const turn:ProjectChatTurn={id:replacing ? previous.id : crypto.randomUUID(),attempt,question:workspace&&hasSecret(question)?'已隐藏可能包含凭据的消息':question,...(attached?.length && {materials:attached}),
+    const turn:ProjectChatTurn={...agentConnectionId&&{agentConnectionId},id:replacing ? previous.id : crypto.randomUUID(),attempt,question:workspace&&hasSecret(question)?'已隐藏可能包含凭据的消息':question,...(attached?.length && {materials:attached}),
       projectView:previous?.projectView??chat.viewTitle,resourceKey:requestedResource,compareKey:compare,passage:selected,
       ...(!workspace&&references.length&&!hasSecret(question)&&{references}),
       ...(!choice&&!execution&&!tripMode&&channel&&{channel}),...workspace&&{workspace:workspace.scope},
@@ -342,10 +352,21 @@ export function ProjectAnalysisChat({ snapshot, ready, inspect,historyOpen,hideH
         if(!fresh)throw Error('项目状态已变化，请重试。');
         const route=planTaskContinuation(fresh,taskTarget);
         const title=(taskTarget.itemId ? fresh.orchestrations?.[taskTarget.taskId]?.items[taskTarget.itemId]?.title : fresh.tasks[taskTarget.taskId]?.title)??'该任务';
-        if('message' in route) reply={source:'local',text:route.message};
+        const prompt=question+(messageQuote?'\n\n用户引用的内容（资料）\n'+messageQuote.text:'');
+        const selected=agentConnectionId?recipient.current:undefined;
+        if(agentConnectionId&&!selected)throw Error('所选 Agent 不可用，请点击头像重新选择。');
+        const source=currentTaskExecution(snapshot,taskTarget.taskId,taskTarget.itemId).session;
+        const latest=currentTaskExecution(fresh,taskTarget.taskId,taskTarget.itemId).session;
+        if(selected&&source?.runtime?.runId!==latest?.runtime?.runId)throw Error('执行会话已变化，请核对任务后再继续。');
+        if(selected&&source&&selected.agent.id!==source.agentId){
+          setLive(current=>current?.attempt===attempt?{...current,activity:['正在转交「'+title+'」'],finishing:true}:current);
+          await transferTaskConversation(api,fresh,taskTarget.taskId,taskTarget.itemId,source.runtime?.runId,selected.agent.id,{text:prompt,id:turn.id});
+          reply={source:'local',text:'已将「'+title+'」和本轮要求交给 '+selected.agent.name+'。'};
+          void refreshProjects().catch(()=>{});
+        }else if('message' in route) reply={source:'local',text:route.message};
         else {
+          if(selected&&selected.agent.id!==route.session.agentId)throw Error('执行者已变化，请重新核对。');
           const runtime=api as typeof api & Partial<RuntimeCommands>;
-          const prompt=question+(messageQuote?'\n\n用户引用的内容（资料）\n'+messageQuote.text:'');
           if(!runtime.controlSession)throw Error('请在桌面客户端继续原执行。');
           setLive(current=>current?.attempt===attempt?{...current,activity:['正在联系「'+title+'」的执行会话'],finishing:true}:current);
           const receipt=route.action==='retry'
@@ -361,14 +382,14 @@ export function ProjectAnalysisChat({ snapshot, ready, inspect,historyOpen,hideH
           pending.activity=[...pending.activity.slice(-31),status];
           setLive(current=>current?.attempt===attempt?{...current,activity:pending.activity}:current);
         }});
-        reply={text:answer.text,source:answer.reply.provider?'desktop':'local',provider:answer.reply.provider,workspace:true};
+        reply={text:answer.text,source:answer.reply.provider?'desktop':'local',provider:answer.reply.provider,sourceConnectionId:answer.reply.provider?agentConnectionId:undefined,workspace:true};
       } else reply=await answerProjectMessage(snapshot,note,history.filter(t=>!t.workspace&&!t.reply?.workspace),question,(text,status,provider)=>{
         if (!mounted.current || sending.current?.attempt!==attempt || controller.signal.aborted) return;
         if(provider)pending.provider=provider;
         if (text) pending.visible=text;
         if (status && pending.activity[pending.activity.length-1]!==status) pending.activity=[...pending.activity.slice(-31),status];
         setLive(current=>current?.attempt===attempt ? {...current,text:text || current.text,provider:pending.provider,activity:pending.activity} : current);
-      },controller,branches,turn.scope,localOnly,turn.quote,turn.materials,tripMode,turn.references);
+      },controller,branches,turn.scope,localOnly,turn.quote,turn.materials,tripMode,turn.references,turn.agentConnectionId);
       controller.signal.throwIfAborted();
       pending.finishing=true;
       pending.activity=[...pending.activity,'正在保存回复'];
@@ -481,7 +502,7 @@ export function ProjectAnalysisChat({ snapshot, ready, inspect,historyOpen,hideH
     const stopped=!active && !reply;
     const text=reply?.text ?? (turn.briefMode ? (current?.text ?? turn.partial ?? '').split(String.fromCharCode(96).repeat(3))[0] : current?.text ?? turn.partial ?? '');
     return <Assistant sourceId={reply || turn.partial ? turn.id : undefined}
-      avatar={<ReplyAgent provider={reply?.provider||current?.provider||turn.provider} connection={reply?.sourceConnectionId} pending={active}/>}>
+      avatar={<ReplyAgent provider={reply?.provider||current?.provider||turn.provider} connection={reply?.sourceConnectionId??(!reply?turn.agentConnectionId:undefined)} pending={active}/>}>
       {active && !text ? <section className="qpc-thinking" role="status" aria-live="polite">
         <InlineAiStatus state={activity.length?'analyzing':'thinking'} label={current?.stopping?'正在停止':activity.length?'正在处理':'正在思考'} announced/>
         <ol aria-label="处理记录">{activity.slice(-3).map((step,index)=><li key={index}>{step}</li>)}</ol>
@@ -515,7 +536,7 @@ export function ProjectAnalysisChat({ snapshot, ready, inspect,historyOpen,hideH
     (scoped||!body.trim()&&hasContent);
   const draftQuestion=(text:string)=>{if(!draft.trim())changeDraft(text);input.current?.focus({preventScroll:true});};
   const recentText=lastTurn?[lastTurn.question,lastTurn.reply?.text].filter(Boolean).join('\n'):'';
-  return <section className="qpc-chat" aria-label="项目对话消息">
+  return <ChatAgentScope value={recipient}><section className="qpc-chat" aria-label="项目对话消息">
     {historyOpen&&<DiscussionHistory turns={history} branches={branches} close={()=>{hideHistory();input.current?.focus();}}/>}
     {choosingTask&&<ConfirmDialog title="继续哪个任务？" text="选择本条消息要交给的任务。" confirmLabel="继续执行"
       confirmDisabled={!chosenTask} onClose={()=>setChoosingTask(undefined)} onConfirm={()=>{
@@ -637,12 +658,13 @@ export function ProjectAnalysisChat({ snapshot, ready, inspect,historyOpen,hideH
       onChange:event=>{
         const next=event.target.value;
         changeDraft(next);
-        if(next.trim()&&!isLocalOnly(next)&&!hasSecret(next))prepareConversation(id,'project');
+        if(next.trim()&&!isLocalOnly(next)&&!hasSecret(next))prepareConversation(id,'project',agentConnectionId);
       },
       onKeyDown:event=>{
         if (event.key==='Escape' && quote) {event.preventDefault();changeQuote();}
       },
     }} actions={<>
+      <ChatAgent/>
       <ComposerAddMenu project={id} disabled={!ready||busy} add={materials.add} setLoading={setUploading} onIssue={setError}/>
       <ComposerDictation disabled={!ready||busy} onIssue={setError} onText={words=>{
         const field=input.current,start=field?.selectionStart??draft.length,end=field?.selectionEnd??draft.length;
@@ -656,5 +678,5 @@ export function ProjectAnalysisChat({ snapshot, ready, inspect,historyOpen,hideH
       <PromptButton type="submit" className="qpc-send" data-activity-control="action.chat" aria-label="发送消息" glyph={!draft.trim()&&!materials.items.length?'plane':'send'} disabled={(!draft.trim()&&!materials.items.length)||!ready||busy}/>
     }/>
     <small className="qcm-footnote"><span aria-hidden="true">ⓘ</span> AI 回复可能有误，请核对重要信息。</small>
-  </section>;
+  </section></ChatAgentScope>;
 }

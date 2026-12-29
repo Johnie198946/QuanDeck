@@ -4,7 +4,7 @@ import {scopeKey} from './workNote';
 
 // Only a standalone request to continue can reuse attachments. A new instruction
 // such as “继续研究另一个项目” must go through normal routing.
-function asksToContinue(text:string){
+export function asksToContinue(text:string){
   if(typeof text!=='string'||text.length>80)return false;
   const command=text.replace(/\s+/gu,'').replace(/[。.!！]+$/u,'');
   return /^(?:continue|retry)$/iu.test(command)||

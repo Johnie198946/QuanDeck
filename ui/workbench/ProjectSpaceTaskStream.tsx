@@ -1,3 +1,4 @@
+import {ChatAgent} from '../../src/components/chat/ChatAgent';
 import { StreamingResponse } from '../../src/components/ui/ai/StreamingResponse';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ReplyAgent,replyIdentity } from '../../src/components/ui/ReplyAgent';
@@ -45,13 +46,13 @@ export function ProjectSpaceTaskStream({branch,stream,recipient}:{branch:Project
   const earlier=steps.filter((step,i)=>i<steps.length-1 || !stage || !step.label.startsWith(stage));
   return <section className="qps-stream" aria-label="本轮执行">
     <header>
-      <span className="qps-stream-route" aria-hidden="true">
-        <svg width="128" height="56">
+      <span className="qps-stream-route">
+        <svg width="128" height="56" aria-hidden="true">
           <FlowStrand from={{x:24,y:28}} to={{x:104,y:28}} vertical={false} index={0}
             state="running" eventKey={steps.at(-1)?.id}/>
         </svg>
         <span className="qps-stream-source"><FlowDrop/></span>
-        <span className="qps-stream-agent"><ReplyAgent agent={pending ?? agent} provider={pending ? undefined : tool} size={23}/></span>
+        <span className="qps-stream-agent"><ChatAgent author={pending?.name??name}><ReplyAgent agent={pending ?? agent} provider={pending ? undefined : tool} size={23}/></ChatAgent></span>
       </span>
       <div className="qps-stream-phase">
         <div><strong>{pending?.name ?? name}</strong>

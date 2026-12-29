@@ -1,3 +1,4 @@
+import {ChatAgent} from '../chat/ChatAgent';
 import {QuestionAgent} from './QuestionContext';
 import {AnswerBookmark} from './AnswerBookmark';
 import { useSyncExternalStore } from 'react';
@@ -21,7 +22,7 @@ export function AnswerElapsed({ since, compact = false }: { since: number; compa
 export function SavedAnswerStatus({ durationMs, connection }: { durationMs?: number; connection?:string }) {
   const measured = typeof durationMs === 'number' && Number.isFinite(durationMs) && durationMs >= 0;
   const elapsed = measured ? (durationMs < 1000 ? '用时不到 1 秒' : '用时 ' + Math.floor(durationMs / 1000) + ' 秒') : undefined;
-  return <NoteResponse phase="done" identity={<QuestionAgent connection={connection} historical size={22}/>} elapsed={elapsed}/>;
+  return <NoteResponse phase="done" identity={<ChatAgent><QuestionAgent connection={connection} historical size={22}/></ChatAgent>} elapsed={elapsed}/>;
 }
 
 function LiveAnswerBody({ text, imageUrls, noteId, files }: {
@@ -48,7 +49,7 @@ export function NoteAnswerStatus({ session, imageUrls, noteId, files, answerId }
   const state = useSyncExternalStore(session.observe, () => noteQuestionState(session,answerId));
   if (!state || state.status === 'answered') return null;
   const request=activeNoteQuestion(session,answerId);
-  const identity=<QuestionAgent connection={request?.agentConnectionId} size={22}/>;
+  const identity=<ChatAgent><QuestionAgent connection={request?.agentConnectionId} size={22}/></ChatAgent>;
   if (state.status === 'failed') return <div role="alert"><InlineAiStatus state="error" label={state.message} announced/> <button type="button" className="qd-link" onClick={state.retry}>{state.answer ? '重试保存' : '重试提问'}</button></div>;
   if (state.status === 'saving') return <NoteResponse identity={identity} phase="saving"/>;
 

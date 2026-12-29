@@ -15,7 +15,7 @@
 
 /* Agent identity stays in its original brand colors across the header and replies. */
 .qd-message-avatar.is-agent-logo{background:transparent;border:0}
-.qd-runtime-header p.qd-runtime-identity{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.qd-runtime-header .qd-runtime-identity{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--rt-muted);overflow-wrap:anywhere}
 .qd-runtime-header .qd-runtime-identity>.qd-agent-logo,.qd-runtime-header .qd-runtime-identity>.qd-logo-fallback{margin:0}
 .qd-runtime-identity>strong{font-weight:600;color:var(--rt-ink)}
 .qd-runtime-header .qd-runtime-identity>.qd-runtime-project-path{margin:0;color:var(--rt-muted);padding-left:8px;border-left:1px solid var(--rt-border)}

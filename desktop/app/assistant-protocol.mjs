@@ -22,6 +22,17 @@ export function configuredAnalysisConnection(profiles,connections,agentId) {
 export function configuredRelayConnection(profiles,connections,agentId) {
   return selectConnection(profiles,connections,agentId,true);
 }
+// A conversation override is an exact, live application connection. A stale
+// choice must not silently send this conversation to the default account.
+export function selectedChatConnection(profiles,connections,id,now=Date.now()){
+  const profile=typeof id==='string'&&id&&profiles.find(p=>p.connectionId===id);
+  const live=profile&&configuredRelayConnection([profile],connections);
+  const health=live?.health;
+  if(!live||(live.agentId||live.tool)!==(profile.agentId||profile.tool)||
+    health?.connectionId===id&&Date.parse(health.expiresAt)>now&&(health.status==='unavailable'||health.canStart===false))
+    throw Error('所选 Agent 已断开或配置已更改，请点击头像重新选择。');
+  return live;
+}
 export function isAnalysisReceipt(receipt, request, contextPolicy = 'new-isolated-session') {
   const linkPolicies = {codex:'native-web-search', claude:'native-web-fetch'};
   const selection = request.kind === 'note-question' && request.noteThread?.selectionSession;

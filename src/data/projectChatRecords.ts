@@ -47,6 +47,7 @@ export type ProjectReference = {
 };
 
 export interface ProjectChatTurn {
+  agentConnectionId?:string;
   references?:ProjectReference[];
   resourceKey?:string;
   compareKey?:string;

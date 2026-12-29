@@ -1,6 +1,9 @@
+import {ChatAgentScope,taskRecipient} from '../chat/ChatAgent';
 import {ReplyAgent} from '../ui/ReplyAgent';
 import {isStayList} from '../../data/maps/stayInfo';
-import {useLayoutEffect,useMemo,type ReactNode} from 'react';
+import {useLayoutEffect,useMemo,useState,type ReactNode} from 'react';
+import {useTaskAgents} from '../projects/useTaskAgents';
+import {taskHandoffAction} from '../../data/projectTaskInput';
 import {createPortal} from 'react-dom';
 import {ChatUserMessage,ChatRevisionQuote,ChatAssistantMessage} from '../../../ui/workbench/ChatMessages';
 import {fareReferences,isFlightQuery} from '../../data/receiptFlightResults';
@@ -36,6 +39,12 @@ export function TaskRequestMessage({id,text,revision,after}:{id:string;text?:str
 export function TaskCommentConversation({project,row,revision,tail}:{project:Snapshot;row:NoteReceipt;revision?:string;tail:HTMLElement|null}) {
   const branch=useMemo(()=>buildProjectBranches(project).find(item=>item.taskId===row.taskId && item.itemId===row.itemId),
     [project,row.taskId,row.itemId]);
+  const {available}=useTaskAgents(project);
+  const [pick,choose]=useState<{session:string;id:string}>();
+  const session=branch?.row.session;
+  const selected=pick&&pick.session===session?.id?pick.id:'';
+  const recipient=branch&&session&&!session.runtime?.parallelGroupId&&taskHandoffAction(project,branch)
+    ? taskRecipient(project,available,session.agentId,selected,id=>choose({id,session:session.id})):undefined;
   const activity=useMemo(()=>projectSpaceTaskActivity(project,row.taskId,row.itemId).filter(event=>
     // Non-final relay messages are live execution updates. Public rounds
     // already have their own annotated turn; only append independent results.
@@ -64,7 +73,7 @@ export function TaskCommentConversation({project,row,revision,tail}:{project:Sna
     if(composer?.contains(document.activeElement))
       tail.lastElementChild?.scrollIntoView({block:'nearest'});
   },[turns.at(-1)?.id,tail]);
-  return <section className="qn-comment-chat" aria-label="继续追问">
+  return <ChatAgentScope value={recipient}><section className="qn-comment-chat" aria-label="继续追问">
     {tail&&createPortal(turns.map(turn=>{
       const files=turn.files?.map(file=>file.name).join('、');
       const meta=<>{files&&<p>{files}</p>}{turn.status&&<small role="status" className="qn-input-state">{turn.status}</small>}</>;
@@ -79,6 +88,6 @@ export function TaskCommentConversation({project,row,revision,tail}:{project:Sna
           </ChatAssistantMessage>}
       </div>;
     }),tail)}
-    {branch && !branch.task.manualClosure && !project.collaboration?.tasks[row.taskId]?.archived && <ProjectSpaceTaskComposer key={branch.key} branch={branch} ask={ask} comment suggestion={suggestion}/>}
-  </section>;
+    {branch && !branch.task.manualClosure && !project.collaboration?.tasks[row.taskId]?.archived && <ProjectSpaceTaskComposer key={branch.key} branch={branch} ask={ask} comment selectedAgent={selected||undefined} pendingAgentChange={!!selected&&(!recipient||!available.has(selected))} suggestion={suggestion}/>}
+  </section></ChatAgentScope>;
 }

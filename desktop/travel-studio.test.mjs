@@ -2023,3 +2023,15 @@ test('stop during an automatic place check still cancels the whole turn and prev
   assert.equal(signal.aborted,true);
   assert.equal(sent,0);
 });
+
+test('a chosen notebook Agent receives current project memory and actual conversation, never on verbatim turns',async()=>{
+  const sent=[];
+  const options=deps(req=>{sent.push(req);return success(req,{answer:'好，继续草稿。'})},
+    {projectMemory:async()=>'同一子项目的最新目标',handoff:'上轮草稿第二节'});
+  await composeStudio({...input('note','请继续'),agentConnectionId:connection.connectionId},options);
+  assert.equal(sent[0].connectionId,connection.connectionId);
+  assert.match(sent[0].prompt,/同一子项目的最新目标/);
+  assert.match(sent[0].prompt,/上轮草稿第二节/);
+  await composeStudio({...input('note','照发原话'),direct:true,agentConnectionId:connection.connectionId},options);
+  assert.equal(sent.at(-1).prompt,'照发原话');
+});

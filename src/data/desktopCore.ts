@@ -1,3 +1,4 @@
+export {studioChatHandoff,projectChatHandoff} from './chat/handoff';
 export {methodGuidance} from './requestMethods';
 export {guidePhotoQuery,venuePhotoRequest,readVenuePhotos} from './projections/guidePlaces';
 export { tripPlanningInstruction, savedTripOutline, projectPlaceAnswer } from './tripChatContext';

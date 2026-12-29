@@ -1,3 +1,4 @@
+import {ChatAgentScope,useStudioRecipient} from '../../../src/components/chat/ChatAgent';
 import {useChatDraft} from './useChatDraft';
 import { effectsReduced } from '../../../src/components/ui/useReducedEffects';
 import {currentProduction} from '../../../src/data/workProduction';
@@ -54,12 +55,14 @@ import './worknote.css';
 type Tools={backLabel?:string;openNote:(id:string)=>void;progressId?:string;note:KnowledgeNote;back:()=>void;formatting:FormatSource;notes:KnowledgeNote[]};
 
 export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,progressId}:Tools){
- const {api,projectSnapshots,refreshProjects,toast}=useWorkdeck();
+ const {api,projectSnapshots,refreshProjects,toast,snap}=useWorkdeck();
  const prepareQuestion=useWorkspaceRequest();
  const dir=useMemo(()=>writingDirectory(projectSnapshots,notes,note.id),[projectSnapshots,notes,note.id]);
  const occurrences=useMemo(()=>progressOccurrences(projectSnapshots,notes),[projectSnapshots,notes]);
  const {tasks}=dir;
  const studio=note.studio!,info=studio.work!,owner=dir.projects.find(p=>p.id===scopeKey(info.owner));
+ const recipient=useStudioRecipient(note.id,studio,snap.defaultAgent);
+ const agentConnectionId=recipient.connection;
  const plan=currentProduction(info);
  const reviewOutline=useMemo(()=>outlineReview(note),[note]);
  const job=useSyncExternalStore(watchStudio,()=>studioJob(note.id));
@@ -331,7 +334,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
      }
      if(simple&&d.direct===true&&!isLocalOnly(question)){
        sent.current=Date.now();notify('');side.chat();
-       await submitStudio(saved,'note',withMedia?question:d.text,undefined,undefined,{media:d.media,paste,direct:true,explicitDirect:prior?prior.memoryOmitted:true,continuation,onSaved:()=>{
+       await submitStudio(saved,'note',withMedia?question:d.text,undefined,undefined,{agentConnectionId,media:d.media,paste,direct:true,explicitDirect:prior?prior.memoryOmitted:true,continuation,onSaved:()=>{
          clear?.();
          if(readDraft()===submitted)update({text:''});
        }});
@@ -342,9 +345,9 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
      if(reference)checkReference(saved,reference);
      const context=referenceContext([q?.range,...info.refs.map(r=>r.title+' · '+r.text)].filter(Boolean).join('\n'),reference);
      const recall=!prior&&conversational&&!d.channel&&!d.retry&&!!info.owner&&!requiresLocalHandling(question)&&asksProjectMemory(question);
-     const workspace=prior||withMedia?undefined:prepareQuestion({area:'note',text:d.text,context,channel:d.channel,retry:d.retry,
+     const workspace=prior||withMedia?undefined:prepareQuestion({area:'note',handoff:!!agentConnectionId,text:d.text,context,channel:d.channel,retry:d.retry,
        retryScope:d.retry?saved.studio?.turns.find(turn=>turn.id===d.retry)?.workspace:undefined,parent:saved.studio?.turns.at(-1)?.id,
-       origin:{noteId:saved.id,projectId:info.owner?.project},explicitOnly:!!d.noteAction||recall||incoming.reuse||!!reference||!!pending||!!d.remarks?.length||!!d.lens||!!d.action&&d.action!=='talk'});
+       origin:{noteId:saved.id,projectId:info.owner?.project,agentConnectionId},explicitOnly:!!d.noteAction||recall||incoming.reuse||!!reference||!!pending||!!d.remarks?.length||!!d.lens||!!d.action&&d.action!=='talk'});
      if(d.noteAction&&!workspace&&requiresLocalHandling(question))throw Error('请清除本篇操作后再使用本机指令。');
      const route=!prior&&conversational?incoming.route:undefined;
      if(!workspace&&!route?.stage&&route?.channel==='travel'&&startsTrip(question,d.channel)){chooseOutput('travel');return}
@@ -362,7 +365,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
      if(!workspace&&pending){await storePreview(pending,false);setPending(undefined);pendingRef.current=undefined}
      sent.current=Date.now();notify('');side.chat();
      if(plan&&format)formattingOpen(false);
-     await submitStudio(saved,'note',input.question,undefined,input,{continuation,paste,media:d.media,photoBrief:purpose,workspace,reference,channel,interpret,reuse:d.decision?.reuse,
+     await submitStudio(saved,'note',input.question,undefined,input,{agentConnectionId,continuation,paste,media:d.media,photoBrief:purpose,workspace,reference,channel,interpret,reuse:d.decision?.reuse,
        prepareWork:(action,channel,reuse)=>requestWork(saved,{...dir,tasks},question,action,cursor,undefined,paper,table,
          {channel,preview:pending,decision:{reuse}}),
        sources:prior||withMedia||d.noteAction?undefined:writingSources(api,d.text,info.owner?.project),onSaved:()=>{
@@ -388,7 +391,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
      const input=requestWork(saved,dir,question,'study',undefined,undefined,undefined,undefined,
        {lens:command.phase==='outline'?plan?.brief.lens:review?.lens,research:command,guided:true});
      sent.current=Date.now();notify('');
-     await submitStudio(saved,'note',question,undefined,input,{sources:writingSources(api,plan?.brief.requirements||question,info.owner?.project)});
+     await submitStudio(saved,'note',question,undefined,input,{agentConnectionId,sources:writingSources(api,plan?.brief.requirements||question,info.owner?.project)});
    }finally{guard.current=false}
  }
  const leave=(fn:()=>void)=>void w.exclusive(async()=>{if(format)await formatting.flush();await w.flush();if(pending)await storePreview(pending,true);fn()});
@@ -450,7 +453,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
    {!focus&&(format||showChat&&!solo)&&<div className="mobileTabs"><button aria-pressed={showChat&&!solo} onClick={returnChat}>批注与对话</button><button aria-pressed={!showChat||solo} onClick={()=>onChat(false)}>正文{n.pending&&' · 待插入'}</button></div>}
    <div className="workspace">
     {focus&&pinTurn&&<Pinned m={pinTurn} exit={returnChat} unpin={()=>void patch({pin:undefined}).catch(alert)} link={source}/>}
-    <Chat outlineId={reviewOutline?.id} showOutline={showOutline} format={format} project={owner?ownerName:undefined} plan={planReading} prepare={p=>prepare.current?.(p)}
+    <ChatAgentScope value={recipient}><Chat outlineId={reviewOutline?.id} showOutline={showOutline} format={format} project={owner?ownerName:undefined} plan={planReading} prepare={p=>prepare.current?.(p)}
      refresh={m=>{
        const draft=readDraft();
        if(draft.text.trim()||draft.action||draft.quote||draft.remarks?.length){toast('请先处理输入框中的草稿。');return}
@@ -463,7 +466,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
        if(readDraft().remarks?.length){toast('请先发送或移除标记');return}
        update({...readDraft(),action,noteAction:undefined,channel:undefined,direct:undefined});askFocus();
      }}
-     omit={key=>void saveProject({owner:info.owner,refs:info.refs.filter(a=>a.key!==key)}).catch(alert)}/>
+     omit={key=>void saveProject({owner:info.owner,refs:info.refs.filter(a=>a.key!==key)}).catch(alert)}/></ChatAgentScope>
     {!focus&&!solo&&<div className="resizer" role="separator" aria-label="调整对话宽度" aria-orientation="vertical" tabIndex={0} aria-valuemin={280} aria-valuemax={620} aria-valuenow={width||382} onKeyDown={e=>{if(e.key.startsWith('Arrow')){e.preventDefault();resize(Math.max(280,Math.min(620,(width||382)+(e.key==='ArrowLeft'?-25:25))))}}} onDoubleClick={()=>resize(0)}
      onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))resize(Math.max(280,Math.min(innerWidth*.48,620,e.clientX-e.currentTarget.parentElement!.getBoundingClientRect().x)))}}/>}
     {format?<FormatPane source={formatting} at={formatAt} done={()=>{formattingOpen(false);locateFormat(undefined)}}/>:<Paper view={view} chooseView={next=>{

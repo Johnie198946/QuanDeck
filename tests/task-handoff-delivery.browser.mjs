@@ -12,7 +12,7 @@ const button=(root,name)=>root.getByRole('button',{name,exact:true});
 const title='整理内部会议开场白', projectName='开放日筹备';
 const draft='欢迎各位家长参加科学开放日。';
 
-await withIsolatedPage({viewport:{width:1440,height:840},timezoneId:'Asia/Shanghai',locale:'zh-CN',reducedMotion:'reduce'},async page=>{
+for(const withInput of [false,true])await withIsolatedPage({viewport:{width:1440,height:840},timezoneId:'Asia/Shanghai',locale:'zh-CN',reducedMotion:'reduce'},async page=>{
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.setDefaultTimeout(15000);
@@ -58,19 +58,27 @@ await withIsolatedPage({viewport:{width:1440,height:840},timezoneId:'Asia/Shangh
         ]};
       });
     },draft);
-    await button(drawer,'选择执行 Agent').click();
-    await button(drawer.locator('.qps-agent-options'),'Antigravity').press('Enter');
+    const extra='加一句感谢志愿者的致辞。';
+    if(withInput){
+      await drawer.getByLabel('记录进展或补充任务要求').fill(extra);
+      await live.getByRole('button',{name:/切换 Agent/}).click();
+      await drawer.getByRole('menuitemradio',{name:'Antigravity'}).press('Enter');
+    }else{
+      await button(drawer,'选择执行 Agent').click();
+      await button(drawer.locator('.qps-agent-options'),'Antigravity').press('Enter');
+    }
     await drawer.getByText('待接手',{exact:true}).waitFor();
     const target=await image(drawer.locator('.qps-task-owner'));
     assert.notEqual(original,target);
     assert.equal(await image(live),target);
     assert.equal(await page.evaluate(()=>window.noteDispatchCalls.length),1);
-    await button(drawer,'使用新 Agent 执行').click();
+    await button(drawer,withInput?'提交给 AI · 转交给 Antigravity 并发送':'使用新 Agent 执行').click();
     await page.waitForFunction(()=>window.noteDispatchCalls.length===2);
     const [one,two]=await page.evaluate(()=>window.noteDispatchCalls);
     assert.equal(two.taskId,one.taskId);
     assert.equal(two.connectionId,'isolated-antigravity');
     assert(two.prompt.includes(draft));
+    if(withInput)assert(two.prompt.includes(extra));
     assert.match(two.prompt,/亲子体验和志愿服务/);
     assert.match(two.prompt,/默认只给最终正文/);
     assert.doesNotMatch(two.prompt,/检查预算、时间、项目规则|无关的设备报价|正在运行任务工具/);
@@ -96,7 +104,9 @@ await withIsolatedPage({viewport:{width:1440,height:840},timezoneId:'Asia/Shangh
       assert.equal(await image(progress),target);
       assert.equal(await progress.locator('strong').first().innerText(),'Antigravity');
       assert.equal(await image(activity.locator('li[data-kind="reply"]').filter({hasText:draft})),original);
-      assert.equal(await activity.locator('li[data-kind="material"]').count(),1);
+      if(!withInput)assert.equal(await activity.locator('li[data-kind="material"]').count(),1);
+      else assert.match(await activity.innerText(),/感谢志愿者/);
+      assert.equal(await drawer.locator('.qd-chat-agent:visible').count(),0);
       assert.doesNotMatch(await activity.innerText(),/任务执行|正在执行|正在运行任务工具|待回复/);
       assert.match(await activity.locator('li[data-kind="question"]').innerText(),/待授权/);
       assert.equal(await page.evaluate(()=>!!window.answeredPermission),false);

@@ -33,6 +33,7 @@ interface NoteQuestionAnswer {
 }
 
 interface ProjectQuestionRequest {
+  agentConnectionId?:string;
   requestId: string;
   projectId: string;
   edit: boolean;

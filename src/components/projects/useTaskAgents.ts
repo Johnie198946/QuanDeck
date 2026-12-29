@@ -47,14 +47,19 @@ function subscribe(notify:()=>void){
   };
 }
 
+export function useAgentConnections(enabled:boolean,projectId?:string){
+  const connections=useSyncExternalStore(subscribe,current);
+  useEffect(()=>{if(enabled)refresh();},[enabled,projectId]);
+  return connections;
+}
+
 export function useTaskAgents(target?:Snapshot){
   const {api}=useWorkdeck();
   const {configured,reusableProfiles,tested}=useConfiguredAgents(target?.agents??[]);
   const runtime=api as typeof api & Partial<RuntimeCommands>;
   const canRun=api.mode==='live' && typeof runtime.dispatchProjectTask==='function';
   const host=desktopHost();
-  const connections=useSyncExternalStore(subscribe,current);
-  useEffect(()=>{if(canRun)refresh();},[canRun,target?.project.id]);
+  const connections=useAgentConnections(canRun,target?.project.id);
   const available=new Map<string,string>();
   if(canRun){
     const profiles=host?.agentGateway ? dispatchableProfiles(reusableProfiles,connections??[]) : reusableProfiles;

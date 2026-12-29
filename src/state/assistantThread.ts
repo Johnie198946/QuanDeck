@@ -10,7 +10,7 @@ import {noChange} from '../data/chat/settings';
 
 export type RequestedAction={call:ToolCall;references:Citation[];localOnly:boolean}|{target:Target}|{changes:Proposal[];text:string};
 type Params={
-  area:ConversationArea; channel?:TurnInput['channel']; origin:Origin; text:string; context?:string;
+  area:ConversationArea; handoff?:boolean; channel?:TurnInput['channel']; origin:Origin; text:string; context?:string;
   // The host conversation owns message identity, drafts, retries, status, rendering and cancellation.
   parent?:string; retry?:string; retryScope?:WorkspaceScope; explicitOnly?:boolean; localOnly?:boolean;
 };
@@ -21,14 +21,19 @@ export type WorkspaceRequest=((options:ReplyOptions)=>Promise<WorkspaceAnswer>)&
 export type PrepareWorkspace=(options:Params)=>WorkspaceRequest|undefined;
 
 // No stand-alone message list. A follow-up is valid only for the actual preceding
-// message in this note, project or task, with the same selected Agent.
+// message in this note, project or task. Only an explicit selection can
+// carry its checked source references over to another Agent.
 export function workspaceConversation(context:()=>ChatContext|Promise<ChatContext>,act:(request:RequestedAction)=>void|Promise<void>):PrepareWorkspace{
   const records=new Map<string,RecordRef>();
-  return ({area,origin,text,context:quote,parent,retry,retryScope,explicitOnly,localOnly,channel})=>{
-    const key=(id:string)=>JSON.stringify([area,origin.noteId,origin.projectId,origin.taskId,origin.itemId,origin.agentConnectionId,id]);
-    const original=retry?records.get(key(retry)):undefined;
+  return ({area,origin,handoff,text,context:quote,parent,retry,retryScope,explicitOnly,localOnly,channel})=>{
+    const key=(id:string)=>JSON.stringify([area,origin.noteId,origin.projectId,origin.taskId,origin.itemId,id]);
+    const lookup=(id:string)=>{
+      const entry=records.get(key(id));
+      if(entry&&(entry.turn.origin?.agentConnectionId===origin.agentConnectionId||handoff&&origin.agentConnectionId))return entry;
+    };
+    const original=retry?lookup(retry):undefined;
     if(retry)parent=original?.parent??retryScope?.parent;
-    const recent=parent&&records.get(key(parent))||undefined;
+    const recent=parent&&lookup(parent)||undefined;
     const previous=recent?.turn;
     const last=previous?.reply;
     const open=text.trim().match(/^(?:请|帮我)*(?:打开|前往|跳转到|查看原文)\s*(?:第\s*)?(\d{1,3})\s*(?:条|个|篇)?(?:来源|原文|记录)[。！]?$/u);

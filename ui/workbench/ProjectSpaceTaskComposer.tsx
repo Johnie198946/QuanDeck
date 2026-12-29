@@ -1,3 +1,4 @@
+import {ChatAgent} from '../../src/components/chat/ChatAgent';
 import {AgentLogo} from '../../src/components/ui/AgentLogo';
 import {isLocalOnly} from '../../src/data/chat/privacy';
 import {PromptButton} from '../../src/components/ui/ai/PromptButton';
@@ -100,9 +101,10 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,sele
       if(send && suggestion?.quote && text.length>5000)throw Error('修改版和要求合计超过 5000 字，请缩短后再发。');
       if(send && annotationText && text.length>5000)throw Error('回复和所选批注共超过 5000 个字符，请缩短回复或移除部分批注。');
       if(send&&!annotationText&&!quoted&&!submitted.attachments?.length){
-        const agentId=branch.row.session?.agentId||selectedAgent||branch.node.agentId||branch.item?.suggestedAgentId||
+        const agentId=selectedAgent||branch.row.session?.agentId||branch.node.agentId||branch.item?.suggestedAgentId||
           (!branch.item&&(branch.task.noteWork?.agentId||branch.task.scheduleDispatch?.agentId));
-        const agentConnectionId=branch.row.session?.runtime?.connection?.connectionId||
+        const agentConnectionId=(selectedAgent?branch.row.snapshot.runtimeConnections?.[selectedAgent]?.connectionId:
+          branch.row.session?.runtime?.connection?.connectionId)||
           branch.row.snapshot.agents.find(a=>a.id===agentId)?.runtimeConnection?.connectionId;
         const origin={projectId,taskId,itemId,agentConnectionId};
         const question=ask?.(text,origin,branch.title);
@@ -177,6 +179,7 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,sele
         if(!busy){update(newTaskInputDraft(following,draft.attachments));field.current?.focus();}
       }}/>}<HtmlAnnotationChips disabled={busy}/>{attachments}</>}
       actions={<>
+        <ChatAgent/>
         <input hidden ref={fileInput} type="file" multiple onChange={e=>{const files=Array.from(e.target.files??[]);e.target.value='';void attach(files);}}/>
         <button type="button" className="qpc-plus" aria-label="添加附件" title="添加附件" disabled={busy}
           onClick={()=>fileInput.current?.click()}><Icon name="plus" size={17}/></button>
@@ -185,12 +188,13 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,sele
     {feedback}
   </div>;
   const recipient=selectedAgent || branch.row.session?.agentId || branch.node.agentId;
+  const transferring=!!selectedAgent&&!!branch.row.session&&selectedAgent!==branch.row.session.agentId;
   const recipientName=planAgents?.get(recipient??'') || branch.row.snapshot.agents.find(a=>a.id===recipient)?.name || recipient;
   const local=!!ask && !draft.attachments?.length && !annotationText && isLocalOnly(draft.text);
   const choices=planAgents && Array.from(planAgents.entries());
-  const label=local?'本机提问':hasReply && recipientName && !pendingAgentChange ? '追问 '+recipientName : recipientName ? '发给 '+recipientName : '发给 AI';
-  const waiting=running && hasReply && !local;
-  const canFollow=!!follow && !annotationText && !busy && !local;
+  const label=local?'本机提问':transferring?'转交给 '+recipientName+' 并发送':hasReply && recipientName && !pendingAgentChange ? '追问 '+recipientName : recipientName ? '发给 '+recipientName : '发给 AI';
+  const waiting=running && hasReply && !local && !transferring;
+  const canFollow=!!follow && !annotationText && !busy && !local && !transferring;
   function newTask(parallel=false){
     if(!canFollow || locked.current)return;
     choose(false);
@@ -217,13 +221,14 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,sele
     <div className="qps-task-compose-actions" onKeyDown={e=>{
       if(choosing && e.key==='Escape'){e.stopPropagation();e.preventDefault();choose(false);field.current?.focus();}
     }}><input hidden ref={fileInput} type="file" multiple onChange={e=>{const files=Array.from(e.target.files??[]);e.target.value='';void attach(files);}}/>
+      <ChatAgent/>
       <button type="button" aria-label="添加附件" title="添加附件" disabled={busy} onClick={()=>fileInput.current?.click()}><Icon name="attachment" size={16}/></button>
       {sources.length>1 && <select aria-label="写回目标笔记" value={destination} onChange={e=>setDestination(e.target.value)} disabled={busy}>
         <option value="">选择来源笔记</option>{sources.map(id=><option key={id} value={id}>{library.notes.find(note=>note.id===id)?.title || '来源笔记已不可用'}</option>)}
       </select>}
       {!!sources.length && <button type="button" disabled={busy || (sources.length>1 && !destination)} onClick={()=>void writeback()}>写回原笔记</button>}
       <button type="submit" disabled={busy||!hasTaskInput(draft)}>记给自己</button>
-      {follow && !annotationText && !local && <div className="qps-assign">
+      {follow && !annotationText && !local && !transferring && <div className="qps-assign">
         <button ref={routeButton} type="button" disabled={!canFollow} onClick={()=>newTask()}
           title="在同一项目派新任务，可以自动安排或指定执行者"><Icon name="merge" size={15}/>派新任务</button>
         {choices && choices.length>1 && <button type="button" disabled={!canFollow} onClick={()=>newTask(true)}

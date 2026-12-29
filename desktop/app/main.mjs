@@ -45,7 +45,7 @@ import { createCanvasMethodRunner, readGoogleMethod } from './canvas-method.mjs'
 import { createMethodImporter } from './method-import.mjs';
 import { createInspirationExtractor } from './inspiration-extractor.mjs';
 import {createNoteFollower,preserveFollows} from './note-follow.mjs';
-import { configuredAnalysisConnection, configuredRelayConnection, isAnalysisReceipt, createAssistantRequests, askOnPort, askWorkspaceChat, workspaceSourceGuard } from './assistant-protocol.mjs';
+import { configuredAnalysisConnection, configuredRelayConnection, selectedChatConnection, isAnalysisReceipt, createAssistantRequests, askOnPort, askWorkspaceChat, workspaceSourceGuard } from './assistant-protocol.mjs';
 import { createKnowledgeGraphGenerator, scheduleKnowledgeReviews } from './knowledge-graph-agent.mjs';
 import { shareKnowledgeNote } from './knowledge-sharing.mjs';
 import { createProjectOutcomeOrganizer } from './project-outcome.mjs';
@@ -1610,12 +1610,15 @@ if (ownsInstance) app.whenReady().then(async () => {
     const askAgentPermission=interactionFor(event);
     if (maintenanceActive) throw Error('正在维护数据，请稍后重试。');
     const {projectId, requestId} = input;
-    const connection=configuredRelayConnection(store.read('quandeck.configured-agents.v1', []), service.exportConnections());
+    const {noteBrowserPrompt,methodGuidance,reusableAgentProfiles,projectChatHandoff}=await import('./workdeck-core.mjs');
+    const connection=input.agentConnectionId===undefined
+      ? configuredRelayConnection(store.read('quandeck.configured-agents.v1', []),service.exportConnections())
+      : studioConnection(reusableAgentProfiles,input.agentConnectionId);
     const progress = update => {
       if (!event.sender.isDestroyed()) event.sender.send('project-chat:progress', {...update, projectId, requestId, provider:connection?.tool});
     };
-    const {noteBrowserPrompt,methodGuidance}=await import('./workdeck-core.mjs');
     return assistantRequests.run(event.sender.id, requestId, async signal => relayProjectChat(input, {
+      projectChatHandoff,
       agentRelay:true,noteBrowserPrompt,methodGuidance,connection,
       readNote:(id, noteId) => {
         if (maintenanceActive || deletingProjects.has(id) || !store.hasLiveProject(id)) throw Error('项目已移除或正在维护。');
@@ -1763,10 +1766,11 @@ if (ownsInstance) app.whenReady().then(async () => {
         readNote:id=>!deletedNoteQuestions.has(id)&&previewAlbums.read(event.sender,id,readKnowledge())});
     });
   });
-  function studioConnection(reusableAgentProfiles){
+  function studioConnection(reusableAgentProfiles,connectionId){
     const configured=store.read('quandeck.configured-agents.v1',[]);
-    return configuredRelayConnection(reusableAgentProfiles(configured).profiles,
-      service.exportConnections(),store.defaultAgentId()||undefined);
+    const profiles=reusableAgentProfiles(configured).profiles;
+    return connectionId===undefined ? configuredRelayConnection(profiles,service.exportConnections(),store.defaultAgentId()||undefined)
+      : selectedChatConnection(profiles,service.exportConnections(),connectionId);
   }
   ipcMain.handle('assistant-prepare',async (event,id='personal-knowledge',kind='studio',connectionId)=>{
     requireTrusted(event);
@@ -1775,9 +1779,9 @@ if (ownsInstance) app.whenReady().then(async () => {
     let connection;
     if(kind==='project'||kind==='selection'){
       const configured=store.read('quandeck.configured-agents.v1',[]);
-      const profiles=kind==='selection'&&connectionId!==undefined?configured.filter(p=>p.connectionId===connectionId):configured;
+      const profiles=connectionId!==undefined?configured.filter(p=>p.connectionId===connectionId):configured;
       connection=configuredRelayConnection(profiles,service.exportConnections());
-    }else connection=studioConnection((await import('./workdeck-core.mjs')).reusableAgentProfiles);
+    }else connection=studioConnection((await import('./workdeck-core.mjs')).reusableAgentProfiles,connectionId);
     if(!connection)return;
     if(kind==='intent'||kind==='dialogue'){
       if(id==='personal-knowledge'&&!maintenanceActive&&!event.sender.isDestroyed())
@@ -1801,11 +1805,11 @@ if (ownsInstance) app.whenReady().then(async () => {
     const askAgentPermission=interactionFor(event);
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
     return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
-      const [{composeStudio},{resolveTripMaterial,reusableAgentProfiles,checkResearchRequest,parseWorkAnswer,readCardMedia,readAgentFlightReply,tripFlightInstructions,itineraryBrief,operationContext,tripOperationContext,readAlternatives,attachDirectNoteReply,studioClock,projectFollowUp,isLocalOnly,previousClarification,checkNoteContinuation,outlineScope,tripPlaceScope,methodGuidance,admitDiscovery,discoverySource}]=await Promise.all([
+      const [{composeStudio},{resolveTripMaterial,reusableAgentProfiles,studioChatHandoff,checkResearchRequest,parseWorkAnswer,readCardMedia,readAgentFlightReply,tripFlightInstructions,itineraryBrief,operationContext,tripOperationContext,readAlternatives,attachDirectNoteReply,studioClock,projectFollowUp,isLocalOnly,previousClarification,checkNoteContinuation,outlineScope,tripPlaceScope,methodGuidance,admitDiscovery,discoverySource}]=await Promise.all([
         import('./travel-studio.mjs'),import('./workdeck-core.mjs')]);
       if(isLocalOnly(input?.question||''))throw Error('这条消息要求仅在本机处理，已停止发送。');
       const directClock=input.direct===true?studioClock():undefined;
-      const connection=studioConnection(reusableAgentProfiles);
+      const connection=studioConnection(reusableAgentProfiles,input.agentConnectionId);
       const check=input?.workspace&&workspaceSourceGuard(input.workspace,{signal,readKnowledge,project:id=>store.readProject(id)});
       check?.();
       const preview=input.discovery===undefined?undefined:admitDiscovery(input);
@@ -1817,6 +1821,9 @@ if (ownsInstance) app.whenReady().then(async () => {
         throw Error('请重新附上本轮图片。');
       const trip=input.direct!==true&&studio?.kind==='travel'&&!input.work&&!input.channel&&['ideas','consult','plan','explore','note'].includes(input.mode);
       const savedTurn=studio?.turns.find(turn=>turn.id===input.requestId);
+      if(savedTurn?.agentConnectionId!==input.agentConnectionId||input.agentConnectionId!==undefined&&
+        (!savedTurn||savedTurn.question!==input.question||savedTurn.stopped||savedTurn.dismissed||savedTurn.result))
+        throw Error('原提问或接手 Agent 已变化，请从最新对话重新发送。');
       if(savedTurn?.continuation)checkNoteContinuation(studio,savedTurn,input);
       const checkStudy=checkResearchRequest(note,savedTurn,input);
       if(savedTurn?.media?.photoBrief!==input.photoBrief)
@@ -1867,7 +1874,11 @@ if (ownsInstance) app.whenReady().then(async () => {
           throw Error('请从原来的旅行对话继续排。');
         input={...input,planBrief:itineraryBrief(note,undefined,input.requestId)};
       }
-      const writing=studio?.kind==='note'&&!input.direct&&['note','write'].includes(input.mode);
+      // A note/work intent can return the final answer without a second call.
+      const selectedIntent=!!savedTurn?.agentConnectionId&&!!input.interpret&&
+        JSON.stringify(savedTurn.interpret)===JSON.stringify(input.interpret);
+      const writing=studio?.kind==='note'&&!input.direct&&(['note','write'].includes(input.mode)||
+        selectedIntent&&['work','note'].includes(input.interpret.scope));
       const owner=trip||writing?studio.work?.owner:undefined;
       if(writing&&owner){
         const turn=studio.turns.find(t=>t.id===input.requestId);
@@ -1890,7 +1901,7 @@ if (ownsInstance) app.whenReady().then(async () => {
           owner&&(!store.hasLiveProject(owner.project)||deletingProjects.has(owner.project)))
           throw Error(trip?'旅行的关联项目已变化，请重新发送。':'笔记的关联项目已变化，请重新发送。');
       };
-      const projectMemory=owner&&!review&&!focused&&!input.interpret?async()=>{
+      const projectMemory=owner&&!review&&!focused&&(!input.interpret||selectedIntent)?async()=>{
         const project=await readQuestionProject(owner.project,writing?{noteId:note.id,sub:owner.sub,query:input.question}:undefined);
         checkOwner();
         return (trip?travelMemoryPacket:studioMemoryPacket)(project,owner,input.noteId);
@@ -1922,6 +1933,8 @@ if (ownsInstance) app.whenReady().then(async () => {
         }},
         readLibrary:readKnowledge,readAttachment:id=>store.attachment(knowledgeFiles,id),
         photoContext:query=>markdownVault.context(query),
+        handoff:savedTurn&&!input.direct&&(!input.interpret||selectedIntent)&&!focused&&!review&&(trip||writing)
+          ? studioChatHandoff(studio,savedTurn):undefined,
         trip,projectMemory,impactCheck:!!review,readAlternatives,scopedWriting:writing&&!!(owner||scopeRevision||studio.work?.intake||studio.work?.production),
         findBrowser:()=>findBinary('ego-browser'),readAgentFlightReply,tripFlightInstructions,
         tripStatus:input.mode==='flights'?toolkit.tripStatus(connection):undefined,

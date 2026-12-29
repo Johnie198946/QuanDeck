@@ -124,7 +124,7 @@ const normalInstruction = '根据本项目的已保存资料和本次对话回�
 const editInstruction = '根据用户的修订要求修改所给项目分析。只输出完整、可核对的 Markdown 修改稿，保留其他事实、数据、标题和原文。不要添加围栏、前言、执行回执或解释。';
 
 export async function answerProjectMessage(snapshot: Snapshot, note: KnowledgeNote, turns: ProjectChatTurn[], question: string,
-  onProgress: (text: string, status: string, provider?:string) => void, request: ProjectAssistantRequest, branches: ProjectBranch[], scope?: ChatScope, localOnly = false,quote?:ProjectChatQuote,materials:readonly ChatMaterial[]=[],tripMode=false,references?:ProjectReference[]): Promise<ChatReply> {
+  onProgress: (text: string, status: string, provider?:string) => void, request: ProjectAssistantRequest, branches: ProjectBranch[], scope?: ChatScope, localOnly = false,quote?:ProjectChatQuote,materials:readonly ChatMaterial[]=[],tripMode=false,references?:ProjectReference[],agentConnectionId?:string): Promise<ChatReply> {
   const {signal} = request;
   const clock=studioClock();
   const quotedTurn=quote?.source==='assistant' && turns.find(t=>t.id===quote.sourceId);
@@ -184,9 +184,9 @@ export async function answerProjectMessage(snapshot: Snapshot, note: KnowledgeNo
       stream(event.text ?? '',status);
     });
     try {
-      const result=await request.invoke(requestId => host.answerProjectChat!({requestId,projectId,edit}));
+      const result=await request.invoke(requestId => host.answerProjectChat!({requestId,projectId,edit,...agentConnectionId&&{agentConnectionId}}));
       signal.throwIfAborted();
-      if(result.requestId!==request.id || result.projectId!==projectId || !result.sourceSessionId)
+      if(result.requestId!==request.id || result.projectId!==projectId || !result.sourceSessionId||agentConnectionId&&result.sourceConnectionId!==agentConnectionId)
         throw Error('返回的回复未关联当前项目会话，请重试。');
       text=result.answer;
       sourceConnectionId=result.sourceConnectionId;
@@ -194,6 +194,7 @@ export async function answerProjectMessage(snapshot: Snapshot, note: KnowledgeNo
       restoredSession=!!result.restoredSession;
     } finally { off?.(); }
   } else {
+    if(agentConnectionId)throw Error('所选 Agent 未连接，请重新选择。');
     const history = turns.filter(t=>t.reply && t.status==='answered').slice(-6).map(t=>({问题:t.question,回复:t.reply!.text.slice(0,1600),引用:t.quote,材料:t.materials?.length?materialContext(t.materials):undefined}));
     const context = JSON.stringify({已展示的地点候选:places,已保存的旅行攻略:tripOutline || undefined,项目:snapshot.project.name,项目记忆:buildProjectBrief(snapshot),分析:note.body,任务:projectTasks(snapshot).slice(0,50),最近对话:history,当前选中任务:facts,本轮原文摘录:sourceContext(references),当前引用:quote,用户附上的资料:materialContext(materials)});
     source='browser';

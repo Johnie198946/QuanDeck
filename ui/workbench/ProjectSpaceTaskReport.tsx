@@ -1,3 +1,4 @@
+import {ChatAgent} from '../../src/components/chat/ChatAgent';
 import {inboxHeading} from '../../src/data/taskDisplayTitle';
 import { TaskReportAnnotationThread } from './TaskReportAnnotationThread';
 import type {TaskReplyEdition} from '../../src/data/projections/taskReplyHistory';
@@ -51,7 +52,7 @@ export function ProjectSpaceTaskReport(props:Props) {
   const who=(row:TaskReplyEdition)=>replyIdentity({agent:branch.row.snapshot.agents.find(a=>a.id===row.agentId),provider:row.tool})?.agent.name||row.agentId;
   const body=reply && <article key={reply.id} className="qps-report qps-answer" aria-label="任务回复">
     <header>
-      <ReplyAgent agent={agent} provider={reply.tool} size={23}/>
+      <ChatAgent author={who(reply)}><ReplyAgent agent={agent} provider={reply.tool} size={23}/></ChatAgent>
       <strong>{who(reply)}</strong>
       <span>{reply.confirmed?'已确认回复':reply.current?'回复待确认':'历史回复'}</span>
       <time dateTime={reply.at}>{formatInboxTime(reply.at)}</time>
@@ -133,7 +134,7 @@ function DeliveryReport({branch,reports,reportId,select,expanded,toggle,openReco
           {version!==undefined && <span>v{version}</span>}<time dateTime={delivery.at}>{formatInboxTime(delivery.at)}</time></div>
         <h3>{title}</h3>
         <p>{snapshot.project.name} <span aria-hidden="true"> / </span> {branch.title}</p>
-        <span className="qps-report-author">{agentId&&<ReplyAgent agent={agent} provider={report.tool} size={18}/>} {replyIdentity({agent,provider:report.tool})?.agent.name||author}</span>
+        <span className="qps-report-author">{agentId&&<ChatAgent author={author}><ReplyAgent agent={agent} provider={report.tool} size={18}/></ChatAgent>} {replyIdentity({agent,provider:report.tool})?.agent.name||author}</span>
       </header>{displayPictures[0] && figure(displayPictures[0])}</div>
       {displayPictures.slice(1).map(figure)}
       <TaskResultRouteMap key={delivery.id} text={record.text} links={record.links}

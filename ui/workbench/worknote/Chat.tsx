@@ -1,3 +1,4 @@
+import {ChatAgent,useChatConnection} from '../../../src/components/chat/ChatAgent';
 import {useFollowing} from './FollowContext';
 import {useCallback,useLayoutEffect,useMemo,useRef,useSyncExternalStore} from 'react';
 import {studioRoute} from '../../../src/data/studioIntents';
@@ -95,7 +96,7 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
  return <>
   <div className="userLine"><div className="bubble">{m.reference&&<ReferencePreview value={m.reference}/>}{m.work?.research?.comments?.map(c=><small key={c.section}><b>{c.section?'第 '+c.section+' 节':'全篇'}</b>　{c.text}</small>)}{m.work?.quote&&<small>「{m.work.quote.range}」</small>}{m.work?.remarks?.map((r,i)=><small key={i}><b>{i+1} · {r.quote.range}</b><br/>{r.comment}</small>)}<TurnQuestion note={side.note} turn={m}/></div></div>
   <article className="answer" tabIndex={-1} id={side.id+'-reply-'+m.id}>
-   <div className="authorRow"><Author name={reply?.stats[0]?.provider||progress?.provider} turn={reply?{...m,applied:!!done}:undefined}/>
+   <div className="authorRow"><Author connection={m.agentConnectionId} name={reply?.stats[0]?.provider||progress?.provider} turn={reply?{...m,applied:!!done}:undefined}/>
     <span className="grow"/>{reply&&<Btn i="pin" label="专注时固定这条回复" cls="xs" pressed={n.info.pin===m.id} run={()=>p.pin(m.id)} size={15}/>}</div>
    <ImpactFindings check={side.check} turn={m}/>
    {live?<div className="workLive">
@@ -154,6 +155,7 @@ export function Chat(p:Inputs){
 // Pass history as children so a local keystroke doesn't reparse earlier
 // Markdown replies. Progress, note edits and real turn changes still flow in.
 function ChatPanel({p,children}:{p:Inputs;children:React.ReactNode}){
+ const agentConnectionId=useChatConnection();
  const side=useSidebar()!;
  const {n,job,drafts,open}=p,scope=n.info.refs;
  const {draft,preview}=useSyncExternalStore(drafts.subscribe,drafts.view);
@@ -212,9 +214,9 @@ function ChatPanel({p,children}:{p:Inputs;children:React.ReactNode}){
      placeholder={hasMarks?'可补充整体要求，点发送统一修改…':action&&hints[action]||(side.reference?.kind==='annotation'?'围绕这条批注，问问 Agent…':side.reference?.kind==='message'?'围绕这段对话追问…':quote||side.reference?'说说这段想怎么改…':side.selected?'和 Agent 聊聊这篇笔记…':'找资料、改选段，或写一句进展…')} value={text}
      onBlur={drafts.flush} onChange={e=>{
        drafts.type(e.target.value);
-       if(!job&&!n.locked&&e.target.value.trim()&&!isLocalOnly(e.target.value))prepareConversation(n.info.owner?.project);
+       if(!job&&!n.locked&&e.target.value.trim()&&!isLocalOnly(e.target.value))prepareConversation(n.info.owner?.project,'studio',agentConnectionId);
      }} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)submit()}}}/>
-    <div className="composeTools"><Btn i="attachment" label="添加参考资料" run={()=>open('attachment')}/>{pasted.upload}
+    <div className="composeTools"><ChatAgent raw={draft.direct}/><Btn i="attachment" label="添加参考资料" run={()=>open('attachment')}/>{pasted.upload}
      {!action&&!hasMarks&&!quote&&!side.reference&&!side.selected&&<ChannelPicker selected={draft.channel} suggested={studioRoute(text,side.note.studio).channel}
        direct={draft.direct} pick={(channel,direct)=>{update({...draft,channel,direct});side.field.current?.focus()}}/>}
      <span className="grow"/><PromptButton className="send" stopping={!!job} aria-label={job?'停止生成':'发送'} disabled={job?job.cancelled:!ready||n.locked}

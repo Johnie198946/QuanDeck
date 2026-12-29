@@ -406,3 +406,26 @@ test('ordinary chat changes, requirement updates and receipt deletion refresh no
   assert.equal(snapshot.project.notebookMemory,undefined);
   assert.equal(count,3);
 });
+
+test('project handoff binds the stored recipient to the live connection and passes a scoped excerpt alongside fresh memory',async()=>{
+  const {selectedChatConnection}=await import('./app/assistant-protocol.mjs');
+  const a={connectionId:'a',tool:'codex'},b={connectionId:'b',tool:'claude',agentId:'writer'};
+  const pick=(id,rows=[a,b])=>selectedChatConnection([a,b],rows,id);
+  assert.equal(pick('b'),b);
+  for(const rows of [[a],[a,{...b,agentId:'unknown'}],[{...b,health:{connectionId:'b',expiresAt:'2099-01-01',canStart:false}}]])
+    assert.throws(()=>pick('b',rows),/重新选择/);
+  const projectId='test',requestId=randomUUID(),turn={id:'new',attempt:requestId,question:'请继续',status:'working',agentConnectionId:'b'};
+  const deps={connection:b,signal:new AbortController().signal,progress:()=>{},agentRelay:true,
+    readNote:(_,id)=>({id,projectAnalysisChat:[{id:'first'},turn]}),
+    projectChatHandoff:(rows,current)=>{assert.equal(rows.at(-1),current);return '上轮公开方案'},
+    readInitialMemory:()=>({id:projectId,ledger:{project:{id:projectId,goal:'最新目标'},tasks:[],notebook:{chat:[]}},blackboard:{tasks:[]}}),
+    assist:async(req,load)=>{
+      assert.equal(req.connectionId,'b');
+      assert.match(req.prompt,/上轮公开方案/);
+      assert.match(req.prompt,/请继续/);
+      assert.match((await load({includesLegacy:false})).prompt,/最新目标/);
+      throw Error('handoff checked');
+    }};
+  await assert.rejects(relayProjectChat({projectId,requestId,agentConnectionId:'b'},deps),/handoff checked/);
+  for(const id of ['a',undefined])await assert.rejects(relayProjectChat({projectId,requestId,agentConnectionId:id},deps),/接手 Agent/);
+});

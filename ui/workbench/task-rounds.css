@@ -18,6 +18,7 @@
   padding:14px 16px 14px 0;width:100%;margin-bottom:22px;border:0;border-radius:0 14px 14px 0;
   box-shadow:-10px 0 0 var(--qr-paper);cursor:pointer;
 }
+.qps-round-open {display:flex;align-items:center;flex:1;min-width:0;gap:inherit;color:inherit;text-align:inherit;cursor:pointer}
 .qps-round:hover {background:var(--qr-subtle);box-shadow:-10px 0 0 var(--qr-subtle)}
 .qps-round-node {display:grid;place-items:center;align-self:flex-start;width:26px;height:26px;flex:none}
 .qps-round-lines {display:grid;flex:1;min-width:0;gap:5px}

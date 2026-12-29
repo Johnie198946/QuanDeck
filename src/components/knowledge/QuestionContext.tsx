@@ -1,3 +1,4 @@
+import {useChatSelection} from '../chat/ChatAgent';
 import {useId, useRef, useState} from 'react';
 import {configuredAgentIdentity, getConfiguredAgents} from '../../integration/configuredAgents';
 import type {QuestionMaterials} from '../../data/knowledgeNotes';
@@ -27,7 +28,8 @@ export function useQuestionContext(projects:Project[], defaultProject?:string, d
   const [choice,choose]=useState<string>();
   const [agent,selectAgent]=useState<string>();
   const projectId=choice ?? defaultProject ?? '';
-  const connection=agent ?? defaultAgent;
+  const shared=useChatSelection();
+  const connection=shared?.connection??agent??defaultAgent;
   const unavailableProject=!!projectId && !projects.some(p=>p.id===projectId);
   const materials:QuestionMaterials={
     ...(projectId && {discussionProjectId:projectId}),
@@ -35,7 +37,7 @@ export function useQuestionContext(projects:Project[], defaultProject?:string, d
     ...(connection && {agentConnectionId:connection}),
   };
   return {projectId, unavailableProject, materials, picker:<QuestionContext
-    projects={projects} projectId={projectId} choose={choose} connection={connection} selectAgent={selectAgent}/>};
+    projects={projects} projectId={projectId} choose={choose} connection={connection} selectAgent={shared?.select??selectAgent}/>};
 }
 
 function QuestionContext({projects,projectId,choose,connection,selectAgent}:{

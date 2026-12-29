@@ -1,5 +1,6 @@
 import {useContext,useLayoutEffect,useRef,useState} from 'react';
 import {Icon} from '../../src/components/ui/Icon';
+import {ChatAgent,useChatConnection} from '../../src/components/chat/ChatAgent';
 import {ReplyAgent} from '../../src/components/ui/ReplyAgent';
 import type {ProjectChatTurn} from '../../src/data/projectChatRecords';
 import type {ProjectBranch} from '../../src/data/projections/projectBranches';
@@ -9,6 +10,7 @@ import {ProjectSpacePlanning} from './ProjectSpacePlanning';
 
 export function DiscussionStart({branches,choose,disabled}:{branches:ProjectBranch[];choose:(text:string)=>void;disabled:boolean}){
   const chat=useContext(DiscussionContext)!;
+  const connection=useChatConnection();
   const {view,resources,target,total,done,appointments}=chat;
   const branch=taskFor(branches,target.scope);
   const row=resources.find(r=>r.key===target.resourceKey);
@@ -47,7 +49,7 @@ export function DiscussionStart({branches,choose,disabled}:{branches:ProjectBran
     ['梳理项目进展','项目有哪些已完成的任务、需要我决定的事和可能延期的工作？'],
   ];
   return <section className="qdt-start" aria-label="建议问题">
-    <ReplyAgent pending size={34}/>
+    <ChatAgent><ReplyAgent pending size={34} connection={connection}/></ChatAgent>
     <h2>{headline}</h2><p>{context}</p>
     <div>{prompts.map(([label,text])=><button type="button" key={label} disabled={disabled} onClick={()=>choose(text)}>
       {label}<Icon name="diagonal-arrow" size={14}/></button>)}</div>

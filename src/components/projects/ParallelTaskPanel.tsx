@@ -8,6 +8,7 @@ import {canRetryDispatch} from '../../data/dispatchRecovery';
 import type {RuntimeCommands} from '../../data/runtimeContracts';
 import type {CommandResult,Snapshot,Task} from '../../data/types';
 import {useWorkdeck} from '../../state/WorkdeckContext';
+import {ChatAgent,taskRecipient} from '../chat/ChatAgent';
 import {AgentLogo} from '../ui/AgentLogo';
 import {Icon} from '../ui/Icon';
 import {ActivityReply} from '../deck/ActivityReply';
@@ -82,6 +83,7 @@ function Team({snapshot,task,view,renderReply,related,history}:PanelProps & {vie
   const {group,rows,sources,omitted,stamp,ready,merge}=view;
   const runtime=api as typeof api & Partial<RuntimeCommands>;
   const [selection,select]=useState<number>();
+  const [target,setTarget]=useState<{sessionId:string;agentId:string}>();
   const [expanded,expand]=useState(false);
   const {available}=useTaskAgents(snapshot);
   const [error,setError]=useState('');
@@ -112,12 +114,17 @@ function Team({snapshot,task,view,renderReply,related,history}:PanelProps & {vie
     const stopped=!!rt?.stoppedConfirmed;
     const live=rt?.runId && session?.dispatchPhase==='acknowledged' && !stopped && !frozen;
     const unknown=session?.dispatchPhase==='unknown';
+    const chosen=target?.sessionId===session?.id?target?.agentId:undefined;
+    const choose=(agentId:string)=>setTarget({sessionId:member.sessionId,agentId});
+    const picker=!busy&&!frozen&&!unknown&&session&&!session.linkedAsHistory&&!rt?.request&&
+      !Object.keys(rt?.requests??{}).length&&!rt?.controlPending&&['paused','cancelled','failed'].includes(session.status)
+      ?taskRecipient(snapshot,available,member.agentId,chosen??'',choose):undefined;
     const step=session && live && !round && session.status==='running' && !rt.request ? currentSessionProgress(session) : undefined;
     const tone=round?'done':retryable||unknown||rt?.request||session?.status==='paused'?'attention':'running';
     return <section key={member.sessionId} className="qd-parallel-member" aria-label={'分工 '+(i+1)+' · '+name}>
       {selection===i && <div className="qd-member-record">
         <header>
-          <span className="qd-parallel-logo" aria-hidden="true">{agent && <AgentLogo agent={agent} tool={rt?.connection.tool} size={25}/>}</span>
+          <span className="qd-parallel-logo">{agent && <ChatAgent author={name} recipient={picker}><AgentLogo agent={agent} tool={rt?.connection.tool} size={25}/></ChatAgent>}</span>
           <span className="qd-member-about">
             <strong>{name}</strong>
             <span className="qd-parallel-role">{member.instruction}</span>
@@ -145,9 +152,9 @@ function Team({snapshot,task,view,renderReply,related,history}:PanelProps & {vie
       </div>}
       {!frozen && session && <ActivityReply key={rt?.runId} session={session} snapshot={snapshot} projectDialog requestsOnly
         onOpen={()=>openSourceSession(session.id)}/>}
-      {!frozen && session && (session.failure || retryable || unknown || session.status==='paused') && <div className="qd-member-recovery">
+      {!frozen && session && (session.failure || retryable || unknown || session.status==='paused'||!!picker) && <div className="qd-member-recovery">
         <span role="status">{name} · {quotaExhausted(session)?'额度已用完':session.failure||label}</span>
-        {!unknown && <TaskHandoff session={session} agents={available} identities={snapshot.agents} busy={busy}
+        {!unknown && <TaskHandoff session={session} agents={available} identities={snapshot.agents} busy={busy} value={chosen} onChange={choose}
           transfer={id=>void execute(()=>runtime.handoffSession?.(session.id,id))}/>}
         {retryable ? <button className="qd-parallel-action" type="button" disabled={busy}
           onClick={()=>attempt(member.sessionId)}><Icon name="refresh" size={14}/>重试此分工</button>

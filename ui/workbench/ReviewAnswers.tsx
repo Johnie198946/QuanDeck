@@ -1,3 +1,4 @@
+import {ChatAgentScope,useChatRecipient} from '../../src/components/chat/ChatAgent';
 import {answerAnnotationScope,HtmlAnnotationScope} from '../../src/components/runtime/HtmlAnnotationContext';
 import { readableBlocks } from './NoteBlocks';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -71,7 +72,10 @@ export function ReviewAnswers({ navigation,parallelComposer,noteId,renderQuote, 
       at + item.selection.quote.length > sourceSelection.offset;
   }) : [];
   const chatTarget = chosen || parent;
-  const followInWork = !!reading && !!chosen && !chosen.sourceIdeaId;
+  const target=chatTarget||undefined;
+  const recipient=useChatRecipient(JSON.stringify([noteId,target?.id]),undefined,undefined,!!target?.discussionProjectId);
+  const selected=recipient.connection||target?.agentConnectionId;
+  const followInWork = !!reading && !!chosen && !chosen.sourceIdeaId&&!recipient.connection;
   const eligible = chosen && previewAnswerSelection(body, chosen) !== undefined;
   const placed = !!chosen?.insertedIntoBodyAt;
   useLayoutEffect(()=>{if(openAnswer){setError('');setHistoryId(openAnswer.id);}},[openAnswer]);
@@ -108,7 +112,8 @@ export function ReviewAnswers({ navigation,parallelComposer,noteId,renderQuote, 
   if (!composing && !chosen && !request) return null;
   const excerpt=readableBlocks(turns[0]?.selection.quote ?? request?.quote ?? '');
   const question=turns[0]?.question ?? request?.question;
-  return <div ref={region} className="qr-answers">
+  return <ChatAgentScope value={target?{...recipient,connection:selected,
+    current:selected?recipient.options.find(row=>row.id===selected):recipient.current}:undefined}><div ref={region} className="qr-answers">
     <AnswerPanel navigation={!composing && navigation} label={composing ? composerTitle : '选段回答'}
       title={composing ? composerTitle : chosen?.sourceIdeaId ? '想法回答' : '选段问答'} turnId={chosen?.id ?? request?.answerId}
       quote={composing ? composerQuote : excerpt.trim() !== question?.trim() && renderQuote(excerpt)}
@@ -137,5 +142,5 @@ export function ReviewAnswers({ navigation,parallelComposer,noteId,renderQuote, 
       {followInWork && <button type="button" className="qd-link qn-continue-in-comment" onClick={()=>openWorkAnswer(chosen.id)}>继续追问</button>}
       {error && <p className="qr-answer-notice" role="alert">{error}</p>}
     </AnswerPanel>
-  </div>;
+  </div></ChatAgentScope>;
 }

@@ -1,3 +1,4 @@
+import {ChatAgent,useChatRecipient} from '../../../src/components/chat/ChatAgent';
 import { sessionValues } from '../../../src/integration/protectedStorage';
 import {asksForCard} from '../../../src/data/sentenceProjection';
 import {prepareConversation} from '../../../src/integration/assistantQuestions';
@@ -50,7 +51,7 @@ import './composer.css';
 
 const organized=options.flatMap(({output},i)=>output?[i]:[]);
 const prompts=['想找一条冬天能拍雪景的铁路线','日本，想慢慢玩三天','分析开户用时变化'];
-type Draft={action?:CaptureAction;direct?:boolean;channel?:ChatChannel;intent:number;text:string;clips:Clip[];work?:Membership};
+type Draft={agentConnectionId?:string;action?:CaptureAction;direct?:boolean;channel?:ChatChannel;intent:number;text:string;clips:Clip[];work?:Membership};
 function readDraft(key:string):Draft{
   try{
     const raw=JSON.parse(sessionValues.getItem(key)||'null');
@@ -60,6 +61,7 @@ function readDraft(key:string):Draft{
       if(!['record','schedule','progress','manage','ask'].includes(raw.action))delete raw.action;
       // Keep the draft content when an older session has a retired tool selected.
       delete raw.tool;
+      if(typeof raw.agentConnectionId!=='string')delete raw.agentConnectionId;
       return raw;
     }
   }catch{/* Session storage may be disabled. */}
@@ -115,11 +117,13 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
   const [pending,busy]=useState(false),[adding,attach]=useState(false),[saved,cache]=useState(true);
   const field=useRef<HTMLTextAreaElement>(null),menu=useRef<HTMLDivElement>(null),menuId=useId();
   const lock=useRef(false);
-  const {api,toast,projectSnapshots,refreshProjects}=useWorkdeck();
+  const {api,toast,projectSnapshots,refreshProjects,snap}=useWorkdeck();
   const pasted=useNotePaste(field,s=>toast(s,'error'),pending);
   const prepare=useWorkspaceRequest();
   const [targets,show]=useState<'refs'|'owner'>();
   const work=draft.work||{refs:[]};
+  const {agentConnectionId}=draft;
+  const recipient=useChatRecipient(key,agentConnectionId,snap.defaultAgent,!!work.owner);
   const name=work.owner?workScopePath(projectSnapshots,work.owner)||'重新选择项目':undefined;
   const value=text.trim();
   const raw=!compact&&draft.direct===true&&intent===-1&&!clips.length;
@@ -136,7 +140,7 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
       cache(true);
     }catch{cache(false)}
   }
-  const reset=()=>edit({text:'',intent:-1,clips:[],work:undefined,channel:undefined,direct:undefined,action:undefined});
+  const reset=()=>edit({agentConnectionId:undefined,text:'',intent:-1,clips:[],work:undefined,channel:undefined,direct:undefined,action:undefined});
   const choose=(i:number)=>{edit({intent:i===intent?-1:i,channel:undefined,direct:undefined,action:undefined});menu.current?.hidePopover();field.current?.focus()};
   function showJourney(chosen:ProjectMatch){
     if(!chosen.resume)return;
@@ -195,8 +199,8 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
       }
       if(reading){
         const note=await createStudio(blankNote(),question,false,false,undefined,clips,undefined,draft.work);
-        const workspace=prepare({area:'note',origin:{noteId:note.id,projectId:draft.work?.owner?.project},text:question,channel:draft.channel,localOnly:lookup.localOnly});
-        if(workspace)void submitStudio(note,'note',question,undefined,undefined,{workspace,channel:draft.channel}).catch(e=>toast(e.message,'error'));
+        const workspace=prepare({area:'note',origin:{noteId:note.id,projectId:draft.work?.owner?.project,agentConnectionId},text:question,channel:draft.channel,localOnly:lookup.localOnly});
+        if(workspace)void submitStudio(note,'note',question,undefined,undefined,{agentConnectionId,workspace,channel:draft.channel}).catch(e=>toast(e.message,'error'));
         reset();open(note.id);return;
       }
       const direct=mode==='record';
@@ -204,7 +208,7 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
         (raw||!draft.work&&!draft.channel&&!needsGuidance(question)&&plainStudioChat(question,undefined,route)&&!writingSources(api,question,undefined));
       if(plain){
         const note=await createStudio(blankNote(),question,false,false,undefined,clips,undefined,draft.work);
-        void submitStudio(note,'note',text,undefined,undefined,{direct:true,explicitDirect:raw}).catch(e=>toast(e.message,'error'));
+        void submitStudio(note,'note',text,undefined,undefined,{agentConnectionId,direct:true,explicitDirect:raw}).catch(e=>toast(e.message,'error'));
         reset();open(note.id);
         return;
       }
@@ -228,7 +232,7 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
         const channel=resumeTrip?'travel':i===-1||route.stage?route.channel:undefined;
         const flight=(trip||naturalTrip)&&mode==='ideas'&&note.studio&&isTripFlightSearch(note.studio,question);
         const sources=naturalTrip?undefined:writingSources(api,question,membership?.owner?.project);
-        void submitStudio(note,flight?'flights':resumeTrip?'ideas':mode,question,undefined,input,{channel,sources,interpret,
+        void submitStudio(note,flight?'flights':resumeTrip?'ideas':mode,question,undefined,input,{agentConnectionId,channel,sources,interpret,
           prepareWork:dir?(action,channel,reuse)=>requestWork(note,dir,question,action,undefined,undefined,undefined,undefined,
             {channel,decision:{reuse}}):undefined,
           suggestProject:!membership&&!trip&&!clips.length&&!sources&&!separate?suggestProject(api):undefined}).catch(error=>toast(error.message,'error'));
@@ -267,11 +271,11 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
   useEffect(()=>{
     if(!value||pending||primary!=='ask'||field.current!==document.activeElement||requiresLocalHandling(value))return;
     if(travel){
-      if(!work.owner&&!clips.length)prepareConversation(undefined,'dialogue');
+      if(!work.owner&&!clips.length)prepareConversation(undefined,'dialogue',agentConnectionId);
       return;
     }
-    if(compact&&automatic&&!route.channel&&!clips.length&&!work.owner)prepareConversation(undefined,'intent');
-    else prepareConversation(work.owner?.project);
+    if(compact&&automatic&&!route.channel&&!clips.length&&!work.owner)prepareConversation(undefined,'intent',agentConnectionId);
+    else prepareConversation(work.owner?.project,'studio',agentConnectionId);
   },[value,pending,primary,travel,compact,automatic,route.channel,clips.length,work.owner]);
   const discovering=!pasted.has&&travel&&primary==='ask'&&!draft.action&&/^我?(?:想去|准备去|打算去|想逛逛)/.test(value);
   async function captureMedia(record:boolean){
@@ -284,7 +288,7 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
       const direct=!purpose&&(raw||!draft.work&&!draft.channel&&!clips.length);
       const input=!direct&&draft.work?requestWork(note,writingDirectory(projectSnapshots,[]),question,'talk',
         undefined,undefined,undefined,undefined,purpose?{channel:photoChannel,decision:{reuse:false}}:undefined):undefined;
-      void submitStudio(note,'note',question,undefined,input,{media,direct,explicitDirect:raw,channel:purpose?photoChannel:direct?undefined:draft.channel})
+      void submitStudio(note,'note',question,undefined,input,{agentConnectionId,media,direct,explicitDirect:raw,channel:purpose?photoChannel:direct?undefined:draft.channel})
         .catch(error=>toast(error.message,'error'));
     }catch(error){toast(error instanceof Error?error.message:'未能保存，请重试。','error')}
     finally{lock.current=false;busy(false)}
@@ -376,6 +380,7 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
         }}
         placeholder={raw?'只发原话，不附加笔记或格式要求…':images.length?'补充背景和要求，例如图 3 是修订版，请提炼明年重点…':options[intent]?.placeholder||(compact?'写下想法，或交代一件事…':'写下一闪而过的想法，或告诉我你想做什么…')}/>
       <div className="qds-actions">
+        <ChatAgent raw={raw} recipient={{...recipient,select:id=>edit({agentConnectionId:id})}}/>
         {compact&&pasted.has?pasted.upload:pasted.photoInput}
         {!compact&&<button type="button" className="qds-action qds-attach" onClick={()=>attach(true)} aria-label="添加素材" title="添加素材">
           <Icon name="plus" size={19}/></button>}

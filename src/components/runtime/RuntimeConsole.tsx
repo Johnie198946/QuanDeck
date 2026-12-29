@@ -1,3 +1,6 @@
+import {ChatAgent,ChatAgentScope,useChatRecipient} from '../chat/ChatAgent';
+import {createDesktopDataSource} from '../../data/desktopRepository';
+import {currentTaskExecution,transferTaskConversation} from '../../data/projectTaskInput';
 import { localValues } from '../../integration/protectedStorage';
 import { LaunchStatus } from '../ui/LaunchBoundary';
 import {interleaveAnswers} from '../../data/chat/transcript';
@@ -33,6 +36,8 @@ export function RuntimeConsole({ runId }: { runId: string }) {
   const draftKey = `quandeck.reply-draft.v1:${runId}`;
   const [prompt, setPrompt] = useState(() => { try { return localValues.getItem(draftKey) || ''; } catch { return ''; } });
   const [files, setFiles] = useState<RuntimeAttachment[]>(() => { try { const value = JSON.parse(localValues.getItem(draftKey + ':files') || '[]'); return Array.isArray(value) ? value.filter(file => typeof file?.name === 'string' && typeof file?.path === 'string') : []; } catch { return []; } }), [draftError, setDraftError] = useState(false);
+  const recipient=useChatRecipient(runId,undefined,run?.agentId||run?.tool,true,true);
+  const [successor,setSuccessor]=useState('');
   const sending = useRef(false), refreshSequence = useRef(0);
   const refresh = useCallback(async () => {
     const sequence = ++refreshSequence.current;
@@ -90,7 +95,28 @@ export function RuntimeConsole({ runId }: { runId: string }) {
       setFiles(old => [...old, ...chosen.filter(file => !old.some(existing => existing.path === file.path))]);
     } catch (e) { setError(e instanceof Error ? e.message : '附件未能添加'); }
   }
+  async function transfer(){
+    const selected=recipient.current?.agent;
+    if(sending.current||!run?.projectId||!run.taskId||!selected||!mayTransfer||files.length)return;
+    sending.current=true;setBusy(true);setError('');setActionNotice('');
+    try{
+      const api=createDesktopDataSource(host);
+      const read=async()=>(await api.listProjects()).find(snapshot=>snapshot.project.id===run.projectId&&!snapshot.project.deletedAt);
+      const snapshot=await read();
+      if(!snapshot)throw Error('当前项目已移除。');
+      await transferTaskConversation(api,snapshot,run.taskId,run.workItemId,runId,selected.id,
+        prompt.trim()?{text:prompt,id:crypto.randomUUID()}:undefined);
+      setSuccessor(selected.name);
+      setPrompt('');
+      const fresh=await read();
+      const next=fresh&&currentTaskExecution(fresh,run.taskId,run.workItemId).session;
+      if(next?.agentId===selected.id&&next.runtime?.runId&&next.runtime.runId!==runId)
+        await host.openRun(next.runtime.runId);
+    }catch(e){setError(e instanceof Error?e.message:'转交状态待核对，请查看任务。')}
+    finally{await refresh();sending.current=false;setBusy(false)}
+  }
   async function sendDraft() {
+    if(changing||successor)return;
     if (sending.current||!files.length && !(run?.relay ? prompt.trim() : hasDiscussionText(prompt))) return;
     const response=run&&!files.length&&!requests.length&&!waitingForDetails&&!childView&&
       questions.ask(run,prompt,visible.at(-1)?.id,messages.at(-1)?.id);
@@ -144,8 +170,13 @@ export function RuntimeConsole({ runId }: { runId: string }) {
   const running = ['running', 'queued'].includes(run?.status || '');
   const delivery = !childView ? run?.delivery : undefined;
   const deliveredIdle = !childView && !!run && runtimeDeliveryIdle(run, requests.length);
-  const canReply = !outdated && !delivery && !run?.contextRestart && !!run && !childView && run.controls?.canReply !== false && !['done', 'cancelled'].includes(run.status || '');
-  const disabled = busy || running || !canReply || requests.length > 0;
+  const mayTransfer=!!run.projectId&&!!run.taskId&&run.purpose==='execution'&&!childView&&!delivery&&!run.contextRestart&&
+    !successor&&!requests.length&&!run.pendingPermissions?.length&&['paused','running','waiting_reply','failed','cancelled'].includes(run.status??'');
+  const changing=!!recipient.connection&&(!recipient.current||recipient.current.agent.id!==(run.agentId||run.tool));
+  const picker=mayTransfer&&!busy&&(changing||recipient.options.some(row=>row.agent.id!==(run.agentId||run.tool)))?
+    {...recipient,hint:'确认后，带上项目记忆和执行进度'}:undefined;
+  const canReply = !successor && !outdated && !delivery && !run?.contextRestart && !!run && !childView && run.controls?.canReply !== false && !['done', 'cancelled'].includes(run.status || '');
+  const disabled = changing || busy || running || !canReply || requests.length > 0;
   const profile = getConfiguredAgents().find(value => value.connectionId === run?.connectionId && value.tool === run?.tool);
   const agentName = profile?.displayName?.trim() || TOOL_LABELS[run?.tool as ToolId] || 'Agent';
   const agentIdentity = { id: run?.tool || run?.agentId || 'agent', name: agentName, color: '#586663' };
@@ -173,10 +204,10 @@ export function RuntimeConsole({ runId }: { runId: string }) {
             const oldBudget = /BUDGET_EXCEEDED[：:]\s*(?:本运行已暂停，不能通过发送消息绕过软限额|本运行已到软限额，请保存检查点|已达到用量软限额，暂停并等待检查点)/.test(text) && !user;
             if (event.message?.role === 'system') return <details className="qd-runtime-system" key={event.id}><summary>QuanDeck 自动预验收<time>{new Date(event.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time></summary><pre>{text}</pre></details>;
             if (!isMessage || oldBudget && !run?.relay) return <details className={`qd-runtime-system ${event.error && !oldBudget ? 'is-error' : ''}`} key={event.id}><summary><Icon name={event.error && !oldBudget ? 'alert' : 'clock'} size={13} />{oldBudget ? '旧版用量限制记录 · 新版已取消此限制' : text}<time>{new Date(event.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time></summary><pre>{text}</pre></details>;
-            return <article key={event.id} className={`qd-runtime-message ${user ? 'is-user' : 'is-agent'}`}><header><span className={`qd-message-avatar ${user ? '' : 'is-agent-logo'}`}>{user ? <Icon name="user" size={14} /> : <AgentLogo agent={event.provider?{...agentIdentity,id:event.provider,name:event.provider}:agentIdentity} tool={event.provider||run?.tool} size={26} />}</span><strong>{user ? '你' : event.provider||agentName}</strong><time>{new Date(event.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time></header><div className="qd-runtime-message-body">{run?.relay ? <div className="whitespace-pre-wrap break-words">{text}</div> : user ? <><UserMessage text={visibleUserMessage!.text} runId={runId} />{visibleUserMessage?.context && <details className="qd-runtime-brief"><summary>系统附带的交付修复说明</summary><pre>{visibleUserMessage.context}</pre></details>}</> : <RichMessage text={text} runId={runId} compactDecisions={event.id === lastAnswer?.id && hasConfirmation} visualBlocks={visual?.visualBlocks} visualFeedback={visualFeedback} />}</div></article>;
+            return <article key={event.id} className={`qd-runtime-message ${user ? 'is-user' : 'is-agent'}`}><header><span className={`qd-message-avatar ${user ? '' : 'is-agent-logo'}`}>{user ? <Icon name="user" size={14} /> : <ChatAgent author={event.provider||agentName}><AgentLogo agent={event.provider?{...agentIdentity,id:event.provider,name:event.provider}:agentIdentity} tool={event.provider||run?.tool} size={26} /></ChatAgent>}</span><strong>{user ? '你' : event.provider||agentName}</strong><time>{new Date(event.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time></header><div className="qd-runtime-message-body">{run?.relay ? <div className="whitespace-pre-wrap break-words">{text}</div> : user ? <><UserMessage text={visibleUserMessage!.text} runId={runId} />{visibleUserMessage?.context && <details className="qd-runtime-brief"><summary>系统附带的交付修复说明</summary><pre>{visibleUserMessage.context}</pre></details>}</> : <RichMessage text={text} runId={runId} compactDecisions={event.id === lastAnswer?.id && hasConfirmation} visualBlocks={visual?.visualBlocks} visualFeedback={visualFeedback} />}</div></article>;
           };
-  return <main className="qd-runtime">
-    <header className="qd-runtime-header"><div><span className="qd-runtime-eyebrow">QUANDECK <span>/</span> {childView ? '子 Agent 详情' : run?.purpose === 'execution' ? '执行与沟通' : run?.purpose === 'review' ? '成果复核' : '讨论与信息确认'}</span><h1>{childView ? latestChild?.title || '子 Agent 会话' : run.title || 'Agent 会话'}</h1><p className="qd-runtime-identity"><AgentLogo agent={agentIdentity} tool={run?.tool} size={20} /><strong>{agentName}</strong>{run?.projectPath && <span className="qd-runtime-project-path">{run.projectPath}</span>}</p></div><div className="qd-runtime-header-actions"><span className={`qd-runtime-status state-${run?.status}`}><i />{deliveredIdle ? delivery?.accepted ? '成果已认可' : '候选成果已提交' : displayStatus || labels[childView ? latestChild?.status || '' : run?.status || ''] || '连接中'}</span><button disabled={!run?.sessionId || !run.connectionId} onClick={() => void openSource()}><AgentLogo agent={agentIdentity} tool={run?.tool} size={16} />在 {agentName} 中查看<Icon name="external" size={14} /></button></div></header>
+  return <ChatAgentScope value={picker}><main className="qd-runtime">
+    <header className="qd-runtime-header"><div><span className="qd-runtime-eyebrow">QUANDECK <span>/</span> {childView ? '子 Agent 详情' : run?.purpose === 'execution' ? '执行与沟通' : run?.purpose === 'review' ? '成果复核' : '讨论与信息确认'}</span><h1>{childView ? latestChild?.title || '子 Agent 会话' : run.title || 'Agent 会话'}</h1><div className="qd-runtime-identity"><ChatAgent author={agentName}><AgentLogo agent={agentIdentity} tool={run?.tool} size={20} /></ChatAgent><strong>{agentName}</strong>{run?.projectPath && <span className="qd-runtime-project-path">{run.projectPath}</span>}</div></div><div className="qd-runtime-header-actions"><span className={`qd-runtime-status state-${run?.status}`}><i />{deliveredIdle ? delivery?.accepted ? '成果已认可' : '候选成果已提交' : displayStatus || labels[childView ? latestChild?.status || '' : run?.status || ''] || '连接中'}</span><button disabled={!run?.sessionId || !run.connectionId} onClick={() => void openSource()}><AgentLogo agent={agentIdentity} tool={run?.tool} size={16} />在 {agentName} 中查看<Icon name="external" size={14} /></button></div></header>
     <div className="qd-runtime-toolbar"><span>对话记录 <span className="qd-runtime-muted">· {messages.filter(event => event.message || event.reply).length+(childView?0:questions.answers.length)} 条</span></span><div>
       {childView && <button onClick={() => void host.openRun(runId)}>返回主会话</button>}
       {!childView && <>
@@ -186,6 +217,15 @@ export function RuntimeConsole({ runId }: { runId: string }) {
       </>}
     </div></div>
     {run?.prompt?.includes('用量预算为收到源端实际用量后的软停止') && <p className="qd-runtime-feedback" role="status">QuanDeck 已取消 Token 限额，历史回复中的软限额说明已过期。</p>}
+    {successor&&<p className="qd-runtime-feedback" role="status">已转交给 {successor}，此处保留原对话。</p>}
+    {changing&&!successor&&<section className="qd-runtime-phase" aria-label="确认转交">
+      <div><strong>{recipient.current?'交给 '+recipient.current.agent.name+' 接手':'连接已变化，请重新选择'}</strong>
+        <p>{!mayTransfer?'当前状态无法转交，请先核对任务。':files.length?'请先移除草稿中的本地附件，或在任务面板连同资料一起转交。':'确认原执行停止后，带上项目记忆、进度和本轮补充要求。'}</p></div>
+      <div className="qd-phase-actions">
+        <button disabled={busy} onClick={()=>recipient.select('')}>取消转交</button>
+        <button className="primary" disabled={busy||!mayTransfer||!recipient.current||!!files.length} onClick={()=>void transfer()}>{prompt.trim()?'转交并发送':'确认转交'}</button>
+      </div>
+    </section>}
     {actionNotice && <p className="qd-runtime-feedback" role="status">{actionNotice}</p>}
     {!childView && run?.taskWorkspace && <TaskWorkspace workspace={run.taskWorkspace}/>}
     {sourceNotice && <p className="qd-runtime-feedback" role="status">{sourceNotice}</p>}
@@ -237,7 +277,7 @@ export function RuntimeConsole({ runId }: { runId: string }) {
       {hasConfirmation && conclusion && lastAnswer && <ConfirmationPanel key={`${runId}:${lastAnswer.id}`} runId={runId} messageId={lastAnswer.id} value={conclusion} disabled={disabled} onSend={(text, confirmedInformation) => control('reply', { prompt: text, confirmedInformation, conclusionId: workflow?.conclusionId, expectedVersion: workflow?.draftVersion })} />}
     </div>
     <footer className="qd-runtime-footer">{run?.sessionId && <span>源会话 {targetSessionId || run.sessionId}</span>}<span>{discussing ? '先确定方向，再生成任务执行。' : '进度与成果同步回项目。'}</span></footer>
-  </main>;
+  </main></ChatAgentScope>;
 }
 
 function DiscussionNextStep({ workflow, busy, waiting, onSelect }: {

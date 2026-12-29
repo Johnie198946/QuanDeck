@@ -54,13 +54,13 @@ import { createPortal } from 'react-dom';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { formatInboxTime, inboxPausedExecution } from '../../src/data/projections/agentInboxData';
-import { pendingHandoffSubmission } from '../../src/data/reviewEvidence';
+import {ChatAgent,ChatAgentScope,taskRecipient} from '../../src/components/chat/ChatAgent';
 import { ReplyAgent,replyIdentity } from '../../src/components/ui/ReplyAgent';
 import { AgentLogo } from '../../src/components/ui/AgentLogo';
 import { Icon, type IconName } from '../../src/components/ui/Icon';
 import { TaskPriorityStatus } from '../../src/components/ui/TaskPriorityStatus';
 import { planningTask } from '../../src/data/projectPlanning';
-import { taskDependencyReady, taskKey } from '../../src/data/collaboration';
+import { taskKey } from '../../src/data/collaboration';
 import { TaskReplyActions } from '../../src/components/projects/TaskReplyActions';
 import { useWorkdeck } from '../../src/state/WorkdeckContext';
 import { MediaRowButton } from '../../src/components/ui/MediaRowButton';
@@ -69,7 +69,7 @@ import { resultExcerpt } from '../../src/data/resultExcerpt';
 import { downloadOutputFile } from '../../src/data/outputFiles';
 import type { Agent, Snapshot } from '../../src/data/types';
 import { projectSpaceTaskActivity, type TaskActivity, type TaskActivityKind } from '../../src/data/projections/projectSpaceTaskActivity';
-import { sendProjectSpaceTaskInput } from '../../src/data/projectTaskInput';
+import { sendProjectSpaceTaskInput,taskHandoffAction } from '../../src/data/projectTaskInput';
 import {useTaskQuestions} from '../../src/components/chat/useTaskQuestions';
 import { ProjectSpaceTaskComposer,taskDraftKey } from './ProjectSpaceTaskComposer';
 import { analysisAdmission, type AnalysisTaskRun } from '../../src/data/projections/analysisTaskExecution';
@@ -323,8 +323,8 @@ function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark,str
       const resultPictures=event.delivery?.artifact?.attachments || result?.attachments;
       const resultPicture=resultPictures?.find(file=>/\.(png|jpe?g|webp|gif)$/i.test(file.name));
       return <li key={event.id} id={prefix+event.id} data-kind={event.kind} tabIndex={-1}>
-        <span className="qps-event-avatar" aria-hidden="true" data-actor={event.actor}>{event.actor==='agent'
-          ? <ReplyAgent agent={agent} provider={event.tool} size={26}/>
+        <span className="qps-event-avatar" aria-hidden={event.actor==='agent'?undefined:true} data-actor={event.actor}>{event.actor==='agent'
+          ? <ChatAgent author={name}><ReplyAgent agent={agent} provider={event.tool} size={26}/></ChatAgent>
           : event.actor==='user'?<Icon name={icon} size={14}/>:<Icon name="clock" size={14}/>}</span>
         <div className="qps-event-main"><header><strong>{name}</strong>{part==='result' ?
           <span className="qps-result-label">汇总结果</span> :
@@ -392,30 +392,6 @@ function taskExecutionAction(snapshot: Snapshot, branch: ProjectBranch) {
   if (admission.retrySession) return {kind:'retry' as const,id:admission.retrySession.id};
   const agentId=assignedAgent(snapshot,taskId,itemId);
   if (admission.mayStart) return {kind:'start' as const,id:agentId ?? ''};
-}
-
-function taskHandoffAction(snapshot:Snapshot,branch:ProjectBranch) {
-  const {task,taskId,itemId,row}=branch;
-  const session=row.session, runtime=session?.runtime;
-  const unit=snapshot.collaboration?.tasks[taskKey(taskId,itemId)];
-  if (!session || !runtime || session.origin!=='dispatch' || session.linkedAsHistory ||
-      runtime.purpose!=='execution' || runtime.projectId!==snapshot.project.id ||
-      runtime.taskId!==taskId || runtime.workItemId!==itemId || runtime.controlPending ||
-      runtime.request || Object.keys(runtime.requests??{}).length ||
-      !['acknowledged','rejected'].includes(session.dispatchPhase ?? '')) return;
-  // A completed relay turn is still an open task. A real request must stay
-  // with its source and cannot be treated as a completed response.
-  if (session.status==='waiting_reply') {
-    const reply=currentRelayReply(snapshot,taskId,itemId);
-    if(reply?.session.id!==session.id || reply.confirmed)return;
-  } else if(!['running','paused','failed','cancelled'].includes(session.status))return;
-  const submissionId=pendingHandoffSubmission(snapshot,session);
-  if (task.manualClosure || task.completion || unit?.archived ||
-      ['done','cancelled'].includes(unit?.status ?? '') ||
-      ((row.results.length>0 || unit?.status==='in_review') && !submissionId) ||
-      unit?.dependencies.some(dependency=>!taskDependencyReady(snapshot,unit.key,dependency)) ||
-      (runtime.handedOffTo && snapshot.sessions[runtime.handedOffTo]?.dispatchPhase!=='rejected')) return;
-  return {kind:'handoff' as const,id:session.id,submissionId};
 }
 
 function selectedExecutionAction(snapshot:Snapshot,branch:ProjectBranch,agentChoice:string) {
@@ -754,7 +730,11 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
       <DeleteWorkButton projectId={snapshot.project.id} taskId={task.id} workItemId={item?.id} title={branch.title} menuItem/>
     </TaskOptions>
   </div>;
-  return createPortal(<><ModalDialog dialogRef={dialog} className="qps-task-drawer" data-parallel={editPlan?'edit':pendingTeam?'active':team?'merged':undefined} data-executing={stream.running || undefined} data-home-record-modal={recordModal || undefined} data-wide={recordModal && wideRecord || undefined} style={recordModal ? undefined : {width:sizing.width}} aria-labelledby={title}
+  const chatTarget=!team&&!executing&&!edits.blocked&&handoff
+    ? taskRecipient(snapshot,available,executionAgent(snapshot,branch),selectedAgent,id=>{
+      setAgentChoice(id);setSetupMessage('');showProgress();
+    }):undefined;
+  return createPortal(<ChatAgentScope value={chatTarget}><ModalDialog dialogRef={dialog} className="qps-task-drawer" data-parallel={editPlan?'edit':pendingTeam?'active':team?'merged':undefined} data-executing={stream.running || undefined} data-home-record-modal={recordModal || undefined} data-wide={recordModal && wideRecord || undefined} style={recordModal ? undefined : {width:sizing.width}} aria-labelledby={title}
     busy={!!editPlan && executing} dismissOnBackdrop onBackdropDismiss={editPlan ? closePlan : dismiss}
     onDismiss={()=>{
       if (editPlan) closePlan();
@@ -899,7 +879,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
     </div>
     {active===0 && !pendingTeam && <HtmlAnnotationScope scope={composerScope} source={replySource && {sessionId:replySource.sessionId,runId:replySource.runId}}><ProjectSpaceTaskComposer key={branch.key} branch={branch} ask={ask}
       follow={(draft,parallel)=>follow(replies.at(-1),draft,parallel)} planAgents={runtime.runParallelTask ? available : undefined}
-      hasReply={!!replies.length} running={stream.running} selectedAgent={available.has(selectedAgent) ? selectedAgent : undefined} pendingAgentChange={!!selectedAgent && !mayPlan || executing} onSetup={message=>{
+      hasReply={!!replies.length} running={stream.running} selectedAgent={available.has(selectedAgent) ? selectedAgent : undefined} pendingAgentChange={!!selectedAgent && (!available.has(selectedAgent)||!mayPlan&&!chatTarget) || executing} onSetup={message=>{
       const part=briefSetupPart(message);
       if (part) setup(message,part);
     }}/></HtmlAnnotationScope>}
@@ -913,5 +893,5 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
       }
       openLinkedTask({taskId:id});
     }}/>}
-  </>,document.body);
+  </ChatAgentScope>,document.body);
 }

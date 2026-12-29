@@ -1,3 +1,4 @@
+import {ChatAgent,useChatConnection} from '../../../src/components/chat/ChatAgent';
 import {PlaceTime} from './TimeRail';
 import {useFollowing} from '../worknote/FollowContext';
 import {tripShare} from '../../../src/data/tripCatalog';
@@ -58,7 +59,7 @@ import {useLayoutEffect,useState,useRef} from 'react';
 import {useReplyScroll} from './useReplyScroll';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
 import {Icon} from '../../../src/components/ui/Icon';
-import {ReplyAgent,providerTool} from '../../../src/components/ui/ReplyAgent';
+import {ReplyAgent,providerTool,replyIdentity} from '../../../src/components/ui/ReplyAgent';
 import {TOOL_LABELS} from '../../../src/integration/contracts';
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
 import {sentStudioPreviews,sentStudioText,editStudio,applyDraft,acceptItinerary,linkedGuide,stopStudio,type studioJob} from '../../../src/data/studioStore';
@@ -112,14 +113,14 @@ export function TurnQuestion({note,turn}:{note:KnowledgeNote;turn:StudioTurn}){
   </>;
 }
 
-export function Author({name,turn}:{name?:string;turn?:StudioTurn}){
+export function Author({name,turn,connection=turn?.agentConnectionId}:{name?:string;turn?:StudioTurn;connection?:string}){
   name=name||(turn?.workspace||turn?.acceptedDraftId||turn?.operation?.kind==='adjust'?'本机':undefined);
   const tool=providerTool(name);
-  const title=tool?TOOL_LABELS[tool]:name;
+  const title=connection&&(!name||tool)?replyIdentity({connection,provider:name})?.agent.name??name:tool?TOOL_LABELS[tool]:name;
   const channel=turn&&turnChannel(turn);
   const method=turn?.methodPlan&&methodLabel(turn.methodPlan);
   return <div className="qds-author">
-    <ReplyAgent provider={name} size={22} pending={!turn&&!name}/>
+    <ChatAgent author={title}><ReplyAgent provider={name} connection={(!name||tool)?connection:undefined} size={22} pending={!turn&&!name}/></ChatAgent>
     <b>{title||'一起梳理'}</b>
     {turn?.result&&<details className="qds-process">
       <summary>整理过程 <Icon name="chevron-down" size={11}/></summary>
@@ -425,6 +426,7 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
     ?studio.turns[studio.turns.indexOf(turn)+1]:undefined;
   const answered=next?.direct&&next.question===turn.question&&next.memoryScope===turn.memoryScope&&!!next.result;
   const prepareQuestion=useWorkspaceRequest();
+  const agentConnectionId=useChatConnection();
   // Older versions saved both setup and typed discovery as consultations.
   const retry=()=>{
     if(turn.impact){void side?.check.run();return}
@@ -464,8 +466,8 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
     const flight=!turn.resolved&&turn.mode==='consult'&&!turn.reference&&isTripFlightSearch(studio,turn.question);
     let workspace;
     try{
-      if(turn.workspace&&!(studio.kind==='travel'&&!turn.workspace.localOnly&&tripCollection(turn.question)))workspace=prepareQuestion({area:'note',text:turn.question,retry:turn.id,retryScope:turn.workspace,channel:turn.channel,
-        origin:{noteId:note.id,projectId:studio.work?.owner?.project||note.specProjectId},context:referenceContext('',turn.reference)});
+      if(turn.workspace&&!(studio.kind==='travel'&&!turn.workspace.localOnly&&tripCollection(turn.question)))workspace=prepareQuestion({area:'note',handoff:!!agentConnectionId,text:turn.question,retry:turn.id,retryScope:turn.workspace,channel:turn.channel,
+        origin:{noteId:note.id,projectId:studio.work?.owner?.project||note.specProjectId,agentConnectionId},context:referenceContext('',turn.reference)});
     }catch(error){notify(message(error),true);return}
     const first=!workspace&&!turn.workspace&&!turn.reference&&!studio.work&&!turn.expansion&&turn.question===studio.seed&&
       studio.turns.at(-1)?.id===turn.id&&!studio.turns.some(t=>t.result);
@@ -495,14 +497,14 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
       {early&&!receipt&&latest&&!turn.stopped&&<ChatOutline/>}
     </div>}
     {live&&p?.planning&&!receipt?<div className="qds-progress">
-      <Author name={p.provider}/>
+      <Author name={p.provider} connection={turn.agentConnectionId}/>
       <PlanProgress compact progress={p} saved={turn.candidates} paused={live.cancelled} filled={filled}/>
       {turn.candidates&&!turn.applied&&!turn.dismissed&&!live.cancelled&&<button type="button" className="qds-proposal"
         onClick={()=>preview({...turn,result:turn.candidates})}>查看 {turn.candidates.shape.days.length} 天建议<Icon name="chevron-right" size={14}/></button>}
       {live.background&&<button type="button" className="qds-text" disabled={live.cancelled}
         onClick={()=>void stopStudio(note.id,turn.id).catch(e=>notify(message(e),true))}>停止核对</button>}
     </div>:live&&p&&!receipt?<div className="qds-progress" aria-busy="true">
-      <Author name={p.provider}/>
+      <Author name={p.provider} connection={turn.agentConnectionId}/>
       {flightSearch?<FlightWebSearch searching startedAt={turn.at} cards={p.flightCards} summary={p.flightSummary} label="正在用 Ego Lite 查航班"/>:
         <WebSearch startedAt={turn.at} rows={p.preview?.catalog?.outline?p.sources:p.preview?.shape.sources??p.sources} searching={activity?.looking&&!outline} defaultOpen={activity?.looking&&!outline}
           label={activity?.looking?[activity.label,activity.detail].filter(Boolean).join(' · '):undefined}/>}
@@ -595,6 +597,7 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
   const pasted=useNotePaste(field,s=>notify(s,true));
   const reference=side?.reference;
   const prepareQuestion=useWorkspaceRequest();
+  const agentConnectionId=useChatConnection();
   const following=useFollowing();
   const {auto,route,purpose,reuse,follow}=studioInput(text,{studio,selected:channel,images:!quote&&!reference?pasted.draft?.images:undefined,direct});
   const travel=!direct&&route.channel==='travel',busy=!!job;
@@ -666,16 +669,17 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
     const currentTrip=usesCurrentTrip(studio,q,choice);
     let workspace;
     try{
-      workspace=prepareQuestion({area:'note',text:q,origin:{noteId:note.id,projectId:studio.work?.owner?.project||note.specProjectId},
+      workspace=prepareQuestion({area:'note',handoff:!!agentConnectionId,text:q,origin:{noteId:note.id,projectId:studio.work?.owner?.project||note.specProjectId,agentConnectionId},
         parent:studio.turns.at(-1)?.id,channel,context:referenceContext(quote,reference),
         explicitOnly:!!action||!!reference||currentTrip||reuse});
     }catch(error){notify(message(error),true);return}
     const sources=currentTrip?undefined:writingSources(api,text,studio.work?.owner?.project||note.specProjectId);
-    if(onlyText&&!channel&&!workspace&&!sources&&!needsGuidance(q)&&plainStudioChat(q,studio,route))return replyDirect();
+    const plain=onlyText&&!channel&&!workspace&&!sources&&!needsGuidance(q)&&plainStudioChat(q,studio,route);
+    if(plain&&!agentConnectionId)return replyDirect();
     const content=[quote&&'引用正文「'+quote+'」',q].filter(Boolean).join('\n');
     if(content.length>6000){notify('引用和问题合计请控制在 6000 字以内。',true);return}
     latest();
-    const interpret=onlyText&&!workspace?studioIntent(q,studio,route,channel):undefined;
+    const interpret=onlyText&&!workspace&&!plain?studioIntent(q,studio,route,channel):undefined;
     ask(workspace?'note':choice,content,undefined,{reference,workspace,interpret,channel:onlyText?route.channel:undefined,
       ...onlyText&&!workspace&&reuse&&{reuse:true},
       suggestProject:onlyText&&!workspace&&!studio.work&&!sources?suggestProject(api):undefined,
@@ -732,11 +736,12 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
       <PromptField nativeDraft onPaste={e=>{if(travel&&!e.clipboardData.files.length&&tripShare(e.clipboardData.getData('text/plain')))return;pasted.paste(e)}} hints={quote||reference||side?.selected?undefined:studio.kind==='travel'?['记想法、搜地点，或贴攻略链接…','说说路线，或问问时间够不够…']:['把这一段整理成清单…','还想补充哪些细节？']} ref={field} value={text}
         onChange={e=>{
           change(e.target.value);
-          if(!travel&&!busy&&e.target.value.trim()&&!isLocalOnly(e.target.value))prepareConversation(studio.work?.owner?.project||note.specProjectId);
+          if(!travel&&!busy&&e.target.value.trim()&&!isLocalOnly(e.target.value))prepareConversation(studio.work?.owner?.project||note.specProjectId,'studio',agentConnectionId);
         }} rows={1} maxLength={6000}
         placeholder={direct&&!quote&&!reference?'只发原话，沿用本篇直接对话…':reference?.kind==='annotation'?'围绕这条批注，问问 Agent…':reference?.kind==='message'?'围绕这段对话追问…':reference?'想怎么修改这段原文？':side?.selected?'直接提问，或选中正文带到对话…':studio.kind==='travel'?'继续说说你的想法…':'选一段修改，或补充新想法…'} aria-label="继续梳理"
         onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)send()}}}/>
       <div className="qds-actions">
+        <ChatAgent raw={direct}/>
         <button type="button" className="qds-icon" aria-label="添加素材" title="添加素材" onClick={addMaterial}><Icon name="plus" size={17}/></button>
         {studio.kind==='note'&&pasted.upload}
         {!pasted.has&&<ComposeAs send={send} seed={text} sent={()=>{change('');clear();pick(undefined)}}/>}

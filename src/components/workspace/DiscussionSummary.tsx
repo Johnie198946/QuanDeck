@@ -11,6 +11,7 @@ import type { IdeaPlan } from "../../data/types";
 import { useWorkdeck } from "../../state/WorkdeckContext";
 import { useConfiguredAgents } from "../../integration/configuredAgents";
 import { AgentConnectionSetup } from "../deck/AgentConnectionSetup";
+import {ChatAgent} from '../chat/ChatAgent';
 import { AgentLogo } from "../ui/AgentLogo";
 import { Icon } from "../ui/Icon";
 import { DiscussionCanvas } from '../discussion/DiscussionCanvas';
@@ -120,7 +121,10 @@ export function DiscussionSummary({ plan, onReadDocument, onReply, readOnlyDocum
         )}
         {!readOnlyDocument && agent && (
           <div className="qd-discussion-agent">
-            <AgentLogo agent={agent} size={28} />
+            <ChatAgent author={agent.name} recipient={selecting?undefined:{
+              options:agents.map(a=>({id:a.id,agent:a})),current:{id:agent.id,agent},
+              select:id=>{if(id!==agent.id)void selectAgent(id)},hint:'下一轮讨论沿用当前项目和方案记录',
+            }}><AgentLogo agent={agent} size={28} /></ChatAgent>
             <label>
               <span>讨论 Agent</span>
               <select

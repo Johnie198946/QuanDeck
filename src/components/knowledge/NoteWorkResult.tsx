@@ -1,3 +1,4 @@
+import {ChatAgentScope,useChatRecipient} from '../chat/ChatAgent';
 import {useRef,useState,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import {confirmableNoteReply,isUnreadReceipt,noteReplyStatus} from '../../data/noteReceipts';
@@ -75,6 +76,7 @@ function WorkBody({row,editHost}:{row?:NoteWorkRow;editHost?:HTMLElement|null}){
   const {note,conversation,revisionEdit,body:source}=work;
   const noteId=note.id,thread=work.thread!,turn=work.turn!;
   const {answer,receipt}=turn;
+  const recipient=useChatRecipient(JSON.stringify([noteId,answer?.id]),answer?.agentConnectionId,undefined,!!answer?.discussionProjectId);
   const latest=thread.latest===turn;
   const [tail,setTail]=useState<HTMLDivElement|null>(null);
   const [error,fail]=useState('');
@@ -127,6 +129,7 @@ function WorkBody({row,editHost}:{row?:NoteWorkRow;editHost?:HTMLElement|null}){
     {!!inputs?.length&&<details className="qn-idea-actions"><summary>本次引用的结论</summary>
       <ul>{inputs.map(input=><li key={input.version}>{input.text}</li>)}</ul>
     </details>}
+    {answer&&<SavedAnswerStatus connection={answer.agentConnectionId} durationMs={answer.generationDurationMs}/>}
     <div className="qn-work-text" ref={content} data-work-turn={turn.id}
       data-clip-note={clip?noteId:undefined} data-clip-receipt={clip?.id}
       data-clip-project={clip?.projectId} data-clip-task={clip?.taskId}>
@@ -149,7 +152,6 @@ function WorkBody({row,editHost}:{row?:NoteWorkRow;editHost?:HTMLElement|null}){
       <time dateTime={turn.at}>{when(turn.at)}</time>
       <details className="qn-work-secondary" onToggle={event=>{if(event.currentTarget.open) visit(true)}}>
         <summary onMouseDown={e=>e.preventDefault()}>原文与反馈</summary>
-        {answer&&<SavedAnswerStatus connection={answer.agentConnectionId} durationMs={answer.generationDurationMs}/>}
         {(!answer||!canRevise) && (canLocate||turn.adopted?<button type="button" className="qn-work-quote" title="定位原文"
           onClick={()=>work.onRecall(turn.adopted??turn.selection)}>{(turn.adopted??turn.selection)?.quote}</button>:<small>原选段已更改</small>)}
         {visited&&turn.selection&&canRevise&&<NoteRevisionActions content={content} selectionFirst markdown={body}
@@ -168,7 +170,7 @@ function WorkBody({row,editHost}:{row?:NoteWorkRow;editHost?:HTMLElement|null}){
     {canUndo&&<div className="qn-work-revision"><button type="button" onClick={()=>void revisionEdit.toggle()}>{revisionEdit.undone?'重做替换':'撤销替换'}</button>
       {revisionEdit.issue&&<span role="alert">{revisionEdit.issue}</span>}</div>}
   </>;
-  return <HtmlAnnotationScope scope={scope} source={receipt?.replyTurn??(receipt?.entry?.sessionId?{sessionId:receipt.entry.sessionId,runId:receipt.entry.runId}:undefined)}>
+  return <ChatAgentScope value={answer&&latest?recipient:undefined}><HtmlAnnotationScope scope={scope} source={receipt?.replyTurn??(receipt?.entry?.sessionId?{sessionId:receipt.entry.sessionId,runId:receipt.entry.runId}:undefined)}>
     {receipt&&latest?<ReceiptTextEdit noteId={noteId} receiptId={receipt.id} original={original}
       working={turn.edited?body:undefined}>{rendered}</ReceiptTextEdit>:rendered()}
     {latest&&pending?.map(p=><div key={p.answerId} className="qn-work-wait">
@@ -195,7 +197,7 @@ function WorkBody({row,editHost}:{row?:NoteWorkRow;editHost?:HTMLElement|null}){
       {answer?<div className="qn-comment-chat">{conversation.compose(answer)}</div>:
         receipt&&project&&annotate&&<TaskFollowUp closed={closed}><TaskCommentConversation row={receipt} project={project} tail={tail} revision={turn.edited?body:undefined}/></TaskFollowUp>}
     </div>}
-  </HtmlAnnotationScope>;
+  </HtmlAnnotationScope></ChatAgentScope>;
 }
 
 // A confirmed reply stays compact. Marking its HTML is an explicit request

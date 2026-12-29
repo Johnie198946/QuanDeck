@@ -12,14 +12,14 @@ export function discoveryNote(id:string,question:string){
 // No renderer-supplied history, scope or reference enters a temporary lookup.
 export function admitDiscovery(input:StudioRequest){
   const {noteId,requestId,question}=input;
-  const allowed=new Set(['discovery','noteId','requestId','mode','revision','question','dialogue','context']);
+  const allowed=new Set(['discovery','noteId','requestId','mode','revision','question','dialogue','context','agentConnectionId']);
   if(input.discovery!==true||input.mode!=='ideas'||input.dialogue!==true||input.revision!==1||
     ![noteId,requestId].every(id=>typeof id==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id))||
     Object.entries(input).some(([key,value])=>value!==undefined&&!allowed.has(key))||
     typeof question!=='string'||question!==question.trim()||question.length>64||!studioInput(question).discovery)
     throw Error('请从首页或帮你记重新探索地点。');
   const note=discoveryNote(noteId,question),s=note.studio;
-  s.turns.push({id:requestId,mode:'ideas',question,dialogue:true,at:note.createdAt,tripOwner:tripOwner(s),
+  s.turns.push({id:requestId,agentConnectionId:input.agentConnectionId,mode:'ideas',question,dialogue:true,at:note.createdAt,tripOwner:tripOwner(s),
     basedOnBrief:0,basedOnPlan:0,methodPlan:studioMethodPlan(s,question,{mode:'ideas'})});
   return {note,context:studioContext(note,'ideas',undefined,question)};
 }

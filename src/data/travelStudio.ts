@@ -35,6 +35,7 @@ export type StudioIntent={scope:'trip'|'travel'|'note'|'work';previous?:AnswerRo
 export type StudioDecision=Pick<StudioResult,'requestId'|'noteId'|'revision'|'sourceIds'|'stats'>&
   {route:AnswerRoute;draft:boolean;reuse:boolean;operation?:import('./tripOperations').TripOperation;raw?:string;lookup?:string};
 export interface StudioRequest {
+  agentConnectionId?:string;
   discovery?:true;
   photoBrief?:import('./photoBrief').PhotoPurpose;
   dialogue?:boolean;
@@ -229,6 +230,7 @@ export interface StudioResult extends StudioAnswers {
   };
 }
 export interface StudioTurn {
+  agentConnectionId?:string;
   methodPlan?:import('./requestMethods').MethodPlan;
   /** The command shown in chat and the failed turn explicitly requested by the user. */
   continuation?:{turnId:string;text:string};

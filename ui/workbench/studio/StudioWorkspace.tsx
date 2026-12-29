@@ -1,3 +1,4 @@
+import {ChatAgentScope,useStudioRecipient} from '../../../src/components/chat/ChatAgent';
 import {useSurfaceChange} from '../../../src/components/ui/surfaceMotion';
 import {currentVenues} from '../../../src/data/venueUpdate';
 import {DocumentImpact} from '../DocumentImpact';
@@ -81,7 +82,8 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   const [output,chooseOutput]=useState<{kind?:OutputType;text?:string;sent?:()=>void}>();
   const studio=note.studio!,plan=note.projectTripPlan;
   const travel=studio.kind==='travel',result=planResult(studio);
-  const {toast,projectSnapshots}=useWorkdeck();
+  const {toast,projectSnapshots,snap}=useWorkdeck();
+  const recipient=useStudioRecipient(note.id,studio,snap.defaultAgent);
   const [arrangement,setArrangement]=useState<{request:string;source:KnowledgeNote;prepared?:boolean}>();
   const initial=initialWork(studio);
   function manage(request:string){
@@ -210,6 +212,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
     revealEditor:compact?()=>hide(true):undefined,
     empty:!formatting.hasWork&&tab==='body',startInChat:!!job||travel||!formatting.hasWork});
   const ask=(mode:StudioMode,q:string,pics?:string[],submission?:StudioSubmission)=>{
+    if(!submission?.impact&&recipient.connection)submission={...submission,agentConnectionId:recipient.connection};
     if(!submission?.updateView)side.chat();
     void (async()=>{
       const target=format?await formatting.flush():note;
@@ -418,7 +421,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
         <button type="button" aria-pressed={folded} onClick={()=>hide(true)}><Mark name="body" size={14}/>{tabs[tab]}</button>
       </div>}
       <div ref={desk} className="qds-desk" style={{'--qds-part':width+'%'} as React.CSSProperties}>
-        <StudioChat openNote={(id,guide)=>guide?formatting.openDestination?.({page:'projects',id:guide,guide:true}):openNote(id)} flush={format?formatting.flush:async()=>note} manage={manage} notes={notes} hidden={folded} job={job} close={toggleChat} quote={quote} clear={()=>setQuote('')}/>
+        <ChatAgentScope value={recipient}><StudioChat openNote={(id,guide)=>guide?formatting.openDestination?.({page:'projects',id:guide,guide:true}):openNote(id)} flush={format?formatting.flush:async()=>note} manage={manage} notes={notes} hidden={folded} job={job} close={toggleChat} quote={quote} clear={()=>setQuote('')}/></ChatAgentScope>
         {!compact&&!folded&&<div className="qds-resize" role="separator" aria-label="调整对话宽度" title="拖动调整宽度，双击恢复"
           aria-orientation="vertical" aria-valuemin={25} aria-valuemax={60} aria-valuenow={Math.round(width)} tabIndex={0}
           onKeyDown={e=>{

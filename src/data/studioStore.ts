@@ -1113,6 +1113,7 @@ export function openIdeaAlbum(noteId:string,place:StudioPlace,coverSignal?:Abort
 // Requests live outside React so switching tabs, opening another note and Activity
 // remounts can never submit a second run or deliver to the selected note by mistake.
 export interface StudioSubmission {
+  agentConnectionId?:string;
   continuation?:StudioTurn['continuation'];
   photoBrief?:PhotoPurpose;
   replyTo?:StudioTurn['replyTo'];
@@ -1221,7 +1222,8 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     ...submission?.bookingFor&&{bookingFor:submission.bookingFor},
     basedOnPlan:mode==='plan'||mode==='ideas'||submission?.bookingFor||operation?note.projectTripPlan?.revision??0:undefined,
     basedOnBrief:['plan','ideas','flights','consult'].includes(mode)||submission?.updateView?note.studio?.briefRevision||0:undefined});
-  const initial:StudioTurn={id:requestId,...submission?.continuation&&{continuation:submission.continuation},...replyTo&&{replyTo},...impact&&{impact:{revision:note.revision,stamp:impact.stamp,from:impact.from,through:impact.through},memoryOmitted:true},...original&&{originalId:original.id},...direct&&{direct:true},
+  const agentConnectionId=submission?.agentConnectionId;
+  const initial:StudioTurn={id:requestId,...agentConnectionId&&{agentConnectionId},...submission?.continuation&&{continuation:submission.continuation},...replyTo&&{replyTo},...impact&&{impact:{revision:note.revision,stamp:impact.stamp,from:impact.from,through:impact.through},memoryOmitted:true},...original&&{originalId:original.id},...direct&&{direct:true},
     ...note.studio?.kind==='travel'&&submission?.updateView&&{updateView:submission.updateView},
     ...note.studio?.kind==='note'&&{memoryScope:scopeKey(note.studio.work?.owner),
       ...direct&&(submission?.explicitDirect||note.studio.work?.owner)&&{memoryOmitted:true}},question:query&&hasSecret(user)?'已隐藏可能包含凭据的消息':user,...query&&{workspace:query.scope},
@@ -1317,6 +1319,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
         if(resume){
           const prior=s.turns.at(-1);
           if(!prior||prior.question!==user||!resumablePlan(current,resume))throw Error('行程已变化，请核对后再排。');
+          prior.agentConnectionId=agentConnectionId;
           delete prior.stopped;
           delete prior.error;
           // The interrupted attempt's offsets exclude this resumed segment.
@@ -1364,7 +1367,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     const run=async(input:Pick<StudioRequest,'recognizeOriginal'|'operation'|'expandIdeas'|'interpret'|'context'|'channel'|'pictures'|'work'|'workspace'|'flight'|'previousFlightId'|'planBrief'>)=>{
       if(!compose)throw Error('请在新版 QuanDeck 桌面端连接 Agent 后重试。');
       if(stopped())throw Error('已停止');
-      const reply=await compose({mode,question:user,noteId:id,revision:saved.revision,requestId,...discovery&&{discovery:true},...direct&&{direct:true},...initial.dialogue&&{dialogue:true},
+      const reply=await compose({mode,...agentConnectionId&&{agentConnectionId},question:user,noteId:id,revision:saved.revision,requestId,...discovery&&{discovery:true},...direct&&{direct:true},...initial.dialogue&&{dialogue:true},
         ...initial.media?.imageIds&&{imageIds:initial.media.imageIds},...photoBrief&&{photoBrief},...input},links=>probeStudioLinks(links,stopped));
       if(stopped())throw Error('已停止');
       if(reply.noteId!==id||reply.revision!==saved.revision||reply.requestId!==requestId||

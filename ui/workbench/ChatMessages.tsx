@@ -1,3 +1,4 @@
+import {ChatAgent} from '../../src/components/chat/ChatAgent';
 import type {ReactNode} from 'react';
 import {ReplyAgent} from '../../src/components/ui/ReplyAgent';
 import {ChatQuoteBlock} from './ChatPassageAsk';
@@ -26,6 +27,6 @@ export function ChatAssistantMessage({children,sourceId,revision,label='项目�
 }){
   return <article className="qpc-assistant" aria-label={label} data-quote-id={sourceId}
     data-quote-source={revision===undefined?'assistant':'analysis'} data-quote-revision={revision}>
-    <span className="qpc-agent-mark" data-agent="true">{avatar??<ReplyAgent/>}</span><div>{children}</div>
+    <span className="qpc-agent-mark" data-agent="true"><ChatAgent author={label}>{avatar??<ReplyAgent/>}</ChatAgent></span><div>{children}</div>
   </article>;
 }
