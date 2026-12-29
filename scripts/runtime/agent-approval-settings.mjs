@@ -1,33 +1,59 @@
 // Modes describe the native adapter configuration. Only trusted desktop settings
 // may select a mode; imported projects, prompts and run payloads cannot.
-const manual = ['manual'];
 const nativeModes = ['manual', 'ai', 'full'];
+const directModes = ['manual', 'full'];
+const legacyGrants = new Set(['codex', 'workbuddy', 'claude']);
 const adapters = new Map([
   ['codex', nativeModes], ['workbuddy', nativeModes], ['claude', nativeModes],
-  ['hermes', manual], ['antigravity', manual], ['dsh', manual],
+  ['hermes', directModes], ['antigravity', directModes], ['dsh', directModes],
 ]);
-const storeKey = tool => tool === 'codex' ? 'runtime.codexApprovalMode' : 'runtime.' + tool + 'ApprovalMode';
+const sharedKey = 'runtime.agentApprovalMode';
 
 export function createAgentApprovalSettings(store) {
-  // An untouched relay inherits the provider's own defaults. A saved manual
-  // choice, including a change back from full access, must be sent explicitly.
-  const selected = tool => {
+  const shared = () => {
+    const value = store.read(sharedKey, undefined);
+    return value === undefined || nativeModes.includes(value) ? value : 'manual';
+  };
+  // Never promote an old individual grant on upgrade. Before the first shared
+  // choice, only the original three adapters could have a non-manual mode.
+  function resolve(tool, mode) {
     const modes = adapters.get(tool);
     if (!modes) return;
-    const stored = store.read(storeKey(tool), undefined);
+    if (mode !== undefined) return modes.includes(mode) ? mode : 'manual';
+    const stored = store.read('runtime.' + tool + 'ApprovalMode', undefined);
     if (stored === undefined) return;
-    return modes.includes(stored) ? stored : 'manual';
-  };
-  const get = tool => selected(tool) ?? 'manual';
+    return legacyGrants.has(tool) && modes.includes(stored) ? stored : 'manual';
+  }
+  function read() {
+    const mode = shared();
+    const agents = Array.from(adapters, ([tool, modes]) => {
+      const value = resolve(tool, mode);
+      return { tool, mode: value ?? 'manual', supportedModes: [...modes],
+        ...(tool === 'codex' && value === undefined && { inheritsSource: true }) };
+    });
+    return { mode, agents };
+  }
   return {
-    get, selected,
-    list: () => Array.from(adapters, ([tool, modes]) => ({ tool, mode: get(tool), supportedModes: [...modes],
-      ...(tool === 'codex' && selected(tool) === undefined ? {inheritsSource: true} : {}) })),
-    set(tool, mode) {
-      if (!adapters.get(tool)?.includes(mode)) throw new Error('这个 Agent 不支持所选的工具授权方式。');
-      store.write(storeKey(tool), mode);
+    read,
+    selected(tool, scope) {
+      const mode = shared();
+      // Older Claude grants applied only to dispatched tasks, never to chat.
+      if (mode === undefined && tool === 'claude' && scope === 'conversation') return;
+      return resolve(tool, mode);
+    },
+    setAll(mode) {
+      if (!nativeModes.includes(mode)) throw new Error('请选择有效的工具授权方式。');
+      // One durable write covers all projects and connections, including ones
+      // created later. A failed write cannot leave a partial set of grants.
+      store.write(sharedKey, mode);
+      return read();
     },
   };
+}
+
+export function claudePermissionOptions(mode) {
+  return { permissionMode: nativeCliPermissionMode(mode),
+    ...(mode === 'full' && { allowDangerouslySkipPermissions: true }) };
 }
 
 export function verifyNativeMode(agent, mode, received) {

@@ -2,6 +2,7 @@ import { acpAgent } from './acp.mjs';
 import { createNativeConversations } from './native-conversations.mjs';
 import { createCodexConversations, confirmCodexAccount } from './codex-conversations.mjs';
 import { openCodexThread } from './codex-approval-mode.mjs';
+import { claudePermissionOptions, verifyNativeMode } from './agent-approval-settings.mjs';
 import { providerQuestions, providerAnswer, asyncQuestions, asyncAnswers, openFollowUp, codexQuestionConfig } from './agent-questions.mjs';
 import { approvalChoices } from './approval-options.mjs';
 import { codexSessionModel } from './codex-model.mjs';
@@ -226,7 +227,8 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
     // relay. The desktop supplies the mode, never the channel or prompt.
     const dialogue = relay && thread?.channel==='travel-dialogue';
     const userCodex = relay && original.tool === 'codex';
-    const approvalMode = userCodex ? getCodexApprovalMode() : undefined;
+    const conversationMode = () => getAgentApprovalMode(original.tool, 'conversation');
+    const approvalMode = userCodex ? getCodexApprovalMode() : relay ? conversationMode() : undefined;
     const selectedKey = selectionKey(input);
     // Concurrent questions receive the same scoped prompt but must not resume,
     // replace, or clean up the primary provider session while it is still in use.
@@ -537,8 +539,8 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
     const studio=relay && thread && input.reportSentPrompt===true;
     const beginTurn=()=>{
       abort.signal.throwIfAborted();
-      if(nativeEntry && (getConnection(input.connectionId)!==original ||
-          connection.tool==='workbuddy'&&getAgentApprovalMode('workbuddy')!==nativeEntry.mode))
+      if(relay && !userCodex && (getConnection(input.connectionId)!==original ||
+          conversationMode()!==approvalMode || (nativeEntry && nativeEntry.mode!==approvalMode)))
         throw preflight('SYSTEM_CONNECTION_CHANGED','Agent 连接或授权方式已变化，本次消息未发送。');
       if(studio&&!closed)noteProgress?.({stage:'dispatching',
         ...(nativeEntry&&{sourceSetup:nativeEntry.sourceSetup})});
@@ -656,7 +658,7 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
         completed.catch(()=>{});
         sourceSessionId = resumeId || `quandeck-system-${randomUUID()}`;
         let cached = chatKey && liveDsh.get(chatKey);
-        if (cached && (scopeChanged || cached.cwd !== cwd)) {
+        if (cached && (scopeChanged || cached.cwd !== cwd || cached.mode !== approvalMode)) {
           await closeDsh(chatKey,cached);
           cached = undefined;
         }
@@ -708,14 +710,14 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
         } else {
           const prepared = relay ? {} : await prepareDshSystem(original, cwd, systemPrompt, {runtimeInvocation, commandInvocation, signal:abort.signal, modelConfigDirectory, persistent:!!chatKey});
           abort.signal.throwIfAborted();
-          const entry = {projectId:input.projectId, sessionId:sourceSessionId, cwd, cleanup:cleanupDirectory, handlers};
+          const entry = {projectId:input.projectId, sessionId:sourceSessionId, cwd, mode:approvalMode, cleanup:cleanupDirectory, handlers};
           const callbacks={
             onRequest:request=>entry.handlers ? entry.handlers.onRequest(request) : entry.rpc?.reject(request.id,'等待本项目用户的新提问'),
             onNotification:(method,params)=>entry.handlers?.onNotification(method,params),
             onExit:()=>{entry.handlers?.onExit();if (liveDsh.get(chatKey)===entry) closeDsh(chatKey,entry);},
           };
           if(pendingInput)await connectNative(callbacks);
-          else rpc = await initializeRuntime(connection, {commandInvocation, spawnProcess, modelConfigDirectory,
+          else rpc = await initializeRuntime(connection, {commandInvocation, spawnProcess, modelConfigDirectory, approvalMode,
             resuming:!chatKey && !!resumeId, dshPatch:prepared.patchPath, dshDefaults:prepared.defaults,...callbacks,
             onClient:client=>{rpc=client;if(abort.signal.aborted) void client.close('shutdown').catch(()=>{});},
           });
@@ -757,6 +759,7 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
           cwd, pathToClaudeCodeExecutable: executable, ...(resumeId ? {resume:resumeId} : {sessionId:randomUUID()}), persistSession:!!chatKey,
           ...(relay ? {
             settingSources:['user','project','local'],
+            ...(approvalMode && claudePermissionOptions(approvalMode)),
             canUseTool:async (name,args,options) => {
               if(name==='AskUserQuestion'){
                 const questions=providerQuestions(args.questions,'claude');
@@ -784,6 +787,8 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
           ...(/\.[cm]?js$/i.test(executable) ? { spawnClaudeCodeProcess: options => (spawnProcess ?? spawn)(nodePath || process.execPath, options.args, { cwd: options.cwd, env: { ...options.env, ...(nodePath ? {} : { ELECTRON_RUN_AS_NODE: '1' }) }, signal: options.signal, shell: false, stdio: ['pipe','pipe','pipe'] }) } : {}), stderr: () => {},
         } });
         for await (const message of query) {
+          if (relay && approvalMode && message.type === 'system' && message.subtype === 'init')
+            verifyNativeMode('Claude', approvalMode, message.permissionMode);
           if (message.session_id) {
             sourceSessionId = message.session_id;
             if (chatKey && resumeId && sourceSessionId !== resumeId) throw error('SYSTEM_RECEIPT_INVALID', 'Agent 返回了不同的项目会话。');

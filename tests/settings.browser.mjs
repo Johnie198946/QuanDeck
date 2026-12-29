@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {homedir} from 'node:os';
+import {createAgentApprovalSettings} from '../scripts/runtime/agent-approval-settings.mjs';
 import {mkdir,readFile} from 'node:fs/promises';
 import {settingsUI,sections} from './fixtures/settings.mjs';
 
@@ -6,8 +8,9 @@ const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwri
 const output=process.env.QUANDECK_UI_OUTPUT || 'output/settings';
 await mkdir(output,{recursive:true});
 const url=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({viewport:{width:1320,height:860},locale:'zh-CN',reducedMotion:'reduce'});
+const browser=await chromium.launch({executablePath:homedir()+'/.codex/browser-tests/chromium'});
+const context=await browser.newContext({viewport:{width:1320,height:860},locale:'zh-CN',reducedMotion:'reduce'});
+const page=await context.newPage();
 const errors=[];
 page.on('pageerror',err=>errors.push(err.message));
 page.setDefaultTimeout(20000);
@@ -25,7 +28,7 @@ async function web() {
     await close();
   }
   await open('个人资料');
-  for (const [key,index] of [['ArrowUp',6],['ArrowRight',0],['End',6],['Home',0],['ArrowDown',1],['ArrowLeft',0]]) {
+  for (const [key,index] of [['ArrowUp',sections.length-1],['ArrowRight',0],['End',sections.length-1],['Home',0],['ArrowDown',1],['ArrowLeft',0]]) {
     await press(key);
     assert(await tab(sections[index]).evaluate(node=>node.matches(':focus[aria-selected=true]')),key);
   }
@@ -86,11 +89,15 @@ async function web() {
   assert.deepEqual(fileData.personalKnowledge.notes,[]);
   await click('关闭我的设置',dialog);
   await dialog.waitFor({state:'hidden'});
-  console.log('PASS all 7 menu entries, keyboard, draft, validation, avatar, motion, reload, conflict and downloaded JSON');
+  console.log('PASS all 8 menu entries, keyboard, draft, validation, avatar, motion, reload, conflict and downloaded JSON');
 }
 
 // No access to a real account, keychain, installed tools, download folder or user files.
 async function installBridge() {
+  const values=new Map();
+  const approval=createAgentApprovalSettings({read:key=>values.get(key),write:(key,value)=>values.set(key,value)});
+  await page.exposeFunction('readApprovals',approval.read);
+  await page.exposeFunction('setApprovals',approval.setAll);
   await page.evaluate(()=>{
     const state=window.fixture={
       failures:{},calls:[],browser:'auto',access:false,mode:'manual',saved:false,folder:'/fixture/'+'项目目录'.repeat(35),
@@ -110,13 +117,8 @@ async function installBridge() {
       },
       getCodexBrowserMode:async()=>{record('browser');return state.browser;},
       setCodexBrowserMode:async mode=>{record('setBrowser',mode);state.browser=mode;},
-      getAgentApprovalSettings:async()=>{
-        record('modes');
-        return ['codex','workbuddy','claude','hermes','dsh','antigravity','cursor'].map((tool,i)=>({
-          tool,mode:state[tool]||'manual',inheritsSource:i===0&&!state[tool],supportedModes:i<3?['manual','ai','full']:i<6?['manual']:[],
-        }));
-      },
-      setAgentApprovalMode:async(tool,mode)=>{record('setMode',[tool,mode]);state[tool]=mode;},
+      getAgentApprovalSettings:async()=>{record('modes');return window.readApprovals();},
+      setAllAgentApprovalMode:async mode=>{record('setMode',mode);return window.setApprovals(mode);},
       externalSelectionAccessibility:async prompt=>{record('access',prompt);return state.access;},
       listPendingPermissionRuns:async()=>{record('requests');return [];},
       googleMapsStatus:async()=>{record('maps');return state.maps;},
@@ -206,11 +208,11 @@ async function permissions() {
   await click('重试');
   const select=panel.getByLabel('Codex 任务浏览器');
   await select.selectOption('ego-lite');
-  await shown('保存失败');
+  await shown('请检查 AGENTS.md 和配置目录写入权限');
   assert.equal(await select.inputValue(),'auto');
   await fail();
   await select.selectOption('ego-lite');
-  await shown('已保存，下轮任务生效');
+  await shown('已更新 AGENTS.md，新会话生效');
   assert.equal(await select.inputValue(),'ego-lite');
   await fail('access','requests','modes');
   await click('管理工具授权');
@@ -223,34 +225,45 @@ async function permissions() {
   }
   await click('重新检查');
   await shown('当前没有待授权的操作');
-  await shown('当前对话沿用 Codex');
+  await shown('尚未统一设置');
   await click('启用辅助功能');
   await shown('如果没有弹窗');
   assert.equal((await calls('access')).at(-1),true);
   await patch({access:true});
   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
   await shown('辅助功能权限已开启');
-  const agent=panel.getByLabel('选择授权 Agent');
+  assert.equal(await panel.getByLabel('选择授权 Agent').count(),0);
   const radios=panel.getByRole('radio');
   assert.equal(await radios.count(),3);
   assert(!await radios.first().isChecked());
+  await snapshot('permissions-initial');
   await radios.first().click();
   await shown('未能保存授权方式');
   assert(!await radios.first().isChecked());
   await fail();
-  for (const tool of ['codex','workbuddy','claude','hermes','dsh','antigravity','cursor']) {
-    await agent.selectOption(tool);
-    const count=['codex','workbuddy','claude'].includes(tool)?3:tool==='cursor'?0:1;
-    assert.equal(await radios.count(),count);
-    if(count===3)for(const mode of ['ai','full','manual']){
-      const radio=panel.locator('input[type=radio][value='+mode+']');
-      await radio.check();
-      await shown('已保存，从下一轮生效');
+  for(const mode of ['ai','full','manual']){
+    const radio=panel.locator('input[type=radio][value='+mode+']');
+    if(mode==='manual')await radio.press('Space');
+    else await radio.check();
+    await shown('已保存，从下一轮生效');
+    await panel.locator('input:checked[value='+mode+']').waitFor();
+    assert.equal((await calls('setMode')).at(-1),mode);
+    const stored=await page.evaluate(()=>window.readApprovals());
+    assert.equal(stored.mode,mode);
+    assert(stored.agents.every(row=>row.mode===(row.supportedModes.includes(mode)?mode:'manual')));
+    if(mode==='ai')await shown(/Codex.*WorkBuddy.*Claude Code.*其他 Agent 仍由你审批/);
+    if(mode==='full'){
+      await snapshot('permissions-full');
+      await fail('setMode');
+      await radios.first().click();
+      await shown('未能保存授权方式');
       assert(await radio.isChecked());
-      assert.deepEqual((await calls('setMode')).at(-1),[tool,mode]);
+      assert.equal(await page.evaluate(()=>window.readApprovals().then(data=>data.mode)),'full');
+      await fail();
     }
-    if(count===0)await shown('请在此 Agent 中设置');
+    await radio.click();
   }
+  assert.deepEqual(await calls('setMode'),['manual','ai','full','manual','manual']);
   await switchTo('Agent 管理');
   assert.equal(await select.inputValue(),'ego-lite');
   await select.selectOption('auto');
@@ -414,8 +427,8 @@ async function layout() {
     await page.setViewportSize({width,height:width===320?580:800});
     for (const [index,label] of sections.entries()) {
       await switchTo(label);
-      if(index===6)await shown('项目文件夹');
-      if(index===2)await shown('默认授权方式');
+      if(label==='数据管理')await shown('项目文件夹');
+      if(label==='工具授权')await shown('默认授权方式');
       await fits(width+' '+label);
       if(width===1320||width===320)await snapshot(width+'-'+index);
     }
@@ -428,7 +441,7 @@ async function layout() {
   await switchTo('数据管理');
   await close();
   assert.deepEqual(errors,[]);
-  console.log('PASS 7 panels at 4 widths and no uncaught errors');
+  console.log('PASS 8 panels at 4 widths and no uncaught errors');
 }
 
 try {
@@ -445,5 +458,5 @@ try {
   await page.screenshot({path:output+'/settings-failure.png'});
   throw error;
 } finally {
-  await browser.close();
+  try { await context.close(); } finally { await browser.close(); }
 }

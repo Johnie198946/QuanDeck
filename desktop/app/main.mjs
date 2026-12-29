@@ -636,7 +636,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     const directory = await projectFolders.directory(before ?? id);
     if (owner() !== before) throw Error('笔记所属项目已改变，请重新发送。');
     return {directory, projectId:before??id, personalNote:before===id && !request.workspaceChat};
-  }, markdownContext:query=>markdownVault.context(query), getCodexBrowserMode, onModelFallback:message=>broadcast('codex-model-notice',message), onReplyPreview:event=>broadcast('task-reply-preview',event), getCodexApprovalMode, getAgentApprovalMode: approvalSettings.get, openManagedRun: openRun, dshModelDirectory: path.join(app.getPath('userData'), 'dsh-models'), connections: store.read('runtime.connections', []), saveConnections: records => store.write('runtime.connections', records), initialRuns: store.read('runtime.runs', []), initialNoteThreads:store.read('runtime.note-thread-bindings', []), saveNoteThreads:rows=>store.write('runtime.note-thread-bindings',rows), initialBlockedProjectIds:store.erasedProjectIds(), saveRuns: records => store.write('runtime.runs', records), onPersistenceError: error => broadcast('storage-error', String(error.message || error)) });
+  }, markdownContext:query=>markdownVault.context(query), getCodexBrowserMode, onModelFallback:message=>broadcast('codex-model-notice',message), onReplyPreview:event=>broadcast('task-reply-preview',event), getCodexApprovalMode, getAgentApprovalMode: approvalSettings.selected, openManagedRun: openRun, dshModelDirectory: path.join(app.getPath('userData'), 'dsh-models'), connections: store.read('runtime.connections', []), saveConnections: records => store.write('runtime.connections', records), initialRuns: store.read('runtime.runs', []), initialNoteThreads:store.read('runtime.note-thread-bindings', []), saveNoteThreads:rows=>store.write('runtime.note-thread-bindings',rows), initialBlockedProjectIds:store.erasedProjectIds(), saveRuns: records => store.write('runtime.runs', records), onPersistenceError: error => broadcast('storage-error', String(error.message || error)) });
   const handle = (name, fn) => ipcMain.handle(name, (event, ...args) => { requireTrusted(event); return fn(...args); });
   ipcMain.handle('window-state', event => { requireTrusted(event); const target = BrowserWindow.fromWebContents(event.sender); return { maximized: target.isMaximized(), fullscreen: target.isFullScreen() }; });
   ipcMain.handle('window-fullscreen', event => { requireTrusted(event); const target = BrowserWindow.fromWebContents(event.sender); target.setFullScreen(!target.isFullScreen()); });
@@ -666,11 +666,9 @@ if (ownsInstance) app.whenReady().then(async () => {
     catch{throw new Error('未能更新 Codex 的 AGENTS.md，请检查文件和写入权限。')}
     store.write('runtime.codexBrowserMode', mode);
   });
-  handle('codex-approval-read', () => approvalSettings.get('codex'));
-  handle('codex-approval-save', mode => approvalSettings.set('codex', mode));
-  handle('agent-approval-read', approvalSettings.list);
+  handle('agent-approval-read', approvalSettings.read);
   handle('permission-runs-pending', () => service.runtime.listPendingPermissionRuns());
-  handle('agent-approval-save', approvalSettings.set);
+  handle('agent-approval-save-all', approvalSettings.setAll);
   handle('permission-settings-open', runId => {
     const run = service.runtime.read(runId);
     return showMain({ view: 'permissions', runId: run.runId, projectId: run.projectId });

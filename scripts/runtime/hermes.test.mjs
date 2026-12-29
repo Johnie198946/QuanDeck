@@ -90,3 +90,27 @@ test('Hermes ACP waits for the source-scoped single-use decision from settings',
     assert.deepEqual(service.runtime.listPendingPermissionRuns(),[]);
   } finally { await service.runtime.close(); }
 });
+
+test('Hermes uses its advertised session edit mode and restores approval when the conversation is resumed', async () => {
+  const {openAcpSession}=await import('./acp.mjs');
+  const connection={tool:'hermes',projectPath:process.cwd()};
+  const changes=[];
+  let currentModeId='default';
+  const rpc={canLoadSession:true,call:async(method,params)=>{
+    if(method==='session/set_mode'){
+      changes.push(params);
+      currentModeId=params.modeId;
+      return {};
+    }
+    return {sessionId:'sample',modes:{currentModeId,availableModes:[{id:'default'},{id:'dont_ask'}]}};
+  }};
+  await openAcpSession(rpc,connection,undefined,'full');
+  await openAcpSession(rpc,connection,'sample','full');
+  await openAcpSession(rpc,connection,'sample','manual');
+  assert.deepEqual(changes,[{sessionId:'sample',modeId:'dont_ask'},{sessionId:'sample',modeId:'default'}]);
+  currentModeId='accept_edits';
+  await openAcpSession(rpc,connection,'sample',undefined);
+  assert.equal(changes.length,2,'an untouched conversation inherits its source policy');
+  const locked={canLoadSession:true,call:async()=>({modes:{currentModeId:'dont_ask',availableModes:[{id:'dont_ask'}]}})};
+  await assert.rejects(openAcpSession(locked,connection,'sample','manual'),{notSent:true});
+});

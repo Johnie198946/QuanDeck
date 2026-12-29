@@ -43,7 +43,7 @@ async function revision(original,cwd,mode) {
 export function createNativeConversations({initializeRuntime,commandInvocation,spawnProcess,modelConfigDirectory,
     getConnection,getAgentApprovalMode,idleMs=90000,prepareMs=45000,capacity=2}) {
   const idle=new Map(),closing=new Set();
-  const modeFor=original=>original.tool==='workbuddy'?getAgentApprovalMode('workbuddy'):undefined;
+  const modeFor=original=>getAgentApprovalMode?.(original.tool,'conversation');
   let spare;
   function retire(entry) {
     if(!entry || entry.retired)return;
@@ -94,7 +94,7 @@ export function createNativeConversations({initializeRuntime,commandInvocation,s
     entry.opening=true;
     try {
       entry.onOpening?.();
-      entry.session=await openAcpSession(entry.rpc,connection,resumeId);
+      entry.session=await openAcpSession(entry.rpc,connection,resumeId,entry.mode);
     } finally {entry.opening=false}
   }
   async function start(entry) {
@@ -121,6 +121,8 @@ export function createNativeConversations({initializeRuntime,commandInvocation,s
     const mode=modeFor(original);
     if(spare?.original===original&&mode===spare.mode)return spare.done;
     retire(spare);
+    // Never start a privileged provider or grant a session mode on idle focus.
+    if(mode==='full'||mode==='ai')return;
     const workspaceId=randomUUID();
     const cwd=path.join(modelConfigDirectory?path.dirname(modelConfigDirectory):tmpdir(),'quandeck-note-selection-'+workspaceId);
     const entry=spare={id,original,projectId:personal,workspaceId,cwd,mode,cleanup:()=>scratch(cwd)};
@@ -142,7 +144,7 @@ export function createNativeConversations({initializeRuntime,commandInvocation,s
     const cached=key&&idle.get(key);
     if(cached){
       clearTimeout(cached.timer);
-      if(cached.original===original&&cached.cwd===cwd&&cached.session?.id===resumeId&&!cached.rpc.closed&&
+      if(cached.original===original&&cached.cwd===cwd&&cached.mode===modeFor(original)&&cached.session?.id===resumeId&&!cached.rpc.closed&&
           cached.version===await revision(original,cwd,cached.mode)&&idle.get(key)===cached&&!cached.invalid&&
           !signal.aborted&&getConnection(id)===original){
         idle.delete(key);

@@ -50,7 +50,7 @@ html[data-workbench=desktop] .qd-settings-sidebar .qd-settings-tabs button.is-ac
 .qd-settings :is(fieldset,section,details,form) { min-width: 0; }
 .qd-settings summary { cursor: pointer; }
 .qd-settings :is(h3, legend, strong, .qd-profile-form label) { font-size: 14px; font-weight: 600; }
-.qd-settings :is(p, .qd-setting-row small, .qd-codex-approval small) {
+.qd-settings :is(p, .qd-setting-row small, .qd-tool-approval small) {
   display: block; font-size: 13px; line-height: 1.6; color: var(--qd-muted); font-weight: 400; margin: 3px 0 0;
 }
 .qd-settings :is(p, span)[role=status]:empty { display: none; }
@@ -153,12 +153,12 @@ label.qd-setting-row[data-clickable="true"],
 .qd-permission-group > header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; }
 .qd-permission-group > header small { color: var(--qd-muted); }
 .qd-permission-group .qd-runtime-request h2 { margin: 8px 0; font-size: 13px; }
-.qd-codex-approval { margin-top: 12px; padding: 0 0 10px; border: 0; border-bottom: 1px solid var(--qd-line-soft); }
-.qd-codex-approval label { display: flex; align-items: flex-start; gap: 10px; border-radius: 9px; padding: 9px 10px; margin: 3px 0; cursor: pointer; }
-.qd-codex-approval label:has(input:checked) { background: var(--qr-subtle, var(--qd-inset)); }
-.qd-codex-approval input { margin-top: 4px; accent-color: var(--qd-brand); }
-.qd-settings .qd-codex-approval small { margin: 0; }
-.qd-codex-approval > p { margin-bottom: 8px; }
+.qd-tool-approval { margin-top: 12px; padding: 0 0 10px; border: 0; border-bottom: 1px solid var(--qd-line-soft); }
+.qd-tool-approval label { display: flex; align-items: flex-start; gap: 10px; border-radius: 9px; padding: 9px 10px; margin: 3px 0; cursor: pointer; }
+.qd-tool-approval label:has(input:checked) { background: var(--qr-subtle, var(--qd-inset)); }
+.qd-tool-approval input { margin-top: 4px; accent-color: var(--qd-brand); }
+.qd-settings .qd-tool-approval small { margin: 0; }
+.qd-tool-approval > p { margin-bottom: 8px; }
 
 .qd-map-service > summary, .qd-settings-group > summary {
   display: flex; align-items: center; gap: 12px; padding: 16px 0;

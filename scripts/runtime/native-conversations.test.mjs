@@ -27,7 +27,7 @@ async function fixture(t,tool='hermes',options={}) {
     const request=(method,params)=>callbacks.onRequest({method,id:'permission',params});
     const emit=(method,params)=>callbacks.onNotification(method,params);
     const rpc={
-      dir:connection.projectPath,closed:false,canLoadSession:true,emit,request,
+      dir:connection.projectPath,closed:false,canLoadSession:true,emit,request,mode:callbacks.approvalMode,
       close:async function(){if(!this.closed){this.closed=true;callbacks.onExit?.(Error('closed'))}},
       notify(method){calls.push(method)},
       reply(id,result){rpc.response=result},reject(){rpc.rejected=true},
@@ -58,12 +58,38 @@ async function fixture(t,tool='hermes',options={}) {
     return rpc;
   };
   const config={getConnection:()=>current,initializeRuntime,modelConfigDirectory:path.join(folder,'models'),
-    getAgentApprovalMode:()=> 'manual',saveNoteThreads:list=>bindings.push(list)};
+    getAgentApprovalMode:options.getMode ?? (()=> 'manual'),saveNoteThreads:list=>bindings.push(list)};
   const assistant=createSystemAssistant(config);
   t.after(async()=>{await assistant.close();await rm(folder,{recursive:true,force:true})});
   return {assistant,clients,calls,bindings,row,config,
     replace:()=>{current={...row}},hold:()=>gate=Promise.withResolvers()};
 }
+
+test('changing approval discards prepared and idle processes and blocks a stale in-flight launch',async t=>{
+  let mode='manual';
+  const {assistant,clients,calls,hold}=await fixture(t,'antigravity',{getMode:()=>mode});
+  await assistant.prepareTravelIdeas('antigravity','dialogue');
+  mode='full';
+  const first=await assistant.assist(input('antigravity'));
+  assert(clients[0].closed);
+  assert.equal(clients[1].mode,'full');
+  await assistant.prepareTravelIdeas('antigravity','dialogue');
+  assert.equal(clients.length,2,'idle preparation never starts with full access');
+  mode='manual';
+  const next=await assistant.assist(input('antigravity'));
+  assert(clients[1].closed);
+  assert.equal(clients[2].mode,'manual');
+  assert.equal(first.sourceSessionId,next.sourceSessionId);
+  mode='full';
+  const opening=hold();
+  const late=assert.rejects(assistant.assist(input('antigravity')),{code:'SYSTEM_CONNECTION_CHANGED'});
+  for(let i=0;i<200 && clients.length<4;i++)await wait(5);
+  mode='manual';
+  opening.resolve();
+  await late;
+  assert.equal(clients.length,4);
+  assert.equal(calls.filter(call=>call==='session/prompt').length,2);
+});
 
 test('Studio accepts user-selected native relays, never a desktop-only WorkBuddy or an automatic analysis',async t=>{
   for(const tool of ['workbuddy','hermes']){

@@ -22,7 +22,7 @@ export async function initializeAcp(rpc, tool, timeout) {
   if (typeof version === 'string' && /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(version)) rpc.cliVersion = version;
 }
 
-export async function openAcpSession(rpc, connection, sessionId) {
+export async function openAcpSession(rpc, connection, sessionId, approvalMode) {
   const agent = agents.get(connection.tool);
   const params = {cwd:connection.projectPath, mcpServers:[]};
   if (sessionId && !rpc.canLoadSession) throw new Error('当前 ' + agent.label + ' 版本不支持恢复会话');
@@ -35,6 +35,18 @@ export async function openAcpSession(rpc, connection, sessionId) {
     const id = sessionId ?? result?.sessionId;
     if (typeof id !== 'string' || !id.trim() || id.length > 512)
       throw new Error(agent.label + ' 未返回真实会话 ID');
+    // Hermes advertises its reversible edit policy per session. A process-wide
+    // command grant can survive session/load and cannot be revoked over ACP.
+    if (connection.tool === 'hermes' && approvalMode && result?.modes) {
+      const modeId = approvalMode === 'full' ? 'dont_ask' : 'default';
+      const {currentModeId, availableModes} = result.modes;
+      if (currentModeId !== modeId) {
+        if (availableModes?.some(mode => mode.id === modeId))
+          await rpc.call('session/set_mode', {sessionId:id, modeId});
+        else if (currentModeId === 'dont_ask')
+          throw Object.assign(new Error('Hermes 无法恢复人工审批，消息尚未发送。请更新 Hermes 或新建会话。'), {notSent:true});
+      }
+    }
     const model = result?.models?.currentModelId;
     return {id, ...(typeof model === 'string' && model.trim() && model.length <= 200 && {model})};
   } catch (error) {

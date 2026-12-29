@@ -5,6 +5,7 @@ import {settingLabels,type SettingsSection,type Proposal,type Setting} from '../
 import {displaySetting,type SettingsView} from '../data/chat/settings';
 import {readPreferences,saveReviewedPreferences,type Preferences} from './preferences';
 import {configuredAgentOptions,getConfiguredAgents} from '../integration/configuredAgents';
+import {approvalSummary} from '../integration/agentApproval';
 
 const yes=(b?:boolean)=>b?'已开启':'已关闭';
 const size=(n:number|null)=>n==null?'未知':(n/1048576).toFixed(1)+' MiB';
@@ -52,9 +53,8 @@ export async function readSettings({host,snap:before,api}:Context,sections:Setti
       if(art)details.maps+='路线插画使用'+(art.enabled?'AI 插画。':'地形绘图。');
     }),
     check('permissions',async()=>{
-      const rows=await host?.getAgentApprovalSettings?.();
-      const labels={ai:'AI 决策',full:'完全放开',manual:'人工逐次审批'};
-      if(rows?.length)details.permissions=rows.map(r=>r.tool+' '+(r.inheritsSource?'对话沿用源端设置':labels[r.mode])).join('，')+'。'+details.permissions;
+      const settings=await host?.getAgentApprovalSettings?.();
+      if(settings?.agents?.length)details.permissions=approvalSummary(settings)+details.permissions;
     }),
     check('data',async()=>{
       const s=await host?.storageFootprint?.();

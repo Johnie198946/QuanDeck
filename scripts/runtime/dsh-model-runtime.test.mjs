@@ -130,3 +130,25 @@ test('SDK plugin drift cannot silently ignore the chosen model patch', async () 
     assert.deepEqual(driver.listRuns(), []); assert.equal((await trace()).some(frame => frame.kind === 'rpc'), false);
   } finally { await driver.close(); }
 }));
+
+test('only a modern DSH user process receives full access, never a probe, legacy runtime or later manual turn',async()=>withFixture(async({connection,options})=>{
+  const {spawn}=await import('node:child_process');
+  const original=process.env.DSH_PERMISSION_MODE;
+  const observed=[];
+  for(const [modern,approvalMode,inherited] of [[true,undefined],[true,'full'],[true,'manual'],[false,'full'],[true,'manual','danger-full-access'],[true,'manual','read-only']]){
+    const runtime=await initializeRuntime(connection,{...options,approvalMode,
+      commandInvocation:(binary,args)=>{
+        if(modern&&args.includes('--version'))return {binary:process.execPath,args:['-p',"'1.0.0'"]};
+        const invocation=options.commandInvocation(binary,args);
+        if(inherited)invocation.env={...invocation.env,DSH_PERMISSION_MODE:inherited};
+        return invocation;
+      },
+      spawnProcess:(binary,args,opts)=>{
+        observed.push(opts.env.DSH_PERMISSION_MODE);
+        return spawn(binary,args,opts);
+      }});
+    await runtime.close('shutdown');
+  }
+  assert.deepEqual(observed,[original,'danger-full-access',original==='danger-full-access'?'workspace-write':original,original,'workspace-write','read-only']);
+  assert.equal(process.env.DSH_PERMISSION_MODE,original);
+}));

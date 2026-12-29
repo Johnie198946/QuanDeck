@@ -23,12 +23,15 @@ export type RuntimeAttachmentPreview = RuntimeAttachment & { truncated?: boolean
   { kind: 'text'; text: string } |
   { kind: 'html'; html: string }
 );
-export type CodexApprovalMode = 'manual' | 'ai' | 'full';
+export type AgentApprovalMode = 'manual' | 'ai' | 'full';
 export type AgentInteraction = {id:string;closed?:false;tool:string} & (
   {questions:NonNullable<RuntimeRequest['questions']>;studioRequestId?:string;followUpId?:string;optional?:boolean} |
   {permission:{summary:string;choices:(Pick<RuntimePermissionOption,'scope'|'label'|'rule'|'detailLabel'> & {description?:string})[]}}
 );
-export interface AgentApprovalSetting { tool: string; inheritsSource?: boolean; mode: CodexApprovalMode; supportedModes: CodexApprovalMode[] }
+export interface AgentApprovalSettingsSnapshot {
+  mode?: AgentApprovalMode;
+  agents: {tool: string; inheritsSource?: boolean; mode: AgentApprovalMode; supportedModes: AgentApprovalMode[]}[];
+}
 export interface TaskAgentComparisonInput {
   projectId: string; taskId: string; itemId?: string; specId: string; expectedSpecRevision: number; agentIds: string[];
 }
@@ -102,11 +105,9 @@ export interface DesktopHost extends AssistantQuestionBridge, MapBridge, AgentTo
   getCodexBrowserMode?(): Promise<'auto' | 'ego-lite'>;
   setCodexBrowserMode?(mode: 'auto' | 'ego-lite'): Promise<void>;
   listPendingPermissionRuns?(): Promise<RuntimeRunView[]>;
-  getAgentApprovalSettings?(): Promise<AgentApprovalSetting[]>;
-  setAgentApprovalMode?(tool: string, mode: CodexApprovalMode): Promise<void>;
+  getAgentApprovalSettings?(): Promise<AgentApprovalSettingsSnapshot>;
+  setAllAgentApprovalMode?(mode: AgentApprovalMode): Promise<AgentApprovalSettingsSnapshot>;
   openPermissionSettings?(runId: string): Promise<void>;
-  getCodexApprovalMode?(): Promise<CodexApprovalMode>;
-  setCodexApprovalMode?(mode: CodexApprovalMode): Promise<void>;
   previewResultFiles?(projectId: string, artifactId: string, artifactHash: string): Promise<ResultFilePreview>;
   freezeResultFiles?(projectId: string, artifactId: string, artifactHash: string, fingerprint: string): Promise<OutputAttachment[]>;
   importSpecAttachment?(projectId: string, artifactId: string, candidateId: string): Promise<import('../data/specAttachments').SpecAttachmentImport>;

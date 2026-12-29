@@ -59,7 +59,7 @@ test('the saved Codex selection reaches briefing, direct, workspace, project and
     const sources=await ask('idea-pages',{noteThread:sourceThread});
     assert.notEqual(sources,ideas);
     for(const mode of ['manual','ai','full']){
-      settings.set('codex',mode);
+      settings.setAll(mode);
       assert.equal(await ask('resume-'+mode,{},mode),id);
       const page=await ask('plan-pages-'+mode,{noteThread:sourceThread},mode);
       assert.notEqual(page,sources);

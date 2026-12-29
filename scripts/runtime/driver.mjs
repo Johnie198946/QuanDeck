@@ -162,11 +162,25 @@ export async function initializeRuntime(connection, options = {}) {
   // settings. No proxy URI, credentials or environment variables are copied.
   if (connection.tool==='codex' && connection.codexSystemProxy===true && process.platform==='darwin')
     overrides.push('--enable','respect_system_proxy');
-  const invocation = await runtimeInvocation(connection, acpAgent(connection.tool)?.args ?? (connection.tool === 'dsh' ? ['sdk', ...await modelPatches(), ...(options.dshPatch ? ['--patch', options.dshPatch] : [])] : [...overrides, 'app-server', '--stdio']), options.commandInvocation);
+  const acp = acpAgent(connection.tool);
+  const args = acp ? [...acp.args] : connection.tool === 'dsh'
+    ? ['sdk', ...await modelPatches(), ...(options.dshPatch ? ['--patch', options.dshPatch] : [])]
+    : [...overrides, 'app-server', '--stdio'];
+  if (connection.tool === 'antigravity' && options.approvalMode === 'full')
+    args.push('--dangerously-skip-permissions');
+  const invocation = await runtimeInvocation(connection, args, options.commandInvocation);
+  const dshPermission = () => invocation.env?.DSH_PERMISSION_MODE ?? process.env.DSH_PERMISSION_MODE;
+  if (connection.tool === 'dsh' && dshVersion.protocol !== 'legacy-rc2' && !options.dshPatch) {
+    if (options.approvalMode === 'full')
+      invocation.env = {...invocation.env, DSH_PERMISSION_MODE:'danger-full-access'};
+    else if (options.approvalMode === 'manual' && dshPermission() === 'danger-full-access')
+      invocation.env = {...invocation.env, DSH_PERMISSION_MODE:'workspace-write'};
+  }
   const rpc = createRpcProcess(invocation, { ...options, cwd: connection.projectPath });
   options.onClient?.(rpc);
   try {
     if (connection.tool === 'dsh') {
+      rpc.dshFullAccess = dshPermission() === 'danger-full-access';
       rpc.protocol = dshVersion.protocol; rpc.cliVersion = dshVersion.cliVersion;
       const result = await rpc.call('initialize', { cwd: connection.projectPath, ...dshDefaults, ...(rpc.protocol === 'legacy-rc2' ? {} : { approvalRequests: true, capabilities: { userQuestions: true } }) });
       if (result?.serverInfo?.name !== 'deepseek-harness-sdk-runtime') throw new Error('CLI 返回的不是 DeepSeek Harness SDK 协议');
@@ -182,8 +196,11 @@ export async function initializeRuntime(connection, options = {}) {
 }
 
 export function createRuntimeDriver({ getConversationDirectory, markdownContext, getConnection, getCodexApprovalMode = () => undefined, getAgentApprovalMode = () => 'manual', getCodexBrowserMode = () => 'auto', findEgoBrowser = async () => null, commandInvocation, spawnProcess, onEvent, onReplyPreview, onModelFallback, initialRuns = [], saveRuns, initialNoteThreads, saveNoteThreads, onPersistenceError, initialBlockedProjectIds = [], systemSdk, modelConfigDirectory, beforeStart, fallbackConnections = () => [], now = () => Date.now(), stallAfterMs = 180000, monitorEveryMs = 15000 } = {}) {
-  const approvalModeFor = run => run.connection.tool === 'codex'
-    ? getCodexApprovalMode() ?? (run.input.relay ? undefined : 'manual') : getAgentApprovalMode(run.connection.tool);
+  const approvalModeFor = run => {
+    if (run.connection.tool === 'codex') return getCodexApprovalMode() ?? (run.input.relay ? undefined : 'manual');
+    if (run.connection.tool === 'dsh' && (run.protocol ?? run.connection.protocol) === 'legacy-rc2') return;
+    return getAgentApprovalMode(run.connection.tool);
+  };
   const runs = new Map(), listeners = new Set(), dispatches = new Map(), admissions = new Map(), blockedProjects = new Set(initialBlockedProjectIds), transitions = new Set();
   // History and runs waiting for a human cannot stall. Only a live RPC
   // in a runnable state needs a health clock, shared by all such runs.
@@ -560,7 +577,11 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
     try {
       checkSource(run);
       const ready=reserved.get(run);
-      if(ready&&ready.connection===run.connection&&!ready.invalid&&!ready.rpc.closed&&
+      // A health check never starts a privileged process. Antigravity and
+      // DSH require the user's full-access choice at process startup.
+      const needsLaunchMode = (mode === 'full' && ['antigravity','dsh'].includes(run.connection.tool)) ||
+        (mode === 'manual' && ready?.rpc.dshFullAccess);
+      if(!needsLaunchMode&&ready&&ready.connection===run.connection&&!ready.invalid&&!ready.rpc.closed&&
           !(resume&&ready.rpc.protocol==='legacy-rc2')&&getConnection(run.connection.connectionId)===run.connection){
         reserved.delete(run);
         ready.listeners=listeners;
@@ -580,7 +601,7 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
       run.effectiveProvider = rpc.sourceModel.provider;
       if (resume) await rpc.call('session/resume', { sessionId: run.sessionId });
     } else if (acpAgent(run.connection.tool)) {
-      const session = await openAcpSession(rpc,run.connection,resume ? run.sessionId : undefined);
+      const session = await openAcpSession(rpc,run.connection,resume ? run.sessionId : undefined,mode);
       if (!resume) {
         assertSourceOwner(run,session.id);
         run.sessionId = session.id;
@@ -621,7 +642,7 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
       run.sessionId = response.thread.id;
       run.knownSessions.add(response.thread.id);
     }
-    run.agentApprovalMode = mode;
+    run.agentApprovalMode = run.protocol === 'legacy-rc2' ? undefined : mode;
     return rpc;
   };
   const prompt = async (run, message, userText, images = [], beforeSend, role = 'user') => {
@@ -658,7 +679,7 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
     checkSource(run);
     // Preferences may change while restoring a session or loading context.
     // Do not record a sent message or use a previous grant in that case.
-    if (run.connection.tool === 'codex' && run.agentApprovalMode !== approvalModeFor(run))
+    if (run.agentApprovalMode !== approvalModeFor(run))
       throw Object.assign(new Error('工具授权方式已更改，本次内容未发送。请重新发送。'), {notSent:true});
     emit(run, { message: { id: randomUUID(), role, text: displayed } });
     run.turnEnded = false;

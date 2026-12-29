@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import {createBridgeService} from '../agent-bridge.mjs';
+import {createAgentApprovalSettings} from './agent-approval-settings.mjs';
 
 function fakeAgy() {
   const send = frame => process.stdout.write(JSON.stringify({jsonrpc:'2.0',...frame})+'\n');
@@ -48,10 +49,10 @@ function fakeAgy() {
   });
 }
 
-async function fixture(t,mode='ok') {
+async function fixture(t,mode='ok',getAgentApprovalMode) {
   const projectPath=await realpath(await mkdtemp(join(tmpdir(),'qd-agy-')));
   const calls=[], bus=new EventEmitter(), events=[];
-  const service=createBridgeService({dshModelDirectory:join(projectPath,'config'),spawnProcess(_binary,args,options) {
+  const service=createBridgeService({getAgentApprovalMode,dshModelDirectory:join(projectPath,'config'),spawnProcess(_binary,args,options) {
     calls.push({args,cwd:options.cwd});
     return spawn(process.execPath,['-e','('+fakeAgy.toString()+')()'],{...options,env:{...options.env,QD_TEST_MODE:mode}});
   }});
@@ -66,6 +67,39 @@ async function fixture(t,mode='ok') {
   const probe=connectionId=>service.probe({connectionId,tool,requestId:'test-probe'});
   return {connect,probe,service,calls,events,bus,projectPath};
 }
+
+test('Antigravity uses the shared choice only on user turns, including a return to manual in the same task and note',async t=>{
+  const values=new Map();
+  const settings=createAgentApprovalSettings({read:key=>values.get(key),write:(key,value)=>values.set(key,value)});
+  settings.setAll('full');
+  const {connect,service,bus,calls,probe}=await fixture(t,'ok',settings.selected);
+  const {connectionId,tool}=await connect();
+  await probe(connectionId);
+  const full=call=>call.args.includes('--dangerously-skip-permissions');
+  assert(!calls.some(full),'connection and model checks stay unprivileged');
+  const reply=once(bus,'reply');
+  const run=await service.runtime.run({connectionId,dispatchId:'global',prompt:'repeat',approvalMode:'manual'});
+  await reply;
+  assert(full(calls.at(-1)));
+  assert(!full(calls.at(-2)),'the connection check cannot double as a full-access process');
+  const ask=requestId=>service.runtime.assist({kind:'note-question',requestId,connectionId,tool,
+    agentRelay:true,projectId:'personal-knowledge',noteThread:{noteId:'tools',selectionSession:true},
+    prompt:'continue',approvalMode:'full',timeoutMs:5000});
+  const note=await ask('note-full');
+  assert(full(calls.at(-1)));
+  const count=calls.length;
+  settings.setAll('manual');
+  const resumed=await ask('note-manual');
+  assert.equal(resumed.sourceSessionId,note.sourceSessionId);
+  assert(calls.length>count && !full(calls.at(-1)),'a full-access process cannot be reused');
+  const next=once(bus,'reply');
+  await service.runtime.control(run.runId,'reply',{prompt:'continue'});
+  assert.equal((await next)[0].text,run.sessionId);
+  assert(!full(calls.at(-1)));
+  settings.setAll('ai');
+  await ask('note-ai');
+  assert(!full(calls.at(-1)),'AI mode may never turn into full access');
+});
 
 test('agy validates protocol, tests the model in a disposable directory and reports sign-in failures',async t=>{
   const {connect,probe,calls,projectPath}=await fixture(t);

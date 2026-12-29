@@ -120,11 +120,11 @@ async function exercise() {
     const mode=panel.getByLabel('Codex 任务浏览器');
     assert.equal(await mode.inputValue(),'auto');
     await mode.selectOption('ego-lite');
-    await panel.locator('[role=alert],[role=status]').filter({hasText:/已保存，下轮任务生效|未找到 ego-browser/}).first().waitFor();
+    await panel.locator('[role=alert],[role=status]').filter({hasText:/已更新 AGENTS.md，新会话生效|未找到 ego-browser/}).first().waitFor();
     if(await mode.inputValue()==='ego-lite') {
       assert.equal(await page.evaluate(()=>window.quandeckDesktop.getCodexBrowserMode()),'ego-lite');
       await mode.selectOption('auto');
-      await shown('已保存，下轮任务生效');
+      await shown('已更新 AGENTS.md，新会话生效');
     }
     await click('管理工具授权');
     await shown('当前没有待授权');
@@ -133,9 +133,10 @@ async function exercise() {
     assert(!await manual.isChecked(),'untouched Codex relay inherits the source');
     await manual.check();
     await shown('已保存，从下一轮生效');
-    const modes=await page.evaluate(()=>window.quandeckDesktop.getAgentApprovalSettings());
-    assert(!modes.find(m=>m.tool==='codex').inheritsSource);
-    assert.equal(modes.find(m=>m.tool==='codex').mode,'manual');
+    const settings=await page.evaluate(()=>window.quandeckDesktop.getAgentApprovalSettings());
+    assert.equal(settings.mode,'manual');
+    assert.equal(settings.agents.length,6);
+    assert(settings.agents.every(row=>row.mode==='manual' && !row.inheritsSource));
     await switchTo('地图服务');
     await shown('未配置');
     await shown('地形绘图');

@@ -39,3 +39,33 @@ test('Claude passes only the selected native mode to its SDK and verifies it bef
     } finally { await runtime.close(); }
   }
 });
+
+test('Claude user conversations honor global changes, verify the SDK receipt and never decide source requests',async t=>{
+  const {createSystemAssistant}=await import('./system-assistance.mjs');
+  const modes=[], replies=[];
+  let mode='full', mismatch=false;
+  const sdk={query:({options})=>{
+    modes.push([options.permissionMode, options.allowDangerouslySkipPermissions]);
+    return {close(){},async *[Symbol.asyncIterator](){
+      const session_id=options.resume||options.sessionId;
+      yield {type:'system',subtype:'init',permissionMode:mismatch?'default':options.permissionMode,session_id};
+      replies.push(await options.canUseTool('Read',{file_path:'fixture.txt'},{}));
+      yield {type:'result',subtype:'success',session_id,result:'ok'};
+    }};
+  }};
+  const assistant=createSystemAssistant({getConnection:()=>connection,sdk,getAgentApprovalMode:()=>mode});
+  t.after(()=>assistant.close());
+  const ask=requestId=>assistant.assist({requestId,tool:'claude',connectionId:'claude',kind:'note-question',
+    projectId:'personal-knowledge',agentRelay:true,noteThread:{noteId:'note',selectionSession:true},
+    prompt:'test',approvalMode:'full',timeoutMs:5000},undefined,{askAgentPermission:async()=>1});
+  const first=await ask('c1');
+  for(const selected of ['ai','manual']){
+    mode=selected;
+    assert.equal((await ask('c-'+mode)).sourceSessionId,first.sourceSessionId);
+  }
+  assert.deepEqual(modes,[['bypassPermissions',true],['auto',undefined],['default',undefined]]);
+  assert.deepEqual(replies.map(row=>row.behavior),['deny','deny','deny']);
+  mismatch=true;mode='full';
+  await assert.rejects(ask('c-mismatch'),/授权方式/);
+  assert.equal(replies.length,3);
+});

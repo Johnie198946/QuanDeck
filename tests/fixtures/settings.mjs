@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {join} from 'node:path';
 
-export const sections = ['个人资料','Agent 管理','工具授权','本地知识库','地图服务','提醒','数据管理'];
+export const sections = ['个人资料','Agent 管理','工具库','工具授权','本地知识库','地图服务','提醒','数据管理'];
 
 export function settingsUI(page, output) {
   const button = (name, scope=page) => scope.getByRole('button',{name,exact:typeof name==='string'});

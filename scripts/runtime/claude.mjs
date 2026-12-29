@@ -1,7 +1,7 @@
 /** Official Claude Agent SDK adapter. Uses the user's explicitly selected CLI and existing login. */
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { nativeCliPermissionMode, verifyNativeMode } from './agent-approval-settings.mjs';
+import { claudePermissionOptions, nativeCliPermissionMode, verifyNativeMode } from './agent-approval-settings.mjs';
 export async function loadClaudeSdk() {
   try { return await import('@anthropic-ai/claude-agent-sdk'); }
   catch (error) { if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error; return import(new URL('../../desktop/app/node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs', import.meta.url).href); }
@@ -44,7 +44,7 @@ export async function createClaudeRuntime(connection, { onNotification = () => {
         nativeExit = new Promise(resolve => { nativeChild.once('exit', resolve); nativeChild.once('close', resolve); });
         return nativeChild;
       }, ...(resume ? { resume: sessionId } : { sessionId }),
-      permissionMode: nativeCliPermissionMode(approvalMode), ...(approvalMode === 'full' && {allowDangerouslySkipPermissions: true}),
+      ...claudePermissionOptions(approvalMode),
       canUseTool, settingSources: ['user', 'project', 'local'], forwardSubagentText: true,
       extraArgs: { 'replay-user-messages': null }, stderr: () => {} } });
     readTask = (async () => {
