@@ -262,9 +262,14 @@ export function FollowCenter({notes,project,visit}:{notes:KnowledgeNote[];projec
  const active=scope.flatMap(visibleFollows);
  if(!active.length&&!opened)return null;
  const {label,attention}=badge(active);
+ const paused=!attention&&active.every(f=>f.paused);
+ const description='笔记跟进 '+active.length+'，'+label;
  return <>
-   {!!active.length&&<button type="button" className="qf-center" data-attention={attention} onClick={()=>show(true)} aria-haspopup="dialog">
-    <I n={attention?'check-square':'clock'} size={16}/>笔记跟进 <strong>{label}</strong><I n="chevron-right" size={14}/>
+   {!!active.length&&<button type="button" className="qf-center" data-attention={attention} data-paused={paused}
+     aria-label={description} title={description} onClick={()=>show(true)} aria-haspopup="dialog" aria-expanded={opened}>
+    {attention||paused?<I n={attention?'check-square':'pause'} size={15}/>:<FollowMark size={15}/>}
+    <span><span className="qf-prefix">笔记</span>跟进</span>
+    <small>{active.length}</small>
    </button>}
    {opened&&<FollowList notes={scope} close={()=>show(false)} visit={visit}/>}
  </>;

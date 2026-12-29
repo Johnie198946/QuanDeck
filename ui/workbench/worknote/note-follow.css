@@ -1,19 +1,38 @@
 /* Note header, and the same state on the project dashboard. */
-.qds-work .qd-writing .top .qf-badge,.qds-work .qds-header .qf-badge,.qf-center {
+.qds-work .qd-writing .top .qf-badge,.qds-work .qds-header .qf-badge {
   display:inline-flex;align-items:center;gap:6px;flex:none;min-height:31px;padding:5px 11px;
   border:0;border-radius:18px;font:570 13px/1.4 var(--font-sans);white-space:nowrap;
   color:var(--qr-forest);background:color-mix(in srgb,var(--qr-forest) 8%,var(--qr-surface));cursor:pointer;
   transition:box-shadow .18s,background .18s,transform .18s var(--qr-in);
 }
-.qds-work :is(.qd-writing .top,.qds-header) .qf-badge:is([data-new],[data-attention=true]),.qf-center[data-attention=true]{
+.qds-work :is(.qd-writing .top,.qds-header) .qf-badge:is([data-new],[data-attention=true]){
   color:var(--qr-copper);background:var(--qr-peach)
 }
-.qds-work :is(.qd-writing .top,.qds-header) .qf-badge:enabled:hover,.qf-center:hover{
+.qds-work :is(.qd-writing .top,.qds-header) .qf-badge:enabled:hover{
   box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 23%,transparent);transform:translateY(-1px)
 }
-.qh-panel-scroll:has(>.qf-center){display:flex;flex-direction:column}
-.qh-panel-scroll>.qf-center{justify-content:flex-start;align-self:stretch;min-width:0;margin:6px 10px 8px;padding:8px 12px;border-radius:10px;gap:8px}
-.qh-panel-scroll>.qf-center strong{margin-left:auto;font-size:12px}
+.qh-toolbar-modes .qf-center{
+  display:inline-flex;position:relative;align-items:center;gap:5px;flex:none;white-space:nowrap;
+  min-height:30px;padding:5px 10px;border:none;border-radius:18px;cursor:pointer;
+  background:transparent;color:var(--qr-forest);font:550 13px/1.45 var(--qr-studio-font);
+  transition:background .16s var(--qr-in);
+  &::before{content:"";position:absolute;left:-5px;width:1px;height:14px;background:var(--qr-line)}
+  small{font-size:12px;font-weight:550;font-variant-numeric:tabular-nums}
+  &[data-attention=true]{color:var(--qr-copper)}
+  &[data-paused=true]{color:var(--qr-note)}
+  &:is(:hover,[aria-expanded=true]){background:color-mix(in srgb,currentColor 8%,transparent)}
+  &:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+}
+@container home-toolbar (max-width:505px){
+  .qh-toolbar-modes .qf-center{padding:4px 7px;font-size:12px}
+}
+@container home-toolbar (max-width:305px){
+  .qh-toolbar-modes .qf-center{gap:3px;padding-inline:5px}
+  .qf-center .qf-prefix{display:none}
+}
+@container home-toolbar (max-width:285px){
+  .qh-toolbar-modes .qf-center svg{display:none}
+}
 @container qds (max-width:760px){
  .qds-work .qd-writing .top .qf-badge,.qds-work .qds-header .qf-badge{padding:4px 7px;font-size:12px}
  .qds-work .qf-badge svg{display:none}
@@ -210,7 +229,7 @@
 @keyframes qf-settle{from{opacity:.46;transform:scale(.8)}to{opacity:0;transform:scale(1.55)}}
 @keyframes qf-pop{0%{transform:scale(.8)}60%{transform:scale(1.08)}100%{transform:scale(1)}}
 @media(prefers-reduced-motion:no-preference){
- .qf-badge:hover .qf-tick,.qf-emblem .qf-tick{stroke-dasharray:13;animation:qf-draw .38s .09s var(--qr-in) both}
+ :is(.qf-badge,.qf-center):hover .qf-tick,.qf-emblem .qf-tick{stroke-dasharray:13;animation:qf-draw .38s .09s var(--qr-in) both}
  .qf-badge span{animation:qf-rise .24s var(--qr-in)}
  .qd-writing.qd-writing.qfollow{
   dialog:is(.qf-window,.qds-add-source)[open]{animation:qf-enter .26s var(--ease) both}

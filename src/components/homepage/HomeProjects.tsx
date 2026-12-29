@@ -46,12 +46,12 @@ export function HomeProjects({ heading, expandControl, cards, initialView = 'boa
         onClick={()=>setFilter('respond')}>等我回应 <small>{responses}</small></button>}
       <button type="button" aria-pressed={filter==='done'} onClick={()=>setFilter('done')}>已完成 <small>{done}</small></button>
     </nav>:undefined} views={views} label="任务管理视图" value={mode} select={setMode}
+      afterViews={<FollowCenter notes={props.notes} project={props.scopeProjectId} visit={props.onOpenNote}/>}
       add={<button type="button" className="qh-home-add"
         aria-label="新建任务" title="新建任务" aria-haspopup="dialog" onClick={() => props.onCreateTask(props.scopeProjectId || selectedProject)}>
         <Icon name="plus" size={16}/><span>新建任务</span>
       </button>} expand={expandControl}/>
     <div ref={results} className="qh-panel-scroll" id={props.scopeProjectId ? undefined : "home-projects-content"}>
-      <FollowCenter notes={props.notes} project={props.scopeProjectId} visit={props.onOpenNote}/>
       {digest?<HomeBoard {...props} cards={projectsOnly} mode="board" digest={filter} project="" setProject={setProject}/>:mode === 'gantt' ? <HomeProjectGantt {...props} cards={cards}/> : <HomeBoard {...props} cards={cards} mode={mode} project={project} setProject={setProject}/>}
     </div>
   </div>;

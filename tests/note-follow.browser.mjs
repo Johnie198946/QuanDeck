@@ -171,9 +171,37 @@ try{
      await setWidth(1400,dialog('核对修改建议'));
      await page.keyboard.press('Escape');await button('待确认 1').waitFor();
      await home();
-     await button(/笔记跟进.*待确认/).first().waitFor();
+     const board=page.getByRole('region',{name:'任务管理',exact:true});
+     const toolbar=board.locator('.qh-home-toolbar');
+     const center=button(/^笔记跟进/,toolbar);
+     const completed=button(/^已完成/,toolbar);
+     await center.waitFor();
+     assert.equal(await board.locator('.qh-panel-scroll .qf-center').count(),0);
+     assert.equal(await center.getAttribute('aria-haspopup'),'dialog');
+     assert.match(await center.getAttribute('aria-label'),/待确认 1/);
+     assert.equal(await center.locator('small').innerText(),'1');
+     for(const width of [320,390,768,1024,1440]){
+       await setWidth(width,toolbar);
+       assert(await center.evaluate(el=>{
+         const row=el.closest('header'),rect=el.getBoundingClientRect(),bar=row.getBoundingClientRect();
+         const filters=row.querySelector('.qh-quick-state').getBoundingClientRect();
+         return rect.left>=filters.right&&rect.right<=bar.right+1&&Math.abs(rect.top+rect.height/2-filters.top-filters.height/2)<2;
+       }),'Follow action stays beside the filters at '+width);
+     }
+     await completed.click();await center.press('Enter');await review.waitFor();
+     await page.keyboard.press('Escape');await review.waitFor({state:'detached'});
+     assert.equal(await completed.getAttribute('aria-pressed'),'true');
+     assert(await center.evaluate(el=>el===document.activeElement));
+     await button('展开任务管理',board).click();
+     const taskList=button('任务列表',toolbar);
+     await taskList.click();await center.click();await review.waitFor();
+     await page.keyboard.press('Escape');await review.waitFor({state:'detached'});
+     assert.equal(await taskList.getAttribute('aria-pressed'),'true');
+     assert(await center.evaluate(el=>el===document.activeElement));
+     await button('收起任务管理',board).click();await completed.waitFor();
+     console.log('PASS follow stays in the toolbar beside filters and expanded views, preserves selection and restores focus');
      await shot('center');
-     await button(/笔记跟进.*待确认/).first().click();await accept.waitFor();await shot('home');
+     await center.click();await accept.waitFor();await shot('home');
      await button('取消全选',review).click();assert(await button('采纳 0 处').isDisabled());
      await button('全选',review).click();await button('采纳 2 处').waitFor();
      await review.getByRole('checkbox',{name:/采纳第 1 行/}).uncheck();
@@ -304,7 +332,10 @@ try{
      }
      assert.equal(summary().find(n=>n.id==='standard').body,plain.body);
      await home();
-     await button(/笔记跟进.*待确认/).first().click();
+     await center.waitFor();
+     assert.equal(await center.locator('small').innerText(),'2');
+     assert.match(await center.getAttribute('aria-label'),/待确认 1/);
+     await center.click();
      assert.equal(await list.getByRole('article').count(),2);
      await shot('multiple');
      await button(/查看建议/,list).click();await button('结束跟进',review).click();
@@ -312,7 +343,8 @@ try{
      const scheduled=()=>summary().find(n=>n.id===weekly.id);
      assert(scheduled().agentFollows[0].ended&&!scheduled().agentFollows[0].review);
      assert.equal(scheduled().body,weekly.body);
-     assert.equal(await page.locator('.qf-center').first().innerText().then(t=>t.includes('跟进中 1')),true);
+     assert.equal(await page.locator('.qf-center small').innerText(),'1');
+     assert.match(await page.locator('.qf-center').getAttribute('aria-label'),/跟进中 1/);
      await button('全部跟进',list).click();
      await button('活动场地',list).waitFor();await checkDial(list);
      const standard=()=>summary().find(n=>n.id===plain.id);
