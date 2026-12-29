@@ -91,6 +91,41 @@ class AtlasTest(unittest.IsolatedAsyncioTestCase):
         )
         return build(self.root, out or self.file, previous)
 
+    def test_public_regions_validate_the_country_of_each_import(self):
+        regions = [
+            ("IT", "意大利"),
+            ("ES", "西班牙"),
+            ("PL", "波兰"),
+            ("HU", "匈牙利"),
+            ("US", "美国"),
+            ("MA", "摩洛哥"),
+            ("EG", "埃及"),
+            ("ZA", "南非"),
+            ("TZ", "坦桑尼亚"),
+            ("KE", "肯尼亚"),
+            ("NA", "纳米比亚"),
+            ("MX", "墨西哥"),
+            ("PE", "秘鲁"),
+            ("BR", "巴西"),
+            ("AR", "阿根廷"),
+            ("CO", "哥伦比亚"),
+            ("CL", "智利"),
+        ]
+        rows = []
+        for i, (cc, label) in enumerate(regions, 1):
+            row = self.place(i)
+            row["country"] = cc
+            row["card"]["region"] = label + "·示例街区"
+            rows.append(row)
+        self.assertEqual(self.publish(rows)["changed"], len(rows))
+        # An alias or shared landmark cannot override the country on import.
+        for cc, area in [("BR", "阿根廷·伊瓜苏港"), ("AR", "巴西·伊瓜苏市")]:
+            with self.subTest(cc=cc), self.assertRaises(Problem):
+                row = self.place(98)
+                row["country"] = cc
+                row["card"]["region"] = area
+                self.publish([row], out=self.root / "conflict.sqlite")
+
     def test_incremental_atomic_switch_and_expiry(self):
         rows = [self.place(i) for i in range(1, 9)]
         travel = TravelCatalog(self.root / "travel.sqlite", lambda: self.now)

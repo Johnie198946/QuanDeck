@@ -57,7 +57,81 @@ const chinaAreas=[...Object.keys(provinces),...regionNames.keys()].map(name=>{
 const atlasAreas = [
   ['中国',['china'],chinaAreas],
   ['法国',['france'],[['巴黎','paris']]],
-  ['意大利',['italy','italia'],[['罗马','rome','roma']]],
+  ['意大利',['italy','italia'], [
+    ['罗马','rome','roma'],['佛罗伦萨','佛羅倫斯','florence','firenze'],['威尼斯','venice','venezia'],
+    ['米兰','米蘭','milan','milano'],['那不勒斯','那波利','naples','napoli'],['庞贝','庞培','pompeii','pompei'],
+    ['阿马尔菲海岸','阿玛菲海岸','amalfi coast'],['五渔村','五漁村','cinque terre'],['托斯卡纳','托斯卡纳山谷','tuscany','toscana'],
+    ['锡耶纳','西耶纳','siena'],['圣吉米尼亚诺','san gimignano'],['皮恩扎','pienza'],
+  ]],
+  ['西班牙',['spain','españa','espana'], [
+    ['巴塞罗那','巴塞隆納','barcelona'],['马德里','馬德里','madrid'],['塞维利亚','塞維利亞','seville','sevilla'],
+    ['格拉纳达','格拉納達','granada'],['瓦伦西亚','巴伦西亚','valencia','valència'],
+    ['圣塞巴斯蒂安','圣塞巴斯提安','san sebastián','san sebastian','donostia'],['科尔多瓦','科尔多巴','córdoba','cordoba'],
+  ]],
+  ['波兰',['poland','polska'], [
+    ['华沙','華沙','warsaw','warszawa'],['克拉科夫','kraków','krakow','cracow'],
+    ['奥斯维辛','奥斯威辛','oświęcim','oswiecim','auschwitz'],['格但斯克','gdańsk','gdansk'],
+    ['弗罗茨瓦夫','弗罗兹瓦夫','wrocław','wroclaw'],['扎科帕内','扎科帕涅','zakopane'],
+  ]],
+  ['匈牙利',['hungary','magyarország'], [
+    ['布达佩斯','布達佩斯','budapest'],['巴拉顿湖','lake balaton','balaton'],['埃格尔','埃格爾','eger'],
+    ['佩奇','佩奇市','pécs','pecs'],['多瑙河湾','多瑙河弯','danube bend'],['圣安德烈','szentendre'],
+    ['维谢格拉德','维塞格拉德','visegrád','visegrad'],['埃斯泰尔戈姆','埃斯泰尔戈穆','esztergom'],
+  ]],
+  ['美国',['usa','united states of america','united states'], [
+    ['纽约','紐約','纽约市','new york','new york city','nyc'],['旧金山','舊金山','三藩市','san francisco'],
+    ['洛杉矶','洛杉磯','los angeles'],['圣莫尼卡','santa monica'],
+    ['大峡谷','大峡谷国家公园','科罗拉多大峡谷','grand canyon','grand canyon national park'],['拉斯维加斯','拉斯維加斯','las vegas'],
+    ['黄石国家公园','黄石公园','yellowstone','yellowstone national park'],['芝加哥','chicago'],['新奥尔良','new orleans'],
+    ['华盛顿特区','华盛顿dc','华盛顿哥伦比亚特区','washington dc'],['夏威夷','hawaii'],['欧胡岛','瓦胡岛','oahu'],
+    ['茂宜岛','毛伊岛','maui'],['夏威夷岛','夏威夷大岛','hawaii island','big island'],
+  ]],
+  ['摩洛哥',['morocco','maroc'], [
+    ['马拉喀什','马拉凯什','marrakech','marrakesh'],['菲斯','非斯','fes','fez'],['梅尔祖卡','梅尔祖加','merzouga'],
+    ['舍夫沙万','沙夫沙万','chefchaouen'],
+  ]],
+  ['埃及',['egypt'], [
+    ['开罗','開羅','cairo'],['吉萨','吉薩','giza'],['卢克索','路克索','luxor'],['阿布辛贝','阿布辛贝勒','abu simbel'],
+  ]],
+  ['南非',['south africa'], [
+    ['开普敦','开普城','cape town'],['克鲁格国家公园','克鲁格公园','kruger national park'],['花园大道','花园之路','garden route'],
+  ]],
+  ['坦桑尼亚',['tanzania'], [
+    ['塞伦盖蒂','塞伦盖蒂国家公园','serengeti','serengeti national park'],['恩戈罗恩戈罗','恩戈罗恩戈罗保护区','ngorongoro'],
+    ['乞力马扎罗','乞力马扎罗山','乞力马扎罗国家公园','kilimanjaro','mount kilimanjaro'],['桑给巴尔','桑给巴尔岛','zanzibar'],
+  ]],
+  ['肯尼亚',['kenya'], [
+    ['马赛马拉','马赛马拉国家保护区','马萨伊马拉','masai mara','maasai mara'],['内罗毕','nairobi'],
+  ]],
+  ['纳米比亚',['namibia'], [
+    ['苏丝斯黎','索苏斯弗雷','苏丝斯雷','sossusvlei'],['埃托沙','埃托沙国家公园','etosha','etosha national park'],
+    ['斯瓦科普蒙德','swakopmund'],['埃龙戈','erongo'],
+  ]],
+  ['墨西哥',['mexico','méxico'], [
+    ['女人岛','isla mujeres'],['坎昆','cancún','cancun'],['尤卡坦','尤卡坦州','yucatan','yucatán'],['图卢姆','图伦','tulum'],
+    ['墨西哥城','墨西哥市','mexico city','ciudad de méxico','cdmx'],['特奥蒂瓦坎','特奥蒂华坎','teotihuacan','teotihuacán'],
+    ['瓜纳华托','瓜纳华托市','guanajuato'],
+  ]],
+  ['秘鲁',['peru','perú'], [
+    ['马丘比丘','马秋比丘','machu picchu'],['库斯科','库斯柯','cusco','cuzco'],['利马','利馬','lima'],
+    ['的的喀喀湖','的的卡卡湖','lake titicaca'],['普诺','puno'],
+  ]],
+  ['巴西',['brazil','brasil'], [
+    ['里约热内卢','里约','里約熱內盧','rio de janeiro'],['伊瓜苏市','巴西伊瓜苏','巴西伊瓜苏市','foz do iguaçu','foz do iguacu'],
+    ['萨尔瓦多市','巴伊亚萨尔瓦多','salvador da bahia'],
+  ]],
+  ['阿根廷',['argentina'], [
+    ['布宜诺斯艾利斯','布宜诺斯艾利斯市','布宜諾斯艾利斯','buenos aires'],['巴塔哥尼亚','patagonia'],['埃尔卡拉法特','埃尔卡拉法蒂','el calafate'],
+    ['伊瓜苏港','阿根廷伊瓜苏','puerto iguazú','puerto iguazu'],
+  ]],
+  ['哥伦比亚',['colombia'], [
+    ['波哥大','bogotá','bogota'],['咖啡区','哥伦比亚咖啡区','zona cafetera'],['萨伦托','萨伦托镇','salento'],
+  ]],
+  ['智利',['chile'], [
+    ['复活节岛','拉帕努伊','easter island','rapa nui'],
+    ['阿塔卡马沙漠','阿塔卡马','圣佩德罗德阿塔卡马','atacama','atacama desert','san pedro de atacama'],
+    ['百内国家公园','百内公园','百内','torres del paine','torres del paine national park'],
+  ]],
   ['韩国',['south korea'],[['首尔','首爾','seoul']]],
   ['越南',['vietnam'],[['河内','河內','hanoi']]],
   ['柬埔寨',['cambodia'],[['暹粒','siem reap'],['金边','phnom penh']]],
@@ -130,6 +204,14 @@ const atlasAreas = [
     ['希贝尼克','šibenik','sibenik'],['赫瓦尔岛','赫瓦尔','hvar'],['里耶卡','rijeka'],
   ]],
 ];
+// One parent and one locality can be a single atlas scope. Keep the
+// province table separate so foreign names cannot validate Chinese rows.
+const localParents=new Map([...regionNames,
+  ['锡耶纳','托斯卡纳'],['圣吉米尼亚诺','托斯卡纳'],['皮恩扎','托斯卡纳'],
+  ['圣安德烈','多瑙河湾'],['维谢格拉德','多瑙河湾'],['埃斯泰尔戈姆','多瑙河湾'],
+  ['欧胡岛','夏威夷'],['茂宜岛','夏威夷'],['夏威夷岛','夏威夷'],
+  ['普诺','的的喀喀湖'],['埃尔卡拉法特','巴塔哥尼亚'],['萨伦托','咖啡区'],
+]);
 const names=atlasAreas.flatMap(([, ,areas])=>areas);
 const aliases=names.flatMap(([name,...rest])=>[name,...rest].map(label=>[label,name]))
   .sort(([a],[b])=>b.length-a.length);
@@ -161,12 +243,25 @@ const broad=new Map(atlasAreas.flatMap(([name,aliases])=>[name,...aliases].map(a
 const atlasCities=new Set(atlasAreas.flatMap(([, ,areas])=>areas.map(([city])=>city)));
 const atlasLabels=new Set(aliases.filter(([,city])=>atlasCities.has(city)).map(([name])=>name));
 const word=label=>/[a-z]/.test(label)?'(?<![a-z])'+label+'(?![a-z])':label;
+// A public place name can contain an interest, e.g. 黄石国家公园 or 花园大道.
+// Keep its exact span for destination matching in both chat and discovery.
+function stripInterest(line,name,pattern){
+  if(name!=='garden'||!/公园|花园|garden/u.test(line))return line.replace(pattern,' ');
+  const spans=[...line.matchAll(placePattern)].filter(([s])=>/公园|花园|garden/u.test(s));
+  if(!spans.length)return line.replace(pattern,' ');
+  return line.replace(pattern,(s,...rest)=>{
+    const at=rest.at(-2);
+    return spans.some(m=>at>=m.index&&at+s.length<=m.index+m[0].length)?s:' ';
+  });
+}
 const countries=[
   ...atlasAreas.map(([name,aliases,areas])=>[new RegExp([name,...aliases].map(word).join('|'),'iu'),areas.map(([city])=>city).join(' ')]),
 ];
 const countryPattern=countries.map(([pattern])=>pattern.source).join('|');
 const countryPrefix=new RegExp('^(?:'+countryPattern+')(?=.{2})','iu');
 const clean=s=>s.normalize('NFKC').trim().toLowerCase().replace(/景點/g,'景点').replace(/臺/g,'台').replace(/風/g,'风').replace(/國/g,'国').replace(/東京都|东京都/gu,'东京').replace(/群馬/gu,'群马')
+  .replace(/\bwashington,?\s+d\.?\s*c\b\.?/gu,'washington dc').replace(/华盛顿\s*d\.?\s*c\b\.?/gu,'华盛顿dc')
+  .replace(/南非花园路线/gu,'南非花园大道')
   .replace(/\bjr\s*(?=只見線|只见线)/gu,'');
 const canonical=label=>aliases.find(([alias])=>alias===label)?.[1]??label;
 
@@ -203,7 +298,7 @@ const filler=/(?:我(?:们)?|帮忙|帮|请问|请|打算|计划|准备|希望|�
 const countryNames=new RegExp(countryPattern,'giu');
 const wholeCountry=new RegExp('('+countryPattern+')(?:全境|全国)','giu');
 const normalizeScope=value=>clean(value).replace(wholeCountry,(phrase,name)=>broad.has(name)?name:phrase);
-const separators=/[\s,、。.!?;·&+~…“”「」『』'’\-]+|以及|还有|和|与|及|跟|或|并|再/gu;
+const separators=/[\s,、。.!?;·&+~…“”「」『』'’\-]+|以及|还有|和|与|(?<!埃)及|跟|或|并|再/gu;
 
 function destinations(line) {
   // Parse unrestricted city names only inside a destination phrase. An
@@ -226,7 +321,7 @@ function destinations(line) {
     if(unknown)return;
     const cities=found.sort((a,b)=>a.at-b.at).filter((t,i)=>{
       const next=found[i+1];
-      if(next&&regionNames.get(next.city)===t.city&&!rest.slice(t.at,next.at).replace(/[·\s]/gu,''))return false;
+      if(next&&localParents.get(next.city)===t.city&&!rest.slice(t.at,next.at).replace(/[·\s]/gu,''))return false;
       return !(t.city==='北海道'&&next&&/^(札幌|小樽|函馆|旭川|富良野|美瑛|登别|洞爷湖|知床|二世谷)$/u.test(next.city)&&
         !rest.slice(t.at,next.at).trim());
     }).map(t=>t.city);
@@ -287,7 +382,7 @@ export function publicQuery(value){
   if(quiet.test(q))return;
   const labels=[];
   for(const [name,pattern] of themes){
-    const next=q.replace(pattern,' ');
+    const next=stripInterest(q,name,pattern);
     if(next!==q)labels.push(name);
     q=next;
   }
@@ -305,7 +400,10 @@ export function matchesCity(city,region){
   const value=clean(region);
   if(value.startsWith('中国·')&&(regionNames.has(city)||Object.hasOwn(provinces,city)))
     return !!catalogRegion('中国',region)&&value.split('·').includes(city);
-  const country=countries.filter(([re])=>re.test(value));
+  // An explicit country takes precedence over the same word inside
+  // a foreign city name, e.g. 秘鲁·墨西哥城 cannot satisfy a Mexico City query.
+  const first=value.split('·',1)[0];
+  const country=countries.filter(([re])=>re.test(broad.has(first)?first:value));
   if(country.length&&names.some(([c])=>c===city)&&!country.some(([,list])=>list.split(' ').includes(city)))return false;
   const found=[...value.matchAll(placePattern)].map(m=>placeNames.get(m[0])).filter(Boolean);
   if(found.includes(canonical(clean(city))))return true;
@@ -324,12 +422,9 @@ const geography=atlasAreas.flatMap(([name,other,areas])=>[
 const extraDestinations=[
   ['中国','中国','china'],
   ['法国','法国','france'],
-  ['意大利','意大利','italy'],
   ['阿联酋','阿联酋','uae','united arab emirates','阿拉伯联合酋长国'],
   ['韩国','韩国','south korea'],
-  ['美国','美国','usa','united states','united states of america'],
   ['加拿大','加拿大','canada'],
-  ['西班牙','西班牙','spain'],
   ['荷兰','荷兰','netherlands','the netherlands'],
   ['葡萄牙','葡萄牙','portugal'],
   ['奥地利','奥地利','austria'],
@@ -340,18 +435,16 @@ const extraDestinations=[
   ['越南','越南','vietnam'],
   ['中国','北京','beijing'],['中国','上海','shanghai'],['中国','杭州','hangzhou'],
   ['中国','香港','hong kong'],['中国','台北','taipei'],['韩国','首尔','首爾','seoul'],
-  ['法国','巴黎','paris'],['意大利','罗马','rome'],['阿联酋','迪拜','杜拜','dubai'],
+  ['法国','巴黎','paris'],['阿联酋','迪拜','杜拜','dubai'],
   ['新加坡','新加坡','singapore'],['柬埔寨','暹粒','siem reap'],['柬埔寨','金边','phnom penh'],
-  ['越南','河内','hanoi'],['美国','纽约','紐約','new york','new york city','nyc'],
-  ['美国','旧金山','舊金山','三藩市','san francisco'],['美国','洛杉矶','洛杉磯','los angeles'],
+  ['越南','河内','hanoi'],
   ['澳大利亚','悉尼','雪梨','sydney'],['澳大利亚','墨尔本','墨爾本','melbourne'],
   ['中国','重庆','重慶','chongqing'],['中国','深圳','shenzhen'],['中国','广州','廣州','guangzhou'],
   ['中国','成都','chengdu'],['中国','西安',"xi'an",'xi’an','xian'],['中国','苏州','蘇州','suzhou'],
   ['中国','武汉','武漢','wuhan'],['中国','厦门','廈門','xiamen'],['韩国','釜山','busan'],['韩国','济州','濟州','jeju city','jeju'],
   ['日本','富士河口湖','富士河口湖町','fujikawaguchiko'],['日本','涩谷','渋谷','澀谷','shibuya'],['日本','新宿','shinjuku'],
-  ['奥地利','维也纳','維也納','vienna'],['西班牙','巴塞罗那','巴塞隆納','barcelona'],['西班牙','马德里','馬德里','madrid'],
-  ['荷兰','阿姆斯特丹','amsterdam'],['葡萄牙','里斯本','lisbon'],['意大利','米兰','米蘭','milan','milano'],
-  ['意大利','威尼斯','venice','venezia'],['意大利','佛罗伦萨','佛羅倫斯','florence','firenze'],
+  ['奥地利','维也纳','維也納','vienna'],
+  ['荷兰','阿姆斯特丹','amsterdam'],['葡萄牙','里斯本','lisbon'],
   ['美国','圣迭戈','聖地牙哥','san diego'],['加拿大','温哥华','溫哥華','vancouver'],
   ['新西兰','奥克兰','奧克蘭','auckland'],['印度尼西亚','巴厘岛','峇里島','bali'],
 ];
@@ -367,7 +460,12 @@ export function destinationArea(value){
     pickerDestinations.find(([alias,city,country])=>city!==country&&(
       (municipalities.has(city)&&(name===alias+'市'||name===country+alias+'市')&&!alias.endsWith('市')&&/^\p{Script=Han}+$/u.test(alias))||
       name===country+alias||name===country+'·'+alias||name===alias+','+country||name===alias+', '+country));
-  if(!entry)return;
+  if(!entry){
+    const [country,parent,city,...tail]=name.split('·');
+    if(!tail.length&&city&&localParents.get(city)===parent&&catalogRegion(country,name)&&broad.has(country))
+      return {city,country:broad.get(country)};
+    return;
+  }
   const [,city,country]=entry;
   return {city,country};
 }
@@ -416,7 +514,7 @@ export function areaOf(text){
   const countries=new Set(areas.map(a=>a.country));
   if(countries.size!==1)return '';
   const places=[...new Set(areas.filter(a=>a.country!==a.city).map(a=>a.city))];
-  if(places.length===2&&regionNames.get(places[1])===places[0])return places[1];
+  if(places.length===2&&localParents.get(places[1])===places[0])return places[1];
   return places.length===1?places[0]:areas[0].country;
 }
 
@@ -437,7 +535,7 @@ export function browseQuery(value,scope=''){
     q=q.replace(/少走路|少走几步|少走点路|不想走太多路/gu,' ');
   }
   for(const [name,pattern] of themes){
-    const next=q.replace(pattern,' ');
+    const next=stripInterest(q,name,pattern);
     if(next!==q)labels.push(name);
     q=next;
   }

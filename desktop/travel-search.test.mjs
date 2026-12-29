@@ -4,7 +4,8 @@ import {readFileSync} from 'node:fs';
 import {queryPlaces,placeReader} from './app/travel-search.mjs';
 import {fixtureCatalog} from '../tests/fixtures/atlas/catalog.mjs';
 import {buildTopics} from '../scripts/build-travel-topics.mjs';
-import {browseQuery,areaOf,matchesCity} from './app/travel-query.mjs';
+import {browseQuery,areaOf,destinationArea,matchesCity,publicQuery,routeQuery} from './app/travel-query.mjs';
+import {venueTopic} from './app/travel-topics.mjs';
 import {filterKey,publicKey,venueIdentity,permitSearch} from './app/travel-place-keys.mjs';
 import {composeStudio} from './app/travel-studio.mjs';
 import {APP_FILES} from '../scripts/clean-release.mjs';
@@ -171,4 +172,70 @@ test('four public searches in each Chinese region keep administrative scope and 
   for(const q of ['我家附近的营地','不要去四川露营地','浙江露营地今晚还有位置吗','云南小众艺术家','上海露营订单号12345678']){
     assert.equal(browseQuery(q),undefined,q);
   }
+});
+
+test('public destination aliases resolve to the same region for discovery and travel ideas',()=>{
+  const labels=[
+    ['意大利','佛罗伦萨','Firenze'],['西班牙','圣塞巴斯蒂安','Donostia'],
+    ['波兰','克拉科夫','Kraków'],['匈牙利','布达佩斯','Budapest'],
+    ['美国','华盛顿特区','Washington, D.C.'],['摩洛哥','马拉喀什','Marrakech'],
+    ['埃及','开罗','Cairo'],['南非','花园大道','Garden Route'],
+    ['坦桑尼亚','塞伦盖蒂','Serengeti National Park'],['肯尼亚','内罗毕','Nairobi'],
+    ['纳米比亚','埃托沙','Etosha National Park'],['墨西哥','墨西哥城','Mexico City'],
+    ['秘鲁','马丘比丘','Machu Picchu'],['巴西','伊瓜苏市','Foz do Iguaçu'],
+    ['阿根廷','伊瓜苏港','Puerto Iguazú'],['哥伦比亚','波哥大','Bogotá'],
+    ['智利','百内国家公园','Torres del Paine'],
+  ];
+  for(const [country,city,alias] of labels){
+    assert.deepEqual(destinationArea(alias),{city,country},alias);
+    assert.equal(areaOf(country+'·'+city),city);
+    assert.equal(matchesCity(country,country+'·'+city),true);
+    assert.deepEqual(publicQuery(alias+'旅行攻略')?.cities,[city],alias);
+    assert.equal(browseQuery(alias+'博物馆')?.city,city,alias);
+  }
+  assert.equal(browseQuery('United States of America museums')?.city,'美国');
+  assert.equal(browseQuery('埃及神庙')?.city,'埃及');
+  assert.equal(browseQuery('南非花园路线景区')?.city,'花园大道');
+  assert.deepEqual(browseQuery('黄石国家公园徒步')?.labels,['hiking']);
+  assert.deepEqual(browseQuery('花园大道上的花园'),undefined);
+  assert.deepEqual(browseQuery('花园大道公园')?.labels,['garden']);
+  assert.equal(areaOf('华盛顿 DC'),'华盛顿特区');
+  assert.deepEqual(routeQuery('佛罗伦萨到威尼斯有哪些景点'),['佛罗伦萨','威尼斯']);
+});
+
+test('parent areas narrow the scope without accepting a conflicting country',()=>{
+  for(const [country,parent,city] of [
+    ['意大利','托斯卡纳','锡耶纳'],['美国','夏威夷','欧胡岛'],
+    ['匈牙利','多瑙河湾','维谢格拉德'],['哥伦比亚','咖啡区','萨伦托'],
+    ['秘鲁','的的喀喀湖','普诺'],['阿根廷','巴塔哥尼亚','埃尔卡拉法特'],
+  ]){
+    const label=[country,parent,city].join('·');
+    assert.equal(areaOf(label),city);
+    assert.deepEqual(destinationArea(label),{city,country});
+    assert.deepEqual(publicQuery(label+'旅游攻略')?.cities,[city]);
+    assert.equal(matchesCity(parent,label),true);
+    assert.equal(destinationArea(['中国',parent,city].join('·')),undefined);
+  }
+  assert.equal(matchesCity('墨西哥城','秘鲁·墨西哥城'),false);
+  assert.equal(matchesCity('墨西哥','秘鲁·墨西哥城'),false);
+  assert.equal(matchesCity('伊瓜苏港','巴西·伊瓜苏市'),false);
+  assert.equal(matchesCity('伊瓜苏市','阿根廷·伊瓜苏港'),false);
+  assert.equal(matchesCity('中国','中国·夏威夷·欧胡岛'),false);
+  for(const s of ['秘鲁墨西哥城','智利巴塔哥尼亚','华盛顿州','佩奇的同事','上次住的纽约酒店']){
+    assert.equal(publicQuery(s+'旅行攻略'),undefined,s);
+  }
+});
+
+test('only public location keys leave the client and a park name never adds a garden filter',async()=>{
+  const seen=[];
+  const catalog={search(keys){seen.push(keys);return {items:[]}}};
+  for(const question of ['华盛顿 DC','Egypt','Yellowstone National Park','花园大道']){
+    await queryPlaces(catalog,{question,kind:'suggest'});
+  }
+  assert.deepEqual(seen.map(keys=>keys[0]),['华盛顿特区','埃及','黄石国家公园','花园大道'].map(name=>venueTopic(name,[])));
+  for(const question of ['我的纽约旅行笔记','查开罗今天门票价格','住过的里约酒店','别去意大利','我家附近的公园']){
+    await queryPlaces(catalog,{question});
+  }
+  assert.equal(seen.length,4);
+  assert(seen.flat().every(s=>/^[0-9a-f]{64}$/.test(s)));
 });

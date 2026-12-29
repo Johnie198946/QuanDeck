@@ -60,7 +60,29 @@ COUNTRIES = dict(
     )
 )
 COUNTRIES.update(
-    CN="中国", FR="法国", IT="意大利", KR="韩国", VN="越南", KH="柬埔寨", SG="新加坡"
+    CN="中国",
+    FR="法国",
+    IT="意大利",
+    KR="韩国",
+    VN="越南",
+    KH="柬埔寨",
+    SG="新加坡",
+    ES="西班牙",
+    PL="波兰",
+    HU="匈牙利",
+    US="美国",
+    MA="摩洛哥",
+    EG="埃及",
+    ZA="南非",
+    TZ="坦桑尼亚",
+    KE="肯尼亚",
+    NA="纳米比亚",
+    MX="墨西哥",
+    PE="秘鲁",
+    BR="巴西",
+    AR="阿根廷",
+    CO="哥伦比亚",
+    CL="智利",
 )
 CAMP_SOURCES = {
     "www.mct.gov.cn",

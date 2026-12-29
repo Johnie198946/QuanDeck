@@ -166,6 +166,9 @@ async function holiday(first,second){
 }
 
 try{
+  // Wait for the isolated ASGI fixture before timing the first public query.
+  // A cold Python startup can otherwise trigger the client's 800 ms retry.
+  assert.deepEqual(await call({op:'inspect',absent:[]}),{status:200,data:{ok:true}});
   const first=await guest(), second=await guest();
   assert.equal(logs.length,0);
   const q='我想去曼谷和大城，看高棉风建筑';
