@@ -17,8 +17,8 @@ html[data-workbench="desktop"] {
   --qd-document-title: clamp(24px,3.4cqw,32px);
   --qr-in: cubic-bezier(.22,.75,.3,1);
   --qr-canvas: #fafbfc;
-  --qr-hover: #f1f3f7;
-  --qr-line: #e4e6ec;
+  --qr-hover: #f2f2f2;
+  --qr-line: #e5e5e5;
   --qr-muted: #636673;
   --qr-ink: #000000;
   --qr-accent: #000000;
