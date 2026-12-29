@@ -109,6 +109,7 @@ export function TaskRecord(props:Editor & {row:LedgerRow;table:ProjectRegisterTa
   const mine=annotations.find(note=>note.author===LOCAL_PRINCIPAL);
   const {table,annotate}=props;
   const entry=table.rows.find(r=>r.key===row.key);
+  const criteria=entry?.readableCriteria??row.spec.criteria;
   const incoming=table.transfers.filter(t=>t.targetTaskKey===row.key);
   const files=table.files.filter(f=>entry?.fileIds.includes(f.id));
   useEffect(()=>{
@@ -130,8 +131,13 @@ export function TaskRecord(props:Editor & {row:LedgerRow;table:ProjectRegisterTa
         {!!files.length&&<button type="button" onClick={()=>props.openSheet('files')}><Icon name="attachment" size={13}/>{files.length} 份材料</button>}
       </div>}
     {row.spec.goal && row.spec.goal!==row.title && <ProgressBody text={row.spec.goal}/>}
-    {!!row.spec.criteria.length && <details><summary>验收标准 · {row.spec.criteria.length}</summary>
-      <ul>{row.spec.criteria.map((text,i)=><li key={i}>{text}</li>)}</ul></details>}
+    {!!(criteria.length||entry?.background||entry?.approach||entry?.delivery) && <details>
+      <summary>{criteria.length?'验收标准 · '+criteria.length:'任务要求'}</summary>
+      {entry?.background&&<p>任务背景 · {entry.background}</p>}
+      {entry?.delivery&&<p>预期成果 · {entry.delivery}</p>}
+      <ul>{criteria.map((text,i)=><li key={i} className="whitespace-pre-wrap">{text}</li>)}</ul>
+      {entry?.approach&&<p>验收方案 · {entry.approach}</p>}
+    </details>}
     {!!row.dependencies.length && <div className="qm-ctx-links">前置任务
       {row.dependencies.map(key=><button type="button" key={key} onClick={()=>onTask(key)}>{c?.tasks[key]?.title??'来源已移除'}</button>)}</div>}
     {!!entry?.following.length && <div className="qm-ctx-links">后续任务

@@ -1,4 +1,5 @@
-import {isDefaultAcceptanceCriterion} from '../taskBriefFields';
+import { criterionWithNotes, taskRequirementsReader } from './taskRequirements';
+import {retainedNotes} from '../deleteKnowledgeNote';
 import {isDiscarded} from '../taskClosure';
 import type {KnowledgeLibrary} from '../knowledgeNotes';
 import type {Snapshot,OutputAttachment} from '../types';
@@ -55,6 +56,7 @@ export function managementOverview(snapshot:Snapshot,library:KnowledgeLibrary){
   const progress=progressByTask(snapshot,{notes,lookup:assigned,includeAgent:true});
   const byId=new Map(tasks.map(t=>[t.id,t]));
   const closeouts=taskCloseouts(snapshot);
+  const requirements=taskRequirementsReader(snapshot,retainedNotes(library));
   const firstPlan=new Map<string,string>();
   for(const change of snapshot.projectPlanning?.changes??[]){
     const end=change.previous?.end??change.fields.end;
@@ -81,9 +83,10 @@ export function managementOverview(snapshot:Snapshot,library:KnowledgeLibrary){
       !result.itemId&&result.status!=='需重新核对'&&result.text.trim());
     const result=latestDelivery&&{at:latestDelivery.at,label:latestDelivery.ai?'Agent 交回':'任务交付',
       status:latestDelivery.status,text:latestDelivery.text};
-    const criteria=(record?state?.root.criteria:task?.brief?.criteria)?.filter(c=>!isDefaultAcceptanceCriterion(c)&&c!==card.title);
+    const current=task&&requirements(task.id);
+    const criteria=current?.criteria.map(c=>criterionWithNotes(c,current.criterionNotes)).filter(c=>c!==card.title);
     const needsAttention=card.state==='review'||card.state==='blocked'||!!state?.root.returned||!!state?.root.needsUpdate;
-    const intended=lane?.deliverable||task?.brief?.deliverable;
+    const intended=current?.deliverable;
     const deliverable=intended===noteDefaultDelivery||intended===noteReplyDelivery?undefined:intended;
     const firstEnd=task&&firstPlan.get(task.id);
     const slipDays=firstEnd&&lane?.end&&dateDay(lane.end)!==undefined?dateDay(lane.end)!-dateDay(firstEnd)!:undefined;
@@ -96,7 +99,7 @@ export function managementOverview(snapshot:Snapshot,library:KnowledgeLibrary){
       accepted,needsUpdate:!!state?.root.needsUpdate,returned:!!state?.root.returned,waitingFor,firstEnd,slipDays,
       group:card.subproject,owner:card.ownerName,deadline,priority:lane?.priority,milestone:lane?.milestone,
       updates,deliverable,goal:state?.root.goal?.slice(0,1400),
-      criteria,
+      criteria,plan:current?.plan||undefined,background:current?.background||undefined,
       remaining:state?.root.remaining,block:record?.blockReason,manualClosure:task?.manualClosure,
       children:card.steps.map(s=>({title:s.title,state:s.state})),outcome:state?.root.needsUpdate?undefined:card.noteResult?.text,
     };

@@ -367,7 +367,7 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
           {all=><div className="qspace-columns">
             {attention}
             {all&&panel('tasks')}
-            {all&&<ProjectSpaceMilestones cover={cover} snapshot={snapshot} branches={branches} onOpen={key=>{
+            {all&&<ProjectSpaceMilestones cover={cover} snapshot={snapshot} notes={ready?library.notes:undefined} branches={branches} onOpen={key=>{
               const branch=branches.find(row=>row.key===key);
               if(branch)openTask(branch.taskId,branch.itemId);
             }}/>}

@@ -1,3 +1,5 @@
+import { taskRequirementsReader, requirementSummary, cardSpec } from './projections/taskRequirements';
+import { taskRequestTitle } from './taskBriefFields';
 import { projectProfile } from './projectUnderstanding';
 import type { CommandResult, Snapshot, Task } from "./types";
 import {
@@ -87,12 +89,14 @@ export interface SummaryLedgerEntry {
   specRevision: number;
   goal: string;
   criteria: string[];
+  currentRequirements?: string;
   acceptedArtifactId?: string;
   legacyCompletion?: boolean;
   requiresRevalidation?: boolean;
   dueText?: string;
 }
 export interface SummaryInput {
+  requirementsKey?:string;
   /** Legacy queued jobs only. Never transported or copied into a new job. */
   projectMemory?: ProjectMemory;
   memorySchema?: ProjectMemory["schema"];
@@ -169,6 +173,7 @@ export interface TaskTitleInput {
   projectId: string; taskId: string; title: string; titleRevision: number; taskVersion: number; goal: string;
   originalTitle?: string;
   criteria?: string[];
+  currentRequirements?: string;
 }
 export { TASK_TITLE_LIMIT } from "./taskTitlePolicy";
 export function conciseTaskTitle(value: unknown): string {
@@ -196,6 +201,7 @@ export interface IntelligenceJob {
   meta?: Record<string, unknown>;
 }
 export interface ProjectSummaryVersion extends ProjectSummaryResult {
+  requirementsKey?:string;
   memorySchema?: ProjectMemory["schema"];
   id: string;
   version: number;
@@ -268,6 +274,7 @@ export interface IntelligenceState {
     jobId?: string;
     error?: string;
     blockedSourceSeq?: number;
+    blockedRequirementsKey?:string;
   };
 }
 export interface IntelligenceResult extends CommandResult {
@@ -356,6 +363,16 @@ export function intelligenceSourceSeq(s: Snapshot): number {
   }
   return 0;
 }
+// Changes to saved task fields do not necessarily create a collaboration
+// event. Use the same supplementary version for cache hits and late replies.
+export function summaryRequirementsKey(s:Snapshot){
+  const memory=s.project.notebookMemory;
+  const intakes=memory?.taskIntakes?.flatMap(({taskId,report})=>report?
+    [[taskId,report.criteria,report.acceptancePlan,report.deliverable,report.background]]:[]);
+  if(!memory?.taskRequirements&&!intakes?.length)return;
+  return hashText(JSON.stringify([memory?.taskRequirements,intakes??[]]));
+}
+
 export function normalizeTaskTitle(value: string) {
   return value.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase();
 }
@@ -605,6 +622,7 @@ export function compactSummaryInput(input: SummaryInput): SummaryInput {
   const result: SummaryInput = {
     memorySchema: "quandeck.project-memory.v1",
     projectId: input.projectId, projectName: input.projectName, sourceSeq: input.sourceSeq,
+    ...(input.requirementsKey&&{requirementsKey:input.requirementsKey}),
     sourceEventIds: [], ledger: [], existingTaskIds: [], facts: [], factRefs: [],
     blackboard: { running: [], review: [], blocked: [], ready: [] }, rejectedActions: [],
     referenceDate: input.referenceDate, timeZone: input.timeZone,
@@ -659,6 +677,7 @@ export function compactSummaryInput(input: SummaryInput): SummaryInput {
     const dueText = row.dueText ?? oldTaskFacts.get(row.key)?.split("；期限原文：")[1];
     const selected: SummaryLedgerEntry = { key: row.key, title: row.title, owner: row.owner, status: row.status,
       version: row.version, specRevision: row.specRevision, goal: row.goal, criteria: [...row.criteria],
+      ...(row.currentRequirements&&{currentRequirements:row.currentRequirements}),
       acceptedArtifactId: row.acceptedArtifactId, legacyCompletion: row.legacyCompletion,
       requiresRevalidation: row.requiresRevalidation, ...(dueText ? { dueText } : {}) };
     result.ledger.push(selected); result.factRefs.push(row.key);
@@ -691,6 +710,7 @@ export function buildSummaryInput(s: Snapshot): SummaryInput {
     memorySchema: "quandeck.project-memory.v1",
     projectContext: { background: [projectProfile(s).goal,projectProfile(s).background].filter(Boolean).join('\n'), spec: projectSpecPin(s) },
     projectId: s.project.id, projectName: s.project.name, sourceSeq: intelligenceSourceSeq(s), sourceEventIds: [],
+    requirementsKey:summaryRequirementsKey(s),
     ledger: [], existingTaskIds: rows.filter(row => row.key === row.taskId && !!s.tasks[row.taskId]).map(row => row.taskId),
     factRefs: [], facts: [], blackboard: { running: [], review: [], blocked: [], ready: [] }, rejectedActions: [],
     referenceDate: dateInZone(Date.now(), zone), timeZone: zone, projectCounts: { total: rows.length },
@@ -700,10 +720,13 @@ export function buildSummaryInput(s: Snapshot): SummaryInput {
   for (const decision of decisions.values())
     if (decision.authority === "confirmed" && !isGeneratedDiscussionSummaryDecision(s, decision))
       result.facts.push({ id: decision.id, kind: "confirmed-user-condition", text: decision.kind + "；" + decision.text });
+  const requirements=taskRequirementsReader(s);
   for (const row of rows) {
+    const currentRequirements=requirementSummary(requirements(row.taskId,row.workItemId),row.spec.criteria);
     result.projectCounts![row.status] = (result.projectCounts![row.status] ?? 0) + 1;
     result.ledger.push({ key: row.key, title: row.title, owner: row.owner, status: row.status,
       version: row.version, specRevision: row.specRevision, goal: row.spec.goal, criteria: [...row.spec.criteria],
+      ...(currentRequirements&&{currentRequirements}),
       acceptedArtifactId: row.acceptedArtifactId, legacyCompletion: row.legacyCompletion, requiresRevalidation: row.requiresRevalidation,
       dueText: s.tasks[row.taskId]?.due?.rawText });
     const memory = row.handoff;
@@ -726,12 +749,15 @@ export function requestTaskTitleIn(s: Snapshot, taskId: string): IntelligenceRes
     if (!task) fail("NOT_FOUND", "任务不存在");
     const i = ensureIntelligence(d), c = ensureCollaboration(d), current = c.tasks[taskId];
     const spec = c.specs.find(spec => spec.key === taskId && spec.revision === current.specRevision);
+    const currentRequirements=requirementSummary(taskRequirementsReader(d)(taskId),spec?.criteria);
+    const original=taskRequestTitle(task);
     const input: TaskTitleInput = {
       projectId: d.project.id, taskId, title: task.title,
       titleRevision: task.titleRevision ?? 0, taskVersion: current.version,
-      goal: spec?.goal ?? task.originalTitle ?? task.title,
+      goal: spec?.goal ?? original,
+      ...(currentRequirements&&{currentRequirements}),
       ...(spec && { criteria: [...spec.criteria] }),
-      ...(task.originalTitle && task.originalTitle !== spec?.goal && { originalTitle: task.originalTitle }),
+      ...(task.originalTitle && original!==spec?.goal && {originalTitle:original}),
     };
     const existing = Object.values(i.jobs).find(job => job.kind === "title" && ["queued", "running"].includes(job.status) && (job.input as TaskTitleInput).taskId === taskId);
     if (existing) return { ok: true, taskId, jobId: existing.id, replayed: true };
@@ -748,7 +774,8 @@ export function finishTaskTitleJob(s: Snapshot, jobId: string, value: unknown, m
     const task = d.tasks[input.taskId], c = ensureCollaboration(d), current = c.tasks[input.taskId];
     job.status = "succeeded"; job.finishedAt = now();
     settleJobUsage(d, job, meta);
-    if (!task || task.title !== input.title || (task.titleRevision ?? 0) !== input.titleRevision || !current) {
+    if (!task || task.title !== input.title || (task.titleRevision ?? 0) !== input.titleRevision || !current ||
+        (input.currentRequirements??'')!==requirementSummary(taskRequirementsReader(d)(input.taskId),cardSpec(d,input.taskId)?.criteria)) {
       job.error = "标题或任务已更新，未覆盖你的修改";
       return { ok: true, taskId: input.taskId, stale: true };
     }
@@ -768,7 +795,7 @@ export function requestSummaryIn(s: Snapshot): IntelligenceResult {
     if (existing) return { ok: true, jobId: existing.id, replayed: true };
     const input = buildSummaryInput(d),
       latest = i.summaryVersions.find((v) => v.id === i.latestSummaryId);
-    if (latest?.sourceSeq === input.sourceSeq && latest.memorySchema === "quandeck.project-memory.v1")
+    if (latest?.sourceSeq === input.sourceSeq && latest.requirementsKey===input.requirementsKey && latest.memorySchema === "quandeck.project-memory.v1")
       return { ok: true, summaryId: latest.id, replayed: true };
     const job: IntelligenceJob = {
       id: id("intelligence-job"),
@@ -805,7 +832,8 @@ export function beginIntelligenceJob(
           ? candidate.inputId === job.inputId
           : job.kind === "title"
             ? (candidate.input as TaskTitleInput).taskId === (job.input as TaskTitleInput).taskId && (candidate.input as TaskTitleInput).titleRevision === (job.input as TaskTitleInput).titleRevision
-            : (candidate.input as SummaryInput).sourceSeq === (job.input as SummaryInput).sourceSeq),
+            : (candidate.input as SummaryInput).sourceSeq === (job.input as SummaryInput).sourceSeq &&
+              (candidate.input as SummaryInput).requirementsKey === (job.input as SummaryInput).requirementsKey),
     );
     if (attempts.length >= policy.maxAttempts)
       fail("ATTEMPT_LIMIT", "智能整理达到该输入版本的重试上限");
@@ -988,7 +1016,7 @@ function validateSummary(value: unknown, input: SummaryInput): ProjectSummaryRes
       "项目总结",
     ),
     refs = new Set(input.factRefs),
-    sourceText = [input.projectContext?.background ?? "", ...input.facts.map((f) => f.text), ...input.ledger.map(row => [row.goal, ...row.criteria, row.dueText].filter(Boolean).join("\n"))].join("\n");
+    sourceText = [input.projectContext?.background ?? "", ...input.facts.map((f) => f.text), ...input.ledger.map(row => [row.goal, ...row.criteria, row.currentRequirements, row.dueText].filter(Boolean).join("\n"))].join("\n");
   const facts = (v: unknown) => {
     const ids = strings(v, "事实引用");
     if (ids.some((ref) => !refs.has(ref)))
@@ -1085,6 +1113,7 @@ export function finishSummaryJob(
       jobId,
       sourceSeq: input.sourceSeq,
       sourceEventIds: [...input.sourceEventIds],
+      ...(input.requirementsKey&&{requirementsKey:input.requirementsKey}),
       ledger: structuredClone(input.ledger),
       factRefs: [...input.factRefs],
       generatedAt: now(),
@@ -1100,7 +1129,7 @@ export function finishSummaryJob(
     job.finishedAt = now();
     job.resultId = summary.id;
     settleJobUsage(d, job, meta);
-    if (intelligenceSourceSeq(d) !== input.sourceSeq) {
+    if (intelligenceSourceSeq(d) !== input.sourceSeq || input.requirementsKey!==summaryRequirementsKey(d)) {
       i.summaryState = { status: "stale", dirty: true, sourceSeq: input.sourceSeq };
       const queued = requestSummaryIn(d);
       return { ok: true, summaryId: summary.id, stale: true, jobId: queued.jobId };
@@ -1221,6 +1250,7 @@ export function resolveSuggestionIn(
     if (
       !latest ||
       latest.id !== suggestion.sourceSummaryId ||
+      latest.requirementsKey!==summaryRequirementsKey(d) ||
       (latest.sourceSeq !== intelligenceSourceSeq(d) &&
         !ensureCollaboration(d)
           .events.filter(
@@ -1308,6 +1338,7 @@ export function failIntelligenceJob(
         error: job.error,
         sourceSeq: (job.input as SummaryInput).sourceSeq,
         blockedSourceSeq: intelligenceSourceSeq(d),
+        blockedRequirementsKey:summaryRequirementsKey(d),
       };
     return { ok: true };
   });
@@ -1359,6 +1390,7 @@ export function recoverIntelligenceJobs(s: Snapshot): void {
           error: job.error,
           sourceSeq: (job.input as SummaryInput).sourceSeq,
           blockedSourceSeq: intelligenceSourceSeq(s),
+          blockedRequirementsKey:summaryRequirementsKey(s),
         };
     }
 }
@@ -1366,5 +1398,6 @@ export function recoverIntelligenceJobs(s: Snapshot): void {
 export function latestSummaryForContext(s: Snapshot) {
   const i = s.intelligence,
     summary = i?.summaryVersions.find((v) => v.id === i.latestSummaryId);
-  return summary && summary.memorySchema === "quandeck.project-memory.v1" && summary.sourceSeq === intelligenceSourceSeq(s) ? summary : undefined;
+  return summary && summary.memorySchema === "quandeck.project-memory.v1" && summary.sourceSeq === intelligenceSourceSeq(s)
+    && summary.requirementsKey===summaryRequirementsKey(s) ? summary : undefined;
 }

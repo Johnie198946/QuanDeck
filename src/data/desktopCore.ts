@@ -69,7 +69,7 @@ export { projectDiscussionRecords, projectIntakeMemory } from './projectRelayMem
 
 export { canvasWorkflowPlan, saveCanvasWorkflowResults } from './canvasWorkflow';
 
-export {readTaskRelayBrief,readWorkbenchTaskBrief,findWorkbenchFile,pruneTaskWorkbenchLinks} from './workbenchTaskBrief';
+export {readTaskRequirements,readTaskRelayBrief,readWorkbenchTaskBrief,findWorkbenchFile,pruneTaskWorkbenchLinks} from './workbenchTaskBrief';
 export { projectNoteReceipts } from './noteReceipts';
 export { noteTaskIntake, recordNoteTaskIntake } from './noteTaskIntake';
 

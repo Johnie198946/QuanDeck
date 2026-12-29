@@ -13,8 +13,8 @@ import {savedFlights} from './projections/projectSpaceCollection';
 import {sourceReplies} from './noteReceipts';
 import {analysisNoteId} from './projectAnalysisIdentity';
 import { deriveLedger, taskDependencyReady, taskKey } from "./collaboration";
-import { isDefaultAcceptanceCriterion } from './taskBriefFields';
-import {activeCriteria,projectTaskRequirements,requirementText,type TaskRequirements} from './projections/taskRequirements';
+import { isDefaultAcceptanceCriterion, taskRequestTitle } from './taskBriefFields';
+import {projectTaskRequirements,resolveRequirements,type TaskRequirements} from './projections/taskRequirements';
 import { taskDeadline } from './agentScheduleTime';
 import { projectWorkFacts, supersededProgress, type TodoUpdate } from './projectMemoryFacts';
 import { projectMemoryNotes } from './projectMemoryNotes';
@@ -378,11 +378,11 @@ export function buildProjectRelayMemory(
   const tasks = rows.map((row) => {
     const task = snapshot.tasks[row.taskId];
     const root = row.key === row.taskId ? task : undefined;
-    const saved=held.has(row.key)||row.archived||row.status==='cancelled'||task.manualClosure||readScope(row.key)==='reference'
-      ? undefined : row.key===focusKey && liveRequirements!==undefined ? liveRequirements : notebook?.taskRequirements?.[row.key];
+    const readable=!held.has(row.key)&&!row.archived&&row.status!=='cancelled'&&!task.manualClosure&&readScope(row.key)!=='reference';
+    const saved=!readable ? undefined : row.key===focusKey && liveRequirements!==undefined ? liveRequirements : notebook?.taskRequirements?.[row.key];
     // A spec edit can precede the next notebook save. Do not resurrect removed cards.
-    const criteria=activeCriteria(row.spec,root?.brief?.criteria,root?intakes.get(row.key)?.report?.criteria:undefined);
-    const criterionNotes=saved?.criterionNotes?.filter(card=>criteria.some(c=>requirementText(c)===card.original));
+    const requirements=readable?resolveRequirements(snapshot,row.taskId,row.workItemId,row.spec,saved,root?intakes.get(row.key)?.report:undefined):undefined;
+    const criterionNotes=requirements?.criterionNotes;
 
     const fact=facts.get(row.key)!;
     const unit = row.workItemId ? snapshot.orchestrations?.[row.taskId]?.items[row.workItemId] : task;
@@ -415,10 +415,13 @@ export function buildProjectRelayMemory(
       taskId: row.taskId,
       title: row.title,
       originalTitle: root?.originalTitle,
+      ...(root?.originalTitle&&root.brief&&{requestTitle:taskRequestTitle(root)}),
       ...(held.has(row.key)&&{reviewRequired:true}),
       ...(root?.splitApproval?.outlineId&&{outlineId:root.splitApproval.outlineId}),
       originRevision:row.originRevision,
-      background:saved?.background??(root?.brief?.background||undefined),approach:saved?.plan??(root?.brief?.plan||undefined),
+      background:requirements?.background??(root?.brief?.background||undefined),approach:requirements?.plan??(root?.brief?.plan||undefined),
+      ...(requirements?.criteria.length && JSON.stringify(requirements.criteria)!==JSON.stringify(row.spec.criteria) &&
+        {authoredCriteria:requirements.criteria}),
       ...(criterionNotes?.length&&{criterionNotes}),
       priority:snapshot.projectPlanning?.tasks[row.key]?.priority,
       planning:snapshot.projectPlanning?.tasks[row.key],
@@ -426,7 +429,7 @@ export function buildProjectRelayMemory(
       specRecordedAt:row.spec.at,specReason:row.spec.reason,
       workItemId:row.workItemId, subproject:fact.subproject,
       specId:row.spec.id, owner:row.owner, dependencies:row.dependencies,
-      taskVersion:row.version, settled:fact.settled, delivery:saved?.deliverable??(root?.brief?.deliverable ||
+      taskVersion:row.version, settled:fact.settled, delivery:requirements?.deliverable??(root?.brief?.deliverable ||
         (root && snapshot.projectPlanning?.tasks[row.taskId]?.deliverable) || undefined),
       nextStep:fact.nextStep, latestSubmissionId:row.latestSubmissionId, blocker:row.blockReason,
       state:fact.state, scope:readScope(row.key),
@@ -790,7 +793,7 @@ export function agentProjectRecords({ledger,blackboard}:ReturnType<typeof buildP
   const source=currentTask?.inputs?.find(input=>input.sourceNoteId);
   const context={sub:currentTask?.subproject?.id,rootOnly:!!focus,task:currentTask?.taskId,noteId:source?.sourceNoteId,
     query:currentTask && [currentTask.subproject?.name,currentTask.title,currentTask.inputs?.at(-1)?.text,
-      ...currentTask.criterionNotes?.flatMap(c=>[c.title,c.summary,c.detail])??[]].filter(Boolean).join(' ')};
+      ...currentTask.criterionNotes?.flatMap(c=>[c.title,c.summary,c.detail,...c.tags??[]])??[]].filter(Boolean).join(' ')};
   const related=(row:{tasks?:string[]})=>!focus || !row.tasks?.length || row.tasks.some(id=>relevant.has(id));
   if(notebook.conversations){
     notebook.conversations=selectConversations(notebook.conversations.filter(related),context,32);
@@ -847,7 +850,8 @@ export function agentProjectRecords({ledger,blackboard}:ReturnType<typeof buildP
     // The automatic review hint is not a request for a written audit. It
     // stays on the saved spec, while real acceptance criteria travel intact.
     const criteria=focus?.key===row.key ? (row.criteria??[]).filter(c=>!isDefaultAcceptanceCriterion(c)) : row.criteria;
-    return {...row,criteria,...(sent && {originalTitle:undefined,background:undefined,approach:undefined,
+    const {requestTitle,...current}=row;
+    return {...current,criteria,originalTitle:requestTitle??row.originalTitle,...(sent && {originalTitle:undefined,background:undefined,approach:undefined,
       ...(sent.delivery&&{delivery:undefined}),
       ...(sent.criteria.length && JSON.stringify(sent.criteria)===JSON.stringify(criteria) && {criteria:undefined})}),
       planning:undefined,inputs:row.inputs?.map(({selection,...input})=>({

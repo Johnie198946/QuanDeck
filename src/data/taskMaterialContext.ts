@@ -1,6 +1,9 @@
+import { readableCriteria, taskRequirementsReader } from './projections/taskRequirements';
 import { localValues } from '../integration/protectedStorage';
 import { createMaterialRecall, recallMaterials } from './materialRecall';
 import { KNOWLEDGE_STORAGE_KEY, parseKnowledge, type KnowledgeNote } from './knowledgeNotes';
+import { retainedNotes } from './deleteKnowledgeNote';
+import { taskRequestTitle } from './taskBriefFields';
 import { taskKey } from './collaboration';
 import { projectProfile } from './projectUnderstanding';
 import { noteRequirement } from './noteRequirement';
@@ -11,25 +14,26 @@ export function projectMaterialContext(snapshot: Snapshot) {
   return [goal,background].filter(Boolean).join('\n');
 }
 
-export function taskMaterialQuery(snapshot: Snapshot, taskId: string, itemId?: string) {
+export function taskMaterialQuery(snapshot: Snapshot, taskId: string, itemId?: string, notes?:KnowledgeNote[]) {
   const task = snapshot.tasks[taskId];
   const item = itemId ? snapshot.orchestrations?.[taskId]?.items[itemId] : undefined;
   const key = taskKey(taskId,itemId);
   const spec = snapshot.collaboration?.specs.find(s => s.key === key && s.revision === snapshot.collaboration?.tasks[key]?.specRevision);
-  const plan = snapshot.projectPlanning?.tasks[key];
-  const words = itemId ? [item?.title, item?.expected] :
-    [task?.title, task?.originalTitle, ...(task?.noteWork?.units ?? [])];
+  const current=taskRequirementsReader(snapshot,notes)(taskId,itemId);
+  const words = itemId ? [item?.title] :
+    [task?.title, task && taskRequestTitle(task), ...(task?.noteWork?.units ?? [])];
   const fromNote = !itemId && task?.inputs?.some(input=>input.noteSource);
   const origin = fromNote && task?.inputs?.find(input=>input.noteSource?.todoId)?.noteSource;
   // Note handoff already includes the user's requested deliverable in the selected text.
   // Its generated delivery instructions would otherwise introduce unrelated search subjects.
   const registrationText = task?.noteWork?.units.join('\n') || task?.originalTitle || task?.title;
   const originalDelivery = fromNote && registrationText ? noteRequirement(registrationText).deliverable : undefined;
-  const deliverable = plan?.deliverable === originalDelivery ? undefined : plan?.deliverable;
+  const deliverable = current?.deliverable === originalDelivery ? undefined : current?.deliverable;
+  const details=current?[...readableCriteria(current),current.plan,current.background]:[];
   return {
     ...(origin && origin.todoId ? {exclude:{noteId:origin.noteId,todoId:origin.todoId}} : {}),
     target: {projectId:snapshot.project.id,taskId,itemId},
-    text: [...new Set([...words, spec?.goal, deliverable].filter(Boolean))].join('\n'),
+    text: [...new Set([...words, spec?.goal, ...details, deliverable].filter(Boolean))].join('\n'),
     projectId: snapshot.project.id,
     projectName: snapshot.project.name,
     context: projectMaterialContext(snapshot),
@@ -46,12 +50,13 @@ export function visibleTaskMaterials(find:ReturnType<typeof createMaterialRecall
 }
 
 function projectMatches(snapshot: Snapshot, taskId: string, itemId?: string) {
-  const query=taskMaterialQuery(snapshot,taskId,itemId);
-  if (!query.text) return [];
   try {
     const saved=localValues.getItem(KNOWLEDGE_STORAGE_KEY);
     if (!saved) return [];
-    const ranked=recallMaterials(parseKnowledge(saved).notes,{...query,filedOnly:true},Infinity);
+    const notes=retainedNotes(parseKnowledge(saved));
+    const query=taskMaterialQuery(snapshot,taskId,itemId,notes);
+    if (!query.text) return [];
+    const ranked=recallMaterials(notes,{...query,filedOnly:true},Infinity);
     return ranked.filter((m,index)=>index<3 || m.reason==='已用于这个任务');
   } catch { return []; }
 }

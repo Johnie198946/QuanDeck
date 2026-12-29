@@ -1,3 +1,4 @@
+import { submissionRequirements, savedRequirementsText } from '../../src/data/projections/taskRequirements';
 import { LoadingState } from '../../src/components/ui/LoadingState';
 import {plainDeliveryIssue} from '../../src/data/publicResearch';
 import { AnnotationTray, HtmlAnnotationContext } from '../../src/components/runtime/HtmlAnnotationContext';
@@ -148,6 +149,7 @@ export function MonitorReviewDialog({s,target,close,openSource,openRelated,sourc
   // History is reviewed against the requirements that were attached to that
   // submission, even after the task or a subsequent version has changed.
   const submission=ledger?.submissions.find(item=>item.key===target.scope&&item.artifactId===art?.id);
+  const sent=savedRequirementsText(submissionRequirements(s,submission));
   const requirements=submission&&ledger?.specs.find(item=>item.key===target.scope&&item.revision===submission.specRevision);
   const canAnnotate = present && (art ? !!fresh || !!(reviewState?.current && reviewState.accepted) : !prior);
   const activeAnchor = canAnnotate && (draft ?? candidate);
@@ -201,8 +203,9 @@ export function MonitorReviewDialog({s,target,close,openSource,openRelated,sourc
         {file&&<button onClick={()=>void downloadOutputFile(s.project.id,file).catch(e=>setError(e.message))}>下载原文件</button>}
         <div ref={setAcceptanceHost} className="qmr-preview-actions"/>
       </div>}
-      {requirements?.criteria.length?<details className="qmr-requirements" key={submission!.id}>
-        <summary>交付标准 · {requirements.criteria.length} 项</summary>
+      {requirements&&(requirements.criteria.length||sent)?<details className="qmr-requirements" key={submission!.id}>
+        <summary>交付标准{requirements.criteria.length?' · '+requirements.criteria.length+' 项':''}</summary>
+        {sent&&<p className="whitespace-pre-wrap">派发时的要求{'\n'}{sent}</p>}
         <ol>{requirements.criteria.map((text,index)=><li key={index}>{text}</li>)}</ol>
       </details>:null}
       <div className="qmr-document-view" ref={reader} onScroll={onReaderScroll}><div className="qmr-reader-layer" ref={layer}>

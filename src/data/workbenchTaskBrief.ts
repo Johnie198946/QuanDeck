@@ -2,7 +2,7 @@ import {projectGoal} from './projectGoal';
 import {pruneTaskTodos, pruneWorkReferences} from './taskTodoDeletion';
 import {analysisNoteId} from './projectAnalysisIdentity';
 import {taskKey} from './collaboration';
-import {savedTaskRequirements,type CriteriaNote} from './projections/taskRequirements';
+import {savedTaskRequirements,taskRequirementsReader,type CriteriaNote} from './projections/taskRequirements';
 import {isDefaultAcceptanceCriterion} from './taskBriefFields';
 import { noteTaskIntake } from './noteTaskIntake';
 import type { KnowledgeLibrary } from './knowledgeNotes';
@@ -24,7 +24,7 @@ export type WorkbenchFileOwner =
   | {kind:'brief';taskId:string;itemId?:string;section:'background'|'plan'|'deliverable'};
 
 const noteFor = (library:KnowledgeLibrary,projectId:string) => library.notes.find(note =>
-  !note.archivedAt && note.id===analysisNoteId(projectId)) as CriteriaNote|undefined;
+  !note.archivedAt && !library.deletedNoteIds?.includes(note.id) && note.id===analysisNoteId(projectId)) as CriteriaNote|undefined;
 
 export function pruneTaskWorkbenchLinks(library:KnowledgeLibrary,snapshot:Snapshot,taskId:string,itemId?:string,projects?:Snapshot[]) {
   const project=snapshot.project.id, note=noteFor(library,project);
@@ -95,6 +95,13 @@ export function findWorkbenchFile(snapshot:Snapshot,library:KnowledgeLibrary,own
 export const workbenchBriefLabels = {background:'任务背景',plan:'验收方案',deliverable:'输出物'} as const;
 export type WorkbenchBriefProposal = { fields: Partial<Record<BriefSection,string>>; basis: string };
 
+/** A comparison consumes only the selected task's text, without resolving
+ * attachment paths or expanding references to other tasks. */
+export function readTaskRequirements(snapshot:Snapshot,library:KnowledgeLibrary,taskId:string,itemId?:string) {
+  const note=noteFor(library,snapshot.project.id);
+  return taskRequirementsReader(snapshot,note?[note]:[])(taskId,itemId);
+}
+
 /** User-entered card fields for direct Agent delivery. */
 export function readTaskRelayBrief(snapshot:Snapshot,library:KnowledgeLibrary,taskId:string,itemId?:string) {
   const task=snapshot.tasks[taskId];
@@ -120,7 +127,8 @@ export function readWorkbenchTaskBrief(snapshot:Snapshot,library:KnowledgeLibrar
   const owner=briefKey(taskId,itemId), book=briefBook(library,project)[owner]??{};
   const linked=linkedWorkflows(library,workflows(library),workflowTaskKey(project,task,item),item??task);
   const intake=!itemId ? noteTaskIntake(library,project,taskId) : undefined;
-  const criterionNotes=savedTaskRequirements(snapshot,noteFor(library,project),taskId,itemId)?.criterionNotes;
+  const requirements=savedTaskRequirements(snapshot,noteFor(library,project),taskId,itemId);
+  const criterionNotes=requirements?.criterionNotes;
   if(!required && !criterionNotes && !task.brief && !task.noteIntakeRequested && !isAnalysisTask && !book.background && !book.plan && !book.deliverable && !linked.explicit)return;
   const base=inheritedBrief(snapshot,task,undefined,undefined,item,intake?.report);
   const refs=Object.values(book).some(part=>part.refs.length) ? briefSources(snapshot) : [];
@@ -165,5 +173,5 @@ export function readWorkbenchTaskBrief(snapshot:Snapshot,library:KnowledgeLibrar
     missing.includes('plan') && '验收方案由你拟定。执行时选择核对步骤并记录证据，不要求用户补写。',
     !base.criteria.some(text=>!isDefaultAcceptanceCriterion(text)) && '验收标准由你根据当前任务目标、项目背景和预期交付物制定。将可核验的具体标准及逐项结果写入成果。',
   ].filter(Boolean).join('\n');
-  return {basis,missing,context:{title:item?.title??task.title,sections,criteria:base.criteria,criterionNotes},prompt:'以用户原始指令为准，结合项目背景和验收方案，交付“输出物”中列明的每项产物，并逐项核对验收标准。项目台账和黑板用于了解上下文，附件原件按执行输入中的路径读取。\n'+JSON.stringify({sections,workflows:methods,验收标准:base.criteria,用户验收说明:criterionNotes})+(instruction?'\n'+instruction:''),files:[...files.values()]};
+  return {basis,missing,requirements:requirements??null,context:{title:item?.title??task.title,sections,criteria:base.criteria,criterionNotes},prompt:'以用户原始指令为准，结合项目背景和验收方案，交付“输出物”中列明的每项产物，并逐项核对验收标准。项目台账和黑板用于了解上下文，附件原件按执行输入中的路径读取。\n'+JSON.stringify({sections,workflows:methods,验收标准:base.criteria,用户验收说明:criterionNotes})+(instruction?'\n'+instruction:''),files:[...files.values()]};
 }

@@ -102,9 +102,11 @@ export function ProjectTrackingPanel({snapshot,agenda,model,view,show,onTask,onP
           {r.result&&(!r.latest||r.result.at>=r.latest.at)?<p>{r.result.label} · {resultExcerpt(r.result.text,120)}</p>
             :r.latest&&<p>{resultExcerpt(r.latest.text,120)}</p>}
           {r.latest?.nextStep&&r.open&&<p className="qpm-next">下一步 · {r.latest.nextStep}</p>}
-          {(r.evidence.deliverable||!!r.evidence.criteria?.length||r.evidence.firstEnd)&&<details>
+          {(r.evidence.background||r.evidence.plan||r.evidence.deliverable||!!r.evidence.criteria?.length||r.evidence.firstEnd)&&<details>
             <summary>交付与验收</summary>
             {r.evidence.firstEnd&&<p>首次排期 · {r.evidence.firstEnd}</p>}
+            {r.evidence.background&&<p>背景 · {r.evidence.background}</p>}
+            {r.evidence.plan&&<p>验收方案 · {r.evidence.plan}</p>}
             {r.evidence.deliverable&&<p>交付 · {r.evidence.deliverable}</p>}
             {r.evidence.criteria?.map((text,i)=><p key={i}>{i+1}. {text}</p>)}
           </details>}

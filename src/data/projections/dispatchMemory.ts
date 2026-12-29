@@ -41,7 +41,7 @@ export function dispatchMemory({ledger,blackboard}:Packet,inline?:TaskBriefField
   };
   const cards=task.criterionNotes??[];
   add('验收说明',cards.map(c=>[c.title||c.original,c.summary,c.detail,c.tags?.join(' · ')].filter(Boolean).join('\n')),4200);
-  add('验收标准',[...new Set([...(inline?.criteria??[]),...task.criteria??[]])]
+  add('验收标准',[...new Set([...(inline?.criteria??[]),...task.authoredCriteria??task.criteria??[]])]
     .filter(c=>!isDefaultAcceptanceCriterion(c)&&!cards.some(card=>card.original===c)));
   add('验收方案',[inline?.plan??task.approach]);
   add('预期成果',[inline?.deliverable??task.delivery]);

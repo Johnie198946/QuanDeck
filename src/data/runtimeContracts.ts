@@ -98,7 +98,7 @@ export interface RuntimeDriver {
     evidence:import('./evidencePreflight').CriterionEvidenceReceipt[]; files:import('./collaboration').VerifiedDeliveryFile[]}):
     Promise<import('./evidencePreflight').CriterionVisualReview|void>;
   contextAccess?(binding: RuntimeSubmissionBinding, grants?: {sourceProjectId:string;token:string;artifactIds:string[]}[]): string;
-  readTaskBrief?(snapshot:Snapshot,taskId:string,itemId?:string,required?:boolean): {prompt:string;files:import('./types').OutputAttachment[];context?:{sections:{section:string;version:number;text:string}[]}} | undefined;
+  readTaskBrief?(snapshot:Snapshot,taskId:string,itemId?:string,required?:boolean): {requirements?:import('./projections/taskRequirements').TaskRequirements|null;prompt:string;files:import('./types').OutputAttachment[];context?:{sections:{section:string;version:number;text:string}[]}} | undefined;
   prepareBriefFiles?(input:{projectId:string;taskId:string;workItemId?:string;connectionId:string},files:import('./types').OutputAttachment[]):Promise<{id:string;name:string;path:string;sha256:string}[]>;
   prepareAttachments?(input: { projectId: string; taskId: string; workItemId?: string; connectionId: string; ids: string[]; imageIds?: string[]; reviewInput?:import('./blockedTask').ReviewAttachmentScope }): Promise<{ id: string; name: string; path: string; sha256?: string; imageUrl?: string }[]>;
   prepareReceiptFiles?(input: { projectId: string; taskId: string; workItemId?: string; connectionId: string; ids: string[] }): Promise<{ id: string; name: string; path: string; sha256?: string }[]>;

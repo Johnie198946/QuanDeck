@@ -1,7 +1,7 @@
 import { explicitNoteDeliverable, noteRequirement } from '../noteRequirement';
 import type {IntakeReport} from '../noteTaskIntake';
 import { taskKey } from '../collaboration';
-import { activeCriteria, briefKey, cardSpec, criteriaEditReason } from './taskRequirements';
+import { activeCriteria, briefKey, cardSpec, criteriaRevised } from './taskRequirements';
 export { briefKey, criteriaEditReason } from './taskRequirements';
 import { isDefaultAcceptanceCriterion } from '../taskBriefFields';
 import { hashText } from '../contentHash';
@@ -28,7 +28,7 @@ export const fileKey=(f:MaterialFile)=>JSON.stringify([f.storage,f.file.id,f.pub
 export const refKey=(r:BriefRef)=>JSON.stringify([r.project,r.task,r.item??null,r.id,r.signature]);
 export const scopedFiles=(project:string,files:MaterialFile[])=>Array.from(new Map(files.filter(f=>f.storage===project).map(f=>[fileKey(f),f])).values());
 export function briefBook(library:KnowledgeLibrary,project:string):BriefBook {
-  return (library.notes.find(n=>n.id===analysisNoteId(project) && !n.archivedAt) as BriefNote|undefined)?.projectTaskBriefs??{};
+  return (library.notes.find(n=>n.id===analysisNoteId(project) && !n.archivedAt && !library.deletedNoteIds?.includes(n.id)) as BriefNote|undefined)?.projectTaskBriefs??{};
 }
 
 /** The same saved overrides and scoped files drive the material prompt and
@@ -41,7 +41,7 @@ export function taskCard(snapshot:Snapshot,library:KnowledgeLibrary,task:Task,it
   // Editing or clearing acceptance criteria revises the collaboration spec.
   // The creation brief is preserved as history, even when the latest edit is blank.
   const spec=cardSpec(snapshot,task.id,itemId);
-  const criteria=spec?.reason===criteriaEditReason?spec.criteria.filter(c=>!isDefaultAcceptanceCriterion(c)):base?.criteria??[];
+  const criteria=spec&&criteriaRevised(spec,snapshot)?spec.criteria.filter(c=>!isDefaultAcceptanceCriterion(c)):base?.criteria??[];
   const fields={background:value('background'),plan:value('plan'),deliverable:value('deliverable'),criteria};
   const files=scopedFiles(projectId,Object.values(stored).flatMap(part=>part.extra))
     .filter(file=>file.storage===projectId).map(({file})=>file);
@@ -63,7 +63,7 @@ export function inheritedBrief(snapshot:Snapshot,task:Task,row?:InboxRow,run?:An
   const deliverable=saved?.deliverable || item?.expected || explicit || intake?.deliverable || snapshot.projectPlanning?.tasks[taskKey(task.id,item?.id)]?.deliverable ||
     noteRequirement(requirement.join('\n') || entity.title).deliverable;
   return {background:saved?.background || intake?.background || background,plan:saved?.plan || intake?.acceptancePlan || plan,deliverable,files,
-    criteria:activeCriteria(spec,saved?.criteria,intake?.criteria)};
+    criteria:activeCriteria(spec,saved?.criteria,intake?.criteria,snapshot)};
 }
 export function briefSources(snapshot:Snapshot,runs:Readonly<Record<string,AnalysisTaskRun>>={}) {
   const branches=buildProjectBranches(snapshot,runs),names=new Map<string,string>(),sources:BriefSource[]=[],project=snapshot.project.id;

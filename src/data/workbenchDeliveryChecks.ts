@@ -26,7 +26,7 @@ export function workbenchCheckInstructions(contract: WorkbenchDeliveryContract) 
     contract.hasPlan ? '按已有验收方案核对后再提交候选。' : '根据当前目标自行选择验收步骤，实际核对并在成果中说明结果。',
     '输出物逐件写出实际内容及来源。证据缺口只记录可核对的事实，不得代填案例、数值或测试结果。',
     contract.hasPlan && 'result.payload.planCheck 必须说明实际用了验收方案中的哪些步骤、各自的核对结果，以及有哪些步骤未完成和原因。',
-    contract.criteria.length && '验收标准按以下序号逐项对照：'+JSON.stringify(contract.criteria.map((criterion,index)=>({index,criterion}))),
+    contract.criteria.length && '验收标准按以下序号逐项对照，原文对应的用户验收说明（含详情和标签）一并核实：'+JSON.stringify(contract.criteria.map((criterion,index)=>({index,criterion}))),
     contract.criteria.length && 'result.payload.criterionChecks 必须逐条填写 {index, outcome:"supported"或"missing", evidence:"成果页码、章节、文件位置或具体缺口"}。存在 missing 时也在 unresolved 记录缺口。无法交付时提交 checkpoint 或 blocker；这些自检记录不等于用户验收。',
   ].filter(Boolean).join('\n');
 }

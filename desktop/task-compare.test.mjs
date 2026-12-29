@@ -26,8 +26,8 @@ const receipt = (input, extra = {}) => ({ requestId:input.requestId, projectId:i
   connectionId:input.connectionId, contextPolicy:'new-isolated-session', toolPolicy:input.tool === 'claude' ? 'sdk-tools-disabled' : 'read-only-isolated',
   sourceSessionId: `receipt-${input.connectionId}`, output:{title:'先解释节省了多少',summary:'用一张图展示成本下降。',body:'先核对本月和上月的口径。'}, ...extra });
 const deferred = () => { let resolve; const promise = new Promise(done => {resolve=done;}); return {promise,resolve}; };
-const setup = (readProject, assist, preference = configured, connections = configured) => createTaskCompare({
-  readProject, readConfigured:() => preference, connections:() => connections, assist,
+const setup = (readProject, assist, preference = configured, connections = configured, readRequirements) => createTaskCompare({
+  readProject, readRequirements, readConfigured:() => preference, connections:() => connections, assist,
 });
 
 test('starts two separate saved connections together and only sends the exact current task text', async () => {
@@ -54,6 +54,28 @@ test('starts two separate saved connections together and only sends the exact cu
     ['codex','先解释节省了多少','receipt-codex-current'], ['writer','先介绍结果','receipt-writer-project'],
   ]);
   assert.deepEqual(snap,fixture(),'compare neither saves business changes nor alters the read snapshot');
+});
+
+test('both suggestions use the same saved child requirements and changes invalidate in-flight results', async () => {
+  const snap=fixture();
+  let detail='使用三栏，月底前核对完成';
+  const saved=(s,task,item)=>{
+    assert.equal(s,snap);
+    assert.deepEqual([task,item],[request.taskId,request.itemId]);
+    return {criteria:['用通俗语言'],criterionNotes:[{original:'用通俗语言',title:'术语解释',summary:'读者是新员工',detail,tags:['内部']}],
+      plan:'逐栏检查',background:'入职课程',deliverable:'三栏表'};
+  };
+  const prompts=[];
+  const compare=setup(async()=>snap,async req=>{prompts.push(req.prompt);return receipt(req)},configured,configured,saved);
+  await compare(request);
+  assert.equal(prompts.length,2);
+  assert.equal(prompts[0],prompts[1]);
+  for(const text of ['用通俗语言','术语解释','读者是新员工',detail,'内部','逐栏检查','入职课程','三栏表'])assert(prompts[0].includes(text));
+  assert.doesNotMatch(prompts[0],/一张图表提纲|do-not-send|do-not-include|private-path/);
+  const stale=setup(async()=>snap,async req=>{detail='改用五栏';return receipt(req)},configured,configured,saved);
+  await assert.rejects(stale(request),/任务或要求已变化/);
+  const removed=setup(async()=>snap,()=>assert.fail('removed task'),configured,configured,()=>undefined);
+  await assert.rejects(removed(request),/任务或要求已变化/);
 });
 
 test('invalid or outdated task specifications stop before any provider call', async () => {

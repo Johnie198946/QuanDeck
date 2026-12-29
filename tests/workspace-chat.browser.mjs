@@ -391,8 +391,11 @@ try{
   await page.getByRole('tab',{name:'数据管理',exact:true,selected:true}).waitFor();
   await click('关闭我的设置',top);await top.waitFor({state:'hidden'});
   await send('打开「'+project+'」项目记忆');
-  await top.locator('[aria-label="切换记忆项目"],.qm-ctx-head').first().waitFor();
-  await click('关闭项目记忆',top);
+  const memory=page.getByRole('dialog',{name:'项目记忆',exact:true});
+  await memory.getByRole('heading',{name:project,exact:true}).waitFor({timeout:30000});
+  assert.equal(await memory.locator('[aria-label="切换记忆项目"] option:checked').textContent(),project);
+  assert((await memory.innerText()).includes(task));
+  await click('关闭项目记忆',memory);
   await act('固定项目「'+project+'」','固定项目');await click('固定项目',top);
   await waitSaved('已固定');
   await act('取消固定项目「'+project+'」','取消固定');await click('取消固定',top);

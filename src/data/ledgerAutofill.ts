@@ -1,3 +1,4 @@
+import { readableCriteria, type TaskRequirements } from './projections/taskRequirements';
 import {blankMetric,fieldNames,metricNames,type Metric} from './ledgerFieldNames';
 import {labelledInputs,type workingFields} from './ledgerFields';
 import {hashText} from './contentHash';
@@ -8,6 +9,7 @@ import type {ApprovedOutline} from './projectOutlines';
 type Origin=ReturnType<typeof projectOrigins>;
 type RecordTask={
   key:string;outlineId?:string;title:string;specId:string;specRevision:number;goal?:string;criteria:string[];background?:string;
+  authoredCriteria?:string[];criterionNotes?:TaskRequirements['criterionNotes'];
   delivery?:string;due?:string;dependencies:string[];reviewRequired?:boolean;
   inputs?:{id:string;text:string;selection?:{text:string};sourceAnswer?:unknown}[]
 };
@@ -139,7 +141,7 @@ export function autoLedger(origins:Origin,tasks:RecordTask[],reviewed:Reviewed,p
   for(const task of tasks){
     if(task.reviewRequired)continue;
     record([...answers(task.outlineId?approved.get(task.outlineId):undefined),{id:'goal',text:task.goal},{id:'background',text:task.background}],
-      {outcome:task.goal||task.title,problem:task.background,acceptance:task.criteria.join(' / '),deliverable:task.delivery,
+      {outcome:task.goal||task.title,problem:task.background,acceptance:readableCriteria(task).join(' / '),deliverable:task.delivery,
         due:task.due,dependency:task.dependencies.map(id=>names.get(id)).filter(Boolean).join('、')},
       [task.specId,task.specRevision],task.key);
     for(const [i,input] of (task.inputs??[]).entries()){

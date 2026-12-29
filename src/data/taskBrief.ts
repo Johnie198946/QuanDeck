@@ -1,5 +1,7 @@
+import { briefExcerpt, requirementSections, taskRequirementsReader } from './projections/taskRequirements';
 import { boardCardStatus, homeBoardCards, type BoardCard } from './projections/homeBoardData';
 import { decisionEvidence } from './projections/projectBriefs';
+import { taskRequestTitle } from './taskBriefFields';
 import { taskKey } from './collaboration';
 import { hashText } from './contentHash';
 import type { KnowledgeNote } from './knowledgeNotes';
@@ -29,19 +31,20 @@ export function taskBriefInput(card: BoardCard, notes: KnowledgeNote[], snapshot
   add('任务', card.title);
   const status=boardCardStatus(card);
   add('状态', [status, card.ownerName, card.reason!==status && card.reason, card.due && '截止 ' + localDate(card.due)].filter(Boolean).join(' · '));
+  const project=card.projectId===snapshot?.project.id?snapshot:undefined;
+  const task=card.taskId?project?.tasks[card.taskId]:undefined;
+  const sections=task&&project?requirementSections(taskRequirementsReader(project,notes)(task.id)):[];
   // Keep the beginning even when there are many later additions.
   for (const row of [card.sources[0], ...card.sources.slice(-3)]) {
-    if (row) add('来源 · ' + row.title, row.text, row.at);
+    if (row) add('来源 · ' + row.title, task&&row.text===task.originalTitle?taskRequestTitle(task):row.text, row.at);
   }
-  if (card.taskId && snapshot?.collaboration) {
-    const ledger = snapshot.collaboration;
+  for(const section of sections)add(section.label,briefExcerpt(section.text,750));
+  if (card.taskId && project?.collaboration) {
+    const ledger = project.collaboration;
     const key = taskKey(card.taskId), revision = ledger.tasks[key]?.specRevision;
     const spec = ledger.specs.find(row => row.key === key && row.revision === revision);
-    if (spec) {
-      add('任务目标', spec.goal, spec.at);
-      add('验收要求', spec.criteria.join('；'), spec.at);
-    }
-    const decisions = decisionEvidence(snapshot, [card]).filter(row => row.taskId === card.taskId);
+    if (spec) add('任务目标', spec.goal, spec.at);
+    const decisions = decisionEvidence(project, [card]).filter(row => row.taskId === card.taskId);
     for (const row of decisions.sort((a,b) => b.at.localeCompare(a.at)).slice(0,3)) add(row.title, row.text, row.at);
   }
   for (const entry of (card.schedule ?? []).slice(0,4)) {
@@ -75,7 +78,7 @@ export function taskBriefInput(card: BoardCard, notes: KnowledgeNote[], snapshot
   for (const row of card.results.slice(0,3)) add('成果 · ' + row.status, row.title + ' ' + resultExcerpt(row.text,480), row.at);
   if (card.noteResult) add('记录结果', card.noteResult.text, card.noteResult.at);
   for (const step of card.steps.slice(0,5)) add('子任务 · ' + step.state, step.title);
-  return {rows, revision:hashText(JSON.stringify([1,card.key,rows]))};
+  return {rows, revision:hashText(JSON.stringify([1,card.key,rows,...sections]))};
 }
 
 export function savedTaskBriefInput(key: string, snapshot: Snapshot | undefined, notes: KnowledgeNote[]) {

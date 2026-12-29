@@ -1,3 +1,6 @@
+import { requirementSummary, taskRequirementsReader } from './taskRequirements';
+import {taskRequestTitle} from '../taskBriefFields';
+import {retainedNotes} from '../deleteKnowledgeNote';
 import {makeSelection,type KnowledgeLibrary} from '../knowledgeNotes';
 import {checkedPhotoPages,photoEvidence} from '../photoBrief';
 import type {Snapshot} from '../types';
@@ -167,7 +170,8 @@ export function chatBranches(projects:Snapshot[],id?:string){
   return projects.filter(s=>!s.project.deletedAt&&(!id||id===s.project.id)).flatMap(s=>buildProjectBranches(s).filter(t=>
     !s.deletedTasks?.[t.taskId]&&(!t.itemId||!s.deletedWorkItems?.[t.taskId+'::'+t.itemId])&&t.node.bucket!=='cancelled'));
 }
-function taskRows(snapshot:Snapshot,zone:string){
+function taskRows(snapshot:Snapshot,zone:string,notes:KnowledgeLibrary['notes']){
+  const requirements=taskRequirementsReader(snapshot,notes);
   const {project:p}=snapshot,rows:Source[]=[];
   const scope={project:p.id,projectName:p.name};
   function visit(node:ProjectRegisterNode){
@@ -181,8 +185,9 @@ function taskRows(snapshot:Snapshot,zone:string){
     const base={...scope,target,travel:p.outcomeNoteTemplate==='travel'||travelIntent(node.title)};
     const progress=itemId?[]:writtenProgress(task);
     const latest=progress.at(-1);
-    const brief=!itemId?task.brief:undefined;
-    const requested=brief&&join(brief.background,brief.plan,brief.deliverable,brief.criteria?.length?'交付标准 '+brief.criteria.join('、'):'');
+    const current=requirements(taskId,itemId);
+    const requested=requirementSummary(current);
+    const description=itemId&&current?undefined:node.description===task.originalTitle?taskRequestTitle(task):node.description;
     const after=snapshot.projectPlanning?.scheduleAfter?.[key]?.split('::')[0];
     const predecessor=after&&!snapshot.deletedTasks?.[after]&&!snapshot.collaboration?.tasks[after]?.archived?snapshot.tasks[after]?.title:undefined;
     rows.push({...base,id:p.id+':task:'+node.key,kind:'task',title:node.title,
@@ -190,7 +195,7 @@ function taskRows(snapshot:Snapshot,zone:string){
       date:localDay(task.completion?.at||task.manualClosure?.at||latest?.at||task.createdAt,zone),
       statusLabel:node.taskStatus,
       body:join(group?.name,node.taskStatus??node.state,node.owner,fields?.priority,fields?.start,fields?.end,fields?.milestone&&'里程碑',
-        node.description,node.detail,predecessor&&'前置任务 '+predecessor,latest?.text,requested,latest?.nextStep&&'下一步 '+latest.nextStep)});
+        requested,description,node.detail,predecessor&&'前置任务 '+predecessor,latest?.text,latest?.nextStep&&'下一步 '+latest.nextStep)});
     for(const point of progress)rows.push({...base,id:p.id+':'+point.id,kind:'progress',title:node.title,
       body:join(point.text,point.nextStep&&'下一步 '+point.nextStep),date:localDay(point.at,zone)});
     for(const {record,status} of taskResultEntries(snapshot,taskId,itemId??null)){
@@ -231,8 +236,9 @@ export function projectSources({projects,library,zone}:WorkspaceData){
       travel:p.outcomeNoteTemplate==='travel'||travelIntent(r.title),
       ...file&&{fileId:file.id,fileOwner:output?'output':r.taskId?'task':'project',outputId:output?.id}});
   }
+  const notes=retainedNotes(library);
   for(const s of projects){
-    rows.push(...taskRows(s,zone));
+    rows.push(...taskRows(s,zone,notes));
     const {id,name}=s.project;
     for(const group of visibleSubprojects(s)){
       const list=Object.values(s.tasks).filter(t=>t.subprojectId===group.id&&!s.deletedTasks?.[t.id]&&!s.collaboration?.tasks[t.id]?.archived);

@@ -7,6 +7,7 @@ import { LocalWorkdeckDataSource } from '../src/data/repository';
 import { createRuntimeDataSource } from '../src/data/runtimeDataSource';
 import { sendNoteDispatch } from '../src/data/sendNoteDispatch';
 import { formatBriefLists } from '../ui/workbench/formatBriefLists';
+import { criterionKey, submissionRequirements } from '../src/data/projections/taskRequirements';
 import { criteriaEditReason } from '../src/data/projections/taskBriefData';
 import { applyCollaboration, estimateTokens } from '../src/data/collaboration';
 import { findWorkbenchFile,readWorkbenchTaskBrief } from '../src/data/workbenchTaskBrief';
@@ -99,6 +100,8 @@ async function testWorkbenchTaskDispatch() {
       idempotencyKey:'criteria-edit',expectedVersion:owner.version,
       payload:{goal:spec.goal,criteria:['修订后只验收带数据源的地图'],reason:criteriaEditReason}});
     assert.ok(updated.ok,updated.message);
+    const savedCheck={title:'资料来源',summary:'核对页码',detail:'每处标清出处和日期',tags:[],version:1};
+    Object.assign(note,{projectCriteriaCards:{[criterionKey(task,'修订后只验收带数据源的地图')]:savedCheck}});
     const longBrief='用每条采访记录核对出处。'.repeat(1000)+'完整资料结束标记';
     parts.background!.text=longBrief;
     const result=await start();
@@ -117,6 +120,9 @@ async function testWorkbenchTaskDispatch() {
     assert.equal(session.runtime?.context.prompt,calls[0].prompt);
     assert.equal(session.runtime?.preparedInputs?.[0].sha256,file.sha256);
     parts.background!.text='之后编辑的资料';
+    assert.ok(calls[0].prompt.includes(savedCheck.detail));
+    savedCheck.detail='改版后在附录说明';
+    savedCheck.version++;
     assert.doesNotMatch(session.runtime!.context.prompt,/之后编辑/);
     assert.match(calls[0].prompt,/criterionChecks/);
     const runId=session.runtime!.runId!,sessionId=session.source!.sessionId;
@@ -161,6 +167,11 @@ async function testWorkbenchTaskDispatch() {
     event({submission:{...submission,idempotencyKey:'with-checks',payload:{...submission.payload,criterionChecks:checks}}});
     await runtime.flushRuntime();
     const checked=(await base.getProjectSnapshot(project))!;
+    const submitted=checked.collaboration!.submissions.find(row=>row.key===task);
+    const frozen=submissionRequirements(checked,submitted);
+    assert.equal(frozen?.criterionNotes?.[0]?.detail,'每处标清出处和日期');
+    assert.equal(submissionRequirements(checked,{...submitted!,specRevision:submitted!.specRevision+1}),undefined);
+    assert.equal(submissionRequirements(checked,{...submitted!,key:source}),undefined);
     assert.match(checked.collaboration!.artifacts.find(artifact=>artifact.title==='访谈地图')?.body??'',/验收方案执行记录[\s\S]*按照楼层登记手册[\s\S]*验收标准对照[\s\S]*访谈地图第一节列出数据源/);
 
   }finally{runtime.dispose();}

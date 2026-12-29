@@ -26,6 +26,25 @@ await withIsolatedPage({viewport:{width:1440,height:880},timezoneId:'Asia/Shangh
   const tab=name=>drawer.getByRole('tab',{name,exact:true});
   const shot=async name=>{if(output)await page.screenshot({path:output+'/memory-'+name+'.png',scale:'css',animations:'disabled'});};
   const criterion=drawer.locator('.qps-criterion').first();
+  const confirmMaterials=async expected=>{
+    const count=await page.evaluate(async name=>{
+      const project=(await window.noteDispatchStore.listProjects()).find(p=>p.project.name===name);
+      const task=Object.values(project.tasks)[0];
+      const before=window.noteDispatchCalls.length;
+      window.dispatchEvent(new CustomEvent('quandeck:request-task-dispatch',{detail:{projectId:project.project.id,taskId:task.id}}));
+      return before;
+    },projectName);
+    const modal=page.locator('dialog.qd-product-dispatch-dialog:visible');
+    const preview=modal.locator('.qd-product-dispatch-material');
+    await preview.locator('summary').click();
+    const text=await preview.innerText();
+    for(const value of ['保留展项与运期','布展重点',...expected.split('\n')])assert.ok(text.includes(value),value);
+    if(expected===revision)assert.doesNotMatch(text,/2 月 12 日/);
+    await shot('dispatch-preview-'+count);
+    await button(modal,'取消').click();
+    await modal.waitFor({state:'hidden'});
+    assert.equal(await page.evaluate(()=>window.noteDispatchCalls.length),count,'preview must not run a task');
+  };
   const edit=async (text,first)=>{
     const row=criterion.locator('.qps-criterion-row');
     if(await row.getAttribute('aria-expanded')==='false')await row.press('Enter');
@@ -60,6 +79,7 @@ await withIsolatedPage({viewport:{width:1440,height:880},timezoneId:'Asia/Shangh
     }
     await edit(detail,true);
     await button(drawer,'关闭任务面板').click();
+    await confirmMaterials(detail);
     await card.click();
     await tab('目标与验收').click();
     await criterion.locator('.qps-criterion-row').filter({hasText:'保留展项与运期'}).waitFor();
@@ -80,13 +100,35 @@ await withIsolatedPage({viewport:{width:1440,height:880},timezoneId:'Asia/Shangh
     assert.equal(await button(drawer,'恢复任务').count(),0);
     await tab('目标与验收').click();
     await edit(revision,false);
-    const discussion=await page.evaluate(async()=>{
-      const {projectId}=window.noteDispatchCalls[0];
+    const {discussion,reads}=await page.evaluate(async()=>{
+      const {projectId,taskId}=window.noteDispatchCalls[0];
       const snap=await window.noteDispatchStore.getProjectSnapshot(projectId);
-      const notes=JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes;
-      const {savedProjectDiscussion}=await import('/src/data/projectBriefAgentInput.ts');
-      return savedProjectDiscussion(snap,notes,undefined,{noteId:'report',query:'按验收说明撰写科学节工作汇报'});
+      const library=JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1'));
+      const {notes}=library;
+      const {savedProjectDiscussion,previewProjectMemory}=await import('/src/data/projectBriefAgentInput.ts');
+      const {managementOverview}=await import('/src/data/projections/projectManagement.ts');
+      const {buildKnowledgeIndex}=await import('/src/data/knowledgeIndex.ts');
+      const {projectSources}=await import('/src/data/projections/chatSources.ts');
+      const {renderTaskMemoryDetail}=await import('/src/data/projectMemory.ts');
+      const {readTaskRequirements}=await import('/src/data/workbenchTaskBrief.ts');
+      const {discussionSources}=await import('/ui/workbench/projectDiscussion.ts');
+      const {buildProjectBranches}=await import('/src/data/projections/projectBranches.ts');
+      const sources=discussionSources({snapshot:snap,notes,resources:[],branches:buildProjectBranches(snap)},{scope:{taskId}});
+      const reads={
+        discussion:sources.find(s=>s.kind==='criteria')?.text,
+        management:managementOverview(snap,library).rows.find(row=>row.taskId===taskId)?.evidence.criteria.join(' '),
+        search:buildKnowledgeIndex(library,[snap]).find(r=>r.kind==='task'&&r.taskId===taskId)?.text,
+        chat:projectSources({projects:[snap],library,zone:'Asia/Shanghai',today:'2031-04-16'}).find(r=>r.kind==='task'&&r.target?.taskId===taskId)?.body,
+        memory:renderTaskMemoryDetail(previewProjectMemory(snap,[snap],notes),taskId),
+        compare:readTaskRequirements(snap,library,taskId)?.criterionNotes?.[0]?.detail,
+      };
+      return {reads,discussion:savedProjectDiscussion(snap,notes,undefined,{noteId:'report',query:'按验收说明整理本次展示，列出配置和期限'})};
     });
+    assert.equal(Object.keys(reads).length,6);
+    for(const [name,text] of Object.entries(reads)){
+      assert.ok(text?.includes(revision),name+' lacks the revision');
+      assert.doesNotMatch(text,/2 月 12 日/,name+' reused an outdated card');
+    }
     const writing=studioWritingMemory(discussion,{project:discussion.id},'report');
     assert.ok(writing.acceptance?.includes(revision));
     assert.match(writing.text,/当前任务要求.*2 月 20 日.*六块屏幕.*任务材料.*四块屏幕/);
@@ -136,6 +178,8 @@ await withIsolatedPage({viewport:{width:1440,height:880},timezoneId:'Asia/Shangh
     await receipt.getByText(/2 月 20 日/).waitFor();
     assert(await receipt.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await shot('confirmed');
+    await button(drawer,'关闭任务面板').click();
+    await confirmMaterials(revision);
     assert.equal(await page.evaluate(()=>window.noteDispatchCalls.length),2);
     assert.deepEqual(errors,[]);
     console.log('PASS saved home criterion → reopen → dispatch → edit → immutable receipt → transfer → pending/confirmed paused reviews.');

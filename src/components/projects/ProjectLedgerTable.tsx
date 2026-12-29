@@ -30,7 +30,7 @@ export function LedgerTable({table,snapshot,onOpen,query,onSearch,openSheet}:Pro
       const refs=row.fileIds.map(id=>attachments.get(id)).join('、');
       const title=(key:string)=>labels.get(key)||'已移除';
       const previous=row.previous.map(title).join('、'),following=row.following.map(title).join('、');
-      const content=match([row.title,row.key,row.goal,row.delivery,...row.criteria,current,status,registerOwner(row.owner),agent,
+      const content=match([row.title,row.key,row.goal,row.background,row.approach,row.delivery,...row.readableCriteria,current,status,registerOwner(row.owner),agent,
         ...row.comments.map(c=>c.text),...row.inputs.map(i=>i.text),
         ...table.automatic.filter(set=>set.key===row.key).flatMap(set=>Object.values(set.values)),
         ...table.dimensions.filter(set=>set.key===row.key).flatMap(set=>Object.values(set.values)),row.latest?.text,row.nextStep,refs,previous,following,

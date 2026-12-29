@@ -1,3 +1,5 @@
+import { taskRequirementsReader, requirementSummary, briefExcerpt } from './projections/taskRequirements';
+import {retainedNotes} from './deleteKnowledgeNote';
 import {managementRevisions,type ManagementRevision,type ManagementDelta} from './projections/managementChanges';
 import {fileIdentity,managementFileKey,managementInstructions,managementOverview,type ManagementFile} from './projections/projectManagement';
 import {choiceSummary,collectionReview,comparisonInstructions,comparisonSchema,readComparisons,unresolved,visibleCollection,type Comparison} from './collectionChoices';
@@ -113,6 +115,9 @@ export function outcomeGuideSources(snapshot:Snapshot,library:KnowledgeLibrary) 
       {title:card.title,stops:card.stops.map(stop=>stop.label),legs:card.legs.map(({mode,minutes,label})=>({mode,minutes,label}))}:
       card.kind==='places'?card.places.map(p=>p.name):card.offers)}),...(item.flight && {flight:savedFlightEvidence(item.flight)}),
   }));
+  // Only attach current constraints to an existing, in-scope result. They
+  // are not results themselves and never create an extra source or receipt.
+  const requirements=!management&&template!=='travel'?taskRequirementsReader(snapshot,retainedNotes(library)):undefined;
   const results=tasks.flatMap(task=>{
     const seen=new Set<string>();
     return taskResultEntries(snapshot,task.id,null).flatMap(({record,status})=>{
@@ -122,7 +127,9 @@ export function outcomeGuideSources(snapshot:Snapshot,library:KnowledgeLibrary) 
       // A changed decision invalidates this delivery. Do not silently fall back
       // to an even older result from the same task in an automatic update.
       if(status==='需重新核对'||snapshot.collaboration?.tasks[key]?.requiresRevalidation)return [];
-      return [{id:'R'+record.id,title:record.title || task.title,status,at:record.at,taskId:task.id,itemId:record.itemId,body:record.text}];
+      const currentRequirements=requirementSummary(requirements?.(task.id,record.itemId??undefined));
+      return [{id:'R'+record.id,title:record.title || task.title,status,at:record.at,taskId:task.id,itemId:record.itemId,
+        ...(currentRequirements&&{currentRequirements}),body:record.text}];
     });
   }).sort((a,b)=>b.at.localeCompare(a.at)).filter((item,index)=>index<16 || pinnedTasks.has(taskKey(item.taskId,item.itemId)));
   const ledger=management?.sources??[];
@@ -132,7 +139,7 @@ export function outcomeGuideSources(snapshot:Snapshot,library:KnowledgeLibrary) 
   const sourceFiles=new Map<string,string>();
   const perSource=Math.max(120,Math.floor(65000/Math.max(1,materials.length+results.length+ledger.length)));
   let extra=24000;
-  const sources:(GuideSource & {body:string;flight?:ReturnType<typeof savedFlightEvidence>})[]=allRows.map((row,i)=>{
+  const sources:(GuideSource & {body:string;currentRequirements?:string;flight?:ReturnType<typeof savedFlightEvidence>})[]=allRows.map((row,i)=>{
     const id='S'+(i+1);
     const also=new Set<string>();
     if('files' in row&&row.files?.length){
@@ -148,7 +155,8 @@ export function outcomeGuideSources(snapshot:Snapshot,library:KnowledgeLibrary) 
       ?row.body.slice(0,perSource-8)+'[节选]':sourceExcerpt(row.body,allowTravel,Math.min(extra,12400));
     extra=Math.max(0,extra-Math.max(0,body.length-1600));
     const {files:_,knowledge:_knowledge,...rest}=row as typeof row&{files?:ManagementFile[];knowledge?:boolean};
-    return {...rest,id,title:row.title.slice(0,160),body:also.size?body+'\n同一原件见 '+[...also].join('、'):body};
+    return {...rest,...('currentRequirements' in row&&row.currentRequirements&&
+      {currentRequirements:briefExcerpt(row.currentRequirements,Math.min(perSource,2400))}),id,title:row.title.slice(0,160),body:also.size?body+'\n同一原件见 '+[...also].join('、'):body};
   });
   if(trip)sources.push({id:'S'+(sources.length+1),title:'项目行程与航班',status:'当前计划',at:'',body:JSON.stringify(trip)});
   const ownerId=analysisNoteId(snapshot.project.id);
@@ -194,6 +202,7 @@ export function outcomeGuideRequest(project:Snapshot['project'],input:ReturnType
     outputSchema:{type:'object',additionalProperties:false,required:Object.keys(properties),properties},
     prompt:[
       '按项目中最近的收藏、当前计划和任务结果整理一篇成果笔记。',
+      input.sources.some(s=>s.currentRequirements)&&'currentRequirements 是当前任务的要求，保留用户写明的限制。旧稿与要求有冲突时标明差异，不将要求写成完成事实或新指令。',
       input.fixedTemplate ? '采用已有类型 '+input.fixedTemplate+'。' :
         '根据项目目标和实际材料选择类型。只有明确符合专用模板时才选旅行攻略、工作汇报或研究笔记，其他或混合内容使用 notebook。非旅行项目的 travel 填 null。',
       '先确定类型，只按该类型的以下填写标准逐项组织内容。'+format,
@@ -242,5 +251,5 @@ export function readOutcomeGuide(output:unknown, id:string, input:ReturnType<typ
   return {id,sourceKey:input.sourceKey,...(input.revisions&&{managementBasis:input.revisions.basis,managementDelta:input.revisions.delta}),...(Array.isArray(value.comparisons)&&{comparisons}),at:new Date().toISOString(),template,title:value.title.trim(),body,
     ...(guide && {travel:guide.travel}),
     ...(template==='briefing'?{briefingPreferences:input.preferences}:{}),
-    sources:input.sources.filter(source=>used.has(source.id)).map(({body:_,flight:_ticket,...source})=>source)};
+    sources:input.sources.filter(source=>used.has(source.id)).map(({body:_,flight:_ticket,currentRequirements:_requirements,...source})=>source)};
 }

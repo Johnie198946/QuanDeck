@@ -1,3 +1,4 @@
+import { taskRequirementsReader, readableCriteria } from '../../src/data/projections/taskRequirements';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DialogCloseButton, ModalDialog } from '../../src/components/ui/ModalDialog';
@@ -7,6 +8,7 @@ import { StoredPicture } from '../../src/components/outputs/ArtifactThumbnail';
 import { taskDependencyReady, taskKey } from '../../src/data/collaboration';
 import { planningTask, type PlannedTask } from '../../src/data/projectPlanning';
 import type { Snapshot } from '../../src/data/types';
+import type {KnowledgeNote} from '../../src/data/knowledgeNotes';
 import type { ProjectBranch } from '../../src/data/projections/projectBranches';
 import { ProjectSpaceTaskOwner } from './ProjectSpaceTasks';
 
@@ -19,15 +21,17 @@ function MilestonePicture({snapshot,branch,cover}:{snapshot:Snapshot;branch:Proj
     : cover ? <img alt="" src={cover}/> : <Icon name="pin" size={25}/>;
 }
 
-function MilestoneDetails({snapshot,branch,plan,byTask,cover,onOpen,onClose}:{
+function MilestoneDetails({snapshot,notes,branch,plan,byTask,cover,onOpen,onClose}:{
+  notes?:KnowledgeNote[];
   snapshot:Snapshot;branch:ProjectBranch;plan:PlannedTask;byTask:Map<string,ProjectBranch>;cover?:string;
   onOpen:(key:string)=>void;onClose:()=>void;
 }) {
   const key=taskKey(branch.taskId,branch.itemId);
   const parents=snapshot.collaboration?.tasks[key]?.dependencies || [];
   const state=branch.taskStatus;
-  const description=branch.item?.expected || branch.task.brief?.background || plan.information || branch.detail;
-  const deliverable=plan.deliverable || (!branch.item && branch.task.brief?.deliverable);
+  const requirements=taskRequirementsReader(snapshot,notes)(branch.taskId,branch.itemId);
+  const description=requirements?.background || plan.information || branch.detail;
+  const deliverable=requirements?.deliverable;
   return createPortal(<ModalDialog className="qsm-dialog" aria-label={branch.title} onDismiss={onClose} dismissOnBackdrop>
     <DialogCloseButton className="qsm-close qd-icon-btn" label="关闭里程碑" onClick={onClose} autoFocus/>
     <div className="qsm-dialog-image"><MilestonePicture snapshot={snapshot} branch={branch} cover={cover}/></div>
@@ -39,6 +43,10 @@ function MilestoneDetails({snapshot,branch,plan,byTask,cover,onOpen,onClose}:{
         <TaskPriorityPill priority={plan.priority}/>
       </div>
       {description&&<p>{description}</p>}
+      {requirements&&!!(requirements.criteria.length||requirements.plan)&&<details><summary>验收要求</summary>
+        {readableCriteria(requirements).map((text,i)=><p key={i} className="whitespace-pre-wrap">{text}</p>)}
+        {requirements.plan&&<p>验收方案 · {requirements.plan}</p>}
+      </details>}
       {deliverable&&<section><h3><Icon name="box" size={15}/>预期交付</h3><p>{deliverable}</p></section>}
       {parents.length>0 && <section><h3><Icon name="link" size={15}/>前置交付</h3><ul>{parents.map(id=>{
         const parent=byTask.get(id), title=parent?.title || snapshot.collaboration?.tasks[id]?.title || '前置任务';
@@ -57,7 +65,8 @@ export function milestoneRows(snapshot:Snapshot,branches:ProjectBranch[]){
     .sort((a,b)=>(a.plan.end || a.plan.start || '9999').localeCompare(b.plan.end || b.plan.start || '9999'));
 }
 
-export function ProjectSpaceMilestones({snapshot,branches,onOpen,cover}:{
+export function ProjectSpaceMilestones({snapshot,notes,branches,onOpen,cover}:{
+  notes?:KnowledgeNote[];
   snapshot:Snapshot; branches:ProjectBranch[]; onOpen:(key:string)=>void;cover?:string;
 }) {
   const [selected,setSelected]=useState<string>();
@@ -74,6 +83,6 @@ export function ProjectSpaceMilestones({snapshot,branches,onOpen,cover}:{
         <small>{plan.end?<time dateTime={plan.end}>{plan.end} 截止</time>:plan.start?<time dateTime={plan.start}>{plan.start} 开始</time>:'日期待定'}</small>
       </button>
     </li>)}</ol>
-    {active && <MilestoneDetails {...active} snapshot={snapshot} cover={cover} byTask={byTask} onOpen={onOpen} onClose={()=>setSelected(undefined)}/>}
+    {active && <MilestoneDetails {...active} snapshot={snapshot} notes={notes} cover={cover} byTask={byTask} onOpen={onOpen} onClose={()=>setSelected(undefined)}/>}
   </details>;
 }

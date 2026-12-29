@@ -1,3 +1,4 @@
+import { hasSavedChecks, requiredDeliveries } from './projections/taskRequirements';
 import {parallelMergeSession,parallelView} from './parallelTask';
 import {relayReplyRound} from './relayRound';
 export {relayReplyRound,preservePublicRelayReply} from './relayRound';
@@ -169,6 +170,7 @@ export function noteQueryOutcome(snapshot: Snapshot, taskId: string) {
   if (Object.keys(snapshot.orchestrations?.[taskId]?.items ?? {}).length || currentDeliverySlots(snapshot,taskId).length) return;
   const reply = currentRelayReply(snapshot,taskId);
   if (!reply) return;
+  if(hasSavedChecks(snapshot,taskId))return;
   const runtime = reply.session.runtime!;
   if (!task.sessionIds.includes(reply.session.id) || task.inputs.some(input =>
       !input.autoReviewCheckpointId && Date.parse(input.at) > Date.parse(reply.round.at))) return;
@@ -181,7 +183,7 @@ export function noteQueryOutcome(snapshot: Snapshot, taskId: string) {
   } else {
     if (!task.inputs.some((input,index) => (input.noteSource || split && index===0) && !input.noteSource?.answerRef &&
         replyIncludesNoteInput(runtime,input.id,reply.round.at))) return;
-    const contracts=[task.brief?.deliverable,snapshot.projectPlanning?.tasks[taskId]?.deliverable].filter(Boolean);
+    const contracts=requiredDeliveries(snapshot,taskId);
     if(contracts.some(value=>value!==noteDefaultDelivery&&value!==noteReplyDelivery))return;
     const deliverable=contracts[0];
     if(task.inputs.some(i=>i.noteSource?.answerRef) || Object.values(snapshot.outputs??{}).some(o=>o.taskId===taskId))return;

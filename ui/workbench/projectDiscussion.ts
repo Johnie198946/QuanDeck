@@ -86,13 +86,14 @@ export function discussionSources(data:SourceData,target:Focus):ContextItem[] {
   if(target.scope){
     const branch=taskFor(branches,target.scope);
     if(!branch)return [];
-    const facts=branchFacts(snapshot,branches,branch);
+    const facts=branchFacts(snapshot,branches,branch,data.notes);
     const plan=planningTask(snapshot,branch.taskId,branch.itemId);
     const records=branch.row.results.filter(e=>(e.record.itemId??undefined)===branch.itemId);
     const key=taskKey(branch.taskId,branch.itemId);
     for(const {record} of records.slice(0,3))add('delivery','result:'+record.id,record.title||'任务成果',record.text);
-    add('criteria','criteria:'+key,'验收标准',facts.验收标准.join('\n'));
-    add('goal','goal:'+key,'任务目标',facts.目标);
+    add('criteria','criteria:'+key,'验收标准',[...facts.验收标准,facts.验收方案&&'验收方案：'+facts.验收方案,
+      facts.预期成果&&'预期成果：'+facts.预期成果].filter(Boolean).join('\n'));
+    add('goal','goal:'+key,'任务目标',[facts.目标,facts.任务背景].filter(Boolean).join('\n'));
     add('input','input:'+key,'关联资料',facts.资料.join('\n'));
     add('progress','progress:'+key,'任务进展',[facts.状态,...facts.最近记录].join('\n'));
     if(plan.start||plan.end)add('schedule','plan:'+key,'当前排期',[plan.start||'未定',plan.end||'未定'].join(' 至 '));

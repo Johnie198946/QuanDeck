@@ -1,3 +1,4 @@
+import { briefExcerpt } from './projections/taskRequirements';
 import { hashText } from './contentHash';
 
 export interface ProjectBriefSource {
@@ -40,8 +41,8 @@ export function briefInsightInput(projectId: string, sources: readonly ProjectBr
   }
   const rows = Array.from(selected, source => ({
     id: source.id, kind: source.kind, at: source.at,
-    title: source.title.trim().slice(0, 120), text: source.text.trim().slice(0, 550),
+    title: source.title.trim().slice(0, 120), text: source.kind==='task'?briefExcerpt(source.text.trim(),550):source.text.trim().slice(0,550),
   }));
   const availableCount = eligible.length;
-  return { rows, availableCount, evidenceKey: hashText(JSON.stringify([1, projectId, availableCount, rows])) };
+  return { rows, availableCount, evidenceKey: hashText(JSON.stringify([1, projectId, availableCount, rows, ...[...selected].filter(s=>s.kind==='task'&&s.text.length>550).map(s=>s.text)])) };
 }

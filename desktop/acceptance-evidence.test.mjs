@@ -96,6 +96,46 @@ test('input image preview accepts the owning task and denies a file in its sibli
   await assert.rejects(previewTaskAttachment(host,'different','own','image'),/找不到/);
 });
 
+test('visual verification keeps the original criterion index and only the matching saved card at dispatch',async()=>{
+  const criteria=['展示要求','交互要求'];
+  const run={projectId:'p',taskId:'t',workItemId:'child',connectionId:'c',tool:'codex',sessionId:'producer',dispatchId:'d'};
+  const card={original:criteria[0],title:'展台',summary:'设备',detail:'按六台设备分区',tags:['名单'],version:2};
+  const pinned={id:'ctx',key:'t::child',runId:'claim',specRevision:1,criteria:[...criteria],taskRequirements:{plan:'核对六台设备',deliverable:'屏幕示意图',
+    criterionNotes:[{original:criteria[1],detail:'另一条说明'},card]}};
+  const review=createCriterionVisualReviewer({
+    readRun:()=>run, readSavedDeliverable:()=>assert.fail('newer cards must not override the submitted version'),
+    readProject:()=>({tasks:{t:{}},sessions:{s:{taskId:'t',runtime:{runId:'run',dispatchId:'d',collaboration:{contextPackageId:'ctx',runId:'claim',specRevision:1}}}},
+      collaboration:{contextPackages:[pinned]}}),
+    readAttachment:()=>png,compactImage:({bytes})=>'data:image/png;base64,'+bytes.toString('base64'),
+    assist:async request=>{
+      const payload=JSON.parse(request.prompt.split('\n').at(-1));
+      assert.equal(payload.criterionIndex,0);
+      assert.equal(payload.requirement,criteria[0]);
+      assert.deepEqual(payload.criterionNote,card);
+      assert.equal(payload.acceptancePlan,'核对六台设备');
+      assert.equal(payload.savedDeliverable,'屏幕示意图');
+      assert(!request.prompt.includes('另一条说明'));
+      return {...request,contextPolicy:'new-isolated-session',toolPolicy:'read-only-isolated',sourceSessionId:'independent',
+        output:{checks:[{criterionIndex:0,images:[1],observation:'画面显示六处编号。',verdict:'visible'}]}};
+    },
+  });
+  const input={projectId:'p',taskId:'t',workItemId:'child',runId:'run',criteria,
+    files:[{path:'result.png',attachmentId:'image',bytes:png.length,sha256,mimeType:'image/png'}],
+    evidence:[{criterionIndex:0,path:'result.png',role:'result',observation:'展示配置截图'}]};
+  assert.deepEqual((await review(input)).criterionIndexes,[0]);
+  card.detail='按原图核对设备。';
+  await assert.rejects(review(input),/需要对照已绑定的原始参考图/);
+  card.detail='按六台设备分区';
+  pinned.runId='old-claim';
+  await assert.rejects(review(input),/验收要求与本次派发不一致/);
+  pinned.runId='claim';
+  pinned.key='t';
+  await assert.rejects(review(input),/验收要求与本次派发不一致/);
+  pinned.key='t::child';
+  pinned.criteria[0]='另一个版本';
+  await assert.rejects(review(input),/验收要求与本次派发不一致/);
+});
+
 test('a saved HTML prototype brief grounds generic visual criteria while requiring the real HTML file', async () => {
   const scope = '可操作的 HTML 原型＋逐项核对记录。产品开发在用户确认原型后开始。';
   const criteria = ['按任务目标逐项核对，保留原文中的限制。'];

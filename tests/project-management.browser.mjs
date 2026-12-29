@@ -2,13 +2,13 @@ import {pickWorkLink} from './fixtures/pick-work-link.mjs';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({viewport:{width:1380,height:850},timezoneId:'Asia/Shanghai'});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+await withIsolatedPage({viewport:{width:1380,height:850},timezoneId:'Asia/Shanghai'},async page=>{
 page.setDefaultTimeout(7000);
 const errors=[];
 page.on('pageerror',e=>errors.push(e.message));
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
+assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/);
 const out=process.env.QUANDECK_UI_OUTPUT||'output/project-management';
 await mkdir(out,{recursive:true});
 const shot=name=>page.screenshot({path:join(out,'management-'+name+'.png'),animations:'disabled'});
@@ -104,4 +104,5 @@ try{
   await shot('error');
   console.error(await page.locator('body').innerText().then(t=>t.slice(-1100)),errors);
   throw e;
-}finally{await browser.close();}
+}
+});

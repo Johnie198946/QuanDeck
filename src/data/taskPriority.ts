@@ -1,4 +1,6 @@
+import { taskRequirementsReader } from './projections/taskRequirements';
 import { isIndependentNoteTask } from './noteWorkSharing';
+import { taskRequestTitle } from './taskBriefFields';
 import { taskKey } from './collaboration';
 import { buildProjectRelayMemory } from './projectRelayMemory';
 import { planningTask } from './projectPlanning';
@@ -78,6 +80,7 @@ export function taskPriorityContext(snapshot:Snapshot,taskId:string,itemId?:stri
   const {ledger,blackboard}=buildProjectRelayMemory(snapshot,snapshot.project.id);
   const key=taskKey(taskId,itemId),task=snapshot.tasks[taskId];
   const selected=ledger.tasks.find(row=>row.key===key);
+  const current=taskRequirementsReader(snapshot)(taskId,itemId);
   const board=new Map(blackboard.tasks.map(row=>[row.key,row]));
   const tasks=ledger.tasks.map(row=>{
     const state=board.get(row.key);
@@ -89,8 +92,8 @@ export function taskPriorityContext(snapshot:Snapshot,taskId:string,itemId?:stri
   });
   const request=itemId?snapshot.orchestrations?.[taskId]?.items[itemId]:task;
   return {today:dateInZone(now,snapshot.project.timeZone??'Asia/Shanghai'),timeZone:snapshot.project.timeZone??'Asia/Shanghai',project:{name:ledger.project.name,goal:ledger.project.goal,background:ledger.project.background?.slice(0,1600),deadline:ledger.project.deadline},
-    target:key,requirements:{title:request?.title,goal:selected?.goal,original:!itemId?task?.originalTitle:undefined,
-      brief:!itemId?task?.brief:undefined,criteria:selected?.criteria,inputs:selected?.inputs?.map(row=>row.text.slice(0,600)).slice(-6),
-      due:!itemId?task?.due:undefined,planning:planningTask(snapshot,taskId,itemId)},
+    target:key,requirements:{title:request?.title,goal:selected?.goal,original:!itemId&&task?taskRequestTitle(task):undefined,
+      brief:current,criteria:current?.criteria??selected?.criteria,inputs:selected?.inputs?.map(row=>row.text.slice(0,600)).slice(-6),
+      due:!itemId?task?.due:undefined,planning:{...planningTask(snapshot,taskId,itemId),...(current&&{deliverable:current.deliverable})}},
     tasks,openDecisions:ledger.sharedDecisions.filter(row=>blackboard.openDecisions.includes(row.id)).slice(-8).map(row=>row.title),confirmedDecisions:blackboard.confirmedDecisions?.filter(row=>!row.taskKey || row.taskKey===key || row.taskKey===taskId).slice(-8)};
 }

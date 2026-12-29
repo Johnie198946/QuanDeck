@@ -1,3 +1,4 @@
+import { requirementSummary } from './projections/taskRequirements';
 import { deriveLedger, isCollaborationArtifactFresh, type CollaborationArtifact, type LedgerRow } from './collaboration';
 import { frozenTextReferences, textReferencePrompt, type NoteReferenceOutput } from './noteReferenceOutputs';
 import { hashText } from './contentHash';
@@ -78,7 +79,7 @@ function continuationChoice(snapshot: Snapshot, artifact: CollaborationArtifact,
   ].filter(Boolean).join('\n');
   const ledger = memory.entries.map(entry=>[
     entry.title+' · 要求 v'+entry.specRevision, ...(entry.manualClosure?.note ? ['结束说明：'+entry.manualClosure.note] : []), '任务要求：'+entry.goal,
-    ...entry.criteria.map(value=>'验收条件：'+value), entry.summary,
+    entry.requirements?requirementSummary(entry.requirements):entry.criteria.map(value=>'验收条件：'+value).join('\n'), entry.summary,
     ...(entry.content?.decisions ?? []).map(value=>'交接决定：'+value),
     ...(entry.content?.completed ?? []).map(value=>'已完成：'+value),
     ...(entry.content?.remaining ?? []).map(value=>'待处理：'+value),

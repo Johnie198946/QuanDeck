@@ -1,3 +1,4 @@
+import { taskRequirementsReader, requirementSummary, criterionWithNotes } from './projections/taskRequirements';
 import { deletedKey } from './projections/visibleWork';
 import { agendaBrief,agendaSections } from './projections/projectAgendaMemory';
 import {needsSplitReview} from './splitReview';
@@ -83,8 +84,10 @@ export function buildProjectMemory(snapshot: Snapshot, ledger: LedgerRow[] = der
   const liveRows = ledger.filter(row => !deletedKey(snapshot,row.key) && !row.archived && !row.key.startsWith('planning:') && !needsSplitReview(snapshot,snapshot.tasks[row.taskId]));
   const leaves = new Set(leafTaskRows(snapshot, liveRows).map(row => row.key));
   const work=options.facts??projectWorkFacts(snapshot,liveRows);
+  const requirements=taskRequirementsReader(snapshot);
   const entries = liveRows.sort((a,b) => a.key.localeCompare(b.key)).map(row => {
     const record=work.get(row.key)!;
+    const requested=requirements(row.taskId,row.workItemId);
     const memory = row.handoff;
     const closure = snapshot.tasks[row.taskId]?.manualClosure;
     const review = row.latestSubmissionId ? currentChangeRequest(row, submissions.get(row.latestSubmissionId), reviews.get(row.latestSubmissionId)) : undefined;
@@ -109,6 +112,7 @@ export function buildProjectMemory(snapshot: Snapshot, ledger: LedgerRow[] = der
       state:record.state, label:record.label, subproject:record.subproject, reply:record.reply,
       settled:record.settled, accepted:record.accepted,
       ...(record.latest && {latestProgress:{...record.latest,text:memoryExcerpt(record.latest.text)}}),
+      ...(requested&&requirementSummary(requested)&&{requirements:requested}),
       goal: row.spec.goal, criteria: [...row.spec.criteria], specId: row.spec.id, specRevision: row.specRevision,
       dependencies: [...row.dependencies],
       ...(closure ? {manualClosure: closure} : {}),
@@ -148,6 +152,8 @@ export function renderTaskMemoryDetail(snapshot: Snapshot, key: string): string 
   const [row] = deriveLedger(snapshot, [key]);
   if (!row) return '没有找到这项任务。';
   const fact=projectWorkFacts(snapshot,[row]).get(row.key)!;
+  const current=taskRequirementsReader(snapshot)(row.taskId,row.workItemId);
+  const criteria=current?.criteria.length?current.criteria.map(c=>criterionWithNotes(c,current.criterionNotes)):row.spec.criteria;
   const stale = fact.stale;
   const reply=fact.reply && snapshot.sessions[fact.reply.sessionId]?.rounds.find(r=>r.id===fact.reply!.roundId);
   const action=fact.nextStep || (fact.state==='reply_pending' ? '核对这轮回复或继续追问。' :
@@ -158,7 +164,10 @@ export function renderTaskMemoryDetail(snapshot: Snapshot, key: string): string 
     [fact.subproject?.name, fact.label, row.legacyCompletion && '历史导入，未重新验收'].filter(Boolean).join(' · '),
     ...(snapshot.tasks[row.taskId]?.manualClosure?.note ? ['结束说明：' + snapshot.tasks[row.taskId].manualClosure!.note] : []),
     '职责：' + row.spec.goal,
-    ...(row.spec.criteria.length ? ['验收标准：\n' + list(row.spec.criteria)] : []),
+    ...(current?.background?['任务背景：'+current.background]:[]),
+    ...(current?.deliverable?['预期成果：'+current.deliverable]:[]),
+    ...(criteria.length ? ['验收标准：\n' + list(criteria)] : []),
+    ...(current?.plan?['验收方案：'+current.plan]:[]),
     ...(row.dependencies.length ? ['前置任务：' + row.dependencies.map(id => snapshot.collaboration?.tasks[id]?.title ?? id).join('、')] : []),
     '要求来源：' + row.spec.id + ' · v' + row.specRevision,
     ...(reply ? ['### 公开回复 · '+(fact.reply!.confirmed?'已确认':'待确认'), reply.reply] : []),
@@ -218,7 +227,7 @@ export function buildProjectBrief(snapshot: Snapshot, ledger = deriveLedger(snap
   const facts = { ...memory, project: { ...memory.project, goal:briefText(memory.project.goal,800), background: briefText(memory.project.background, 800) },
     agendaProgress:agendaBrief(snapshot),
     constraints: memory.constraints.slice(0, 8).map(item => ({ ...item, text: briefText(item.text) })),
-    entries: memory.entries.sort((a,b) => order.get(a.key)! - order.get(b.key)!).map(row => ({ ...row, schedule: dates.get(row.key)?.label, goal: briefText(row.goal), criteria: [],
+    entries: memory.entries.sort((a,b) => order.get(a.key)! - order.get(b.key)!).map(({requirements,...row}) => ({ ...row, schedule: dates.get(row.key)?.label, goal: briefText(row.goal), criteria: [],
       content: undefined, nextSteps: row.nextSteps.slice(0, 2).map(step => briefText(step)), summary: briefText(row.summary),
       dependencies: [], successors: [], blocker: row.blocker ? briefText(row.blocker) : undefined })),
     coverage: { taskTotal: rows.length, taskIncluded: selected.length, omittedTasks: Math.max(0, rows.length - selected.length), actionableTotal: actionable.length, constraintTotal: memory.constraints.length }, counts };

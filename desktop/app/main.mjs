@@ -2047,6 +2047,10 @@ if (ownsInstance) app.whenReady().then(async () => {
     assist: request => service.runtime.assist(request),
   }));
   handle('task-compare:run', createTaskCompare({
+    readRequirements: async (snapshot, taskId, itemId) => {
+      const {readTaskRequirements} = await import('./workdeck-core.mjs');
+      return readTaskRequirements(snapshot, readKnowledge(), taskId, itemId);
+    },
     readProject: async projectId => {
       if (maintenanceActive || deletingProjects.has(projectId)) throw new Error('该项目正在维护，请稍后重试');
       return (await ensureCore()).getProjectSnapshot(projectId);

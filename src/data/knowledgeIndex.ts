@@ -1,9 +1,11 @@
+import { requirementSummary, taskRequirementsReader } from './projections/taskRequirements';
 import { deletedKey, visibleWork } from './projections/visibleWork';
 import { retainedNotes } from './deleteKnowledgeNote';
 import {projectGoal} from './projectGoal';
 import { segmentKnowledgeWords } from './knowledgeWords';
 import {photoKnowledge} from './photoBrief';
 import type { OutputAttachment, Snapshot } from './types';
+import { taskRequestTitle } from './taskBriefFields';
 import { projectMemoryNotes } from './projectMemoryNotes';
 import { knowledgeAnchorText, noteLinks, type AgentKnowledgeEdge, type KnowledgeLibrary, type KnowledgeNote } from './knowledgeNotes';
 
@@ -73,7 +75,7 @@ function projectIndex(snapshot: Snapshot): KnowledgeSource[] {
   for (const task of Object.values(tasks)) {
     if (!active(task.id) || snapshot.deletedTasks?.[task.id]) continue;
     const target = { taskId: task.id, at: task.createdAt };
-    put('task:' + task.id, 'task', task.title, [task.originalTitle, ...(task.inputs ?? []).map(input => input.text)].filter(Boolean).join('\n'), target);
+    put('task:' + task.id, 'task', task.title, [taskRequestTitle(task), ...(task.inputs ?? []).map(input => input.text)].filter(Boolean).join('\n'), target);
     research(task.id, task.title, target);
     for (const file of task.attachments ?? []) put(`task:${task.id}:file:${file.id}`, 'file', file.name, task.title, { ...target, file });
     for (const item of Object.values(snapshot.orchestrations?.[task.id]?.items ?? {})) {
@@ -135,9 +137,21 @@ function projectIndex(snapshot: Snapshot): KnowledgeSource[] {
 }
 
 export function buildKnowledgeIndex(library: KnowledgeLibrary, projects: readonly Snapshot[]) {
+  const notes=retainedNotes(library);
+  // A card edit need not replace the project snapshot. Keep the live overlay
+  // out of the snapshot cache so edits and deletions take effect immediately.
   return [
-    ...retainedNotes(library).flatMap(noteIndex),
-    ...projects.filter(project => project.project.id && !project.project.deletedAt).flatMap(projectIndex),
+    ...notes.flatMap(noteIndex),
+    ...projects.filter(project=>project.project.id&&!project.project.deletedAt).flatMap(project=>{
+      const requirements=taskRequirementsReader(project,notes);
+      return projectIndex(project).map(row=>{
+        if(row.kind!=='task'||!row.taskId)return row;
+        const view=requirements(row.taskId,row.itemId);
+        const text=requirementSummary(view);
+        if(row.itemId&&view)return {...row,text};
+        return text?{...row,text:[text,row.text].filter(Boolean).join('\n')}:row;
+      });
+    }),
   ];
 }
 

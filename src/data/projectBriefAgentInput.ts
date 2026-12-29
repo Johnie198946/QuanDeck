@@ -1,7 +1,7 @@
 import {contextSearchTerms} from './collaboration';
 import {hashText} from './contentHash';
 import {writingExcerpt} from './projectMemoryFacts';
-import {activeCriteria,requirementText} from './projections/taskRequirements';
+import {requirementText} from './projections/taskRequirements';
 import {isDefaultAcceptanceCriterion} from './taskBriefFields';
 import {selectDeliverables,type ConversationFocus} from './projections/conversationMemory';
 import {projectProgressRecall} from './projections/projectProgressRecall';
@@ -25,7 +25,7 @@ function savedBrief(snapshot: Snapshot, notes: KnowledgeNote[]) {
   }
   const linked = notes.filter(note => referenced.has(note.id) || note.projectQuotes?.some(quote => quote.projectId === projectId));
   const cards = homeBoardCards([snapshot], linked, legacy, now);
-  return buildProjectBriefs([snapshot], cards, linked, now).briefs.find(row => row.id === projectId);
+  return buildProjectBriefs([snapshot], cards, linked, now, notes).briefs.find(row => row.id === projectId);
 }
 
 export function savedProjectBriefInput(snapshot: Snapshot, notes: KnowledgeNote[]) {
@@ -40,25 +40,22 @@ function writingTasks(snapshot:Snapshot,records:ReturnType<typeof agentProjectRe
   const work=note?.studio?.kind==='note'?note.studio.work:undefined;
   const linked=new Set(work?.owner?.project===snapshot.project.id && work.owner.sub===focus.sub && !work.intake?.pending
     ? work.intake?.linked : []);
-  const intakes=new Map(ledger.notebook.taskIntakes?.map(row=>[row.taskId,row.report]));
   const handoffs=new Map(ledger.handoffs.map(h=>[h.artifactId,h.content.summary]));
   const accepted=new Map(ledger.artifacts.filter(a=>a.authority==='accepted')
     .map(a=>[a.key,writingExcerpt(handoffs.get(a.id)||a.summary,320)]));
   return Object.fromEntries(ledger.tasks.flatMap(t=>{
     if(!('inputs' in t)||t.archived||focus.sub&&t.subproject?.id!==focus.sub)return [];
     const reply=t.publicReply;
-    const intake=!t.workItemId?intakes.get(t.taskId):undefined;
-    const criteria=activeCriteria({criteria:t.criteria??[],reason:t.specReason},
-      !t.workItemId?snapshot.tasks[t.taskId]?.brief?.criteria:undefined,intake?.criteria)
+    const criteria=(t.authoredCriteria??t.criteria??[])
       .filter(c=>!isDefaultAcceptanceCriterion(c)).map(requirementText).filter(Boolean);
     const cards=t.criterionNotes;
     const standards=criteria.filter(c=>!cards?.some(card=>card.original===c));
-    const plan=requirementText(t.approach??intake?.acceptancePlan);
-    const delivery=requirementText(t.delivery??intake?.deliverable);
+    const plan=requirementText(t.approach);
+    const delivery=requirementText(t.delivery);
     const background=requirementText(t.background);
     const related=linked.has(t.taskId)||!!focus.noteId&&t.inputs?.some(i=>i.sourceNoteId===focus.noteId);
     const matches=(value:string)=>!!terms.size&&contextSearchTerms(value).some(x=>terms.has(x));
-    const matched=matches(t.title)||criteria.some(matches)||!!cards?.some(card=>
+    const matched=[t.title,plan,delivery,background,...criteria].some(matches)||!!cards?.some(card=>
       matches([card.title,card.summary,card.detail,...card.tags??[]].filter(Boolean).join(' ')));
     const requirements=cards?.length||standards.length||plan||delivery||background ? {
       cards,standards:standards.length?standards:undefined,plan:plan||undefined,delivery:delivery||undefined,background:background||undefined,

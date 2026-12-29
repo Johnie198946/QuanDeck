@@ -1,3 +1,4 @@
+import { taskRequirementsReader, readableCriteria, criterionWithNotes, submissionRequirements } from './projections/taskRequirements';
 import { noteQueryOutcome, relayTaskProgress } from './relayReply';
 import { closureLabel } from './taskClosure';
 import { isCollaborationArtifactFresh, taskKey, type CollaborationTask } from './collaboration';
@@ -64,6 +65,7 @@ function executionNotice(s:Snapshot,task:Task,row?:CollaborationTask) {
 /** One projection per journal refresh, without projecting historical runs, receipts or usage. */
 export function taskCloseouts(s: Snapshot) {
   const c=s.collaboration;
+  const requirements=taskRequirementsReader(s);
   const activeSpecs=new Map((c?.specs??[]).map(v=>[v.key+'@'+v.revision,v]));
   const subs=new Map((c?.submissions??[]).map(v=>[v.id,v]));
   const artifacts=new Map((c?.artifacts??[]).map(v=>[v.id,v]));
@@ -97,10 +99,12 @@ export function taskCloseouts(s: Snapshot) {
       ? executionNotice(s,task,row) : undefined;
     const recorded = !!query?.confirmed || (row ? row.status==='done' : !!task.completion);
     const summary=handoff?.content?.summary || artifact?.body || published.get(key)?.body;
+    const current=!pending&&!recorded?requirements(taskId,row?.workItemId):undefined;
+    const saved=!current&&sub&&sub.specRevision===row?.specRevision?submissionRequirements(s,sub):undefined;
     return { key, itemId:row?.workItemId, title:row?.title??task.title,
       query, relay, label: query?.label ?? notice ?? relay?.label ?? (returned?'待修改':needsUpdate?'需复核':accepted?'已验收':pending?'待验收':recorded?'已记录完成':row?labels[row.status]:'待推进'),
       summary:resultExcerpt(query?.text||summary||row?.blockReason||goal), goal, artifactId:artifact?.id, artifactTitle:artifact?.title || published.get(key)?.title,
-      criteria:spec?.criteria??[], reviewNote:review?.note, remaining:sub?.unresolved??[],
+      criteria:current?.criteria.length?readableCriteria(current):(spec?.criteria??[]).map(c=>criterionWithNotes(c,saved?.criterionNotes)), reviewNote:review?.note, remaining:sub?.unresolved??[],
       returned, pending, accepted, needsUpdate, settled:recorded&&!needsUpdate&&!pending };
   }
   const result=new Map<string,TaskCloseout>();

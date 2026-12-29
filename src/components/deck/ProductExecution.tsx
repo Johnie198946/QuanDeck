@@ -15,6 +15,10 @@ import { monitorActivity } from '../../data/monitorActivity';
 import { taskKey } from '../../data/collaboration';
 import { executionProgress } from '../../data/executionProgress';
 import { planningTask } from '../../data/projectPlanning';
+import { cardSpec, readableCriteria, taskRequirementsReader } from '../../data/projections/taskRequirements';
+import { taskRequestTitle } from '../../data/taskBriefFields';
+import { retainedNotes } from '../../data/deleteKnowledgeNote';
+import { useKnowledgeLibrary } from '../knowledge/useKnowledgeLibrary';
 import { deriveProjectActivity } from '../../data/projectActivity';
 import { productReminderSnapshot, watchProductReminders, productReminderHidden, readProductReminderActions, selectProductAttention, updateProductReminder } from '../../data/productAttention';
 import type { RuntimeCommands } from '../../data/runtimeContracts';
@@ -61,6 +65,28 @@ export function useProductAttention(projects: Parameters<typeof selectProductAtt
 
 const self = 'qd:self';
 
+function DispatchMaterials({snap,target,showFiles}:{snap:Snapshot;target:ProductTaskTarget;showFiles:boolean}) {
+  const {library,ready,error}=useKnowledgeLibrary();
+  const {taskId,projectId}=target,itemId=target.itemId??undefined;
+  const task=snap.tasks[taskId],item=itemId?snap.orchestrations?.[taskId]?.items[itemId]:undefined;
+  if(!task || projectId&&projectId!==snap.project.id || itemId&&!item)return null;
+  if(error || !ready)return <p>{error?'暂时无法读取最新任务资料。':'正在读取任务资料…'}</p>;
+  const current=taskRequirementsReader(snap,retainedNotes(library))(taskId,itemId);
+  if(!current)return null;
+  const spec=cardSpec(snap,taskId,itemId),planning=planningTask(snap,taskId,itemId);
+  const files=[...new Map([...(snap.project.attachments??[]),...(task.attachments??[]),...(item?.attachments??[])].map(file=>[file.id,file])).values()];
+  const materials=[
+    ['任务目标',spec?.goal||item?.expected||taskRequestTitle(task)],['任务背景',current.background],
+    ['研究信息',planning.information],['研究结论',planning.conclusion],
+    ['验收标准',readableCriteria(current).join('\n\n')],['验收方案',current.plan],['交付要求',current.deliverable],
+    ['附件',showFiles?files.map(f=>f.name).join('、'):''],
+  ].filter((entry):entry is [string,string]=>!!entry[1]);
+  return <details className="qd-product-dispatch-material">
+    <summary>查看随任务发送的资料（{materials.length} 项）</summary>
+    <dl>{materials.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+  </details>;
+}
+
 export function ProductDispatchDock({ onManage }: { onManage: () => void }) {
   const { snap, api, toast, drag, setDrag } = useWorkdeck();
   const materialReview=useTaskMaterialReview();
@@ -100,15 +126,8 @@ export function ProductDispatchDock({ onManage }: { onManage: () => void }) {
   const key = task && taskKey(task.id, item?.id);
   const ledger = key ? snap.collaboration?.tasks[key] : undefined;
   const spec = ledger && snap.collaboration?.specs.find(record => record.key === key && record.revision === ledger.specRevision);
-  const planning = task ? planningTask(snap, task.id, item?.id) : {};
   const available = Boolean(task && (!target?.itemId || item) && (!target?.projectId || target.projectId === snap.project.id) && !task.completion && !['done','cancelled','in_review'].includes(item?.status ?? ledger?.status ?? ''));
   const running = rows.some(row => row.taskId === task?.id && row.itemId === item?.id && row.state !== 'failed');
-  const files = [...new Map([...(snap.project.attachments ?? []), ...(task?.attachments ?? []), ...(item?.attachments ?? [])].map(file => [file.id, file])).values()];
-  const materials = [
-    ['任务目标', spec?.goal || item?.expected || task?.originalTitle || task?.title],
-    ['研究信息', planning.information], ['研究结论', planning.conclusion],
-    ['验收标准', spec?.criteria.join('\n')], ['交付要求', planning.deliverable], ['附件', selected.length <= 1 ? files.map(f => f.name).join('、') : ''],
-  ].filter((entry): entry is [string, string] => !!entry[1]);
   const comparisonMode = Boolean(available && spec && desktopHost()?.compareTaskAgents);
   const toggle = (id: string) => {
     setError('');
@@ -183,7 +202,7 @@ export function ProductDispatchDock({ onManage }: { onManage: () => void }) {
         onClick={() => { setComparison({target}); close(); }}>请多个 Agent 出方案</button>}
       {task&&!item&&selected.length===1&&selected[0]!==self&&canPrepareMaterials(snap,task)&&
         <SavedTaskMaterialRow project={snap} task={task} busy={pending} open={pick}/>}
-      <details className="qd-product-dispatch-material"><summary>查看随任务发送的资料（{materials.length} 项）</summary><dl>{materials.map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></details>
+      <DispatchMaterials snap={snap} target={target} showFiles={selected.length<=1}/>
     </ConfirmDialog>}
     {materialReview.dialog}
     {task&&picking&&<SavedTaskMaterialPicker key={task.id} project={snap} task={task} view={picking} close={()=>pick(undefined)}/>}

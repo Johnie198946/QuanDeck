@@ -1,3 +1,4 @@
+import { taskRequirementsReader, requirementSummary } from './projections/taskRequirements';
 import { projectGoal } from './projectGoal';
 import type { IdeaPlan, Snapshot, TaskDraft } from './types';
 
@@ -29,10 +30,11 @@ export function discussionLessonTopic(scope: ReturnType<typeof discussionScope>,
 
 export function discussionScopeBrief(snapshot: Snapshot, plan: IdeaPlan, scope: string) {
   const value = discussionScope(snapshot, plan, scope);
+  const requested=plan.scope!=='project'&&requirementSummary(taskRequirementsReader(snapshot)(plan.taskId,plan.itemId??undefined));
   return [
     `本次范围类型：${({ project: '项目方向', task: '任务方向', subtask: '子任务方向', section: '所选章节' })[value.kind]}。${value.section ? `仅限「${value.section.title}」。` : ''}`,
     `当前任务目标${value.specRevision ? `（台帐要求 v${value.specRevision}）` : ''}：${value.goal}`,
-    value.criteria.length ? '当前验收标准：\n' + value.criteria.map(text => `- ${text}`).join('\n') : '',
+    requested?'当前验收标准与用户要求：\n'+requested:value.criteria.length ? '当前验收标准：\n' + value.criteria.map(text => `- ${text}`).join('\n') : '',
     value.kind === 'project' ? '围绕整个项目确定方向与独立业务任务。' : '项目与上级内容仅作约束背景；本次只细化当前范围，不重建项目、祖先任务或兄弟任务。无需为了形式再次拆分已经具体的子任务。',
     value.children.length ? '当前已有下级任务（沿用这些分工，不重复创建）：\n' + value.children.map(child => `- ${child.title}：${child.expected ?? ''}`).join('\n') : '',
     '已有明确目标和验收标准时直接给出本范围的执行方法、大纲和内容，只询问真正阻塞的缺失条件，不强制多轮澄清。',

@@ -1,3 +1,4 @@
+import { readableCriteria } from './projections/taskRequirements';
 import {sourceCoverage} from './ledgerCoverage';
 import {fieldNames,labelledInputs} from './ledgerFields';
 import type {buildProjectRelayMemory} from './projectRelayMemory';
@@ -121,7 +122,8 @@ export function projectLedgerTable({ledger,blackboard}:Memory) {
       projectId:ledger.project.id,originRevision:task.originRevision??null,assignedAgent:task.assignedAgent??null,
       priority:task.priority??null,estimate:task.estimate??null,planned:task.planning??null,originalTitle:task.originalTitle??null,
       background:task.background??null,approach:task.approach??null,specReason:task.specReason,specRecordedAt:task.specRecordedAt,
-      goal:task.goal||task.title, criteria:task.criteria, delivery:task.delivery??null,
+      goal:task.goal||task.title, criteria:task.criteria, readableCriteria:readableCriteria(task),
+      ...(task.criterionNotes?.length&&{criterionNotes:task.criterionNotes}),delivery:task.delivery??null,
       due:task.due??null, schedule:task.schedule??[],
       inputs,evidence,coverage,fileIds,paths:locations(fileIds),comments,dimensions:ledger.dimensions.find(f=>f.key===task.key&&!f.inputId),
       extracts:labelledInputs([{id:'background',text:task.background},{id:'goal',text:task.goal},...inputs]),
@@ -212,7 +214,8 @@ export function renderLedgerTable(table:ProjectRegisterTable,includeTrace=true) 
       titles(row.previous),row.comments.map(c=>c.text).join(' · '),row.latest?.text,
       row.fileIds.map(id=>files.get(id)).join('、'),row.nextStep,titles(row.following),'v'+row.specRevision])),
     '',...(table.rows.length?['## 任务要求与补充','',line(['任务','初版要求','当前要求','验收口径','选段及补充']),line(Array(5).fill('---')),
-      ...table.rows.map(row=>line([row.title,row.firstRequirement?.goal,row.requirement.goal,row.criteria.join(' / '),
+      ...table.rows.map(row=>line([row.title,row.firstRequirement?.goal,[row.requirement.goal,row.background&&'背景：'+row.background,
+        row.delivery&&'预期成果：'+row.delivery,row.approach&&'验收方案：'+row.approach].filter(Boolean).join(' / '),row.readableCriteria.join(' / '),
         row.inputs.map((item,i)=>String(i+1)+'. '+item.text).join(' / ')])),'']:[]),
     ...(includeTrace&&mapping.length?['## 输入与输出','',line(['任务','输出','已传递','已核对采用','输出位置','依据','验收项']),line(Array(7).fill('---')),...mapping,'']:[]),
     ...(table.files.length?['## 材料索引','',line(['原名','相对工作区的路径','校验值']),line(Array(3).fill('---')),

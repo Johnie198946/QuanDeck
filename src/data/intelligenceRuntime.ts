@@ -5,7 +5,7 @@ import type { Snapshot } from './types';
 import type { RuntimeDriver } from './runtimeContracts';
 import { createAIProvider, type AIProvider, type SystemConnection } from './aiProvider';
 import { firstSystemAgent } from './systemAgent';
-import { beginIntelligenceJob, requestTaskTitleIn, finishTaskTitleJob, ensureIntelligence, failIntelligenceJob, finishIntakeJob, finishSummaryJob, intelligenceSourceSeq, requestSummaryIn, type IntelligenceResult } from './intelligence';
+import { beginIntelligenceJob, requestTaskTitleIn, finishTaskTitleJob, ensureIntelligence, failIntelligenceJob, finishIntakeJob, finishSummaryJob, intelligenceSourceSeq, latestSummaryForContext, summaryRequirementsKey, requestSummaryIn, type IntelligenceResult } from './intelligence';
 
 export function systemConnection(snapshot: Snapshot): SystemConnection {
   let configured: unknown;
@@ -24,7 +24,7 @@ export class IntelligenceRuntime {
   private activeProjects = new Map<string,string>();
   private stopListening: () => void;
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
-  private seen = new Map<string, number>();
+  private seen = new Map<string, string>();
   private active = new Map<string, Promise<void>>();
   private queue: { projectId: string; jobId: string; completed: Promise<void>; finish: () => void }[] = [];
   private scanning: Promise<void> | null = null;
@@ -79,10 +79,12 @@ export class IntelligenceRuntime {
             if (receipt?.ok) this.enqueue(snapshot.project.id, receipt.jobId);
           }
           const projectId = snapshot.project.id, seq = intelligenceSourceSeq(snapshot), previous = this.seen.get(projectId);
-          this.seen.set(projectId, seq);
-          if (seq === previous || seq === 0) continue;
+          const requirementsKey=summaryRequirementsKey(snapshot),version=seq+'|'+(requirementsKey??'');
+          this.seen.set(projectId, version);
+          if (version === previous || seq === 0) continue;
           const state = snapshot.intelligence?.summaryState;
-          if (state?.blockedSourceSeq !== undefined && seq <= state.blockedSourceSeq || state?.status === 'ready' && state.sourceSeq === seq) continue;
+          if (state?.blockedSourceSeq !== undefined && seq <= state.blockedSourceSeq && state.blockedRequirementsKey===requirementsKey ||
+              state?.status === 'ready' && latestSummaryForContext(snapshot)) continue;
           if (unavailable && state?.status !== 'running' && state?.status !== 'queued') {
             // Keep the same visible reason and manual retry, without copying
             // the entire ledger into a job which has no possible provider.
@@ -91,7 +93,7 @@ export class IntelligenceRuntime {
             this.base.mutateRuntimeProject(projectId, d => {
               const intel = ensureIntelligence(d);
               if (intel.summaryState.status === 'running' || intel.summaryState.status === 'queued' || intelligenceSourceSeq(d) !== seq) return;
-              intel.summaryState = {status:'failed', dirty:true, error:unavailable, sourceSeq:seq, blockedSourceSeq:seq};
+              intel.summaryState = {status:'failed', dirty:true, error:unavailable, sourceSeq:seq, blockedSourceSeq:seq,blockedRequirementsKey:requirementsKey};
             });
             continue;
           }

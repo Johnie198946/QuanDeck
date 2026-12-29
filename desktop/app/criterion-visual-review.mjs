@@ -63,10 +63,18 @@ export function createCriterionVisualReviewer({ readRun, readAttachment, readPro
     const project = await readProject(projectId);
     const session = Object.values(project?.sessions ?? {}).find(s => s.runtime?.runId === runId && s.runtime?.dispatchId === run.dispatchId && s.taskId === taskId);
     const task = project?.tasks?.[taskId];
-    // The pinned spec still owns the criterion and evidence binding. Supplement it
-    // with the locally saved output card so a generic criterion has a reviewable scope.
-    const boundContext = project?.collaboration?.contextPackages?.find(row => row.id === session?.runtime?.collaboration?.contextPackageId);
-    const savedDeliverable = task && readSavedDeliverable ? await readSavedDeliverable(project, taskId, workItemId) : undefined;
+    // A later edit must not change the standard for an in-flight review.
+    // Older execution packages only recorded the output card separately.
+    const binding=session?.runtime?.collaboration;
+    const boundContext = binding?.contextPackageId && project?.collaboration?.contextPackages?.find(row => row.id === binding.contextPackageId);
+    const key=workItemId ? taskId+'::'+workItemId : taskId;
+    if(boundContext?.taskRequirements!==undefined && (boundContext.key!==key || boundContext.runId!==binding.runId ||
+        boundContext.specRevision!==binding.specRevision ||
+        !Array.isArray(boundContext.criteria) || [...entries.keys()].some(i=>boundContext.criteria[i]!==criteria[i])))
+      throw mismatch('验收要求与本次派发不一致');
+    const pinned=boundContext?.taskRequirements;
+    const savedDeliverable = pinned!==undefined ? pinned?.deliverable :
+      task && readSavedDeliverable ? await readSavedDeliverable(project, taskId, workItemId) : undefined;
     const deliverable = typeof savedDeliverable === 'string' ? savedDeliverable.trim().slice(0, 4000) : '';
     const htmlPrototype = /\bhtml\b.{0,18}(?:原型|预览)|(?:原型|预览).{0,18}\bhtml\b/iu.test(deliverable);
     const submittedFiles = [...new Set(files.flatMap(file => typeof file.path === 'string' ? [file.path] : []))].slice(0, 32);
@@ -101,7 +109,9 @@ export function createCriterionVisualReviewer({ readRun, readAttachment, readPro
       if (numbers.length + originals.length > 8) throw unavailable('一条要求的配图超过单次复核范围');
       const images = [...numbers.map(n => pictures[n-1]), ...originals].map(compactImage);
       if (images.reduce((size,url) => size + url.length,0) > 11200000) throw unavailable('图片超过可读复核范围');
-      if (!originals.length && /(?:按|参[照考]|依据|对[照比]|匹配|一致|还原).{0,8}(?:原图|设计图|附图|设计稿)|(?:设计图|原图|设计稿).{0,8}(?:一致|匹配)/u.test(criteria[index]))
+      const criterionNote=pinned?.criterionNotes?.find(card=>card.original===criteria[index]);
+      const requirement=[criteria[index],criterionNote?.title,criterionNote?.summary,criterionNote?.detail].filter(Boolean).join('\n');
+      if (!originals.length && /(?:按|参[照考]|依据|对[照比]|匹配|一致|还原).{0,8}(?:原图|设计图|附图|设计稿)|(?:设计图|原图|设计稿).{0,8}(?:一致|匹配)/u.test(requirement))
         throw mismatch('要求 ' + (index+1) + '需要对照已绑定的原始参考图');
       let input = { requestId: randomUUID(), projectId, connectionId: run.connectionId, tool: run.tool,
         kind: 'delivery-visual-review', images, outputSchema, timeoutMs: 90000,
@@ -112,6 +122,8 @@ export function createCriterionVisualReviewer({ readRun, readAttachment, readPro
           '若该条只是「按任务目标逐项核对，保留原文中的限制」一类通用要求，必须结合已保存的交付范围与原任务目标判断。若有明确的验收要求，仍须逐项满足。',
           htmlPrototype && '本轮评审可操作的 HTML 原型。真实产品接入和功能上线属于后续开发。判断依据是原型结果图所显示的组件、状态及变化。需要核实点击本身时说明静态图的证据边界，不要把未实施产品功能作为拒绝原型的理由。',
           JSON.stringify({criterionIndex:index, requirement:criteria[index],
+            criterionNote,
+            acceptancePlan:pinned?.plan||undefined,
             taskGoal:typeof boundContext?.goal === 'string' ? boundContext.goal.slice(0, 24000) : undefined,
             savedDeliverable:deliverable || undefined, submittedFiles, checklist:checklistText,
             originalReferenceImages:originals.map((_,i) => numbers.length+i+1), evidence:rows.map(row=>({...row,image:numbers.indexOf(row.image)+1}))}),

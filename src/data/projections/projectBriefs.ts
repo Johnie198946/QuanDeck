@@ -1,3 +1,5 @@
+import { taskRequestTitle } from '../taskBriefFields';
+import { taskRequirementsReader, requirementSummary } from './taskRequirements';
 import { projectGoal } from '../projectGoal';
 import { isGeneratedDiscussionSummaryDecision } from '../discussionAuthority';
 import type { KnowledgeNote } from '../knowledgeNotes';
@@ -94,18 +96,23 @@ function taskEvidence(card: BoardCard): BriefEvidence {
     projectId: card.projectId, projectName: card.project, cardKey: card.key, taskId: card.taskId, noteId: card.noteId, todoId: card.todoId };
 }
 
-function cardEvidence(card: BoardCard): BriefEvidence[] {
+function cardEvidence(card: BoardCard,read?:ReturnType<typeof taskRequirementsReader>,sourceTask?:Snapshot['tasks'][string]): BriefEvidence[] {
   const task = taskEvidence(card);
+  const withRequirements=(text:string,item?:string)=>{
+    const summary=read&&card.taskId&&requirementSummary(read(card.taskId,item));
+    return summary?text+'\n当前要求（不代表已完成）\n'+summary:text;
+  };
+  task.text=withRequirements(task.text);
   const evidence: BriefEvidence[] = [task];
   for (const [i, source] of card.sources.entries()) evidence.push({ ...task, id: key('source', card.key, source.id ?? i),
-    kind: 'source', title: source.title, text: source.text, at: source.at, noteId: source.noteId, todoId: source.todoId, lineIndex: source.lineIndex });
+    kind: 'source', title: source.title, text: sourceTask&&sourceTask.originalTitle===source.text?taskRequestTitle(sourceTask):source.text, at: source.at, noteId: source.noteId, todoId: source.todoId, lineIndex: source.lineIndex });
   for (const entry of card.progress) evidence.push({ ...task, id: key('progress', card.key, entry.id),
     kind: 'progress', text: entry.text, at: entry.at });
   for (const result of card.results) evidence.push({ ...task, id: key('result', card.key, result.id), kind: 'result',
     title: result.title, text: result.text, at: result.at, ai: result.ai, itemId: result.itemId, resultId: result.id });
   // Subtask names and exact IDs are searchable even before a result has been submitted.
   for (const step of card.steps) evidence.push({ ...task, id: key('step', card.key, step.id), kind: 'task', title: step.title,
-    text: [card.title, step.owner, step.state].filter(Boolean).join(' · '), itemId: step.id, at: '' });
+    text: withRequirements([card.title, step.owner, step.state].filter(Boolean).join(' · '),step.id), itemId: step.id, at: '' });
   return evidence;
 }
 
@@ -248,9 +255,10 @@ function currentSummary(evidence: BriefEvidence[]) {
   return prefix + ' · ' + (resultExcerpt(change.text, 72) || change.title);
 }
 
-export function buildProjectBriefs(projects: Snapshot[], cards: BoardCard[], notes: KnowledgeNote[], now: number) {
+export function buildProjectBriefs(projects: Snapshot[], cards: BoardCard[], notes: KnowledgeNote[], now: number, requirementNotes=notes) {
   const active = projects.filter(project => project.project.id && !project.project.deletedAt);
   const projectNames = new Map(active.map(snapshot => [snapshot.project.id, snapshot.project.name]));
+  const readers=new Map(active.map(project=>[project.project.id,{read:taskRequirementsReader(project,requirementNotes),tasks:project.tasks}]));
   const cardsByProject = new Map<string, BoardCard[]>();
   const evidence: BriefEvidence[] = [];
   for (const card of cards) {
@@ -259,7 +267,8 @@ export function buildProjectBriefs(projects: Snapshot[], cards: BoardCard[], not
     const group = cardsByProject.get(id) ?? [];
     group.push(card);
     cardsByProject.set(id, group);
-    for (const entry of cardEvidence(card)) evidence.push(entry);
+    const owner=readers.get(id);
+    for (const entry of cardEvidence(card,owner?.read,card.taskId?owner?.tasks[card.taskId]:undefined)) evidence.push(entry);
   }
   for (const snapshot of active) {
     for (const entry of decisionEvidence(snapshot, cardsByProject.get(snapshot.project.id) ?? [])) evidence.push(entry);

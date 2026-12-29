@@ -1,3 +1,4 @@
+import { activeCriteria, hasSavedChecks, requiredDeliveries } from './projections/taskRequirements';
 import {currentRelayReply, matchesRelayReply, noteQueryOutcome, relayTaskProgress, type RelayReply, type RelayReplyRef} from './relayReply';
 import {currentDeliverySlots} from './deliveryContract';
 import {noteDefaultDelivery, noteReplyDelivery} from './noteRequirement';
@@ -91,11 +92,10 @@ export function canCompleteReply(snapshot:Snapshot,taskId:string,reply:RelayRepl
   }
   // A project task may cite notes as material without having a note input.
   // Explicit outputs and custom checks still need their own submission.
-  const deliverables=[task.brief?.deliverable,snapshot.projectPlanning?.tasks[taskId]?.deliverable];
+  if(hasSavedChecks(snapshot,taskId))return false;
   const spec=ledger.specs.find(entry=>entry.key===taskId && entry.revision===row.specRevision);
-  if(spec?.criteria.some(value=>!isDefaultAcceptanceCriterion(value)) ||
-      deliverables.some(value=>value && value!==noteDefaultDelivery && value!==noteReplyDelivery) ||
-      task.brief?.criteria?.some(value=>!isDefaultAcceptanceCriterion(value)))return false;
+  if(activeCriteria(spec,task.brief?.criteria,undefined,snapshot).some(value=>!isDefaultAcceptanceCriterion(value)) ||
+      requiredDeliveries(snapshot,taskId).some(value=>value!==noteDefaultDelivery && value!==noteReplyDelivery))return false;
   const state=relayTaskProgress(snapshot,taskId)?.state;
   return state==='reply_pending' || state==='reply_confirmed';
 }

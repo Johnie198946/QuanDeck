@@ -132,7 +132,7 @@ export async function answerProjectMessage(snapshot: Snapshot, note: KnowledgeNo
     ?? (quote && questionBranch(undefined,quote.text,branches));
   if(scope && !branch)return {source:'local',text:'原任务已移除或归档，当前项目中已无法定位。'};
   let places:string|undefined;
-  const facts=branch && branchFacts(snapshot,branches,branch);
+  const facts=branch && branchFacts(snapshot,branches,branch,[note]);
   const resource=references?.find(ref=>ref.kind==='resource'||ref.kind==='attachment');
   const briefMode=!resource&&!tripMode && asksForTaskBrief(question);
   const tripOutline=tripMode ? savedTripOutline((note as KnowledgeNote & {projectTripPlan?:TripPlan}).projectTripPlan) : '';

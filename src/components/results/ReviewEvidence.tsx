@@ -1,3 +1,4 @@
+import { submissionRequirements, savedRequirementsText } from '../../data/projections/taskRequirements';
 import { useCallback, useMemo, useState } from 'react';
 import type { CollaborationArtifact } from '../../data/collaboration';
 import { assessCriterionEvidence } from '../../data/evidencePreflight';
@@ -218,6 +219,7 @@ export function ReviewEvidence(props:EvidenceProps) {
   const ledger=snapshot.collaboration!, binding=ledger.tasks[artifact.key];
   const task = binding.workItemId ? snapshot.orchestrations?.[binding.taskId]?.items[binding.workItemId] : snapshot.tasks[binding.taskId];
   const submission = ledger.submissions.find(s=>s.key===binding.key && s.artifactId===artifact.id);
+  const saved=savedRequirementsText(submissionRequirements(snapshot,submission));
   const priorIds = new Set(ledger.submissions.filter(s=>s.key===binding.key && s.specRevision===submission?.specRevision).map(s=>s.artifactId));
   const previous = ledger.artifacts.filter(a=>a.key===binding.key && a.version<artifact.version && priorIds.has(a.id)).sort((a,b)=>b.version-a.version)[0];
   const groups=useMemo(()=>reviewGroups(rows),[rows]), [selected,setSelected]=useState(0);
@@ -227,6 +229,7 @@ export function ReviewEvidence(props:EvidenceProps) {
   const originals=new Set(groups.flatMap(g=>g.images.map(img=>img.id)));
   const supporting=[...new Map([...(task?.attachments ?? []),...(task?.inputs?.flatMap(i=>i.attachments??[]) ?? [])].map(f=>[f.id,f])).values()].filter(file=>!originals.has(file.id));
   return <div className="qr-evidence">
+    {saved&&<details><summary>派发时的验收说明与要求</summary><p className="whitespace-pre-wrap">{saved}</p></details>}
     {groups.length>1 && <div className="qr-tabs" aria-label="选择核对要求">{groups.map((g,i)=><button type="button" key={g.indexes.join(':')} aria-pressed={selected===i} onClick={()=>setSelected(i)}>要求 {i+1}{assessment.rows.some(row=>g.indexes.includes(row.index)&&!row.ready) ? ' · 待补证' : ''}</button>)}</div>}
     {groups[selected] && <EvidenceGroup key={groups[selected].indexes.join(':')} {...props} group={groups[selected]} groupIndex={selected} groupCount={groups.length} previous={previous} answerPreview={answerPreview}/>}
     {!answerPreview && !props.sharedDocument && !!(artifact.criterionReviewHash || artifact.criterionEvidence?.length) && <OriginalDelivery snapshot={snapshot} artifact={artifact}/>}

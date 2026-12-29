@@ -67,7 +67,7 @@ export function methodEvidence(snapshot:Snapshot,task:Task,run?:AnalysisTaskRun,
   const stored=data.title.trim(),heading=item?stored:noteLinkedTaskTitle(task).trim();
   const summary=[spec?.goal,item?.expected,!item?task.noteGoal:undefined,!item?task.originalTitle:undefined,...inputs.map(i=>i.original)]
     .find(text=>text?.trim() && text.trim()!==stored && text.trim()!==heading);
-  return {inputs,files,steps,tool,logic:method?.logic,source:method?.source,summary,criteria:spec?.criteria.filter(s=>s.trim())??[]};
+  return {inputs,files,steps,tool,logic:method?.logic,source:method?.source,summary};
 }
 
 type HistoryCard = Pick<AnalysisTaskEvent,'id'|'activity'> & {at?:string;phase:AnalysisTaskEvent['phase']|'reply';percent?:number|null;detail?:string};

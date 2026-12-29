@@ -1,3 +1,4 @@
+import { submissionRequirements, savedRequirementsText } from './projections/taskRequirements';
 import {fieldBasis,currentFields,readFieldDraft,checkReplacement,type LedgerFields} from './ledgerFields';
 import {inputStamp,taskInputs} from './ledgerInputs';
 import {verifyTaskUse,type VerifiedUse} from './ledgerMappings';
@@ -218,6 +219,8 @@ export interface CollaborationPolicy {
   autoAdopt: boolean;
 }
 export interface CollaborationContext {
+  /** Saved fields sent at claim time. Null records a deliberately empty card. */
+  taskRequirements?:import('./projections/taskRequirements').TaskRequirements|null;
   reviewEvidence?: ReviewEvidencePin;
   /** An explicitly selected design reference can be a returned candidate. */
   continuationReference?: ResultContinuationPin;
@@ -1148,7 +1151,7 @@ export function buildContextPackage(
       "\n" +
       artifact.body +
       "\n候选验收条件：" +
-      latestSpec(c, target).criteria.join("；");
+      [latestSpec(c,target).criteria.join("；"),savedRequirementsText(submissionRequirements(snapshot,submission))].filter(Boolean).join("\n");
 
     sources.push({
       id: artifact.id,

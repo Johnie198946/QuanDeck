@@ -179,6 +179,8 @@ export function ProjectManagementView({onOpenNote,snapshot,library,materials,onT
             <h2>{next.watch?'需要处理':'下一项交付'}</h2>
             <button type="button" className="qpm-next-task" onClick={()=>openTask(next.taskId)}>{next.title}<Icon name="arrow-right" size={16}/></button>
             <p>{[next.owner&&'负责人 · '+next.owner,next.date&&next.days!==0&&next.date+' 到期',...next.tags].filter(Boolean).join(' · ')}</p>
+            {next.evidence.background&&<p>背景 · {next.evidence.background}</p>}
+            {next.evidence.plan&&<p>验收方案 · {next.evidence.plan}</p>}
             {next.evidence.deliverable&&<p>交付物 · {next.evidence.deliverable}</p>}
             {next.evidence.criteria?.map((c,i)=><p key={i} className="qpm-criterion"><Icon name="check-square" size={15}/>{c}</p>)}
             {next.evidence.block&&<p>当前阻碍 · {next.evidence.block}</p>}
