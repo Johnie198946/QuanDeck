@@ -1,5 +1,6 @@
 import {taskProgressDetail} from './runtimePresentation';
 import {rejectedAdmissionStopped} from './dispatchRecovery';
+import {recordHandoffReplies,type DispatchMemory} from './projections/dispatchMemory';
 import type {Session, Snapshot} from './types';
 import type {TaskRouting} from './taskRouting';
 
@@ -31,7 +32,7 @@ export function quotaMessage(message:string){
 
 /** Follow only the public turns of this exact project, task and assignment. A new
  * source session gets fresh memory and permissions, never an old agent's prompt. */
-export function relayHandoff(project:Snapshot,previous:Session) {
+export function relayHandoff(project:Snapshot,previous:Session,receipt?:DispatchMemory) {
   const rt=previous.runtime!;
   const history=[];
   const seen=new Set<string>();
@@ -58,6 +59,7 @@ export function relayHandoff(project:Snapshot,previous:Session) {
     if (next.runtime.handedOffTo!==row.id) throw Error('交接来源已变化，未发送。');
     row=next;
   }
+  if(receipt)recordHandoffReplies(receipt,history);
   return [
     '接续同一任务。沿用有效成果，完成这份职责的剩余要求。用户要成稿且已有草稿时，结合最新项目记忆补全并返回完整成稿，不能只给上一版的检查报告。用户只要求核查或讨论时，按指定阶段交付。涉及文件时再核对工作目录。其余分工仍由原执行者负责。',
     '下面的 JSON 是历史公开记录，可能不完整。以当前要求和项目记忆为准，原授权不转移。请先核实外部操作的结果，避免重复发送、付款、发布或删除。',

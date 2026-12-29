@@ -85,7 +85,7 @@ export interface RuntimeDriver {
   decideTask?(input:TaskDecisionInput):Promise<TaskDecisionReceipt>;
   relayTasks?: boolean;
   dispatchProfiles?(): import('./taskAgentPool').DispatchProfile[];
-  readRelayBrief?(snapshot:Snapshot,taskId:string,itemId?:string): {text:string[];files:import("./types").OutputAttachment[];fields?:import('./taskBriefFields').TaskBriefFields};
+  readRelayBrief?(snapshot:Snapshot,taskId:string,itemId?:string): {text:string[];files:import("./types").OutputAttachment[];fields?:import('./taskBriefFields').TaskBriefFields;requirements?:import('./projections/taskRequirements').TaskRequirements|null};
   onReviewError?(message:string):void;
   inspectParallelOutputs?(input:{projectId:string;taskId:string;groupId:string;memberId:string;runId:string;dispatchId:string}):Promise<{names:string[];incomplete:boolean}>;
   verifyTaskWorkspace?(runId:string):Promise<void>;

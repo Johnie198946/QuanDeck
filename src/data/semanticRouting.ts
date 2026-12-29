@@ -39,8 +39,8 @@ export async function askLead(driver:RuntimeDriver,project:Snapshot,task:Task,bi
   const roster=candidates.map((c,i)=>({key:'A'+(i+1),agent:c.tool,name:c.name,active:c.load,lead:c.id===leader.id}));
   const byKey=new Map(roster.map((row,i)=>[row.key,candidates[i].id]));
   const agent={type:'string',enum:roster.map(row=>row.key)};
-  const card=driver.readRelayBrief?.(project,task.id)?.fields;
-  const memory=dispatchProjectMemory(project,undefined,task.id,card);
+  const brief=driver.readRelayBrief?.(project,task.id),card=brief?.fields;
+  const memory=dispatchProjectMemory(project,undefined,task.id,card,brief?.requirements);
   const reply=await request(driver,project.project.id,binding,[
     '你是这项任务的主 Agent。本轮只给出执行安排和可验证的交付标准，实际任务在后续会话执行。只返回符合契约的 JSON。',
     '结合用户完整要求、最新补充、项目记忆和同项目重叠项，判断是否值得并行、由谁处理、如何交付。检查每一条要求都有人负责。预算、时限等共同约束放进 criteria，不能单独分派。',

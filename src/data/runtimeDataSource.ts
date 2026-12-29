@@ -943,11 +943,12 @@ class RuntimeSource {
       const memory:Pick<CollaborationContext,'projectInputPin'>={};
       const fromId=handoff?.fromSessionId ?? (previous && rejectedAdmissionStopped(previous) ? previous.id : undefined);
       const predecessor=fromId ? latest.sessions[fromId] : undefined;
-      const bridge=predecessor?.runtime?.relay ? relayHandoff(latest,predecessor) : handoff?.brief;
+      const document=dispatchProjectMemory(latest,memory,taskKey(taskId,itemId),brief?.fields,brief?.requirements);
+      const bridge=predecessor?.runtime?.relay ? relayHandoff(latest,predecessor,memory.projectInputPin?.memoryReceipt) : handoff?.brief;
       const reference=routing?.reference ?? (!itemId && latest.tasks[taskId].routing?.reference);
       const route=routing ?? (!itemId ? latest.tasks[taskId].routing : undefined);
       const prompt = [...parts,reference,deliveryCheck(route?.criteria),
-        dispatchProjectMemory(latest,memory,taskKey(taskId,itemId),brief?.fields),preparationContext(latest,taskId,itemId),
+        document,preparationContext(latest,taskId,itemId),
         projectOverlapHint(projectOverlap(latest,latest.tasks[taskId])),bridge,taskReplyGuide].filter(Boolean).join('\n\n');
       if (bridge && prompt.length>100000) throw Error('交接材料超出这条连接的容量，未截断或发送。');
       const session=makeRelaySession({projectId,taskId,agentId,title,itemId,connection,prompt,inputIds,pin:memory.projectInputPin});
@@ -2318,8 +2319,10 @@ class RuntimeSource {
         const latest = await this.locateSession(session.id);
         if (latest?.session.runtime?.runId !== runId || latest.snapshot.tasks[rt.taskId]?.manualClosure)
           throw Error('任务或会话在发送前已更新');
+        const workItem=rt.parallelGroupId?undefined:rt.workItemId;
+        const currentBrief=this.driver.readRelayBrief?.(latest.snapshot,rt.taskId,workItem);
         forwarded = {prompt:[displayPrompt,attachmentText,travel,
-          dispatchProjectMemory(latest.snapshot,turn,taskKey(rt.taskId,rt.parallelGroupId?undefined:rt.workItemId)),
+          dispatchProjectMemory(latest.snapshot,turn,taskKey(rt.taskId,workItem),undefined,currentBrief?.requirements),
           !rt.parallelGroupId && taskReplyGuide].filter(Boolean).join('\n\n'),displayPrompt};
       }
       const saveReceipt = (status:'sending'|'sent'|'failed'|'unknown', error?:string) => {

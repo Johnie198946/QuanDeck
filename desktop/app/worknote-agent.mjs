@@ -154,8 +154,37 @@ async function resolvePhotos({recheck,data,work,request,guideText,guard,report,a
  }
 }
 
+// Compare explicit equipment/asset totals, never infer quantities by counting
+// list entries. An ordinal, range, subset or quoted previous draft is not a total.
+function totals(text){
+ const rows=[];
+ const normalized=text.normalize('NFKC').replaceAll('*','');
+ for(const m of normalized.matchAll(/(\d{1,4}|[一二三四五六七八九两]?十[一二三四五六七八九]?|[一二三四五六七八九两])\s*([台块套组辆张座间册])\s*(\p{Script=Han}{1,6}?)(?=[\s,.;:!?、。()“”]|$|讲清|组成|构成|展示|呈现|分别|来组织|来说明)/gu)){
+   const before=normalized.slice(Math.max(0,m.index-24),m.index).split('\n').at(-1).trimEnd();
+   if(before&&!/(?:[。,:;!?、]|共计|总计|共有|共|总共是|合计|使用|采用|安排|通过|按照|围绕|需要|配置|改为)$/u.test(before))continue;
+   if(/(?:其中|局部|至少|最多|建议另|旧稿|原先|原来|曾经|此前|上一版|之前|原计划|例如|举例|不再|不要|不是|并非|仅|部分)[^。,;\n]*$/u.test(before))continue;
+   const digit=n=>'零一二三四五六七八九'.indexOf(n);
+   const [tens,ones]=m[1].replace('两','二').split('十');
+   const n=Number(m[1])||(ones===undefined?digit(tens):(digit(tens)||1)*10+digit(ones));
+   if(n>0)rows.push({n,key:m[2]+m[3],text:m[1]+m[2]+m[3]});
+ }
+ return rows;
+}
+export function acceptanceConflict(acceptance,question,draft){
+ if(!acceptance?.length||typeof draft!=='string'||!draft)return;
+ const wanted=acceptance.flatMap(totals),found=totals(draft);
+ for(const {key,n,text} of wanted){
+   if(question.replaceAll(/\s/g,'').includes(key)||wanted.some(w=>w.key===key&&w.n!==n))continue;
+   const items=found.filter(x=>x.key===key);
+   if(items.length&&items.every(x=>x.n===items[0].n&&x.n!==n))
+     return {message:'验收说明写的是“'+text+'”，稿件写成了“'+items[0].text+'”。',
+       corrected:body=>typeof body==='string'&&totals(body).some(x=>x.key===key&&x.n===n)};
+ }
+}
+export const repairAcceptance=issue=>'\n'+issue.message+'请按本轮原话和当前任务要求重新核对全文，在正文中明确写出正确数量，保留其余要求和原定格式。不要用旧稿覆盖验收说明。返回修正后的完整 JSON。';
+
 // Work suggestions use the Studio relay. Only explicit UI confirmation can mutate a document or a task.
-export async function workReply({action,ask,stats,report,signal,guard,parseWorkAnswer,checkStudy,readCardMedia,nativeImage,cacheDir,request,reader}){
+export async function workReply({action,ask,stats,report,signal,guard,parseWorkAnswer,checkStudy,readCardMedia,nativeImage,cacheDir,request,reader,acceptance}){
  const {mode,requestId,noteId,revision}=request;
  if(mode!=='note'||!parseWorkAnswer)throw Error('工作笔记需要更新客户端后再试。');
  const studyPhase=request.work?.studyPhase;
@@ -183,17 +212,21 @@ export async function workReply({action,ask,stats,report,signal,guard,parseWorkA
  const illustrated=value=>value?.blocks.some(b=>b.type==='illustration');
  const charts=value=>value?.blocks.filter(b=>b.type==='matrix'&&b.chart).length||0;
  const lostChart=isDraft&&Array.isArray(data?.blocks)&&data.blocks.filter(b=>b?.type==='chart').length>charts(work);
- const needsRepair=!valid(work)||isDraft&&(!illustrated(work)||lostChart);
+ const prose=value=>value.blocks.filter(b=>b.type==='h'||b.type==='p').map(b=>b.text||b.title).join('\n');
+ const conflict=value=>!planning&&editionActions.has(action)&&valid(value)&&acceptance?.length?
+   acceptanceConflict(acceptance,request.question,prose(value)):undefined;
+ const mismatch=conflict(work);
+ const needsRepair=!valid(work)||isDraft&&(!illustrated(work)||lostChart)||!!mismatch;
  if(needsRepair){
    report('rechecking');
    const fix=isDraft?'按作者确认的全部小节名和顺序逐节写正文，每个标题为 level:2，另给开篇摘要。补上一幅本主题的原创 illustration。图表核对单位和来源，若没有可靠数字请写明缺口，保留定性图解。':
      planning?'只补全 outline 中的主问题、章节标题、论证和证据，保留批注要求，不要写正文。':'找不到时如实说明。';
    try{
-     const retry=await ask(guideText+'\n刚才结果缺少可供编辑的结构。请根据本次原话重新给出完整 JSON。'+fix,undefined,'rechecking',randomUUID());
+     const retry=await ask(guideText+(mismatch?repairAcceptance(mismatch):'\n刚才结果缺少可供编辑的结构。请根据本次原话重新给出完整 JSON。'+fix),undefined,'rechecking',randomUUID());
      const next=unpackCard(retry.answer),parsed=parse(next);
      // An optional visual repair must not lose the usable manuscript or its data.
-     if(parsed&&(!isDraft||!valid(work)||valid(parsed)&&charts(parsed)>=charts(work)&&
-          (illustrated(parsed)||!illustrated(work)&&charts(parsed)>charts(work)))){
+     if(parsed&&(!mismatch||valid(parsed)&&mismatch.corrected(prose(parsed)))&&(!isDraft||!valid(work)||valid(parsed)&&charts(parsed)>=charts(work)&&
+          (illustrated(parsed)||!illustrated(work)&&(!!mismatch||charts(parsed)>charts(work))))){
        work=parsed;data=next;raw=retry.answer;
      }
    }catch{guard()}
@@ -220,6 +253,8 @@ export async function workReply({action,ask,stats,report,signal,guard,parseWorkA
    raw=JSON.stringify({answer:work.answer,outline:work.outline,sources:work.links});
  }else if(work&&editionActions.has(action)){
    if(!valid(work))work.issue='初稿缺少可编辑的章节或正文。可补充资料后重试。';
+   const issue=conflict(work);
+   if(issue)work.issue=work.answer=issue.message+'请核对后重新生成，原文已保留。';
    const candidates=Array.isArray(data?.photos)?data.photos.slice(0,5):[];
    const wantsPhoto=/照片|实景|现场图|配图|展会图|摄影/.test(request.question||'')&&!/(?:不要|不需要|不放|不必|无需|去掉|不用).{0,4}(?:照片|实景|现场图|配图|展会图|摄影)/.test(request.question||'');
    if(candidates.length||wantsPhoto){

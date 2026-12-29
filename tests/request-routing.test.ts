@@ -28,6 +28,7 @@ const grid:[string,ChatChannel|undefined,DeliveryStage,MethodId][]=[
   ['给直属领导写出本周周报','briefing','draft','briefing.period'],
   ['整理明年业务规划和营销方案','briefing','answer','briefing.planning'],
   ['把研究报告改为工作汇报','briefing','draft','briefing.progress'],
+  ['按验收说明撰写工作汇报','briefing','draft','briefing.progress'],
   ['输出包括目标、里程碑和前置依赖的项目计划','management','draft','project.plan'],
   ['项目风险和前置依赖有哪些？','management','answer','project.review'],
   ['旅行规划','travel','answer','travel.consult'],

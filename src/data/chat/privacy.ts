@@ -1,5 +1,5 @@
 // Every excerpt is plain text. Keep credentials, signed link parameters and file locations out of Agent requests and Chat history.
-const secrets=/(?:\b(?:sk-|sk_live_|gh[pousr]_|github_pat_|AIza|xox[baprs]-)[a-z0-9_-]{10,})|(?:\b(?:bearer|password|passwd|token|secret|authorization|api[-_ ]?key)|密码|密钥|口令|验证码|令牌)(?:["' ]*\s*[:：=]\s*["']?|\s+(?!(?:是否|有没有|已经?|尚未)?(?:已|正确)?(?:配置|设置|启用|连接|保存|填写)(?:好|成功|了|过|吗|了吗)?[？?。！\s]*$)|(?:为|是(?!否)))[^"'\s，。；,}{]{3,}|-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/giu;
+const secrets=/(?:\b(?:sk-|sk_live_|gh[pousr]_|github_pat_|AIza|xox[baprs]-)[a-z0-9_-]{10,})|(?:\b(?:bearer|password|passwd|token(?![ \t]+factory(?=$|[ \t\n，。；、,;!?！？]|\.(?:\s|$)))|secret|authorization|api[-_ ]?key)|密码|密钥|口令|验证码|令牌)(?:["' ]*\s*[:：=]\s*["']?|\s+(?!(?:是否|有没有|已经?|尚未)?(?:已|正确)?(?:配置|设置|启用|连接|保存|填写)(?:好|成功|了|过|吗|了吗)?[？?。！\s]*$)|(?:为|是(?!否)))[^"'\s，。；,}{]{3,}|-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/giu;
 export function hasSecret(text:string){return text.search(secrets)>=0}
 // Outbound excerpts drop query strings. In a returned Markdown link, public page
 // selectors belong to the address, while signatures, credentials and tracking do not.

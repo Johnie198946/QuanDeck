@@ -1,7 +1,9 @@
 import {fieldNames} from '../../data/ledgerFieldNames';
-import {useMemo,useState} from 'react';
+import {Fragment,useMemo,useState} from 'react';
 import type {LedgerRow} from '../../data/collaboration';
-import type {Snapshot} from '../../data/types';
+import type {Session,Snapshot} from '../../data/types';
+import {dispatchMemory,sentTaskMemory,type DispatchMemory} from '../../data/projections/dispatchMemory';
+import {formatInboxTime} from '../../data/projections/agentInboxData';
 import {projectDispatchRecords,renderProjectRelayMemory} from '../../data/projectRelayMemory';
 import {memoryExcerpt,workStateNames} from '../../data/projectMemoryFacts';
 import {hashText} from '../../data/contentHash';
@@ -11,6 +13,43 @@ import {Icon} from '../ui/Icon';
 import {ProgressBody} from './ProgressBody';
 
 type Scope={snapshot:Snapshot;row:LedgerRow};
+
+function MemoryRows({memory,preview=false}:{memory:DispatchMemory;preview?:boolean}){
+  return <>
+    {memory.sub&&<><dt>子项目</dt><dd>{memory.sub} · {memory.subCount?memory.subCount+' 条会话与材料':'没有匹配的会话或材料'}</dd></>}
+    {!memory.cardCount&&<><dt>验收说明</dt><dd>{preview?'当前没有可携带的说明':'当时未携带卡片说明'}</dd></>}
+    {memory.groups.map(({label,items,count})=>{
+      if(preview&&['项目目标','生效规范','已确认决定','进展记录','公开回复','批注','已验收成果','附件索引'].includes(label))return null;
+      return <Fragment key={label}><dt>{label}</dt><dd>
+        {items.map((text,i)=><p key={i} style={{whiteSpace:'pre-wrap'}}>{text}</p>)}
+        {count>items.length&&<small>共 {count} 条，展示前 {items.length} 条</small>}
+      </dd></Fragment>;
+    })}
+  </>;
+}
+
+export function TaskMemoryReceipt({snapshot,taskId,itemId,session}:{
+  snapshot:Snapshot;taskId:string;itemId?:string;session?:Session;
+}){
+  const [open,setOpen]=useState(false);
+  const sent=useMemo(()=>sentTaskMemory(snapshot,taskId,itemId,session),[snapshot,taskId,itemId,session]);
+  if(!sent||!session)return null;
+  const agent=snapshot.agents.find(a=>a.id===session.agentId)?.name||'Agent';
+  const heading=sent.handoff?'接手时的项目记忆':'派发时的项目记忆';
+  const content=(memory?:DispatchMemory)=>memory?<dl><MemoryRows memory={memory}/></dl>:
+    <p>无法核验当时的明细，当前资料可能已有变化。</p>;
+  return <details className="qps-memory-receipt" onToggle={e=>setOpen(e.currentTarget.open)}>
+    <summary><Icon name="folder" size={15}/>{heading}
+      {sent.original&&<span>验收说明 {sent.original.cardCount}{sent.original.sub?' · 子项目资料 '+sent.original.subCount:''}</span>}
+      <Icon name="chevron-down" size={14}/></summary>
+    {open&&<div>
+      <strong>{agent} · {sent.at&&formatInboxTime(sent.at)}</strong>
+      <p>只显示当时发送的资料摘要。后续编辑不会改动这份记录。</p>
+      {content(sent.original)}
+      {sent.latest&&<><strong>最近一次补充 · {formatInboxTime(sent.latest.at)}</strong>{content(sent.latest.receipt)}</>}
+    </div>}
+  </details>;
+}
 
 export function TaskSources({snapshot,row}:Scope){
   const {toast}=useWorkdeck();
@@ -56,6 +95,7 @@ function PreviewContent({packet}:{packet:ReturnType<typeof projectDispatchRecord
   const accepted=ledger.artifacts.filter(item=>item.authority==='accepted');
   const files=ledger.files.filter(f=>f.evidence==='registered-attachment');
   const doc=useMemo(()=>renderProjectRelayMemory(packet),[packet]);
+  const memory=useMemo(()=>dispatchMemory(packet),[packet]);
   return <div className="qm-ctx-read">
     <small>按当前版本预览，实际内容以派发时为准。</small>
     <dl>
@@ -68,6 +108,7 @@ function PreviewContent({packet}:{packet:ReturnType<typeof projectDispatchRecord
           {d.metrics.map(m=><p key={m.name}>{m.name}　目标 {m.target}{m.unit}{m.actual && ' · 实测 '+m.actual+m.unit}</p>)}</div>)}</dd></>}
       {!!ledger.transfers.length && <><dt>上游交接</dt><dd>{ledger.transfers.length} 条有效交接</dd></>}
       <dt>任务范围</dt><dd>{selected.map(item=><p key={item.key}>{item.key===current?'本次 · ':''}{item.title} · v{item.specRevision}</p>)}</dd>
+      {memory&&<MemoryRows memory={memory} preview/>}
       {active && <><dt>当前状态</dt><dd>{workStateNames[active.state]??active.state}</dd></>}
       {progress && <><dt>最近进展</dt><dd>{memoryExcerpt(progress.text)}</dd></>}
       {reply && <><dt>公开回复</dt><dd>{reply.excerpt}</dd></>}

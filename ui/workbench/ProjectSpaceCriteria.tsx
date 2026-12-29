@@ -2,16 +2,13 @@ import { useId, useRef, useState } from 'react';
 import { Icon } from '../../src/components/ui/Icon';
 import { blankNote } from '../../src/components/knowledge/noteDraft';
 import { useKnowledgeLibrary } from '../../src/components/knowledge/useKnowledgeLibrary';
-import type { KnowledgeNote } from '../../src/data/knowledgeNotes';
+import { criterionKey, type CriteriaNote, type CriterionCard as Card } from '../../src/data/projections/taskRequirements';
 import { mutateKnowledge } from '../../src/data/knowledgeStore';
 import { analysisNoteId } from './projectAnalysisNotes';
 import { useBriefChange } from './TaskBriefGuard';
 
 const tones = { blue:'蓝色', green:'绿色', amber:'橙色', violet:'紫色' } as const;
 type Tone = keyof typeof tones;
-type Tag = { text:string; tone:Tone };
-type Card = { title:string; summary:string; detail:string; tags:Tag[]; version:number };
-type CriteriaNote = KnowledgeNote & { projectCriteriaCards?:Record<string,Card> };
 const limit = (value:string,length:number) => Array.from(value).slice(0,length).join('');
 
 function Criterion({index,text,entry,projectId,projectName}:{index:number;text:string;entry:string;projectId:string;projectName:string}) {
@@ -63,6 +60,7 @@ function Criterion({index,text,entry,projectId,projectName}:{index:number;text:s
           <label>卡片标题<input autoFocus required value={draft.title} maxLength={2000} onChange={e=>setDraft({...draft,title:e.target.value})}/></label>
           <label>简短描述<input value={draft.summary} onChange={e=>setDraft({...draft,summary:limit(e.target.value,20)})}/></label>
           <label>细节说明<textarea rows={3} maxLength={2000} value={draft.detail} onChange={e=>setDraft({...draft,detail:e.target.value})}/></label>
+          <small>保存后，执行或接手任务的 Agent 和关联项目的帮你记写作都会参考这条说明。</small>
           {draft.tags.map((tag,index)=><div className="qps-criterion-tag-edit" key={index}>
             <input aria-label={'标签 '+(index+1)} placeholder="标签文字" maxLength={12} value={tag.text} onChange={e=>setDraft({...draft,tags:draft.tags.map((t,i)=>i===index?{...t,text:e.target.value}:t)})}/>
             <select aria-label={'标签颜色 '+(index+1)} value={tag.tone} onChange={e=>setDraft({...draft,tags:draft.tags.map((t,i)=>i===index?{...t,tone:e.target.value as Tone}:t)})}>
@@ -91,7 +89,7 @@ function Criterion({index,text,entry,projectId,projectName}:{index:number;text:s
 
 export function ProjectSpaceCriteria({criteria,scope,projectId,projectName}:{criteria:string[];scope:string;projectId:string;projectName:string}) {
   return criteria.length ? <ol className="qps-criteria-cards">{[...new Set(criteria)].map((text,index)=>{
-    const key=JSON.stringify([scope,text]);
+    const key=criterionKey(scope,text);
     return <Criterion key={key} index={index} entry={key} text={text} projectId={projectId} projectName={projectName}/>;
   })}</ol> : <p className="qps-task-empty">尚未记录验收标准。</p>;
 }

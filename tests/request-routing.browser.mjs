@@ -2,6 +2,7 @@
 // follow-up path, substituting only the transport and the provider response.
 import assert from 'node:assert/strict';
 import {homedir} from 'node:os';
+import {openWorkspace} from './fixtures/workspace-ready.mjs';
 import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
 const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
@@ -18,7 +19,7 @@ async function scenario(kind){
     page.setDefaultTimeout(15000);
     page.on('pageerror',e=>errors.push(e.message));
     await page.route('**/*',r=>new URL(r.request().url()).origin===url?r.continue():r.abort());
-    await page.goto(url);
+    await openWorkspace(page,url);
     const home=page.locator('.qds-start.compact');
     await home.waitFor();
     if(kind==='notes')await home.getByRole('button',{name:'打开帮你记'}).click();

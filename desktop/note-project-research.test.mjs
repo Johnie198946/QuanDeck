@@ -335,7 +335,7 @@ test('a moved or withdrawn collection refreshes both affected ledgers, not unrel
   assert.deepEqual([...changedRecordProjects([note],[])],['one']);
   assert.deepEqual([...changedRecordProjects([note],[{...note,records:[{...note.records[0],project:{id:'two'}}]}])],['one','two']);
   const id='project-analysis-test',base={id,revision:1};
-  for(const key of ['collectionChoices','collectionReview','projectOutcome','projectGuideEdits','projectTripPlan'])
+  for(const key of ['collectionChoices','collectionReview','projectOutcome','projectGuideEdits','projectTripPlan','projectCriteriaCards','projectTaskBriefs'])
     assert.deepEqual([...changedAnalysisNotes([base],[{...base,[key]:{new:true}}])],[id]);
   const snapshot={project:{id:'one'}};
   let writes=0;
@@ -345,6 +345,52 @@ test('a moved or withdrawn collection refreshes both affected ledgers, not unrel
   assert.equal(snapshot.project.notebookMemory.projectPlan.total,1);
   refresh([]); assert.equal(writes,2);
   assert.equal(snapshot.project.notebookMemory,undefined);
+});
+
+test('card-only changes synchronize and clearing the last requirement removes the projection',()=>{
+  const snapshot={project:{id:'p'}},before={id:'project-analysis-p',revision:3};
+  const one={...before,projectCriteriaCards:{k:{version:1,detail:'六块屏幕'}}};
+  const two={...before,projectCriteriaCards:{k:{version:2,detail:'九块屏幕'}}};
+  assert.deepEqual([...changedAnalysisNotes([one],[two])],[before.id]);
+  assert.deepEqual([...changedAnalysisNotes([two],[before])],[before.id]);
+  let count=0;
+  const sync=note=>syncNotebookMemory(snapshot,[note],(_,[source])=>({quotes:[],discussions:[],
+    taskRequirements:source.projectCriteriaCards&&{t:{criterionNotes:[source.projectCriteriaCards.k]}}}),
+    (id,apply)=>{assert.equal(id,'p');count++;apply(snapshot);});
+  sync(one);sync(two);sync(two);
+  assert.equal(count,2);
+  assert.equal(snapshot.project.notebookMemory.taskRequirements.t.criterionNotes[0].detail,'九块屏幕');
+  sync(before);
+  assert.equal(snapshot.project.notebookMemory,undefined);
+});
+
+test('writing preserves complete linked criteria ahead of old replies, sibling records and noisy tasks',()=>{
+  const sub='north',owner={project:'p',sub},scope={id:sub},noteId='n';
+  const detail='六块屏幕。'+'核对原材料。'.repeat(70)+'布展配置须于 2 月 12 日前完成。';
+  const tasks=Array.from({length:28},(_,i)=>({key:'other'+i,title:'另一个安排',subproject:scope}));
+  const writingTasks=Object.fromEntries(tasks.map(t=>[t.key,{matched:true,requirements:{cards:[{detail:'长说明'.repeat(600)}]}}]));
+  tasks.push({key:'chosen',subproject:scope,title:'开场讲稿'},{key:'west',subproject:{id:'west'},title:'别组标题'},
+    {key:'cancelled',subproject:scope,title:'已取消',state:'cancelled'});
+  writingTasks.chosen={linked:true,confirmed:true,answer:'旧稿采用四块屏。',requirements:{
+    cards:[{original:'讲稿',title:'展项',summary:'一分钟开场',tags:['主题'],detail}],
+    plan:'照读一段',delivery:'讲稿一份',background:'活动重点',standards:['不虚构展项']}};
+  for(const key of ['west','cancelled'])writingTasks[key]={linked:true,requirements:{cards:[{detail:'不可引用的说明'}]}};
+  const discussion={id:'p',ledger:{project:{id:'p',name:'测试项目'},subprojects:[scope,{id:'west'}],tasks},
+    writingTasks,blackboard:{tasks:[]}};
+  const packet=studioMemoryPacket(discussion,owner,noteId);
+  const facts=JSON.parse(packet.slice(packet.indexOf('\n')+1));
+  const [main]=facts.当前任务要求;
+  assert.equal(main.任务,'chosen');
+  assert.equal(main.验收说明[0].细节,detail);
+  assert.equal(main.验收说明[0].简述,'一分钟开场');
+  assert.deepEqual(main.验收说明[0].标签,['主题']);
+  assert.equal(main.验收方案,'照读一段');
+  assert.equal(facts.任务材料[0].已确认回复非验收,'旧稿采用四块屏。');
+  assert(facts.未列出的要求数>0);
+  assert(packet.indexOf('六块屏幕')<packet.indexOf('四块屏'));
+  assert.match(packet,/不能覆盖用户要求/);
+  assert.doesNotMatch(packet,/别组标题|不可引用的说明/);
+  assert.doesNotMatch(travelMemoryPacket(discussion,owner,noteId),/六块屏幕|四块屏|验收说明/);
 });
 
 test('a project follow-up combines scoped conversation and calendar facts without promoting guesses',()=>{

@@ -182,17 +182,16 @@ export type ConversationFocus={query?:string;task?:string;sub?:string;noteId?:st
 export function selectConversations(rows:ConversationEntry[],focus:ConversationFocus,limit=12){
   const terms=new Set(contextSearchTerms((focus.query||'').slice(0,600)));
   const visible=rows.filter(row=>!row.sub||row.sub===focus.sub||!focus.sub&&!focus.rootOnly);
-  if(visible.length<=limit)return visible;
+  const scoped=!!(focus.sub||focus.task||focus.noteId);
+  if(!scoped&&visible.length<=limit)return visible;
   const ranked=visible.map((row,index)=>{
     const matches=terms.size?contextSearchTerms(row.request).filter(term=>terms.has(term)).length:0;
     // A busy shared notebook must not push the source note and the
     // task's own subproject out of the packet before the final ordering.
-    const local=focus.rootOnly && focus.task;
-    const weight=(focus.task&&row.tasks?.includes(focus.task)?20:0)+
-      (focus.noteId===row.noteId?(local?20:2):0)+(local&&row.sub&&row.sub===focus.sub?6:0)+
-      Math.min(matches,12)+(row.turnId==='intake'?4:0)+(row.review?3:0)+(salient.test(row.request)?2:0);
-    return {row,index,weight:index<3?100:weight};
+    const tier=focus.task&&row.tasks?.includes(focus.task)||focus.noteId===row.noteId?2:row.sub&&row.sub===focus.sub?1:0;
+    const weight=Math.min(matches,12)+(row.turnId==='intake'?4:0)+(row.review?3:0)+(salient.test(row.request)?2:0);
+    return {row,index,tier,weight:index<3?100:weight};
   });
-  return ranked.sort((a,b)=>b.weight-a.weight||a.index-b.index).slice(0,limit)
-    .sort((a,b)=>a.index-b.index).map(item=>item.row);
+  return ranked.sort((a,b)=>b.tier-a.tier||b.weight-a.weight||a.index-b.index).slice(0,limit)
+    .sort((a,b)=>b.tier-a.tier||a.index-b.index).map(item=>item.row);
 }

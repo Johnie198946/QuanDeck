@@ -63,7 +63,7 @@ async function relay(){
     assert.deepEqual(packet.ledger.notebook.conversations?.map(row=>row.turnId),['source','welcome','project']);
     const busy=await read();
     busy.project.notebookMemory!.conversations!.unshift(...Array.from({length:48},(_,i)=>({
-      noteId:'news-'+i,turnId:'daily-'+i,at,request:'今日通知 '+i,
+      noteId:'news-'+i,turnId:'daily-'+i,at,request:'为开放日写一段一分钟的开场白，必须核对预算，接待组要确认 '+i,
     })));
     const ranked=projectDispatchRecords(busy,taskId).ledger.notebook.conversations!;
     assert.equal(ranked.length,32);

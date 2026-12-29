@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto';
-import {previewWork,workReply} from './worknote-agent.mjs';
+import {acceptanceConflict,previewWork,repairAcceptance,workReply} from './worknote-agent.mjs';
 import {readStudioImages} from './note-question-images.mjs';
 import {composePhotoBrief} from './photo-brief.mjs';
 import {draftItinerary} from './travel-draft.mjs';
@@ -87,8 +87,12 @@ function composePlaceRequest(input,options){
 // budget. A provider that ignores cancellation cannot hold the note open.
 async function composeWithAgent(input,options){
   // Do not wait on project memory before delivering a server preview.
-  if(input.mode==='flights')options={...options,projectMemory:undefined};
-  else if(typeof options.projectMemory==='function')options={...options,projectMemory:await options.projectMemory()};
+  if(input.mode==='flights'||input.direct)options={...options,projectMemory:undefined};
+  else if(typeof options.projectMemory==='function'){
+    const memory=await options.projectMemory();
+    options={...options,projectMemory:typeof memory==='string'?memory:memory?.text,
+      acceptance:options.scopedWriting&&!options.trip&&!input.interpret?memory?.acceptance:undefined};
+  }
   if(options.catalogJob?.advice||input.dialogue&&!options.catalogJob?.discovery||input.mode!=='ideas'&&!(input.mode==='explore'&&options.catalogJob))return composeTurn(input,options);
   // Public research runs only after releasing the input. A slow provider
   // can keep working without holding the next question or the first cards.
@@ -112,7 +116,7 @@ async function composeWithAgent(input,options){
 }
 
 async function composeTurn(input,{connection,assist,signal,readLibrary,readAttachment,askAgentPermission,progress=()=>{},current,findBrowser,lookup,previousFlights,readAgentFlightReply,tripFlightInstructions,tripStatus,readAlternatives,catalogJob,beginReview,searchVenues,
-  trip=false,recommendationCatalog,dialogueScope,projectMemory,handoff,photoContext,methodGuide,impactCheck=false,scopedWriting=false,railCache,nativeImage,parseWorkAnswer,checkStudy,readCardMedia,evidence=enrich,photos,page=galleryPage,locate=publicStops,probe,shuttles=enrichShuttles,reader=readPublicKnowledgeSource}) {
+  trip=false,recommendationCatalog,dialogueScope,projectMemory,handoff,acceptance,photoContext,methodGuide,impactCheck=false,scopedWriting=false,railCache,nativeImage,parseWorkAnswer,checkStudy,readCardMedia,evidence=enrich,photos,page=galleryPage,locate=publicStops,probe,shuttles=enrichShuttles,reader=readPublicKnowledgeSource}) {
   const {mode,noteId,requestId,revision,question,context=''}=input || {};
   if(impactCheck&&(trip||mode!=='note'||!context||input.work||input.direct||input.interpret||
     input.workspace||input.channel||input.pictures||input.imageIds||input.operation))
@@ -400,7 +404,7 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
   }
   if(mode==='flights')return composeFlights(input,{signal,guard,progress,ask,stats,connection,findBrowser,lookup,previousFlights,readAgentFlightReply,tripFlightInstructions,tripStatus,today:dayStr()});
   if(input.work){
-    return workReply({action:input.work.action,ask,stats,report,signal,guard,parseWorkAnswer,checkStudy,readCardMedia,
+    return workReply({action:input.work.action,ask,stats,report,signal,guard,parseWorkAnswer,checkStudy,readCardMedia,acceptance,
       nativeImage,cacheDir:railCache,request:input,reader});
   }
   const intent=[context.split('\n').find(s=>s.startsWith('最初想法：'))?.slice(0,950),
@@ -481,7 +485,26 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
     (selector||(pictures?photoGuide(pictures.length):outputGuide(catalogJob?'ideas':mode,dayStr(),question,operation)+duration))+
     (catalogJob?.guide?'\n'+catalogJob.guide+'本轮给出 '+catalogJob.limit+' 处，宁缺毋滥。':'');
   let shape;
-  const output=catalogJob?.seed?{answer:'',sourceIds:[noteId+'@'+revision]}:await ask(guide,pictures,'searching',selector?randomUUID():requestId);
+  let output=catalogJob?.seed?{answer:'',sourceIds:[noteId+'@'+revision]}:await ask(guide,pictures,'searching',selector?randomUUID():requestId);
+  if(mode==='write'&&acceptance?.length){
+    const first=unpack(output.answer,mode);
+    const issue=acceptanceConflict(acceptance,question,first?first.document:output.answer);
+    if(issue){
+      report('rechecking');
+      let repaired;
+      try{
+        const retry=await ask(guide+repairAcceptance(issue),pasted,'rechecking',randomUUID());
+        const next=unpack(retry.answer,mode);
+        if(issue.corrected(next?.document)&&!acceptanceConflict(acceptance,question,next.document))repaired=retry;
+      }catch{guard()}
+      guard();
+      // A conflicting draft may be retained as a raw response, but cannot
+      // auto-fill an empty note or supply a replacement for an existing one.
+      if(!repaired)return {mode,requestId,noteId,revision,at:new Date().toISOString(),stats,
+        sourceIds:output.sourceIds,raw:output.answer,shape:readTravelReceipt({answer:issue.message+'请核对后重新生成，原文已保留。'})};
+      output=repaired;
+    }
+  }
   const choice=selector&&!catalogJob?.seed?readIntent(output.answer,interpret,mode,question):undefined;
   if(choice?.route)return {noteId,requestId,revision,stats,sourceIds:output.sourceIds,...choice,
     ...choice.operation?.kind==='adjust'&&{raw:output.answer}};

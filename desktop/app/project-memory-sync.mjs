@@ -174,7 +174,7 @@ export function changedAnalysisNotes(before, after) {
         JSON.stringify(a?.projectAnalysisChat) !== JSON.stringify(b?.projectAnalysisChat) ||
         JSON.stringify(a?.projectFlights) !== JSON.stringify(b?.projectFlights) ||
         ['projectOutcome','projectOutcomeDraft','projectGuideEdits','collectionReview','collectionChoices','collectionEdits',
-          'projectCollectedReplies','projectCollectionNames'].some(key=>JSON.stringify(a?.[key])!==JSON.stringify(b?.[key])) ||
+          'projectCollectedReplies','projectCollectionNames','projectCriteriaCards','projectTaskBriefs'].some(key=>JSON.stringify(a?.[key])!==JSON.stringify(b?.[key])) ||
         JSON.stringify(a?.projectTripPlan) !== JSON.stringify(b?.projectTripPlan) ||
         JSON.stringify(a?.projectTaskIntakes) !== JSON.stringify(b?.projectTaskIntakes)) changed.add(id);
   }
@@ -185,7 +185,7 @@ export function changedAnalysisNotes(before, after) {
 export function syncNotebookMemory(snapshot, notes, projectDiscussionRecords, mutate) {
   const {id, notebookMemory} = snapshot.project;
   const records = projectDiscussionRecords(id, notes, snapshot);
-  const next = records.deliverables?.length || records.conversations?.length || records.quotes.length || records.discussions.length || records.chat?.length || records.analysis || records.savedFlights?.length || records.projectPlan || records.taskIntakes?.length || records.todoUpdates?.length ? records : undefined;
+  const next = records.taskRequirements || records.deliverables?.length || records.conversations?.length || records.quotes.length || records.discussions.length || records.chat?.length || records.analysis || records.savedFlights?.length || records.projectPlan || records.taskIntakes?.length || records.todoUpdates?.length ? records : undefined;
   if (JSON.stringify(notebookMemory) === JSON.stringify(next)) return;
   mutate(id, draft => {
     if (next) draft.project.notebookMemory = next;

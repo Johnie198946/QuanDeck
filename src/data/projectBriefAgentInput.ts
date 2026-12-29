@@ -1,6 +1,8 @@
 import {contextSearchTerms} from './collaboration';
 import {hashText} from './contentHash';
 import {writingExcerpt} from './projectMemoryFacts';
+import {activeCriteria,requirementText} from './projections/taskRequirements';
+import {isDefaultAcceptanceCriterion} from './taskBriefFields';
 import {selectDeliverables,type ConversationFocus} from './projections/conversationMemory';
 import {projectProgressRecall} from './projections/projectProgressRecall';
 import { homeBoardCards } from './projections/homeBoardData';
@@ -32,16 +34,35 @@ export function savedProjectBriefInput(snapshot: Snapshot, notes: KnowledgeNote[
 
 // Only the version-filtered, public ledger can contribute material to another
 // note. Keep author progress, a returned suggestion and acceptance separate.
-function writingTasks(snapshot:Snapshot,records:ReturnType<typeof agentProjectRecords>,focus:ConversationFocus){
+function writingTasks(snapshot:Snapshot,records:ReturnType<typeof agentProjectRecords>,focus:ConversationFocus,note?:KnowledgeNote){
   const {ledger}=records;
   const terms=new Set(contextSearchTerms((focus.query||'').slice(0,600)));
+  const work=note?.studio?.kind==='note'?note.studio.work:undefined;
+  const linked=new Set(work?.owner?.project===snapshot.project.id && work.owner.sub===focus.sub && !work.intake?.pending
+    ? work.intake?.linked : []);
+  const intakes=new Map(ledger.notebook.taskIntakes?.map(row=>[row.taskId,row.report]));
   const handoffs=new Map(ledger.handoffs.map(h=>[h.artifactId,h.content.summary]));
   const accepted=new Map(ledger.artifacts.filter(a=>a.authority==='accepted')
     .map(a=>[a.key,writingExcerpt(handoffs.get(a.id)||a.summary,320)]));
   return Object.fromEntries(ledger.tasks.flatMap(t=>{
     if(!('inputs' in t)||t.archived||focus.sub&&t.subproject?.id!==focus.sub)return [];
     const reply=t.publicReply;
-    const matched=!!terms.size&&contextSearchTerms(t.title).some(x=>terms.has(x));
+    const intake=!t.workItemId?intakes.get(t.taskId):undefined;
+    const criteria=activeCriteria({criteria:t.criteria??[],reason:t.specReason},
+      !t.workItemId?snapshot.tasks[t.taskId]?.brief?.criteria:undefined,intake?.criteria)
+      .filter(c=>!isDefaultAcceptanceCriterion(c)).map(requirementText).filter(Boolean);
+    const cards=t.criterionNotes;
+    const standards=criteria.filter(c=>!cards?.some(card=>card.original===c));
+    const plan=requirementText(t.approach??intake?.acceptancePlan);
+    const delivery=requirementText(t.delivery??intake?.deliverable);
+    const background=requirementText(t.background);
+    const related=linked.has(t.taskId)||!!focus.noteId&&t.inputs?.some(i=>i.sourceNoteId===focus.noteId);
+    const matches=(value:string)=>!!terms.size&&contextSearchTerms(value).some(x=>terms.has(x));
+    const matched=matches(t.title)||criteria.some(matches)||!!cards?.some(card=>
+      matches([card.title,card.summary,card.detail,...card.tags??[]].filter(Boolean).join(' ')));
+    const requirements=cards?.length||standards.length||plan||delivery||background ? {
+      cards,standards:standards.length?standards:undefined,plan:plan||undefined,delivery:delivery||undefined,background:background||undefined,
+    }:undefined;
     let answer=writingExcerpt(reply?.excerpt,matched?420:240);
     // An explicit question may need the checklist after the overview. Only
     // expand the exact visible revision, never an older or withheld round.
@@ -53,6 +74,8 @@ function writingTasks(snapshot:Snapshot,records:ReturnType<typeof agentProjectRe
       answer=text&&text.length>1200?text.slice(0,700)+' …（中段省略）… '+text.slice(-480):text;
     }
     return [[t.key,{
+      ...(related&&{linked:true}),
+      ...(requirements&&{requirements}),
       ...(matched&&{matched:true}),
       ...(answer&&{answer,confirmed:!!reply?.confirmed}),
       ...(t.accepted&&{accepted:accepted.get(t.key)}),
@@ -96,5 +119,5 @@ export function savedProjectDiscussion(snapshot: Snapshot, notes: KnowledgeNote[
       ...(row.references ?? []).flatMap(ref => ref.kind === 'passage' ? [ref.noteId] : [])]),
   ])].filter(id => liveNoteIds.has(id));
   return { id,name,...records,sourceNoteIds,...(recentProgress?.length&&{recentProgress}),
-    ...focus?.noteId&&{writingTasks:writingTasks(snapshot,records,focus)} };
+    ...focus?.noteId&&{writingTasks:writingTasks(snapshot,records,focus,notes.find(n=>n.id===focus.noteId&&!n.archivedAt))} };
 }

@@ -33,7 +33,7 @@ import { createRunWorkflow } from './run-workflow.mjs';
 import { createProjectFileAccess } from './note-project-source.mjs';
 import { planNoteSubprojects, createNoteTaskAnalyzer, intakeAttachments, previewIntakeImage, selectTaskIntakeSource } from './note-task-intake.mjs';
 import { projectResearchPrompt, relayProjectChat } from './note-project-research.mjs';
-import {travelMemoryPacket,studioMemoryPacket} from './note-project-research.mjs';
+import {travelMemoryPacket,studioWritingMemory} from './note-project-research.mjs';
 import { changedTodoProgress, changedRecordProjects, changedAnalysisNotes, projectMemoryLocations, readSelectedGitOrigin, syncNotebookMemory } from './project-memory-sync.mjs';
 import { relayNoteQuestion } from './knowledge-source.mjs';
 import { createTaskWebPreview } from './task-web-preview.mjs';
@@ -1904,7 +1904,7 @@ if (ownsInstance) app.whenReady().then(async () => {
       const projectMemory=owner&&!review&&!focused&&(!input.interpret||selectedIntent)?async()=>{
         const project=await readQuestionProject(owner.project,writing?{noteId:note.id,sub:owner.sub,query:input.question}:undefined);
         checkOwner();
-        return (trip?travelMemoryPacket:studioMemoryPacket)(project,owner,input.noteId);
+        return (trip?travelMemoryPacket:studioWritingMemory)(project,owner,input.noteId);
       }:undefined;
       checkOwner();
       const discovery=trip&&savedTurn&&!review&&savedTurn.question===input.question&&savedTurn.mode===input.mode&&

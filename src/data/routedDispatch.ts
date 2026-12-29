@@ -151,7 +151,7 @@ export async function dispatchRouted(input:Input):Promise<Result>{
       roster.some(c=>c.id===a.id && c.profile===a.profile);
   });
   if(!usable.some(a=>a.id===leader!.id) || proposal && (selected.some(id=>!usable.some(a=>a.id===id)) ||
-      hashText(dispatchProjectMemory(now,undefined,taskId,brief?.fields))!==proposal.memoryHash))throw Error(changed);
+      hashText(dispatchProjectMemory(now,undefined,taskId,brief?.fields,brief?.requirements))!==proposal.memoryHash))throw Error(changed);
   const make=(reason:string):TaskRouting=>({
     ...recordRoute(strict?'single':'auto',task,usable,reason),...(reference&&{reference}),
     backups:backups.filter(id=>usable.some(a=>a.id===id)),

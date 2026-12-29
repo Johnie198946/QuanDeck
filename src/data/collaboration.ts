@@ -11,6 +11,7 @@ import {automaticAcceptanceCriterion,isDefaultAcceptanceCriterion} from './taskB
 import { automaticRepairActor, repairInstruction } from './receiptRepairInstruction';
 import { projectRelayDocuments } from './projectRelayDocuments';
 import { buildProjectRelayMemory, renderProjectRelayMemory, projectDispatchRecords } from './projectRelayMemory';
+import { dispatchMemory, type DispatchMemory } from './projections/dispatchMemory';
 import { canCompleteReply, changedDispatch, changedReply, interruptedDispatch, matchesInterruptedDispatch, pendingDiscardReply, taskEndIssue } from './taskClosure';
 import {writingExcerpt} from './projectMemoryFacts';
 import {receiptNarrative} from './receiptNarrative';
@@ -233,6 +234,7 @@ export interface CollaborationContext {
   /** Project-local immutable index for paging a large dispatch snapshot. */
   projectIndexHash?: string;
   projectInputPin?: {
+    memoryReceipt?:DispatchMemory;
     projectId:string; revision:number|null; goalRevision:number; hasGoal?:boolean; taskRevision?:number; indexHash?:string; specId:string|null; specVersion:number|null;
     rules:{id:string;revision:number}[]; fieldIds:string[]; inputIds:string[]; fileIds:string[];
     taskKey?:string; inputPins?:{id:string;hash:string}[]; handoffs?:{id:string;artifactId:string;hash:string}[];
@@ -2705,9 +2707,9 @@ export function advanceAuthorizedPlans(snapshot: Snapshot): CollaborationResult 
 /** The complete same-project ledger and current board ride on every managed business turn. */
 export function dispatchProjectMemory(snapshot: Snapshot, context?: Partial<Pick<CollaborationContext,
     'key'|'discussionTarget'|'projectInputPin'|'projectIndexHash'|'projectArtifactPins'>>, focusKey?:string,
-    inlineBrief?:import('./taskBriefFields').TaskBriefFields) {
+    inlineBrief?:import('./taskBriefFields').TaskBriefFields,liveRequirements?:import('./projections/taskRequirements').TaskRequirements|null) {
   const focus=focusKey ?? context?.discussionTarget?.key ?? context?.key;
-  const records=projectDispatchRecords(snapshot,focus,inlineBrief);
+  const records=projectDispatchRecords(snapshot,focus,inlineBrief,liveRequirements);
   const document = renderProjectRelayMemory(records);
   if (context) {
     context.projectIndexHash = hashText(document);
@@ -2715,6 +2717,7 @@ export function dispatchProjectMemory(snapshot: Snapshot, context?: Partial<Pick
     const task=focus && snapshot.collaboration?.tasks[focus];
     const localInputs=task?taskInputs(snapshot,task):[];
     context.projectInputPin={
+      memoryReceipt:dispatchMemory(records,inlineBrief),
       projectId:snapshot.project.id,revision:projectEdition(snapshot.project),goalRevision:current.project.goalRevision,hasGoal:!!current.project.goal,
       specId:current.projectSpec?.id??null,specVersion:current.projectSpec?.version??null,
       rules:[...current.humanRequirements,...current.humanPreferences].map(row=>({id:row.decisionId,revision:row.revision})),

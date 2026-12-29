@@ -1,5 +1,5 @@
 import {parallelView} from '../parallelTask';
-import { noteQueryOutcome } from '../relayReply';
+import { noteQueryOutcome, returnedRelayReply } from '../relayReply';
 import { rejectedAdmissionStopped } from '../dispatchRecovery';
 import { closureLabel } from '../taskClosure';
 import { referenceCorrectionRunning } from '../resultReferenceRepair';
@@ -58,7 +58,7 @@ export function inboxPausedExecution(row: InboxRow): { available: boolean; reaso
   const { task, session, snapshot } = row;
   if (row.automaticReview || row.partial || row.receiptRepair && row.receiptRepair.state !== 'needs_help' || session?.status !== 'paused' || task.manualClosure || task.completion ||
       (row.attention && (row.attention.kind !== 'blocked' || row.attention.blockedSessionId)) || row.handledBlocker ||
-      session.linkedAsHistory || pendingSessionStatus(session)) return;
+      session.linkedAsHistory || pendingSessionStatus(session) || returnedRelayReply(snapshot,task.id,row.item?.id,session)?.confirmed===false) return;
   const rt = session.runtime;
   if (rt?.handedOffTo && snapshot.sessions[rt.handedOffTo]?.dispatchPhase !== 'rejected') return;
   if (rt?.collaboration && !rt.relay) {
@@ -81,7 +81,7 @@ export function inboxRowStatus(row: InboxRow) {
   if (row.task.manualClosure) return closureLabel(row.task.manualClosure);
   const query = !row.item && noteQueryOutcome(row.snapshot,row.task.id);
   if (query) return query.label;
-  if (row.session?.runtime?.relay && row.session.status==='waiting_reply' && !pendingSessionStatus(row.session)) return 'Agent 已回复';
+  if (!row.task.completion && row.session?.runtime?.relay && row.session.status==='waiting_reply' && !pendingSessionStatus(row.session)) return 'Agent 已回复';
   const latest = row.results[0];
   if (!latest || row.partial || row.automaticReview || row.receiptRepair || row.attention?.kind === 'permission' || row.attention?.kind === 'decision' || row.attention?.kind === 'question') return row.status;
   if (row.group !== 'running' && !row.handledBlocker && !row.attention?.blockedSessionId) {
@@ -239,7 +239,7 @@ export function inboxRows(snapshots: Snapshot[], target?: InboxTarget, reminders
         : partial ? {status:partial.label, group:partial.action === 'waiting' ? 'all' as const : 'attention' as const}
         : automaticReview && !automaticReview.needsHelp && !attention
           ? {status:automaticReview.label, group:'all' as const}
-        : !attention && session?.runtime?.relay && session.status==='waiting_reply' ? {status:'Agent 已回复',group:'returned' as const}
+        : !completed && !attention && session?.runtime?.relay && (session.status==='waiting_reply'||returnedRelayReply(snapshot,task.id,itemId,session)?.confirmed===false) ? {status:'Agent 已回复',group:'returned' as const}
         : statusOf(session,attention,results.length>0,completed,guard);
       rows.push({item, partial, automaticReview, receiptRepair, reminderGone:!!focus?.attentionId && !currentAttention, key:JSON.stringify([snapshot.project.id,task.id]), snapshot, task, at, agent, results, session, attention, handledBlocker,
         ...state, canDispatch:!task.manualClosure && !task.parallel && !itemId && !!task.noteWork && !guard && !session && !results.length && !task.completion});

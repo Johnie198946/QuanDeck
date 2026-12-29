@@ -105,6 +105,21 @@ html[data-workbench=desktop] .qps-task-options-panel[data-qr-menu] button.qd-del
 }
 .qps-task-context .qh-task-record-actions[open]>summary::after {transform:translateY(1px) rotate(225deg)}
 .qps-task-context>.qd-btn {grid-column:3;grid-row:1;justify-self:end}
+.qps-memory-receipt {max-width:820px;margin:0 auto 12px;color:var(--qr-muted);font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+.qps-memory-receipt summary {
+  display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;list-style:none;cursor:pointer;
+  min-height:32px;padding:4px 8px;border-radius:8px;color:var(--qr-copy);font-weight:550;
+}
+.qps-memory-receipt summary::-webkit-details-marker {display:none}
+.qps-memory-receipt summary:hover,.qps-memory-receipt[open] summary {background:var(--qr-hover)}
+.qps-memory-receipt summary:focus-visible {outline:2px solid var(--qr-ink);outline-offset:2px}
+.qps-memory-receipt summary span {color:var(--qr-muted);font-weight:400}
+.qps-memory-receipt summary svg:last-child {margin-left:auto}
+.qps-memory-receipt[open] summary svg:last-child {transform:rotate(180deg)}
+.qps-memory-receipt>div {padding:12px 8px;border-bottom:1px solid var(--qr-line)}
+.qps-memory-receipt dl {display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px;margin:12px 0}
+.qps-memory-receipt dd,.qps-memory-receipt strong {color:var(--qr-copy);margin:0}
+.qps-memory-receipt dd p+p {margin-top:6px}
 .qps-task-drawer .qps-task-drawer-body:has(>.qps-criteria-report,>.qi-detail) {padding:12px var(--sheet-inset) 32px}
 .qps-task-drawer-body>:is(.qps-criteria-report,.qi-detail) {max-width:820px;margin-inline:auto}
 .qps-task-drawer-body>.qi-detail {padding:0}

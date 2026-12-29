@@ -1,4 +1,5 @@
 import {ParallelEntry} from '../../src/components/projects/TaskComposer';
+import {TaskMemoryReceipt} from '../../src/components/projects/ProjectDispatchPreview';
 import {HomeTaskDialog} from '../../src/components/homepage/HomeTaskDialog';
 import {statusTone} from '../../src/components/homepage/statusTone';
 import type {FollowUpDraft} from '../../src/components/projects/TaskFollowUpSource';
@@ -29,7 +30,7 @@ import { rehypeReplyPhotos } from '../../src/components/results/rehypeReplyPhoto
 import {BriefAttachmentGallery, isBriefImage} from './BriefAttachmentGallery';
 import {MaterialFileBody} from './MaterialPreview';
 import type {MaterialFile} from '../../src/data/projections/outcomeMaterials';
-import { confirmedDeliveryReply, currentRelayReply } from '../../src/data/relayReply';
+import { confirmedDeliveryReply, currentRelayReply, returnedRelayReply } from '../../src/data/relayReply';
 import { canCompleteReply, interruptedDispatch, isDiscarded } from '../../src/data/taskClosure';
 import {ReplyResourceImage, ReplyResourceLink, safeResourceUrl} from '../../src/components/results/ReplyResourcePreview';
 import { ResultContent } from '../../src/components/results/ResultDocument';
@@ -386,6 +387,7 @@ function taskExecutionAction(snapshot: Snapshot, branch: ProjectBranch) {
       runtime.taskId===taskId && runtime.workItemId===itemId && !session.linkedAsHistory
       ? {kind:'stop' as const,id:session.id} : undefined;
   }
+  if (returnedRelayReply(snapshot,taskId,itemId,session)?.confirmed===false)return;
   if (session && inboxPausedExecution(row)?.available) return {kind:'resume' as const,id:session.id};
   const admission=analysisAdmission(snapshot,task,row,itemId);
   if (admission.retrySession) return {kind:'retry' as const,id:admission.retrySession.id};
@@ -640,11 +642,12 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
   };
   const planning=planningTask(snapshot,task.id,item?.id), deadline=planning.end;
   const handoff=!team && taskHandoffAction(snapshot,branch);
-  const canTransfer=handoff && row.session && !['running','waiting_reply'].includes(row.session.status) && Array.from(available.keys()).some(id=>id!==row.session!.agentId);
+  const returned=returnedRelayReply(snapshot,task.id,item?.id,row.session);
+  const canTransfer=!returned && handoff && row.session && !['running','waiting_reply'].includes(row.session.status) && Array.from(available.keys()).some(id=>id!==row.session!.agentId);
   const predecessor=row.session?.runtime?.predecessorSessionId;
   const tookOver=!team && row.session?.runtime?.automaticHandoff && row.session.dispatchPhase==='acknowledged' &&
     predecessor && snapshot.sessions[predecessor]?.runtime?.handedOffTo===row.session.id && snapshot.sessions[predecessor].agentId;
-  const transferIssue=task.routing?.pause?.sessionId===row.session?.id && task.routing?.pause?.message;
+  const transferIssue=!returned && task.routing?.pause?.sessionId===row.session?.id && task.routing?.pause?.message;
   const takingOver=canTransfer && !transferIssue && task.routing?.pool.length && handoffFailure(row.session,task.routing);
   const switchTo=async(target:string)=>{
     if (!handoff || executing || !runtime.handoffSession) return;
@@ -802,6 +805,11 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
       <p className="qf-transfer-receipt" role="status"><Icon name="merge" size={14}/>
         {snapshot.agents.find(a=>a.id===tookOver)?.name||tookOver} {predecessor && quotaExhausted(snapshot.sessions[predecessor])?'额度用完':'执行中断'}，{snapshot.agents.find(a=>a.id===row.session?.agentId)?.name||'Agent'} 已自动接手
       </p>}
+    {!team && !task.completion && returned?.confirmed && row.session?.status==='paused' && !hasRequest &&
+      <p className="qf-transfer-receipt" role="status">
+        <span>{snapshot.agents.find(a=>a.id===returned.session.agentId)?.name||'Agent'} 已暂停</span>
+        <span>回复已确认，可用于提交成果。</span>
+      </p>}
     {!!takingOver && !hasRequest && <p className="qps-task-issue" role="status">{quotaExhausted(row.session)?'额度已用完':'执行中断'}，正在核对进度并寻找可接手的 Agent…</p>}
     {canTransfer && !takingOver && row.session && !hasRequest && <section className="qf-takeover">
       <div><strong>{snapshot.agents.find(a=>a.id===row.session!.agentId)?.name||'Agent'} {quotaExhausted(row.session)?'额度已用完':row.session.status==='paused'?'已暂停':'已中断'}</strong>
@@ -846,6 +854,8 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
         {recordActions}
         {!reviewNotice && submit}
       </div>}
+      {!teamContext&&(active===0||active===2)&&row.session&&<TaskMemoryReceipt key={row.session.id} snapshot={snapshot}
+        taskId={task.id} itemId={item?.id} session={row.session}/>}
       {reviewNotice
         ? <TaskReviewNotice key={decision.review.id} projectId={snapshot.project.id} decision={decision}
             pendingReply={pendingReviewReply}

@@ -1,6 +1,8 @@
 import { explicitNoteDeliverable, noteRequirement } from '../noteRequirement';
 import type {IntakeReport} from '../noteTaskIntake';
 import { taskKey } from '../collaboration';
+import { activeCriteria, briefKey, cardSpec, criteriaEditReason } from './taskRequirements';
+export { briefKey, criteriaEditReason } from './taskRequirements';
 import { isDefaultAcceptanceCriterion } from '../taskBriefFields';
 import { hashText } from '../contentHash';
 import type { KnowledgeNote, KnowledgeLibrary } from '../knowledgeNotes';
@@ -21,18 +23,12 @@ export type BriefPart={version:number;text?:string;extra:MaterialFile[];hidden:s
 export type BriefBook=Record<string,Partial<Record<BriefSection,BriefPart>>>;
 export type BriefNote=KnowledgeNote & {projectTaskBriefs?:BriefBook};
 export type BriefSource={ref:BriefRef;body:string;files:MaterialFile[];links:{label:string;url:string}[];delivery?:TaskDelivery};
-export const criteriaEditReason='用户编辑验收标准';
 export const blankPart:BriefPart={version:0,extra:[],hidden:[],refs:[]};
-export const briefKey=(task:string,item?:string)=>JSON.stringify([task,item??null]);
 export const fileKey=(f:MaterialFile)=>JSON.stringify([f.storage,f.file.id,f.published?.contentHash??f.file.sha256??'']);
 export const refKey=(r:BriefRef)=>JSON.stringify([r.project,r.task,r.item??null,r.id,r.signature]);
 export const scopedFiles=(project:string,files:MaterialFile[])=>Array.from(new Map(files.filter(f=>f.storage===project).map(f=>[fileKey(f),f])).values());
 export function briefBook(library:KnowledgeLibrary,project:string):BriefBook {
   return (library.notes.find(n=>n.id===analysisNoteId(project) && !n.archivedAt) as BriefNote|undefined)?.projectTaskBriefs??{};
-}
-function cardSpec(snapshot:Snapshot,taskId:string,itemId?:string) {
-  const owner=snapshot.collaboration?.tasks[taskKey(taskId,itemId)];
-  return owner && snapshot.collaboration?.specs.find(s=>s.key===owner.key && s.revision===owner.specRevision);
 }
 
 /** The same saved overrides and scoped files drive the material prompt and
@@ -67,7 +63,7 @@ export function inheritedBrief(snapshot:Snapshot,task:Task,row?:InboxRow,run?:An
   const deliverable=saved?.deliverable || item?.expected || explicit || intake?.deliverable || snapshot.projectPlanning?.tasks[taskKey(task.id,item?.id)]?.deliverable ||
     noteRequirement(requirement.join('\n') || entity.title).deliverable;
   return {background:saved?.background || intake?.background || background,plan:saved?.plan || intake?.acceptancePlan || plan,deliverable,files,
-    criteria:spec?.reason===criteriaEditReason ? spec.criteria : [...new Set([...(saved?.criteria??[]),...(intake?.criteria??[]),...(spec?.criteria??[]),...method.criteria])]};
+    criteria:activeCriteria(spec,saved?.criteria,intake?.criteria)};
 }
 export function briefSources(snapshot:Snapshot,runs:Readonly<Record<string,AnalysisTaskRun>>={}) {
   const branches=buildProjectBranches(snapshot,runs),names=new Map<string,string>(),sources:BriefSource[]=[],project=snapshot.project.id;

@@ -14,6 +14,7 @@ import {sourceReplies} from './noteReceipts';
 import {analysisNoteId} from './projectAnalysisIdentity';
 import { deriveLedger, taskDependencyReady, taskKey } from "./collaboration";
 import { isDefaultAcceptanceCriterion } from './taskBriefFields';
+import {activeCriteria,projectTaskRequirements,requirementText,type TaskRequirements} from './projections/taskRequirements';
 import { taskDeadline } from './agentScheduleTime';
 import { projectWorkFacts, supersededProgress, type TodoUpdate } from './projectMemoryFacts';
 import { projectMemoryNotes } from './projectMemoryNotes';
@@ -152,7 +153,7 @@ export function projectDiscussionRecords(projectId: string, notes: KnowledgeNote
   const taskIntakes = projectIntakeMemory(chatNote);
   const conversations=projectConversations(projectId,live,snapshot,focus);
   const deliverables=projectDeliverables(projectId,live,snapshot);
-  const records: {deliverables?:typeof deliverables;conversations?:typeof conversations;quotes: typeof quotes; discussions: typeof discussions; chat?: typeof chat;
+  const records: {taskRequirements?:Record<string,TaskRequirements>;deliverables?:typeof deliverables;conversations?:typeof conversations;quotes: typeof quotes; discussions: typeof discussions; chat?: typeof chat;
     todoUpdates?:TodoUpdate[]; analysis?: typeof analysis; taskIntakes?: typeof taskIntakes; savedFlights?:typeof flights; projectPlan?:ReturnType<typeof projectPlanContext>} = {quotes, discussions};
   // Binding resolution is global. Never infer ownership from just this project.
   const updates=snapshot?.project.id===projectId ? snapshot.project.notebookMemory?.todoUpdates : undefined;
@@ -166,6 +167,8 @@ export function projectDiscussionRecords(projectId: string, notes: KnowledgeNote
   }
   if (flights.length) records.savedFlights = flights;
   if (taskIntakes.length) records.taskIntakes = taskIntakes;
+  const requirements=snapshot?.project.id===projectId?projectTaskRequirements(snapshot,chatNote):undefined;
+  if(requirements)records.taskRequirements=requirements;
   if(deliverables.length)records.deliverables=deliverables;
   if(conversations.length)records.conversations=conversations;
   if (chat.length) records.chat = chat;
@@ -217,6 +220,7 @@ export function buildProjectRelayMemory(
   projectId: string,
   notebook = snapshot.project.notebookMemory,
   focusKey?:string,
+  liveRequirements?:TaskRequirements|null,
 ) {
   snapshot = visibleWork(snapshot);
   const project = snapshot.project;
@@ -370,9 +374,15 @@ export function buildProjectRelayMemory(
   if(focusKey && !focus && !focusKey.startsWith('planning:'))throw Error('任务已移除，请重新打开当前项目。');
   const focusKeys=new Set(focus ? [focus.key,focus.taskId,...focus.dependencies] : []);
   const readScope=(key:string)=>!focus ? 'project' : focusKeys.has(key) ? 'task' : 'reference';
+  const intakes=new Map(notebook?.taskIntakes?.map(item=>[item.taskId,item]));
   const tasks = rows.map((row) => {
     const task = snapshot.tasks[row.taskId];
     const root = row.key === row.taskId ? task : undefined;
+    const saved=held.has(row.key)||row.archived||row.status==='cancelled'||task.manualClosure||readScope(row.key)==='reference'
+      ? undefined : row.key===focusKey && liveRequirements!==undefined ? liveRequirements : notebook?.taskRequirements?.[row.key];
+    // A spec edit can precede the next notebook save. Do not resurrect removed cards.
+    const criteria=activeCriteria(row.spec,root?.brief?.criteria,root?intakes.get(row.key)?.report?.criteria:undefined);
+    const criterionNotes=saved?.criterionNotes?.filter(card=>criteria.some(c=>requirementText(c)===card.original));
 
     const fact=facts.get(row.key)!;
     const unit = row.workItemId ? snapshot.orchestrations?.[row.taskId]?.items[row.workItemId] : task;
@@ -408,15 +418,16 @@ export function buildProjectRelayMemory(
       ...(held.has(row.key)&&{reviewRequired:true}),
       ...(root?.splitApproval?.outlineId&&{outlineId:root.splitApproval.outlineId}),
       originRevision:row.originRevision,
-      background:root?.brief?.background||undefined,approach:root?.brief?.plan||undefined,
+      background:saved?.background??(root?.brief?.background||undefined),approach:saved?.plan??(root?.brief?.plan||undefined),
+      ...(criterionNotes?.length&&{criterionNotes}),
       priority:snapshot.projectPlanning?.tasks[row.key]?.priority,
       planning:snapshot.projectPlanning?.tasks[row.key],
       estimate:root?.estimate, assignedAgent:root?.scheduleDispatch?.agentId??root?.plannedAgentId,
       specRecordedAt:row.spec.at,specReason:row.spec.reason,
       workItemId:row.workItemId, subproject:fact.subproject,
       specId:row.spec.id, owner:row.owner, dependencies:row.dependencies,
-      taskVersion:row.version, settled:fact.settled, delivery:root?.brief?.deliverable ||
-        (root && snapshot.projectPlanning?.tasks[row.taskId]?.deliverable) || undefined,
+      taskVersion:row.version, settled:fact.settled, delivery:saved?.deliverable??(root?.brief?.deliverable ||
+        (root && snapshot.projectPlanning?.tasks[row.taskId]?.deliverable) || undefined),
       nextStep:fact.nextStep, latestSubmissionId:row.latestSubmissionId, blocker:row.blockReason,
       state:fact.state, scope:readScope(row.key),
       ...(fact.plans.length && {schedule:fact.plans}),
@@ -446,7 +457,10 @@ export function buildProjectRelayMemory(
   const handoffs=validated.map(view=>view.record);
   const handoffViews=new Map(validated.map(view=>[view.record.id,view]));
   const packagePins=new Map(c?.contextPackages.filter(pack=>pack.projectInputPin?.projectId===projectId)
-    .map(pack=>[pack.id,{key:pack.key,pin:pack.projectInputPin!}]));
+    .map(pack=>{
+      const {memoryReceipt:_receipt,...pin}=pack.projectInputPin!;
+      return [pack.id,{key:pack.key,pin}] as const;
+    }));
   const handoffByArtifact = new Map(handoffs.map((value) => [value.artifactId, value]));
   const artifacts = (c?.artifacts ?? []).map((value) => {
     const submission = submissions.get(value.id);
@@ -559,7 +573,8 @@ export function buildProjectRelayMemory(
   const decisions = (c?.decisions ?? []).filter(
     (item) => !isGeneratedDiscussionSummaryDecision(snapshot, item),
   );
-  const projectNotebook: ProjectNotebookMemory = notebook ?? {quotes: [], discussions: []};
+  const projectNotebook: ProjectNotebookMemory = {...(notebook ?? {quotes: [], discussions: []})};
+  delete projectNotebook.taskRequirements;
   const agendaProgress=projectAgendaProgress(snapshot,projectNotebook.todoUpdates);
   // Only public note receipts, never tool logs or private session history.
   const recentReplies = Object.values(snapshot.tasks).flatMap(task => {
@@ -712,7 +727,6 @@ export function buildProjectRelayMemory(
   const chosenOptions = ledger.sharedDecisions.filter(item => !item.closed && item.selectedOptionId)
     .map(item => ({id: item.id, title: item.title, revision: item.revision, taskKeys: item.taskKeys,
       selected: item.options.find(option => option.id === item.selectedOptionId)?.text}));
-  const intakes = new Map(projectNotebook.taskIntakes?.map(row => [row.taskId, row]));
   const boardTasks = rows
     .filter(row=>!held.has(row.key)&&!facts.get(row.key)!.settled)
     .map((row) => {
@@ -775,16 +789,11 @@ export function agentProjectRecords({ledger,blackboard}:ReturnType<typeof buildP
   // with its actual source, subproject and latest input, never a prior answer.
   const source=currentTask?.inputs?.find(input=>input.sourceNoteId);
   const context={sub:currentTask?.subproject?.id,rootOnly:!!focus,task:currentTask?.taskId,noteId:source?.sourceNoteId,
-    query:currentTask && [currentTask.subproject?.name,currentTask.title,currentTask.inputs?.at(-1)?.text].filter(Boolean).join(' ')};
+    query:currentTask && [currentTask.subproject?.name,currentTask.title,currentTask.inputs?.at(-1)?.text,
+      ...currentTask.criterionNotes?.flatMap(c=>[c.title,c.summary,c.detail])??[]].filter(Boolean).join(' ')};
   const related=(row:{tasks?:string[]})=>!focus || !row.tasks?.length || row.tasks.some(id=>relevant.has(id));
   if(notebook.conversations){
-    const rows=selectConversations(notebook.conversations.filter(related),context,32);
-    const priority=(row:typeof rows[number])=>{
-      if(!currentTask)return 0;
-      if(row.tasks?.includes(currentTask.taskId) || row.noteId===context.noteId)return 2;
-      return row.sub && row.sub===context.sub ? 1 : 0;
-    };
-    notebook.conversations=rows.sort((a,b)=>priority(b)-priority(a));
+    notebook.conversations=selectConversations(notebook.conversations.filter(related),context,32);
   }
   if(notebook.deliverables)notebook.deliverables=selectDeliverables(notebook.deliverables.filter(related),context);
   if(notebook.chat)notebook.chat=notebook.chat.filter(row=>row.status==='answered' &&
@@ -901,11 +910,12 @@ export function agentProjectRecords({ledger,blackboard}:ReturnType<typeof buildP
 }
 
 /** The exact same projection powers the preview and task dispatch. */
-export function projectDispatchRecords(snapshot:Snapshot,focusKey?:string,inlineBrief?:import('./taskBriefFields').TaskBriefFields) {
+export function projectDispatchRecords(snapshot:Snapshot,focusKey?:string,inlineBrief?:import('./taskBriefFields').TaskBriefFields,
+  liveRequirements?:TaskRequirements|null) {
   const original=focusKey && snapshot.tasks[focusKey]?.brief;
   const inline=focusKey && original && inlineBrief ? {key:focusKey,
     delivery:!!(original.deliverable||inlineBrief.deliverable),criteria:inlineBrief.criteria} : undefined;
-  return agentProjectRecords(buildProjectRelayMemory(snapshot,snapshot.project.id,snapshot.project.notebookMemory,focusKey),inline);
+  return agentProjectRecords(buildProjectRelayMemory(snapshot,snapshot.project.id,snapshot.project.notebookMemory,focusKey,liveRequirements),inline);
 }
 
 export function renderProjectRelayMemory(
@@ -915,6 +925,7 @@ export function renderProjectRelayMemory(
   const task=focus && memory.ledger.tasks.find(t=>t.key===focus.key);
   const guidance=task && 'inputs' in task ? [
     '先读当前任务的原文、补充要求和已确认条件，结合项目目标与规范',
+    task.criterionNotes?.length && 'criterionNotes 是用户保存的验收说明。执行、接手和改稿均须逐项对照，保留指定数量、内容、期限与优先级。旧回复、确认过的旧稿和通用模板不能覆盖它。要求内部有冲突时标出待核实处，不自行改数或补事实',
     task.subproject && '只沿用所属子项目及项目公共背景，不混用其他子项目的内容',
     (task.progress?.length || task.schedule?.length) && '依据当前任务的 schedule 和 progress 还原日程、最新进展和修正',
     '结合 notebook 中相关的原笔记、对话与材料，优先用本人要求和已确认决定。已验收成果、适用的经验和前置交接用于补充依据',

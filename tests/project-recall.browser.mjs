@@ -4,6 +4,7 @@ import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import * as projectMemory from '../desktop/app/note-project-research.mjs';
 import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+import {openWorkspace} from './fixtures/workspace-ready.mjs';
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const out=process.env.QUANDECK_UI_OUTPUT||'output/project-recall';
 await mkdir(out,{recursive:true});
@@ -27,7 +28,7 @@ const saved=async id=>page.evaluate(async id=>{
     {noteId:'fresh-conversation',query:'展台什么时候能给负责人看？'});
 },id);
 const open=async title=>{
-  await page.reload();
+  await openWorkspace(page);
   await button('帮你记').click();
   await button(title).first().click();
   await page.locator('.projectName').click();
@@ -40,7 +41,7 @@ const confirm=async()=>{
 {
   await page.route('**/*',r=>new URL(r.request().url()).origin===new URL(url).origin?r.continue():r.abort());
   await page.clock.setFixedTime(new Date('2031-04-09T09:20:00+08:00'));
-  await page.goto(url);
+  await openWorkspace(page,url);
   await button('添加日程').waitFor();
   const project=await page.evaluate(async root=>{
     const {localDataSource:api}=await import('/src/data/repository.ts');
@@ -95,8 +96,8 @@ const confirm=async()=>{
   await picker.getByText(/不再引用本次会话摘要/).waitFor();
   await button(root,picker).click();
   await confirm();
-  await page.reload();
-  await button('写项目进展',page.getByRole('region',{name:'日程',exact:true})).click();
+  await openWorkspace(page);
+  await button('写项目进展',page.getByRole('region',{name:'当天项目进展',exact:true})).click();
   await button('项目记忆',modal('项目进展')).click();
   const memory=modal('项目记忆');
   await button('协作黑板',memory).click();
@@ -123,7 +124,7 @@ const confirm=async()=>{
   await memory.getByLabel('切换记忆项目').selectOption(other);
   await memory.getByText(/封面只使用/).first().waitFor();
   assert.doesNotMatch(await memory.innerText(),/展架准备完毕|预留轮椅通道/);
-  await page.reload();
+  await openWorkspace(page);
   await button('添加日程').waitFor();
   const archive=async mode=>page.evaluate(async({project,mode})=>{
     const {localDataSource:api}=await import('/src/data/repository.ts');
@@ -132,10 +133,10 @@ const confirm=async()=>{
     return (await api.listProjects()).some(p=>p.project.id===project&&!p.project.deletedAt);
   },{project,mode});
   assert.equal(await archive('archive'),false);
-  await page.reload();
+  await openWorkspace(page);
   assert.doesNotMatch(JSON.stringify(await saved(other)),/展架准备完毕|预留轮椅通道/);
   assert.equal(await archive('restore'),true);
-  await page.reload();
+  await openWorkspace(page);
   const restored=projectMemory.studioMemoryPacket(await saved(project),{project},'restored');
   assert.equal(restored.split('预留轮椅通道').length,2);
   assert.match(restored,/展架准备完毕/);
@@ -147,7 +148,7 @@ const confirm=async()=>{
     ['新建项目「展位规划」，目标是方便通行','新建项目','开始一个新项目'],
     ['在「展台搭建」新建任务「核对展位尺寸」','新建任务','新建任务'],
   ]){
-    await page.reload();
+    await openWorkspace(page);
     await input.fill(command);
     await button(label,home).waitFor();
     assert.equal(await home.locator('.qds-capture-switch option').count(),6);

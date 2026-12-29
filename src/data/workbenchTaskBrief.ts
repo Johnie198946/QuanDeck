@@ -1,6 +1,8 @@
 import {projectGoal} from './projectGoal';
 import {pruneTaskTodos, pruneWorkReferences} from './taskTodoDeletion';
 import {analysisNoteId} from './projectAnalysisIdentity';
+import {taskKey} from './collaboration';
+import {savedTaskRequirements,type CriteriaNote} from './projections/taskRequirements';
 import {isDefaultAcceptanceCriterion} from './taskBriefFields';
 import { noteTaskIntake } from './noteTaskIntake';
 import type { KnowledgeLibrary } from './knowledgeNotes';
@@ -8,7 +10,7 @@ import type { OutputAttachment, Snapshot } from './types';
 import { createJapanTravelWorkflow } from './japanTravelWorkflow';
 import { taskResultEntries } from './resultPresentation';
 import { hashText } from './contentHash';
-import { activeBriefRefs, taskCard, type BriefBook, type BriefSection, briefBook, briefKey, briefSources, blankPart, fileKey, inheritedBrief, refKey, scopedFiles } from './projections/taskBriefData';
+import { activeBriefRefs, taskCard, type BriefSection, briefBook, briefKey, briefSources, blankPart, fileKey, inheritedBrief, refKey, scopedFiles } from './projections/taskBriefData';
 import { workflows, linkedWorkflows, workflowTaskKey } from './projections/taskMethodLinks';
 
 export type WorkbenchFileOwner =
@@ -21,10 +23,8 @@ export type WorkbenchFileOwner =
   | {kind:'task';taskId:string;itemId?:string}
   | {kind:'brief';taskId:string;itemId?:string;section:'background'|'plan'|'deliverable'};
 
-import type { ChatNote } from './projectChatRecords';
-
 const noteFor = (library:KnowledgeLibrary,projectId:string) => library.notes.find(note =>
-  !note.archivedAt && note.id===analysisNoteId(projectId)) as (ChatNote & {projectTaskBriefs?:BriefBook})|undefined;
+  !note.archivedAt && note.id===analysisNoteId(projectId)) as CriteriaNote|undefined;
 
 export function pruneTaskWorkbenchLinks(library:KnowledgeLibrary,snapshot:Snapshot,taskId:string,itemId?:string,projects?:Snapshot[]) {
   const project=snapshot.project.id, note=noteFor(library,project);
@@ -56,6 +56,15 @@ export function pruneTaskWorkbenchLinks(library:KnowledgeLibrary,snapshot:Snapsh
   });
   for (const key of Object.keys(note?.projectTaskBriefs??{})) {
     if (removedScope(key,false)) {delete note!.projectTaskBriefs![key];changed=true;}
+  }
+  for (const entry of Object.keys(note?.projectCriteriaCards??{})) {
+    let key;
+    try {key=JSON.parse(entry)?.[0];} catch {continue;}
+    if(typeof key!=='string')continue;
+    const prefix=taskKey(taskId)+'::';
+    if(key===taskId&&removed(taskId) || key.startsWith(prefix)&&removed(taskId,key.slice(prefix.length))){
+      delete note!.projectCriteriaCards![entry];changed=true;
+    }
   }
   return changed;
 }
@@ -94,7 +103,11 @@ export function readTaskRelayBrief(snapshot:Snapshot,library:KnowledgeLibrary,ta
   const text=[fields.background,fields.plan,fields.deliverable,...criteria]
     .filter(value=>value.trim());
   const direct=!itemId && task?.brief && !task.noteWork && !task.inputs?.some(input=>input.noteSource);
-  return {text,files,...(direct&&{fields:{...fields,criteria}})};
+  const requirements=savedTaskRequirements(snapshot,noteFor(library,snapshot.project.id),taskId,itemId);
+  // A live read wins even when the last card was cleared during notebook sync.
+  const cached=snapshot.project.notebookMemory?.taskRequirements?.[taskKey(taskId,itemId)];
+  return {text,files,...(direct&&{fields:{...fields,criteria}}),
+    ...((requirements||cached)&&{requirements:requirements??null})};
 }
 
 let builtin:ReturnType<typeof createJapanTravelWorkflow>|undefined;
@@ -107,7 +120,8 @@ export function readWorkbenchTaskBrief(snapshot:Snapshot,library:KnowledgeLibrar
   const owner=briefKey(taskId,itemId), book=briefBook(library,project)[owner]??{};
   const linked=linkedWorkflows(library,workflows(library),workflowTaskKey(project,task,item),item??task);
   const intake=!itemId ? noteTaskIntake(library,project,taskId) : undefined;
-  if(!required && !task.brief && !task.noteIntakeRequested && !isAnalysisTask && !book.background && !book.plan && !book.deliverable && !linked.explicit)return;
+  const criterionNotes=savedTaskRequirements(snapshot,noteFor(library,project),taskId,itemId)?.criterionNotes;
+  if(!required && !criterionNotes && !task.brief && !task.noteIntakeRequested && !isAnalysisTask && !book.background && !book.plan && !book.deliverable && !linked.explicit)return;
   const base=inheritedBrief(snapshot,task,undefined,undefined,item,intake?.report);
   const refs=Object.values(book).some(part=>part.refs.length) ? briefSources(snapshot) : [];
   const files=new Map<string,OutputAttachment>();
@@ -143,12 +157,13 @@ export function readWorkbenchTaskBrief(snapshot:Snapshot,library:KnowledgeLibrar
         configuration:node.configuration,expected:node.resultCard?.expectation})),
       connections:board.links};
   });
-  const basis=hashText(JSON.stringify([project,taskId,itemId,task.title,item?.title,base.criteria,sections,
+  const basis=hashText(JSON.stringify([project,taskId,itemId,task.title,item?.title,base.criteria,criterionNotes,sections,
     missing.map(section=>[section,book[section]?.version??0]),projectGoal(snapshot.project).goal]));
   const instruction=[
+    criterionNotes && '逐条核对用户保存的验收说明，保留其中的数量、范围和时间约束。历史回复不能覆盖用户要求。',
     missing.length && '部分任务字段尚未填写。依据用户原始指令执行，在成果中记录影响交付的假设和实际核对结果。',
     missing.includes('plan') && '验收方案由你拟定。执行时选择核对步骤并记录证据，不要求用户补写。',
     !base.criteria.some(text=>!isDefaultAcceptanceCriterion(text)) && '验收标准由你根据当前任务目标、项目背景和预期交付物制定。将可核验的具体标准及逐项结果写入成果。',
   ].filter(Boolean).join('\n');
-  return {basis,missing,context:{title:item?.title??task.title,sections,criteria:base.criteria},prompt:'以用户原始指令为准，结合项目背景和验收方案，交付“输出物”中列明的每项产物，并逐项核对验收标准。项目台账和黑板用于了解上下文，附件原件按执行输入中的路径读取。\n'+JSON.stringify({sections,workflows:methods,验收标准:base.criteria})+(instruction?'\n'+instruction:''),files:[...files.values()]};
+  return {basis,missing,context:{title:item?.title??task.title,sections,criteria:base.criteria,criterionNotes},prompt:'以用户原始指令为准，结合项目背景和验收方案，交付“输出物”中列明的每项产物，并逐项核对验收标准。项目台账和黑板用于了解上下文，附件原件按执行输入中的路径读取。\n'+JSON.stringify({sections,workflows:methods,验收标准:base.criteria,用户验收说明:criterionNotes})+(instruction?'\n'+instruction:''),files:[...files.values()]};
 }

@@ -8,7 +8,7 @@ import type { RuntimeExecutionMeta } from './runtimeContracts';
 import { declaredOutcomeTemplate } from './outcomeNoteTemplate';
 import { markdownFileReferences } from './projectFilePath';
 import { isTaskExecution, rootExecution } from './sessionHistory';
-import type { Snapshot, Task } from './types';
+import type { Session, Snapshot, Task } from './types';
 
 export function currentRelayReply(snapshot: Snapshot, taskId: string, itemId?: string) {
   const task = snapshot.tasks[taskId];
@@ -49,6 +49,15 @@ export function replyIncludesNoteInput(runtime: RuntimeExecutionMeta, inputId: s
   const delivery = runtime.controlDeliveries?.[(runtime.workItemId?'item-input:':'input:') + inputId];
   return runtime.taskInputIds?.includes(inputId) ||
     (delivery?.status === 'sent' && Date.parse(at) >= Date.parse(delivery.sentAt || delivery.at));
+}
+
+/** Closing the client can pause a completed turn while it waits for review.
+ * A real failure, superseded round or different execution still needs action. */
+export function returnedRelayReply(snapshot:Snapshot,taskId:string,itemId:string|undefined,session?:Session) {
+  if(!session?.runtime?.relay || (session.status!=='waiting_reply' && session.status!=='archived' && !session.runtime.reviewWaitInterrupted) ||
+    session.runtime.incident?.kind==='failure' && session.runtime.incident.status==='open')return;
+  const reply=currentRelayReply(snapshot,taskId,itemId);
+  return reply?.session.id===session.id?reply:undefined;
 }
 
 /** Runtime relays keep the collaboration record ready until a separate

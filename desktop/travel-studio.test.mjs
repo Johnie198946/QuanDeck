@@ -1687,6 +1687,53 @@ test('day advice, a chosen option, external facts, transport and galleries keep 
   assert.ok(facts.shape.sources.length);
 });
 
+test('saved acceptance details outrank prior drafts in both document and structured writing',async()=>{
+  const {studioWritingMemory}=await import('./app/note-project-research.mjs');
+  const subproject={id:'east'},owner={project:'fair',sub:'east'};
+  const project={id:'fair',ledger:{project:{id:'fair'},subprojects:[subproject],
+    tasks:[{key:'t',subproject},{key:'other',subproject}]},blackboard:{tasks:[]},
+    writingTasks:{t:{matched:true,requirements:{cards:[{detail:'主题是智能制造。\n2. 一共六块屏幕：保留原展项。'}]},
+      answer:'建议分四块屏幕。',confirmed:true},other:{requirements:{cards:[{detail:'一共两块屏幕。'}]}}}};
+  const first='通过四块屏幕讲清楚故事。',fixed='共 6 块屏幕，保留原展项。';
+  const run=async({structured=false,question='按验收说明撰写工作汇报',drafts=[first,fixed],direct=false}={})=>{
+    const calls=[],events=[];
+    const q={...input(direct||structured?'note':'write',question),...structured&&{work:{action:'briefing'}},...direct&&{direct:true}};
+    const reply=await composeStudio(q,deps(async req=>{
+      const text=drafts[calls.length];
+      calls.push(req);
+      if(text instanceof Error)throw text;
+      return success(req,direct?text:{answer:'这是新稿。',...structured?{blocks:[{type:'h',title:'布展'},{type:'p',text}]}:{document:text}});
+    },{scopedWriting:!direct,projectMemory:direct?assert.fail:async()=>studioWritingMemory(project,owner,q.noteId),
+      progress:e=>events.push(e),parseWorkAnswer:v=>({...v,links:[],updates:[],used:[]})}));
+    return {reply,calls,events};
+  };
+  for(const structured of [false,true]){
+    const {reply,calls,events}=await run({structured});
+    assert.equal(calls.length,2);
+    assert.ok(events.some(e=>e.stage==='rechecking'));
+    assert.equal(reply.stats.length,2);
+    for(const req of calls)assert.match(req.prompt,/当前任务要求.*六块屏幕.*任务材料.*四块屏幕/);
+    assert.match(calls[1].prompt,/验收说明写的是“六块屏幕”，稿件写成了“四块屏幕”/);
+    assert.equal(structured?reply.work.blocks[1].text:reply.shape.document,fixed);
+    for(const failed of [first,'保留原来的安排。',Error('disconnected')]){
+      const result=await run({structured,drafts:[first,failed]});
+      assert.equal(result.calls.length,2);
+      assert.match(result.reply.shape.answer,/六块屏幕.*四块屏幕.*原文已保留/);
+      assert.equal(result.reply.shape.document,'');
+      if(structured)assert.match(result.reply.work.issue,/原文已保留/);
+    }
+  }
+  for(const draft of [fixed,'第四块屏幕。','其中四块屏幕。','三至四块屏幕。','原计划四块屏幕。','共四台样机。','其中使用四块屏幕。']){
+    assert.equal((await run({drafts:[draft]})).calls.length,1,draft);
+  }
+  assert.equal((await run({question:'这一次改用四块屏幕。'})).reply.shape.document,first);
+  assert.equal((await run({direct:true})).reply.shape.answer,first);
+  project.writingTasks.other.matched=true;
+  assert.equal((await run()).calls.length,1,'two equally relevant tasks do not establish a total');
+  project.writingTasks.t.linked=true;
+  assert.equal((await run()).calls.length,2,'an explicit link wins over a generic match');
+});
+
 test('confirmed writing sends one scoped copy request for the complete edition',async()=>{
   const {studioMemoryPacket}=await import('./app/note-project-research.mjs');
   const owner={project:'show',sub:'primary'};
@@ -1700,6 +1747,9 @@ test('confirmed writing sends one scoped copy request for the complete edition',
       deliverables:[{sub:'primary',goal:'确定开放节奏',format:'html',archived:{revision:1}},{sub:'other',goal:'另一份材料'}]}},
     blackboard:{tasks:[],confirmedDecisions:[{text:'保留三批'},{taskKey:'2',text:'别组决定'}]}};
   const busy=structuredClone(discussion);
+  discussion.writingTasks={'1':{linked:true,answer:'原建议只安排四块屏幕。',confirmed:true,
+    requirements:{cards:[{original:'按计划布展',summary:'展示安排',detail:'六块屏幕展示 Token Factory，2 月 12 日发车前完成配置。',tags:['布展']}],
+      plan:'一段话，限一分钟'}},'2':{requirements:{cards:[{detail:'别组验收细节'}]}}};
   const featured='列出后续待核实的问题，费用由谁最终批准？';
   busy.writingTasks={'1':{matched:true,answer:featured},'2':{matched:true,answer:'别组内容'}};
   for(let n=0;n<25;n++){
@@ -1727,6 +1777,9 @@ test('confirmed writing sends one scoped copy request for the complete edition',
       parseWorkAnswer:v=>({...v,links:[],updates:[],used:[]})}));
     assert.equal(calls.length,1);
     assert.equal(calls[0].noteThread.scopedWriting,true);
+    assert.match(calls[0].prompt,/当前任务要求.*六块屏幕展示 Token Factory.*发车前完成配置.*一段话，限一分钟.*已确认回复非验收.*四块屏幕/);
+    assert.match(calls[0].prompt,/不能覆盖用户要求/);
+    assert.doesNotMatch(calls[0].prompt,/别组验收细节/);
     for(const expected of [request.question,'五分钟','保留三批','无需另写页面源码'])assert.ok(calls[0].prompt.includes(expected),expected);
     assert.equal(events.filter(e=>e.outline?.[0]==='演示排期').length,1);
     assert.equal(events.some(e=>e.stage==='rechecking'),false);

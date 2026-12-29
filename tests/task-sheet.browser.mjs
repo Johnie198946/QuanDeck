@@ -84,8 +84,9 @@ async function fit(drawer,width) {
   assert.deepEqual(spill,[],'horizontal overflow at '+width);
   const segmented=drawer.getByRole('group',{name:'执行与排期'});
   const boxes=await segmented.locator(':scope > *').evaluateAll(elements=>elements.map(e=>e.getBoundingClientRect().y));
-  assert.equal(boxes.length,2);
-  assert(Math.abs(boxes[1]-boxes[0])<2,'calendar and agent share a single row at '+width);
+  const parallel=await segmented.getByRole('button',{name:'并行分工',exact:true}).count();
+  assert.equal(boxes.length,2+parallel);
+  assert(boxes.every(y=>Math.abs(y-boxes[0])<2),'calendar, agent and any parallel option share a single row at '+width);
 }
 async function check(mode){
   const name=mode==='app'?meeting+'及主展区公共艺术与观众服务协调会（第一轮）':meeting;
