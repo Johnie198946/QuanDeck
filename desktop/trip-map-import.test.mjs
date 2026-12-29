@@ -242,3 +242,13 @@ test('retain public service labels separately from operator train numbers',()=>{
   const [rail,bus,walk]=readMapResult(mapLink(directions),{cards:[sample]}).options[0].steps;
   assert.deepEqual([rail.mode,rail.serviceCode,rail.number,bus.serviceCode,walk.serviceCode],['rail','隼-HAYABUSA 17',undefined,'J24',undefined]);
 });
+
+test('weekday annotations retain whole-trip timing and reject stale details from a different day',()=>{
+  const row={text:'1 小时 20 分钟\n08:26 (星期三) - 09:46\nJP¥870',expanded:{
+    heading:'08:26 （星期三） - 09:46',steps:[{mode:'bus',info:['J24']}]}};
+  const get=()=>readMapResult(mapLink(directions),{cards:[row]}).options[0];
+  const o=get();
+  assert.deepEqual([o.date,o.departure,o.arrival,o.fare,o.steps[0].serviceCode],['星期三','08:26','09:46','JP¥870','J24']);
+  row.expanded.heading='08:26 (星期四) - 09:46';
+  assert.equal(get().steps.length,0);
+});

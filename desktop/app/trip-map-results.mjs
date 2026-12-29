@@ -8,7 +8,7 @@ const safe=(value,n=130)=>{
 };
 const fold=v=>safe(v,260)?.toLowerCase().replace(/[\s・·]/g,'');
 const rating=v=>Number(v)>0&&Number(v)<=5?+v:undefined;
-const dateTime=/((?:[01]?\d|2[0-3]):[0-5]\d)\s*[-–—至]\s*((?:[01]?\d|2[0-3]):[0-5]\d)/;
+const dateTime=/(?<from>(?:[01]?\d|2[0-3]):[0-5]\d)\s*(?:\((?<day>(?:星期|周|週|礼拜|禮拜)[一二三四五六日天]|[月火水木金土日](?:曜日)?|明天|后天|次日)\)\s*)?[-–—至]\s*(?<to>(?:[01]?\d|2[0-3]):[0-5]\d)/;
 const duration=/(?:\d+\s*(?:小时|小時|分钟|hours?|hrs?|mins?|minutes?|分|時間)\s*)+/i;
 const cost=/(?:(?:JP|HK|US|SG|CA|AU)?[¥￥$€£₩₹]|(?:JPY|CNY|HKD|USD|EUR)\s*)\s*[\d,]+(?:\.\d+)?(?:\s*起)?|[\d,]+(?:\.\d+)?\s*(?:元|円|日元|港元)(?:起)?/i;
 const list=a=>Array.isArray(a)?a:[];
@@ -35,10 +35,11 @@ function stepInfo(row){
 
 function routeCard(card,mode){
   const text=String(card.selected||card.text||'').normalize('NFKC');
-  const summary=text.match(dateTime);
-  const times=card.expanded?.heading?.match(dateTime);
+  const summary=text.match(dateTime)?.groups;
+  const times=card.expanded?.heading?.normalize('NFKC').match(dateTime)?.groups;
   // Do not attach a detail sheet that still belongs to the previous selection.
-  const expanded=(!summary||times&&times[1]===summary[1]&&times[2]===summary[2])?card.expanded:undefined;
+  const expanded=(!summary||times&&times.from===summary.from&&times.to===summary.to&&
+    (!times.day||!summary.day||times.day===summary.day))?card.expanded:undefined;
   const details=expanded?.detail?.normalize('NFKC')||'';
   const eta=safe(text.match(duration)?.[0]||details.match(duration)?.[0],48);
   if(!eta)return;
@@ -49,9 +50,9 @@ function routeCard(card,mode){
   const rides=steps.filter(x=>x.mode!=='walking'&&x.service);
   const via=rides.map(s=>s.service.split(' · ')[0]).join(' → ')||
     lines.find(l=>/^(?:途经|via|经由)/i.test(l))||lines.find(l=>!duration.test(l)&&!dateTime.test(l)&&!cost.test(l)&&!/^详细信息/.test(l)&&/\p{L}/u.test(l));
-  const date=details.match(/(\d{1,2}月\d{1,2}日(?:周.)?)/)?.[1];
+  const date=details.match(/(\d{1,2}月\d{1,2}日(?:周.)?)/)?.[1]||summary?.day||(expanded&&times?.day);
   const frequency=safe(text.match(/每\s*\d+\s*分钟|every \d+ min(?:utes?)?/i)?.[0]);
-  return {mode,eta,departure:summary?.[1]||times?.[1],arrival:summary?.[2]||times?.[2],date,via,frequency,fare,
+  return {mode,eta,departure:summary?.from||times?.from,arrival:summary?.to||times?.to,date,via,frequency,fare,
     fareBasis:priceLine&&/成人/.test(priceLine)?'成人单程':undefined,
     distance:safe(text.match(/[\d.]+\s*(?:公里|千米|km|mi|米)\b/i)?.[0]),steps};
 }
