@@ -80,7 +80,9 @@ export function relayTaskProgress(snapshot:Snapshot,taskId:string) {
   const answer=currentRelayReply(snapshot,taskId);
   if(!answer || answer.session.id!==execution.id || (!direct && !task.parallel && !evidence?.some(i=>replyIncludesNoteInput(runtime,i.id,answer.round.at))) ||
       task.inputs?.some(i=>!i.autoReviewCheckpointId && Date.parse(i.at)>Date.parse(answer.round.at)))return;
-  return answer.confirmed ? {state:'reply_confirmed' as const,label:'已确认回复 · 待交付'} :
+  // Acknowledging an intermediate answer leaves the task open. A stopped
+  // review session still owns its answer, but is no longer doing work.
+  return answer.confirmed ? {state:'reply_confirmed' as const,label:execution.status==='paused'?'已暂停':'进行中'} :
     {state:'reply_pending' as const,label:task.parallel?'结果已生成':'回复待确认'};
 }
 

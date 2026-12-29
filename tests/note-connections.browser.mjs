@@ -92,13 +92,15 @@ try{
   await shot('links');
   await button(/^打开日程 校对/).click();
   await button('回到笔记').first().waitFor();
-  assert.match(await page.locator('.qh-agenda-detail').innerText(),/已手动完成/);
+  assert.match(await page.locator('.qh-agenda-detail').innerText(),/已完成/);
   await shot('completed-calendar');
   await button('回到笔记').first().click();
   await links();
   await button('打开任务 '+task).press('Enter');
-  await button('关联笔记《'+title+'》').waitFor();
-  await shot('completed-task');await back();
+  const scheduleNote=button('帮你记 · 日程原文');
+  await scheduleNote.waitFor();
+  assert((await scheduleNote.getAttribute('title')).includes(title));
+  await shot('completed-task');await scheduleNote.click();
   assert.deepEqual((await read()).tasks,initial.tasks);
   console.log('PASS completed task and historical schedule -> current note title, no duplicate work.');
 

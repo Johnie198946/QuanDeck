@@ -3,16 +3,16 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { seedNoteAgentSession } from './fixtures/note-agent-session.mjs';
 
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const url = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/receipt-rework/ui';
 await mkdir(output, { recursive: true });
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
+await withBrowser(async newPage=>{
 const errors = [];
 const openIssue = '尚未把补丁安装到本机客户端。';
 
 async function createPage(options = {}) {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const page = await newPage({ viewport: { width: 1440, height: 900 } });
   page.setDefaultTimeout(9000);
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', route => new URL(route.request().url()).origin === new URL(url).origin ? route.continue() : route.abort());
@@ -80,7 +80,6 @@ async function assertNoReviewForm(receipt) {
   assert.equal(await receipt.getByRole('button', { name: '确认通过' }).count(), 0);
 }
 
-try {
   const fullBody = '第一版建议在大阪换乘。\n\n## 行程与票价\n\n| 区间 | 时长 |\n| --- | --- |\n| 京都到大阪 | 30 分钟 |\n\n建议在第二站预留十五分钟换乘。';
   const page = await createPage({ resultBody: fullBody });
   const receipt = await openReceipt(page);
@@ -94,7 +93,7 @@ try {
   for (const width of [375, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     const header=receipt.locator('.qps-task-drawer-head');
-    await header.getByText('待验收',{exact:true}).waitFor();
+    await header.getByText('待确认',{exact:true}).waitFor();
     const [area,primary,bodyEnd]=await Promise.all([header,button,tail].map(el=>el.boundingBox()));
     assert(bodyEnd.y>primary.y && primary.y+primary.height<=area.y+area.height+1,'Review stays in the fixed header above the full result.');
     assert(!await receipt.evaluate(el=>el.scrollWidth>el.clientWidth+1),'Receipt overflow at '+width);
@@ -244,6 +243,4 @@ try {
   // Corrupt evidence is exercised using a real byte reader in criterion-evidence.browser.mjs.
   assert.deepEqual(errors, []);
   console.log('PASS: one-click receipt review, reload persistence, repeated-click suppression, incomplete delivery rework in the same Agent session, historical result protection and retry after a failed save.');
-} finally {
-  await browser.close();
-}
+});

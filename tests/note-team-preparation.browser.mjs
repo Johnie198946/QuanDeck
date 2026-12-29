@@ -45,7 +45,7 @@ async function prepare(mode){
       assignments:['调研会场的交通条件','评估活动预算','核对场地容量'].map((instruction,i)=>({agent:'A'+(i+1),instruction,quote:instruction}))}:undefined;
     await installNoteBridge(page,{projectName,relayTasks:true,parallel:true,agentCount:4,decisionPlan});
     await page.goto(url);
-    await button('帮你记',nav).click();
+    await button('帮你记',nav).click({timeout:45000});
     if(!await button('任务与日程').isVisible())await button(title).first().click();
     await button('任务与日程').click();await button(/^(交给 Agent|继续任务草稿)$/).click();
     const edit=dialog('准备任务');
@@ -222,7 +222,7 @@ async function prepare(mode){
       await pending.click();
       const task=button(new RegExp('^查看任务 .*'+goal));
       await task.waitFor();
-      assert.match(await task.innerText(),/等我授权/);
+      assert.match(await task.innerText(),/待确认/);
       assert.match(await task.innerText(),/Antigravity 需要你的授权/);
       await shot('request');
       await task.click();

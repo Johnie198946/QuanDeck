@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { DeleteWorkButton } from '../../src/components/projects/DeleteWorkButton';
 import { Icon } from '../../src/components/ui/Icon';
-import { branchLabel, type ProjectBranch } from '../../src/data/projections/projectBranches';
+import type { ProjectBranch } from '../../src/data/projections/projectBranches';
 import './project-branches.css';
 
 function shortTitle(text:string) {
@@ -20,7 +20,7 @@ export function ProjectBranchSummary({branches,selectedKey,onSelect}:{branches:P
         <tr key={b.key} data-current={selectedKey===b.key||undefined} onClick={event=>{if(!(event.target as HTMLElement).closest?.('dialog,[role="dialog"]'))onSelect(b.key);}}>
           <td>{index+1}</td><td><button type="button" data-summary-key={b.key} aria-current={selectedKey===b.key||undefined}
             title={b.title} aria-label={b.title} onClick={e=>{e.stopPropagation();onSelect(b.key);}}>{shortTitle(b.title)}</button></td>
-          <td><span className="qbr-status-label" title={branchLabel(b.tone,b.taskStatus??b.status)}><span className="qbr-dot" data-tone={b.tone} aria-hidden="true"/>{b.taskStatus??b.status}</span><DeleteWorkButton projectId={b.projectId} taskId={b.taskId} workItemId={b.itemId} title={b.title} className="qbr-delete"/></td>
+          <td><span className="qbr-status-label" title={b.taskStatus}><span className="qbr-dot" data-tone={b.tone} aria-hidden="true"/>{b.taskStatus}</span><DeleteWorkButton projectId={b.projectId} taskId={b.taskId} workItemId={b.itemId} title={b.title} className="qbr-delete"/></td>
         </tr>)}</tbody></table></div> : <p>暂无任务</p>}
     {branches.length>5 && <button type="button" className="qbr-expand" aria-expanded={expanded} aria-controls={id} onClick={()=>setExpanded(!expanded)}>
       {expanded?'收起':'展开全部 '+branches.length+' 项'}<Icon name="chevron-down" size={13}/></button>}

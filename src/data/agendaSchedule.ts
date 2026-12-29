@@ -10,7 +10,7 @@ import type { KnowledgeNote } from './knowledgeNotes';
 import { agentScheduleProgress, mergeScheduleProgress, type AgendaProgress } from './agentScheduleProgress';
 import { dateInZone, dayBounds, instant, planFinished, timeInZone } from './timeline';
 import type { PlanItem, Snapshot } from './types';
-import { closureLabel,isDiscarded } from './taskClosure';
+import { isDiscarded } from './taskClosure';
 
 function agendaProgress({id,at,text,nextStep,origin}:ProgressPoint):AgendaProgress {
   return {id,at,text,nextStep,source:origin==='reply'?'reply':'progress'};
@@ -165,7 +165,7 @@ export function scheduleEntries(notes: KnowledgeNote[], projects: Snapshot[], lo
       // The journal remains authoritative if the original session is no longer available.
       const legacyDone=!!current && !current.query?.confirmed && !current.pending && !current.needsUpdate && !current.returned &&
         !cancelled && (!!record?.legacyCompletion || !!task?.completion && (!record || record.status==='done' && !current.artifactId));
-      const status = closed ? closureLabel(closed) : plan.completedAt ? '日程已完成' : legacyDone ? '已记录完成' : cancelled ? '已取消'
+      const status = closed ? (isDiscarded(closed)?'已废止':'已完成') : plan.completedAt || legacyDone ? '已完成' : cancelled ? '已取消'
         : view ? view.label
         : !plan.taskId && (plan.progress?.length || plan.manualStartedAt) ? '进行中' : undefined;
       const fact = closed ? closed.note??'' : plan.completedAt ? plan.outcomeText ?? '' : current?.query ? current.query.text : cancelled ? task?.manualClosure?.note ?? '' : repair?.reason || record?.blockReason || '';

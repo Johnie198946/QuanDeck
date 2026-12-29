@@ -12,8 +12,7 @@ import {OccurrenceSelect,fromNote,scheduleOptions} from './ProgressDestination';
 import {ProgressTrail} from './ProgressTrail';
 import {ProgressCount,ProgressEditor,ProgressEvent} from '../../src/components/projects/ProgressControls';
 import {ProjectMemoryButton} from '../../src/components/projects/ProjectMemoryDialog';
-import {memoryExcerpt,projectWorkFacts} from '../../src/data/projectMemoryFacts';
-import {deriveLedger} from '../../src/data/collaboration';
+import {memoryExcerpt} from '../../src/data/projectMemoryFacts';
 import {dayBounds,timeInZone} from '../../src/data/timeline';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -40,7 +39,7 @@ type Props={
 type Row=ReturnType<typeof subprojectOverview>['loose'][number];
 
 function entries(project:Snapshot,opts:Pick<Props,'origin'|'notes'>,lookup:ReturnType<typeof taskForTodo>){
-  const {groups,loose}=subprojectOverview(project);
+  const {groups,loose}=subprojectOverview(project,{notes:opts.notes,lookup});
   const all=[...groups,...(loose.length?[{id:'',name:'直属任务',tasks:loose}]:[])].filter(group=>group.tasks.length);
   const updates=progressByTask(project,{notes:opts.notes,lookup,includeAgent:true});
   const linked=new Set<string>();
@@ -188,14 +187,9 @@ export function ProgressDialog({projects,origin,initial,notes:attached,date,prep
     }catch(error){setIssue(error instanceof Error?error.message:'状态未更新，请重试。');}
     finally{pending.current=false;setSaving(false);setUpdating(false);}
   }
-  const state=active?.done?'done':active?.state?.status;
-  const memoryStatus=useMemo(()=>{
-    if(!snapshot || !taskId || active?.personal)return;
-    return projectWorkFacts(snapshot,deriveLedger(snapshot,[taskId])).get(taskId)?.label;
-  },[snapshot,taskId,active?.personal]);
-  const currentStatus=memoryStatus??(state==='paused'?'已暂停':state==='blocked'?'待协作':active?.label==='待推进'&&history.length?'有进展':active?.label);
+  const state=active?.stage==='pending'?'ready':active?.stage;
   const states=[
-    ['ready','待开始','clock'],['running','进行中','play'],['blocked','待协作','alert'],['paused','暂停','pause'],['done','已完成','check-circle'],
+    ['ready','待开始','clock'],['running','进行中','play'],['blocked','受阻','alert'],['done','已完成','check-circle'],
   ] as const;
   const close=<DialogCloseButton label="关闭项目进展" onClick={dismiss} disabled={saving}/>;
   return <ModalDialog className="q-work-progress-dialog" aria-label="项目进展" busy={saving||timeBusy} onDismiss={scheduling?returnFromSchedule:dismiss} initialFocus="textarea">
@@ -255,7 +249,7 @@ export function ProgressDialog({projects,origin,initial,notes:attached,date,prep
         <div className="q-progress-body" key={key}>
           {active&&snapshot?<><h2>{activeTitle}</h2>
           <div className="q-progress-byline">
-            <span className="q-progress-status" data-state={currentStatus==='有进展'?'recorded':state}><i/>{currentStatus}</span>
+            <span className="q-progress-status" data-state={state}><i/>{active.label}</span>
             <span><TaskOwnerMark task={active.task} snapshot={snapshot} agent={active.owner==='agent'} withName/></span>
             {!slot&&!active.done&&!active.personal&&<TaskDispositionButton snapshot={snapshot} taskId={taskId} action="complete" disabled={saving}/>}
             {!slot&&!active.done && <TaskScheduleButton progress openEditor={schedule} taskId={taskId} projectId={projectId} date={date}/>}
@@ -266,17 +260,17 @@ export function ProgressDialog({projects,origin,initial,notes:attached,date,prep
                 key={id} type="button" data-state={id} aria-pressed={id===state} disabled={saving}
                 onClick={()=>{
                   setConfirm(undefined);
-                  if(id===state)return;
+                  if(id===state && active.state?.status!=='paused')return;
                   if(id==='blocked'||id==='done')setConfirm(id);else void setStatus(id);
                 }}><Icon name={icon} size={19}/>{label}{state===id&&<Icon className="q-progress-active" name="check" size={12}/>}</button>)}
           </div>}
           {confirm&&active.personal&&!active.done&&<div className="q-progress-confirm" role="group" aria-label="确认状态">
-            {confirm==='blocked'?<input autoFocus maxLength={2000} aria-label="阻塞原因" value={reason} placeholder="需要谁提供什么帮助？"
+            {confirm==='blocked'?<input autoFocus maxLength={2000} aria-label="阻塞原因" value={reason} placeholder="写下原因，或直接暂停任务"
               onChange={e=>setReason(e.target.value)} disabled={saving}/>:
               <span>将个人任务标为完成。交付物的验收状态保持不变。</span>}
             <button type="button" disabled={saving} onClick={()=>setConfirm(undefined)}>取消</button>
-            <button type="button" disabled={saving||confirm==='blocked'&&!reason.trim()} onClick={()=>void setStatus(confirm)}>
-              {confirm==='blocked'?'记录阻碍':'确认完成'}</button>
+            <button type="button" disabled={saving} onClick={()=>void setStatus(confirm==='blocked'&&!reason.trim()?'paused':confirm)}>
+              {confirm==='blocked'?(reason.trim()?'记录阻碍':'暂停任务'):'确认完成'}</button>
           </div>}
           {state==='blocked'&&active.state?.blockReason&&<p className="q-progress-reason">{active.state.blockReason}</p>}
           </>:<div className="q-progress-welcome">

@@ -157,7 +157,7 @@ async function exercise(page,mode){
     }
     if(mode==='formal'){
       await hit(drawer,'确认回复');
-      await button(drawer,'已确认').waitFor();
+      await drawer.locator('.qps-task-status').filter({hasText:'进行中'}).waitFor();
       const decision=await page.evaluate(async id=>{
         const api=window.noteDispatchRuntime;
         const s=await window.noteDispatchStore.load();
@@ -198,7 +198,7 @@ async function exercise(page,mode){
       await hit(drawer,'下一轮回复');
       await article.getByText(second,{exact:true}).waitFor();
       await hit(drawer,'确认并完成');
-      await button(drawer,'已确认').waitFor();
+      await drawer.locator('.qps-task-status').filter({hasText:'已完成'}).waitFor();
       const s=await state(),task=s.tasks[original.taskId];
       assert.equal(s.collaboration.tasks[task.id].status,'done');
       assert.deepEqual(task.personalRecords.filter(row=>row.progressOrigin?.kind==='reply').map(row=>row.text),[second]);

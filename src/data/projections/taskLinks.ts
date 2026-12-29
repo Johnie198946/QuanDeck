@@ -1,7 +1,7 @@
 import {todoReminder} from '../linkedTodoSchedule';
 import type {NoteTodo} from '../noteTodos';
 import type {Snapshot,Task} from '../types';
-import {closureLabel,isDiscarded} from '../taskClosure';
+import {isDiscarded} from '../taskClosure';
 import {projectTaskStatuses,type ProjectTaskStatuses} from './taskStatus';
 import {writtenProgress} from './projectProgress';
 
@@ -39,7 +39,7 @@ export function linkedTasks(projects:Snapshot[],legacy?:ReadonlyMap<string,{note
       const {state,label}=view.get(task.id)!;
       const done=!archived&&state.done;
       const completedAt=done?(task.manualClosure?.at||state.root.query?.confirmedAt||task.completion?.at):undefined;
-      const status=archived?'已废止':task.manualClosure?closureLabel(task.manualClosure):done?'已完成':label;
+      const status=archived?'已废止':label;
       const linked={snapshot,task,done,archived,status,completedAt,artifactId:state.root.pending?state.root.artifactId:undefined};
       const identity=key(snapshot.project.id,task.id);
       index.set(identity,linked);

@@ -48,9 +48,11 @@ try{
   assert.ok(await first.isVisible());
   const reviewStatus=async view=>{
     await first.waitFor();
-    const badge=first.locator(view==='home'?'em':view==='list'?'.qh-record-status':'.qh-record-context');
-    const label=(await badge.innerText()).split(' · ').at(-1);
-    assert.equal(label,'待验收',view);
+    const label=view==='board'
+      ? await page.locator('.qhb-lane').filter({has:first}).getAttribute('aria-label')
+      : await first.locator(view==='home'?'em':'.qh-record-status').innerText();
+    if(view==='board')assert.match(await first.locator('.qh-record-context').innerText(),/查看成果/);
+    assert.equal(label,'待确认',view);
     assert.equal((await first.getAttribute('aria-description'))?.split('，')[0],label,view+' accessible status');
     await shot('review-'+view);
   };
@@ -73,7 +75,7 @@ try{
   await first.click();
   const dialog=page.locator('dialog.qps-task-drawer[open]');
   await dialog.waitFor();
-  assert.equal((await dialog.locator('.qps-task-status').first().innerText()).trim(),'待验收');
+  assert.equal((await dialog.locator('.qps-task-status').first().innerText()).trim(),'待确认');
   const accept=button('验收',dialog);
   await accept.waitFor();assert.ok(await accept.isEnabled());
   await shot('review');

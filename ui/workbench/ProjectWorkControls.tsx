@@ -10,7 +10,7 @@ import {projectFolderColor} from './projectCoverColors';
 import type {WorkActions} from './ProjectWorkActions';
 
 export type ItemProps={item:WorkItem;actions:WorkActions};
-export const laneLabels={...boardStates,blocked:'受阻'} as const;
+export const laneLabels=boardStates;
 export function WorkIcon({state}:{state:Lane}){
   return <i className="qpw-indicator" data-status={state} aria-hidden="true">
     {state==='done'?<Icon name="check" size={11}/>:state==='blocked'?'!':null}

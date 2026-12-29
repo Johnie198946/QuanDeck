@@ -13,8 +13,10 @@
 .qh-agenda-records .qh-record-row time { width: 3.7em; flex-shrink: 0; }
 .qh-agenda-records .qh-entry-status { align-self: center; }
 .qh-agenda-records > li[data-located] > .qh-record-row { outline: 2px solid var(--qr-accent); outline-offset: -2px; }
-.qh-agenda-records > li[data-delay=red] .qh-record-status[data-tone=neutral] { --state-color: var(--qr-danger); }
-.qh-agenda-records > li[data-delay=orange] .qh-record-status[data-tone=neutral] { --state-color: var(--qr-warning); }
+.qh-agenda-records > li[data-delay=red] { --delay-color: var(--qr-danger); }
+.qh-agenda-records > li[data-delay=orange] { --delay-color: var(--qr-warning); }
+.qh-agenda-records > li[data-delay] .q-work-progress-path > span {color:var(--delay-color)}
+.qh-agenda-records > li[data-delay]:not([data-linked]) .qh-record-status[data-tone=neutral] { --state-color: var(--delay-color); }
 
 .qh-agenda-detail { display: grid; min-width: 0; gap: 12px; }
 .qh-agenda-detail .qh-agenda-facts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }

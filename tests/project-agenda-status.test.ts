@@ -9,7 +9,8 @@ import {agendaSources,projectSources} from '../src/data/projections/chatSources'
 import {buildProjectBranches} from '../src/data/projections/projectBranches';
 import {noteChatActivity} from '../src/data/projections/chatTasks';
 import {noteConnections} from '../src/data/projections/noteConnections';
-import {boardCardStatus,homeBoardCards} from '../src/data/projections/homeBoardData';
+import {boardCardStatus,boardLanes,homeBoardCards,reviewReason} from '../src/data/projections/homeBoardData';
+import {confirmedDeliveryReply} from '../src/data/relayReply';
 import {projectDesk} from '../src/data/projections/projectDesk';
 import {subprojectOverview} from '../src/data/projections/subprojects';
 import {LocalWorkdeckDataSource} from '../src/data/repository';
@@ -54,7 +55,8 @@ async function checkProjectDispatch(){
     const note:KnowledgeNote={id:'reference',title:'场次',body:'记录',createdAt:at,updatedAt:at,
       revision:1,history:[],attachments:[],expansions:[]};
     const library={...emptyKnowledge(),notes:[note]};
-    const report=(s:Snapshot,expected:string)=>{
+    assert.deepEqual(boardLanes.map(([,label])=>label),['待开始','进行中','受阻','待确认','已完成']);
+    const report=(s:Snapshot,reason:string,expected=reason)=>{
       const projects=[s], now=Date.now();
       const entries=scheduleEntries([note],projects).filter(e=>e.linkedTask?.task===task);
       assert.equal(entries.length,1,expected);
@@ -77,7 +79,6 @@ async function checkProjectDispatch(){
         calendar:agendaStatus(entry),list:boardCardStatus(card),detail:entry.taskUpdate?.status,
         drawer:buildProjectBranches(s).find(row=>row.taskId===task&&!row.itemId)?.taskStatus,
         project:step?.status,summary:subprojectOverview(s).loose.find(row=>row.task.id===task)?.label,
-        ledger:taskCloseouts(s).get(task)?.root.label,
         noteSummary:noteChatActivity({...note,relatedWork:[{kind:'task',project,task}]},projects,[]).rows[0]?.status,
         noteTask:links.find(c=>c.link.kind==='task'&&c.link.task===task)?.status,
         noteSchedule:links.find(c=>c.link.kind==='schedule'&&c.link.key===entry.key)?.status,
@@ -85,6 +86,9 @@ async function checkProjectDispatch(){
       const brief=taskBriefInput(card,[note],s).rows.find(row=>row.label==='状态');
       assert(brief?.text.startsWith(expected+' · '+card.ownerName),brief?.text);
       assert(Object.values(labels).every(label=>label===expected),expected+' '+JSON.stringify(labels));
+      assert.equal(taskCloseouts(s).get(task)?.root.label,reason,'retain the exact execution or reply fact');
+      assert.equal(boardLanes.find(([state])=>state===card.state)?.[1],expected);
+      if(reason==='回复待确认') assert.equal(reviewReason(card),'回复待确认');
       for(const item of [taskSource,scheduleSource]){
         assert(item.body.includes(expected),item.body);
         assert(sourceLabel({...item,excerpt:item.body}).includes(expected),expected);
@@ -97,41 +101,54 @@ async function checkProjectDispatch(){
       assert.equal(s.collaboration!.submissions.length,0);
       assert.deepEqual(card.schedule,[entry]);
     };
-    const update=async(patch:Partial<RuntimeEvent>,label:string)=>{
+    const update=async(patch:Partial<RuntimeEvent>,reason:string,label=reason)=>{
       const run=records[0],sequence=run.events!.length+1;
       const event={id:'event-'+sequence,sequence,at:new Date().toISOString(),runId:run.runId,sessionId:run.sessionId,...patch};
       run.events!.push(event);run.status=event.status;emit(event);
       await api.flushRuntime();
-      report(await reload(),label);
+      report(await reload(),reason,label);
     };
-    report(await reload(),'排队中');
+    report(await reload(),'排队中','进行中');
     await update({status:'running'},'进行中');
     const live=await reload();
     report((await new LocalWorkdeckDataSource().getProjectSnapshot(project))!,'进行中');
     const plan=live.plans.find(p=>p.id===live.tasks[task].schedulePlanId)!;
     assert(isAgentTaskPlan(live,plan));
-    await update({status:'waiting_permission',request:{id:'read',kind:'permission',token:'test-read',prompt:'读取场次表'}},'等我授权');
+    await update({status:'waiting_permission',request:{id:'read',kind:'permission',token:'test-read',prompt:'读取场次表'}},'等我授权','待确认');
     await update({status:'running',requestResolved:'read'},'进行中');
-    await update({status:'waiting_reply',request:{id:'ask',kind:'question',token:'test-ask',prompt:'按哪一场整理？'}},'等我回复');
+    await update({status:'waiting_reply',request:{id:'ask',kind:'question',token:'test-ask',prompt:'按哪一场整理？'}},'等我回复','待确认');
     await update({status:'running',requestResolved:'ask'},'进行中');
-    await update({status:'waiting_reply',turnCompleted:true,reply:{id:'answer',text:'晚场安排核对完毕。'}},'回复待确认');
-    report((await new LocalWorkdeckDataSource().getProjectSnapshot(project))!,'回复待确认');
+    await update({status:'waiting_reply',turnCompleted:true,reply:{id:'answer',text:'晚场安排核对完毕。'}},'回复待确认','待确认');
+    const answered=(await new LocalWorkdeckDataSource().getProjectSnapshot(project))!;
+    report(answered,'回复待确认','待确认');
+    // A confirmed intermediate answer can still seed a draft after a restart.
+    // A paused provider must not turn it into an active run or a completed task.
+    const interrupted=structuredClone(answered);
+    const paused=interrupted.sessions[id];
+    paused.status='paused';
+    Object.assign(paused.runtime!,{reviewWaitInterrupted:true,stoppedConfirmed:true});
+    report(structuredClone(interrupted),'回复待确认','待确认');
+    paused.runtime!.confirmedReplyId='answer';
+    report(interrupted,'已暂停','受阻');
+    assert.equal(confirmedDeliveryReply(interrupted,task)?.id,'answer');
+    assert.equal(taskCloseouts(interrupted).get(task)?.root.relay?.state,'reply_confirmed');
+    assert(!interrupted.tasks[task].completion);
     assert.equal(records.length,1);
     const change=(edit:(session:Session)=>void)=>{
       const s=structuredClone(live);edit(s.sessions[id]);return s;
     };
-    report(change(r=>{r.status='paused';r.runtime!.stoppedConfirmed=true;}),'已暂停');
-    report(change(r=>{r.status='failed';r.failure='已中断';}),'执行失败');
-    report(change(r=>{r.runtime!.disconnected=true;}),'执行中断');
-    report(change(r=>{r.dispatchPhase='unknown';}),'受理待核实');
-    report(change(r=>{r.dispatchPhase='submitting';}),'发送中');
-    report(change(r=>{r.status='cancelled';}),'已停止');
+    report(change(r=>{r.status='paused';r.runtime!.stoppedConfirmed=true;}),'已暂停','受阻');
+    report(change(r=>{r.status='failed';r.failure='已中断';}),'执行失败','受阻');
+    report(change(r=>{r.runtime!.disconnected=true;}),'执行中断','受阻');
+    report(change(r=>{r.dispatchPhase='unknown';}),'受理待核实','受阻');
+    report(change(r=>{r.dispatchPhase='submitting';}),'发送中','进行中');
+    report(change(r=>{r.status='cancelled';}),'已停止','受阻');
     report(change(r=>{r.status='failed';r.dispatchPhase='rejected';r.runtime!.stoppedConfirmed=true;
-      delete r.source;delete r.runtime!.acceptedAt;}),'未发送');
+      delete r.source;delete r.runtime!.acceptedAt;}),'未发送','受阻');
     const retry=structuredClone(live);
     retry.tasks[task].sessionIds.push('new');
     retry.sessions.new={...structuredClone(retry.sessions[id]),id:'new',status:'pending',dispatchPhase:'submitting'};
-    report(retry,'发送中');
+    report(retry,'发送中','进行中');
 
     // Other executions, similarly named appointments and historical imports
     // never acquire this task's live indicator, review button or reminder type.

@@ -52,7 +52,7 @@ export function writingDirectory(snapshots:Snapshot[],notes:KnowledgeNote[],excl
  const projects:WorkProject[]=[],tasks:WorkTarget[]=[];
  for(const s of snapshots){
    if(s.project.deletedAt)continue;
-   const {groups,loose}=subprojectOverview(s);
+   const {groups,loose}=subprojectOverview(s,{notes:progressNotes,lookup});
    const updates=progressByTask(s,{notes:progressNotes,lookup,includeAgent:!!excludeNoteId});
    const project=s.project.id;
    const plans=new Map(s.plans.filter(p=>!p.cancelled).map(p=>[p.id,p]));

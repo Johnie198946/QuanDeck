@@ -128,7 +128,7 @@ export function noteWorkGroups(note:KnowledgeNote, projects:Snapshot[], anchors:
         snapshot.collaboration?.tasks[item.key]?.status==='blocked'||snapshot.collaboration?.tasks[item.key]?.status==='failed'));
       const {progress,taskNext}=progressSummary(updates.get(taskId));
       const personal=personalTask(snapshot,task,state);
-      const status=!done&&request?.blockedSessionId?request.title.split(' · ')[0]:!done&&root.settled?'子任务未完成':view.label;
+      const status=!done&&request?.blockedSessionId?'受阻':view.label;
       rows.push({taskId,title,anchor,latest,request:done?undefined:request,replies:replies.size,done,attention,personal,progress,taskNext,
         status,reviewArtifact:reviewableArtifact(state),
         files:latest&&runDocuments(latest),material:latest&&textMaterial(note,latest,title)});

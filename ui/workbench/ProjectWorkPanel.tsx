@@ -46,7 +46,7 @@ export function ProjectWorkPanel({relatedDates,scopes,cards,notes,mode,note,cros
   const owners=[{id:'',label:'全部执行人'},{id:'me',label:'我负责的'},{id:'agent',label:'Agent 负责的'},
     ...Array.from(agentNames,([id,label])=>({id:'agent:'+id,label})),{id:'unassigned',label:'待分派'}];
   const statuses=[{id:'',label:'全部状态'},{id:'open',label:'未完成'},{id:'mine',label:'等我处理'},{id:'late',label:'已逾期'},
-    ...boardLanes(items.map(i=>i.card)).map(([id,label])=>({id,label:id==='blocked'?'受阻':label}))];
+    ...boardLanes.map(([id,label])=>({id,label}))];
   const narrowed=!!(query.term?.trim()||query.owner||query.state||cross&&projectId);
   const calendar=mode==='timeline';
   const board=mode==='board';

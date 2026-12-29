@@ -6,6 +6,7 @@ import type {Snapshot,Task} from '../types';
 import {scopeKey,taskKey,type WorkScope} from '../workNote';
 import {progressOccurrences,whenLabel,type Occurrence} from './progressTargets';
 import {subprojectOverview} from './subprojects';
+import {taskForTodo} from './projectProgress';
 import {visibleWork} from './visibleWork';
 
 // Only explicit shortcuts live on the note. A source, an appointment and a
@@ -50,9 +51,10 @@ export function noteConnections(note:KnowledgeNote,projects:Snapshot[],notes:Kno
   const owner=note.studio?.work?.owner;
   const directTasks=new Set<string>();
   const available=projects.filter(s=>s.project.id&&!s.project.deletedAt).map(visibleWork);
+  const lookup=taskForTodo(available,undefined,notes);
   for(const snapshot of available){
     const project=snapshot.project.id;
-    const {groups,loose}=subprojectOverview(snapshot);
+    const {groups,loose}=subprojectOverview(snapshot,{notes,lookup});
     for(const group of [{id:'',name:'',tasks:loose},...groups])for(const {task,state,label,done,assignee,changeReason} of group.tasks){
       if(state?.archived||state?.status==='cancelled'&&!task.manualClosure)continue;
       const id=taskKey(project,task.id);

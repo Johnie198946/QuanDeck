@@ -11,7 +11,7 @@ import { LoadingState } from '../../src/components/ui/LoadingState';
 import type { Snapshot } from '../../src/data/types';
 import { ProjectCompletionMeter } from './ProjectCompletionMeter';
 import { AnalysisTaskPanels } from './AnalysisTaskPanels';
-import { branchLabel, type ProjectBranch } from '../../src/data/projections/projectBranches';
+import type { ProjectBranch } from '../../src/data/projections/projectBranches';
 import { BranchRelated } from './BranchRelated';
 import { ResultReviewEntry } from './ResultReviewEntry';
 import { analysisAdmission, type AnalysisTaskRun } from '../../src/data/projections/analysisTaskExecution';
@@ -153,7 +153,7 @@ function BranchList({group,items,onSelect}:{group:keyof typeof branchGroupLabels
     <li key={branch.key} className="qbr-task-card" data-card-tone={group==='attention'?branch.tone:group}
       data-branch-key={branch.key} data-analysis-task={motionId(branch)}>
       <button type="button" aria-label={branch.title} title={branch.title} onClick={()=>onSelect(branch.key)}>
-        <span className="qbr-list-status"><span className="qbr-dot" data-tone={branch.tone} aria-hidden="true"/>{branchLabel(branch.tone,branch.taskStatus??branch.status)}</span>
+        <span className="qbr-list-status"><span className="qbr-dot" data-tone={branch.tone} aria-hidden="true"/>{branch.taskStatus}</span>
         <strong>{branch.title}</strong>{branch.parentTitle && <small>{branch.parentTitle}</small>}
         <Icon name="chevron-right" size={14}/>
       </button>

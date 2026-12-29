@@ -184,7 +184,7 @@ async function exercise() {
     state=(await base.getProjectSnapshot(projectId))!;
     assert.equal(boardState(state),'running');
     assert.equal(state.collaboration!.runs[state.collaboration!.tasks[taskId].activeRunId!].status,'queued');
-    assert.equal(boardCardStatus(boardCard(state)),'排队中');
+    assert.equal(boardCardStatus(boardCard(state)),'进行中');
     assert.equal(taskCloseouts(state).get(taskId)?.root.label,'排队中');
     driver.emit(revised,{status:'running'});
     await api.flushRuntime();state=(await base.getProjectSnapshot(projectId))!;

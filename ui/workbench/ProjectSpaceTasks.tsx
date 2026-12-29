@@ -1,5 +1,6 @@
 import {ParallelEntry} from '../../src/components/projects/TaskComposer';
 import {HomeTaskDialog} from '../../src/components/homepage/HomeTaskDialog';
+import {statusTone} from '../../src/components/homepage/statusTone';
 import type {FollowUpDraft} from '../../src/components/projects/TaskFollowUpSource';
 import {taskReplyHistory,type TaskReplyEdition} from '../../src/data/projections/taskReplyHistory';
 import type {TaskLinkTarget} from '../../src/data/projections/taskConnections';
@@ -43,7 +44,6 @@ import { FigureCode } from '../../src/components/runtime/FigureCode';
 import {PersonalProgress} from './ProjectProgress';
 import { TaskDrawerResize, useTaskDrawerWidth } from './TaskDrawerResize';
 import { projectSpaceExecutionState } from '../../src/data/projections/taskExecutionStream';
-export { projectSpaceExecutionState };
 import {TaskOutputButton} from '../../src/components/outputs/OutputDialog';
 import type {taskReviewFollowUp} from '../../src/data/projections/projectTaskDeliveries';
 import {TaskBriefCards,TaskReviewNotice} from './TaskBriefCards';
@@ -133,7 +133,7 @@ function TaskAgentPicker({snapshot,branch,value,select,busy,edit,available}:{sna
   const effective=value || (starting && !fixed && !available.has(current) ? available.keys().next().value : current);
   const unavailable=!!value && !available.has(value);
   const agent=!unavailable && (!starting||available.has(effective??''))?snapshot.agents.find(candidate=>candidate.id===effective):undefined;
-  const tool=agent && branch.row.session?.agentId===agent.id ? branch.row.session.runtime?.connection.tool : undefined;
+  const tool=agent && branch.row.session?.agentId===agent.id ? branch.row.session.runtime?.connection?.tool : undefined;
   const label=available.get(effective??'') || agent?.name || (unavailable?'重新选择 Agent':'选择 Agent');
   if(starting && !available.size)return <span className="qps-task-owner">暂无可用 Agent</span>;
   if (!value && available.size===1 && agent && available.has(agent.id)) return <span className="qps-task-owner" aria-label="执行 Agent" title={label}><TaskAgentIcon agent={agent} tool={tool}/><span>{label}</span></span>;
@@ -175,10 +175,9 @@ function TaskAgentPicker({snapshot,branch,value,select,busy,edit,available}:{sna
 }
 
 function TaskStatus({ branch }: { branch: ProjectBranch }) {
-  const {label,running} = projectSpaceExecutionState(branch);
-  const tone = isDiscarded(branch.task.manualClosure) ? 'neutral' : branch.tone === 'neutral' ? (running?'running':'pending') : branch.tone;
-  return <span className="qps-task-status" role="status" data-tone={tone}>
-    <i aria-hidden="true"/>{branch.taskStatus??(label==='未开始'?'待开始':label)}
+  const status=branch.taskStatus;
+  return <span className="qps-task-status" role="status" data-tone={statusTone(status)}>
+    <i aria-hidden="true"/>{status}
   </span>;
 }
 
@@ -499,12 +498,13 @@ function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,selectedArtifa
     [reportTab,snapshot,branch.taskId,branch.itemId,reportId]);
   const artifactId=reportTab ? report?.record.artifactId ?? report?.delivery.artifact?.id : selectedArtifact ?? submission?.artifactId;
   const view=deliveryReview(snapshot,replyOnly?undefined:artifactId);
-  const reply = !selectedArtifact && (!reportTab || !report) && (replyOnly || !view?.reviewable) && (replyOnly || branch.task.parallel || branch.node.query || branch.status==='回复待确认' || branch.status.startsWith('已确认回复')) ? currentRelayReply(snapshot,branch.taskId,branch.itemId) : undefined;
+  const reply = !selectedArtifact && (!reportTab || !report) && (replyOnly || !view?.reviewable) && (replyOnly || branch.task.parallel || branch.node.query || branch.status==='回复待确认' || branch.status==='已确认回复') ? currentRelayReply(snapshot,branch.taskId,branch.itemId) : undefined;
   if (isDiscarded(branch.task.manualClosure) || replyOnly && !reply) return null;
   const interrupted=!branch.itemId && !view?.reviewable && interruptedDispatch(snapshot,branch.taskId);
   if (interrupted) return <TaskReplyActions project={snapshot} taskId={branch.taskId} interrupted={interrupted} surface="task" onError={onError}/>;
   if (reply) return <TaskReplyActions project={snapshot} taskId={branch.taskId} itemId={branch.itemId}
     reply={reply} surface="task" onError={onError}/>;
+  if (!view) return null;
   const disabled=busy || !!branch.task.manualClosure || !view?.reviewable;
   async function accept() {
     if (disabled || lock.current || !artifactId) return;
@@ -804,7 +804,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
       </p>}
     {!!takingOver && !hasRequest && <p className="qps-task-issue" role="status">{quotaExhausted(row.session)?'额度已用完':'执行中断'}，正在核对进度并寻找可接手的 Agent…</p>}
     {canTransfer && !takingOver && row.session && !hasRequest && <section className="qf-takeover">
-      <div><strong>{snapshot.agents.find(a=>a.id===row.session!.agentId)?.name||'Agent'} {quotaExhausted(row.session)?'额度已用完':'已中断'}</strong>
+      <div><strong>{snapshot.agents.find(a=>a.id===row.session!.agentId)?.name||'Agent'} {quotaExhausted(row.session)?'额度已用完':row.session.status==='paused'?'已暂停':'已中断'}</strong>
         <p>{transferIssue||'接手时会带上原任务、公开进展和项目记忆。'}</p></div>
       <TaskHandoff agents={available} identities={snapshot.agents} busy={executing||edits.blocked} session={row.session}
         value={selectedAgent} onChange={id=>{setAgentChoice(id);setSetupMessage('');}} transfer={id=>void switchTo(id)}/>

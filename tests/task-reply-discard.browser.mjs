@@ -2,14 +2,12 @@ import {seedRelayReceipts} from './relay-receipts.fixture.mjs';
 import {seedNoteAgentSession} from './fixtures/note-agent-session.mjs';
 import assert from 'node:assert/strict';
 
-const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
 const noteTitle = '阿布扎比旅行';
 const taskTitles = ['使用互联网核实这些价格','核实公告并交付 HTML 汇报'];
-const browser = await chromium.launch({channel:'chrome',headless:true});
-
-try {
-  const page = await browser.newPage({
+await withBrowser(async newPage=>{
+  const page = await newPage({
     viewport:{width:1440,height:900}, timezoneId:'Asia/Dubai', locale:'zh-CN',
   });
   page.setDefaultTimeout(6500);
@@ -23,7 +21,7 @@ try {
   await page.goto(origin,{timeout:60000});
   const schedule = page.getByRole('region',{name:'日程',exact:true});
   const board = page.getByRole('region',{name:'任务管理',exact:true});
-  await schedule.waitFor();
+  await schedule.waitFor({timeout:45000});
 
   await seedRelayReceipts(page,{repository,noteTitle,taskTitles,fromHome:true});
   const navigation=page.getByRole('navigation',{name:'主导航'});
@@ -129,7 +127,7 @@ try {
   await drawer.waitFor({state:'hidden'});
   await filter('待处理');
   assert.equal(await row(board).count(),0);
-  await row(board,1).getByText('回复待确认',{exact:true}).waitFor();
+  await row(board,1).getByText('待确认',{exact:true}).waitFor();
   await go('帮你管');
   await page.getByRole('button',{name:'打开项目：'+noteTitle,exact:true}).click();
   const progress=page.getByRole('region',{name:'任务进展',exact:true});
@@ -179,7 +177,7 @@ try {
   }
   // The native bridge can have a live process behind a finished reply. A failed
   // stop must leave the user's draft intact for an explicit retry on that turn.
-  const live=await browser.newPage({viewport:{width:1280,height:850}});
+  const live=await newPage({viewport:{width:1280,height:850}});
   live.setDefaultTimeout(8000);
   live.on('pageerror',error=>errors.push(error.message));
   await seedNoteAgentSession(live,{received:true,relayTasks:true});
@@ -214,6 +212,4 @@ try {
   assert.deepEqual(execution,{controls:[['run0','stop','v1'],['run0','stop','v1']],runs:1,note:'行程取消'});
   assert.deepEqual(errors,[]);
   console.log('PASS: 回复操作并排、键盘取消与焦点、消息及项目废止、保留回复、刷新与未读状态');
-} finally {
-  await browser.close();
-}
+});

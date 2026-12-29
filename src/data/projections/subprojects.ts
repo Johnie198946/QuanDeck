@@ -1,8 +1,8 @@
 import {isDiscarded} from '../taskClosure';
 import {businessTasks,visibleSubprojects} from '../businessTasks';
-import {reviewableArtifact,taskCloseouts,type TaskCloseout} from '../taskCloseout';
+import {reviewableArtifact,type TaskCloseout} from '../taskCloseout';
 import type {Snapshot,Task} from '../types';
-import {taskStatus} from './taskStatus';
+import {projectTaskStatuses} from './taskStatus';
 
 export function personalTask(snapshot:Snapshot,task:Task,result:TaskCloseout){
   const state=snapshot.collaboration?.tasks[task.id];
@@ -37,24 +37,23 @@ function taskAssignee(s:Snapshot,task:Task,owner:string|undefined,done:boolean) 
 
 /** One projection for the directory and the project. Children remain ordinary
  * tasks in the parent project. Pending review never counts as completion. */
-export function subprojectOverview(snapshot:Snapshot) {
+export function subprojectOverview(snapshot:Snapshot, options?:Parameters<typeof projectTaskStatuses>[1]) {
   const tasks=businessTasks(snapshot).filter(task=>!isDiscarded(task.manualClosure));
   const groups=visibleSubprojects(snapshot,tasks);
   const ids=new Set(groups.map(group=>group.id));
-  const closeouts=taskCloseouts(snapshot);
+  const statuses=projectTaskStatuses(snapshot,options);
   const rows=tasks.flatMap(task=>{
     const state=snapshot.collaboration?.tasks[task.id];
-    const result=closeouts.get(task.id)!;
+    const {state:result,label,stage}=statuses.get(task.id)!;
     const source=task.inputs?.find(input=>input.noteSource)?.noteSource;
     const owner=state?.owner??task.owner;
     const personal=personalTask(snapshot,task,result);
     const running=state?.status==='running'||result.root.relay?.state==='running'||result.root.relay?.state==='queued';
-    const label=result.done?'已完成':result.root.label==='待推进'?result.root.label:taskStatus(result.root);
     const {query,relay,needsUpdate}=result.root;
     const hasReply=!task.manualClosure&&!needsUpdate&&(!!query||relay?.state==='reply_pending'||relay?.state==='reply_confirmed');
     const assignee=taskAssignee(snapshot,task,owner,result.done);
     const changeReason=result.root.returned?result.root.reviewNote?.trim():undefined;
-    return [{task,source,owner,personal,state,running,hasReply,done:result.done,label,assignee,changeReason,
+    return [{task,source,owner,personal,state,running,hasReply,done:result.done,stage,label,assignee,changeReason,
       goal:result.root.goal,reviewArtifact:reviewableArtifact(result)}];
   });
   return {

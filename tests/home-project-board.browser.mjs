@@ -66,7 +66,8 @@ await withIsolatedPage({viewport:{width:1440,height:960},timezoneId:'Asia/Shangh
   assert.equal(await board.getByRole('button',{name:'项目简报',exact:true}).count(),0);
   assert.equal(await board.getByRole('region',{name:'等我处理',exact:true}).count(),0);
   await tile('整理展签文案').waitFor();
-  assert.match(await tile('整理展签文案').innerText(),/待验收/);
+  assert.equal(await tile('整理展签文案').locator('em').innerText(),'待确认');
+  await tile('整理展签文案').getByText('查看成果',{exact:true}).waitFor();
   await board.getByRole('button',{name:'等我回应 1'}).click();
   await tile('整理展签文案').waitFor();
   assert.equal(await tile('确认摄影授权').count(),0);
@@ -74,7 +75,7 @@ await withIsolatedPage({viewport:{width:1440,height:960},timezoneId:'Asia/Shangh
   await board.getByRole('button',{name:'任务列表',exact:true}).click();
   const worklist=board;
   await worklist.getByRole('region',{name:'待开始',exact:true}).getByRole('button',{name:'查看任务 询问无障碍入口'}).waitFor();
-  await worklist.getByRole('region',{name:'待验收',exact:true}).getByRole('button',{name:'查看任务 整理展签文案'}).getByText('秋季展览',{exact:true}).waitFor();
+  await worklist.getByRole('region',{name:'待确认',exact:true}).getByRole('button',{name:'查看任务 整理展签文案'}).getByText('秋季展览',{exact:true}).waitFor();
   assert.equal(await tile('整理展签文案').count(),1);
   await tile('11点再确认展签材料').waitFor();
   await tile('订好住宿').getByText('周末出行',{exact:true}).waitFor();

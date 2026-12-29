@@ -93,7 +93,7 @@ for(const withInput of [false,true])await withIsolatedPage({viewport:{width:1440
     await shot('active');
     await page.evaluate(()=>window.requestPermission(1));
     async function verifyRequest(){
-      await drawer.locator('.qps-task-status').filter({hasText:'等我授权'}).first().waitFor();
+      await drawer.locator('.qps-task-status').filter({hasText:'待确认'}).first().waitFor();
       const request=drawer.locator('.qd-permission-link');
       assert.equal(await image(request),target);
       await button(request,'前往权限设置').waitFor();

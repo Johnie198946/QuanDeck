@@ -1,5 +1,5 @@
 import {visibleWork} from './visibleWork';
-import {projectTaskStatuses} from './taskStatus';
+import {overviewTaskLabel,projectTaskStatuses} from './taskStatus';
 import {plainDeliveryIssue} from '../publicResearch';
 import { overviewNodeKey, overviewProject, type OverviewNode } from '../overviewTree';
 import { selectProductAttention, type ProductAttention } from '../productAttention';
@@ -36,8 +36,7 @@ export function projectRegister(snapshot: Snapshot, now = Date.now(), statuses=p
   function projectNode(source: OverviewNode): ProjectRegisterNode {
     let node: OverviewNode & {waitingForPeer?:boolean;taskStatus?:string} = source;
     const task = !source.itemId && source.taskId ? snapshot.tasks[source.taskId] : undefined;
-    const view=task && statuses.get(task.id);
-    if (view && (view.label!=='待开始'||source.bucket==='pending')) node={...node,taskStatus:view.label};
+    if (source.taskId) node={...node,taskStatus:overviewTaskLabel(snapshot,source,statuses)};
     if (task?.noteWork) {
       const executor = snapshot.agents.find(agent=>agent.id===task.noteWork!.agentId)?.name || task.noteWork.agentId;
       // A requested assignee is known even before the external agent acknowledges the job.

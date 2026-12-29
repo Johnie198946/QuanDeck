@@ -1,9 +1,9 @@
 import {isDefaultAcceptanceCriterion} from '../taskBriefFields';
-import {isDiscarded,closureLabel} from '../taskClosure';
+import {isDiscarded} from '../taskClosure';
 import type {KnowledgeLibrary} from '../knowledgeNotes';
 import type {Snapshot,OutputAttachment} from '../types';
 import {businessTasks} from '../businessTasks';
-import {homeBoardCards,boardCardStatus} from './homeBoardData';
+import {homeBoardCards,boardCardStatus,reviewReason} from './homeBoardData';
 import {appointmentsByTask,progressOccurrences} from './progressTargets';
 import {associationScope,progressByTask,taskForTodo} from './projectProgress';
 import {reviewableArtifact,taskCloseouts} from '../taskCloseout';
@@ -69,7 +69,7 @@ export function managementOverview(snapshot:Snapshot,library:KnowledgeLibrary){
     const record=task&&snapshot.collaboration?.tasks[task.id];
     const state=task&&closeouts.get(task.id);
     const accepted=!!state?.root.accepted&&!task?.manualClosure;
-    const status=task?.manualClosure?closureLabel(task.manualClosure):boardCardStatus(card);
+    const status=boardCardStatus(card);
     const events=task?progress.get(task.id)??[]:card.progress.map(point=>({...point,origin:'schedule' as const,nextStep:undefined}));
     const latest=events[0]&&task?events[0]:events.at(-1);
     const due=card.due??(card.schedule?.find(p=>!p.cancelled&&!p.done&&(!p.timing||p.timing==='scheduled'||p.timeSource))?.at);
@@ -101,7 +101,7 @@ export function managementOverview(snapshot:Snapshot,library:KnowledgeLibrary){
       children:card.steps.map(s=>({title:s.title,state:s.state})),outcome:state?.root.needsUpdate?undefined:card.noteResult?.text,
     };
     const reviewArtifact=reviewableArtifact(state);
-    return [{key:card.key,title:card.title,result,reviewArtifact,taskId:task?.id,files,status,state:card.state,
+    return [{key:card.key,title:card.title,result,reviewArtifact,taskId:task?.id,files,status,state:card.state,review:reviewReason(card),
       milestone:!!lane?.milestone,owner:card.ownerName,group:card.subproject,latest,
       due:deadline,at:[card.at,latest?.at??''].sort().at(-1)!,needsAttention,evidence}];
   });
@@ -161,14 +161,14 @@ export function managementAgenda(model:ManagementOverview,zone:string,clock:numb
     const open=row.state!=='done'||row.evidence.needsUpdate;
     const tags:string[]=[];
     if(open){
-      if(row.evidence.needsUpdate)tags.push('需复核');
+      if(row.review)tags.push(row.review==='回复待确认'?'待确认回复':row.review);
+      else if(row.evidence.needsUpdate)tags.push('需复核');
       else if(row.evidence.returned)tags.push('待修改');
-      else if(row.state==='review')tags.push(row.status==='回复待确认'?'待确认回复':'待验收');
       if(days!==undefined&&days<0)tags.push('逾期 '+(-days)+' 天');
       else if(days===0)tags.push('今天到期');
       if(date&&projectEnd&&date>projectEnd)tags.push('晚于项目截止日');
       if(row.evidence.waitingFor.length)tags.push('前置未就绪');
-      else if(row.state==='blocked')tags.push('待协作');
+      else if(row.state==='blocked'&&!row.evidence.returned)tags.push('受阻');
       if((row.evidence.slipDays??0)>0)tags.push('较首次排期推迟 '+row.evidence.slipDays+' 天');
       if(row.milestone&&!date)tags.push('里程碑未排期');
     }

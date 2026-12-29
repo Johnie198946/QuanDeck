@@ -68,17 +68,20 @@ function AgendaStatus({label, id}: {label:string; id?:string}) {
   return <small id={id} className="qh-entry-status qh-record-status" data-tone={statusTone(label)}>{label}</small>;
 }
 
-function RecordButton({deletion, title, label, at, time, status, onClick, path, checkable}: {
+function RecordButton({deletion, title, label, at, time, status, onClick, path, checkable, delay}: {
   deletion: HomeDeletion;
   checkable?: boolean;
   path?:string;
+  delay?:string;
   title: string; label: string; at: number; time: string; status: string; onClick: () => void;
 }) {
   const id = useId();
   return <HomeCardButton deletion={deletion} type="button" className="qh-record-row" title={title} aria-label={label + ' ' + title}
-    aria-describedby={id + '-time ' + id + '-status'} aria-haspopup="dialog" onClick={onClick}>
+    aria-describedby={id + '-time ' + id + '-status' + (delay?' '+id+'-delay':'')} aria-haspopup="dialog" onClick={onClick}>
     <time id={id + '-time'} dateTime={new Date(at).toISOString()} className="qh-record-meta">{time}</time>
-    <span className="qh-record-title"><span className="qh-agenda-title"><span className={checkable ? 'qh-check-title' : undefined}>{title}</span></span>{path && <small className="q-work-progress-path">{path}</small>}</span>
+    <span className="qh-record-title"><span className="qh-agenda-title"><span className={checkable ? 'qh-check-title' : undefined}>{title}</span></span>
+      {(path||delay) && <small className="q-work-progress-path">{delay&&<span id={id+'-delay'}>{delay}</span>}{delay&&path?' · ':''}{path}</small>}
+    </span>
     <AgendaStatus label={status} id={id + '-status'}/>
     <Icon name="chevron-right" size={14} className="qh-record-chevron"/>
   </HomeCardButton>;
@@ -261,14 +264,15 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
     const lateDays = isToday && !entry.cancelled && !entry.done && !(entry.timing === 'immediate' && !entry.timeSource)
       ? overdueScheduleDays(entry.end ?? entry.at, now, zone) : 0;
     const status = agendaStatus(entry);
-    const label = lateDays && (status === '待办' || status === '待开始' || status === '待推进') ? '逾期 ' + lateDays + ' 天' : status;
+    const delay=lateDays?'逾期 '+lateDays+' 天':undefined;
+    const linked=!!entry.linkedTask;
     return <motion.li key={entry.key} {...rowMotion(item)} data-done={entry.done||undefined} data-agenda-key={entry.key} data-located={spot?.key === entry.key || undefined}
-      data-delay={lateDays >= 3 ? 'red' : lateDays >= 1 ? 'orange' : undefined}>
+      data-linked={linked||undefined} data-delay={lateDays >= 3 ? 'red' : lateDays >= 1 ? 'orange' : undefined}>
       {item.action ? <HomeTaskCheck action={item.action} done={entry.done} title={entry.title} kind="日程"/>
         : <span className="qh-record-mark" aria-hidden><Icon name={entry.cancelled ? 'x-circle' : entry.done ? 'check-circle' : 'calendar'} size={17}/></span>}
       <RecordButton deletion={agendaDeletion(entry)} title={entry.title} label="查看日程" checkable={!!item.action} at={at} path={entry.association||entry.subproject||entry.linkedTask?resolve(entry).path:undefined}
         time={created?'创建':entry.subproject && entry.timing==='immediate' && !entry.timeSource && !entry.done?'待安排':dayEnd ? '24:00' : timeInZone(at, zone)}
-        status={label} onClick={() => setDetailKey(entry.key)}/>
+        status={!linked&&delay&&status==='待办'?delay:status} delay={linked?delay:undefined} onClick={() => setDetailKey(entry.key)}/>
     </motion.li>;
   }
   function renderAgendaRow(row: (typeof agendaRows)[number]) {

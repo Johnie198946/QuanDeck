@@ -61,6 +61,7 @@ try {
   },{noteTitle,action,secret});
   await installNoteBridge(page,{projectName,relayTasks:true,parallel:true});
   await page.goto(base);
+  await nav.waitFor({timeout:45000});
   await openNote();
   const dialog=page.locator('dialog.qd-handoff-dialog');
   assert.equal(await dialog.getByLabel('交给谁').inputValue(),'@auto');
@@ -154,7 +155,7 @@ try {
   await button(drawer,'任务设置').click();
   assert.equal(await drawer.getByRole('button',{name:/^完成任务/}).count(),0);
   await button(drawer,'确认并完成').click();
-  await button(drawer,'已确认').waitFor();
+  await drawer.locator('.qps-task-status').filter({hasText:'已完成'}).waitFor();
   assert.equal(await page.evaluate(()=>window.noteDispatchCalls.length),3);
   await page.keyboard.press('Escape');
   await page.reload();

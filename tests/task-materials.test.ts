@@ -169,11 +169,11 @@ async function run(){
   ];
   assert.deepEqual(projectSpaceTaskActivity(copy,taskId).filter(e=>e.kind==='progress').map(e=>e.title),['核实首场座位数']);
   assert.deepEqual(projectSpaceTaskActivity(copy,taskId).map(e=>e.kind).slice(-2),['progress','reply']);
-  assert.deepEqual(state(),['review','回复待确认','回复待确认',false]);
+  assert.deepEqual(state(),['review','待确认','回复待确认',false]);
   assert.equal(confirmedDeliveryReply(copy,taskId),undefined);
   session.runtime!.confirmedReplyId='r1';
   assert(currentRelayReply(copy,taskId)?.confirmed);
-  assert.deepEqual(state(),['running','已确认回复 · 待交付','已确认回复 · 待交付',false]);
+  assert.deepEqual(state(),['running','进行中','进行中',false]);
   assert.equal(confirmedDeliveryReply(copy,taskId)?.reply,session.rounds[0].reply);
   assert.equal(confirmedDeliveryReply(copy,taskId,'other'),undefined);
   direct.inputs=[{id:'update',at:new Date(Date.parse(now)+2000).toISOString(),text:'第二场需要单列。'}];

@@ -1,7 +1,6 @@
 import { visibleWork } from './visibleWork';
 import {linkedTasks} from './taskLinks';
-import type {CloseoutEntry} from '../taskCloseout';
-import {statusLookup} from './taskStatus';
+import {statusLookup,taskStages as boardStates,type TaskStage as BoardState,type ProjectTaskStatuses} from './taskStatus';
 import {closureLabel} from '../taskClosure';
 import {taskScope} from './projectProgress';
 import {publishedMaterials} from './publishedMaterial';
@@ -18,13 +17,9 @@ import type { ScheduleProgress } from '../scheduleProgress';
 import { dateInZone, planFinished } from '../timeline';
 import { carriedScheduleAt, scheduleEntries, type AgendaEntry } from '../agendaSchedule';
 import type { Snapshot } from '../types';
-import { progressIsCurrent } from './personalActivity';
 import { projectRegister, type ProjectRegisterNode } from './projectRegister';
 
-export const boardStates = {
-  pending: '待开始', running: '进行中', blocked: '待协作', review: '待验收', done: '已完成',
-} as const;
-type BoardState = keyof typeof boardStates;
+export {boardStates};
 type BoardOwner = 'me' | 'agent' | 'unassigned';
 
 interface BoardSource {
@@ -39,8 +34,6 @@ export interface BoardCard {
   key: string; projectId?: string; taskId?: string; planId?: string; todoId?: string; noteId?: string;
   project: string; subproject?:string; title: string; state: BoardState; owners: BoardOwner[]; ownerName: string; agentIds?:string[];
   queryLabel?: '回复待确认' | '已完成';
-  taskStatus?:string;
-  parallelLabel?:string;
   parallelReceipts?:boolean[];
   parallelPhase?:string;
   at: string; due?: string; priority?: TaskPriority; reason?: string; progress: ScheduleProgress[];
@@ -52,29 +45,29 @@ export interface BoardCard {
   steps: {id: string; title: string; state: string; bucket?: BoardState; owner?: string; priority?: TaskPriority}[];
 }
 
-export function boardLanes(cards: readonly BoardCard[]) {
-  const hasReply = cards.some(card => card.parallelLabel && card.state==='review' || card.queryLabel === '回复待确认'||card.reason==='回复待确认');
-  return (Object.keys(boardStates) as BoardState[]).map(state => [
-    state, state === 'review' && hasReply ? '待处理' : boardStates[state],
-  ] as const);
-}
+export const boardLanes = (Object.keys(boardStates) as BoardState[]).map(state => [state,boardStates[state]] as const);
 
 export function boardCardStatus(card: BoardCard) {
-  if (card.reason==='已废止') return card.reason;
-  if (card.parallelLabel) return card.taskStatus ?? card.parallelLabel;
-  if (card.queryLabel) return card.queryLabel;
-  if (card.reason==='回复待确认'||card.reason==='已确认回复 · 待交付') return card.reason;
-  if (card.taskStatus) return card.taskStatus;
-  // A request can belong to a subtask. Its response still takes priority
-  // over the parent's ordinary lane, including in list and summary views.
-  if (card.state==='blocked') {
-    if (card.attention?.kind==='permission') return '等我授权';
-    if (card.attention?.kind==='question') return '等我回复';
-    if (card.attention?.kind==='decision') return '等我确认';
-    if (card.attention?.kind==='partial') return card.attention.label;
-    if (card.taskId) return '受阻';
-  }
+  if (card.state==='done' && card.reason==='已废止') return card.reason;
   return boardStates[card.state];
+}
+
+/** A reply, a submission and an authorization request can all need the
+ * user's attention. Never route an action using the shared badge text. */
+export function reviewReason(card:BoardCard) {
+  if (card.state!=='review') return;
+  if (card.attention) return ['question','permission','decision','review'].includes(card.attention.kind) ? card.attention.label : undefined;
+  if (card.queryLabel==='回复待确认'||card.reason==='回复待确认'||card.reason==='结果已生成') return '回复待确认';
+  return card.reason;
+}
+
+export function reviewAction(card:BoardCard) {
+  const reason=reviewReason(card);
+  if (!reason) return;
+  if (card.attention?.kind==='permission'||reason==='等我授权') return '查看请求';
+  if (card.attention?.kind==='question'||reason==='等我回复') return '查看问题';
+  if (card.attention?.kind==='decision') return '查看方案';
+  return reason==='回复待确认'?'查看回复':'查看成果';
 }
 
 export function needsHandoff(card: BoardCard) {
@@ -88,7 +81,8 @@ interface BoardSignal {
   reason?: string;
   attention?: ProductAttention;
 }
-function executionLane(snapshot: Snapshot, node: ProjectRegisterNode, relay?:CloseoutEntry['relay']): BoardSignal {
+function executionLane(snapshot: Snapshot, node: ProjectRegisterNode, view?:ReturnType<ProjectTaskStatuses['get']>): BoardSignal {
+  const relay=view?.state.root.relay;
   const closure = node.taskId && snapshot.tasks[node.taskId]?.manualClosure;
   if (closure) return {state:'done',reason:closureLabel(closure)};
   if (node.query) return {state:node.query.confirmed ? 'done' : 'review',reason:node.query.label};
@@ -98,15 +92,18 @@ function executionLane(snapshot: Snapshot, node: ProjectRegisterNode, relay?:Clo
   const team=node.taskId && !node.itemId && snapshot.tasks[node.taskId]?.parallel;
   if(team && !team.merge && node.taskId){
     if(attention?.kind==='permission'||attention?.kind==='question')
-      return {state:'blocked',reason:attention.label,attention};
+      return {state:'review',reason:attention.label,attention};
     if(relay)return {state:relay.state==='parallel_blocked'?'blocked':'running',reason:relay.label,parallelReceipts:relay.receipts,parallelPhase:relay.phase};
   }
-  if (attention?.kind === 'partial') return {state:'blocked', reason:attention.label, attention};
-  if (attention?.kind === 'review') return {state:'review', reason:attention.label, attention};
-  if (attention && ['question','permission','decision','blocked'].includes(attention.kind))
+  if (attention && ['question','permission','decision','review'].includes(attention.kind))
+    return {state:'review', reason:attention.label, attention};
+  // An active run may need input after a return, even without a live session.
+  if (view?.stage==='review' && (attention?.returned || relay?.state==='reply_pending'))
+    return {state:'review',reason:view.state.root.label};
+  if (attention?.kind==='partial'||attention?.kind==='blocked')
     return {state:'blocked', reason:attention.label, attention};
-  if (node.automaticReview) return {state:'pending',reason:node.state};
-  if (node.receiptRepair) return {state:node.workBucket === 'running' ? 'running' : 'pending',reason:node.state};
+  if (node.automaticReview) return {state:'running',reason:node.state};
+  if (node.receiptRepair) return {state:node.receiptRepair.state==='needs_help'?'blocked':'running',reason:node.state};
   if (node.awaitingReview || record?.status === 'in_review') return {state:'review',reason:'待验收'};
   if (record?.blockReason) return {state:'blocked',reason:record.blockReason};
   const unmet = record?.dependencies?.find(id => !taskDependencyReady(snapshot,record.key,id));
@@ -114,9 +111,12 @@ function executionLane(snapshot: Snapshot, node: ProjectRegisterNode, relay?:Clo
     const prerequisite = snapshot.collaboration?.tasks[unmet]?.title;
     return {state:'blocked',reason:prerequisite ? '等待 '+prerequisite : '等待前置任务'};
   }
+  if(view && view.stage!=='pending') {
+    const detail=view.state.root.label;
+    return {state:view.stage,reason:detail==='待推进'?attention?.label:detail,attention:view.stage==='review'?undefined:attention};
+  }
   if (node.workBucket === 'attention' || record?.status === 'blocked' || node.waitingForPeer)
     return {state:'blocked',reason:node.waitingForPeer ? '等待任务分工' : '执行受阻'};
-  if(relay)return {state:relay.state==='reply_pending'?'review':'running',reason:relay.label};
   const running = node.workBucket === 'running' || record?.status === 'running' || attention?.kind === 'stalled';
   return {state:running ? 'running' : 'pending',reason:attention?.label,attention};
 }
@@ -214,14 +214,12 @@ export function homeBoardModel(projects: Snapshot[], notes: KnowledgeNote[], leg
       progress.sort((a,b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
       const results = deliveries.get(task.id) ?? [];
       const children = flattenOverview(node.children).filter(child => child.itemId && child.bucket !== 'cancelled');
-      const {state:{root},label}=view.get(task.id,progress.at(-1)?.at)!;
-      const signals = [executionLane(snapshot,node,root.relay),...children.map(scope => executionLane(snapshot,scope))];
-      const hasProgress=progressIsCurrent(progress.at(-1)?.at,view.restarts.get(task.id));
+      const signals = [executionLane(snapshot,node,view.get(task.id,progress.at(-1)?.at)),...children.map(scope => executionLane(snapshot,scope))];
       let {state} = signals[0];
       if (state !== 'done') {
         if (signals.some(signal=>signal.state==='blocked')) state='blocked';
         else if (signals.some(signal=>signal.state==='review')) state='review';
-        else if (hasProgress || signals.some(signal=>signal.state==='running')) state='running';
+        else if (signals.some(signal=>signal.state==='running')) state='running';
       }
       const matching = signals.filter(signal=>signal.state===state);
       const attention = matching.flatMap(signal => signal.attention ? [signal.attention] : []).sort(compareProductAttention)[0]
@@ -229,10 +227,6 @@ export function homeBoardModel(projects: Snapshot[], notes: KnowledgeNote[], leg
       const manual=snapshot.collaboration?.tasks[task.id];
       const reason = state==='blocked'&&manual?.owner==='me'&&manual.blockReason?manual.blockReason:
         attention?.label ?? matching.find(signal=>signal.reason)?.reason;
-      // An actionable child can move the entire card. Keep that escalation
-      // visible rather than replacing it with the parent's ordinary status.
-      const showRoot=!attention?.itemId && (state===signals[0].state || !children.length) &&
-        (label!=='待开始' || state==='pending') && (label!=='进行中' || state==='running');
       const attentionItem = attention?.itemId ? snapshot.orchestrations?.[task.id]?.items[attention.itemId] : undefined;
       const actionNeedsUser = state === 'review' || attention?.kind === 'permission' || attention?.kind === 'question' || attention?.kind === 'decision';
       const attentionOwner = actionNeedsUser ? 'me' : attention?.entry?.agentId ? 'agent' : attentionItem?.owner ??
@@ -262,10 +256,8 @@ export function homeBoardModel(projects: Snapshot[], notes: KnowledgeNote[], leg
       const at = [task.createdAt, task.completion?.at, task.manualClosure?.at, node.query?.confirmedAt ?? node.query?.at, progress.at(-1)?.at, results[0]?.at].filter((s): s is string => !!s).sort().at(-1)!;
       const planning=planningTask(snapshot,task.id);
       cards.push({key:node.key,projectId,project,subproject:taskScope(snapshot,task).subprojectName,taskId:task.id,title:taskDisplayTitle(task, results.map(result=>result.title)),queryLabel:node.query?.label,
-        ...(showRoot && label!==boardStates[state] && {taskStatus:label}),
         ...(signals[0].parallelReceipts && {parallelReceipts:signals[0].parallelReceipts,parallelPhase:signals[0].parallelPhase}),
-        ...(task.parallel && !task.manualClosure && !task.completion && (!task.parallel.merge || reason==='结果已生成' || node.query) &&
-          {parallelLabel:node.query ? (node.query.confirmed?'已完成':'结果已生成'):reason}),state,owners:[...owners],ownerName,agentIds:[...agentIds],at,
+        state,owners:[...owners],ownerName,agentIds:[...agentIds],at,
         due:planning.end ?? task.due?.date,priority:planning.priority,reason,attention,attentionOwner,
         progress,sources,results,steps:children.map((child,index) => ({id:child.itemId!, title:child.title,state:child.state,bucket:signals[index+1].state,owner:child.owner,priority:planningTask(snapshot,task.id,child.itemId).priority}))});
     }

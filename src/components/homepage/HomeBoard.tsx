@@ -18,7 +18,7 @@ import { NoteTaskDialog, type NoteTaskSource } from '../knowledge/NoteTaskDialog
 import { Icon } from '../ui/Icon';
 import { HomeBoardDetail, type BoardNavigation } from './HomeBoardDetail';
 import { statusTone } from './statusTone';
-import { boardSearchIndex, boardLanes, boardCardStatus, cardTakeaway, cardSource, type BoardCard } from '../../data/projections/homeBoardData';
+import { boardSearchIndex, boardLanes, boardCardStatus, cardTakeaway, cardSource, reviewAction, type BoardCard } from '../../data/projections/homeBoardData';
 import { HomeWorkList } from './HomeWorkList';
 import './home-board.css';
 
@@ -38,7 +38,7 @@ function BoardTile({card, open, projects, showProject}: {projects:Snapshot[];car
   const source = cardSource(card);
   const label = '查看任务 '+card.title;
   const status=boardCardStatus(card);
-  const reason=card.state==='review'||card.taskStatus||briefHandoff(card).needsMe ? status : card.reason;
+  const reason=card.attention?.action ?? reviewAction(card) ?? (card.reason!==status && card.reason);
   return <article data-home-card={card.key} className="qhb-tile">
     <HomeCardButton type="button" deletion={boardDeletion(card)} className="qr-tile-open" aria-label={label} aria-description={[status,card.ownerName,card.priority].filter(Boolean).join('，')} aria-haspopup="dialog" onClick={open}/>
 
@@ -66,8 +66,8 @@ function ProjectBriefs({cards, digest, openCard}: {
       const label=boardCardStatus(card);
       const update = cardTakeaway(card);
       const detail = handoff.needsMe ? responsePreview(card) : update?.text;
-      const next = handoff.needsMe ? card.attention?.kind==='permission'?'查看请求':card.attention?.kind==='question'?'查看问题':
-        handoff.label==='回复待确认'?'查看回复':card.state==='review'?'查看成果':'查看详情' : update?'看结果':'看进展';
+      const next = handoff.needsMe ? reviewAction(card) ?? '查看详情' :
+        card.state==='blocked'?'查看原因':update?'看结果':'看进展';
       return <motion.div key={card.key} className="qh-brief" {...rowMotion(row)}>
         {action && <HomeTaskCheck action={action} done={done} title={card.title} kind="任务"/>}
         <HomeCardButton deletion={boardDeletion(card)} className="qh-brief-open" type="button" data-home-card={card.key} aria-label={'查看任务 '+card.title} aria-description={[label,card.ownerName,detail].filter(Boolean).join('，')} aria-haspopup="dialog" onClick={()=>openCard(card)}>
@@ -129,7 +129,7 @@ export function HomeBoard({projects,notes,cards,digest,mode,project,setProject,s
   const visible=respond&&!digest?requests:owned;
   const [status, setStatus] = useState<BoardCard['state'] | 'all'>('all');
   const projectBoard = !!scopeProjectId && mode === 'board';
-  const lanes = boardLanes(visible).map(([state,label])=>({state,label,rows:visible.filter(card=>card.state===state)}));
+  const lanes = boardLanes.map(([state,label])=>({state,label,rows:visible.filter(card=>card.state===state)}));
   const displayedLanes = projectBoard ? lanes.filter(lane=>lane.rows.length) : lanes;
   const records = status === 'all' ? visible : visible.filter(card => card.state === status);
   const emptyBoard = (mode === 'board') && cards.length === 0;

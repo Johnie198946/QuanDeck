@@ -38,7 +38,7 @@ function TaskUpdate({row,hold,fold}:{row:ChatTask;hold:()=>void;fold:()=>void}){
   }
   const agent=!!(live||task.noteWork?.agentId||task.plannedAgentId||task.scheduleDispatch||task.owner==='agent');
   const fresh=sent&&!sent.linked&&!done&&!attention&&!latest;
-  const status=fresh&&!live?sent.message:row.status;
+  const notice=sent?.linked||fresh&&!live?sent.message:row.dispatchNote;
   const slots=activity?.appointments?.get(row.key);
   const progress=personal&&!done&&!attention&&!live&&!message;
   return <article onClickCapture={hold} className={'qd-chat-task'+(sent?' qd-note-send-receipt':'')} aria-label={'任务 · '+title}
@@ -48,7 +48,7 @@ function TaskUpdate({row,hold,fold}:{row:ChatTask;hold:()=>void;fold:()=>void}){
         {personal||agent?<TaskOwnerMark snapshot={snapshot} task={task} id={live?.session.agentId} withName agent={agent} size={16}/>:<><Icon name="check-square" size={16}/>任务</>}
       </span>
       <span role="status" aria-atomic="true" className="qd-chat-task-state">
-        {unread&&<i aria-label="有新回复"/>}{status}
+        {unread&&<i aria-label="有新回复"/>}{row.status}
       </span>
       <button type="button" aria-label={sent?'关闭发送回执':'收起任务摘要'} title={sent?'关闭发送回执':'收起任务摘要'} className="qd-chat-dismiss"
         onClick={e=>{
@@ -64,7 +64,7 @@ function TaskUpdate({row,hold,fold}:{row:ChatTask;hold:()=>void;fold:()=>void}){
       onClick={()=>openReceipt({...target,openGroup:true})}>
       <Icon name="folder" size={14}/><span>{row.path}</span><Icon name="chevron-right" size={12}/>
     </button>
-    {sent?.linked&&<span className="qd-chat-linked" role="status">{sent.message}</span>}
+    {notice&&<span className="qd-chat-linked" role="status">{notice}</span>}
     {live?.pending?<ActivityReply key={live.key} session={live.session} snapshot={snapshot} projectDialog requestsOnly onOpen={open}/>:
       full?<div className="qd-chat-reply" tabIndex={0} role="region" aria-label="完整任务回复">
         {note.receiptEdits?.[full.id]!==undefined&&<small>以下是 Agent 的原始回复</small>}

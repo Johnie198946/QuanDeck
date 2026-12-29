@@ -23,7 +23,7 @@ export function DiscussionStart({branches,choose,disabled}:{branches:ProjectBran
   const headline=target.passage?'这段原文怎么理解？':other?'两份资料说法一致吗？':branch?finished?'这项成果经得起核对吗？':'这项任务还差什么？':
     row?'这份资料能说明什么？':timeline?'哪些安排可能冲突？':
     view==='documents'?'从哪份资料开始？':focus?'先看需要关注的任务？':total>0&&done===total?'项目可以收尾了吗？':'下一步，先做什么？';
-  const context=target.passage?target.passage.title:other?[row?.title,other.title].join('  /  '):branch?[branch.taskStatus||branch.status,branch.title].join(' · '):row?row.title:timeline?
+  const context=target.passage?target.passage.title:other?[row?.title,other.title].join('  /  '):branch?[branch.taskStatus,branch.title].join(' · '):row?row.title:timeline?
     appointments+' 项日程 · '+(total-done)+' 项任务未完成':view==='documents'?resources.length+' 份资料与成果':
     [total+' 项任务',done+' 项已完成',resources.length?resources.length+' 份资料与成果':''].filter(Boolean).join(' · ');
   const prompts=target.passage?[

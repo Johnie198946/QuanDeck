@@ -7,8 +7,7 @@ import type {Snapshot} from '../types';
 // An individual run cannot stand in for a parallel task's aggregate status.
 // Actionable requests still take precedence, including a held team member.
 export function noteTaskStatus(live:ReturnType<typeof noteTaskProgress>[number]|undefined,status:string){
-  if(live?.pending==='waiting_permission')return '等我授权';
-  if(live?.pending==='waiting_reply')return '等我回复';
+  if(live?.pending==='waiting_permission'||live?.pending==='waiting_reply')return '待确认';
   return status;
 }
 

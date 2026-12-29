@@ -1,11 +1,10 @@
-import { briefHandoff } from '../../data/projections/projectBriefs';
 import { HomeCardButton } from './HomeCardButton';
 import { boardDeletion } from '../../data/homeDeletion';
 import {TaskOwnerMark} from '../projects/TaskOwnerMark';
 import { boardDate } from '../../../ui/workbench/boardDateData';
 import { Icon } from '../ui/Icon';
 import { TaskPriorityPill } from '../ui/TaskPriorityPill';
-import { boardCardStatus, cardTakeaway, type BoardCard } from '../../data/projections/homeBoardData';
+import { boardCardStatus, cardTakeaway, reviewAction, type BoardCard } from '../../data/projections/homeBoardData';
 
 export function HomeTaskRecord({card, scoped, grouping, inLane = false, showContext, open}: {
   card: BoardCard;
@@ -17,9 +16,8 @@ export function HomeTaskRecord({card, scoped, grouping, inLane = false, showCont
 }) {
   const day = boardDate(card);
   const update=showContext ? cardTakeaway(card) : undefined;
-  const handoff=briefHandoff(card);
   const status=boardCardStatus(card);
-  const context=[card.owners.includes('agent')&&card.ownerName,inLane&&(handoff.needsMe||status!==grouping)&&status,card.subproject,update?.text].filter(Boolean).join(' · ');
+  const context=[card.owners.includes('agent')&&card.ownerName,inLane&&(reviewAction(card)??(status!==grouping&&status)),card.subproject,update?.text].filter(Boolean).join(' · ');
   const description = [status,card.ownerName, card.priority && '优先级 '+card.priority, card.project,card.subproject, day].filter(Boolean).join('，');
   return <HomeCardButton deletion={boardDeletion(card)} type="button" className="qh-record-row qh-task-record" data-home-card={card.key}
     aria-label={'查看任务 '+card.title} aria-description={description} aria-haspopup="dialog" title={card.title} onClick={()=>open(card)}>

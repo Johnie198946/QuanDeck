@@ -2,22 +2,20 @@ import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
 
-const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser = await chromium.launch({channel:'chrome', headless:true});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const output = process.env.QUANDECK_UI_OUTPUT;
 const noteTitle = '整理资料索引';
 const taskTitle = '核对参观预约及开放时间';
 const question = '哪一项需要预约？';
 const longUpdate = '已逐项核对参观说明，开放日、费用和预约入口已标注在清单中。'.repeat(12);
-try {
-  const page = await browser.newPage({viewport:{width:1320,height:900},timezoneId:'Asia/Shanghai',locale:'zh-CN'});
+await withIsolatedPage({viewport:{width:1320,height:900},timezoneId:'Asia/Shanghai',locale:'zh-CN'},async page=>{
   page.setDefaultTimeout(8000);
   const errors = [];
   page.on('pageerror',error=>errors.push(error.message));
   await page.clock.setFixedTime(new Date('2026-12-04T09:10:00+08:00'));
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173');
   const agenda = page.getByRole('region',{name:'日程',exact:true});
-  await agenda.waitFor();
+  await agenda.waitFor({timeout:45000});
   await page.evaluate(async ({noteTitle,taskTitle,question,longUpdate})=>{
     const {localDataSource:api} = await import('/src/data/repository.ts');
     const {noteTaskKey} = await import('/src/data/noteTaskSource.ts');
@@ -54,12 +52,12 @@ try {
     await detail.getByRole('button',{name:'关闭详情'}).click();
     await detail.waitFor({state:'hidden'});
   };
-  await task.getByText('已记录完成',{exact:true}).waitFor();
+  await task.getByText('已完成',{exact:true}).waitFor();
   await answer.getByText('已回答',{exact:true}).waitFor();
   for (const item of [task,answer])
     assert.equal(await item.locator('..').getByRole('checkbox').count(),0,'Recorded outcomes and questions cannot be toggled');
   assert.equal(await personal.getByRole('checkbox').count(),0);
-  const fills = await Promise.all([task.getByText('已记录完成',{exact:true}), answer.getByText('已回答',{exact:true})]
+  const fills = await Promise.all([task.getByText('已完成',{exact:true}), answer.getByText('已回答',{exact:true})]
     .map(locator=>locator.evaluate(el=>getComputedStyle(el).backgroundColor)));
   assert(!fills.includes('rgba(0, 0, 0, 0)'));
   assert.equal(new Set(fills).size,2);
@@ -128,4 +126,4 @@ try {
   assert.equal(await page.getByRole('textbox',{name:'笔记正文'}).count(),0);
   assert.deepEqual(errors,[]);
   console.log('PASS agenda status colors, progress history, completion/reopen, in-place question/source, focus restoration and single-column geometry at '+widths.join('/')+' px.');
-} finally {await browser.close();}
+});

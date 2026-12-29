@@ -282,25 +282,25 @@ async function main() {
   for (const [title,verdict] of [['第一版','needs_changes'],['第二版','accepted']] as const) {
     assert((await restarted.saveTaskOutput({taskId:taskIdForPlan,title,body:title+'核验正文',status:'published'})).ok);
     const {snapshot,entry,alerts}=await readStage();
-    assert.equal(entry.taskUpdate?.status,'待验收');assert.equal(alerts.length,1);
+    assert.equal(entry.taskUpdate?.status,'待确认');assert.equal(alerts.length,1);
     const artifact=entry.taskUpdate!.artifactId!, view=deliveryReview(snapshot,artifact)!;
     assert.equal(view.artifact.title,title);assert(view.reviewable);
     const review=await restarted.collaborate(deliveryReviewCommand(snapshot,artifact,verdict,view.spec!.criteria.map(()=>verdict==='accepted'),'核对本版'));
     assert(review.ok,review.message);
-    const next=await readStage();assert.equal(next.entry.taskUpdate?.status,verdict==='accepted'?'已完成':'待返工');assert.equal(next.alerts.length,0);
+    const next=await readStage();assert.equal(next.entry.taskUpdate?.status,verdict==='accepted'?'已完成':'受阻');assert.equal(next.alerts.length,0);
     assert.equal(next.entry.taskUpdate?.artifactId,verdict==='accepted'?artifact:undefined);
     if(verdict==='needs_changes') {
       await restarted.setTaskOwner(taskIdForPlan,'agent');
       restarted.mutateRuntimeProject(projectId,draft=>{const claim=act(draft,taskIdForPlan,'claim',{executor:'codex',runId:'schedule-test-rework'});assert(claim.ok,claim.message);});
       const queued=await readStage();
       assert.equal(queued.snapshot.collaboration!.runs['schedule-test-rework'].status,'queued');
-      assert.equal(queued.entry.taskUpdate?.status,'排队中');assert.equal(queued.alerts.length,0);
+      assert.equal(queued.entry.taskUpdate?.status,'进行中');assert.equal(queued.alerts.length,0);
       restarted.mutateRuntimeProject(projectId,draft=>{
         const started=act(draft,taskIdForPlan,'run_status',{runId:'schedule-test-rework',status:'running'});
         assert(started.ok,started.message);
       });
       const resumed=await readStage();assert.equal(resumed.entry.taskUpdate?.status,'进行中');assert.equal(resumed.alerts.length,0);
-      for (const [status,label] of [['waiting_permission','等我授权'],['waiting_input','等我回复'],['paused','已暂停'],['running','进行中']]) {
+      for (const [status,label] of [['waiting_permission','待确认'],['waiting_input','待确认'],['paused','受阻'],['running','进行中']]) {
         restarted.mutateRuntimeProject(projectId,draft=>{
           const update=act(draft,taskIdForPlan,'run_status',{runId:'schedule-test-rework',status});
           assert(update.ok,update.message);

@@ -63,7 +63,7 @@ try{
   await dispatch(first,'发给 Codex');
   await button('查看进度',card).waitFor();
   const taskStatus=card.locator('.qd-chat-task-state');
-  await taskStatus.filter({hasText:/^排队中$/}).waitFor();
+  await taskStatus.filter({hasText:/^进行中$/}).waitFor();
   await page.evaluate(async()=>{
     window.noteDispatchEmit({id:'started',sequence:1,sessionId:'isolated-session',runId:'isolated-run',
       at:new Date().toISOString(),status:'running'});
@@ -125,7 +125,7 @@ try{
   },answer);
   const review=button('去验收',card);
   await review.waitFor();
-  await taskStatus.filter({hasText:/^待验收$/}).waitFor();
+  await taskStatus.filter({hasText:/^待确认$/}).waitFor();
   await card.getByText(answer,{exact:true}).waitFor();
   await card.locator('[aria-label=有新回复]').waitFor();
   await page.locator('.qd-toasts > *').first().waitFor({state:'hidden'});
@@ -145,6 +145,7 @@ try{
   await shot('saved-narrow');
   await button('关闭发送回执',card).click();
   await card.getByText('已保存，未派发',{exact:true}).waitFor();
+  assert.equal(await card.locator('.qd-chat-task-state').innerText(),'待开始');
   await button('查看任务',card).waitFor();
   await page.setViewportSize({width:1380,height:880});
   await button(/全部任务.*2/,summary).click();

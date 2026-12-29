@@ -1,7 +1,7 @@
 import {useEffect,useLayoutEffect,useRef,useState,type DragEvent} from 'react';
 import {Icon} from '../../src/components/ui/Icon';
 import {useReducedEffects} from '../../src/components/ui/useReducedEffects';
-import {boardLanes,cardTakeaway} from '../../src/data/projections/homeBoardData';
+import {boardLanes,cardTakeaway,reviewAction} from '../../src/data/projections/homeBoardData';
 import {responsePreview} from '../../src/data/projections/projectBriefs';
 import {moveTo,type WorkItem,type Lane} from '../../src/data/projections/projectWork';
 import {redactRuntimeText} from '../../src/data/runtimePresentation';
@@ -44,7 +44,7 @@ function KanbanCard({item,actions,cross,project}:Pick<Props,'actions'|'project'|
   const {card}=item;
   const latest=cardTakeaway(card);
   const request=card.attention;
-  const waiting=card.taskStatus||card.parallelLabel||card.queryLabel||item.handoff.needsMe ? item.step.status : undefined;
+  const waiting=request?.action ?? reviewAction(card);
   const blocked=card.state==='blocked';
   const preview=responsePreview(card);
   const detail=preview||blocked&&(item.state?.blockReason||request?.detail||card.reason)||latest?.text;
@@ -76,7 +76,6 @@ export function ProjectKanban({items,actions,cross,create,project}:Props){
   const [moving,drag]=useState<WorkItem>();
   const [over,highlight]=useState<Lane>();
   const scroll=useRef({speed:0,frame:0});
-  const lanes=boardLanes(items.map(item=>item.card));
   function stopScroll(){
     cancelAnimationFrame(scroll.current.frame);
     scroll.current={speed:0,frame:0};
@@ -132,8 +131,7 @@ export function ProjectKanban({items,actions,cross,create,project}:Props){
   }
   return <>
     <div className="qpw-jump" role="group" aria-label="定位看板列">
-      {lanes.map(([state,label])=>{
-        const title=state==='blocked'?'受阻':label;
+      {boardLanes.map(([state,title])=>{
         const count=items.filter(i=>i.card.state===state).length;
         return <button key={state} type="button" onClick={()=>jump(state)}
           aria-label={'前往'+title+'列，共 '+count+' 项'}>{title}<small>{count}</small></button>;
@@ -141,23 +139,23 @@ export function ProjectKanban({items,actions,cross,create,project}:Props){
     </div>
     <div ref={root} className="qpw-board" aria-label="按状态分栏" role="group" data-moving={!!moving||undefined}
     onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null)){stopScroll();highlight(undefined)}}}>
-    {lanes.map(([state,label])=>{
+    {boardLanes.map(([state,label])=>{
       const rows=items.filter(i=>i.card.state===state);
       const effect=moving&&moveTo(moving,state);
       const hint=effect?.type==='details'?effect.reason:effect?.type==='block'?'松开后填写受阻原因':
         effect?.type==='complete'?'松开后确认完成':effect?.type==='reopen'?'松开后确认重新打开':effect?.type==='set'?'移至'+label:'';
-      return <section className="qpw-lane" key={state} tabIndex={-1} aria-label={state==='blocked'?'受阻':label} data-lane={state}
+      return <section className="qpw-lane" key={state} tabIndex={-1} aria-label={label} data-lane={state}
         data-over={state===over&&effect?.type!=='unchanged'?effect?.type:undefined}
         onDragOver={e=>{
           if(!source.current||!e.dataTransfer.types.includes(dragFormat))return;
           e.preventDefault();e.dataTransfer.dropEffect='move';highlight(state);autoScroll(e.clientX);
         }} onDrop={e=>drop(e,state)}>
-        <header><WorkIcon state={state}/><h3>{state==='blocked'?'受阻':label}</h3><span>{rows.length}</span>
+        <header><WorkIcon state={state}/><h3>{label}</h3><span>{rows.length}</span>
           {state==='pending'&&<button aria-label="添加待开始任务" title="新建任务" type="button" onClick={create}><Icon name="plus" size={16}/></button>}
         </header>
         {over===state&&hint&&<div className="qpw-drop" role="status">{hint}</div>}
         {!rows.length&&<div className="qpw-no-cards">{state==='pending'?<button type="button" onClick={create}><Icon name="plus" size={15}/>添加任务</button>:
-          state==='review'?'提交后在这里验收':'暂无任务'}</div>}
+          state==='review'?'需要你确认的任务会出现在这里':'暂无任务'}</div>}
         {rows.map(item=><article key={item.key} draggable={!actions.busy} data-work-key={item.key}
           aria-busy={actions.busy===item.key||undefined} aria-label={item.card.title} className="qpw-card" data-state={state}
           data-dragging={moving?.key===item.key||undefined} onDragStart={e=>begin(e,item)} onDragEnd={reset}

@@ -45,7 +45,6 @@ export function TaskReplyActions({project,taskId,itemId,reply,interrupted,surfac
     ? stale ? changedDispatch : discardDispatchIssue(project,taskId,draft.target,canStop)
     : stale ? changedReply : discardReplyIssue(project,taskId,draft.target,canStop));
   const compact=surface==='comment';
-  const drawer=surface==='task';
 
   function openDiscard() {
     if (lock.current || itemId || reply?.confirmed) return;
@@ -88,15 +87,15 @@ export function TaskReplyActions({project,taskId,itemId,reply,interrupted,surfac
     }
   }
 
-  if (!task || task.manualClosure || (reply?.confirmed && !drawer && !complete)) return null;
+  if (!task || task.manualClosure || (reply?.confirmed && !complete)) return null;
   return <>
     <span className="qr-reply-actions" role="group" aria-label={interrupted?'处理中断任务':'处理任务回复'} data-surface={surface}>
-      {reply && <button type="button" ref={confirmButton} className={complete?'qd-btn primary small':'qd-btn ghost small'} disabled={!!busy || reply.confirmed && !complete}
-        title={complete?'将这次回复的摘要记为进展，同时完成任务和关联待办':undefined}
+      {reply && <button type="button" ref={confirmButton} className={complete?'qd-btn primary small':'qd-btn ghost small'} disabled={!!busy}
+        title={complete?'将这次回复的摘要记为进展，同时完成任务和关联待办':'只确认这条回复，任务和成果验收单独处理'}
         data-activity-control="action.accept" aria-busy={busy==='confirm' || undefined}
         aria-label={compact && !complete && !busy?'确认这次回复':undefined} onClick={()=>void decide(reply)}>
         <Icon name="check-circle" size={16}/>
-        {busy==='confirm'?'确认中…':complete?(reply.confirmed?'记进展并完成':'确认并完成'):reply.confirmed?'已确认':surface==='receipt'?'确认这次回复':'确认回复'}
+        {busy==='confirm'?'确认中…':complete?(reply.confirmed?'记进展并完成':'确认并完成'):surface==='receipt'?'确认这次回复':'确认回复'}
       </button>}
       {!confirmOnly && !itemId && !reply?.confirmed && <button type="button" className="qd-btn ghost small"
         aria-haspopup="dialog" disabled={!!busy} onClick={openDiscard}>

@@ -12,7 +12,7 @@ interface Props {
 export function TaskStatusList({ cards, openCard, scoped }: Props) {
   const [closed, setClosed] = useState<BoardCard['state'][]>([]);
   return <div className="qr-work-list" aria-label="全部工作">
-    {boardLanes(cards).map(([state,label]) => {
+    {boardLanes.map(([state,label]) => {
       const rows = cards.filter(card => card.state === state);
       if (!rows.length) return null;
       const expanded = !closed.includes(state);

@@ -3,6 +3,7 @@ import {planningTask} from '../projectPlanning';
 import type {Snapshot} from '../types';
 import {projectDay} from './projectManagement';
 import type {ProjectDesk,ProjectStep} from './projectDesk';
+import {reviewReason} from './homeBoardData';
 
 type SignalTone='critical'|'warning'|'review'|'active'|'quiet'|'finished';
 const health=(tone:SignalTone,label:string)=>({tone,label});
@@ -21,7 +22,7 @@ export function projectFacts(snapshot:Snapshot,desk:ProjectDesk,hasResult=false)
   const issues=log.filter(item=>item.kind==='issue'||item.kind==='risk'||!!item.due&&item.due<today);
   const changes=log.filter(item=>!issues.includes(item));
   const reviews=steps.filter(s=>s.card.state==='review');
-  const accepting=reviews.filter(s=>s.status==='待验收');
+  const accepting=reviews.filter(s=>reviewReason(s.card)==='待验收');
   const blocked=steps.filter(s=>s.card.state==='blocked');
   const conflicts=steps.filter(s=>!!target&&!!s.due&&s.due>target);
   const active=steps.filter(s=>s.card.state==='running');
@@ -31,7 +32,7 @@ export function projectFacts(snapshot:Snapshot,desk:ProjectDesk,hasResult=false)
   for(const step of steps){
     const reasons=[
       step.late&&'已逾期',step.card.state==='blocked'&&'受阻',!!target&&!!step.due&&step.due>target&&'超出项目期限',
-      step.card.state==='review'?step.status:step.reminder?.label,
+      reviewReason(step.card) ?? step.reminder?.label,
     ].filter(Boolean);
     if(reasons.length)flags.push({label:reasons.join(' · '),text:step.card.title,step});
   }
@@ -42,7 +43,7 @@ export function projectFacts(snapshot:Snapshot,desk:ProjectDesk,hasResult=false)
     conflicts.length?health('warning','排期超限'):
     issues.length?health('warning',issues.length+ (issues.every(item=>item.kind==='risk')?' 项风险':' 项待跟进')):
     reviews.length?health('review',accepting.length===reviews.length?reviews.length+' 项待验收':
-      reviews.every(step=>step.status==='回复待确认')?'回复待确认':'等我处理'):
+      reviews.every(step=>reviewReason(step.card)==='回复待确认')?'回复待确认':'等我处理'):
     responses.length?health('review','等我处理'):
     changes.length?health('review','待跟进'):
     finished?health('finished','任务完成'):

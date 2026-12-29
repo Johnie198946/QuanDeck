@@ -54,6 +54,16 @@ for(const formal of [false,true])await withIsolatedPage({viewport:{width:1512,he
     const taskBadge=drawer.locator('.qps-task-status:visible').first();
     await taskBadge.waitFor();
     assert.equal((await taskBadge.innerText()).trim(),label,stage+' drawer');
+    assert.equal(await taskBadge.evaluate(color),await badge.evaluate(color),stage+' drawer color');
+    if (label==='受阻') {
+      await drawer.getByText('Antigravity 已暂停',{exact:true}).waitFor();
+      await drawer.getByRole('tab',{name:/任务成果/}).click();
+      await drawer.getByRole('article',{name:'任务回复'}).getByText('已确认回复',{exact:true}).waitFor();
+      await drawer.getByRole('tab',{name:'任务处理'}).click();
+      await button('继续执行',drawer).waitFor();
+      assert.equal(await button('已确认',drawer).count(),0);
+      await shot(stage+'-drawer');
+    }
     await hit('关闭任务面板',drawer);
     await drawer.waitFor({state:'hidden'});
     await hit('展开任务管理',board);
@@ -64,7 +74,7 @@ for(const formal of [false,true])await withIsolatedPage({viewport:{width:1512,he
     const lane=board.locator('.qhb-lane').filter({has:button('查看任务 '+goal)});
     await lane.waitFor();
     assert.equal((await card.getAttribute('aria-description'))?.split('，')[0],label,stage+' board description');
-    if (await lane.getAttribute('aria-label')!==label) assert((await card.innerText()).includes(label),stage+' lane status');
+    assert.equal(await lane.getAttribute('aria-label'),label,stage+' lane status');
     await hit('收起任务管理',board);
     await card.locator('em').waitFor();
   };
@@ -73,7 +83,7 @@ for(const formal of [false,true])await withIsolatedPage({viewport:{width:1512,he
     const key='quandeck.personal-knowledge.v1';
     if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(library));
   },materialsLibrary());
-  await installNoteBridge(page,{projectName:project,withBrief:true,relayTasks:true,parallel:true,agentCount:1});
+  await installNoteBridge(page,{projectName:project,withBrief:true,relayTasks:true,parallel:true,agentCount:formal?2:1});
   try {
     await page.goto(origin,{timeout:60000});
     await button('帮你管',nav).click({timeout:45000});
@@ -88,6 +98,10 @@ for(const formal of [false,true])await withIsolatedPage({viewport:{width:1512,he
     await chapter();
     await hit('确认素材',picker);
     await hit('仅创建',create);
+    if(formal){
+      await hit('选择执行 Agent',drawer);
+      await hit('Antigravity',drawer.locator('.qps-agent-options'));
+    }
     await button('启动任务',drawer).press('Enter');
     await page.waitForFunction(()=>window.noteDispatchCalls.length===1);
     await page.evaluate(()=>window.reportStep(0,{completed:1,total:3,label:'核对场次'}));
@@ -98,7 +112,8 @@ for(const formal of [false,true])await withIsolatedPage({viewport:{width:1512,he
     assert.match(await card.innerText(),/看进展/);
     await widths('进行中','running');
     await page.evaluate(()=>window.requestPermission(0));
-    await status('等我授权','permission');
+    await status('待确认','permission');
+    assert.match(await card.innerText(),/查看请求/);
     await card.click();
     await hit('前往权限设置',drawer);
     const settings=page.getByRole('dialog',{name:'我的设置'});
@@ -108,12 +123,14 @@ for(const formal of [false,true])await withIsolatedPage({viewport:{width:1512,he
     await hit('关闭任务面板',drawer);
     await status('进行中','resumed');
     await page.evaluate(()=>window.completePart(0,'首场开放座位八十个。'));
-    await status('回复待确认','reply');
+    await status('待确认','reply');
+    assert.match(await card.innerText(),/查看回复/);
     await card.click();
     await hit(formal?'确认回复':'确认并完成',drawer);
-    await button('已确认',drawer).waitFor();
+    const expected=formal?'进行中':'已完成';
+    await drawer.locator('.qps-task-status').filter({hasText:expected}).waitFor();
+    assert.equal(await button('已确认',drawer).count(),0);
     await hit('关闭任务面板',drawer);
-    const expected=formal?'已确认回复 · 待交付':'已完成';
     const showCompleted=async()=>{
       if(formal)return;
       await board.getByRole('button',{name:/^待处理/}).click();
@@ -123,11 +140,22 @@ for(const formal of [false,true])await withIsolatedPage({viewport:{width:1512,he
     await showCompleted();
     await status(expected,'confirmed');
     await widths(expected,'confirmed');
+    if(formal){
+      await page.evaluate(()=>window.interruptReview(0));
+      await status('受阻','interrupted');
+      assert.match(await card.innerText(),/查看原因/);
+      await widths('受阻','interrupted');
+    }
     assert.equal(await page.evaluate(()=>window.noteDispatchCalls.length),1);
     await page.reload({timeout:60000});
     await calendarRow.waitFor({timeout:45000});
     await showCompleted();
-    await status(expected,'reopened');
+    await status(formal?'受阻':expected,'reopened');
+    if(formal)assert.deepEqual(await page.evaluate(async()=>{
+      const snap=await window.noteDispatchStore.load();
+      const run=Object.values(snap.sessions)[0];
+      return [run.status,!!run.runtime.confirmedReplyId,snap.collaboration.submissions.length];
+    }),['paused',true,0]);
     assert.deepEqual(await page.evaluate(async()=>{
       const snap=await window.noteDispatchStore.load();
       const tasks=Object.values(snap.tasks);

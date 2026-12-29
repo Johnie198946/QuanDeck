@@ -72,7 +72,7 @@ async function run() {
     if(status==='failed') alert.collaboration!.tasks[taskId].status='ready';
     const node = taskNode(alert,taskId);
     assert.deepEqual([node.state,node.attention?.action],[label,action]);
-    assert.equal(cardFor(alert,taskId).state,'blocked');
+    assert.equal(cardFor(alert,taskId).state,status==='failed'?'blocked':'review');
   }
   const deferred = {[urgent.id]:{action:'later' as const,at:clock,until:clock+60_000}};
   assert.equal(productReminderHidden(urgent,deferred,clock+10),true);

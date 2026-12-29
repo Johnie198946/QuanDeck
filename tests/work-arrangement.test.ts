@@ -142,7 +142,7 @@ assert.equal(timed.jobs.filter(j=>j.due).length,1);
   const fresh=requestWork(saved,latest,'准备稿件','briefing');
   assert.match(fresh.context,/核对以最新排期为准/);
   assert.match(fresh.context,/进行中/);
-  assert.equal(latest.tasks.find(t=>t.task===tasks[0].id)?.status,'待推进');
+  assert.equal(latest.tasks.find(t=>t.task===tasks[0].id)?.status,chatRow.status);
   assert.doesNotMatch(fresh.context,/已失效的预估|私人备忘/);
   const slot={title:'碰头',at:Date.parse(at),planId:'a'};
   const point={text:'旧进度',at:earlier,id:'same',occurrence:slot,origin:'schedule' as const};

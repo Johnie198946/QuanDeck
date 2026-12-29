@@ -34,14 +34,15 @@ function chatTask(note:KnowledgeNote,snapshot:Snapshot,row:Source,live?:Live){
     !task.workIntake&&!task.splitApproval&&!task.noteIntakeRequested&&task.inputs?.some(input=>input.noteSource?.noteId===note.id);
   const personal=!saved&&(ledger?.owner??task.owner)==='me'&&!task.scheduleDispatch&&!task.plannedAgentId&&
     !!(task.personalChecklist||task.workIntake||task.owner==='me');
-  const status=noteTaskStatus(live,scheduled?'待定时派发':saved?'已保存，未派发':row.status);
+  const status=noteTaskStatus(live,row.status);
+  const dispatchNote=scheduled?'待定时派发':saved?'已保存，未派发':undefined;
   const recent=progress&&!review&&(!latest||progress.at>latest.at)?progress:undefined;
   const excerpt=needsInput?request?.text:live?task.parallel?undefined:[live.progress.stage,live.progress.amount].filter(Boolean).join(' · '):
     review&&latest?.entry?.artifactId!==review?undefined:recent?(recent.nextStep?'下一步 · '+recent.nextStep:recent.text):row.material?.text||latest?.text;
   const taskNext=recent&&!done&&!needsInput&&!live&&row.taskNext&&(!latest||row.taskNext.at>latest.at)?
     row.taskNext.nextStep:undefined;
   const at=[task.createdAt,latest?.at,progress?.at,live?.at,request?.at].filter(Boolean).sort().at(-1)!;
-  return {key,snapshot,task,scope,path:pathLabel(scope),title:row.title,at,status,attention,unread,done,personal,
+  return {key,snapshot,task,scope,path:pathLabel(scope),title:row.title,at,status,dispatchNote,attention,unread,done,personal,
     request,latest,live,review,taskNext,deadline:taskDeadline(snapshot,task)?.display,preview:excerpt?resultExcerpt(excerpt,140):''};
 }
 export type ChatTask=ReturnType<typeof chatTask>;

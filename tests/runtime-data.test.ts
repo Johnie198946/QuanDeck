@@ -1537,7 +1537,7 @@ async function testTaskRelay() {
     onHome.collaboration!.events = reportEvents;
     delete onHome.sessions[sessionId].runtime!.confirmedReplyId;
     assert.equal(reportCard().state,'review');
-    assert.equal(reportEntry().taskUpdate?.status,'回复待确认');
+    assert.equal(reportEntry().taskUpdate?.status,'待确认');
     assert.equal(reportEntry().done,false);
     onHome.sessions[sessionId].runtime!.confirmedReplyId = scopedRound.id;
     onHome.collaboration!.tasks[task].status = 'in_review';
@@ -1584,7 +1584,7 @@ async function testTaskRelay() {
     assert.equal(agenda().filter(e=>e.done).length,0);
     assert.equal(board().state,'review');
     assert.equal(board().queryLabel,'回复待确认');
-    assert.equal(agenda().find(e=>'planId' in e && e.planId===appointment.id)?.taskUpdate?.status,'回复待确认');
+    assert.equal(agenda().find(e=>'planId' in e && e.planId===appointment.id)?.taskUpdate?.status,'待确认');
     session.runtime!.confirmedReplyId = finalRound.round.id;
     const record = queryProject.collaboration!.tasks[task];
     record.status = 'in_review';

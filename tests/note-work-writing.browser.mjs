@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {openProjectReading} from './fixtures/open-project-reading.mjs';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({viewport:{width:1440,height:920},timezoneId:'Asia/Shanghai',locale:'zh-CN'});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+await withIsolatedPage({viewport:{width:1440,height:920},timezoneId:'Asia/Shanghai',locale:'zh-CN'},async page=>{
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const out=process.env.QUANDECK_UI_OUTPUT||'output/daily-work';
 const errors=[];
@@ -14,7 +13,7 @@ const shot=async name=>{await mkdir(out,{recursive:true});await page.screenshot(
 const button=(name,root=page)=>root.getByRole('button',{name,exact:typeof name==='string'});
 try{
   await page.goto(url);
-  await button('帮你记').waitFor();
+  await button('帮你记').waitFor({timeout:45000});
   await page.evaluate(async()=>{
     const {localDataSource:api}=await import('/src/data/repository.ts');
     const {projectId}=await api.createProject({name:'社区开放日'});
@@ -23,7 +22,7 @@ try{
     localStorage.setItem('quandeck.personal-knowledge.v1',JSON.stringify({schema:1,decisions:[],notes:[note]}));
   });
   await page.reload();
-  await button('帮你记').click();
+  await button('帮你记').click({timeout:45000});
   const work=page.locator('.qn-work');
   const note=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes.find(n=>n.id==='draft-work'));
   const writer=page.locator('.qd-writer-content[contenteditable="true"]');
@@ -141,7 +140,7 @@ try{
   await button('完成任务 · '+ideaText,row).click();
   await button('确认完成',finish).click();
   await finish.waitFor({state:'hidden'});
-  await row.getByText('已手动完成',{exact:true}).waitFor();
+  await row.getByText('已完成',{exact:true}).waitFor();
   await button('写进展 · '+ideaText,row).click();
   const progress=page.getByRole('dialog',{name:'项目进展',exact:true});
   await progress.locator('textarea').first().fill('已确定分区参观，保留两条路线。');
@@ -152,7 +151,7 @@ try{
   await page.keyboard.press('Escape');await progress.waitFor({state:'hidden'});
   await row.getByText(/请现场负责人/).waitFor();await shot('idea-done');
   const original=(await note()).body;
-  await page.reload();await button('帮你记').click();
+  await page.reload();await button('帮你记').click({timeout:45000});
   await openProjectReading(page,'小组讨论');
   await row.getByText(/请现场负责人/).waitFor();
   assert.equal(await idea.inputValue(),ideaText);
@@ -168,4 +167,5 @@ try{
   console.log('Writing, guided discussion, dispatch, completion and progress passed');
 } catch(error) {
   await shot('writing-error');throw error;
-} finally {await browser.close();}
+}
+});

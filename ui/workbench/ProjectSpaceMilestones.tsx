@@ -8,7 +8,7 @@ import { taskDependencyReady, taskKey } from '../../src/data/collaboration';
 import { planningTask, type PlannedTask } from '../../src/data/projectPlanning';
 import type { Snapshot } from '../../src/data/types';
 import type { ProjectBranch } from '../../src/data/projections/projectBranches';
-import { projectSpaceExecutionState, ProjectSpaceTaskOwner } from './ProjectSpaceTasks';
+import { ProjectSpaceTaskOwner } from './ProjectSpaceTasks';
 
 function MilestonePicture({snapshot,branch,cover}:{snapshot:Snapshot;branch:ProjectBranch;cover?:string}) {
   const output=Object.values(snapshot.outputs??{}).find(output=>output.status==='published' && output.taskId===branch.taskId &&
@@ -25,7 +25,7 @@ function MilestoneDetails({snapshot,branch,plan,byTask,cover,onOpen,onClose}:{
 }) {
   const key=taskKey(branch.taskId,branch.itemId);
   const parents=snapshot.collaboration?.tasks[key]?.dependencies || [];
-  const state=branch.taskStatus??projectSpaceExecutionState(branch).label;
+  const state=branch.taskStatus;
   const description=branch.item?.expected || branch.task.brief?.background || plan.information || branch.detail;
   const deliverable=plan.deliverable || (!branch.item && branch.task.brief?.deliverable);
   return createPortal(<ModalDialog className="qsm-dialog" aria-label={branch.title} onDismiss={onClose} dismissOnBackdrop>

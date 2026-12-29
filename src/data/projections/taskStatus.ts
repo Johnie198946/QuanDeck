@@ -1,21 +1,30 @@
 import {taskCloseouts,type CloseoutEntry} from '../taskCloseout';
+import {taskDependencyReady} from '../collaboration';
 import {currentReceiptRepair,type ReceiptRepair} from '../automaticReceiptRepair';
 import type {Snapshot} from '../types';
+import type {OverviewNode} from '../overviewTree';
 import type {KnowledgeNote} from '../knowledgeNotes';
 import type {NoteSourceRef} from '../noteTaskSource';
 import {manualRestarts,progressIsCurrent} from './personalActivity';
 import {progressByTask,taskForTodo} from './projectProgress';
 
-/** A business badge is independent of the board column, next action and
- * responsible person. Never use it as an authorization or completion flag. */
-export function taskStatus(root:CloseoutEntry,hasProgress=false,repair?:ReceiptRepair) {
-  if (root.query) return root.query.label;
-  if (root.accepted) return '已完成';
-  if (repair) return repair.state==='needs_help'?'受阻':'补齐中';
-  if (root.label==='待修改') return '待返工';
-  if (root.label==='等待条件') return '受阻';
-  if (root.label==='待推进') return hasProgress?'进行中':'待开始';
-  return root.label;
+/** The five task badges also name the board columns. Keep the exact reason
+ * on the closeout for actions, diagnostics and the history of each reply. */
+export const taskStages = {
+  pending:'待开始', running:'进行中', blocked:'受阻', review:'待确认', done:'已完成',
+} as const;
+export type TaskStage = keyof typeof taskStages;
+
+function taskStage(root:CloseoutEntry,hasProgress=false,repair?:ReceiptRepair):TaskStage {
+  if (root.settled) return 'done';
+  if (repair) return repair.state==='needs_help'?'blocked':'running';
+  if (root.query || root.pending || root.needsUpdate || root.relay?.state==='reply_pending' ||
+      root.label==='等我授权' || root.label==='等我回复') return 'review';
+  if (root.returned || root.relay?.state==='parallel_blocked') return 'blocked';
+  if (root.label==='待推进' || root.label==='草稿') return hasProgress?'running':'pending';
+  if (root.label==='进行中' || root.label==='排队中' || root.label==='发送中' ||
+      root.relay?.state==='running') return 'running';
+  return 'blocked';
 }
 
 /** Per render/read, never cached across journal updates. Projects may have
@@ -32,11 +41,36 @@ export function projectTaskStatuses(snapshot:Snapshot,options?:Parameters<typeof
     const repair=root.artifactId && !root.accepted && !snapshot.tasks[id].manualClosure
       ? currentReceiptRepair(snapshot,id) : undefined;
     const advanced=root.label==='待推进' && progressIsCurrent(latestAt??updates().get(id)?.[0]?.at,restarts.get(id));
-    return {state,repair,label:taskStatus(root,advanced,repair)};
+    let stage=taskStage(root,advanced,repair);
+    const row=snapshot.collaboration?.tasks[id];
+    if (stage==='pending' && row?.dependencies.some(key=>!taskDependencyReady(snapshot,id,key))) stage='blocked';
+    if (!state.done && state.children.length) {
+      const children=state.children.filter(child=>child.label!=='已取消').map(child=>taskStage(child));
+      if (children.includes('blocked')) stage='blocked';
+      else if (children.includes('review')) stage='review';
+      else if (stage==='done' || stage==='pending' && children.includes('running')) stage='running';
+    }
+    // Cancellation and discard are historical dispositions, never successful completions.
+    const label=root.label==='已废止'||root.label==='已取消'?root.label:taskStages[stage];
+    return {state,repair,stage,label};
   };
   return {get,updates,restarts};
 }
 export type ProjectTaskStatuses=ReturnType<typeof projectTaskStatuses>;
+
+/** Older sessions and work items may have no collaboration entry yet. */
+export function overviewTaskLabel(snapshot:Snapshot,node:OverviewNode,statuses:ProjectTaskStatuses) {
+  const id=node.taskId!;
+  const view=!node.itemId?statuses.get(id):undefined;
+  if (view && view.stage!=='pending') return view.label;
+  if (node.bucket==='cancelled') return '已取消';
+  if (node.bucket==='done') return taskStages.done;
+  if (node.automaticReview) return taskStages.running;
+  const step=node.itemId?snapshot.orchestrations?.[id]?.items[node.itemId]?.status:undefined;
+  if (node.awaitingReview || step==='review' || step==='waiting_reply' || step==='waiting_permission') return taskStages.review;
+  if (node.bucket==='attention' || step==='blocked' || step==='paused') return taskStages.blocked;
+  return node.bucket==='running'||step==='queued'?taskStages.running:taskStages.pending;
+}
 
 export function statusLookup(projects:Snapshot[],notes:KnowledgeNote[],legacy?:ReadonlyMap<string,NoteSourceRef>) {
   const ownerOf=taskForTodo(projects,legacy,notes);

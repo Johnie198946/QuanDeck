@@ -9,7 +9,7 @@ await withIsolatedPage({viewport:{width:1440,height:940},timezoneId:'Asia/Shangh
   const request='对比香港和深圳出发的机票。';
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173',{timeout:30000});
   const notes=page.getByRole('button',{name:'帮你记',exact:true});
-  await notes.waitFor();
+  await notes.waitFor({timeout:45000});
   const projectId=await page.evaluate(async ({title,request})=>{
     const {localDataSource:api}=await import('/src/data/repository.ts');
     const {noteSelectionTaskKey}=await import('/src/data/noteTaskSource.ts');
@@ -117,7 +117,7 @@ await withIsolatedPage({viewport:{width:1440,height:940},timezoneId:'Asia/Shangh
   const annotations=page.getByRole('tab',{name:'批注与任务',exact:true});
   const summary=page.getByRole('region',{name:'本篇任务'});
   await conversation.click();
-  await summary.getByText('等我授权',{exact:true}).waitFor();
+  await summary.getByText('待确认',{exact:true}).waitFor();
   assert.deepEqual(await page.evaluate(()=>window.replies),[]);
   await summary.getByRole('button',{name:'前往权限设置'}).click();
   const settings=page.getByRole('dialog',{name:'我的设置'});
@@ -138,7 +138,7 @@ await withIsolatedPage({viewport:{width:1440,height:940},timezoneId:'Asia/Shangh
   },projectId);
   await task.getByText(/等待你的回复/).waitFor();
   await panel.locator('.qn-work-open[aria-expanded=true]').click();
-  await work.getByText('等我回复',{exact:true}).waitFor();
+  await work.getByText('待确认',{exact:true}).waitFor();
   await work.getByRole('button',{name:'处理请求'}).click();
   await task.waitFor();
   assert.deepEqual(await page.evaluate(()=>window.replies),[]);

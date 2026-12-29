@@ -5,16 +5,15 @@ import {mkdir} from 'node:fs/promises';
 import {installNoteBridge} from './note-dispatch-fixture.mjs';
 import {chosen,controls,goal,materialsLibrary,other,project,title} from './project-task-materials.browser.mjs';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const out=process.env.QUANDECK_UI_OUTPUT||'output/project-task-journey';
 await mkdir(out,{recursive:true});
-const browser=await chromium.launch({channel:'chrome',headless:true});
 const answer='现场总结：首场开放座位八十个。';
 const method='先说结论，再列出未决事项。';
 
-async function scenario(mode){
-  const page=await browser.newPage({viewport:{width:mode==='draft'?820:1440,height:850},locale:'zh-CN',reducedMotion:'reduce'});
+async function scenario(mode,newPage){
+  const page=await newPage({viewport:{width:mode==='draft'?820:1440,height:850},locale:'zh-CN',reducedMotion:'reduce'});
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   page.setDefaultTimeout(15000);
@@ -197,7 +196,7 @@ async function scenario(mode){
     assert.match(await drawer.locator('.qps-activity li').last().innerText(),/首场开放座位八十个/);
     await hit('关闭任务面板',drawer);
     const task=button('打开任务：'+goal,summary);
-    assert.match(await task.innerText(),/回复待确认/);
+    assert.match(await task.innerText(),/待确认/);
     await task.click();await button('确认回复',drawer).first().click();
     await button('提交成果',drawer).waitFor();
     assert.equal((await state()).collaboration.submissions.length,0);
@@ -214,7 +213,7 @@ async function scenario(mode){
     assert.equal(await body.inputValue(),revised);
     await hit('存草稿',editor);await editor.waitFor({state:'hidden'});
     await hit('关闭任务面板',drawer);await reopen();
-    assert.match(await task.innerText(),/已确认回复 · 待交付/);
+    assert.match(await task.innerText(),/进行中/);
     await hit('提交成果',summary.locator('.qdl-panel'));
     assert.equal(await body.inputValue(),revised);
     assert.equal(await button('使用已确认回复',editor).count(),0);
@@ -228,9 +227,9 @@ async function scenario(mode){
   }catch(error){await shot('failure-'+mode).catch(()=>{});throw error}
   finally{await page.close();assert.deepEqual(errors,[])}
 }
-try{
+await withBrowser(async newPage=>{
   for(const mode of ['receipt','background','method','plan','draft','edit','remove','revise','withdraw','clear','retry','delivery']){
-    await scenario(mode);
+    await scenario(mode,newPage);
     console.log('PASS',mode);
   }
-}finally{await browser.close()}
+});

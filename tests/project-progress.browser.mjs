@@ -2,9 +2,8 @@ import {pickWorkLink} from './fixtures/pick-work-link.mjs';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({viewport:{width:1440,height:890},timezoneId:'Asia/Shanghai'});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+await withIsolatedPage({viewport:{width:1440,height:890},timezoneId:'Asia/Shanghai'},async page=>{
 const errors=[];
 page.on('pageerror',error=>errors.push(error.message));
 page.on('console',message=>{
@@ -70,7 +69,12 @@ try{
   await btn(/调整日程.*内部洞察/,progress).waitFor();
   const state=progress.getByLabel('修改任务状态');
   assert.equal(await state.locator('select').count(),0);
-  await btn('待协作',state).click();
+  assert.deepEqual(await state.getByRole('button').allTextContents(),['待开始','进行中','受阻','已完成']);
+  await btn('受阻',state).press('Enter');
+  await btn('暂停任务',progress).click();
+  await progress.locator('.q-progress-status[data-state=blocked]').waitFor();
+  assert.equal(await btn('受阻',state).getAttribute('aria-pressed'),'true');
+  await btn('受阻',state).click();
   await progress.getByLabel('阻塞原因').fill('等候报价');
   await btn('记录阻碍',progress).click();
   await progress.locator('.q-progress-status[data-state=blocked]').waitFor();
@@ -226,4 +230,5 @@ try{
   await shot('error');
   console.error(errors, (await page.locator('body').innerText()).slice(-650));
   throw error;
-}finally{await browser.close();}
+}
+});

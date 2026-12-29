@@ -119,7 +119,7 @@ async function test(){
     session.status='waiting_reply';
     session.runtime!.finalReplyId='reply';
     session.rounds.push({id:'reply',at,reply:'看清标题、辨认入口、确认加载反馈。'});
-    assert.deepEqual(states(),['回复待确认','review','回复待确认','reply_pending',false,false,0]);
+    assert.deepEqual(states(),['待确认','review','待确认','reply_pending',false,false,0]);
     const result=applyCollaboration(copy,{type:'confirm_relay_reply',projectId:project,taskId,expectedVersion:1,
       idempotencyKey:'ack',payload:{sessionId:session.id,runId:'run',roundId:'reply'}},{kind:'human'});
     assert.equal(result.ok,true,result.message);
@@ -133,7 +133,7 @@ async function test(){
     resumed.runtime!.taskInputIds=[input.id];
     copy.tasks[taskId].title='制作现场演示文件';
     assert.equal(noteQueryOutcome(copy,taskId),undefined);
-    assert.deepEqual(states(),['已确认回复 · 待交付','running','已确认回复 · 待交付','reply_confirmed',false,false,0]);
+    assert.deepEqual(states(),['受阻','blocked','受阻','reply_confirmed',false,false,0]);
   }
   const sent:string[]=[];
   const runtime={listProjects:()=>api.listProjects(),collaborate:api.collaborate.bind(api),

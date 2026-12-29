@@ -18,7 +18,7 @@ await withIsolatedPage({viewport:{width:1280,height:850}},async page=>{
   await openWorkspace(page,origin);
   const board = page.getByRole('region', { name: '任务管理', exact: true });
   const tile = board.getByRole('button', { name: /^查看任务 / });
-  await tile.locator('em').filter({hasText:'待返工'}).waitFor({timeout:45000});
+  await tile.locator('em').filter({hasText:'受阻'}).waitFor({timeout:45000});
   const schedule=page.getByRole('region',{name:'日程',exact:true});
   const title='比较京都到和歌山的路线。';
   await schedule.getByRole('button',{name:'查看日程 '+title,exact:true}).waitFor();
@@ -50,7 +50,7 @@ await withIsolatedPage({viewport:{width:1280,height:850}},async page=>{
   const reply = detail.getByRole('form', { name: '回复成果' });
   await reply.getByRole('textbox').waitFor();
   assert.equal(await reply.getByRole('textbox').inputValue(),feedback);
-  assert.equal((await dialog.locator('.qps-task-status').first().innerText()).trim(),'待返工');
+  assert.equal((await dialog.locator('.qps-task-status').first().innerText()).trim(),'受阻');
   assert.match(await reply.innerText(), /修改意见待发送/);
   await page.evaluate(() => {
     const invoke = window.quandeckDesktop.command;
@@ -96,7 +96,7 @@ await withIsolatedPage({viewport:{width:1280,height:850}},async page=>{
     emit(runs[1], { status: 'waiting_permission', request: { id: 'read-test-timetable', kind: 'permission', prompt } });
     await api.flushRuntime();
   }, permissionText);
-  await dialog.locator('.qps-task-status').filter({hasText:'等我授权'}).first().waitFor();
+  await dialog.locator('.qps-task-status').filter({hasText:'待确认'}).first().waitFor();
   await detail.getByRole('button',{name:'前往权限设置'}).click();
   const settings=page.getByRole('dialog',{name:'我的设置'});
   const permission = settings.getByRole('region', { name: '操作授权' });
@@ -146,7 +146,7 @@ await withIsolatedPage({viewport:{width:1280,height:850}},async page=>{
   const confirm = dialog.getByRole('button', { name: '验收',exact:true });
   await detail.getByRole('button', { name: '结束任务' }).waitFor();
   assert(await confirm.isEnabled());
-  assert.equal((await dialog.locator('.qps-task-status').first().innerText()).trim(),'待验收');
+  assert.equal((await dialog.locator('.qps-task-status').first().innerText()).trim(),'待确认');
   assert.equal(await acceptance.getByRole('checkbox').count(), 0);
   await dialog.screenshot({ path: path.join(output, 'home-review.png') });
   await confirm.click();

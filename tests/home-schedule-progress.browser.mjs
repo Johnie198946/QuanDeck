@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4429';
 const out = process.env.QUANDECK_UI_OUTPUT || 'output/home-schedule';
 await mkdir(out,{recursive:true});
-const browser = await chromium.launch({headless:true,channel:'chrome'});
-try {
-  const page = await browser.newPage({viewport:{width:1440,height:1000},timezoneId:'Asia/Shanghai',locale:'zh-CN'});
+await withBrowser(async newPage=>{
+  const page = await newPage({viewport:{width:1440,height:1000},timezoneId:'Asia/Shanghai',locale:'zh-CN'});
   page.setDefaultTimeout(6500);
   page.setDefaultNavigationTimeout(30000);
   const repositoryUrls=[];
@@ -317,4 +316,4 @@ try {
   await stored.screenshot({path:path.join(out,'corrected-history.png')});
   assert.deepEqual(errors,[]);
   console.log('Passed desktop and mobile schedule: note and project progress + history persisted; daily carry, original-clock ordering, week navigation, orange/red thresholds, completion, progress without follow-ups and saved result, project Gantt.');
-} finally {await browser.close();}
+});

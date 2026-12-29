@@ -45,11 +45,12 @@ html[data-workbench=desktop] .qps-task-options-panel[data-qr-menu] button.qd-del
   color:var(--state-color);font:550 13px/1.5 var(--qr-studio-font);
 }
 .qps-task-status i {background:currentColor;width:7px;height:7px;border-radius:50%;flex:none}
-.qps-task-status[data-tone=pending] i {width:11px;height:11px;background:none;border:1.5px dashed currentColor}
-.qps-task-status[data-tone=running] {--state-color:var(--qr-info)}
-.qps-task-status[data-tone=done] {--state-color:var(--qr-success)}
+.qps-task-status[data-tone=neutral] i {width:11px;height:11px;background:none;border:1.5px dashed currentColor}
+.qps-task-status[data-tone=active] {--state-color:var(--qr-info)}
+.qps-task-status[data-tone=success] {--state-color:var(--qr-success)}
+.qps-task-status[data-tone=review] {--state-color:var(--qr-review)}
 .qps-task-status[data-tone=warning] {--state-color:var(--qr-warning)}
-.qps-task-status[data-tone=interrupted] {--state-color:var(--qr-danger)}
+.qps-task-status[data-tone=danger] {--state-color:var(--qr-danger)}
 .qps-task-facts .qd-header-controls {font-size:13px;max-width:100%;color:var(--qr-copy)}
 .qps-task-facts .qd-header-controls>.qps-agent-picker {padding:0}
 .qps-task-facts .qps-task-owner {min-width:0;max-width:clamp(144px,32cqi,300px);font:inherit;color:inherit}

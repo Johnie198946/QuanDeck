@@ -73,6 +73,10 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
         emit(run,{status:'waiting_reply',turnCompleted:true,reply:{id:crypto.randomUUID(),text}});
         await window.noteDispatchRuntime.flushRuntime();
       };
+      if(parallel)window.interruptReview=async index=>{
+        emit(records[index],{status:'paused',stoppedConfirmed:true,reviewWaitInterrupted:true});
+        await window.noteDispatchRuntime.flushRuntime();
+      };
       window.agentDecisionRequests=[];
       const reader=withBrief?await import('/src/data/workbenchTaskBrief.ts'):undefined;
       const runtime=createRuntimeDataSource(base,{

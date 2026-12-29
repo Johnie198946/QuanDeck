@@ -144,8 +144,8 @@ export function moveTo(item:WorkItem,target:Lane):Move{
   const {card,state,task,snapshot,personal}=item;
   if(card.state===target)return {type:'unchanged'};
   if(!task||!state)return detail(card.noteId?'请在来源笔记里更新这项待办。':'请在日程中更新这项工作。');
-  if(target==='review')return detail('需要确认的回复和提交的成果会自动出现在这一栏。');
-  if(card.state==='review'||state.status==='in_review')return detail('请打开任务，核对回复或验收这次成果。');
+  if(target==='review')return detail('有请求、回复或成果需要你确认时，任务会自动移到这一栏。');
+  if(card.state==='review'||state.status==='in_review')return detail('请打开任务，处理请求、确认回复或验收成果。');
   if(card.state==='done'){
     if(target==='pending'&&task.owner==='me'&&!card.owners.includes('agent')&&canSettleTask(snapshot,task.id,'reopen'))return {type:'reopen'};
     return detail('请先重新打开任务，再调整状态。');

@@ -89,7 +89,7 @@ async function run(mode){
       assert.equal(before.agenda,false);
       if(mode==='drawer'){
         await button('确认并完成',drawer).click();
-        await button('已确认',drawer).waitFor();
+        await drawer.locator('.qps-task-status').filter({hasText:'已完成'}).waitFor();
         await hit('关闭任务面板',drawer);
         await summary.getByText('任务已全部完成',{exact:true}).waitFor();
         assert.equal(await button('打开任务：'+goal,summary).count(),0);

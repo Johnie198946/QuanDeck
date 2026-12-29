@@ -1,15 +1,13 @@
 import assert from 'node:assert/strict';
 import {seedRelayReceipts} from './relay-receipts.fixture.mjs';
 
-const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
 const noteTitle = '阿布扎比旅行';
 const fromHome=process.env.QUANDECK_CONFIRM_FROM_HOME==='1';
 const taskTitles = [fromHome?'使用互联网核实这些价格':'查询好玩的地方并附照片','核实公告并交付 HTML 汇报'];
-const browser = await chromium.launch({channel:'chrome',headless:true});
-
-try {
-  const page = await browser.newPage({
+await withBrowser(async newPage=>{
+  const page = await newPage({
     viewport:{width:1440,height:900}, timezoneId:'Asia/Dubai', locale:'zh-CN',
   });
   page.setDefaultTimeout(6500);
@@ -23,7 +21,7 @@ try {
   await page.goto(origin,{timeout:60000});
   const schedule = page.getByRole('region',{name:'日程',exact:true});
   const board = page.getByRole('region',{name:'任务管理',exact:true});
-  await schedule.waitFor();
+  await schedule.waitFor({timeout:45000});
 
   // Seed persisted relay records, including an acknowledged reply from the previous app version.
   // The other reply is acknowledged through the real note control below.
@@ -46,9 +44,9 @@ try {
       await scheduleRow(title).getByText('已完成',{exact:true}).waitFor();
     }
     if (done===1) {
-      await scheduleRow(taskTitles[1]).getByText('回复待确认',{exact:true}).waitFor();
+      await scheduleRow(taskTitles[1]).getByText('待确认',{exact:true}).waitFor();
       await filter('待处理');
-      await boardRow(taskTitles[1]).getByText('回复待确认',{exact:true}).waitFor();
+      await boardRow(taskTitles[1]).getByText('待确认',{exact:true}).waitFor();
     }
     await filter('待处理');
     assert.equal(await boardRow(taskTitles[0]).count(),0);
@@ -66,16 +64,16 @@ try {
     await progress.locator('.qpw-board').waitFor();
     assert.equal(await progress.locator('.qhb-filters').count(),0);
     for (const [index,title] of taskTitles.entries()) {
-      const lane=progress.getByRole('region',{name:index<done?'已完成':'待处理',exact:true});
+      const lane=progress.getByRole('region',{name:index<done?'已完成':'待确认',exact:true});
       await lane.getByRole('button',{name:'查看任务 '+title,exact:true}).waitFor();
-      if (index>=done) await lane.getByText('回复待确认',{exact:true}).waitFor();
+      if (index>=done) await lane.getByRole('button',{name:'查看回复',exact:true}).first().waitFor();
     }
     if(done===1) {
       await progress.getByRole('button',{name:'查看任务 '+taskTitles[1]}).waitFor();
       await views.getByRole('button',{name:'任务',exact:true}).click();
       const row=progress.locator('li.qpw-tr').filter({hasText:taskTitles[1]});
       await row.getByRole('button',{name:'查看任务 '+taskTitles[1]}).waitFor();
-      await row.getByText('回复待确认',{exact:true}).first().waitFor();
+      await row.getByText('待确认',{exact:true}).first().waitFor();
     }
     await navigation.getByRole('button',{name:'首页',exact:true}).click();
   }
@@ -84,7 +82,7 @@ try {
     await boardRow(taskTitles[0]).click();
     const card=page.locator('dialog.qps-task-drawer');
     await card.getByRole('button',{name:'确认并完成',exact:true}).click();
-    await card.getByRole('button',{name:'已确认',exact:true}).waitFor();
+    await card.locator('.qps-task-status').filter({hasText:'已完成'}).waitFor();
     await page.keyboard.press('Escape');
     await card.waitFor({state:'hidden'});
     await page.reload({timeout:60000});
@@ -225,6 +223,4 @@ try {
   assert.match(routed.stale,/原执行已变化/);
   assert.deepEqual(errors,[]);
   console.log('PASS: 回执确认、日程和看板、刷新持久化、任务 HTML 批注、来源校验与 Agent 命令');
-} finally {
-  await browser.close();
-}
+});

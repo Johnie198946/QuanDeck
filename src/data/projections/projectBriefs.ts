@@ -6,7 +6,7 @@ import { todoLineText } from '../noteTodos';
 import { resultExcerpt } from '../resultExcerpt';
 import { dayBounds } from '../timeline';
 import type { Snapshot } from '../types';
-import { needsHandoff, boardCardStatus, type BoardCard } from './homeBoardData';
+import { needsHandoff, boardCardStatus, reviewReason, type BoardCard } from './homeBoardData';
 
 export const PERSONAL_BRIEF_ID = '@personal-todos';
 export interface BriefEvidence {
@@ -51,7 +51,8 @@ interface BriefHandoff { kind: 'me' | 'agent' | 'other' | 'done'; label: string;
 /** A warning about an executor is not itself a request for the user to take over. */
 export function briefHandoff(card: BoardCard): BriefHandoff {
   if (card.state === 'done') return { kind: 'done', label: '已完成', needsMe: false };
-  if (card.queryLabel === '回复待确认' || card.state==='review'&&card.reason==='回复待确认') return {kind:'me',label:'回复待确认',needsMe:true};
+  const review=reviewReason(card);
+  if (review) return {kind:'me',label:review,needsMe:true};
   const attention = card.attention;
   const assignedAI = card.owners.includes('agent'), mine = card.owners.includes('me');
   if (attention) {
