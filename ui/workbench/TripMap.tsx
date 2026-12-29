@@ -1,3 +1,4 @@
+import {placeIcon} from '../../src/data/maps/placeSymbol';
 import {lazy,Suspense,useContext,useState} from 'react';
 import './trip-overview-map.css';
 import {ReceiptNote} from '../../src/components/results/receiptMarkdownSections';
@@ -31,7 +32,7 @@ export function TripMap({items,days,scopeRoute,camera,onFocus,onCloseOverview,ow
   }
   const selected=stops[index];
   const close=onCloseOverview && <button data-qd-dismiss className="qtrip-map-close" type="button" aria-label="返回行程" onClick={onCloseOverview}><Icon name="close" size={18}/></button>;
-  if(!route || !selected)return <div className="qtrip-map-empty">{close}<Icon name="pin" size={24}/><p>在行程条目中添加地点，即可查看地图。</p></div>;
+  if(!route || !selected)return <div className="qtrip-map-empty">{close}<Icon name="map-pin" size={24}/><p>在行程条目中添加地点，即可查看地图。</p></div>;
   return <section className="qtrip-map qr-place-view" aria-label="行程地图">
     {close}
     <div className="qr-place-panel">
@@ -40,6 +41,6 @@ export function TripMap({items,days,scopeRoute,camera,onFocus,onCloseOverview,ow
       </Suspense>:<GoogleNoteMap defer={defer} view={{noteId:owner&&note?.id===owner?owner:'trip:'+JSON.stringify(items.map(item=>item.id)),inline:defer,routeKey:mapRequest(route)}} route={route} selected={index} onSelect={select}
         orderedDay={!!scopeRoute&&items.length>0&&!!camera&&(!!owner||route.mode!=='driving')} cameraMode={camera && (focusIndex>=0?'stop':'overview')} cameraRevision={camera?.revision}/>}
     </div>
-    <div className="qtrip-map-select"><label><Icon name="pin" size={16}/><select aria-label="地图地点" value={keys[index]} onChange={e=>select(e.currentTarget.selectedIndex)}>{stops.map((point,i)=><option key={keys[i]} value={keys[i]}>{i+1}. {point.label}</option>)}</select></label><PlaceMapLinks place={selected}/></div>
+    <div className="qtrip-map-select"><label><Icon name={placeIcon(selected.kind,selected.label)} size={16}/><select aria-label="地图地点" value={keys[index]} onChange={e=>select(e.currentTarget.selectedIndex)}>{stops.map((point,i)=><option key={keys[i]} value={keys[i]}>{i+1}. {point.label}</option>)}</select></label><PlaceMapLinks place={selected}/></div>
   </section>;
 }

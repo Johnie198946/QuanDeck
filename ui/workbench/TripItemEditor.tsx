@@ -47,8 +47,8 @@ export function TripItemEditor({draft,days,places,busy,project,onChange,onCancel
       <RouteConfirmationFields places={places} title={item.title} route={route} onChange={routeDraft=>update({routeDraft})}/>
       <div className="qtrip-editor-field"><strong>地点</strong>
         {item.place&&<div className="qtrip-file"><span><PlaceThumb place={item.place}/>{item.place.label}</span><button type="button" aria-label="移除地点" onClick={()=>update({place:undefined})}><Icon name="close" size={14}/></button></div>}
-        {search?<><ReadingPlaceSearch places={places} onDirty={()=>{}} onChoose={choose}/><button type="button" className="qtrip-link" onClick={()=>{setSearch(false);setIssue('');}}>取消查找</button></>:<button type="button" className="qtrip-sub" onClick={()=>setSearch(true)}><Icon name="pin" size={15}/>{item.place?'更换地点':'添加地点'}</button>}
-        {tripItemMap(item)&&<><button type="button" className="qtrip-link" aria-expanded={mapOpen} onClick={()=>setMapOpen(!mapOpen)}><Icon name="pin" size={15}/>{mapOpen?'收起地点预览':'预览地点地图'}</button>{mapOpen&&<TripMap items={[item]}/>}</>}
+        {search?<><ReadingPlaceSearch places={places} onDirty={()=>{}} onChoose={choose}/><button type="button" className="qtrip-link" onClick={()=>{setSearch(false);setIssue('');}}>取消查找</button></>:<button type="button" className="qtrip-sub" onClick={()=>setSearch(true)}><Icon name="map-pin" size={15}/>{item.place?'更换地点':'添加地点'}</button>}
+        {tripItemMap(item)&&<><button type="button" className="qtrip-link" aria-expanded={mapOpen} onClick={()=>setMapOpen(!mapOpen)}><Icon name="map-pin" size={15}/>{mapOpen?'收起地点预览':'预览地点地图'}</button>{mapOpen&&<TripMap items={[item]}/>}</>}
       </div>
       <div className="qtrip-editor-field"><strong>图片</strong>
         {item.images.map((image,i)=><div className="qtrip-file" key={image.file?.id??image.url??i}><span>{image.file

@@ -1,3 +1,4 @@
+import {placeIcon} from '../../../src/data/maps/placeSymbol';
 import {useMemo,useState} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDialog';
@@ -67,7 +68,7 @@ export function AlbumReview({suggest=false}:{suggest?:boolean}){
               {photosOnly?<small>只同步实景，保留交通站点和路线</small>:verified?<small>地址和原页一致</small>:<small>原地点 · {prior.profile.address||prior.point.address||prior.name}</small>}
             </span>
           </label>
-          <div><a href={pointUrl(next.point)} target="_blank" rel="noreferrer"><Icon name="map-pin" size={14}/>
+          <div><a href={pointUrl(next.point)} target="_blank" rel="noreferrer"><Icon name={placeIcon(next.point.kind||next.kind,next.name)} size={14}/>
             {next.profile.address||next.region+' '+next.local} ↗</a>
             <a target="_blank" rel="noreferrer" href={next.profile.photos.find(v=>v.page.startsWith('https://'))?.page}>照片出处 ↗</a>
           </div>
@@ -104,7 +105,7 @@ export function RouteReview(){
   };
   return <div className="qds-review-strip">
     <button type="button" onClick={()=>show(true)}>
-      <Icon name="train" size={16}/><span>复核后有 {rows.length} 天可调整，当前安排已保留</span>
+      <Icon name="ride-rail" size={16}/><span>复核后有 {rows.length} 天可调整，当前安排已保留</span>
       <b>查看建议</b><Icon name="chevron-right" size={14}/></button>
     {opened&&<ModalDialog className="qds-modal qds-plan-review" aria-label="复核建议" onDismiss={close} dismissOnBackdrop>
       <header><strong>复核建议</strong><DialogCloseButton onClick={close} label="关闭建议"/></header>

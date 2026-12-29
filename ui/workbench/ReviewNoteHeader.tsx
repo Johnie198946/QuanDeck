@@ -42,9 +42,7 @@ export function ReviewNoteWhen({ note, at, prepare, compact }: { compact?:boolea
   const tools=<>
     <NoteOption className="qr-note-place" aria-label={(place?'查看地点或路线 · ':'配置地点 · ')+label} aria-haspopup={place?undefined:'dialog'}
       title={place?label:'添加笔记地点'} onSelectTool={source=>place ? place.open(source) : ctx?.configurePlace(source)}>
-      <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65">
-        <path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.3"/>
-      </svg>
+      <Icon name={place?.icon || 'map-pin'} size={13}/>
       <span>{compact&&!place?'添加笔记地点':label}</span>
     </NoteOption>
     {place && <NoteOption aria-label={place.editable?'编辑笔记地点':'添加笔记地点'} title={place.editable?'编辑笔记地点':'添加笔记地点'}

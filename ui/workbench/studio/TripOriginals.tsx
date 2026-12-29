@@ -1,3 +1,4 @@
+import {placeIcon} from '../../../src/data/maps/placeSymbol';
 import {useTripPlaces} from '../useTripPlaces';
 import { LoadingState } from '../../../src/components/ui/LoadingState';
 import {lazy,Suspense,useEffect,useMemo,useRef,useState} from 'react';
@@ -297,7 +298,7 @@ function OriginalReader({source,close,mark,material,confirm}:{source:TripOrigina
         </>}
         {body&&<p className="qds-captured-text">{body}</p>}
         {url&&<a href={url} target="_blank" rel="noreferrer">打开 {new URL(url).hostname} ↗</a>}
-        {links.map(p=><button className="qds-action" type="button" key={p.key} onClick={()=>{close();open(p)}}><Icon name="map-pin" size={14}/>{p.name}</button>)}
+        {links.map(p=><button className="qds-action" type="button" key={p.key} onClick={()=>{close();open(p)}}><Icon name={placeIcon(p.point.kind||p.kind,p.name)} size={14}/>{p.name}</button>)}
       </>}
       {mode==='search'&&<><StopPlacePicker initial={initial} label="查找素材中的地点" onChoose={attach}/>
         <p className="qds-captured-text">{body||source.title}</p></>}
@@ -390,7 +391,7 @@ export function TripOriginals({compact=false}:{compact?:boolean}){
         {linked.map(p=>{
           const day=plannedVisits(plan,p.key)[0]?.day??-1;
           return <div className="qds-original-link" key={p.key}>
-            <button type="button" className="qds-text" onClick={()=>open(p)}>{compact?<Icon name="map-pin" size={14}/>:<PlaceCover place={p}/>}<span>{p.name}</span></button>
+            <button type="button" className="qds-text" onClick={()=>open(p)}>{compact?<Icon name={placeIcon(p.point.kind||p.kind,p.name)} size={14}/>:<PlaceCover place={p}/>}<span>{p.name}</span></button>
             {!compact&&<><Favorite place={p}/>
               {day>=0?<button type="button" className="qds-text" onClick={()=>showDay(day)}>第 {day+1} 天<Icon name="chevron-right" size={14}/></button>:
                 <button type="button" className="qds-action" aria-label={'安排行程 '+p.name} onClick={()=>arrange(placeItem(p))}>加入行程</button>}

@@ -58,12 +58,13 @@ await withIsolatedPage({viewport:{width:1440,height:760}},async page=>{
     const box=el.getBoundingClientRect();
     const circles=Array.from(el.querySelectorAll(':scope > svg circle'));
     const pins=Array.from(el.querySelectorAll('.qd-outline-pin'));
-    return {points:circles.map(c=>[+c.getAttribute('cx'),+c.getAttribute('cy')]),
+    return {glyphs:pins.map(p=>p.querySelector('svg')?.dataset.placeIcon),points:circles.map(c=>[+c.getAttribute('cx'),+c.getAttribute('cy')]),
       visible:pins.every(p=>{const r=p.getBoundingClientRect();return r.left>=box.left-1&&r.top>=box.top-1&&r.right<=box.right+1&&r.bottom<=box.bottom+1}),
       selected:pins.filter(p=>p.getAttribute('aria-pressed')==='true').map(p=>p.getAttribute('aria-label'))};
   });
   const dayOverview=await overview();
   assert.equal(dayOverview.points.length,2);
+  assert.deepEqual(dayOverview.glyphs,['bed','landmark']);
   assert.ok(dayOverview.visible,'both stop labels remain fully visible');
   assert.deepEqual(dayOverview.selected,['海湾博物馆']);
   await places.getByRole('button',{name:'海湾酒店'}).click();

@@ -317,7 +317,7 @@ function MapContents({orderedDay,saved,snapshotOwner,request,selected,onSelect,p
       try {
         const mapRoute=nativeDirections?{...route,nativeJourneys:true}:route;
         const stops=routeStops(mapRoute).map(stop=>({...stop,areaZoom:areaZoom(stop),glyph:placeIcon(stop.kind,stop.label)}));
-        const display={...mapRoute,...(mapRoute.stops && {stops}),...(selection.current.cameraMode&&{atlas:true})};
+        const display={...mapRoute,stops,...(selection.current.cameraMode&&{atlas:true})};
         if(routeToken && frame.current){
           origin=new URL(frame.current.src).origin;
           frame.current.dataset.routeToken=routeToken;

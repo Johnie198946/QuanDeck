@@ -1,24 +1,22 @@
 import {useEffect,useMemo,useState} from 'react';
-import type {GoogleNoteRoute} from '../../../src/data/noteMap';
+import {routeLegs,routeStops,type GoogleNoteRoute} from '../../../src/data/noteMap';
 import {publicTripLayers,publicPath,associationRecord,lodgingRecord,venueSource,railSource,railCredit,railLicence,type PublicPath} from '../../../src/data/maps/publicTrip';
 import {areaZoom} from '../../../src/data/maps/areaReference';
-import {placeIcon} from '../../../src/data/maps/placeSymbol';
 import {PlaceMap} from './PlaceMap';
 import {amapLayers} from '../../../src/data/tripMapImport';
 
 // Google fallback uses only independently sourced points. AMap imports
 // supply a separate, attributed overlay with no directions lookups.
 export function PublicTripMap({request,selected,onSelect,cameraMode,cameraRevision,amapPreview}:{request:string;selected:number;onSelect?:(i:number)=>void;cameraMode?:'overview'|'stop';cameraRevision?:number;amapPreview?:boolean}){
-  const {pins,missing,paths,usesRail,association,lodging,venues,glyphs,zooms}=useMemo(()=>{
+  const {pins,missing,paths,usesRail,association,lodging,venues,details,ordered,zooms}=useMemo(()=>{
     const route=JSON.parse(request) as GoogleNoteRoute;
     const layers=amapPreview?amapLayers(route):publicTripLayers(route);
     const venues=[...new Set(route.stops?.flatMap(p=>venueSource(p)||[]))];
-    const glyphs=route.legs?.length?undefined:layers.pins.map(pin=>{
-      const stop=route.stops?.[pin.visits[0]];
-      return placeIcon(stop?.kind,stop?.label||pin.label);
-    });
-    const zooms=layers.pins.map(pin=>areaZoom(route.stops?.[pin.visits[0]]??route.from));
-    return {...layers,glyphs,zooms,venues,lodging:route.stops?.some(p=>lodgingRecord(p.openSource)),association:route.stops?.some(p=>associationRecord(p.openSource)),usesRail:layers.paths.some(p=>p.railway)||route.stops?.some(p=>p.openSource===railSource)};
+    const ordered=routeLegs(route).length>0;
+    const stops=routeStops(route);
+    const details=layers.pins.map(pin=>stops[pin.visits[0]]??pin);
+    const zooms=layers.pins.map(pin=>areaZoom(stops[pin.visits[0]]??route.from));
+    return {...layers,details,ordered,zooms,venues,lodging:route.stops?.some(p=>lodgingRecord(p.openSource)),association:route.stops?.some(p=>associationRecord(p.openSource)),usesRail:layers.paths.some(p=>p.railway)||route.stops?.some(p=>p.openSource===railSource)};
   },[request,amapPreview]);
   const [lines,draw]=useState(paths);
   const [vector,usesVector]=useState(false);
@@ -40,7 +38,7 @@ export function PublicTripMap({request,selected,onSelect,cameraMode,cameraRevisi
   const point=pins[Math.max(index,0)];
   const hasPreview=lines.some((v:PublicPath)=>v.schematic);
   return <div className="qd-public-trip">
-    <PlaceMap selected={point} stops={pins} stopIndex={index} local={false} frameStops glyphs={glyphs} zooms={zooms} cameraMode={cameraMode} cameraRevision={cameraRevision} paths={lines} onVector={usesVector}
+    <PlaceMap selected={point} stops={pins} stopIndex={index} local={false} frameStops details={details} ordered={ordered} zooms={zooms} cameraMode={cameraMode} cameraRevision={cameraRevision} paths={lines} onVector={usesVector}
       numbers={pins.map(q=>q.visits.map(k=>k+1))} onSelect={k=>{
         const options=pins[k].visits,position=options.indexOf(selected);
         onSelect?.(options[(position+1)%options.length]);

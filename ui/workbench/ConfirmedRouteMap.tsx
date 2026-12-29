@@ -1,3 +1,4 @@
+import {placeIcon} from '../../src/data/maps/placeSymbol';
 import {useLayoutEffect, useRef, useState} from 'react';
 import {Icon} from '../../src/components/ui/Icon';
 import {atlasDisplayMode, type AtlasLeg, type AtlasMode, type AtlasRouteInput, type AtlasStop} from '../../src/data/maps/confirmedRoute';
@@ -160,11 +161,12 @@ export function ConfirmedRouteMap({route,artwork,src,unavailable,selection,previ
           {label&&<button type="button" className="qdr-stage qca-place" data-role={role} data-active={selection===choice.id || undefined} data-map-stop={stop.id} title={stop.label}
             aria-label={'在地图上查看'+stop.label} style={{left:label.x,top:label.y,width:label.w,maxWidth:label.w}} onClick={()=>{setCluster(undefined);onStop(stop);}}>
             <span className="qdr-role" aria-hidden="true">{role==='origin'?'起':role==='destination'?'终':choice.index+1}</span>
+            <Icon name={placeIcon(stop.kind,stop.label)} size={14}/>
             <span className="qdr-step-name">{displayName(stop.label)}</span>
           </button>}
         </div>;
       })}
-      {opened&&<div className="qca-pin-menu" aria-label="选择途经点">{opened.map(p=><button type="button" key={p.id} onClick={()=>{setCluster(undefined);onStop(route.stops[p.index]);}}>{p.index+1} · {route.stops[p.index].label}</button>)}
+      {opened&&<div className="qca-pin-menu" aria-label="选择途经点">{opened.map(p=><button type="button" key={p.id} onClick={()=>{setCluster(undefined);onStop(route.stops[p.index]);}}><Icon name={placeIcon(route.stops[p.index].kind,route.stops[p.index].label)} size={14}/>{p.index+1} · {route.stops[p.index].label}</button>)}
         <button type="button" aria-label="关闭途经点" onClick={()=>setCluster(undefined)}><Icon name="close" size={12}/></button></div>}
       {artwork.geography?.viewport.angle?<span className="qca-north" title="正北方向"><i style={{transform:'rotate('+artwork.geography.viewport.angle+'rad)'}}>↑</i> N</span>:null}
       <div className="qdr-atlas-caption" title={route.title}>

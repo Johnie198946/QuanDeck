@@ -140,23 +140,14 @@
   left: calc(-1 * clamp(15px, 4.8cqi, 49px) + 1px);
   top: clamp(14px, 4.4cqi, 43px);
   transform: translate(-50%,-50%);
-  width: clamp(10px, 2.2cqi, 23px);
+  width: clamp(17px, 3.8cqi, 32px);
   aspect-ratio: 1;
-  border: 2px solid;
   border-radius: 50%;
   background: var(--route-surface);
 }
-[data-layout=hero] [data-node=transfer] .qd-route-card-marker {
-  background: #7b716d;
-  color: white;
-  border: 0;
-  width: clamp(16px, 3.65cqi, 37px);
-  font-size: clamp(11px, 2.5cqi, 25px);
-  line-height: 1;
-}
-[data-layout=side] [data-node=transfer] .qd-route-card-marker { color: var(--route-muted); }
-[data-node=arrival] .qd-route-card-marker { border: 0; color: var(--route-marker); width: clamp(18px, 3.8cqi, 39px); }
-[data-node=arrival] .qd-route-card-marker svg { width: 100%; height: auto; }
+[data-node=transfer] .qd-route-card-marker { color: var(--route-muted); }
+[data-node=arrival] .qd-route-card-marker { color: var(--route-marker); }
+.qd-route-card-marker svg { width: 100%; height: auto; }
 .qd-route-card-row-title {
   display: flex;
   justify-content: space-between;

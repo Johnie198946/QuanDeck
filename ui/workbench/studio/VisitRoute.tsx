@@ -1,3 +1,4 @@
+import {legIcon} from '../../../src/data/maps/transportShapes';
 import {useState} from 'react';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
 import {Icon} from '../../../src/components/ui/Icon';
@@ -65,7 +66,7 @@ export function VisitRoute({before,item,compact=false}:{before?:TripItem;item:Tr
       <header><strong>{before.title} → {item.title}</strong><DialogCloseButton label="关闭路线" onClick={close}/></header>
       <div className="qds-dialog-scroll">
         <div className="qds-pills" role="group" aria-label="查看出行方式">
-          {modes.map(([key,label])=><button type="button" key={key} aria-pressed={key===selected} onClick={()=>choose(key)}>{label}</button>)}
+          {modes.map(([key,label])=><button type="button" key={key} aria-pressed={key===selected} onClick={()=>choose(key)}><Icon name={legIcon(key)} size={15}/>{label}</button>)}
         </div>
         <RouteTimes key={href} href={href} mode={selected}/>
         <div className="qds-map"><TripMap owner={note.id} items={[before,item]} scopeRoute={route} key={route.mode}/></div>

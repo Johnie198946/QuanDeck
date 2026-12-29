@@ -174,7 +174,7 @@ export function PlaceGuidePanel({place,onEdit}:{place:ReadingPlace;onEdit?:(el:H
       {(guide?.category || guide?.rating || address) && <div className="qr-guide-meta">
         {guide?.category && <span>{guide.category}</span>}
         {guide?.rating!=null && <span><Icon name="star" size={13}/>{guide.rating}{guide.reviews!=null && '（'+guide.reviews+' 条评价）'}</span>}
-        {address && <span><Icon name="pin" size={13}/>{address}</span>}
+        {address && <span><Icon name="map-pin" size={13}/>{address}</span>}
       </div>}
       <div className="qr-guide-links"><Source href={guide?.official}>地点官网</Source><Source href={mapUrl}>{guide?.map?'Google Maps':'在 Google 地图查看'}</Source>
         {guide?.attributions?.map((provider,i)=><span key={i}>{webUrl(provider.url)?<Source href={provider.url}>{provider.name}</Source>:provider.name}</span>)}

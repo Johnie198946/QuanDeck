@@ -8,7 +8,8 @@ import {directions,travelConnections,visitWindow,legNotice} from '../../../src/d
 import {checkedService,money,priceBasis} from '../../../src/data/studioBudget';
 import {replaceRide} from '../../../src/data/studioStore';
 import {rideConflict} from '../../../src/data/studioSchedule';
-import {compactDate,iconFor,week} from './Schedule';
+import {compactDate,week} from './Schedule';
+import {itemIcon} from '../../../src/data/maps/transportShapes';
 import {BudgetButton} from './Budget';
 import {useStudio,message} from './context';
 
@@ -38,7 +39,7 @@ export function Ticket({leg,lookup}:{leg:Leg;lookup:(id:string)=>void}){
     catch(e){notify(message(e),true)}finally{wait(false)}
   }
   return <article ref={one} className="qds-ticket" data-active={match||undefined}>
-    <header><span className="qds-mode" data-color={j.mode==='train'?'rail':'walk'}><Icon name={iconFor(item)} size={19}/></span>
+    <header><span className="qds-mode" data-color={j.mode==='train'?'rail':'walk'}><Icon name={itemIcon(item)} size={19}/></span>
       <span><strong>{item.title}</strong><small>{[modeName[j.mode],service?.train||service?.line,
         j.basis==='dated'?'日期有出处':service?.operator?'运营方时刻':j.basis==='reference'?'班次参考':'建议时段'].filter(Boolean).join(' · ')}</small></span>
       {quote?<b className="qds-ticket-tag">{money(quote)}</b>:

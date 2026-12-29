@@ -18,7 +18,7 @@ import { answerEmphasis } from "./answerEmphasis";
 import { Icon, type IconName } from "../ui/Icon";
 
 const answerSections = new Map<string, IconName>([
-  ['路线选择','map'], ['乘车步骤','train'], ['下车后步行','pin'], ['步行路线','pin'],
+  ['路线选择','map'], ['乘车步骤','transit'], ['下车后步行','walking'], ['步行路线','walking'],
   ['行程依据', 'calendar'], ['接驳安排', 'map'], ['住宿建议', 'bed'], ['待核实', 'alert'],
 ]);
 

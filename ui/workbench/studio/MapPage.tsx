@@ -353,7 +353,7 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
     (options[0].item.visitTime?.start||'')+' · ':'' )+options.length+' 项安排':undefined;
   const unlocated=target&&unknown.includes(target);
   const reminder=!multiple&&options[0]?.item.travelerNote;
-  const cardLabel=target&&<><strong>{target.place?placeTitle(target.place):target.point.label}</strong><small>
+  const cardLabel=target&&<><strong>{target.place&&<Icon name={placeIcon(target.point.kind||target.place.kind,target.place.name)} size={16}/>}{target.place?placeTitle(target.place):target.point.label}</strong><small>
     {unlocated&&target.point.kind!=='公交站区'?'坐标待核 · ':null}
     {target.point.kind==='公交站区'?'站区参考 · 上车方向和站台待核实':timing||target.when||<>{target.day!==undefined?date(target.day)+'　'+(target.item?.visitTime?.start||'')+' · ':''}
     {target.place?.pinLabel||(!target.item&&target.place?.capture?.title&&target.place.name)||target.place?.kind||target.item?.title||target.point.kind}</>}</small>
@@ -369,7 +369,7 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
     if(!mode||mode==='rail'&&(!desktopHost()?.railStationPoint||!japanRail(studio)&&!row.point.label.endsWith('駅')))return null;
     const text=mode==='rail'?'查车站':row.point.personalPin?'我的坐标':'补坐标';
     return <button type="button" className="qds-action qds-pin-add" aria-label={text+' · '+row.point.label} title={text}
-      onClick={()=>setPin({point:row.point,day:row.day!})}>{!compact&&<Icon name="map-pin" size={14}/>}<span>{text}</span></button>;
+      onClick={()=>setPin({point:row.point,day:row.day!})}>{!compact&&<Icon name={placeIcon(row.point.kind,row.point.label)} size={14}/>}<span>{text}</span></button>;
   }
   function edit(){
     if(!target)return;
@@ -611,7 +611,7 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
             <small>{visitWindow(item)}</small>
             <button type="button" onClick={()=>{focus(stop);guide(false)}}>
               {photo&&from&&<span className="qds-visual"><Picture photos={[photo]} alt={photo.caption||to.label}/></span>}
-              <strong>{from?from.label+' → '+to.label:item.title}</strong><Icon name="map-pin" size={15}/>
+              <strong>{from?from.label+' → '+to.label:item.title}</strong><Icon name={placeIcon(to.kind,to.label)} size={15}/>
             </button>
             {details.map((v,i)=><p key={i}>{v}</p>)}
             {href&&<a className="qds-leg-walk" target="_blank" rel="noreferrer" href={href}>查这段步行路线 ↗</a>}

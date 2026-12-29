@@ -1,15 +1,8 @@
 import { itineraryLabel, itineraryLink, parseItinerary, type SavedItinerary } from '../../src/data/maps/readingPlace';
 
-function appendGlyph(button: HTMLButtonElement) {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('width','13'); svg.setAttribute('height','13');
-  svg.setAttribute('viewBox','0 0 24 24'); svg.setAttribute('fill','none'); svg.setAttribute('stroke','currentColor');
-  svg.setAttribute('stroke-width','1.7'); svg.setAttribute('stroke-linecap','round'); svg.setAttribute('stroke-linejoin','round');
-  svg.setAttribute('aria-hidden','true');
-  const path = document.createElementNS(svg.namespaceURI,'path');
-  path.setAttribute('d', 'M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0z M14 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0');
-  svg.append(path); button.append(svg);
-}
+import {travelIcons} from '../../src/data/maps/transportShapes';
+import {placeIcon} from '../../src/data/maps/placeSymbol';
+
 export function itineraryNode(href: string, route: SavedItinerary) {
   const group = document.createElement('span');
   group.className = 'qr-itinerary-inline'; group.contentEditable = 'false';
@@ -25,7 +18,7 @@ export function itineraryNode(href: string, route: SavedItinerary) {
     const button = document.createElement('button');
     button.type = 'button'; button.dataset.readingStop = String(index);
     button.setAttribute('aria-label','查看地点攻略 · ' + stop.label);
-    appendGlyph(button);
+    button.append(travelIcons.place(placeIcon(stop.locationType,stop.label),13));
     const label=document.createElement('span'); label.textContent=stop.label; button.append(label); group.append(button);
   });
   if (route.stops.length>1) {

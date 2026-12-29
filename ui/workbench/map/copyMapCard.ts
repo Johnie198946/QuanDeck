@@ -1,3 +1,5 @@
+import {drawPlaceIcon} from '../../../src/data/maps/itineraryDiagramInk';
+import {placeIcon} from '../../../src/data/maps/placeSymbol';
 import {desktopHost} from '../../../src/integration/desktop';
 import {routeLegs,routeStops} from '../../../src/data/noteMap';
 import type {TravelClip} from '../../../src/data/maps/travelCardClip';
@@ -23,10 +25,17 @@ export function mapCardImage(clip:TravelClip):Promise<Blob|null>{
   ctx.fillStyle='#193c31';ctx.font='bold 22px system-ui';
   ctx.fillText(clip.title,28,42,582);
   const marker=(x:number,y:number,i:number)=>{
-    ctx.fillStyle='#244d3e';ctx.strokeStyle='#fcfaf4';ctx.lineWidth=2;
-    ctx.beginPath();ctx.arc(x,y,13,0,2*Math.PI);ctx.fill();ctx.stroke();
-    ctx.fillStyle='#fff';ctx.font='bold 13px system-ui';ctx.textAlign='center';
-    ctx.fillText(String(i+1),x,y+4.5);ctx.textAlign='left';
+    ctx.save();
+    ctx.fillStyle='#fff';ctx.strokeStyle='#e1e0db';ctx.lineWidth=1;
+    ctx.beginPath();ctx.arc(x,y,14,0,2*Math.PI);ctx.fill();ctx.stroke();
+    drawPlaceIcon(ctx,placeIcon(stops[i].kind,stops[i].label),x-9,y-9,18,'#1c1c1c');
+    if(stops.length>1){
+      ctx.fillStyle='#1c1c1c';ctx.strokeStyle='#fff';
+      ctx.beginPath();ctx.arc(x+11,y-11,8,0,2*Math.PI);ctx.fill();ctx.stroke();
+      ctx.fillStyle='#fff';ctx.font='bold 10px system-ui';ctx.textAlign='center';
+      ctx.fillText(String(i+1),x+11,y-7.5,13);
+    }
+    ctx.restore();
   };
   if(h){
     const west=Math.min(...pins.map(p=>p[0])),east=Math.max(...pins.map(p=>p[0]));
@@ -41,7 +50,7 @@ export function mapCardImage(clip:TravelClip):Promise<Blob|null>{
     for(const leg of legs){
       const a=positions[leg.from],b=positions[leg.to];
       if(!a||!b)continue;
-      ctx.beginPath();ctx.strokeStyle='#517a67';ctx.lineWidth=3;
+      ctx.beginPath();ctx.strokeStyle=leg.style?.color||'#517a67';ctx.lineWidth=3;
       const real=leg.coordinates&&leg.coordinates.length>2;
       ctx.setLineDash(real?[]:[4,5]);ctx.moveTo(...screen(a));
       if(real)for(const p of leg.coordinates!)ctx.lineTo(...screen(xy(p[0],p[1])));
@@ -54,7 +63,7 @@ export function mapCardImage(clip:TravelClip):Promise<Blob|null>{
   stops.forEach((p,i)=>{
     const y=h+91+37*i;
     marker(39,y,i);
-    ctx.font='bold 16px system-ui';ctx.fillStyle='#132d25';ctx.fillText(p.label,63,y+5,293);
+    ctx.font='bold 16px system-ui';ctx.fillStyle='#132d25';ctx.fillText(p.label,67,y+5,289);
     if(p.address){ctx.fillStyle='#496256';ctx.font='13px system-ui';ctx.fillText(p.address,368,y+4,243);}
   });
   ctx.font='12px system-ui';ctx.fillStyle='#52665c';

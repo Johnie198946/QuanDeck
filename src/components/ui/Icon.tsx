@@ -1,9 +1,9 @@
-import symbols from '../../../desktop/app/travel-symbols.json';
-import { airplanePath,motorcyclePath,transportShapes } from '../../data/maps/transportShapes';
+import {modeIcon, travelIcons, type ModeIcon, type TransportMode} from '../../data/maps/transportShapes';
+import type {PlaceSymbol} from '../../data/maps/placeSymbol';
 import { createElement,type ReactNode } from "react";
 
 export type IconName =
-  | "onsen" | "landmark" | "temple" | "shrine" | "park" | "mountain" | "coast" | "camera" | "bar" | "bus" | "ferry" | "flag"
+  | PlaceSymbol | ModeIcon
   | "bookmark"
   | "add-square"
   | "calendar-plus"
@@ -16,7 +16,6 @@ export type IconName =
   | "bulb"
   | "bell"
   | "map"
-  | "map-pin"
   | "map-pin-plus"
   | "marquee"
   | "copy"
@@ -24,12 +23,6 @@ export type IconName =
   | "contract"
   | "trash"
   | "plane"
-  | "airplane" | "driving" | "cycling" | "motorcycle" | "walking"
-  | "shopping-bag"
-  | "fork-knife"
-  | "bed"
-  | "coffee"
-  | "train"
   | "chevron-down"
   | "chevron-right"
   | "chevron-left"
@@ -50,7 +43,6 @@ export type IconName =
   | "clock"
   | "close"
   | "check"
-  | "star"
   | "pin"
   | "thumb-up"
   | "thumb-down"
@@ -81,35 +73,20 @@ export type IconName =
   | "help-circle"
   | "link";
 
-export const airplaneGlyph = <g transform="rotate(38 12 12)">
-    <path strokeWidth="1.65" d={airplanePath}/>
-  </g>;
+// Compile the same vetted geometry used by both native map frames and
+// exports once, outside render. No provider SVG or URL enters this table.
+const shapes=(parts:typeof travelIcons.transportShapes.rail)=>
+  parts.map(({tag,attrs},i)=>createElement(tag,{...attrs,key:i}));
+const placePaths=Object.fromEntries(Object.entries(travelIcons.placeShapes)
+  .map(([name,parts])=>[name,shapes(parts)])) as Record<PlaceSymbol,ReturnType<typeof shapes>>;
+const rideModes=new Map<IconName,TransportMode>(Object.entries(modeIcon)
+  .map(([mode,name])=>[name,mode as TransportMode]));
+const ridePaths=Object.fromEntries([...rideModes].map(([name,mode])=>
+  [name,shapes(travelIcons.transportShapes[mode])])) as Record<ModeIcon,ReturnType<typeof shapes>>;
 
-const transportGlyph=(name:'driving'|'walking'|'cycling')=>
-  transportShapes[name].map(({tag,attrs},i)=>createElement(tag,{...attrs,key:i}));
 const PATHS: Record<IconName, ReactNode> = {
-  walking: transportGlyph('walking'),
-  cycling: transportGlyph('cycling'),
-  motorcycle: <path d={motorcyclePath}/>,
-  driving: transportGlyph('driving'),
-  onsen: <path d={symbols.onsen}/>,
-  landmark: <path d={symbols.landmark}/>,
-  temple: <path d={symbols.temple}/>,
-  shrine: <path d={symbols.shrine}/>,
-  park: <path d={symbols.park}/>,
-  mountain: <path d={symbols.mountain}/>,
-  coast: <path d={symbols.coast}/>,
-  camera: <path d={symbols.camera}/>,
-  bar: <path d={symbols.bar}/>,
-  bus: <path d={symbols.bus}/>,
-  ferry: <path d={symbols.ferry}/>,
-  flag: <path d={symbols.flag}/>,
-  "shopping-bag": <path d={symbols["shopping-bag"]}/>,
-  "fork-knife": <path d={symbols["fork-knife"]}/>,
-  bed: <path d={symbols["bed"]}/>,
-  coffee: <path d={symbols["coffee"]}/>,
-  train: <path d={symbols["train"]}/>,
-  "map-pin": <path d={symbols["map-pin"]}/>,
+  ...placePaths,
+  ...ridePaths,
   "map-pin-plus": <path d="M20 10c0 5.2-8 12-8 12s-8-6.8-8-12a8 8 0 1 1 16 0ZM9 10h6m-3-3v6"/>,
   map: <path d="M3 5l6-2 6 3 6-2v15l-6 2-6-3-6 2zM9 3v15m6-12v15" />,
   bookmark: <path d="M6 4h12v16l-6-4-6 4z" />,
@@ -184,7 +161,6 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
     </>
   ),
-  airplane: airplaneGlyph,
   plane: <path d="M21 3 3.5 10a.75.75 0 0 0 .07 1.42L11 13l1.58 7.47a.75.75 0 0 0 1.42.06L21 3Zm0 0L11 13" />,
   "chevron-down": <path d="M6 9l6 6 6-6" />,
   "chevron-right": <path d="M9 6l6 6-6 6" />,
@@ -251,7 +227,6 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   check: <path d="M5 12l4.5 4.5L19 7" />,
-  star: <path d={symbols["star"]}/>,
   pin: (
     <>
       <path d="M9 4h6l-1 5 3 3v2H7v-2l3-3Z" />
@@ -311,6 +286,8 @@ export function Icon({
   size?: number;
   className?: string;
 }) {
+  const mode=rideModes.get(name);
+  const place=Object.prototype.hasOwnProperty.call(placePaths,name);
   return (
     <svg
       width={size}
@@ -318,7 +295,9 @@ export function Icon({
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.65"
+      strokeWidth={mode||place?1.7:1.65}
+      data-transport-icon={mode}
+      data-place-icon={place?name:undefined}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"

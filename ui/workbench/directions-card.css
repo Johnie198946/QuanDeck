@@ -22,9 +22,9 @@
 }
 .qr-directions-map .qd-route-outline > header small {font-size:11px}
 .qr-directions-map .qd-outline-pin {box-shadow:0 2px 6px #0001}
-.qr-directions-map .qd-outline-pin[aria-pressed=true] small {background:var(--qr-ink);color:var(--qr-surface)}
 .qr-directions-map .qd-route-outline-area {background:radial-gradient(circle at 1px 1px,var(--qr-line) .75px,transparent 1px) 0 0/15px 15px}
 .qd-outline-time {
+  display:inline-flex;align-items:center;gap:4px;
   position:absolute; transform:translate(-50%,-50%); padding:3px 7px; pointer-events:none;
   color:var(--qr-surface); background:var(--qr-ink); border-radius:20px; border:1px solid var(--qr-surface);
   font-size:11px; font-weight:600; white-space:nowrap;

@@ -6,7 +6,7 @@ import type {AgendaEntry} from '../../src/data/agendaSchedule';
 import {dateInZone,timeInZone,nextDate} from '../../src/data/timeline';
 import {scheduleDate} from '../../src/data/scheduleOccurrence';
 import './collection-calendar.css';
-export type CalendarEntry=Pick<AgendaEntry,'key'|'title'|'at'|'end'|'dayEnd'|'done'|'calendarEvent'> & {category?:VisitCategory};
+export type CalendarEntry=Pick<AgendaEntry,'key'|'title'|'at'|'end'|'dayEnd'|'done'|'calendarEvent'> & {category?:VisitCategory;icon?:IconName};
 
 const weekdays=['周日','周一','周二','周三','周四','周五','周六'];
 const hours=Array.from({length:24},(_,index)=>index);
@@ -25,8 +25,8 @@ function changeMonth(day: string, delta: number) {
 }
 const visitLabels={transport:'交通',activity:'游玩',food:'餐饮',stay:'住宿',other:'其他'} as const;
 const eventIcons = {
-  transport:'train',activity:'pin',food:'fork-knife',stay:'bed',other:'calendar',
-  task:'check-square', place:'pin', event:'calendar', 'all-day':'calendar'
+  transport:'transit',activity:'star',food:'fork-knife',stay:'bed',other:'calendar',
+  task:'check-square', place:'map-pin', event:'calendar', 'all-day':'calendar'
 } as const satisfies Record<string,IconName>;
 function eventKind(entry: CalendarEntry) {
   if (entry.dayEnd) return 'all-day';
@@ -156,7 +156,7 @@ export function CalendarGrid({zone,rows,day,setDay,label,onSlot,onPick,available
           return <button type="button" key={date} aria-label={date+'，查看当天'} aria-current={date===today?'date':undefined}
             onClick={()=>showDay(date)}>
             <time dateTime={date}>{Number(date.slice(-2))}</time>
-            {events.slice(0,3).map(entry=><span className="qpa-cal-month-event" key={entry.key} data-kind={eventKind(entry)}>{entry.title}</span>)}
+            {events.slice(0,3).map(entry=><span className="qpa-cal-month-event" key={entry.key} data-kind={eventKind(entry)}>{entry.icon&&<Icon name={entry.icon} size={11}/>}{entry.title}</span>)}
             {events.length>3 && <small>另 {events.length-3} 项</small>}
           </button>;
         })}
@@ -169,7 +169,7 @@ export function CalendarGrid({zone,rows,day,setDay,label,onSlot,onPick,available
       </div>
       <div className="qpa-cal-all-day" style={columns}><span>{untimedLabel}</span>
         {days.map(date=><div key={date}>{rows.filter(row=>row.dayEnd&&scheduleDate(row,zone)===date).map(row=>
-          <DayTag type={onPick?'button':undefined} onClick={onPick?()=>onPick(row):undefined} className="qpa-cal-event" data-kind="all-day" key={row.key} title={row.title}><Icon name="calendar" size={10}/>{row.title}</DayTag>)}</div>)}
+          <DayTag type={onPick?'button':undefined} onClick={onPick?()=>onPick(row):undefined} className="qpa-cal-event" data-kind="all-day" key={row.key} title={row.title}><Icon name={row.icon??"calendar"} size={10}/>{row.title}</DayTag>)}</div>)}
       </div>
       <div className="qpa-cal-scroll" ref={scroll} tabIndex={0} aria-label="时段日程">
         <div className="qpa-cal-hours" data-detailed={detailed || undefined} style={columns}>
@@ -189,7 +189,7 @@ export function CalendarGrid({zone,rows,day,setDay,label,onSlot,onPick,available
               <EventTag type={onPick?'button':undefined} onClick={onPick?()=>onPick(entry):undefined} key={entry.key} className="qpa-cal-event" data-compact={selectRange && end-start<=(detailed ? 32 : 52) || undefined} data-done={entry.done||undefined} data-kind={eventKind(entry)}
                 title={[entry.category && visitLabels[entry.category],entry.title,entry.calendarEvent?.address].filter(Boolean).join(' · ')} style={{top:(start/14.4)+'%',height:((end-start)/14.4)+'%',left:(lane/lanes*100)+'%',width:'calc('+(100/lanes)+'% - 3px)'}}>
                 <time>{timeInZone(entry.at,zone)}{entry.end?' – '+timeInZone(entry.end,zone):''}</time>
-                <div className="qpa-cal-event-title"><Icon name={eventIcons[eventKind(entry)]} size={10}/>{!onPick && entry.calendarEvent?.url?.startsWith('https://')?
+                <div className="qpa-cal-event-title"><Icon name={entry.icon??eventIcons[eventKind(entry)]} size={10}/>{!onPick && entry.calendarEvent?.url?.startsWith('https://')?
                   <a href={entry.calendarEvent.url} target="_blank" rel="noreferrer">{entry.title}</a>:
                   <strong>{entry.title}</strong>}</div>
               </EventTag>)}

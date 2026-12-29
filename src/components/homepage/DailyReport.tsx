@@ -2,7 +2,7 @@ import {recordExcerpt} from '../../data/reportRecords';
 import {useEffect, useState} from 'react';
 import type {ReportFact} from '../../data/workReport';
 import {isPlace, type Claim} from '../../data/reportBrief';
-import {InsightText, places, type OpenEvidence as OpenSource} from './ReportClaim';
+import {InsightText, reportPlaceIcon, type OpenEvidence as OpenSource} from './ReportClaim';
 import {dailyHeadings, dailyLabel, dailyReportSections, type DailyReport, type DailyDraft, type DailySection, type DailyTopic} from '../../data/dailyWorkReport';
 import {Icon, type IconName} from '../ui/Icon';
 import {StatusPill} from '../ui/StatusPill';
@@ -17,7 +17,7 @@ function Topic({item, open, claims}: {item: DailyTopic; open: OpenSource; claims
   const related = claims.filter(claim => claim.rows.some(source => rows.some(row => source.id === row.id)));
   const topic = related.find(claim => claim.kind === 'topic' && claim.text === item.detail && claim.title === title);
   const place = related.find(isPlace);
-  const icon = place ? places[place.kind].icon : /航班|机场|飞机/.test(title) ? 'airplane' : symbols[section];
+  const icon = place ? reportPlaceIcon(place.kind, place.title) : /航班|机场|飞机/.test(title) ? 'airplane' : symbols[section];
   return <button type="button" className="qr-day-topic" onClick={event => open(rows, event.currentTarget, topic)}>
     <span className="qr-day-icon"><Icon name={icon} size={18}/></span>
     <span className="qr-day-body">

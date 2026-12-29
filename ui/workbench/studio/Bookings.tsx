@@ -14,20 +14,19 @@ import {PlaceTile} from './Explore';
 import {TripFeedback,TripRecheck} from './TripUpdate';
 import {flightChecks,rideChecks,rideDifference,venueChecks} from '../../../src/data/tripRecheck';
 import {sameTripRequest} from '../../../src/data/tripContinuity';
-import {iconFor} from './Schedule';
-import {glyph as transportIcon} from './Journey';
+import {itemIcon,journeyIcon as transportIcon} from '../../../src/data/maps/transportShapes';
 import {useStudio,message} from './context';
 
 export type BookingView={service?:Service;slot?:string};
 const sections=['transport','stay','food'] as const;
-const glyph={transport:'train',stay:'bed',food:'fork-knife'} as const;
+const glyph={transport:'transit',stay:'bed',food:'fork-knife'} as const;
 
 function Chosen({row,working,mark}:{row:BookingRow;working:boolean;mark:()=>void}){
   const {plan,arrange,chooseLeg}=useStudio();
   const {item,day}=row;
   const link=bookingLink(row);
   return <div className="qds-booking">
-    <button type="button" onClick={()=>arrange(item,day)}><Icon name={iconFor(item)} size={19}/>
+    <button type="button" onClick={()=>arrange(item,day)}><Icon name={itemIcon(item)} size={19}/>
       <span><small>{bookingMoment(row,plan?.schedule?.startDate)}</small>
         <b>{item.title}</b>
         {item.journey?.fare&&<small>{item.journey.fare}</small>}</span></button>
@@ -85,7 +84,7 @@ function Transport({rows,memory}:{rows:BookingRow[];memory:BookingView}){
   return <>
     <div className="qds-heading"><h3>交通与航班</h3>
       <div className="qds-actions">
-        <button type="button" className="qds-text" onClick={()=>show(true)}><Icon name="plane" size={15}/>查航班</button>
+        <button type="button" className="qds-text" onClick={()=>show(true)}><Icon name="airplane" size={15}/>查航班</button>
         <button type="button" className="qds-text" onClick={()=>go('traffic')}>核对交通<Icon name="chevron-right" size={13}/></button>
       </div>
     </div>

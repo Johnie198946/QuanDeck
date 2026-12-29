@@ -1,3 +1,4 @@
+import {legIcon,modeIcon,travelIcons,type ModeIcon} from '../../../src/data/maps/transportShapes';
 import {placeIcon} from '../../../src/components/ui/TravelStopLabel';
 import {stopSequence} from '../../../src/data/maps/publicTrip';
 import {routeLegs, routeStops} from '../../../src/data/noteMap';
@@ -31,9 +32,8 @@ function positionLabels(pins:(Point|undefined)[],names:string[],width:number,hei
   const h=28;
   return pins.map((pin,index)=>{
     if(!pin || width<50 || height<h+4)return;
-    // Photo, icon, two gaps, horizontal padding and borders occupy 55 CSS pixels.
-    // Reserve another pixel for rounding so an entire final CJK glyph fits.
-    const w=Math.min(width-4,150,(index<stopCount ? 56 : 12)+Array.from(names[index]).length*12);
+    // Keep space for the category glyph, optional thumbnail, corner number and leg mode.
+    const w=Math.min(width-4,150,(index<stopCount ? 63 : 34)+Array.from(names[index]).length*12);
     const firstX=clamp(pin[0],w/2+2,width-w/2-2),firstY=clamp(pin[1]-h/2,h/2+2,height-h/2-2);
     let best:{x:number;y:number;w:number}|undefined,score=Infinity;
     for(let row=0;row<=Math.ceil(height/(h+4));row++) {
@@ -78,7 +78,7 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments,ext
   const fix=(s:GoogleNotePoint):Point|undefined=>Number.isFinite(s.lat)&&Number.isFinite(s.lon)?[s.lon!,s.lat!]:undefined;
   const pins=stops.map((s,i)=>fix(s) ?? (guides[i] && fix({label:s.label,...guides[i]})));
   const legs=routeLegs(route);
-  const tracks:{points:Point[];walk:boolean;caption?:string;schematic?:boolean;roadReference?:boolean}[]=[];
+  const tracks:{points:Point[];walk:boolean;caption?:string;icon?:ModeIcon;schematic?:boolean;roadReference?:boolean}[]=[];
   for(const [i,segment] of (segments??[]).entries()){
     const leg=legs[i];if(!leg)continue;
     if(segment.coordinates?.length){
@@ -90,7 +90,8 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments,ext
     const points=segment.coordinates;
     const from=pins[leg.from],to=pins[leg.to];
     if(!from||!to)continue;
-    tracks.push({points:points??[from,to],walk:leg.mode==='walking',caption:segment.caption,schematic:!points||points.length===2});
+    tracks.push({points:points??[from,to],walk:leg.mode==='walking',caption:segment.caption,
+      icon:leg.style?modeIcon[travelIcons.modeFor(leg.style.vehicle)]:legIcon(leg.mode,leg.transitMode),schematic:!points||points.length===2});
   }
   const pendingLegs:string[]=[],placed=new Set<number>();
   for(const [i,j] of (journeys??[]).entries()){
@@ -152,11 +153,11 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments,ext
     const [x,y]=screen(p);
     if(x>=0 && x<=width && y>=0 && y<=height)return [x,y] as Point;
   });
-  const badges=segments?tracks.flatMap(({points,caption})=>{
+  const badges=segments?tracks.flatMap(({points,caption,icon})=>{
     if(!caption)return [];
     const half=(points.length-1)/2;
     const a=screen(points[Math.floor(half)]),b=screen(points[Math.ceil(half)]);
-    return [{point:[(a[0]+b[0])/2,(a[1]+b[1])/2] as Point,caption}];
+    return [{point:[(a[0]+b[0])/2,(a[1]+b[1])/2] as Point,caption,icon}];
   }):[];
   const labels=positionLabels([...anchors,...badges.map(b=>b.point)],
     [...stops.map(s=>s.label),...badges.map(b=>b.caption)],width,height,anchors.length);
@@ -173,7 +174,7 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments,ext
       {order.map(({index,label,via})=><button type="button" key={index} aria-pressed={index===selected}
         aria-label={'第 '+(index+1)+' 站 '+label} data-linked={!!via||undefined}
         ref={index===selected?activeStep:undefined} onClick={()=>onSelect?.(index,stops[index])}>
-        <b>{index+1}</b><span>{label}</span>{via&&<small>{via}</small>}
+        <b>{index+1}</b><Icon name={placeIcon(stops[index]?.kind,label)} size={15}/><span>{label}</span>{via&&<small>{via}</small>}
       </button>)}
     </div>}
     {points.length>0 && <div className="qd-route-outline-area" ref={area}>
@@ -192,17 +193,18 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments,ext
             <line x1={p[0]} y1={p[1]} x2={label.x} y2={label.y} stroke="var(--qr-muted)" strokeDasharray="2 3"/>}
             <circle cx={p[0]} cy={p[1]} r="2.5" fill="var(--qr-ink)"/></g>;
         })}</svg>
-      {badges.map(({caption},i)=>{
+      {badges.map(({caption,icon},i)=>{
         const label=labels[anchors.length+i];
-        return label && <span className="qd-outline-time" key={i} style={{left:label.x,top:label.y}}>{caption}</span>;
+        return label && <span className="qd-outline-time" key={i} style={{left:label.x,top:label.y}}>{icon&&<Icon name={icon} size={13}/>}{caption}</span>;
       })}
       {stops.map((s,i)=>{
         const label=labels[i];if(!label)return null;
         const photo=s.photo ?? guides[i]?.photos.find(p=>p.source?.startsWith('https://commons.wikimedia.org/'));
         return <button key={i} className="qd-outline-pin" type="button" aria-label={s.label} aria-pressed={i===selected} title={s.label}
           style={{left:label.x,top:label.y,width:label.w}} onClick={()=>onSelect?.(i,stops[i])}>
-          {showPhotos && photo?<img src={photo.url} alt="" onError={e=>{e.currentTarget.hidden=true;}}/>:<small>{i+1}</small>}
-          <Icon name={placeIcon(s.kind,s.label)} size={12}/><span>{s.label}</span>
+          {showPhotos && photo&&<img src={photo.url} alt="" onError={e=>{e.currentTarget.hidden=true;}}/>}
+          {legs.length>0&&<small>{i+1}</small>}
+          <Icon name={placeIcon(s.kind,s.label)} size={15}/><span>{s.label}</span>
         </button>;
       })}
     </div>}

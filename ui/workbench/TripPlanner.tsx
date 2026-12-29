@@ -3,7 +3,7 @@ import {workspaceNoteTemplate} from './projectSpaceGuideData';
 import {useEffect,useId,useMemo,useRef,useState,type ReactNode} from 'react';
 import {useKnowledgeLibrary} from '../../src/components/knowledge/useKnowledgeLibrary';
 import {Icon} from '../../src/components/ui/Icon';
-import {TravelStopLabel} from '../../src/components/ui/TravelStopLabel';
+import {TravelStopLabel,placeIcon} from '../../src/components/ui/TravelStopLabel';
 import {ConfirmDialog} from '../../src/components/ui/ConfirmDialog';
 import {saveOutputFile} from '../../src/data/outputFiles';
 import type {Snapshot} from '../../src/data/types';
@@ -68,7 +68,7 @@ function ItemLabel({item,stops}:{item:TripItem;stops:GoogleNotePoint[]}) {
     {stops.map((place,i)=>{
       const area=place.address?.startsWith(place.label) ? place.address.slice(place.label.length).replace(/^[\s,，·-]+/u,'') : place.address;
       return <span key={place.placeId || place.label+i} className="qtrip-place-chip" title={place.address || place.label}>
-        <Icon name="map-pin" size={13}/>{place.label}{area && <span className="qtrip-place-address"> · {area}</span>}
+        <Icon name={placeIcon(place.kind,place.label)} size={13}/>{place.label}{area && <span className="qtrip-place-address"> · {area}</span>}
       </span>;
     })}
   </small></span>;

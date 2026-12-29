@@ -22,7 +22,7 @@ export function CheckStations(){
   if(!pending?.size||!desktopHost()?.railStationPoint||!japanRail(studio))return null;
   return <>
     <button type="button" aria-haspopup="dialog" className="qds-btn qds-check-rail" onClick={()=>show(true)}>
-      <Icon name="map-pin" size={15}/>核对车站</button>
+      <Icon name="train" size={15}/>核对车站</button>
     {open&&<StationDialog key={note.id} close={()=>show(false)} pending={pending}/>}
   </>;
 }

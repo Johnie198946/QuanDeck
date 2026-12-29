@@ -1,3 +1,4 @@
+import {cardPlaceIcon} from '../../data/maps/placeSymbol';
 import { useMemo, type ReactNode } from 'react';
 import { cardSums, compareValues, progressOf, type SentenceFields } from '../../data/sentenceCards';
 import { projectSentence, type Projection } from '../../data/sentenceProjection';
@@ -156,7 +157,7 @@ function CardBody({ data, checks, toggle, review }: { review?: SentenceReview; d
     return (
       <div className="qsentence-place">
         <span>
-          <Icon name={patternIcon[id]} size={24} />
+          <Icon name={cardPlaceIcon(id,f.title) || patternIcon[id]} size={24} />
         </span>
         <div>
           {title(f.title)}
@@ -295,7 +296,7 @@ export function SentenceCard({
       data-preview={preview || undefined}
     >
       <div className="qsentence-head">
-        {design?<CardGlyph/>:id==='ticket'&&view.fields.number?<Carrier number={view.fields.number} airline={view.fields.airline}/>:<Icon name={patternIcon[id]} size={16} />}
+        {design?<CardGlyph/>:id==='ticket'&&view.fields.number?<Carrier number={view.fields.number} airline={view.fields.airline}/>:<Icon name={cardPlaceIcon(id,view.fields.title||'') || patternIcon[id]} size={16} />}
         <strong>{label}</strong>
         {!design&&isChecklist(id) && !!view.steps.length && (
           <span>

@@ -46,6 +46,14 @@ assert.equal(placeIcon('旅游胜地','观光设施'),'star');
 assert.equal(placeIcon('旅遊勝地','山谷溫泉'),'onsen');
 assert.equal(placeIcon('室外浴场','海边公园'),'onsen');
 assert.equal(placeIcon('海水浴场','海边公园'),'coast');
+assert.equal(placeIcon('餐饮','OUR Bakery(雍熙荣黑金店)'),'coffee');
+assert.equal(placeIcon('景点','福田红树林自然保护区'),'park');
+assert.equal(placeIcon('旅游胜地','鉛温泉 白糸の滝'),'coast');
+assert.equal(placeIcon('hotel','咖啡馆旁边的酒店'),'bed');
+assert.equal(placeIcon('公交站','天安门东'),'bus');
+assert.equal(placeIcon('地铁站','前海湾(地铁站)'),'train');
+assert.equal(placeIcon('', '深圳宝安国际机场 T3 航站楼'),'airplane');
+assert.equal(placeIcon('', 'Bo space购物中心'),'shopping-bag');
 assert.deepEqual(cases.map(c=>c[2]).sort(),Object.keys(symbols).sort());
 for(const [kind,label,glyph] of cases){
   assert.equal(placeIcon(kind,label),glyph,label);

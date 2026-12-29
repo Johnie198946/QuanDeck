@@ -40,7 +40,7 @@ export function CreateCollectionDialog({projectId,sourceText,suggestedTitle,init
       <label>收藏夹<select aria-label="收藏夹" value={folder} disabled={busy} onChange={e=>setFolder(e.target.value)}><option value="">全部资料</option>{folders.map(row=><option value={row.id} key={row.id}>{row.name}</option>)}</select></label>
       {error&&<p role="alert">{error}</p>}
       <footer>{onOpenTrip && <button className="qpa-collect-trip" type="button" disabled={busy}
-        onClick={()=>onOpenTrip(name.trim())}><Icon name="pin" size={15}/>加入旅行攻略</button>}
+        onClick={()=>onOpenTrip(name.trim())}><Icon name="map-pin" size={15}/>加入旅行攻略</button>}
         <button type="button" disabled={busy} onClick={onClose}>取消</button>
         <button type="submit" disabled={busy || !name.trim()}>{busy?'保存中…':initialName?'保存':'收藏'}</button></footer>
     </form>

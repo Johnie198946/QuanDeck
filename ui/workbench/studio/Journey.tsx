@@ -3,7 +3,7 @@ import {StopNote} from './StopNote';
 import {arrivalLabel} from '../../../src/data/travelTime';
 import {currentReminder} from '../../../src/data/tripReminders';
 import {useState,useMemo,useRef,useLayoutEffect} from 'react';
-import {Icon,type IconName} from '../../../src/components/ui/Icon';
+import {Icon} from '../../../src/components/ui/Icon';
 import {newRide,newTripItem,type TripItem,type TripDay} from '../../../src/data/tripPlan';
 import {tripPhotos,dateNotice,dayHeading,modeName,travelDay,journeyMode,type JourneyMode} from '../../../src/data/travelStudio';
 import {dailyJourney,legNotice,transitUrl,directions,travelConnections,connectionQuestion,visitWindow} from '../../../src/data/maps/studioRoute';
@@ -28,7 +28,7 @@ import {useStudio} from './context';
 import {SinglePlaceField} from '../SinglePlaceField';
 import type {ReadingPlace} from '../../../src/data/maps/readingPlace';
 
-export const glyph:Record<JourneyMode,IconName>={train:'train',bus:'bus',car:'driving',bike:'cycling',walk:'walking',boat:'ferry',flight:'airplane',visit:'map-pin'};
+import {journeyIcon as glyph} from '../../../src/data/maps/transportShapes';
 import {SuggestRoute} from './SuggestRoute';
 export function PlanPrompt(){
   const {studio,busy,go,dates}=useStudio();
@@ -288,8 +288,8 @@ export function Transit(){
         <SinglePlaceField label="出发地" value={origin} choices={options} place={departure} change={(label,p)=>setFrom(p||{label})}/>
         <SinglePlaceField label="目的地" value={target} choices={options} place={arrival} change={(label,p)=>setTo(p||{label})}/>
       </div>
-      <div className="qds-pills">{(['train','bus','flight','car','bike','walk','boat'] as const).map(m=>
-        <button type="button" key={m} aria-pressed={method===m} onClick={()=>choose(m)}>{modeName[m]}</button>)}</div>
+      <div className="qds-pills qds-ride-modes" role="group" aria-label="查询出行方式">{(['train','bus','flight','car','bike','walk','boat'] as const).map(m=>
+        <button type="button" key={m} aria-pressed={method===m} onClick={()=>choose(m)}><Icon name={glyph[m]} size={15}/>{modeName[m]}</button>)}</div>
       {start&&(method==='bus'||method==='train')&&<span className="qds-meta">计划 {start} 出发。打开地图后，把「立即出发」换为行程日期和当地时间。</span>}
       <div className="qds-actions">{url&&<a href={url} rel="noreferrer" target="_blank">在 Google 搜索<Icon name="external" size={13}/></a>}
         <button type="button" className="qr-primary-action" disabled={!url||busy} onClick={()=>ask('consult',question||'结合当前日程查 '+origin+' 到 '+target+' 的'+modeName[method]+'方案。核对时刻表、换乘、错过后的替代路线，列出适用日期和来源。',undefined,{operation:{kind:'transport',day:planned?current.day+1:undefined},...planned&&{bookingFor:{category:'transport',item:first.id,day:current.day}}})}>帮我查衔接</button>

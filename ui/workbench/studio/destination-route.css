@@ -30,7 +30,7 @@
 .qds-route-drawing .qdr-atlas[data-visual-stops] .qdr-plot{height:clamp(212px,46cqi,275px)}
 .qds-route-drawing .qdr-atlas[data-visual-stops] .qdr-stage{gap:7px;border-radius:11px;padding:4px 9px 4px 4px;max-width:min(36%,146px);font-size:12px;font-weight:600}
 .qds-route-drawing .qdr-stage .qr-place-visual{width:34px;height:34px;border-radius:8px}
-.qds-route-drawing .qdr-atlas[data-visual-stops] .qdr-role{position:absolute;top:-5px;left:-6px;box-shadow:0 0 0 2px #fff}
+.qds-route-drawing .qdr-atlas[data-visual-stops] .qdr-role{position:absolute;top:-5px;right:auto;left:-6px;box-shadow:0 0 0 2px #fff}
 .qds-route-drawing .qdr-stage[data-role=via] .qdr-role{color:white;background:#252525}
 .qds-map-options>.qr-place-photo-credits{margin:4px 12px 10px}
 .qds-map-options>.qr-place-photo-credits>summary{width:fit-content;margin-left:auto;font-size:14px}

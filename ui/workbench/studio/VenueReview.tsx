@@ -1,3 +1,4 @@
+import {placeIcon} from '../../../src/data/maps/placeSymbol';
 import {useMemo,useState} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDialog';
@@ -34,7 +35,7 @@ export function VenueReview(){
   };
   return <div className="qds-venue-changes">
     {updates.map(v=><button type="button" key={v.token} onClick={()=>{report('');pick(v.token)}}>
-      <Icon name="map-pin" size={16}/><span>第 {v.day+1} 天的 {v.next.name} 有不同地址</span><b>核对地址</b><Icon name="chevron-right" size={14}/>
+      <Icon name={placeIcon(v.next.kind,v.next.name)} size={16}/><span>第 {v.day+1} 天的 {v.next.name} 有不同地址</span><b>核对地址</b><Icon name="chevron-right" size={14}/>
     </button>)}
     {selected&&<ModalDialog aria-label="核对地址" className="qds-modal qds-address-review" onDismiss={close} dismissOnBackdrop>
       <header><strong>核对 {selected.next.name} 的地址</strong><DialogCloseButton onClick={close} label="关闭地址核对"/></header>

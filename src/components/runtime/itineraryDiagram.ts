@@ -1,3 +1,5 @@
+import {placeIcon} from '../../data/maps/placeSymbol';
+import {placePathMarkup} from '../../data/maps/transportShapes';
 import type { PhotoRouteFolio, PhotoRouteOption } from './photoRouteFolio';
 
 const WIDTH = 760;
@@ -55,9 +57,17 @@ function raster(value?: string) {
   return value && /^data:image\/(?:webp|png|jpeg);base64,[a-zA-Z0-9+/]+=*$/u.test(value) ? value : undefined;
 }
 
-function station(point: Point, ordinal: number, color: string) {
-  return `<circle cx="${point.x}" cy="${point.y}" r="15" fill="${color}" stroke="#fffef7" stroke-width="4"/>
-    <text x="${point.x}" y="${point.y + 6}" text-anchor="middle" fill="white" font-size="17" font-weight="740">${ordinal}</text>`;
+function stopSymbol(name:string,x:number,y:number,color:string) {
+  const glyph=placeIcon(undefined,name);
+  return `<g data-place-icon="${glyph}" transform="translate(${x-10} ${y-10}) scale(0.83333)" fill="none" stroke="${color}" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">${placePathMarkup(glyph)}</g>`;
+}
+
+function station(point: Point, ordinal: number, color: string, name:string) {
+  const {x,y}=point;
+  return `<circle cx="${x}" cy="${y}" r="15" fill="white" stroke="${color}" stroke-width="1.5"/>
+    ${stopSymbol(name,x,y,color)}
+    <circle cx="${x+13}" cy="${y-12}" r="9" fill="${color}" stroke="white"/>
+    <text x="${x+13}" y="${y-8}" text-anchor="middle" fill="white" font-size="11" font-weight="740">${ordinal}</text>`;
 }
 
 function track(d: string, color: string, dashed = false) {
@@ -138,7 +148,7 @@ function routeRibbon(route: PhotoRouteOption, routeIndex: number, image?: string
       const y = rowTop + [0,17,4][slot];
       const lines = wrapText(label, spacing - 32, 21);
       points.push({x,y});
-      items.push(station({x,y}, offset+col+1, color) + labelPlate(lines, x, y+20, spacing-7, 21, INK));
+      items.push(station({x,y}, offset+col+1, color, label) + labelPlate(lines, x, y+20, spacing-7, 21, INK));
       lower = Math.max(lower, y + 30 + lines.length * 24);
     }
     rowTop = lower + 36;
@@ -184,15 +194,16 @@ function onCoast(x: number, y: number): Point {
 
 function coastLabel(text: string, ordinal: string, x: number, y: number, color: string, pending = false) {
   const size = 21;
-  const badge = 36;
+  const badge = 42;
   const available = Math.min(330, 2 * (x - GUTTER - 5), 2 * (WIDTH - GUTTER - 5 - x));
   const lines = wrapText(text, available - badge - 13, size);
   const width = Math.min(available, Math.max(...lines.map(line => textWidth(line,size))) + badge + 13);
   const height = Math.max(34, lines.length * 24 + 8);
   const left = x - width/2, top = y - height/2;
   return `<g><rect x="${left}" y="${top}" width="${width}" height="${height}" rx="8" fill="${PALE}" stroke="${pending ? color : '#8b9688'}" ${pending?'stroke-dasharray="4 3"':''}/>
-    <rect x="${left+4}" y="${y-12}" width="${badge-6}" height="24" rx="6" fill="${color}"/>
-    <text x="${left+badge/2+1}" y="${y+5.5}" text-anchor="middle" font-size="15" font-weight="700" fill="white">${xml(ordinal)}</text>` +
+    ${stopSymbol(text,left+15,y+2,color)}
+    <rect x="${left+19}" y="${y-15}" width="21" height="15" rx="7" fill="${color}"/>
+    <text x="${left+29.5}" y="${y-4}" text-anchor="middle" font-size="10" font-weight="700" fill="white">${xml(ordinal)}</text>` +
     linesAt(lines,left + badge + 4,top + 24,size,24,`fill="${INK}" font-weight="620"`) + '</g>';
 }
 

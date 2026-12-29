@@ -43,6 +43,11 @@
 .qdr-card .qdr-stage[data-role="via"] {background:#fffffff5; font-weight:500;}
 .qdr-card .qdr-stage:hover,.qdr-card .qdr-stage[data-active] {border-color:var(--qs-ink); background:white; z-index:2;}
 .qdr-card .qdr-stage:hover .qdr-step-name {text-decoration:underline; text-underline-offset:2px;}
+.qdr-card .qdr-stage>svg{flex:none}
+.qdr-card .qdr-stage:has(>svg){border-radius:18px;padding-inline:7px 9px}
+.qdr-card .qdr-stage:has(>svg) .qdr-role{position:absolute;top:-7px;right:-5px;box-shadow:0 0 0 1px white}
+.qdr-card .qdr-stage:is([data-active],:hover,:focus-visible):has(>svg){background:var(--qs-ink);color:var(--qr-surface)}
+.qca-pin-menu button>svg,.qdr-via-stops svg{display:inline;vertical-align:-2px;margin-right:4px}
 .qdr-card .qdr-role {
   display:grid; place-items:center; flex:none; width:16px; height:16px;
   border-radius:50%; background:#f1f1f1; color:#444; font:650 10px/1 var(--font-sans);

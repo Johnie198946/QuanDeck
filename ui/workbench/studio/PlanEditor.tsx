@@ -1,3 +1,4 @@
+import {journeyIcon} from '../../../src/data/maps/transportShapes';
 import {EditTime} from './TimeRail';
 import { effectsReduced } from '../../../src/components/ui/useReducedEffects';
 import {TripPlaceThumb} from './TripPlaceThumb';
@@ -329,7 +330,7 @@ function EntryForm({item,initialDay,close,applied,children,base,filling,prefill,
           {arrival&&<span className="qds-meta">{arrival} 途经这里。添加停留会保留后面的安排。</span>}
           {ride&&<>
             <div className="qds-pills qds-ride-modes" aria-label="交通方式">{(['train','bus','car','flight','walk','bike','boat'] as const).map(m=>
-              <button key={m} type="button" aria-pressed={mode===m} onClick={()=>method(m)}>{modeName[m]}</button>)}</div>
+              <button key={m} type="button" aria-pressed={mode===m} onClick={()=>method(m)}><Icon name={journeyIcon[m]} size={15}/>{modeName[m]}</button>)}</div>
             <div className="qds-pair">{(['from','to'] as const).map(field=>{
               const label=field==='from'?'出发地':'目的地';
               const point=points[field]===undefined?item?.map?.[field]:points[field];

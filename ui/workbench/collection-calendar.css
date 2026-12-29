@@ -240,5 +240,6 @@ html[data-workbench=desktop] dialog.qpa-calendar-dialog[data-trip-picker] :is(.q
   white-space:nowrap;
 }
 .qpa-cal-event[data-compact] .qpa-cal-event-title { overflow:hidden; text-overflow:ellipsis; }
-.qpa-cal-event[data-compact] .qpa-cal-event-title svg { display:none; }
+.qpa-cal-event[data-compact] .qpa-cal-event-title svg:not([data-place-icon],[data-transport-icon]) { display:none; }
+.qpa-cal-month-event svg {display:inline;vertical-align:-1px;margin-right:3px}
 .qpa-cal-itinerary p.qpa-cal-unconfirmed { color:#666; font-size:12px; margin:0 0 10px; }

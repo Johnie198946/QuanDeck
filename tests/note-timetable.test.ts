@@ -15,11 +15,12 @@ assert.equal(leg([ride,ride]).timetable,undefined);
 const published=readPublishedPlan(leg([ride]).timetable!);
 assert.deepEqual([published.rides[0].start?.date,published.rides[0].end?.date],['2026-12-04','2026-12-05']);
 const transitDetails={stopDetails:{departureTime:'2026-12-04T15:01:00Z',departureStop:{name:'A'},arrivalStop:{name:'B'}},
-  localizedValues:{departureTime:{timeZone:'Asia/Tokyo'}},transitLine:{name:'Express',color:'red'}};
+  localizedValues:{departureTime:{timeZone:'Asia/Tokyo'}},transitLine:{name:'Express',color:'red',vehicle:{type:'INTERCITY_BUS'}}};
 const plans=readJourneyPlans({routes:[{duration:'6000s'},{routeLabels:['DEFAULT_ROUTE'],duration:'1200s',
   legs:[{steps:[{travelMode:'WALK',staticDuration:'0s'},{travelMode:'TRANSIT',transitDetails}]}]}]});
 assert.equal(plans[0].duration,20);
 assert.equal(plans[0].walking,0);
+assert.equal(plans[0].rides[0].vehicle,'INTERCITY_BUS');
 assert.equal(plans[0].rides[0].start?.date,'2026-12-05');
 assert.equal(plans[0].rides[0].start?.clock,'00:01');
 assert.equal(plans[0].rides[0].end,undefined);

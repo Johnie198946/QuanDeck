@@ -1,5 +1,6 @@
 import { atlasDisplayMode, atlasModeNames, type AtlasMode, type AtlasService } from './confirmedRoute';
-import { transportShapes } from './transportShapes';
+import { transportShapes, travelIcons } from './transportShapes';
+import type { PlaceSymbol } from './placeSymbol';
 
 export type Point = [number, number];
 export interface DiagramInk {mode:AtlasMode;label:string;color:string;dash:number[];double:boolean}
@@ -26,9 +27,15 @@ export function diagramInks(services:AtlasService[]):DiagramInk[] {
   });
 }
 export function transportIcon(ctx:CanvasRenderingContext2D,mode:AtlasMode,x:number,y:number,size:number,color:string){
+  paintSymbol(ctx,transportShapes[mode],x,y,size,color);
+}
+export function drawPlaceIcon(ctx:CanvasRenderingContext2D,glyph:PlaceSymbol,x:number,y:number,size:number,color:string){
+  paintSymbol(ctx,travelIcons.placeShapes[glyph],x,y,size,color);
+}
+function paintSymbol(ctx:CanvasRenderingContext2D,shapes:typeof transportShapes.rail,x:number,y:number,size:number,color:string){
   ctx.save();ctx.translate(x,y);ctx.scale(size/24,size/24);ctx.strokeStyle=color;ctx.fillStyle=color;
   ctx.lineCap='round';ctx.lineJoin='round';
-  for(const {tag,attrs:a} of transportShapes[mode]){
+  for(const {tag,attrs:a} of shapes){
     ctx.save();ctx.lineWidth=Number(a.strokeWidth || 1.7);
     if(a.transform==='rotate(38 12 12)'){ctx.translate(12,12);ctx.rotate(38*Math.PI/180);ctx.translate(-12,-12);}
     const shape=tag==='path'?new Path2D(String(a.d)):new Path2D();

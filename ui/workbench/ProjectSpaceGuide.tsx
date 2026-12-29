@@ -1,3 +1,4 @@
+import {placeIcon} from '../../src/data/maps/placeSymbol';
 import { LoadingState } from '../../src/components/ui/LoadingState';
 import {lazy,Suspense} from 'react';
 import {guidePlaces,placeOverview} from '../../src/data/projections/guidePlaces';
@@ -194,7 +195,7 @@ function Guide({onOpenNote,requestedEdition,canOrganize,onPlan,onShowPanel,templ
     {chapters.length>0?<div className="qsg-layout" key={editionKey} data-day-strip={!!(livePlan && splitDayId) || undefined}>
       {!(livePlan && splitDayId) && <nav className="qsg-toc" aria-label="成果目录"><h3>目录</h3><ol>{chapters.map((chapter,index)=>{
         const entry=chapterView(note,version?.id,chapter);
-        return <li key={chapter.id}><Icon name="pin" size={13} className="qsg-stop"/><button type="button" onClick={()=>{
+        return <li key={chapter.id}><Icon name={livePlan?placeIcon(undefined,entry.title):'pin'} size={13} className="qsg-stop"/><button type="button" onClick={()=>{
           const heading=document.getElementById(id+'-chapter-'+index);heading?.focus({preventScroll:true});heading?.scrollIntoView({block:'start'});
         }}>{entry.displayFigure?.url && <img src={entry.displayFigure.url} alt="" loading="lazy"/>}<span>{entry.title}</span></button></li>;
       })}</ol></nav>}

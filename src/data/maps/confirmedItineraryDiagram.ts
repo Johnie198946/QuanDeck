@@ -1,13 +1,14 @@
 import {atlasNoteMap,type AtlasRouteInput} from './confirmedRoute';
 import {drivingRouteStory} from './drivingRouteStory';
 import type {AtlasArtwork} from './routeAtlasTypes';
-import {diagramInks, traceRoute, transportIcon, type DiagramInk, type Point} from './itineraryDiagramInk';
+import {placeIcon} from './placeSymbol';
+import {diagramInks, drawPlaceIcon, traceRoute, transportIcon, type DiagramInk, type Point} from './itineraryDiagramInk';
 import {registeredItineraryPlate} from './kifuneDiagramPlate';
 
 type Brush=CanvasRenderingContext2D;
 type Paper=Pick<AtlasArtwork,'width'|'height'|'nodes'|'geography'|'registeredPlate'>;
 type Region={x:number;y:number;w:number;h:number};
-type NamedStop={id:string;name:string;feature:string;navigable?:boolean;at?:Point;preferred?:Point;color:string;index:number};
+type NamedStop={id:string;name:string;kind?:string;feature:string;navigable?:boolean;at?:Point;preferred?:Point;color:string;index:number};
 const WIDTH=960, PAD=22, INTERIOR=WIDTH-PAD*2;
 const SOFT='#faf8ee', INK='#193e37', SECONDARY='#4c6258';
 const SANS='system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
@@ -63,15 +64,23 @@ function leader(ctx:Brush,b:Callout) {
   ctx.lineCap='round';ctx.beginPath();ctx.moveTo(...pin);ctx.lineTo(tx,ty);
   ctx.strokeStyle='#fffced';ctx.lineWidth=4;ctx.stroke();ctx.strokeStyle=b.stop.color;ctx.lineWidth=1.4;ctx.stroke();
 }
+function stopBadge(ctx:Brush,stop:NamedStop,x:number,y:number){
+  ctx.save();
+  if(stop.navigable===false)transportIcon(ctx,'driving',x+1,y+4,20,stop.color);
+  else drawPlaceIcon(ctx,placeIcon(stop.kind,stop.name),x+1,y+4,20,stop.color);
+  round(ctx,x+13,y-3,16,15,7,stop.color);
+  ctx.fillStyle='#fff';text(ctx,10,720);ctx.textAlign='center';ctx.fillText(String(stop.index+1),x+21,y+8,14);
+  ctx.restore();
+}
 function label(ctx:Brush,b:Callout) {
   const {x,y,w,h,stop,title,detail}=b;
   ctx.save();ctx.shadowColor='#1e302743';ctx.shadowBlur=4;ctx.shadowOffsetY=1.2;
   round(ctx,x,y,w,h,8,'#fffdf3');ctx.restore();
   round(ctx,x,y,w,h,8,undefined,'#aeb4a6');
   const bx=b.numberOnly?x+2:x+5,by=b.numberOnly?y+2:y+5;
-  round(ctx,bx,by,26,25,6,stop.color);
-  ctx.fillStyle='#ffffff';text(ctx,16,720);ctx.textAlign='center';ctx.fillText(String(stop.index+1),bx+13,by+18);ctx.textAlign='left';
+  stopBadge(ctx,stop,bx,by);
   ctx.fillStyle=INK;text(ctx,21,670);let baseline=y+24;
+
   for(const l of title){ctx.fillText(l,x+37,baseline);baseline+=25;}
   text(ctx,15,500);ctx.fillStyle=SECONDARY;
   for(const l of detail){ctx.fillText(l,x+37,baseline-3);baseline+=20;}
@@ -113,7 +122,7 @@ export async function renderConfirmedItineraryDiagram(route:AtlasRouteInput,pape
   const artPoint=(p:Point):Point=>mapped([p[0]/plate!.width,p[1]/plate!.height]);
   const routeStops:NamedStop[]=route.stops.map((stop,i)=>{
     const placed=plate?.stops[i],node=paper.nodes.find(n=>n.stopId===stop.id);
-    return {id:stop.id,index:i,name:placed?.name || stop.label,feature:placed?.feature || stop.landmark || node?.feature || '',
+    return {id:stop.id,index:i,kind:stop.kind,name:placed?.name || stop.label,feature:placed?.feature || stop.landmark || node?.feature || '',
       at:placed?artPoint(placed.pin):node?.located!==false && node?mapped([node.x,node.y]):undefined,
       preferred:placed?artPoint(placed.label):undefined,color:i===0?'#206749':i===route.stops.length-1?'#a44530':'#344d46'};
   });
@@ -121,7 +130,7 @@ export async function renderConfirmedItineraryDiagram(route:AtlasRouteInput,pape
   const stops:NamedStop[]=road?road.stages.map((stage,i)=>{
     const original=stage.stopIndex===undefined?undefined:routeStops[stage.stopIndex];
     return {id:original?.id || 'road-stage-'+i, name:stage.label.replace(/[*_`]/g,''),feature:'',
-      index:i,at:mapped([stage.anchor.x,stage.anchor.y]),preferred:stage.labelAnchor && mapped([stage.labelAnchor.x,stage.labelAnchor.y]),
+      index:i,kind:original?.kind,at:mapped([stage.anchor.x,stage.anchor.y]),preferred:stage.labelAnchor && mapped([stage.labelAnchor.x,stage.labelAnchor.y]),
       color:original?.color ?? '#3469a6',navigable:!!original};
   }):routeStops;
   const mappedStops=stops.filter(s=>!!s.at);
@@ -184,8 +193,8 @@ export async function renderConfirmedItineraryDiagram(route:AtlasRouteInput,pape
   }finally{if(blobUrl)URL.revokeObjectURL(blobUrl);}
   const controls=labels.filter(b=>b.stop.navigable!==false).map(b=>({id:b.stop.id,x:(PAD+b.x+b.w/2)/WIDTH,y:(mapTop+b.y+b.h/2)/height}));
   for(const record of attachments){
-    const {stop,top,lines}=record;round(ctx,PAD,top,28,27,6,stop.color);ctx.fillStyle='#fffdf4';
-    text(ctx,16,680);ctx.textAlign='center';ctx.fillText(String(stop.index+1),PAD+14,top+20);ctx.textAlign='left';
+    const {stop,top,lines}=record;
+    stopBadge(ctx,stop,PAD,top);
     text(ctx,19,600);ctx.fillStyle=INK;lines.forEach((line,i)=>ctx.fillText(line,PAD+40,top+20+i*24));
     if(!stop.at)controls.push({id:stop.id,x:(PAD+48)/WIDTH,y:(top+14)/height});
   }

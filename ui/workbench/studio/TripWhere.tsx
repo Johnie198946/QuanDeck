@@ -1,3 +1,4 @@
+import {placeIcon} from '../../../src/data/maps/placeSymbol';
 import {useContext,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {DestinationPreview} from './DestinationRoute';
 import {StudioContext} from './context';
@@ -109,7 +110,7 @@ export function TripWhere({value,change,editing}:{value:TripBrief;change:(draft:
           <Icon name="grip" size={14}/></button>}
         <StopThumb stop={p}/>
         <button className="qds-where-name" type="button" aria-label={'更换目的地 · '+p.label} onClick={()=>begin(i)} disabled={pending&&draft!==i}>
-          <b>{p.label}</b><small><Icon name="map-pin" size={12}/>{stopDetail(p)}</small>
+          <b>{p.label}</b><small><Icon name={placeIcon(p.locationType,p.label)} size={12}/>{stopDetail(p)}</small>
         </button>
         {(rows.length>1||p.days!=null)&&stopRole(p)==='stay'&&<label className="qds-where-days">
           <input type="number" min="1" max="60" inputMode="numeric" step="1" aria-label={p.label+' 的停留天数'} placeholder="天数"

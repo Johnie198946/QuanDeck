@@ -1,3 +1,5 @@
+import {cardPlaceIcon,type PlaceSymbol} from './maps/placeSymbol';
+import {placePathMarkup,travelIcons} from './maps/transportShapes';
 import {publicImageLink} from './publicImageLink';
 import {isRaster} from './exportImages';
 import {projectSentence} from './sentenceProjection';
@@ -39,8 +41,6 @@ const esc=escapeText;
 const iconPaths={
  calendar:'M4 5h16v16H4zM4 10h16M8 3v4m8-4v4',
  check:'M4 4h16v16H4zM8 12l3 3 6-7',
- pin:'M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
- plane:'M3 4l2-1 8 6 6-2 3 2-8 4-2 8-2-1-1-6-5 1-3-4 2-1 3 2 4-2z',
  chart:'M4 3v17h17M9 15V8m5 7V4m5 11v-5',
  list:'M8 6h13M8 12h13M8 18h13M3 6h.2M3 12h.2M3 18h.2',
  route:'M6 3v7c0 4 3 5 6 5h8m-4-4 4 4-4 4M6 16v5',
@@ -48,11 +48,15 @@ const iconPaths={
  sheet:'M5 3h9l5 5v13H5zM14 3v6h5M9 13h6m-6 4h5',
  quote:'M4 4h16v13H9l-5 4zM8 9h8m-8 4h6',
 };
-function glyph(icon:keyof typeof iconPaths){
- return '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="'+iconPaths[icon]+'"/></svg>';
+type CardSymbol=keyof typeof iconPaths|PlaceSymbol;
+function glyph(icon:CardSymbol){
+ // Paths and transformations are bundled artwork. Never serialize a name or URL from the note.
+ const travel=Object.prototype.hasOwnProperty.call(travelIcons.placeShapes,icon);
+ const path=travel?placePathMarkup(icon as PlaceSymbol):'<path d="'+iconPaths[icon as keyof typeof iconPaths]+'"/>';
+ return '<svg '+(travel?'data-place-icon="'+icon+'" ':'')+'aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
 }
-const symbols:Record<TemplateId,keyof typeof iconPaths>={
- visit:'pin',day:'calendar',ticket:'plane',stay:'pin',food:'pin',route:'route',cost:'list',
+const symbols:Record<TemplateId,CardSymbol>={
+ visit:'map-pin',day:'calendar',ticket:'airplane',stay:'bed',food:'fork-knife',route:'route',cost:'shopping-bag',
  measure:'chart',options:'list',sample:'flask',voice:'quote',claim:'sheet',verify:'check',
  brief:'sheet',milestone:'route',change:'route',digest:'list',accept:'chart',action:'check',
  support:'quote',memo:'sheet',schedule:'calendar',todo:'check'
@@ -79,7 +83,7 @@ function composedFace(design:CardDesign,checks:string,pretty:Pretty,references:s
    }else if(kind==='flight'){
      content=group('flights',([number,airline,from,to,depart,arrive])=>
        '<div><div class="np-air">'+pretty(airline||'')+'　<b>'+esc(number)+'</b></div><div class="np-pass">'+
-       '<div><b>'+esc(depart)+'</b>'+pretty(from||'')+'</div><div>'+glyph('plane')+'</div>'+
+       '<div><b>'+esc(depart)+'</b>'+pretty(from||'')+'</div><div>'+glyph('airplane')+'</div>'+
        '<div><b>'+esc(arrive)+'</b>'+pretty(to||'')+'</div></div></div>');
    }else if(kind==='checklist'){
      content=group('tasks',r=>{
@@ -101,6 +105,7 @@ function composedFace(design:CardDesign,checks:string,pretty:Pretty,references:s
 export function publishedSentence(card:SentenceFields,pretty:Pretty,o:PublicationOptions,references:string[]=[]){
  const {template:id,text,checks,design,media}=card,template=templates[id];
  const data=projectSentence(text,id),{fields:f,steps}=data;
+ const symbol=cardPlaceIcon(id,f.title||'')||symbols[id];
  const label=design?design.label||'自定义卡片':template.name;
  const tone=design?media?.pictures.length?'apricot':design.parts.some(p=>p.kind==='flight'||p.kind==='matrix')?'blue':'iris':template.tone;
  const todo=!design&&isChecklist(id)&&steps.length;
@@ -119,11 +124,11 @@ export function publishedSentence(card:SentenceFields,pretty:Pretty,o:Publicatio
    }
    if(todo)return group('tasks',({value},i)=>'<div data-done="'+(checks[i]==='1')+'">'+(checks[i]==='1'?'☑　':'☐　')+pretty(value||'')+'</div>');
    if(id==='ticket'&&f.from&&f.to)return '<div class="np-pass"><div><b>'+esc(f.depart)+'</b>'+pretty(f.from)+'</div><div>'+
-     esc([f.airline,f.number].filter(Boolean).join(' '))+glyph('plane')+'</div><div><b>'+esc(f.arrive)+'</b>'+pretty(f.to)+'</div></div>'+caption(f.dateText,f.state);
+     esc([f.airline,f.number].filter(Boolean).join(' '))+glyph('airplane')+'</div><div><b>'+esc(f.arrive)+'</b>'+pretty(f.to)+'</div></div>'+caption(f.dateText,f.state);
    if(['day','milestone','route'].includes(id)&&steps.length)return (id==='day'&&!f.span?title(f.dateText):'')+
      group('trail',(s,i)=>'<div><span>'+esc(s.label||String(i+1).padStart(2,'0'))+'</span><i></i><strong>'+pretty(s.title||s.value||'')+'</strong>'+
        (s.action?'<span>'+pretty(s.action)+'</span>':'')+'</div>');
-   if(['visit','stay','food','schedule'].includes(id)&&f.title)return '<div class="np-place">'+glyph(symbols[id])+'<div>'+title(f.title)+
+   if(['visit','stay','food','schedule'].includes(id)&&f.title)return '<div class="np-place">'+glyph(symbol)+'<div>'+title(f.title)+
      caption(f.dateText,f.endText&&'至 '+f.endText,f.time,f.nights,f.meal,f.action)+(f.detail?pretty(f.detail):'')+'</div></div>';
    if(id==='voice'&&f.quote)return '<div class="np-voice">'+pretty(f.quote)+caption(f.who&&'—　'+f.who)+'</div>';
    if(id==='sample'&&f.value)return '<div class="np-sample"><b>'+esc(f.value)+' <span>'+esc(f.unit)+'</span></b><div>'+pretty(f.detail||'')+'</div></div>';
@@ -140,6 +145,6 @@ export function publishedSentence(card:SentenceFields,pretty:Pretty,o:Publicatio
    return '<div class="np-memo">'+pretty(text)+'</div>';
  }
  return '<section class="note-card np-'+tone+'" data-template="'+(design?'agent':id)+'" aria-label="'+esc(label)+'">'+
-    '<div class="np-head">'+glyph(design?'sheet':symbols[id])+'<strong>'+esc(label)+'</strong>'+count+'</div>'+
+    '<div class="np-head">'+glyph(design?'sheet':symbol)+'<strong>'+esc(label)+'</strong>'+count+'</div>'+
     '<div class="np-face">'+album(media?.pictures||[],o)+face()+'</div></section>';
 }

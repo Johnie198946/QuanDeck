@@ -1,4 +1,5 @@
-import {mapLineStyle,mapLineSymbol} from './trip-map-link.mjs';
+import {mapLineStyle} from './trip-map-link.mjs';
+import {travelGlyphs} from './travel-glyphs.mjs';
 import travelSymbols from './travel-symbols.json' with {type:'json'};
 import {googlePlaceGuide, matchGooglePlace} from './note-place-guide.mjs';
 
@@ -122,6 +123,12 @@ export function routeOverlay(maps) {
     const placed=[];
     const atlas=Array.from(visible).filter(p=>p.atlas&&p.pixel);
     const controls=atlas.length||hostBoxes.length?controlBoxes():[];
+    for(const badge of visible){
+      if(!badge.pixel||!badge.node.dataset?.vehicle)continue;
+      const {x,y}=badge.pixel;
+      controls.push([x-14,y-14,x+14,y+14]);
+      placed.push({x,y});
+    }
     if(atlas.length)arrangeAtlas(atlas,controls);
     for(const pin of visible){
       if(!pin.pixel||pin.atlas||pin.node.dataset?.vehicle)continue;
@@ -204,7 +211,8 @@ export function routeOverlay(maps) {
   };
 }
 
-export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, matchPlace, symbols, overlay, normalize, lineSymbol) {
+export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, matchPlace, symbols, overlay, normalize, makeIcons) {
+  const icons=makeIcons(symbols);
   const notice = document.getElementById('status');
   const retry = document.getElementById('retry');
   retry.onclick = () => parent.postMessage({retryMap:true},'quandeck://app');
@@ -812,14 +820,18 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
             const transit=route?.legs?.flatMap(part=>part.steps||[]).find(step=>step.transitDetails?.transitLine)?.transitDetails?.transitLine;
             const label=journey.roadReference?'道路参考 · 非巴士轨迹':leg.label || transit?.nameShort || transit?.name || (walking?'步行':'');
             const mins=/^\d+(?:\.\d+)?s$/.test(route?.duration || '') ? Math.round(parseFloat(route.duration)/60) : undefined;
-            if(!journey.roadReference && leg.style && lineSymbol && labelAt && legs.length<=20 && typeof Marker==='function'){
+            if(!journey.roadReference && leg.style && document.createElementNS && labelAt && legs.length<=20 && typeof Marker==='function'){
               const pos=labelAt[Math.floor(labelAt.length/2)];
               const position=labelAt.length===2?{lat:(pos.lat+labelAt[0].lat)/2,lng:(pos.lng+labelAt[0].lng)/2}:pos;
-              lineSymbols.push(new Marker({map,position,content:lineSymbol(leg.style,symbols),anchorLeft:'-50%',anchorTop:'-50%',zIndex:2}));
+              lineSymbols.push(new Marker({map,position,content:icons.lineBadge(leg.style),anchorLeft:'-50%',anchorTop:'-50%',zIndex:2}));
             }else if(!noteMap.showSequence && label && labelAt && legs.length<=8 && typeof AdvancedMarkerElement==='function'){
               const badge=document.createElement('div');badge.className='leg-badge';
               badge.setAttribute('data-color',journey.roadReference?'amber':walking?'walk':i%2?'amber':'green');
-              badge.textContent=label+(mins!==undefined?' · 约 '+mins+' 分钟':'');
+              if(!journey.roadReference&&document.createElementNS){
+                const mode=leg.transitMode==='BUS'?'bus':leg.transitMode==='RAIL'?'rail':leg.mode==='bicycling'?'cycling':leg.mode;
+                badge.append(icons.transport(mode,14));
+              }
+              badge.append(label+(mins!==undefined?' · 约 '+mins+' 分钟':''));
               new AdvancedMarkerElement({map,position:labelAt[Math.floor(labelAt.length/2)],content:badge,anchorLeft:"10px",anchorTop:"-50%",zIndex:2});
             }
           }
@@ -898,17 +910,11 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
           const node=document.createElement('button');node.type='button';node.className=stops.length>1||quiet?'pin route-stop':'pin';
           const disc=document.createElement('span');disc.className='photo';disc.setAttribute('aria-hidden','true');
           const number=document.createElement('span');number.className='stop-number';number.textContent=String(i+1);
-          if(noteMap.showSequence && document.createElementNS) {
+          if(document.createElementNS) {
             const glyph=Object.hasOwn(symbols,place.glyph)?place.glyph:'map-pin';
-            const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-            for(const [key,value] of Object.entries({viewBox:'0 0 24 24',width:'17',height:'17',stroke:'currentColor',
-              'stroke-linecap':'round','stroke-linejoin':'round','stroke-width':'1.8',fill:'none'}))svg.setAttribute(key,value);
-            const path=document.createElementNS('http://www.w3.org/2000/svg','path');
-            path.setAttribute('d',symbols[glyph]);
-            if(glyph==='airplane')path.setAttribute('transform','rotate(38 12 12)');
-            svg.append(path);disc.append(svg);node.setAttribute('data-glyph',glyph);
+            disc.append(icons.place(glyph));node.setAttribute('data-glyph',glyph);
           }
-          disc.append(number);
+          if(stops.length>1&&!atlasPins)disc.append(number);
           const name=document.createElement('span');name.className='name';name.textContent=place.label;
           node.append(disc,name);node.setAttribute('aria-label',stops.length>1?'第 '+(i+1)+' 站，'+place.label:place.label);node.setAttribute('aria-pressed',String(i===selected));
           if(atlasPins){
@@ -940,7 +946,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
             const chosen=marks.get(index);
             emit({stop:index,coordinate:{lat:chosen.position.lat,lon:chosen.position.lng,placeId:chosen.placeId}});
           };
-          const marker=new Marker({map,position,title:place.label,content:node,...(quiet&&{atlas:atlasPins,index:i}),anchorLeft:stops.length>1?"-16px":"-8px",anchorTop:"-50%",zIndex:i===selected?1000:1});
+          const marker=new Marker({map,position,title:place.label,content:node,...(quiet&&{atlas:atlasPins,index:i}),anchorLeft:"-16px",anchorTop:"-50%",zIndex:i===selected?1000:1});
           slot={node,disc,marker,rank,position};marks.set(i,slot);
         } else if(rank>slot.rank){
           if(stops.length===1 && (slot.position.lat!==position.lat || slot.position.lng!==position.lng))fit=false;
@@ -1009,8 +1015,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
         if(author)return {url:photo.thumburl,source:photo.descriptionurl,credit:author+' · '+license+' · 圆形裁切'};
       }
       function showAvatar(slot,img) {
-        slot.disc.append(img);
-        slot.disc.setAttribute('data-photo','true');
+        img.alt='';slot.disc.after(img);
       }
       const photos=[];
       async function mark(place,i) {
@@ -1054,7 +1059,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
             showAvatar(slot,await loadedImage(photo.url));
             credit(photo.credit,photo.source);
           }
-        } catch { /* Keep the numbered avatar if neither photo can be loaded. */ }
+        } catch { /* The place icon remains visible without a photo. */ }
       }
       emit({mapReady:true,...(reuse && {replaceable:true})});
       if(noteMap.nativeJourneys && legs.length) void loadJourneys();
@@ -1157,34 +1162,35 @@ export function noteMapPage(nonce) {
     .pin:after{content:'';position:absolute;left:50%;bottom:-4px;transform:rotate(45deg);height:6px;width:6px;background:inherit;border:solid #a2b4a8;border-width:0 1px 1px 0}
     .pin[aria-pressed=true]{border-color:#425e50;background:#eff8f1}.pin:focus-visible{outline:2px solid #285c42;outline-offset:2px}
     .photo{position:relative;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;overflow:hidden;background:#deebe1;color:#365044;font-size:11px}
-    .photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.name{max-width:140px;overflow:hidden;text-overflow:ellipsis}.kind{font:13px system-ui}
+    .name{max-width:140px;overflow:hidden;text-overflow:ellipsis}.kind{font:13px system-ui}
     .pin{background:none;border:0;box-shadow:none;padding:0;gap:3px;color:#181a20}.pin:after,.pin .kind{display:none}
-    .pin .photo{width:15px;height:15px;box-sizing:border-box;border:2px solid #161b21;background:white;font-size:0;overflow:visible}
-    .pin .photo img{display:none}.pin .name{padding:5px 9px;background:white;border-radius:999px;box-shadow:0 2px 5px #17212330}
+    .pin .photo{width:32px;height:32px;flex:none;box-sizing:border-box;border:2px solid white;background:white;color:#1c1c1c;
+      font-size:0;overflow:visible;box-shadow:0 1px 6px #0003}
+    .pin .name{padding:5px 9px;background:white;border-radius:999px;box-shadow:0 2px 5px #17212330}
     .pin[aria-pressed=true]{background:none}.pin[aria-pressed=true] .name{outline:1px solid #383d42}
     .pin.route-stop{gap:6px;padding:3px 9px 3px 3px;min-height:32px;border:1px solid #20212433;
       border-radius:999px;background:#fff;color:#202124;box-shadow:0 2px 5px #2021242e;max-width:178px}
-    .route-stop .photo{flex:none;width:24px;height:24px;border:0;background:#eceeef;color:#202124;font-size:11px;overflow:hidden}
-    .route-stop .photo img{display:none;border-radius:50%;pointer-events:none}
-    .route-stop .photo[data-photo] img{display:block}
-    .route-stop .photo[data-photo] .stop-number{visibility:hidden}
+    .route-stop .photo{width:24px;height:24px;border:0;box-shadow:none}
+    .route-stop>img{width:22px;height:22px;border-radius:50%;object-fit:cover;pointer-events:none}
+    .pin:not(.route-stop):is([aria-pressed=true],:focus-visible,:hover) :is(.photo,.name),
+    .pin.route-stop:is([aria-pressed=true],:focus-visible,:hover),.pin.route-stop:is([aria-pressed=true],:focus-visible,:hover) .photo{background:#1c1c1c;color:white}
     .route-stop .name{padding:0;background:none;border-radius:0;box-shadow:none;outline:none}
     .route-stop[aria-pressed=true]{border-color:#202124}
-    .route-stop[aria-pressed=true] .photo{background:#202124;color:#fff}
     .route-stop[aria-pressed=true] .name{outline:none}
     .route-focus .pin.route-stop{border-radius:50%;width:34px;height:34px;padding:0;border:2px solid white;box-shadow:0 1px 6px #0003;cursor:pointer}
     .route-focus .pin.route-stop:before{content:'';position:absolute;z-index:-1;pointer-events:none;height:1px;background:#2229;
       left:calc(50% + min(0px,var(--anchor-x,0px)));right:calc(50% - max(0px,var(--anchor-x,0px)));top:50%}
     .route-focus .pin .photo{width:30px;height:30px;background:white;overflow:visible}
     .route-focus .pin[aria-pressed=true] .photo{background:#171717;color:white}
-    .route-focus .pin .stop-number{position:absolute;right:-4px;top:-5px;border:1px solid white;background:#181818;color:#fff;border-radius:99px;font-size:9px;min-width:15px;line-height:13px}
+    .pin .stop-number{position:absolute;right:-5px;top:-6px;box-sizing:border-box;padding:0 3px;border:1px solid white;background:#181818;color:#fff;border-radius:99px;font-size:9px;min-width:15px;line-height:13px}
+    .route-focus .pin:is([aria-pressed=true],:hover,:focus-visible) .stop-number{color:#191919;background:#fff;border-color:#191919}
     .route-focus .pin .name{display:none;position:absolute;left:50%;transform:translateX(-50%);bottom:calc(100% + 6px);max-width:min(170px,49vw);
       font-size:12px;color:#191919;border-radius:16px;background:white;padding:6px 10px;box-shadow:0 1px 6px #0002;pointer-events:none}
     .route-focus .pin:is([aria-pressed=true],:focus-visible,:hover) .name{display:block}
     .route-focus .pin[data-below=true] .name{top:calc(100% + 7px);bottom:auto}
     .route-focus .pin[data-side=left] .name{left:auto;right:-4px;transform:none}
     .route-focus .pin[data-side=right] .name{left:-4px;transform:none}
-    .route-focus .pin[hidden],.route-focus .pin[data-atlas] .stop-number{display:none}
+    .route-focus .pin[hidden]{display:none}
     .route-focus .pin[data-atlas]{background:#fff;border-color:#fff;color:#222;transition:box-shadow .16s}
     .route-focus .pin[data-atlas]:has(.price){width:auto;padding-right:7px;gap:2px;border-radius:20px}
     .route-focus .pin[data-atlas] .price{font-size:11px;line-height:14px}
@@ -1203,7 +1209,7 @@ export function noteMapPage(nonce) {
     .visual-credit{position:absolute;bottom:0;left:0;right:0;padding:2px 4px;background:#fffe;display:flex;gap:2px 5px;flex-wrap:wrap;
       color:#252525;font:10px/1.2 system-ui}
     .visual-credit a{color:inherit}
-    .leg-badge{pointer-events:none;max-width:165px;border:1px solid #83cbb0;border-radius:12px;padding:5px 8px;background:#e6f8ee;color:#07583c;box-shadow:0 2px 6px #18232124;font-weight:700}
+    .leg-badge{display:inline-flex;align-items:center;gap:5px;pointer-events:none;max-width:165px;border:1px solid #83cbb0;border-radius:12px;padding:5px 8px;background:#e6f8ee;color:#07583c;box-shadow:0 2px 6px #18232124;font-weight:700}
     .leg-badge[data-color=amber]{background:#fff4d4;border-color:#f2bf5e;color:#704300}
     .leg-badge[data-color=walk]{background:white;border-color:#e8edf6;color:#1956d8}
     #map-controls:not([hidden]){position:absolute;inset:0;pointer-events:none}
@@ -1244,5 +1250,5 @@ export function noteMapPage(nonce) {
   </style><div id="map" aria-label="Google 地图"></div><p id="status" role="status">正在加载行程地图…</p><button id="retry" hidden>重试地图</button>
   <div id="map-controls" hidden><button id="map-layers" type="button" aria-label="切换地图图层" title="切换到地形图" aria-pressed="false"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="m2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg> <span>图层</span></button><button id="map-fit" type="button" aria-label="显示全部地点" title="显示全部地点"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5"/><circle cx="12" cy="12" r="3"/></svg></button><div><button id="map-plus" type="button" aria-label="放大地图">＋</button><button id="map-minus" type="button" aria-label="缩小地图">−</button></div></div>
   <details id="pending-layers" hidden><summary id="pending-count"></summary><div id="pending-names"></div></details>
-  <details id="credits" hidden><summary>图片与路线来源</summary><div id="sources"></div></details><script nonce="${nonce}">(${runNoteMap.toString()})(${queryJourney.toString()},${referenceJourney.toString()},${googlePlaceGuide.toString()},${matchGooglePlace.toString()},${JSON.stringify(travelSymbols)},${routeOverlay.toString()},(input,glyphs)=>(${noteMapRequest.toString()})(input,glyphs,${mapLineStyle.toString()}),${mapLineSymbol.toString()});</script></html>`;
+  <details id="credits" hidden><summary>图片与路线来源</summary><div id="sources"></div></details><script nonce="${nonce}">(${runNoteMap.toString()})(${queryJourney.toString()},${referenceJourney.toString()},${googlePlaceGuide.toString()},${matchGooglePlace.toString()},${JSON.stringify(travelSymbols)},${routeOverlay.toString()},(input,glyphs)=>(${noteMapRequest.toString()})(input,glyphs,${mapLineStyle.toString()}),${travelGlyphs.toString()});</script></html>`;
 }

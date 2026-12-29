@@ -11,8 +11,8 @@ import {AlbumReview,RouteReview} from './PlanReview';
 import {VenueReview} from './VenueReview';
 import {useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {TripPlaceThumb} from './TripPlaceThumb';
-import {placeIcon} from '../../../src/data/maps/placeSymbol';
-import {Icon,type IconName} from '../../../src/components/ui/Icon';
+import {itemIcon} from '../../../src/data/maps/transportShapes';
+import {Icon} from '../../../src/components/ui/Icon';
 import {newTripItem,type TripDay,type TripItem} from '../../../src/data/tripPlan';
 import {tripPhotos,modeName,travelDay,daySubject} from '../../../src/data/travelStudio';
 import {betweenVisits,directions,legNotice,visitWindow} from '../../../src/data/maps/studioRoute';
@@ -20,7 +20,7 @@ import {Picture,PlaceCover} from './Pictures';
 import {linkedVisitCover} from '../../../src/data/activityPictures';
 import {albumVenue} from '../../../src/data/reviewAlbumTargets';
 import {useStudio} from './context';
-import {PlanPrompt,ChangedDates,glyph,DayMap,DayAdvice,Evidence} from './Journey';
+import {PlanPrompt,ChangedDates,DayMap,DayAdvice,Evidence} from './Journey';
 import {BudgetButton} from './Budget';
 import {TravelDates} from './TravelDates';
 import {SuggestRoute} from './SuggestRoute';
@@ -42,12 +42,6 @@ export function DateRange({soft=false}:{soft?:boolean}){
     <Icon name="calendar" size={15}/>{start?dateLabel(start,0)+(n?' – '+(start.slice(0,7)===end.slice(0,7)?Number(end.slice(8))+' 日':dateLabel(end,n)):''):'设置行程日期'}
     {soft&&<Icon name="chevron-down" size={11}/>}
   </button>;
-}
-export function iconFor(item:TripItem):IconName{
-  const mode=item.journey?.mode;
-  if(mode&&mode!=='visit')return glyph[mode];
-  const point=item.map?.from;
-  return item.category==='stay'?'bed':item.category==='food'&&(!point?.kind||point.kind==='地点')?'fork-knife':placeIcon(point?.kind||item.category,point?.label||item.title);
 }
 function colorFor(item:TripItem){
   const mode=item.journey?.mode;
@@ -100,7 +94,7 @@ export function Calendar(){
         {d.items.map(item=><button type="button" key={item.id} className="qds-block" onClick={()=>arrange(item,i)} data-color={colorFor(item)}>
           {item.journey?.mode==='visit'&&item.journey.placeKey&&item.map?.from&&
             <TripPlaceThumb place={cards.get(item.journey.placeKey)} point={item.map.from}/>}
-          <span><Icon name={iconFor(item)} size={13}/>{visitWindow(item)}</span>
+          <span><Icon name={itemIcon(item)} size={13}/>{visitWindow(item)}</span>
           <strong>{item.title}</strong><small>{item.journey&&item.journey.mode!=='visit'?modeName[item.journey.mode]+' · ':''}{pendingArrival(item)?'抵达待核':item.visitTime?item.visitTime.minutes+' 分钟':'安排时间'}</small>{item.travelerNote&&<small className="qds-calendar-note">{item.travelerNote}</small>}
         </button>)}
         {!d.items.length&&<button type="button" className="qds-text" onClick={()=>arrange(newTripItem(),i)}>添加安排</button>}
@@ -145,7 +139,7 @@ function AgendaItem({item,index,reading,previous,next}:{item:TripItem;index:numb
         <time>{when[0]}<small>{when[1]}</small></time>
         {preview?<PlaceCover place={place} compact="slot">{title}</PlaceCover>:<>
           {place&&photos.length?<span className="qds-visual"><Picture photos={photos} alt={move?place.name+' · 到达处':place.name}/></span>:
-            <span className="qds-mode" data-color={colorFor(item)}><Icon name={iconFor(item)} size={17}/></span>}
+            <span className="qds-mode" data-color={colorFor(item)}><Icon name={itemIcon(item)} size={17}/></span>}
           <span className="qds-slot-title">{title}</span>
         </>}
       </button>

@@ -2,6 +2,8 @@ import { sessionValues } from '../../src/integration/protectedStorage';
 import {queueUnownedNoteFiles} from '../../src/data/noteArtworkFiles';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Icon} from '../../src/components/ui/Icon';
+import {AtlasModeIcon} from './routeAtlasModes';
+import {placeIcon} from '../../src/data/maps/placeSymbol';
 import {flightSearchSeed,atlasModeNames,atlasNoteMap,type AtlasMode,type AtlasRouteInput,type AtlasStop} from '../../src/data/maps/confirmedRoute';
 import {resolveGoogleAtlasRoute} from '../../src/data/maps/googleAtlasRoute';
 import {atlasFileIds} from '../../src/data/maps/routeAtlasTypes';
@@ -165,10 +167,10 @@ export function NoteRouteBlock({noteId,blockId,versionId,title,onSave,onRemove}:
       <ol>{rows.map((row,i)=>{
         const label=stopLabel(i,rows.length);
         return <li key={row.id} data-row={row.id}>
-          {i>0 && <select className="qnr-mode" aria-label={'第 '+i+' 段交通方式'} value={row.mode} onChange={e=>{
+          {i>0 && <span className="qnr-mode-choice"><AtlasModeIcon mode={row.mode} size={14}/><select className="qnr-mode" aria-label={'第 '+i+' 段交通方式'} value={row.mode} onChange={e=>{
             const mode=e.currentTarget.value as AtlasMode;
             setRows(previous=>previous.map(item=>item.id===row.id?{...item,mode,service:undefined}:item));
-          }}>{Object.entries(atlasModeNames).map(([value,text])=><option value={value} key={value}>{text}</option>)}</select>}
+          }}>{Object.entries(atlasModeNames).map(([value,text])=><option value={value} key={value}>{text}</option>)}</select></span>}
           {i>0 && ['rail','bus','transit','flight','ferry'].includes(row.mode) &&
             <input className="qnr-service-name" aria-label={'第 '+i+' 段线路名称'} placeholder={row.mode==='flight'?'航司或航班':'线路名称（选填）'} value={row.service??''}
               onChange={e=>{const service=e.currentTarget.value;setRows(previous=>previous.map(item=>item.id===row.id?{...item,service}:item));}}/>}
@@ -176,7 +178,7 @@ export function NoteRouteBlock({noteId,blockId,versionId,title,onSave,onRemove}:
             <button className="qnr-place" type="button" aria-label={'选择'+label} aria-expanded={picker?.id===row.id}
               onClick={()=>setPicker(picker?.id===row.id?undefined:pickerFor(row))}>
               {row.place?<PlaceThumb place={row.place}/>:<span className="qnr-icon"><Icon name="map-pin" size={19}/></span>}
-              <span><strong>{row.place?.label || row.query || label}</strong><small>{row.place?label:row.query?'请选择搜索结果':'搜索地点'}</small></span>
+              <span><strong>{row.place&&<Icon name={placeIcon(row.place.kind,row.place.label)} size={14}/>}{row.place?.label || row.query || label}</strong><small>{row.place?label:row.query?'请选择搜索结果':'搜索地点'}</small></span>
             </button>
             {i>0 && i<rows.length-1 && <div className="qnr-row-actions">
               {i>1 && <button type="button" aria-label={'上移'+label} onClick={()=>move(i,i-1)}>↑</button>}

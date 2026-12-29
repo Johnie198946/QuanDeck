@@ -1,3 +1,4 @@
+import {placeIcon} from '../../src/data/maps/placeSymbol';
 import { LoadingState } from '../../src/components/ui/LoadingState';
 import type {GoogleNoteRoute} from '../../src/data/noteMap';
 import {createPortal} from 'react-dom';
@@ -210,10 +211,10 @@ export function NoteReading({embedded=false,work,workRequest,discussionProjectId
     ? [{title:location.place.label,route:{from:location.place,mode:'walking' as const}}] : sidebarRoutes;
   const headerRoute=routes[0];
   const headerPlace=location.place ? {
-    label:location.place.label,editable:true,
+    label:location.place.label,icon:placeIcon(location.place.locationType,location.place.label),editable:true,
     open:(source:HTMLElement)=>open({kind:'place',...location,presentation:'guide'},source),
   } : headerRoute ? {
-    label:headerRoute.title,editable:false,
+    label:headerRoute.title,icon:'map' as const,editable:false,
     open:(source:HTMLElement)=>open({kind:'place',presentation:'map',place:headerRoute.route.from,mapRoute:headerRoute.route,readOnly:true},source),
   } : emptyMap && currentLabel ? {
     label:'当前位置 · '+currentLabel,editable:false,

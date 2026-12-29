@@ -1,3 +1,4 @@
+import {placeIcon} from '../../../src/data/maps/placeSymbol';
 import {arrivalDay,routeHighlights,routeMinutes,transitChanges} from '../../../src/data/tripRouteComparison';
 import {useRef,useState,type CSSProperties} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
@@ -207,14 +208,14 @@ export function MapImportPanel({route,selected,select,refresh,close,verify,repla
     {!!nearCount&&<section className="qds-ride-near" ref={nearby}>
       <h4>{route.heading||'探索'+route.stops.at(-1)?.label+'周边'}</h4>
       {!!topics.length&&<nav aria-label="在高德地图探索终点周边" className="qds-amap-topics">
-        {topics.map(({name,url})=><a key={name} href={url} target="_blank" rel="noreferrer">{name} ↗</a>)}
+        {topics.map(({name,url})=><a key={name} href={url} target="_blank" rel="noreferrer"><Icon name={placeIcon(undefined,name)} size={13}/>{name} ↗</a>)}
       </nav>}
       <div>{route.nearby.map((p,i)=><button key={i} type="button" title={'查看并添加'+p.name}
         onClick={()=>{
           const text=p.name+'\n'+nearbyLink(p,route);
           if(addNearby)addNearby(text);else capturePlace({text});
         }}>
-        {p.image&&<img alt="" loading="lazy" referrerPolicy="no-referrer" src={p.image} onError={e=>{e.currentTarget.hidden=true}}/>}
+        <i><Icon name={placeIcon(undefined,p.name)} size={23}/>{p.image&&<img alt="" loading="lazy" referrerPolicy="no-referrer" src={p.image} onError={e=>{e.currentTarget.hidden=true}}/>}</i>
         <b>{p.name}</b><small>{p.rating?'★ '+p.rating.toFixed(1)+' · ':''}添加地点</small>
       </button>)}</div>
     </section>}

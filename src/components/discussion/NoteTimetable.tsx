@@ -3,6 +3,8 @@ import { desktopHost, type GoogleNotePoint } from '../../integration/desktop';
 import { readJourneyPlans, readPublishedPlan, type JourneyPlan, type JourneyQuery, type Ride } from '../../data/noteTimetable';
 import { getEizanDepartures } from '../../data/eizanTimetable';
 import { travelMapsUrl, type PublishedRide, type TravelPhoto } from '../../data/travelRoute';
+import { legIcon, type ModeIcon } from '../../data/maps/transportShapes';
+import { placeIcon } from '../../data/maps/placeSymbol';
 import { Icon } from '../ui/Icon';
 import './note-timetable.css';
 
@@ -66,7 +68,7 @@ type CardProps = {
   onStop?: (point: GoogleNotePoint) => void;
   map?: ReactNode;
 };
-type TimelineRow = { point?: GoogleNotePoint; title: string; time?: string; line?: string; description?: string; duration?: number };
+type TimelineRow = { icon?: ModeIcon; point?: GoogleNotePoint; title: string; time?: string; line?: string; description?: string; duration?: number };
 
 function minuteRange(start?: Ride['start'], end?: Ride['end']) {
   if (!start || !end) return;
@@ -101,6 +103,7 @@ function timeline(legs: TimetableLeg[], plans: (JourneyPlan | undefined)[]) {
       const start = showTime(ride?.start,first);
       const endOfPrevious = showTime(lastRide?.end,first);
       rows.push({
+        icon: legIcon(leg.mode,ride?.vehicle || leg.transitMode),
         point: j === 0 ? leg.from : undefined,
         title: rows.length ? [j ? ride?.board : leg.from.label,'换乘'].filter(Boolean).join(' ')
           : leg.from.label+(leg.mode === 'transit' ? ' 上车' : ' 出发'),
@@ -172,6 +175,8 @@ function RouteCard({legs,title,subtitle,tips,photo,onMap,onStop,map}: CardProps)
   const start = legs[0].from;
   const heading = title || start.label+' → '+end.label;
   const mode = legs.some(leg => leg.mode === 'transit') ? 'transit' : legs[0].mode;
+  const primary = legs.findIndex(leg=>leg.mode===mode);
+  const modeSymbol = legIcon(mode,plans[primary]?.rides[0]?.vehicle || legs[primary].transitMode);
   const finalPlan = plans.at(-1);
   const terminalWalk = legs.length > 1 && legs.at(-1)?.mode === 'walking';
   const arrival = terminalWalk && finalPlan?.duration !== undefined
@@ -206,42 +211,42 @@ function RouteCard({legs,title,subtitle,tips,photo,onMap,onStop,map}: CardProps)
   const summary = [journeyMinutes !== undefined && '全程约 '+duration(journeyMinutes),mode === 'transit' && '换乘 '+Math.max(0,rows.length-2)+' 次'].filter(Boolean).join('，');
   const notes = [...(summary?[summary]:[]),...(tips ?? [])];
   const mapButton = onMap
-    ? <button type="button" className="qd-route-card-map" aria-label="查看行程地图" onClick={onMap}><Icon name="pin" size={16}/>查看地图 <Icon name="external" size={13}/></button>
-    : <a className="qd-route-card-map" href={external} target="_blank" rel="noreferrer"><Icon name="pin" size={16}/>查看地图 <Icon name="external" size={13}/></a>;
+    ? <button type="button" className="qd-route-card-map" aria-label="查看行程地图" onClick={onMap}><Icon name="map" size={16}/>查看地图 <Icon name="external" size={13}/></button>
+    : <a className="qd-route-card-map" href={external} target="_blank" rel="noreferrer"><Icon name="map" size={16}/>查看地图 <Icon name="external" size={13}/></a>;
   const photoImage = hasPhoto ? <img src={photoSrc} alt="" loading="lazy" referrerPolicy="no-referrer" onError={()=>setFailedPhoto(photoSrc)}/> : null;
   return <article ref={holder} role="group" aria-label="行程与时刻表" className="qd-route-card" data-layout={long?'side':'hero'}
     data-photo={hasPhoto || undefined} contentEditable={false}>
     <div className="qd-route-card-inner">
       <header className="qd-route-card-heading">
         {!long && photoImage}
-        {long && <span className="qd-route-card-mode"><Icon name={mode==='transit'?'train':'map'} size={26}/></span>}
+        {long && <span className="qd-route-card-mode"><Icon name={modeSymbol} size={26}/></span>}
         <div><h4>{heading}</h4><p>{long?'推荐路线 · '+modeNames[mode]:subtitle || modeNames[mode]}</p></div>
       </header>
       <div className="qd-route-card-body">
         <div className="qd-route-card-metrics">
           {journeyMinutes !== undefined && <span><Icon name="clock" size={20}/>约 {duration(journeyMinutes)}</span>}
           {fare && <span><i className="qd-route-card-fare" aria-hidden="true">¥</i>{fare}</span>}
-          {walking > 0 && <span><RouteGlyph name="walk"/>步行约 {duration(walking)}</span>}
+          {walking > 0 && <span><Icon name="walking" size={21}/>步行约 {duration(walking)}</span>}
           {!long && mapButton}
         </div>
         <ol className="qd-route-card-timeline">
           {rows.map((row,i)=>{
             const end = i===rows.length-1;
             return <li key={i} data-node={end?'arrival':i?'transfer':'start'}>
-              <span className="qd-route-card-marker">{end ? <RouteGlyph name="pin"/> : i > 0 && !long ? '⇄' : null}</span>
+              <span className="qd-route-card-marker"><Icon name={row.point ? placeIcon(row.point.kind,row.point.label) : row.icon || modeSymbol} size={18}/></span>
               <div className="qd-route-card-row-title">
                 {onStop && row.point ? <button type="button" onClick={()=>onStop(row.point!)}>{row.title}</button> : <b>{row.title}</b>}
                 {row.time && <time>{row.time}</time>}
               </div>
               {(row.line || row.description) && <div className="qd-route-card-row-copy">
-                {row.line && <span className="qd-route-card-line" data-tone={i%2?'amber':'green'}>{!long && <Icon name={mode==='transit'?'train':'map'} size={17}/>} {row.line}</span>}
+                {row.line && <span className="qd-route-card-line" data-tone={i%2?'amber':'green'}><Icon name={row.icon || modeSymbol} size={17}/> {row.line}</span>}
                 {row.description && <span>{row.description}</span>}
                 {row.duration !== undefined && <span className="qd-route-card-minutes">（约 {duration(row.duration)}）</span>}
               </div>}
             </li>;
           })}
         </ol>
-        {!long && notes.length>0 && <aside className="qd-route-card-tips"><strong><RouteGlyph name="mountain"/>小贴士</strong>
+        {!long && notes.length>0 && <aside className="qd-route-card-tips"><strong><Icon name="mountain" size={21}/>小贴士</strong>
           <ul>{notes.map((tip,i)=><li key={i}>{tip}</li>)}</ul></aside>}
         {status && <small className="qd-route-card-status" role="status">{status}</small>}
       </div>
@@ -266,13 +271,4 @@ function RouteCard({legs,title,subtitle,tips,photo,onMap,onStop,map}: CardProps)
       {Object.values(results).some(result=>result.issue) && <button type="button" onClick={()=>retry(i=>i+1)}>重试</button>}
     </details>
   </article>;
-}
-
-function RouteGlyph({name}:{name:'walk'|'pin'|'mountain'}) {
-  const paths = {
-    walk: <><circle cx="14" cy="4" r="2" fill="currentColor" stroke="none"/><path d="m6 11 4-4 3 .5 3 5 4 1m-8-6-2 8-4 6m5-7 4 3 1 4"/></>,
-    pin: <path fill="currentColor" stroke="none" fillRule="evenodd" d="M12 1a8 8 0 0 1 8 8c0 5-8 14-8 14S4 14 4 9a8 8 0 0 1 8-8Zm0 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/>,
-    mountain: <path fill="currentColor" stroke="none" d="M1 20 7 9a2 2 0 0 1 3 0l1 2 4-8a2 2 0 0 1 3 0l6 17Z"/>,
-  };
-  return <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>;
 }

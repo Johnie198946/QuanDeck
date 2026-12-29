@@ -51,9 +51,12 @@ export function endpointsOnly(route:MapRoutePreview){
 }
 
 const mapStop=({label,address,placeId,lat,lon}:MapStop):GoogleNotePoint=>({label,address,placeId,lat,lon});
-function station(stop:MapStation):GoogleNotePoint{
+function station(stop:MapStation,service?:MapStep['mode']):GoogleNotePoint{
   const {name:label,lat,lon,rail}=stop;
-  return {label,lat,lon,...rail&&lat!=null&&lon!=null&&{openSource:railSource},kind:'车站'};
+  // A walking leg may name the next platform. Only assign a type from
+  // that service, never infer a train from the existence of a stop.
+  const kind=rail||service==='rail'?'车站':service==='bus'?'公交站':service==='ferry'?'码头':undefined;
+  return {label,lat,lon,...rail&&lat!=null&&lon!=null&&{openSource:railSource},kind};
 }
 export function importedRoute(route:Pick<MapRoutePreview,'stops'|'mode'|'options'|'provider'>,index:number):GoogleNoteRoute{
   // The generic map container has four base modes. AMap always renders
@@ -73,7 +76,7 @@ export function importedRoute(route:Pick<MapRoutePreview,'stops'|'mode'|'options
       const terminal=i===steps.length-1;
       const arrival=step.to||next?.from;
       const point=terminal?step.to?.rail?{...station(step.to),label:end.label}:end:
-        arrival?station(arrival):route.provider==='amap'&&step.coordinates?.length?
+        arrival?station(arrival,step.mode==='walking'?next?.mode:step.mode):route.provider==='amap'&&step.coordinates?.length?
           {label:'换乘点',lon:step.coordinates.at(-1)![0],lat:step.coordinates.at(-1)![1]}:undefined;
       if(!point)continue;
       if(route.provider==='amap'&&!terminal&&point.lat==null&&step.coordinates?.length){
@@ -87,11 +90,11 @@ export function importedRoute(route:Pick<MapRoutePreview,'stops'|'mode'|'options
       // preserve both, without inventing a ride between them.
       if(i>0&&step.from&&steps[i-1].to&&step.from.name!==steps[i-1].to?.name){
         legs.push({from:stops.length-1,to:stops.length,mode:'walking',label:'换乘',style:mapLineStyle('walking')});
-        stops.push(station(step.from));
+        stops.push(station(step.from,step.mode));
       }
       if(step.railwayFrom){
         legs.push({from:stops.length-1,to:stops.length,mode,label,transitMode,style});
-        stops.push(station(step.railwayFrom));
+        stops.push(station(step.railwayFrom,step.mode));
       }
       legs.push({from:stops.length-1,to:stops.length,mode,label,transitMode,style,
         railway:step.railway,coordinates:step.railway?.points||step.coordinates});

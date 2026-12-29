@@ -59,15 +59,16 @@ export function placeTripLabels(entries:Pin[],view:L.Point,selected:number,overv
     else if(inside)groups.push({pin,size:1,members:[pin.index]});
   }
   // One layout read pass, then only transform and style writes during motion.
-  const widths=groups.map(({pin,size})=>{
+  const widths=groups.map(({pin})=>{
     const name=pin.el!.querySelector<HTMLElement>('.qr-map-name');
-    return Math.round(Math.min(188,Math.max(80,(name?.scrollWidth||Array.from(name?.textContent||'').length*13)+52+(size>1?20:0)),view.x*.55)/2);
+    const price=pin.el!.querySelector<HTMLElement>('.qr-pin-price')?.offsetWidth||0;
+    return Math.round(Math.min(188,Math.max(80,(name?.scrollWidth||Array.from(name?.textContent||'').length*13)+52+(price?price+6:0)),view.x*.55)/2);
   });
   for(const [i,{pin:{el,point,marker,index},size}] of groups.entries()){
     const active=index===selected;
     const free=(x:number,y:number,h:number)=>x-h>6&&x+h<view.x-6&&y>=top&&y<=bottom&&
       !controls.some(([left,top,right,bottom])=>x+h+8>left&&x-h-8<right&&y+20>top&&y-20<bottom)&&
-      !taken.some(b=>Math.abs(x-b.x)<h+b.half+8&&Math.abs(y-b.y)<38);
+      !taken.some(b=>Math.abs(x-b.x)<h+b.half+8&&Math.abs(y-b.y)<42);
     let fit:Anchor|undefined;
     for(const half of [widths[i],17]){
       const edge=half+10;
@@ -91,7 +92,9 @@ export function placeTripLabels(entries:Pin[],view:L.Point,selected:number,overv
     el.dataset.members=groups[i].members.sort((a,b)=>a-b).join(',');
     el.dataset.cluster=size>1?String(size):'';
     el.style.setProperty('--qd-count','"'+el.dataset.cluster+'"');
-    el.setAttribute('aria-label',marker.options.title+(size>1?'，附近共 '+size+' 处，放大查看':''));
+    const order=el.firstElementChild?.getAttribute('data-order');
+    el.setAttribute('aria-label',(order?'第 '+order.replace(/·/g,'、')+' 站，':'')+marker.options.title+
+      (size>1?'，附近共 '+size+' 处，放大查看':''));
     el.style.setProperty('--qd-size',String(spot.half*2)+'px');
     el.style.setProperty('--qd-dx',dx+'px');el.style.setProperty('--qd-dy',dy+'px');
     el.style.setProperty('--qr-lead-angle',Math.atan2(dy,dx)+'rad');

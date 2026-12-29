@@ -19,7 +19,7 @@ export function TravelStrip(){
   if(!motor.length&&!check)return null;
   return <div className="qds-transit-summary">
     {!!motor.length&&<button type="button" onClick={()=>go('traffic')}>
-      <Icon name="train" size={18}/><span><b>交通衔接</b><small>{motor.length} 段{rail.length?' · 已对照 '+rail.length+' 段时刻表':''}</small></span>
+      <Icon name="transit" size={18}/><span><b>交通衔接</b><small>{motor.length} 段{rail.length?' · 已对照 '+rail.length+' 段时刻表':''}</small></span>
       {unverified>0&&<em>{unverified} 处待核</em>}<Icon name="chevron-right" size={14}/>
     </button>}
     {tab==='body'&&check&&<button type="button" data-status="check" onClick={()=>{
@@ -29,7 +29,7 @@ export function TravelStrip(){
       <Icon name="alert" size={15}/><span>{check.day?'第 '+check.day+' 天 · ':''}{check.why}</span><b>去核对</b><Icon name="chevron-right" size={13}/>
     </button>}
     {tab==='body'&&options.length>0&&<button type="button" data-status="choice" onClick={()=>chooseLeg(options[0].item.id,options[0].day)}>
-      <Icon name="train" size={15}/><span>有 {options.length} 段建议时间可对照铁路班次</span><b>对照班次</b><Icon name="chevron-right" size={13}/>
+      <Icon name="ride-rail" size={15}/><span>有 {options.length} 段建议时间可对照铁路班次</span><b>对照班次</b><Icon name="chevron-right" size={13}/>
     </button>}
   </div>;
 }

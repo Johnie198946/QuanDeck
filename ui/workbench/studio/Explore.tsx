@@ -1,3 +1,4 @@
+import {placeIcon} from '../../../src/data/maps/placeSymbol';
 import {PlaceTime,SavedTime} from './TimeRail';
 import {PrivateMaterials} from '../../../src/components/settings/PrivateMaterials';
 import {coverList} from '../../../src/data/placePreview';
@@ -58,7 +59,7 @@ export function PlaceTile({place,choose}:{place:StudioPlace;choose?:{label:strin
       <PlaceCover place={place} count>
         {day>=0&&<b>{date?compactDate(date,day):'第 '+(day+1)+' 天'} {pass?'途经':camera?.label||'已排'}</b>}
       </PlaceCover>
-      <strong title={title}>{title}</strong>
+      <strong title={title}><Icon name={placeIcon(place.point.kind||place.kind,place.name)} size={15}/>{title}</strong>
       <span className="qds-meta">{[place.region,title!==place.name?place.name:place.kind].filter(Boolean).join(' · ')}</span>
       <PlaceTime place={place} date={date}/>
       {fit&&<span className="qds-fit">{(fit.label||showVisit||info.catalogAt)&&<em>{fit.label||'推荐理由'}</em>}{fit.reason}</span>}
@@ -174,7 +175,7 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
       <div className="qds-pills" role="group" aria-label="筛选地点">
         {['',...groups].map(r=><button type="button" key={r} aria-pressed={group===r} onClick={()=>{choose(r);more(6)}}
           aria-label={r||'全部'} title={r||[active.length+' 处',rounds[0]?.result?.stats?.[0]?.provider].filter(Boolean).join(' · ')}>
-          {r||'全部'}{!r&&<span className="qds-total">{active.length}</span>}</button>)}
+          {r&&groups!==regions&&<Icon name={placeIcon(r,r)} size={15}/>}{r||'全部'}{!r&&<span className="qds-total">{active.length}</span>}</button>)}
       </div>
       {narrow&&<input type="search" aria-label="在结果中找" placeholder="在结果中找" value={filter} autoFocus onChange={e=>find(e.target.value)}/>}
       <button type="button" className="qds-icon" aria-label="筛选已找到的地点" aria-pressed={narrow} onClick={()=>{show(!narrow);find('')}}><Icon name="search" size={15}/></button>
@@ -310,7 +311,7 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
           <span><Icon name="check" size={14}/>我的补充 · 仅本次旅行</span>
           {place.capture.url&&<a target="_blank" rel="noreferrer" href={place.capture.url}>{new URL(place.capture.url).hostname} <Icon name="external" size={12}/></a>}
         </div>}
-        {showAddress&&<a href={pointUrl(personal||place.point)} target="_blank" rel="noreferrer" className="qds-address"><Icon name="map-pin" size={15}/>{searchByName?'按名称搜索地图，出发前请确认入口':[personal&&'我的坐标',address,place.pinLabel&&'定位点 · '+place.pinLabel].filter(Boolean).join('　')||'在 Google 地图查看位置'}<Icon name="external" size={12}/></a>}
+        {showAddress&&<a href={pointUrl(personal||place.point)} target="_blank" rel="noreferrer" className="qds-address"><Icon name={placeIcon(place.point.kind||place.kind,place.name)} size={15}/>{searchByName?'按名称搜索地图，出发前请确认入口':[personal&&'我的坐标',address,place.pinLabel&&'定位点 · '+place.pinLabel].filter(Boolean).join('　')||'在 Google 地图查看位置'}<Icon name="external" size={12}/></a>}
         {visits.map(v=><div className="qds-place-memo" key={v.item.id}>
           <button type="button" className="qds-text" onClick={()=>arrange(v.item,v.day)}>
             <Icon name="calendar" size={14}/>第 {v.day+1} 天　{v.item.visitTime?.start}<Icon name="chevron-right" size={12}/>
@@ -396,7 +397,7 @@ export function Inspiration({memory}:{memory:{key?:string;term?:string;suggestio
       <TravelDates active={JSON.stringify([key,places.map(p=>p.key)])} paging={['查看前面的地点','查看后面的地点']}>
       {focus&&<button type="button" onClick={()=>{pick(undefined);searchFor(undefined)}}>全部实景</button>}
       {places.map(p=><button key={p.key} type="button" aria-pressed={p.key===key}
-        onClick={()=>{const clear=p.key===key;pick(clear?undefined:p.key);searchFor(clear?undefined:inspirationQuery(p,studio.seed))}}>{p.name}</button>)}
+        onClick={()=>{const clear=p.key===key;pick(clear?undefined:p.key);searchFor(clear?undefined:inspirationQuery(p,studio.seed))}}><Icon name={placeIcon(p.point.kind||p.kind,p.name)} size={15}/>{p.name}</button>)}
       </TravelDates>
     </div>
     <h3>我的灵感</h3>

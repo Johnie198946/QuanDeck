@@ -1,3 +1,4 @@
+import {placeIcon} from '../../data/maps/placeSymbol';
 import { ModalDialog } from '../ui/ModalDialog';
 import { LoadingState } from '../ui/LoadingState';
 import { useEffect, useId, useState } from 'react';
@@ -50,9 +51,9 @@ export function VisualMap({ url: value, embedUrl, label }: { url: string; embedU
   const [expanded, setExpanded] = useState(false);
   useEffect(() => setExpanded(false), [url, embed]);
   if (!url && !embed) return null;
-  return <div className="qd-visual-map"><div className="qd-visual-map-summary"><div><strong>{label}</strong><small>{google ? 'Google Maps · 查看地点与路线' : '查看地图来源与路线'}</small></div><Icon name="pin" size={22} /></div>
+  return <div className="qd-visual-map"><div className="qd-visual-map-summary"><div><strong>{label}</strong><small>{google ? 'Google Maps · 查看地点与路线' : '查看地图来源与路线'}</small></div><Icon name={placeIcon(undefined,label)} size={22} /></div>
     {expanded && embed && <iframe title={`地图：${label}`} src={embed} loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer" />}
-    <div className="qd-visual-map-actions">{embed && <button type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? '收起地图' : '在这里看地图'}<Icon name="pin" size={14} /></button>}{url && <a href={url} target="_blank" rel="noreferrer">打开路线<Icon name="external" size={14} /></a>}</div>
+    <div className="qd-visual-map-actions">{embed && <button type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? '收起地图' : '在这里看地图'}<Icon name="map" size={14} /></button>}{url && <a href={url} target="_blank" rel="noreferrer">打开路线<Icon name="external" size={14} /></a>}</div>
   </div>;
 }
 

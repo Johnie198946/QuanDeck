@@ -1,3 +1,4 @@
+import {placeIcon} from '../../../src/data/maps/placeSymbol';
 import {ChatAgentScope,useStudioRecipient} from '../../../src/components/chat/ChatAgent';
 import {useSurfaceChange} from '../../../src/components/ui/surfaceMotion';
 import {currentVenues} from '../../../src/data/venueUpdate';
@@ -338,6 +339,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
     previewDay:(id:string,index:number)=>previewDay({id,index}),
     showDay,arrange:(item:TripItem,day?:number,slot?:string,prefill?:import('../../../src/data/tripOperations').TimeDraft,selection?:StudioPlace)=>arrange({item,day,slot,prefill,selection}),dates:()=>arrange({}),notify:notice};
   const eventCount=travel?plan?.days.reduce((sum,d)=>sum+d.items.length,0)??0:0;
+  const destination=travel?tripBrief(studio,plan).destination||'':'';
   const totals:Partial<Record<Tab,number>>={schedule:eventCount,calendar:eventCount,sources:studio.collected?.filter(c=>!c.archived).length};
   const toolbar=<div className="qds-toolbar">
       {compactTrip&&!focus&&<button className="qds-text qds-trip-chat" type="button" ref={chatSwitch} aria-label="对话"
@@ -429,7 +431,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
         <div className="qds-paper" hidden={compact&&!folded}>
           {!compactTrip&&toolbar}
           {travel&&(tab==='schedule'||tab==='calendar'||tab==='guide'||tab==='body'&&(!completed||canUndo))&&<div className="qds-plan-actions">
-            <button type="button" className="qds-text" onClick={()=>configure(note)}><Icon name="map-pin" size={14}/>{tripBrief(studio,plan).destination||'旅行条件'}</button>
+            <button type="button" className="qds-text" onClick={()=>configure(note)}><Icon name={placeIcon(undefined,destination)} size={14}/>{destination||'旅行条件'}</button>
             {undoFill&&<button type="button" className="qds-text" onClick={()=>void undoFilledItinerary(note).then(()=>{selectDay(0);go('ideas');notice('已撤销填入，收藏和建议仍在')},e=>notice(message(e),true))}>撤销填入</button>}
             {canUndo&&before&&<button type="button" className="qds-text" onClick={()=>void undoScheduleEdit(note,before).then(()=>{restore(undefined);notice('已恢复调整前的行程')},e=>notice(message(e),true))}>撤销调整</button>}
             {canFinish&&!(completed&&tab==='body')&&<button type="button" className="qr-primary-action" onClick={finish}><Mark name="body" size={14}/>{completed?'查看文档':diff?'同步时间':studio.generated?'更新文档':'生成文档'}</button>}

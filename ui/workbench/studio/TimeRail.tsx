@@ -1,3 +1,4 @@
+import {journeyIcon} from '../../../src/data/maps/transportShapes';
 import {useMemo,useRef} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {publicImageLink} from '../../../src/data/publicImageLink';
@@ -55,7 +56,7 @@ function PathDetails({route,compact=false}:{route:ReferenceTrip;compact?:boolean
     <summary>{!compact&&'路线示例 · '}{route.stops[0]} → {route.stops.at(-1)}　约 {durationText(route.minutes)}{!compact&&route.timed?'，另计换乘':''}</summary>
     <ol>{route.legs.map(a=><li key={a.from}>
       <a href={publicImageLink(a.source)} target="_blank" rel="noreferrer">{a.from} → {a.to}</a>
-      <span>{a.line||({train:'铁路',bus:'巴士',boat:'船',car:'驾车',walk:'步行'} as const)[a.mode]} · {durationText(a.minutes)}</span>
+      <span><Icon name={journeyIcon[a.mode]} size={14}/> {a.line||({train:'铁路',bus:'巴士',boat:'船',car:'驾车',walk:'步行'} as const)[a.mode]} · {durationText(a.minutes)}</span>
     </li>)}</ol>
     <small>按上述方向估算。{route.timed?'班次和候车时间待核。':''}反向需另查。</small>
   </details>;

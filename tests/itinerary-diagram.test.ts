@@ -28,4 +28,9 @@ assert.ok(ribbon.includes('&lt;Lake &amp; Town&gt;') && ribbon.includes('&lt;Nor
 assert.ok(!ribbon.includes('example.com') && !ribbon.includes('Venue TBD'));
 assert.equal((ribbon.match(/<image /g) || []).length,1);
 assert.equal((ribbon.match(/r="15"/g) || []).length,7);
+assert.equal((ribbon.match(/data-place-icon=/g)||[]).length,7);
+assert.equal((svg.match(/data-place-icon=/g)||[]).length,6);
+assert.match(ribbon,/data-place-icon="ferry"/);
+assert.match(ribbon,/data-place-icon="camera"/);
+assert.match(ribbon,/data-place-icon="coast"/);
 console.log('Illustrated itinerary: scoped landmark registration, ordered generic routes, embedded images and source escaping passed.');

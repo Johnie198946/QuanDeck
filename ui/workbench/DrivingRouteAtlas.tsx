@@ -1,3 +1,4 @@
+import {placeIcon} from '../../src/data/maps/placeSymbol';
 import {useId, useLayoutEffect, useRef, useState,type ReactNode,type RefObject} from 'react';
 import {AtlasModeIcon} from './routeAtlasModes';
 import {Icon} from '../../src/components/ui/Icon';
@@ -173,6 +174,7 @@ export function DrivingRouteAtlas({story,stops,onFocus,onOverview,stopVisual}:{
               onClick={()=>selectStage(i)}>
               {!image&&stage.stopIndex!=null&&stopVisual?.(stage.stopIndex)}
               <span className="qdr-role" aria-hidden="true">{stage.role==='via'?i+1:role[0]}</span>
+              <Icon name={point?placeIcon(point.kind,point.label):'driving'} size={14}/>
               <span className="qdr-step-name">{stepText(stage.label)}</span>
             </button>;
           })}
@@ -181,8 +183,8 @@ export function DrivingRouteAtlas({story,stops,onFocus,onOverview,stopVisual}:{
         {!!story.unplacedStops?.length && <div className="qdr-via-stops"><span>已指定途经</span>
           {story.unplacedStops.map(via=>onFocus && stops[via.stopIndex] ?
             <button key={via.stopIndex} type="button" onClick={()=>onFocus(stops[via.stopIndex])}>
-              <Icon name="map-pin" size={12}/>{via.label}
-            </button> : <span key={via.stopIndex}>{via.label}</span>)}
+              <Icon name={placeIcon(stops[via.stopIndex].kind,via.label)} size={12}/>{via.label}
+            </button> : <span key={via.stopIndex}><Icon name={placeIcon(undefined,via.label)} size={12}/>{via.label}</span>)}
         </div>}
       </div>
     </div>

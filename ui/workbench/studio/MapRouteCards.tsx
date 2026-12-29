@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {modeIcon,travelIcons} from '../../../src/data/maps/transportShapes';
 import {mapLineStyle,type LineStyle} from '../../../desktop/app/trip-map-link.mjs';
 import {Icon} from '../../../src/components/ui/Icon';
 import {endpointsOnly,mapProvider,routeTitle,routePrice,type MapOption,type MapStep} from '../../../src/data/tripMapImport';
@@ -6,17 +6,13 @@ import {arrivalDay} from '../../../src/data/tripRouteComparison';
 import {useStudio} from './context';
 import './map-import.css';
 
-const labels={train:'列车',subway:'地铁',tram:'有轨电车',walking:'步行',bus:'公交',
-  driving:'驾车',cycling:'骑行',motorcycle:'摩托车',ferry:'轮渡',transit:'公共交通'};
+const {labels,modeFor}=travelIcons;
 export function LineIcon({line}:{line:LineStyle}){
-  const {vehicle,color,icon}=line;
-  const [failed,fail]=useState<string>();
-  const name=vehicle==='subway'||vehicle==='tram'?'train':vehicle==='transit'?'bus':vehicle;
+  const {vehicle,color}=line;
   const label=labels[vehicle];
   return <i className="qds-line-symbol" role="img" aria-label={label} data-vehicle={vehicle}
     style={{borderColor:color}} title={label+(line.sourceColor?' · 线路原色':' · 交通方式配色')}>
-    {icon&&icon!==failed?<img src={icon} alt="" referrerPolicy="no-referrer" onError={()=>fail(icon)}/>:
-      <Icon name={name} size={14}/>}
+    <Icon name={modeIcon[modeFor(vehicle)]} size={14}/>
   </i>;
 }
 export function LegStrip({option}:{option:MapOption}){

@@ -109,3 +109,36 @@ for(const [width,height,columns] of [[1380,940,5],[450,1040,3]]){
   });
 }
 if(out)await writeFile(out+'/icon-checks.json',JSON.stringify(checks,null,2));
+
+// An ordered route and a one-stop note must keep their category artwork
+// even when they don't use the exploration price/cluster layout.
+await withIsolatedPage({viewport:{width:900,height:650},locale:'zh-CN'},async page=>{
+  page.setDefaultTimeout(7000);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',r=>r.abort());
+  await page.route(base+'/',r=>r.fulfill({contentType:'text/html',body:
+    '<!doctype html><style>body{margin:0}iframe{border:0;width:100vw;height:100vh}</style><iframe title="地图"></iframe>'}));
+  const {calls}=await installTripProvider(page,base,[]);
+  await page.goto(base);
+  const stops=[{label:'河滨公园',glyph:'park',lat:34.91,lon:135.66},
+    {label:'中央车站',glyph:'train',lat:34.96,lon:135.68},{label:'北山旅馆',glyph:'bed',lat:35,lon:135.71}];
+  for(const points of [stops,[stops[1]],[{...stops[2],glyph:'constructor'}]]){
+    await page.evaluate(async points=>{
+      const frame=document.querySelector('iframe');
+      const src=await window.mapFrame({mode:'walking',showSequence:true,from:points[0],stops:points,legs:[]});
+      await new Promise(resolve=>{frame.onload=resolve;frame.src=src});
+    },points);
+    const pins=page.frameLocator('iframe').locator('.pin');
+    await pins.nth(points.length-1).waitFor();
+    assert.equal(await pins.count(),points.length);
+    for(const [i,p] of points.entries()){
+      const glyph=p.glyph==='constructor'?'map-pin':p.glyph;
+      assert.equal(await pins.nth(i).locator('svg[data-place-icon="'+glyph+'"] path').getAttribute('d'),symbols[glyph]);
+      assert.equal(await pins.nth(i).locator('.stop-number').allTextContents().then(a=>a.join('')),points.length>1?String(i+1):'');
+    }
+  }
+  assert.equal(calls.length,0);
+  assert.deepEqual(errors,[]);
+  console.log('PASS Google ordered stops, number badges, single place and safe fallback.');
+});

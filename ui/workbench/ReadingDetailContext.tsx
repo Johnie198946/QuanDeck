@@ -30,7 +30,7 @@ interface ReadingContext {
   runningTasks?:ReturnType<typeof import('../../src/data/projections/noteTaskProgress').noteTaskProgress>;
   insertCommentAnswer:(id:string)=>Promise<void>;
   setCommentRoutes:(routes:DocumentMapRoute[])=>void;
-  configurePlace:(source:HTMLElement)=>void; commitPlace:()=>Promise<unknown>; updates:number; taskReplies?:import('./NoteReplyInbox').ReplyInbox; headerPlace?:{label:string;open:(source:HTMLElement)=>void;editable:boolean}; files:OutputAttachment[]; current?:ReadingView;
+  configurePlace:(source:HTMLElement)=>void; commitPlace:()=>Promise<unknown>; updates:number; taskReplies?:import('./NoteReplyInbox').ReplyInbox; headerPlace?:{label:string;icon?:import('../../src/components/ui/Icon').IconName;open:(source:HTMLElement)=>void;editable:boolean}; files:OutputAttachment[]; current?:ReadingView;
 }
 export const ReadingDetailContext=createContext<ReadingContext|undefined>(undefined);
 export const useReadingDetail=()=>useContext(ReadingDetailContext);

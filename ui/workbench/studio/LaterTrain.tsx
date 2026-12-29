@@ -50,7 +50,7 @@ export function LaterTrain({direct,query,value,onChange}:Props){
       !rows?.length?<>{failed?<p>查询未完成，可重试或请 Agent 复核。</p>:
         rows&&<p>{earlier?'这段时间没查到更早的可用车次。':'未找到合适班次，可请 Agent 复核。'}</p>}
         <button type="button" className="qds-text" disabled={loading} onClick={()=>void load()}>
-          <Icon name="train" size={15}/>{loading?'正在查班次…':'查 '+after+(direct?' 起的班次':' 后的班次')}</button></>:
+          <Icon name="ride-rail" size={15}/>{loading?'正在查班次…':'查 '+after+(direct?' 起的班次':' 后的班次')}</button></>:
         <><small>{day} · {rows[0].timetable} · {rows[0].change?'全程票价':rows[0].operator?'临行前复核':'仅直达'}</small>
           {rows.map((v,i)=><button type="button" className="qds-later-choice" key={i}
             aria-label={'改乘 '+v.dep+' '+(v.change?'经'+v.change.station+' ':'')+(v.train||v.line)} onClick={()=>onChange({...active,offer:v})}>

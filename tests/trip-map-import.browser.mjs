@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {assertTravelVehicles} from './fixtures/travel-glyphs.mjs';
 import {dialogueShape} from '../desktop/app/travel-dialogue.mjs';
 import {mapLink} from '../desktop/app/trip-map-link.mjs';
 import {readMapResult} from '../desktop/app/trip-map-results.mjs';
@@ -248,6 +249,9 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
     const onMap=page.locator('.qds-map[data-import=route] .qtrip-vehicle [data-vehicle]');
     await onMap.first().waitFor({state:'attached'});
     assert.equal(await onMap.first().getAttribute('data-vehicle'),first.style.vehicle);
+    assert.ok(first.style.icon,'fixture has a valid provider image');
+    await assertTravelVehicles(onMap);
+    await assertTravelVehicles(page.locator('.qds-ride [data-vehicle]'));
     const strokes=await page.locator('.qds-map[data-import=route] .leaflet-overlay-pane path').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('stroke')));
     assert.ok(strokes.includes(first.style.color));
     await snap('map-route');
@@ -287,6 +291,7 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
       const tile=place=>page.locator('[data-idea-key="'+place.key+'"]');
       await tile(added).waitFor();
       assert.equal(await tile(added).count(),1);
+      assert.equal(await tile(added).locator('.qds-tile-open strong > svg[data-place-icon]').count(),1);
       assert.ok((await tile(added).innerText()).includes(place.fields.intro.slice(0,18)));
       await tile(added).locator('img').first().evaluate(el=>el.decode());
       assert.equal(await tile(near).count(),1);
@@ -296,6 +301,7 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
       assert.equal(await card.count(),1);
       const option=route.options[selected];
       assert.ok((await card.innerText()).includes(option.fare));
+      await assertTravelVehicles(card.locator('[data-vehicle]'));
       assert.deepEqual(await card.locator('[data-vehicle]').evaluateAll(nodes=>nodes.map(x=>x.dataset.vehicle)),
         option.steps.slice(0,5).map(s=>s.style.vehicle));
       if(process.env.QUANDECK_CAPTURE_DIR){
@@ -374,6 +380,8 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
     assert.match(await detail.innerText(),/右转进入机场路/);
     await onMap.first().waitFor({state:'attached'});
     assert.equal(await onMap.first().getAttribute('data-vehicle'),'driving');
+    await assertTravelVehicles(onMap);
+    await assertTravelVehicles(page.locator('.qds-ride-detail [data-vehicle]'));
     await snap('amap-drive');
     await button('保存路线').click();await button('已保存').waitFor();
     await links.nth(1).click();
@@ -544,6 +552,8 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
     await resume.press('Enter');
     await onMap.first().waitFor({state:'attached'});
     assert.equal(await onMap.first().getAttribute('data-vehicle'),'motorcycle');
+    await assertTravelVehicles(onMap);
+    await assertTravelVehicles(page.locator('.qds-ride-detail [data-vehicle]'));
     assert.equal(await rides.count(),2);
     assert.match(await rides.first().innerText(),/21分钟/);
     await page.locator('.qds-ride-detail summary').click();
@@ -551,6 +561,8 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
     await button('改查自行车').click();
     await page.locator('.qds-ride-detail [data-vehicle=cycling]').waitFor();
     assert.equal(await onMap.first().getAttribute('data-vehicle'),'cycling');
+    await assertTravelVehicles(onMap);
+    await assertTravelVehicles(page.locator('.qds-ride-detail [data-vehicle]'));
     assert.equal(calls.at(-1),bike);
     assert.match(await rides.first().innerText(),/33分钟/);
     await snap('cycling');

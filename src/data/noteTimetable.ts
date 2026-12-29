@@ -15,7 +15,7 @@ type RouteOption = {polyline?:RoutePolyline;duration?:string;distanceMeters?:num
 type GeocodedEndpoint = {placeId?:string;partialMatch?:boolean;geocoderStatus?:{code?:number}};
 export type JourneyReply = {roadReference?:boolean;geocodingResults?:{origin?:GeocodedEndpoint;destination?:GeocodedEndpoint};routes:RouteOption[];source?:string;issue?:string;referenceId?:string};
 export type TimedStop = {clock:string;date:string;zone?:string;timestamp?:number};
-export type Ride = {line:string;board?:string;alight?:string;start?:TimedStop;end?:TimedStop;color?:string;source?:string;agencyUrl?:string};
+export type Ride = {line:string;vehicle?:string;board?:string;alight?:string;start?:TimedStop;end?:TimedStop;color?:string;source?:string;agencyUrl?:string};
 export type JourneyPlan = {rides:Ride[];duration?:number;distance?:number;fare?:string;walking?:number; walkAfter?:number};
 
 function routeTime(stamp?:string, local?:LocalTime):TimedStop|undefined {
@@ -43,6 +43,7 @@ export function readJourneyPlans(reply:JourneyReply):JourneyPlan[] {
         board:t.stopDetails?.departureStop?.name,alight:t.stopDetails?.arrivalStop?.name,
         start:routeTime(t.stopDetails?.departureTime,t.localizedValues?.departureTime),
         end:routeTime(t.stopDetails?.arrivalTime,t.localizedValues?.arrivalTime),
+        ...(t.transitLine?.vehicle?.type ? {vehicle:t.transitLine.vehicle.type} : {}),
         agencyUrl:t.transitLine?.agencies?.find(agency=>agency.uri?.startsWith('https://'))?.uri,
         color:t.transitLine?.color && /^#[0-9a-f]{6}$/i.test(t.transitLine.color)?t.transitLine.color:undefined}];
     });

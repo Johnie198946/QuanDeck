@@ -184,7 +184,9 @@ await withIsolatedPage({viewport:{width:1400,height:930},locale:'zh-CN',reducedM
           const rects=selector=>Array.from(area.querySelectorAll(selector),el=>el.getBoundingClientRect()).filter(r=>r.width&&r.height);
           const cards=rects('.qr-map-marker:not([hidden]) > span');
           const controls=rects('.qr-map-zoom, .qds-position, .qds-map-head, .qds-map-card, .qds-map-find');
-          return cards.length===3&&controls.length>=4&&cards.every(r=>controls.every(c=>
+          const icons=rects('.qr-map-marker:not([hidden]) > span svg[data-place-icon]');
+          return cards.length===3&&icons.length===cards.length&&icons.every(r=>r.width>=14&&r.height>=14)&&
+            controls.length>=4&&cards.every(r=>controls.every(c=>
             r.right<=c.left||r.left>=c.right||r.bottom<=c.top||r.top>=c.bottom));
         });
       }

@@ -1,3 +1,4 @@
+import {placeIcon} from '../../../src/data/maps/placeSymbol';
 import {useId,useImperativeHandle,useRef,useState,type Ref} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {airplanePath} from '../../../src/data/maps/transportShapes';
@@ -122,7 +123,7 @@ export function ProjectChoice({ref,note,busy,composing,flush,openNote,focus}:Pro
     <div className="qds-choice-head">
       <strong>{proposalTitle(prompt)}</strong>
       {trip&&!unavailable&&<>
-        <span><Icon name="map-pin" size={14}/>{[trip.destination,trip.when].filter(Boolean).join(' · ')}</span>
+        <span><Icon name={placeIcon(undefined,trip.destination||'')} size={14}/>{[trip.destination,trip.when].filter(Boolean).join(' · ')}</span>
         <TripHorizon/>
       </>}
     </div>

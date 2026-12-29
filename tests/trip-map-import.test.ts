@@ -150,6 +150,7 @@ assert.equal(publicTripLayers(train).paths[0].schematic,false);
 const transfer=importedRoute(preview,1);
 assert.deepEqual(transfer.stops?.map(p=>p.label),['大阪站','北口','中间站','四条','京都站']);
 assert.deepEqual(transfer.legs?.map(p=>p.transitMode||p.mode),['walking','RAIL','walking','BUS']);
+assert.deepEqual(transfer.stops?.map(p=>p.kind),[undefined,'车站','车站','公交站',undefined]);
 assert.equal(mapLink(nearbyLink(preview.nearby[0],preview))?.kind,'place');
 const s=newStudio('关西',true);
 const original=JSON.stringify(s);

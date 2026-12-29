@@ -1,3 +1,4 @@
+import {placeIcon} from '../../../src/data/maps/placeSymbol';
 import {useState} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {hasSecret,isLocalOnly} from '../../../src/data/chat/privacy';
@@ -26,14 +27,14 @@ function selectedLocation(row:ReadingPlace,online:boolean):PlaceDetails{
 }
 
 type Props={
-  name:string;local?:string;region?:string;fixed:boolean;address:string;located:boolean;
+  name:string;kind?:string;local?:string;region?:string;fixed:boolean;address:string;located:boolean;
   cover?:ReturnType<typeof useCapturePhotos>['items'][number];
   change:(patch:PlaceDetails)=>void;pick:(patch:PlaceDetails,row:ReadingPlace,photo?:PlaceChoice['photo'])=>void;
 };
 
 // A selection occupies the same space as its search field. The map's own
 // search box already supplies the query for quick creation.
-export function CaptureLocation({name,local,region,fixed,address,located,cover,change,pick}:Props){
+export function CaptureLocation({name,kind,local,region,fixed,address,located,cover,change,pick}:Props){
   const [search,setSearch]=useState<string>();
   const area=region&&region.length<=40&&!hasSecret(region)&&!isLocalOnly(region)&&/^[\p{L}\p{M}· -]+$/u.test(region)?region:'';
   const label=name.trim();
@@ -60,7 +61,7 @@ export function CaptureLocation({name,local,region,fixed,address,located,cover,c
       <div className="qds-where-card">
         <button className="qds-where-main" type="button" aria-label={'更换地点 · '+label} title="搜索在线地点库或 Google 地图"
           onClick={()=>setSearch(local||label)}>
-          <span className="qr-place-visual">{cover?<CaptureThumbnail item={cover}/>:<Icon name="map-pin" size={19}/>}</span>
+          <span className="qr-place-visual">{cover?<CaptureThumbnail item={cover}/>:<Icon name={placeIcon(kind,label)} size={19}/>}</span>
           <span className="qr-place-name"><strong>{label}</strong>
             <small title={address}><Icon name="map-pin" size={12}/><span>{address||(located?'已在地图定位':'搜索地点或在地图定位')}</span></small>
           </span>

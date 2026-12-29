@@ -16,7 +16,10 @@
 .qnr-tools {justify-content:flex-end;padding:6px 12px;}
 .qnr-row-actions button,.qnr-tools button {display:inline-flex;align-items:center;gap:4px;padding:6px;border-radius:6px;}
 .qnr-row-actions button:hover,.qnr-tools button:hover {background:var(--qr-hover);}
-.qnb-route .qnr-editor select.qnr-mode {width:auto;max-width:100%;font-size:12px;background:var(--qr-hover);border:0;border-radius:50px;margin:0 0 8px 8px;padding:3px 8px;}
+.qnr-mode-choice {display:inline-flex;align-items:center;max-width:calc(100% - 8px);margin:0 0 8px 8px;position:relative}
+.qnr-mode-choice>svg {position:absolute;left:8px;pointer-events:none}
+.qnb-route .qnr-editor select.qnr-mode {width:auto;max-width:100%;font-size:12px;background:var(--qr-hover);border:0;border-radius:50px;margin:0;padding:3px 8px 3px 26px;}
+.qnr-place strong svg {vertical-align:-2px;margin-inline-end:4px}
 .qnr-editor .qr-place-search {margin:6px 0;}
 .qnr-editor .qr-place-search .qr-place-query {display:flex;align-items:center;background:var(--qr-hover);border-radius:24px;}
 .qnr-editor .qr-place-search input {background:var(--qr-hover);border:0;border-radius:24px;padding:9px 12px;}

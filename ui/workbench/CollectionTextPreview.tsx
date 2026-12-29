@@ -29,7 +29,7 @@ function CollectionBody({text,title,quote=false,sample=false,point}:PreviewProps
   if(place){
     const selected=collectionStop(place.url,point);
     const name=selected?.label||place.label||place.point;
-    const copy=<>{name?<PlaceThumb place={selected||{label:name}} option/>:<span className="qcl-place-pin"><Icon name="pin" size={19}/></span>}<span><strong>{name||'地图地点'}</strong><small>{[place.provider,selected?.address||place.label&&place.point].filter(Boolean).join(' · ')}</small></span></>;
+    const copy=<>{name?<PlaceThumb place={selected||{label:name}} option/>:<span className="qcl-place-pin"><Icon name="map-pin" size={19}/></span>}<span><strong>{name||'地图地点'}</strong><small>{[place.provider,selected?.address||place.label&&place.point].filter(Boolean).join(' · ')}</small></span></>;
     if(sample)return <div className="qcl-place is-sample">{copy}</div>;
     const notes=text.trim().split('\n').slice(1).join('\n').trim();
     return <><a className="qcl-place" aria-label={'打开地图 '+(name||place.provider)} href={place.url} target="_blank" rel="noopener noreferrer">{copy}<Icon name="external" size={14}/></a>

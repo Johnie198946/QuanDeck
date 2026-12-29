@@ -1,3 +1,4 @@
+import {itemIcon} from '../../src/data/maps/transportShapes';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {newTripItem,type TripPlan} from '../../src/data/tripPlan';
 import type {TravelOutcome} from '../../src/data/travelOutcome';
@@ -41,7 +42,7 @@ export function TripCalendar({plan,zone,onChange,projectId,travel}:{
     }] : []);
     return [...pending,...visits.map<CalendarEntry>(({item,index,start,minutes,estimated})=>{
       const date=nextDate(first,index);
-      const base={key:item.id,category:item.category,title:item.title+(estimated?' · 预估':''),done:false,calendarEvent:{place:item.place?.label || item.map?.from.label}};
+      const base={key:item.id,category:item.category,icon:itemIcon(item),title:item.title+(estimated?' · 预估':''),done:false,calendarEvent:{place:item.place?.label || item.map?.from.label}};
       if(start){
         try{
           const at=Date.parse(instant(start,date,zone));

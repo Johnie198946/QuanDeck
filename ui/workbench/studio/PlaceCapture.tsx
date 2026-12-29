@@ -1,3 +1,4 @@
+import {placeIcon} from '../../../src/data/maps/placeSymbol';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,type RefObject,type DragEvent} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
@@ -188,7 +189,8 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
         '找到 '+candidates.length+' 个地点，选择一处查看资料和照片。':'暂时没有读到可核对的候选地点，请打开原图复制具体地点链接。'}</p>
       {candidates?.map(item=><button type="button" key={item.url} className="qds-map-result"
         onClick={()=>onMapPick?onMapPick(item.url):changeText(item.url)}>
-        {item.image?<img src={item.image} loading="lazy" referrerPolicy="no-referrer" alt="" onError={e=>{e.currentTarget.hidden=true}}/>:<Icon name="map-pin" size={18}/>}
+        <i><Icon name={placeIcon(item.category,item.name)} size={19}/>
+          {item.image&&<img src={item.image} loading="lazy" referrerPolicy="no-referrer" alt="" onError={e=>{e.currentTarget.hidden=true}}/>}</i>
         <span><b>{item.name}</b><small>{[item.rating&&'★ '+item.rating,item.category,item.sponsored&&'赞助商'].filter(Boolean).join(' · ')}</small></span>
         <Icon name="chevron-right" size={15}/>
       </button>)}
@@ -230,13 +232,13 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
           onDrop={e=>{const value=dropText(e);if(value)changeText(value)}}/>
       </label>}
       {url&&!place&&available.length>0&&<label className="qds-capture-target">
-        <Icon name="map-pin" size={14}/>
+        <Icon name={placeIcon(target?.point.kind||target?.kind||picked.category,picked.name||'')} size={14}/>
         <select aria-label="保存到哪个地点" value={selected} onChange={e=>{select(e.target.value);confirm(false);edit({});fail('')}}>
           <option value="">{match?'补到「'+match.name+'」':'新建地点'}</option>
           {available.filter(p=>p.key!==match?.key).map(p=><option key={p.key} value={p.key}>补到「{p.name}」{p.region&&' · '+p.region}</option>)}
         </select>
       </label>}
-      {!quick&&<CaptureLocation key={selected+pastes} fixed={!!(place||selected)} name={picked.name||''} local={target?.local}
+      {!quick&&<CaptureLocation key={selected+pastes} fixed={!!(place||selected)} name={picked.name||''} kind={target?.point.kind||target?.kind||picked.category||candidate.category} local={target?.local}
         region={target?.region||studio.trip?.destination} address={field('address')} cover={album.items[0]}
         located={!!(field('coordinates')||picked.placeId||edits.provider===undefined&&target?.point.placeId)}
         change={update} pick={chooseLocation}/>}

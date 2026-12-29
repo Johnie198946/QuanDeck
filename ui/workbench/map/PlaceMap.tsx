@@ -3,11 +3,11 @@ import { LoadingDots } from '../../../src/components/ui/LoadingDots';
 import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import * as L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import symbols from '../../../desktop/app/travel-symbols.json';
-import {mapLineStyle,mapLineSymbol} from '../../../desktop/app/trip-map-link.mjs';
-import {motorcyclePath} from '../../../src/data/maps/transportShapes';
+import {placeIcon} from '../../../src/data/maps/placeSymbol';
+import type {GoogleNotePoint} from '../../../src/data/noteMap';
+import {mapLineStyle} from '../../../desktop/app/trip-map-link.mjs';
+import {travelIcons} from '../../../src/data/maps/transportShapes';
 import { Icon } from '../../../src/components/ui/Icon';
-import { usePreferences } from '../../../src/state/preferences';
 import type {PublicPath} from '../../../src/data/maps/publicTrip';
 import { hasPoint, type LocatedStop, type ReadingStop } from '../../../src/data/maps/readingPlace';
 import streets from '../reading-shanghai-map.svg';
@@ -27,7 +27,7 @@ export function isOnLocalMap(place: LocatedStop) {
 
 type Props = {
   zooms?:(number|undefined)[];cameraMode?:'overview'|'stop';cameraRevision?:number;
-  glyphs?:(keyof typeof symbols)[];numbers?:number[][];paths?:PublicPath[];onVector?:(yes:boolean)=>void;
+  details?:GoogleNotePoint[];ordered?:boolean;numbers?:number[][];paths?:PublicPath[];onVector?:(yes:boolean)=>void;
   selected: LocatedStop; stops: ReadingStop[]; stopIndex: number; local: boolean; frameStops?: boolean; onSelect: (index: number) => void;
 };
 // A map with floating day tabs and a bottom place card has a smaller safe
@@ -45,7 +45,7 @@ function withLineBounds(bounds:L.LatLngBounds,paths?:PublicPath[]){
   }
   return bounds;
 }
-export function PlaceMap({selected, stops, stopIndex, local, frameStops = false, onSelect,glyphs,numbers,paths,onVector,zooms,cameraMode,cameraRevision}: Props) {
+export function PlaceMap({selected, stops, stopIndex, local, frameStops = false, onSelect,details,ordered,numbers,paths,onVector,zooms,cameraMode,cameraRevision}: Props) {
   const canvas = useRef<HTMLDivElement>(null);
   const instance = useRef<L.Map | null>(null);
   const markers = useRef(new Map<number, L.Marker>());
@@ -54,12 +54,18 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
   const initialSelection = useRef<string | undefined>(undefined);
   const adjusted=useRef(false);
   const controls=useRef<TripControlBox[]>([]);
+  const vehicles=useRef<L.LatLng[]>([]);
   const selectedZoom=zooms?.[stopIndex];
-  const { preferences: { avatar } } = usePreferences();
   const source = stops.length ? stops : [selected];
   // The editor re-parses the stored Markdown on selection. Keep the same map
   // and keyboard focus when that returns an equivalent set of places.
-  const markerData = JSON.stringify(source.map(({label, lat, lon},i) => [label, lat, lon,numbers?.[i],glyphs?.[i],zooms?.[i]]));
+  const sequence=ordered??source.length>1;
+  const faces=source.map((stop,i)=>{
+    const info=details?.[i],tier=info?.priceTier;
+    return {glyph:placeIcon(info?.kind||stop.locationType,stop.label),planned:!sequence&&!!info?.planned,
+      price:!sequence&&tier!=null&&Number.isInteger(tier)&&tier>=0&&tier<=4?(tier?'¥'.repeat(tier):'免费'):''};
+  });
+  const markerData = JSON.stringify(source.map(({label, lat, lon},i) => [label,lat,lon,numbers?.[i],sequence,faces[i],zooms?.[i]]));
   const getSource = useEffectEvent(() => source);
   const fitOverview=useEffectEvent((map:L.Map)=>showAll(map));
   const reportVector=useEffectEvent((used:boolean)=>onVector?.(used));
@@ -86,7 +92,11 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
       index, marker, el:marker.getElement(), point:map.latLngToContainerPoint(marker.getLatLng()),
     }));
     if(numbers&&map.getContainer().closest('.qds-atlas')){
-      placeTripLabels(entries,viewport,stopIndex,!paths?.length,controls.current);
+      const protectedAreas=vehicles.current.map<TripControlBox>(center=>{
+        const {x,y}=map.latLngToContainerPoint(center);
+        return [x-14,y-14,x+14,y+14];
+      });
+      placeTripLabels(entries,viewport,stopIndex,!sequence,[...controls.current,...protectedAreas]);
       return;
     }
     if(numbers){
@@ -110,6 +120,10 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
       }
     }
     const occupied = entries.map(({point})=>L.bounds(point.subtract([16,16]),point.add([16,16])));
+    for(const center of vehicles.current){
+      const point=map.latLngToContainerPoint(center);
+      occupied.push(L.bounds(point.subtract([14,14]),point.add([14,14])));
+    }
     // Reserve space for the selected label before laying out other stop names.
     entries.sort((a,b)=>Number(b.index === stopIndex) - Number(a.index === stopIndex));
     for (const {index,marker,el,point} of entries) {
@@ -206,32 +220,31 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
       if (!hasPoint(stop) || (local && !isOnLocalMap(stop))) return;
       const pin = document.createElement('span'), label = document.createElement('span');
       const visits=numbers?.[index]?.join('·')||String(index+1);
-      pin.className='qr-map-pin-face'; pin.textContent=visits.length>6?numbers![index][0]+'…':visits;
-      if(visits.length>2)pin.dataset.group='true';
-      const glyph=glyphs?.[index];
-      if(glyph&&canvas.current?.closest('.qds-atlas')){
-        const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-        const path=document.createElementNS('http://www.w3.org/2000/svg','path');
-        for(const [key,value] of Object.entries({viewBox:'0 0 24 24',width:'17',height:'17',stroke:'currentColor',
-          'stroke-linecap':'round','stroke-linejoin':'round','stroke-width':'1.8',fill:'none'}))svg.setAttribute(key,value);
-        path.setAttribute('d',symbols[glyph]);
-        if(glyph==='airplane')path.setAttribute('transform','rotate(38 12 12)');
-        svg.append(path);pin.replaceChildren(svg);pin.dataset.glyph=glyph;
-      }
-      if (!numbers && avatar && getSource().length === 1) {
-        const image = document.createElement('img');
-        image.src = avatar; image.alt = '';
-        pin.replaceChildren(image);
-      }
-      label.className='qr-map-name'; label.textContent=stop.label;
+      const {glyph,price,planned}=faces[index];
+      pin.className='qr-map-pin-face';pin.dataset.glyph=glyph;
+      pin.append(travelIcons.place(glyph));
+      label.className='qr-map-name';label.textContent=stop.label;
       const content=document.createElement('span');
-      content.setAttribute('aria-hidden','true'); content.append(pin,label);
+      content.setAttribute('aria-hidden','true');content.append(pin);
+      if(price&&canvas.current?.closest('.qds-atlas')){
+        const tier=document.createElement('small');
+        tier.className='qr-pin-price';tier.textContent=price;content.append(tier);
+      }
+      content.append(label);
+      if(sequence||planned){
+        const badge=document.createElement('span');
+        badge.className='qr-map-badge';
+        badge.textContent=planned?'✓':visits.length>6?visits.split('·')[0]+'…':visits;
+        if(planned)badge.dataset.planned='true';
+        else content.dataset.order=visits;
+        content.append(badge);
+      }
       const marker = L.marker([stop.lat,stop.lon], {
         title:stop.label, alt:stop.label, keyboard:true,
         icon:L.divIcon({html:content, className:'qr-map-marker', iconSize:[34,34], iconAnchor:[17,17]}),
       }).addTo(map);
       markers.current.set(index,marker);
-      marker.getElement()?.setAttribute('aria-label', '第 '+visits+' 站，'+stop.label);
+      marker.getElement()?.setAttribute('aria-label', (sequence?'第 '+visits+' 站，':'')+stop.label);
       const activate=()=>{
         if(marker.getElement()?.dataset.cluster){
           const members=marker.getElement()?.dataset.members?.split(',').map(Number)??[];
@@ -266,7 +279,7 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
       map.remove();
       instance.current = null;
     };
-  }, [local, markerData, avatar, frameStops]);
+  }, [local, markerData, frameStops]);
   useLayoutEffect(() => {
     const key = [selected.lat,selected.lon,stopIndex,cameraMode,cameraRevision].join(',');
     if (initialSelection.current !== undefined && initialSelection.current !== key) {
@@ -280,10 +293,11 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
     }
     initialSelection.current = key;
     arrange();
-  }, [selected.lat,selected.lon,stopIndex,markerData,local,avatar,frameStops,cameraMode,cameraRevision,selectedZoom]);
+  }, [selected.lat,selected.lon,stopIndex,markerData,local,frameStops,cameraMode,cameraRevision,selectedZoom]);
   useLayoutEffect(()=>{
     const map=instance.current;
-    if(!map||!paths?.length)return;
+    if(!map)return;
+    if(!paths?.length){arrange();return;}
     const group=L.layerGroup().addTo(map);
     for(const path of paths){
       const points=path.points.map(([lon,lat])=>L.latLng(lat,lon));
@@ -295,12 +309,15 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
       const line=L.polyline(points,{weight:thin?3:5,color:style?.color||(thin?'#b65328':path.mode==='walking'?'#25796a':'#3f63bc'),
         opacity:thin ? .83 : 1,interactive:false,dashArray}).addTo(group);
       if(style&&points.length>=2&&paths.length<=20){
-        const icon=L.divIcon({html:mapLineSymbol(style,{...symbols,motorcycle:motorcyclePath}),className:'qtrip-vehicle',iconSize:[26,26]});
-        L.marker(line.getCenter(),{icon,interactive:false,keyboard:false,zIndexOffset:-1000}).addTo(group);
+        const icon=L.divIcon({html:travelIcons.lineBadge(style),className:'qtrip-vehicle',iconSize:[26,26]});
+        const center=line.getCenter();
+        vehicles.current.push(center);
+        L.marker(center,{icon,interactive:false,keyboard:false,zIndexOffset:500}).addTo(group);
       }
     }
-    return ()=>{group.remove()};
-  },[paths,local,markerData,avatar,frameStops]);
+    arrange();
+    return ()=>{vehicles.current=[];group.remove()};
+  },[paths,local,markerData,frameStops]);
   return <>
     <div ref={canvas} className="qr-map-canvas" data-frame-stops={frameStops || undefined} role="group" aria-label={selected.label+'周边地图'}/>
     {tileStatus !== 'ready' && <span role="status" className="qr-map-unavailable">{tileStatus === 'loading' ? <><LoadingDots/>正在载入地图底图…</> : '底图暂时无法载入，地点仍可查看'}</span>}
@@ -309,7 +326,7 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
         const map=instance.current;
         if(map)showAll(map,!effectsReduced());
       }}><Icon name="expand" size={15}/></button>}
-      <button type="button" aria-label="回到选中地点" title="回到选中地点" onClick={()=>instance.current?.panTo([selected.lat,selected.lon],{animate:false})}><Icon name="pin" size={16}/></button>
+      <button type="button" aria-label="回到选中地点" title="回到选中地点" onClick={()=>instance.current?.panTo([selected.lat,selected.lon],{animate:false})}><Icon name="map-pin" size={16}/></button>
       <button type="button" aria-label="放大地图" title="放大地图" disabled={limits.plus} onClick={()=>instance.current?.zoomIn()}><Icon name="plus" size={16}/></button>
       <button type="button" aria-label="缩小地图" title="缩小地图" disabled={limits.minus} onClick={()=>instance.current?.zoomOut()}><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg></button>
     </div>
