@@ -1,6 +1,6 @@
 import {ChatAgent,useChatConnection} from '../../../src/components/chat/ChatAgent';
 import {useFollowing} from './FollowContext';
-import {useCallback,useLayoutEffect,useRef,useSyncExternalStore} from 'react';
+import {useCallback,useLayoutEffect,useMemo,useRef,useSyncExternalStore} from 'react';
 import {studioRoute} from '../../../src/data/studioIntents';
 import type {useChatDraft} from './useChatDraft';
 import {studioWaitLabel} from '../../../src/data/studioProgress';
@@ -86,6 +86,10 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
  useLayoutEffect(()=>{if(live?.progress.text||live?.progress.excerpt)received.current=true},[live?.progress.text,live?.progress.excerpt]);
  const text=useVisibleReply(answer,!!reply&&!received.current);
  const typing=text!==answer;
+ const response=useMemo(()=><StreamingResponse text={text} active={typing}>
+   <ResultMarkdown text={typing?streamingMarkdownPreview(text):text}/>
+ </StreamingResponse>,[text,typing]);
+ const photos=useMemo(()=>m.media?.photoBrief&&<PhotoBriefSources note={side.note} turn={m}/>,[side.note,m]);
  const progress=live?.progress,search=['research','photo','table','study'].includes(action);
  const label=progress&&studioWaitLabel(progress)||(m.impact?'正在检查修改影响':progress?.stage==='rechecking'?action==='photo'?'正在补找照片':'正在复核结果':progress?.stage==='photos'?'正在核对原图':progress?.stage==='checking'?'正在核对结果':
    m.work?.research?.phase==='revise'?'按批注修订提纲':m.work?.research?.phase==='outline'?'梳理研究提纲':doing[action]);
@@ -113,8 +117,8 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
       </div>}
    </div>:reply?<>{!!info?.links.length&&<button className="refs" onClick={()=>p.link(info.links)}><BrandDots links={info.links}/>{info.links.length} 个来源<I n="chevron-right" size={12}/></button>}
     {!!refs.length&&<small className="usedScope">参考了 {refs.join('、')}</small>}
-    <div className="say"><MessageText role="answer" id={m.id}><StreamingResponse text={text} active={typing}><ResultMarkdown text={typing?streamingMarkdownPreview(text):text}/></StreamingResponse></MessageText></div>
-    {m.media?.photoBrief&&<PhotoBriefSources note={side.note} turn={m}/>}
+    <div className="say"><MessageText role="answer" id={m.id}>{response}</MessageText></div>
+    {photos}
     {!typing&&!info?.outline&&<ReadingResult turn={m} n={n} go={p.go} prepare={p.prepare} refresh={()=>p.refresh(m)} busy={!!job||n.locked}/>}
     {info?.outline&&m.work?.research&&<>{p.outlineId===m.id?
       <button type="button" className="artifact" onClick={p.showOutline}><span className="gly"><I n="toc" size={20}/></span>

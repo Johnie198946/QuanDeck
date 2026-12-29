@@ -78,6 +78,8 @@ export function commentMapRoutes(text:string,body:string,selection?:NoteSelectio
 }
 
 export function documentMapRoutes(body:string, answers:readonly NoteExpansion[]=[], cards?:Record<string,NoteRouteVersion>):DocumentMapRoute[] {
+  // Skip Markdown section parsing for prose without a URL or code fence.
+  if(!body.includes('http')&&!body.includes('```')&&!body.includes('~~~'))return [];
   const routes=new Map<string,DocumentMapRoute>();
   const legacy=answers.length && body.includes('#qd-itinerary-v1=')?legacyAnswerRoutes(answers):undefined;
   function add(title:string, route:GoogleNoteRoute, location?:ReadingLocation) {

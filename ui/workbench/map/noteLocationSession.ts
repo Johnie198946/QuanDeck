@@ -11,6 +11,8 @@ export function rememberReadingLocation(noteId: string, location: ReadingLocatio
   } catch { /* The Markdown still carries the complete itinerary when storage is unavailable. */ }
 }
 export function preferredReadingLocation(noteId: string, body: string): ReadingLocation {
+  // A stored place can only select a link still present in the document.
+  if (!body.includes('http')) return {};
   let recent: {id?:string;stop?:string;url?:string} | undefined;
   try { recent = JSON.parse(sessionValues.getItem(recentPlacePrefix+noteId) ?? 'null'); } catch { /* Start at the first place. */ }
   let first: ReadingLocation | undefined;

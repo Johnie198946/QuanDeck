@@ -88,8 +88,8 @@ html:has(.qd-note-sticky-header) { scroll-padding-block-start: var(--qd-note-hea
 .qd-writer-content img[data-note-image]:not(:where(td *,th *,li *,[data-note-figure] *)) { display:block; margin-block:8px; }
 .qd-notes-shell .qd-note-edit:has(.qd-writer-content [data-has-answer]) .qd-note-expansions:not(:has(> :not([data-anchored]))) { margin: 0; }
 .qd-notes-shell .qd-writer-content [data-has-answer] { margin-bottom: var(--qd-answer-space); }
-::highlight(qd-note-quote-blue) { color: #123e81; background-color: #d6e7ff; }
-::highlight(qd-note-quote-violet) { color: #573281; background-color: #efddff; }
+:where(:root)::highlight(qd-note-quote-blue) { color: #123e81; background-color: #d6e7ff; }
+:where(:root)::highlight(qd-note-quote-violet) { color: #573281; background-color: #efddff; }
 .qd-notes-shell .qd-note-expansion[data-answer-id] {
   --note-accent: #315fb5; --note-line: #cdddf6; --note-tint: #f4f8ff;
   border: 1px solid var(--note-line); border-left: 3px solid var(--note-accent);
@@ -159,7 +159,7 @@ html:has(.qd-note-sticky-header) { scroll-padding-block-start: var(--qd-note-hea
 .qd-note-line-layer :is(button,time):focus-visible { outline: 2px solid var(--qd-focus); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .qd-note-time-date { transition: none; } }
 
-::highlight(qd-recalled-passage) { background: #fff0a8; color: #292518; }
+:where(:root)::highlight(qd-recalled-passage) { background: #fff0a8; color: #292518; }
 .qd-notebook .qd-knowledge-list li .qd-note-list-row:is(:hover,:focus-within) .qd-note-delete { opacity:1; pointer-events:auto; }
 
 .qn-save-conflict { max-width:100%; min-width:0; font-size:13px; }

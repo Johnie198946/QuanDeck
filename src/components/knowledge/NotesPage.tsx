@@ -76,7 +76,7 @@ import { useHomeClock } from '../homepage/homeClock';
 import { useVisibleClock } from '../ui/useVisibleClock';
 import { NoteWriter, plainNoteBody, type WriterHandle } from './NoteWriter';
 import { beginNoteEditVisit, blankNote, discardNoteDraft, noteDraftFiles, editDraft, flushDraft, noteDraftSession, syncSavedNote, unpublishedNotes, uploadNoteFiles, type DraftSession } from './noteDraft';
-import { NoteDraftConflictError, saveReviewedDraft, unsavedEditTime } from './noteDraft';
+import { flushDraftScratch, NoteDraftConflictError, saveReviewedDraft, unsavedEditTime } from './noteDraft';
 import { NoteReceiptMarks, type OpenNoteReceipt } from './NoteReceiptMarks';
 import { receiptSelection, projectNoteActivity, unreadReceiptCount, type NoteTaskLink, type ReceiptAnchor } from '../../data/noteReceipts';
 import type { Snapshot } from '../../data/types';
@@ -366,14 +366,17 @@ function NoteEditor({ backControl, embedded = false, note, library, onOpenWorksp
   const record = useCallback(() => void flushDraft(session, true).catch(() => {}), [session]);
   useEffect(() => {
     const hidden = () => { if (document.visibilityState === 'hidden') record(); };
+    const checkpoint = () => flushDraftScratch(session);
+    window.addEventListener('blur', checkpoint);
     window.addEventListener('pagehide', record);
     document.addEventListener('visibilitychange', hidden);
     return () => {
+      window.removeEventListener('blur', checkpoint);
       window.removeEventListener('pagehide', record);
       document.removeEventListener('visibilitychange', hidden);
       record();
     };
-  }, [record]);
+  }, [record, session]);
 
   function addFiles(files: File[], range?: Range, imported?: ReadonlyMap<File,OutputAttachment>, layout?: (images: string[]) => string) {
     const additions:{file:File;url:string;id:string}[]=[];
@@ -418,7 +421,7 @@ function NoteEditor({ backControl, embedded = false, note, library, onOpenWorksp
   },[receiptAnchors,view.body]);
 
   const dismissPassage = useCallback(() => setPassage(undefined), []);
-  const editBody = (body: string, tableSizes?: NoteTableSizes) => { localBody.current = body; editDraft(session, { body, tableSizes }); recallWork(undefined);dismissPassage(); setMessage(''); };
+  const editBody = (body: string, tableSizes?: NoteTableSizes, mode?: 'typing') => { localBody.current = body; editDraft(session, { body, tableSizes }, mode); recallWork(undefined);dismissPassage(); setMessage(''); };
   const setWriter = (handle: WriterHandle) => { writer.current = handle; };
 
   async function action(operation: () => Promise<void>) {
@@ -728,9 +731,21 @@ function NoteEditor({ backControl, embedded = false, note, library, onOpenWorksp
   const readingNote = saved && (!isSaved || saved.revision > note.revision) ? saved : note;
   const changes = useMemo(() => noteChanges(readingNote), [readingNote]);
   const issue = message || view.error;
+  const saveState = issue ? 'error' : view.saving || view.dirty ? 'pending' : 'saved';
+  const showEditorStatus = saveState !== 'saved';
+  // The formatting pane and its workspace share one visible save indicator.
+  // Keep this change on the header instead of invalidating all :has() ancestors.
+  useLayoutEffect(() => {
+    if (!showEditorStatus) return;
+    const workspace = shell.current?.closest('.qds-format-pane')?.closest('.qds-work');
+    if (!workspace) return;
+    workspace.setAttribute('data-editor-status', '');
+    return () => workspace.removeAttribute('data-editor-status');
+  }, [showEditorStatus]);
   const liveAnswerStatus = (answerId:string) => <NoteAnswerStatus session={session} answerId={answerId} imageUrls={imageUrls} noteId={note.id} files={currentFiles}/>;
   useNoteTabPosition(shell,true);
   const noteHeader=(<header className="qd-note-edit-head qd-detail-titlebar" onBlur={event=>{
+      flushDraftScratch(session);
       const next=event.relatedTarget;
       if((next instanceof Node) && !event.currentTarget.contains(next) && !shell.current?.contains(next))record();
     }}>
@@ -741,10 +756,10 @@ function NoteEditor({ backControl, embedded = false, note, library, onOpenWorksp
         }}/>
         <div className="qd-note-title-field">
           <input aria-label="笔记标题" className="qd-note-title" value={view.title === '未命名' ? '' : view.title}
-            maxLength={100} placeholder={view.body.trim() ? noteDisplayTitle(view.title,view.body) : "笔记标题"} onChange={event => editDraft(session, { title: event.target.value })} />
-          <div className="qd-note-meta-row"><small className="qd-note-save-state"
+            maxLength={100} placeholder={view.body.trim() ? noteDisplayTitle(view.title,view.body) : "笔记标题"} onChange={event => editDraft(session, { title: event.target.value }, 'typing')} />
+          <div className="qd-note-meta-row" data-save-state={saveState}><small className="qd-note-save-state"
             title={issue || (view.dirty && !view.saving && !agendaReceipt?.text ? '停止输入 30 秒后自动保存' : undefined)}
-            data-state={issue?"error":view.saving||view.dirty?"pending":"saved"} role="status">
+            role="status">
             {issue || (view.saving ? '正在保存…' : view.dirty ? ('编辑中') : saved ? ('已保存') : '新笔记')}
           </small>
           </div>
@@ -805,6 +820,7 @@ function NoteEditor({ backControl, embedded = false, note, library, onOpenWorksp
       };
   const editingView = <section ref={shell} className="qd-note-edit" aria-label="笔记编辑器" data-idea-note={note.id}
     onBlur={event => {
+      flushDraftScratch(session);
       if (!event.relatedTarget || !(event.relatedTarget instanceof Node) || shell.current?.contains(event.relatedTarget) || ((event.relatedTarget instanceof Element) && event.relatedTarget.closest('.qr-reading-page-head,.qn-work-ask'))) return;
       record();
     }}>
@@ -1043,7 +1059,7 @@ function NoteEditor({ backControl, embedded = false, note, library, onOpenWorksp
     await insertGalleryReference(session,file,info);
   }} stageRouteCard={(key,card)=>editDraft(session,{routeCards:{...session.view.routeCards,[key]:card}})}
     header={noteHeader} note={view.routeCards ? {...readingNote,routeCards:{...readingNote.routeCards,...view.routeCards}} : readingNote} body={view.body} indexed={sourceBody===view.body}
-    title={view.title} setTitle={v=>editDraft(session,{title:v})} changes={changes} progress={progressRows} projectMarks={projectMarks} anchors={receiptAnchors}
+    title={view.title} setTitle={v=>editDraft(session,{title:v},'typing')} changes={changes} progress={progressRows} projectMarks={projectMarks} anchors={receiptAnchors}
     files={readingFiles} urls={imageUrls} projects={projects} onSavePlace={async (previous,route)=>{
       const body = setNoteItinerary(session.view.body,previous,route);
       if (body !== session.view.body) {

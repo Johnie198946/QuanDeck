@@ -55,7 +55,7 @@ export function ReadingResult({turn,n,go,prepare,refresh,busy}:{turn:StudioTurn;
  const [pick,setPick]=useState(0);
  if(!work||!reading||turn.workspace||turn.interpret||turn.result?.clarification||!turn.result?.work)return null;
  const done=!!n.paper.adopted[turn.id];
- const stale=done?undefined:readingChange(work,n.stamp,n.info);
+ const stale=done?undefined:readingChange(work,n.stamp(),n.info);
  const points=turn.result.work.notePoints||[];
  const point=points[pick]??points[0];
  const match=point&&locateNotePoint(n.paper,point.quote);

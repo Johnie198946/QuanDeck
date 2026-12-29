@@ -146,8 +146,7 @@
 .qr-document-map-canvas > .qr-place-prompt {height:100%;box-sizing:border-box}
 .qd-route-outline[data-unlocated] {display:flex;flex-direction:column;min-height:0;height:auto;max-height:100%;overflow:auto;background:var(--qr-surface)}
 .qd-route-outline footer {max-height:35vh;overflow:auto}
-.qd-route-outline footer:has(>small:only-child:empty) {display:none}
-.qd-route-outline footer small:empty {display:none}
+.qd-route-outline footer:empty {display:none}
 .qr-unlocated-stops {display:flex;flex-wrap:wrap;gap:6px}
 .qr-unlocated-stops>small {flex-basis:100%}
 .qr-unlocated-stops>button {display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border:1px solid var(--qr-line);border-radius:99px;color:var(--qr-ink);background:var(--qr-surface)}

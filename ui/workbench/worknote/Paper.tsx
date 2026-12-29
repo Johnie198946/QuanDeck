@@ -4,6 +4,7 @@ import {I,Btn,hostOf,Editable,Cover,useCloseOutside,type DialogType} from './com
 import {SourceStack} from '../../../src/components/ui/ai/SourceStack';
 import {webSources} from '../../../src/components/ui/ai/webSources';
 import {type Note,type Project,type Offer,type Quote,type Block,block,type WorkLink,type WorkReference} from './model';
+import type {PictureOwner} from '../../../src/components/knowledge/NoteMedia';
 import {acceptNotePaste} from '../../../src/components/knowledge/notePaste';
 import type {ClipboardPaste} from '../../../src/data/notePaste';
 import {CardGlyph} from '../../../src/components/knowledge/SentenceCard';
@@ -112,6 +113,49 @@ function Preparation({rows}:{rows:WorkTarget[]}){
    {visible.length<rows.length&&<p>另有 {rows.length-visible.length} 项，点页头「任务」查看全部</p>}
  </aside>;
 }
+// Paragraphs retain their DOM and caret while a sibling changes. Event handlers
+// consult the last committed paper so splitting, deleting and formatting still
+// use the latest cursor, neighbour and source offsets.
+type ParagraphActions={
+ focus:(b:Block)=>void;
+ menu:(id:string)=>void;
+ format:(index:number)=>void;
+ type:(id:string)=>void;
+ write:Props['edit'];
+ change:Props['edit'];
+ keyboard:(e:React.KeyboardEvent<HTMLElement>,b:Block,index:number)=>void;
+ peek:Props['peek'];
+ open:Props['open'];
+};
+const Paragraph=React.memo(function Paragraph({b,index,caption,note,updating,typing,locked,log,menu,selection,actions}:{
+ b:Block;index:number;caption?:Caption;note:PictureOwner;updating:boolean;typing:boolean;locked:boolean;
+ log?:ReturnType<typeof savedTarget>;menu:React.ReactNode;selection:React.ReactNode;
+ actions:React.RefObject<ParagraphActions>;
+}){
+ const heading=b.type==='h';
+ const numbered=heading&&/^(?:[一二三四五六七八九十百]+、|第[一二三四五六七八九十百0-9]+[章节]|[0-9]{1,2}[.、 ]\s*)/u.test(b.text);
+ const format=()=>actions.current.format(index);
+ return <div id={'b'+b.id} data-type={b.type} data-lead={index===0&&b.type==='p'&&!!b.text||undefined}
+   data-level={heading?b.level||2:undefined} data-numbered={numbered||undefined} data-updating={updating||undefined}
+   className={'paragraph '+(heading?'heading':b.type==='p'?'plain':'element')} onFocus={()=>actions.current.focus(b)}>
+   <div className="blockGrip" data-pop="">
+     <Btn i="grip" size={15} label={'段落操作 '+(index+1)} cls="xs" run={()=>actions.current.menu(b.id)}/>
+     {menu}
+   </div>
+   {caption?<PhotoCaption caption={caption} focusId={b.id} edit={locked?undefined:format}/>:
+     !typing&&formattedBlock(b)?<div data-focus={b.id} role="button" tabIndex={0} className="qdw-rich" title="编辑这一段" aria-label={'编辑已排版的第 '+(index+1)+' 段'}
+       onClick={e=>{if((e.target as Element).closest('a,button,input')||!getSelection()?.isCollapsed)return;format()}}
+       onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key==='Enter'||e.key===' ')){e.preventDefault();format()}}}>
+       <ResultMarkdown documentBody note={note} text={markdown(b)}/></div>:
+     b.type==='p'||heading?<Editable start={()=>actions.current.type(b.id)} done={()=>actions.current.type('')} focusId={b.id}
+       name={heading?'小节标题 '+b.text:'正文段落 '+(index+1)} tag={heading?'h'+(b.level||2):'p'} text={b.text}
+       write={text=>actions.current.write({...b,text})} placeholder={heading?'新标题':'在这里写…'}
+       keyboard={e=>actions.current.keyboard(e,b,index)}/>:
+     <Result data={b} change={next=>actions.current.change(next)} source={ids=>actions.current.peek(ids)} log={log} openLog={()=>actions.current.open('tasks',b.turn)}/>}
+   {selection}
+ </div>;
+});
+
 export function Paper(props:Props){
  const following=useFollowing();
  const side=useSidebar()!;
@@ -226,44 +270,45 @@ export function Paper(props:Props){
     {!!headers.length&&<Btn i="toc" label="文档目录" run={()=>open('toc')} size={17}/>}
  </div>;
  const pendingBlock=n.pending&&<Preview n={n} cursor={cursor} change={pending} source={peek} close={()=>pending()} apply={apply}/>;
- const urls=[...new Map([...n.info.sourceNote?.links||[],...n.chat.flatMap(m=>m.result?.work?.links||[]),...blocks.flatMap(b=>b.sources||[])].map(l=>[l.url,l])).values()];
+ const urls=sourceTab?[...new Map([...n.info.sourceNote?.links||[],...n.chat.flatMap(m=>m.result?.work?.links||[]),...blocks.flatMap(b=>b.sources||[])].map(l=>[l.url,l])).values()]:[];
  const citations=sourceTab?blocks.filter(b=>b.type==='quote'&&b.origin):[];
  const savingAt=n.pending?.to.after;
  const paperFocus=(b:Block)=>{setCursor(b.id);if(sel&&sel.id!==b.id)mark(undefined)};
  const captions=React.useMemo(()=>paperCaptions(blocks,n.chat),[blocks,n.chat]);
+ const handlers:ParagraphActions={
+   focus:paperFocus,peek,open,type,change:edit,
+   menu:id=>{setCursor(id);setMenu(current=>current===id?'':id)},
+   format:index=>props.format(blockLine(blocks,index)),
+   write:b=>{mark(undefined);edit(b)},
+   keyboard:(e,b,j)=>{
+     if(!b.code&&e.key==='Enter'&&!e.shiftKey&&!e.metaKey&&!e.ctrlKey){e.preventDefault();const s=window.getSelection();
+     if(s&&s.rangeCount){const r=s.getRangeAt(0),range=r.cloneRange();range.selectNodeContents(e.currentTarget);range.setEnd(r.startContainer,r.startOffset);const start=range.toString().length;props.add(block('p',''),start,start+r.toString().length)}}
+     if(e.key==='Backspace'&&!b.text&&blocks.length>1){e.preventDefault();props.remove(b);const prev=blocks[j-1];if(prev)requestAnimationFrame(()=>focusBlock(prev.id,false))}
+     if(e.key==='/'&&!b.text){e.preventDefault();insert.current?.focus();insert.current?.click()}
+     if(e.altKey&&e.key==='F10'){e.preventDefault();insert.current?.focus()}
+   }
+ };
+ const actions=useRef(handlers);
+ React.useLayoutEffect(()=>{actions.current=handlers});
  const paragraph=(b:Block,j:number,caption?:Caption)=><React.Fragment key={b.id}>
- <div id={'b'+b.id} data-type={b.type} data-level={b.type==='h'?b.level||2:undefined} data-numbered={b.type==='h'&&/^(?:[一二三四五六七八九十百]+、|第[一二三四五六七八九十百0-9]+[章节]|[0-9]{1,2}[.、 ]\s*)/u.test(b.text)||undefined} data-updating={n.pending?.to.existing?.id===b.id||undefined} className={'paragraph '+(b.type==='h'?'heading':b.type==='p'?'plain':'element')} onFocus={()=>paperFocus(b)}>
- <div className="blockGrip" data-pop=""><Btn i="grip" size={15} label={'段落操作 '+(j+1)} cls="xs" run={()=>{setCursor(b.id);setMenu(menu===b.id?'':b.id)}}/>
- {menu===b.id&&<div className="popup">
+ <Paragraph b={b} index={j} caption={caption} note={side.note} actions={actions} typing={typing===b.id}
+   updating={n.pending?.to.existing?.id===b.id} locked={n.locked} log={b.type==='progress'?savedTarget(n,b.turn):undefined}
+   menu={menu===b.id&&<div className="popup">
  <button onClick={()=>{setMenu('');props.add(block('p',''))}}><I n="plus"/>在下方写一段</button>
  <button onClick={()=>{setMenu('');carry({id:b.id,range:b.text,start:0,end:b.text.length,before:b.text})}}><I n="message"/>引用这段</button>
  {following&&(b.type==='matrix'||['p','h'].includes(b.type)&&!b.code&&!!b.text.trim()&&b.text.length<=3600)&&<button disabled={following.disabled}
     onClick={()=>{setMenu('');following.start(b.type==='matrix'?{target:{kind:'matrix',id:b.id}}:{blocks,quote:{id:b.id,range:b.text,start:0,end:b.text.length,before:b.text}})}}>
    <I n="clock"/>{b.type==='matrix'?'跟进这张表':'跟进这段'}</button>}
  <button onClick={()=>{setMenu('');props.remove(b)}}><I n="trash"/>移除这段</button>
- </div>}</div>
- {caption?<PhotoCaption caption={caption} focusId={b.id} edit={n.locked?undefined:()=>props.format(blockLine(blocks,j))}/>:
- typing!==b.id&&formattedBlock(b)?<div data-focus={b.id} role="button" tabIndex={0} className="qdw-rich" title="编辑这一段" aria-label={'编辑已排版的第 '+(j+1)+' 段'}
-   onClick={e=>{if((e.target as Element).closest('a,button,input')||!getSelection()?.isCollapsed)return;props.format(blockLine(blocks,j))}}
-   onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key==='Enter'||e.key===' ')){e.preventDefault();props.format(blockLine(blocks,j))}}}>
-   <ResultMarkdown documentBody note={side.note} text={markdown(b)}/></div>:
- b.type==='p'||b.type==='h'?<Editable start={()=>type(b.id)} done={()=>type('')} focusId={b.id} name={b.type==='h'?'小节标题 '+b.text:'正文段落 '+(j+1)} tag={b.type==='h'?'h'+(b.level||2):'p'} text={b.text} write={text=>{mark(undefined);edit({...b,text})}} placeholder={b.type==='h'?'新标题':'在这里写…'}
- keyboard={e=>{
- if(!b.code&&e.key==='Enter'&&!e.shiftKey&&!e.metaKey&&!e.ctrlKey){e.preventDefault();const s=window.getSelection();
- if(s&&s.rangeCount){const r=s.getRangeAt(0),range=r.cloneRange();range.selectNodeContents(e.currentTarget);range.setEnd(r.startContainer,r.startOffset);const start=range.toString().length;props.add(block('p',''),start,start+r.toString().length)}}
- if(e.key==='Backspace'&&!b.text&&blocks.length>1){e.preventDefault();props.remove(b);const prev=blocks[j-1];if(prev)requestAnimationFrame(()=>focusBlock(prev.id,false))}
- if(e.key==='/'&&!b.text){e.preventDefault();insert.current?.focus();insert.current?.click()}
- if(e.altKey&&e.key==='F10'){e.preventDefault();insert.current?.focus()}
- }}/>:
- <Result data={b} change={next=>edit(next)} source={peek} log={b.type==='progress'?savedTarget(n,b.turn):undefined} openLog={()=>open('tasks',b.turn)}/>}
- {sel?.id===b.id&&<div className="selectionActions" style={floatStyle} onMouseDown={e=>e.preventDefault()}>
+ </div>}
+   selection={sel?.id===b.id&&<div className="selectionActions" style={floatStyle} onMouseDown={e=>e.preventDefault()}>
    <button aria-label="标记选段" onClick={()=>{props.annotate(sel);mark(undefined);getSelection()?.removeAllRanges()}}><I n="ask-ai" size={14}/>标记</button>
    <button aria-label="给选段加批注" onClick={()=>annotate(sel)}><I n="pencil" size={14}/>批注</button>
    <button aria-label="发送选段到项目" disabled={n.locked} onClick={()=>{props.dispatch(sel);mark(undefined);getSelection()?.removeAllRanges()}}><I n="plane" size={14}/>派发</button>
    <button aria-label="将选段带到对话" onClick={()=>carry()}><I n="message" size={14}/>对话</button>
    {following&&!b.code&&<button aria-label="跟进选段" disabled={following.disabled} onClick={()=>{following.start({blocks,quote:sel});mark(undefined);getSelection()?.removeAllRanges()}}><I n="clock" size={14}/>跟进</button>}
-   <button onClick={()=>promptSelection('精简选段')}>精简</button><button onClick={()=>promptSelection('整理成待办清单')}>变清单</button><button onClick={()=>promptSelection('把这段记为进展')}>记进展</button></div>}
- </div>{savingAt===b.id&&pendingBlock}
+   <button onClick={()=>promptSelection('精简选段')}>精简</button><button onClick={()=>promptSelection('整理成待办清单')}>变清单</button><button onClick={()=>promptSelection('把这段记为进展')}>记进展</button></div>}/>
+ {savingAt===b.id&&pendingBlock}
  </React.Fragment>;
  return <main className="paperArea" aria-label="工作笔记正文"><header className="bar">
  {solo&&<Btn i="panel" label="展开批注与对话" cls="restore" run={props.toggle}><span>批注与对话</span></Btn>}

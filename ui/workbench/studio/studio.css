@@ -111,7 +111,7 @@
 .qds-compose .qds-quote{background:var(--qr-cream);border-radius:8px;padding:8px;font-size:12px;text-align:left;margin-bottom:8px;width:100%}
 .qds-quote svg{display:inline}
 .qds-status{min-width:0;margin-top:10px}
-.qds-turn:has(.qd-studio-question-slot:not(:empty)) .qds-progress>.qds-status{display:none}
+.qds-turn:has(.qd-studio-question-slot>.qd-agent-question) .qds-progress>.qds-status{display:none}
 /* Keep document offsets stable while restoring a tab and measuring headings. */
 .qds-pad.qds-doc{animation-name:qds-paper-enter}
 @keyframes qds-paper-enter{from{opacity:0}}

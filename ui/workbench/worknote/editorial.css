@@ -12,7 +12,7 @@
    .paperEdition i{background:var(--edition-rule)}
    .paperEdition small{max-width:min(100%,28ch);font-size:12px}
    .bodyContent{counter-reset:chapter}
-   &[data-adopted] .bodyContent>.plain:first-child:not(:has(p:empty)) {
+   &[data-adopted] .bodyContent>.plain:first-child[data-lead] {
      padding:0 0 clamp(16px,2.4cqw,25px);
      border-bottom:1px solid var(--edition-rule);
      border-radius:0;margin-bottom:24px;

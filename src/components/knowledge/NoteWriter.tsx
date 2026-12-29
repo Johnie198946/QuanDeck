@@ -57,7 +57,7 @@ type WriterOptions = NoteLineActionProps & {
   text: string; indexedText: string; refreshIndex: () => void; disabled: boolean; imageUrls: ReadonlyMap<string, string>;
   draftFiles: (files: File[], range: Range | undefined, imported?: ReadonlyMap<File,OutputAttachment>, layout?: PictureLayout) => void;
   onCardSaved?:()=>Promise<unknown>;
-  tableSizes?: NoteTableSizes; onEdit: (text: string, sizes?: NoteTableSizes) => void; onSelection: (selection?: SelectedPassage) => void;
+  tableSizes?: NoteTableSizes; onEdit: (text: string, sizes?: NoteTableSizes, mode?: 'typing') => void; onSelection: (selection?: SelectedPassage) => void;
   revisionHistory?: {undone?:boolean;toggle:()=>Promise<void>};
   editor: (value: WriterHandle) => void;
   onAttach: () => void; onChoosePicture: () => void; onTranscript: () => void;
@@ -595,7 +595,7 @@ export function NoteWriter({ unifiedToolbar, onCardSaved,onSendCard,revisionHist
     };
   }, [noteId, targetLine, targetQuote, targetSelection]);
 
-  function capture(notify = true) {
+  function capture(notify = true, mode?: 'typing') {
     if (!content.current) return;
     // Native redo may restore the original insertion, including its temporary id.
     if (uploadedIds.size) for (const inline of content.current.querySelectorAll<HTMLElement>('[data-note-file^="pending-"],[data-note-image^="pending-"]')) {
@@ -605,14 +605,14 @@ export function NoteWriter({ unifiedToolbar, onCardSaved,onSendCard,revisionHist
     }
     if (paragraphs.current?.editor !== content.current) {
       paragraphs.current?.disconnect();
-      paragraphs.current = content.current.childElementCount >= 64 ? observeWriterBody(content.current) : undefined;
+      paragraphs.current = content.current.childElementCount >= 12 ? observeWriterBody(content.current) : undefined;
     }
     const body = paragraphs.current?.read() ?? writerBody(content.current);
     const sizes = documentTableSizes(content.current);
     if (body === lastBody.current && sameTableSizes(lastSizes.current,sizes)) return;
     lastBody.current = body;
     lastSizes.current = sizes;
-    if (notify) onEdit(body, sizes);
+    if (notify) onEdit(body, sizes, mode);
   }
 
   function setRange(range?: Range) {
@@ -1068,7 +1068,10 @@ export function NoteWriter({ unifiedToolbar, onCardSaved,onSendCard,revisionHist
         if (event.nativeEvent instanceof InputEvent && event.nativeEvent.inputType.startsWith('insert') &&
             (lastBody.current?.length ?? 0) + (event.nativeEvent.data?.length ?? 1) > 50_000) event.preventDefault();
       }}
-      onInput={() => capture()} onCopy={copySelection} onPaste={paste}
+      onInput={event => {
+        const kind = event.nativeEvent instanceof InputEvent ? event.nativeEvent.inputType : '';
+        capture(true, /^(insertText|insertCompositionText|deleteContentBackward|deleteContentForward)$/.test(kind) ? 'typing' : undefined);
+      }} onCopy={copySelection} onPaste={paste}
       />
     {readingDetail && <>{placeWriter.button}<div className="qnb-popover" ref={blockMenu} popover="auto"><BlockMenu choose={addBlock}/></div></>}
     <NoteBlocks sentenceOnly={!readingDetail} readOnly={disabled} noteId={noteId} root={content} ideaActions={ideaActions} urls={imageUrls} projects={projects} upload={uploadBlockImage} save={capture} writeSentence={writeSentence} replaceBlock={replaceBlock}/>

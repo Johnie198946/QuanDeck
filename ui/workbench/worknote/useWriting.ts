@@ -20,6 +20,14 @@ export function useWriting(note:KnowledgeNote){
  const busy=useRef(false),source=useRef(note),current=useRef(paper),visit=useRef(crypto.randomUUID());
  const typing=useRef({field:'',time:0}),edited=useRef(false),timer=useRef<number>(undefined);
  const chain=useRef(Promise.resolve()),saving=useRef(false);
+ // Only the sidebar's reading estimate may lag. Edits, undo and commands
+ // always use the current paper, including during an outstanding save.
+ const [readingPreview,preview]=useState(paper);
+ useEffect(()=>{
+   if(!edited.current||!typing.current.field){preview(paper);return}
+   const wait=window.setTimeout(()=>preview(paper),200);
+   return ()=>clearTimeout(wait);
+ },[paper]);
  useEffect(()=>{
    if(saving.current||busy.current||note.revision<source.current.revision)return;
    if(note.revision>source.current.revision){
@@ -67,7 +75,7 @@ export function useWriting(note:KnowledgeNote){
      remember(prev=>[snapshot(before,title,field),...prev.slice(0,23)]);
      visit.current=crypto.randomUUID();
    }
-   typing.current={field,time:now};future([]);mark(next);
+   typing.current={field,time:now};future(old=>old.length?[]:old);mark(next);
  }
  async function exclusive(action:()=>Promise<void>,onError?:(e:unknown)=>void){
    if(busy.current)return;
@@ -141,5 +149,5 @@ export function useWriting(note:KnowledgeNote){
      toast((forward?'已重做 · ':'已撤销 · ')+entry.title+(withProgress?'，已撤回进展':''),{noteId:note.id});
    });
  }
- return {paper,undo,redo,current,source,status,fault,locked,hasEdits:()=>edited.current,modifiedAt:typing,modify,flush,paste,apply,roll,exclusive,sync};
+ return {paper,readingPreview,undo,redo,current,source,status,fault,locked,hasEdits:()=>edited.current,modifiedAt:typing,modify,flush,paste,apply,roll,exclusive,sync};
 }

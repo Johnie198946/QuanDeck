@@ -144,12 +144,13 @@ export function DocumentImpact({check,editing}:{check:Check;editing:boolean}){
   const quiet=!loading&&(entry==='quiet'||entry==='reviewed');
   const label=check.loading?'检查中…':reviewed?'上次检查':'检查影响';
   const hint=reviewed?'查看上次检查结果':(quiet?'':'有内容可能需要同步。')+'保存修改，让 Agent 在对话中指出还需同步的地方';
+  const visible=entry!=='hidden'||check.loading;
   return <div className="qd-impact-slot">
-    {(entry!=='hidden'||check.loading)&&<button type="button" className="qd-impact-trigger" title={label+' · '+hint}
+    <button type="button" className={visible?'qd-impact-trigger':undefined} style={visible?undefined:{display:'none'}} title={label+' · '+hint}
       data-quiet={quiet||undefined} disabled={check.busy} aria-busy={check.loading}
       aria-description={hint} onClick={reviewed?check.view:()=>void check.run()}>
       {label}
-    </button>}
+    </button>
   </div>;
 }
 

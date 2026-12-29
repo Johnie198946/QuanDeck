@@ -127,7 +127,12 @@ export function NoteInlineCards({content,noteId,files,incoming,analyzeLink}: {
       last=next;setSlots(next);
     }
     scan();
-    const observer=new MutationObserver(scan);
+    const observer=new MutationObserver(changes=>{
+      // Text only affects a picture grid when it is a direct sibling of a
+      // picture. Structural edits, pastes and attachment swaps still rescan.
+      if(changes.some(change=>change.type!=='characterData'||
+        change.target.parentElement?.querySelector(':scope > img[data-note-image],:scope > [data-note-file]'))) scan();
+    });
     observer.observe(editor,{childList:true,subtree:true,attributes:true,attributeFilter:['data-note-file','data-note-link','data-label'],characterData:true});
     return ()=>observer.disconnect();
   },[content,pictureIds]);

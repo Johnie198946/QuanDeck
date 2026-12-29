@@ -179,7 +179,7 @@ export function ReadingUpdateMarks({ host, surface=writerSurface, body, updates,
     };
   }, [host, surface, body, updates]);
 
-  return sheet && createPortal(<div className="qr-change-pins" aria-label="段落更新">
+  return sheet && pins.length>0 && createPortal(<div className="qr-change-pins" aria-label="段落更新">
     {pins.map(pin => <button key={pin.key} type="button" aria-expanded={openKey === pin.key}
       aria-label={'查看第 '+(pin.line+1)+' 行更新'+(pin.label?' · '+pin.label:'')} title="查看此处更新" data-reading-pin={pin.key}
       style={{ left: pin.x, top: pin.y }} onMouseDown={event => event.preventDefault()}

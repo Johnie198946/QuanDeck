@@ -105,9 +105,10 @@ function resumeSubmission(prior:StudioTurn,text:string){
 export function TurnQuestion({note,turn}:{note:KnowledgeNote;turn:StudioTurn}){
   const {continuation,media}=turn;
   const count=media?.imageIds?.length;
+  const caption=questionCaption(turn.question,media);
   return <>
     {continuation&&<small>{continuation.text} · 沿用原问题{count?'和 '+count+' 张图片':''}</small>}
-    <MessageText role="question" id={turn.id}>{questionCaption(turn.question,media)}</MessageText>
+    {caption&&<MessageText role="question" id={turn.id}>{caption}</MessageText>}
     {continuation&&count?null:<NoteMessageMedia note={note} media={media}
       first={turn.result?.photoPages?.[0]?.number??turn.photoCheckpoint?.[0]?.number}/>}
   </>;

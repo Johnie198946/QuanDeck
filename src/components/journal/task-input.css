@@ -58,9 +58,6 @@
 .qd-input-reader article pre { white-space: pre-wrap; }
 .qd-task.qd-task-compact .qd-task-line { grid-template-columns: 22px minmax(0, 1fr) auto; }
 .qd-task-body { margin-left: 30px; }
-.qd-task-latest { display: flex; gap: 12px; margin-top: 10px; align-items: baseline; }
-.qd-task-latest > span { flex-shrink: 0; color: var(--muted, #68717b); font-size: 11px; }
-.qd-task-latest p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: 13px; line-height: 1.65; margin: 0; color: #454b52; }
 .qd-task-secondary { margin-top: 12px; border-top: 1px solid var(--line, #e5e7eb); padding-top: 10px; }
 .qd-task-disclosure { position: relative; }
 .qd-task-disclosure:has(.qd-secondary-submission) > details > summary { max-width: calc(100% - 110px); }

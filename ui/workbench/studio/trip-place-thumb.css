@@ -10,8 +10,8 @@
 .qds-column{container-type:inline-size}
 .qds-block:has(>.qds-result-thumb){display:grid;grid-template-columns:minmax(0,1fr) 48px;column-gap:8px;align-items:center}
 .qds-block>.qds-result-thumb{grid-row:1 / 4;grid-column:2}
-.qds-block:has(>.qds-result-thumb)>:not(.qds-result-thumb){grid-column:1;min-width:0;overflow-wrap:anywhere}
-.qds-block:has(>.qds-result-thumb)>.qds-calendar-note{grid-column:1 / -1}
+.qds-block>.qds-result-thumb~:is(span,strong,small){grid-column:1;min-width:0;overflow-wrap:anywhere}
+.qds-block>.qds-result-thumb~.qds-calendar-note{grid-column:1 / -1}
 .qds-block .qds-result-thumb>.qds-visual,.qds-block .qds-result-thumb>.qr-place-visual{display:block}
 @container(max-width:205px){
   .qds-block:has(>.qds-result-thumb){grid-template-columns:minmax(0,1fr) 34px}

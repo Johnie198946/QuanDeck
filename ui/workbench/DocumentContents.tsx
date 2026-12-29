@@ -1,4 +1,4 @@
-import {useEffect, useId, useLayoutEffect, useRef, useState, type RefObject} from 'react';
+import {memo, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject} from 'react';
 import {NoteOption,useNoteTrigger} from './NoteOptions';
 import {createPortal} from 'react-dom';
 import {Icon} from '../../src/components/ui/Icon';
@@ -24,8 +24,8 @@ function sectionsFor(article:HTMLElement,plan?:TripPlan):Section[] {
       return nodes.map(node=>({node, title:text(node), level:Number(node.tagName[1])-highest}));
     }
     const paragraphs=Array.from(prose.querySelectorAll<HTMLElement>(':scope > p, :scope > div[data-note-line]:not([contenteditable=false],[data-note-result-tray])')).filter(p=>text(p));
-    const labeled=paragraphs.filter(p=>p.querySelector(':scope > strong:first-child'));
-    if (labeled.length>=2) return labeled.map(node=>({node,title:text(node.querySelector('strong')),level:0}));
+    const labeled=paragraphs.filter(p=>p.firstElementChild?.tagName==='STRONG');
+    if (labeled.length>=2) return labeled.map(node=>({node,title:text(node.firstElementChild),level:0}));
     if (paragraphs.length<3) return [];
     return paragraphs.map(node=>{
       const words=Array.from(text(node));
@@ -60,10 +60,11 @@ const offset = (node:HTMLElement,box:HTMLElement) =>
 type ContentsProps = {
   reader:RefObject<HTMLDivElement|null>;
   writer?:'split'|'focus';
+  indexed?:boolean;
   plan?:TripPlan;
   visitDay?:(day:number)=>void;
 };
-export function DocumentContents({reader,writer,plan,visitDay}:ContentsProps) {
+export const DocumentContents=memo(function DocumentContents({reader,writer,indexed=true,plan,visitDay}:ContentsProps) {
   const [sections,setSections]=useState<Section[]>([]);
   const [spacious,setSpacious]=useState(false);
   const wide=spacious&&writer!=='split';
@@ -97,7 +98,9 @@ export function DocumentContents({reader,writer,plan,visitDay}:ContentsProps) {
 
   useEffect(()=>{
     const container=reader.current;
-    if(!container)return;
+    // The writer already refreshes its source index on pause or selection.
+    // Reuse that boundary instead of scanning every paragraph on each input.
+    if(!container||!indexed)return;
     let frame=0;
     const read=()=>{
       frame=0;
@@ -117,7 +120,7 @@ export function DocumentContents({reader,writer,plan,visitDay}:ContentsProps) {
     });
     watch.observe(container,{childList:true,subtree:true,characterData:true});
     return ()=>{watch.disconnect();cancelAnimationFrame(frame)};
-  },[reader,plan]);
+  },[reader,plan,indexed]);
 
   useLayoutEffect(()=>{
     const box=reader.current, article=box&&findArticle(box);
@@ -218,4 +221,4 @@ export function DocumentContents({reader,writer,plan,visitDay}:ContentsProps) {
       <SailingToc entries={sections} active={Math.min(active,sections.length-1)} choose={choose}/>
     </nav>,parent)}
   </>;
-}
+});

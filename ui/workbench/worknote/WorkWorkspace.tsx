@@ -66,7 +66,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
  const plan=currentProduction(info);
  const reviewOutline=useMemo(()=>outlineReview(note),[note]);
  const job=useSyncExternalStore(watchStudio,()=>studioJob(note.id));
- const w=useWriting(note),{paper,undo,redo,modify,locked}=w;
+ const w=useWriting(note),{paper,readingPreview,undo,redo,modify,locked}=w;
  const drafts=useChatDraft(note.id);
  const {read:readDraft,update,initial}=drafts;
  const marks=useSyncExternalStore(drafts.subscribe,drafts.marks);
@@ -109,9 +109,14 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
  // While the production toolbar is present, the unused follow action lives
  // with the schedule tools. An active follow always keeps its status visible.
  const menuFollow=plan&&!note.agentFollows?.length?following.controls:undefined;
- const stamp=useMemo(()=>readingStamp(paper),[paper]);
+ // Compute the full document stamp only when a previous reply needs a
+ // freshness check. All checks in this render still see the live paper.
+ const stamp=useMemo(()=>{
+   let value:string|undefined;
+   return ()=>value??=readingStamp(paper);
+ },[paper]);
  const proposed=pending&&studio.turns.find(t=>t.id===pending.id)?.work;
- const stalePending=proposed?.noteAction?readingChange(proposed,stamp,info):undefined;
+ const stalePending=proposed?.noteAction?readingChange(proposed,stamp(),info):undefined;
  const n:Note={stamp,stalePending,id:note.id,paper,undo,redo,info,pending,owner:scopeKey(info.owner),project:info.owner,chat:studio.turns,tasks,occurrences,locked};
  const alert=(e:unknown)=>toast(message(e),'error');
  const close=()=>modal(undefined);
@@ -409,10 +414,10 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
    reveal:returnChat,edit:()=>leave(()=>formattingOpen(true)),empty:!formatting.hasWork,
    startInChat:!formatting.hasWork||!!job||!!info.pending||!!progressId||!!initial.remarks?.length||!!initial.quote||!!initial.action||!!initial.text.trim()});
  const planReading=useCallback((draft:ChatDraft)=>requestWork(
-   {...note,title:paper.title,body:paperText(paper.blocks)},{...dir,tasks},
-   draft.text.trim(),draft.action,cursor,draft.quote,paper,pending?.data.type==='matrix'?pending.data:undefined,
+   {...note,title:readingPreview.title,body:paperText(readingPreview.blocks)},{...dir,tasks},
+   draft.text.trim(),draft.action,cursor,draft.quote,readingPreview,pending?.data.type==='matrix'?pending.data:undefined,
    {noteAction:draft.noteAction,channel:draft.channel,preview:pending,referenceChars:side.reference?referenceContext('',side.reference).length:0}
- ),[note,paper,dir,tasks,cursor,pending,side.reference]);
+ ),[note,readingPreview,dir,tasks,cursor,pending,side.reference]);
  const related=useMemo(()=>arrangedTasks(info,note.id,tasks),[info,note.id,tasks]);
  const recordTask=(task:typeof tasks[number])=>record({text:'',task});
  const sourceStamp=studio.turns.find(t=>t.id===(job?.id||info.pending))?.work?.assignmentStamp;
@@ -440,7 +445,9 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
       allowSplit={!pending&&!info.pending} preset={plan?.brief} opened={saved=>{w.source.current=saved;side.chat()}}/>
     <DocumentImpact check={side.check} editing={side.editing}/>
     <span className="grow"/>
-    <small className="saved" title={w.status}><I n={w.fault?'alert':w.status==='保存中'?'clock':'check'} size={14}/><span>{w.status}</span></small>
+    <small className="saved" title={w.status} data-saving={!w.fault&&w.status==='保存中'||undefined}>
+      <I n={w.fault?'alert':'check'} size={14}/><I n="clock" size={14}/><span>{w.status}</span>
+    </small>
     {waiting&&<button className="received" onClick={showNew}><I n="message" size={14}/>查看新回复</button>}
     {!!retries.length&&<button className="received" onClick={()=>open('tasks')}>核对同步 · {retries.length}</button>}
     {!plan&&<button className="slim" aria-haspopup="dialog" disabled={!!job||locked} onClick={organize}><I n="ask-ai" size={15}/>整理成<I n="chevron-down" size={13}/></button>}

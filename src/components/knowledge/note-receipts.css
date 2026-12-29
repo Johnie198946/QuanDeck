@@ -5,7 +5,7 @@
 .qnr-pill { display: inline-flex; gap: 2px; align-items: center; justify-content: center; min-width: 30px; height: 18px; padding: 0 5px; border-radius: 99px; border: 1px solid #b3d2c4; color: #245540; background: #f1f7f3; font: 550 11px/1 system-ui,sans-serif; }
 .qnr-pill[data-unread=true] { background: #ddf2e7; border-color: #85ba9f; }
 .qnr-pill:focus-visible { outline: 2px solid #255cba; }
-::highlight(qd-returned-passage) { background-color: #e1f3e9; color: #203c31; }
+:where(:root)::highlight(qd-returned-passage) { background-color: #e1f3e9; color: #203c31; }
 .qnr-detached { display: flex; align-items: center; gap: 8px; margin: 8px var(--sheet-margin); color: #657080; font-size: 12px; }
 .qnr-badge { flex: none; display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 12px; background: #ca3636; color: #fff; font: 650 10px/1 system-ui,sans-serif; vertical-align: super; margin-inline-start: 5px; }
 .qnr-pill[data-kind="提醒"] { color: #81491d; background: #fff6e8; border-color: #dcb88a; }
@@ -235,8 +235,8 @@ tr[data-note-result-tray] > td {padding-block:0;border-top:0;}
 .qnr-inline-answers .qnr-record[data-preview=compact] .qnr-meta { font-size:11px; white-space:nowrap; }
 .qnr-inline-answers .qnr-record[data-preview=compact] .qnr-excerpt { font-size:13px; }
 .qd-writer-content .qnr-inline-answers > li { margin:0; padding:0; list-style:none; }
-::highlight(qn-task-range) { text-decoration:underline dotted var(--qd-done); }
-::highlight(qn-task-active) { background-color:var(--qd-run-bg); }
+:where(:root)::highlight(qn-task-range) { text-decoration:underline dotted var(--qd-done); }
+:where(:root)::highlight(qn-task-active) { background-color:var(--qd-run-bg); }
 .qnr-record .qr-message-comment { display:inline-flex;align-items:center;gap:5px;color:var(--qd-result-accent);padding:4px 8px;font-size:12px; }
 
 .qnr-travel-content { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; min-width:0; }

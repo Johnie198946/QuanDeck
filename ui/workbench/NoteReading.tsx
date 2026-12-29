@@ -440,7 +440,7 @@ export function NoteReading({embedded=false,work,workRequest,discussionProjectId
           {tab==='map' && showingGuide && mapView && <ReadingPlacePanel {...mapView}/>}
         </div>;
   return <ReadingDetailContext.Provider value={{open,writing:focusMode.writing,
-    contents:<DocumentContents key={note.id} reader={main} writer={focusMode.writing?'focus':'split'}/>,toggleWriting:()=>{
+    contents:<DocumentContents key={note.id} reader={main} indexed={indexed} writer={focusMode.writing?'focus':'split'}/>,toggleWriting:()=>{
       if(isOpen)showTool(false);
       setMapExpanded(false);stopScrollRestore.current?.();focusMode.toggle();
     },filterStays,selectedStay:stays && stays.index!==undefined?stays.list[stays.index]?.name:undefined,routeReader,routeCards:note.routeCards,stageRouteCard,runningTasks,

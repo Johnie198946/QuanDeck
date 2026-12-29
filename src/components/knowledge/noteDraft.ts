@@ -11,6 +11,8 @@ import { normalFileLimit, removeOutputFile, saveOutputFile } from '../../data/ou
 const prefix = 'quandeck.note-draft.v1.';
 const idleMs = 30_000;
 const maximumWait = 120_000;
+const scratchIdle = 160;
+const scratchMaximumWait = 600;
 let writerKey = '';
 function draftWriter() {
   if (writerKey) return writerKey;
@@ -45,6 +47,7 @@ export interface DraftSession {
   activeVisit?: string;
   noteId: string;
   scratchKey: string;
+  scratch?: { timer: number; deadline: number; notify: boolean };
   discarded?: boolean;
   onDiscard?:()=>void;
   view: DraftView;
@@ -166,7 +169,14 @@ function publish(session: DraftSession, update: Partial<DraftView>) {
   if (oldMinute !== unsavedEditTime(session.noteId)?.slice(0,16))
     window.dispatchEvent(new Event('quandeck:note-draft-list'));
 }
-function writeScratch(session: DraftSession) {
+function cancelScratch(session: DraftSession) {
+  if (!session.scratch) return;
+  window.clearTimeout(session.scratch.timer);
+  session.scratch = undefined;
+}
+function writeScratch(session: DraftSession, notify = false) {
+  notify ||= !!session.scratch?.notify;
+  cancelScratch(session);
   if (session.discarded) return;
   try {
     if (session.view.dirty) {
@@ -183,6 +193,20 @@ function writeScratch(session: DraftSession) {
   } catch {
     publish(session, { error: '暂时无法保存编辑草稿，内容仍在当前窗口。' });
   }
+  if (notify && session.view.dirty && !session.view.saved) window.dispatchEvent(new Event('quandeck:note-draft-list'));
+}
+// Only the protected scratch copy crosses synchronous desktop IPC. Keep the
+// live session current on every edit and always drain it before starting a save.
+export function flushDraftScratch(session: DraftSession) {
+  if (session.scratch) writeScratch(session);
+}
+function queueScratch(session: DraftSession, notify: boolean) {
+  const now = performance.now();
+  const deadline = session.scratch?.deadline ?? now + scratchMaximumWait;
+  notify ||= !!session.scratch?.notify;
+  cancelScratch(session);
+  const timer = window.setTimeout(() => flushDraftScratch(session), Math.min(scratchIdle, Math.max(0, deadline - now)));
+  session.scratch = { timer, deadline, notify };
 }
 const pendingLink = /!?\[[^\]]*\]\(attachment:(pending-[0-9a-f-]+)\)/gi;
 function withoutPendingFiles(body: string) { return body.replace(pendingLink, ''); }
@@ -200,21 +224,22 @@ export function syncSavedNote(session: DraftSession, note: KnowledgeNote) {
   if (!previous || note.revision !== previous.revision || !sameTableSizes(note.tableSizes, previous.tableSizes)) publish(session, viewOf(note));
   else publish(session, { saved: note });
 }
-export function editDraft(session: DraftSession, fields: Partial<Pick<Draft, 'title' | 'body' | 'incoming' | 'tableSizes' | 'routeCards'>>) {
+export function editDraft(session: DraftSession, fields: Partial<Pick<Draft, 'title' | 'body' | 'incoming' | 'tableSizes' | 'routeCards'>>, mode?: 'typing') {
   if (session.discarded) return;
   const previous = session.view;
   const base = previous.base ?? (previous.saved && previous.baseRevision === previous.saved.revision ?
     { textHash: textHash(previous.saved), tableSizes: previous.saved.tableSizes } : undefined);
   publish(session, { ...fields, editVisit: session.activeVisit, base, dirty: true, editedAt: new Date().toISOString(), error: undefined });
-  writeScratch(session);
-  if (!session.view.saved && previous.dirty && noteDisplayTitle(previous.title,previous.body)!==noteDisplayTitle(session.view.title,session.view.body)) {
-    window.dispatchEvent(new Event('quandeck:note-draft-list'));
-  }
+  const notify = !session.view.saved && previous.dirty && noteDisplayTitle(previous.title,previous.body)!==noteDisplayTitle(session.view.title,session.view.body);
+  // The first edit of a new note must appear in the directory immediately.
+  if (mode === 'typing' && (previous.saved || previous.dirty)) queueScratch(session, notify);
+  else writeScratch(session, notify);
   schedule(session);
 }
 
 export function flushDraft(session: DraftSession, drain = false): Promise<KnowledgeNote | undefined> {
   if (session.discarded) return Promise.resolve(undefined);
+  flushDraftScratch(session);
   if (session.saving) return drain ? session.saving.then(result => session.view.dirty || session.pending.size ? flushDraft(session, true) : result) : session.saving;
   if (!session.view.dirty && !session.pending.size) return Promise.resolve(session.view.saved);
   window.clearTimeout(session.timer);
@@ -350,6 +375,7 @@ export function discardNoteDraft(id:string) {
   const session=sessions.get(id);
   if(session){
     session.discarded=true;
+    cancelScratch(session);
     session.onDiscard?.();
     session.onDiscard=undefined;
     window.clearTimeout(session.timer);

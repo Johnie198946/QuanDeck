@@ -48,6 +48,7 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--ink)}
 .crumb,.top>svg,.saved{color:var(--muted)}
 .top>.icon{color:#535351}
 .saved{display:flex;align-items:center;gap:5px;margin:0 6px;font-size:12px}
+.saved[data-saving]>svg:first-child,.saved:not([data-saving])>svg:nth-child(2){display:none}
 .crumb{padding-inline:7px}
 .crumb svg{display:none}
 .top:has(.received){flex-wrap:wrap}

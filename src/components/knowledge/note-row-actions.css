@@ -1,7 +1,3 @@
-.qd-note-line-layer:has(.qd-todo-options:popover-open) .qd-note-transient-tools {
-  display: none;
-}
-
 .qd-todo-options:popover-open {
   position: fixed;
   inset: auto;

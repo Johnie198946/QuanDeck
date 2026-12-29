@@ -18,8 +18,8 @@
 .qn-message-media .qn-media-open img{max-height:310px}
 .qn-message-media .qn-share{width:100%}
 :is(.qds-me,.qd-writing .userLine .bubble):has(.qn-message-media){width:min(264px,90%);min-width:0}
-:is(.qds-me,.qd-writing .userLine .bubble):has(.qn-message-media):not(:has(.qds-message-content:not(:empty),.qds-citation,small)){padding:0;background:transparent}
-.qds-message-content:not(:empty)+.qn-message-media{margin-top:8px}
+:is(.qds-me,.qd-writing .userLine .bubble):has(.qn-message-media):not(:has(.qds-message-content,.qds-citation,small)){padding:0;background:transparent}
+.qds-message-content+.qn-message-media{margin-top:8px}
 @media(hover:none){.qn-media-image .qn-media-copy,.qn-share .qn-share-copy{opacity:1}}
 .qn-local-filename{display:grid;justify-items:center;align-content:center;gap:5px;width:70px;height:70px;padding:5px;color:var(--qr-muted);background:var(--qr-subtle);border-radius:9px}
 .qn-local-filename>span{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60px}

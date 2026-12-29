@@ -162,6 +162,7 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments,ext
     [...stops.map(s=>s.label),...badges.map(b=>b.caption)],width,height,anchors.length);
   const crowded=stops.flatMap((stop,i)=>anchors[i] && !labels[i]?[{stop,i}]:[]);
   const rail=journeys?.some(j=>j.source?.includes('国土交通省'));
+  const google=journeys?.some(j=>j.source==='Google Maps');
   const missing=stops.flatMap((stop,i)=>valid(pins[i])?[]:[{stop,i}]);
   const incomplete=route.showSequence&&missing.length>0&&tracks.length===0&&
     new Set(points.map(p=>p.join(','))).size<2;
@@ -216,7 +217,7 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments,ext
         <small>尚未定位的地点</small>
         {missing.map(({stop,i})=><button type="button" key={i} onClick={()=>onSelect?.(i,stops[i])}><Icon name={placeIcon(stop.kind,stop.label)} size={12}/>{stop.label}</button>)}
       </div>}
-      <small>{journeys?.some(j=>j.source==='Google Maps') && <span translate="no">Google Maps </span>}{rail && <><a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2024.html" target="_blank" rel="noreferrer">日本国土交通省铁路数据（裁剪）</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a></>}</small>
+      {(google||rail)&&<small>{google && <span translate="no">Google Maps </span>}{rail && <><a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2024.html" target="_blank" rel="noreferrer">日本国土交通省铁路数据（裁剪）</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a></>}</small>}
       {stops.some((s,i)=>s.photo || guides[i]?.photos.length) && <details><summary>照片来源</summary>{stops.map((s,i)=>{
         const p=s.photo ?? guides[i]?.photos[0];return p?.source && <a key={i} href={p.source} target="_blank" rel="noreferrer">{s.label} · {p.credit}</a>;
       })}</details>}

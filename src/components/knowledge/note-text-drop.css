@@ -17,5 +17,5 @@
 .qn-drop-rewrite { background:linear-gradient(103deg,transparent 12%,#e9dfa344 36%,#fff8d9bf 50%,#e6d7ab66 63%,transparent 80%); background-size:260% 100%; border-radius:4px; }
 .qd-notes-shell .qd-writer-content[data-drop-selection]::selection,
 .qd-notes-shell .qd-writer-content[data-drop-selection] ::selection { background-color:#f0e0a5; color:#383325; }
-::highlight(qn-drop-replace) { background-color:#eee2b4; color:#30291b; }
+:where(:root)::highlight(qn-drop-replace) { background-color:#eee2b4; color:#30291b; }
 .qr-reading-layout[data-text-drop] { cursor:copy; }

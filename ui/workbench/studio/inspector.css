@@ -47,9 +47,9 @@ html[data-workbench=desktop] .qds-work .qds-format-pane .qr-reading-main .qd-wri
   .qds-work .qds-format-pane .qd-writer-bar .qdh-add-component {font-size:0;gap:0}
 }
 .qds-format-pane .qr-reading-page-head .qd-note-title-field .qd-note-title {flex:1;width:100%;field-sizing:fixed}
-.qds-format-pane .qr-reading-page-head .qd-note-meta-row:has([data-state=saved]) {display:none}
+.qds-format-pane .qr-reading-page-head .qd-note-meta-row[data-save-state=saved] {display:none}
 
-.qds-work:has(.qds-format-pane .qd-note-save-state:not([data-state=saved])) :is(.qds-header .qds-state, .top .saved) {visibility:hidden}
+.qds-work[data-editor-status] :is(.qds-header .qds-state, .top .saved) {visibility:hidden}
 
 /* Both views share a single header, the pane divider and the existing prompt. */
 .qds-work .qds-side-head {
