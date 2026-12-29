@@ -163,8 +163,20 @@ await withIsolatedPage({viewport:{width:1380,height:900},locale:'zh-CN',reducedM
     assert.equal(calls[1].stored,'test-claude');
     assert.match(calls[1].handoff,/整理开场环节.*原方案安排在上午/);
     if(out)await page.screenshot({path:out+'/project.png'});
+    // Capture the first recipient, even on a fast machine where a later render
+    // could hide a brief switch to the default connection.
+    await page.addInitScript(()=>{
+      const observer=new MutationObserver(()=>{
+        const button=document.querySelector('[aria-label="项目对话消息"] .qd-chat-agent:not(.is-author)');
+        if(!button)return;
+        window.firstRecipient=button.getAttribute('aria-label');
+        observer.disconnect();
+      });
+      observer.observe(document,{childList:true,subtree:true});
+    });
     await enter();
     assert.match(await composer.getAttribute('aria-label'),/Claude/);
+    assert.match(await page.evaluate(()=>window.firstRecipient),/Claude/);
     assert.deepEqual(errors,[]);
     console.log('PASS project conversation, saved override, generic continuation, original author and reopened recipient');
   }catch(e){

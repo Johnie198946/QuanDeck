@@ -3,6 +3,7 @@ import {AnswerSources} from './AnswerSources';
 import {EditScheduleTodo} from '../../../ui/workbench/ScheduleTodoComposer';
 import {scheduleEntries,type AgendaEntry} from '../../data/agendaSchedule';
 import {TaskDispositionDialog} from '../projects/TaskDispositionButton';
+import {noteOwner} from '../../data/projections/noteDispatchScope';
 import {noteChatActivity} from '../../data/projections/chatTasks';
 import {taskAppointments} from '../../data/projections/progressTargets';
 import {linkedTasks as taskIndex,canReopenTask,type LinkedTask} from '../../data/projections/taskLinks';
@@ -67,7 +68,7 @@ import { addNoteTodo, collectNoteSelection, collectReceiptSelection, deleteKnowl
 import { noteProgressRows, projectProgressMarks } from './noteProgressRows';
 import { noteDueLabel, noteDueEndsDay, noteTodosForBody } from '../../data/noteTodos';
 import { noteDispatchFileChoices,noteQuoteLabel } from '../../data/noteDispatchPictures';
-import {noteAnswerTaskSource, selectedTaskText} from '../../data/noteTaskSource';
+import {noteAnswerTaskSource, selectedTaskText, taskAppointment} from '../../data/noteTaskSource';
 import { NoteTaskDialog, type NoteSendReceipt, type NoteTaskSource } from './NoteTaskDialog';
 import type { OutputAttachment } from '../../data/types';
 import { Icon } from '../ui/Icon';
@@ -257,7 +258,8 @@ function NoteEditor({ backControl, embedded = false, note, library, onOpenWorksp
   ]);
   const linkedProjects = discussionProjects.filter(project => linkedProjectIds.has(project.id));
   const savedProjectChoice = useMemo(() => expansions.reduce<string | undefined>((previous, answer) => answer.noteProjectChoice ?? previous, undefined), [expansions]);
-  const defaultQuestionProject = savedProjectChoice ?? (linkedProjects.length === 1 ? linkedProjects[0].id : undefined);
+  const membership=noteOwner(note,projects);
+  const defaultQuestionProject = savedProjectChoice ?? membership?.project ?? (linkedProjects.length === 1 ? linkedProjects[0].id : undefined);
 
   useEffect(() => {
     if (!floatingReceipt) return;
@@ -440,7 +442,8 @@ function NoteEditor({ backControl, embedded = false, note, library, onOpenWorksp
     if (answerId && !answer) throw Error('来源回答已变化，请重新选择。');
     if (!receipt && !answer && locateSelection(current.body, selection) === undefined) throw Error('原文位置已变，请重新选择。');
     const projectIds = new Set<string>();
-    if (isProjectWorkingNote(current)) projectIds.add(current.specProjectId);
+    const owner=noteOwner(current,projects);
+    if(owner)projectIds.add(owner.project);
     if (isAnalysisNoteId(current.id)) {
       const match = projects.find(project => analysisNoteId(project.project.id) === current.id);
       if (!match) throw Error('项目已不可用，请返回原项目查看。');
@@ -526,8 +529,7 @@ function NoteEditor({ backControl, embedded = false, note, library, onOpenWorksp
       storedAt = storedAnchor && locateSelection(body, storedAnchor) === at ? match : undefined;
     }
     const storedLine = storedAt === undefined ? undefined : stored.body.slice(0,storedAt).split('\n').length - 1;
-    const todoId = storedLine !== undefined && quote === stored.body.split('\n')[storedLine]
-      ? stored.todos?.find(todo => !todo.follows && !todo.association && todo.lineIndex === storedLine)?.id : undefined;
+    const appointment=taskAppointment(stored,storedLine,quote);
     setDispatchReceipt(undefined);
     // Use the visible draft's item boundaries when concurrent text could not be saved.
     const pictureNote = localDraft ? {...stored,body,todos:undefined,attachments:[
@@ -538,9 +540,7 @@ function NoteEditor({ backControl, embedded = false, note, library, onOpenWorksp
       const url = !stored.attachments.some(saved => saved.id === file.id) && session.previews.get(file.id);
       return url ? [[file.id,url] as const] : [];
     })), noteId: stored.id, noteTitle: localDraft ? noteDisplayTitle(session.view.title,body) : stored.title,
-      text: line ?? selectedTaskText(quote, passageText), lineIndex, selection: anchor, selected: line === undefined, localDraft, todoId,
-      sourceDueAt:todoId ? inlineTodos.find(todo=>todo.id===todoId)?.dueAt : undefined,
-      sourceDayEnd:todoId ? inlineTodos.find(todo=>todo.id===todoId)?.dayEnd : undefined });
+      text: line ?? selectedTaskText(quote, passageText), lineIndex, selection: anchor, selected: line === undefined, localDraft, ...appointment });
     dismissPassage();
   }
 
@@ -890,7 +890,7 @@ function NoteEditor({ backControl, embedded = false, note, library, onOpenWorksp
       onChange={event => { addFiles(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = ''; }} />
     <input type="file" accept=".txt,.md,text/plain,text/markdown" hidden ref={transcript} aria-label="选择转写文件"
       onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; importTranscript(file); }} />
-    {taskSource && <NoteTaskDialog source={taskSource} onOpenTask={onOpenReceipt} onClose={() => setTaskSource(undefined)}
+    {taskSource && <NoteTaskDialog notes={library.notes} source={taskSource} onOpenTask={onOpenReceipt} onClose={() => setTaskSource(undefined)}
       onDispatched={receipt => {
         taskSource.fromWork?.onSaved();
         setTaskSource(undefined);

@@ -1,8 +1,13 @@
 import {useImperativeHandle,useMemo,useRef,useState,type Ref} from 'react';
+import {checkDispatchScope,dispatchProjects,noteDispatchScope} from '../../../src/data/projections/noteDispatchScope';
+import {visibleSubprojects} from '../../../src/data/businessTasks';
 import {TaskComposer,ExecutionPicker} from '../../../src/components/projects/TaskComposer';
 import {ExistingTasks,useExistingTasks} from '../../../src/components/projects/TaskEntry';
 import {useTaskAgents} from '../../../src/components/projects/useTaskAgents';
-import {dispatchSourceKey} from '../../../src/data/noteTaskSource';
+import {noteDispatchFileChoices} from '../../../src/data/noteDispatchPictures';
+import {workQuoteSelection} from '../../../src/data/workPaper';
+import type {WorkBlock,WorkQuote} from '../../../src/data/workNote';
+import {dispatchSourceKey,taskAppointment,selectedTaskText} from '../../../src/data/noteTaskSource';
 import {sendNoteDispatch} from '../../../src/data/sendNoteDispatch';
 import {createPortal} from 'react-dom';
 import {NoteTaskDialog,type NoteTaskSource} from '../../../src/components/knowledge/NoteTaskDialog';
@@ -20,23 +25,23 @@ import './prepare-task.css';
 const message=(e:unknown)=>e instanceof Error?e.message:String(e);
 
 type Next='save'|'send'|'arrange'|'parallel';
-type Assignment={source:KnowledgeNote;request:string;prepared:true};
-function PrepareDialog({note,point,close,saved}:{note:KnowledgeNote;point?:NotePoint;close:()=>void;saved:(source:KnowledgeNote,next:Next,agentId?:string)=>void}){
+type Assignment={source:KnowledgeNote;request:string;prepared:true;initialAgent?:string};
+function PrepareDialog({note,notes,point,close,saved}:{note:KnowledgeNote;notes:KnowledgeNote[];point?:NotePoint;close:()=>void;saved:(source:KnowledgeNote,next:Next,agentId?:string)=>void}){
   const [value,set]=useState<TaskPreparation>(()=>note.taskPreparation??(point?checkQuestionDraft(note,point):emptyPreparation()));
   const [merge,choose]=useState(point&&note.taskPreparation?point:undefined);
   const {snap,projectSnapshots,refreshProjects,toast}=useWorkdeck();
   const side=useSidebar()!;
   const owner=note.studio?.work?.owner;
-  const rows=new Set(side.activity?.rows.map(row=>row.snapshot.project.id));
-  const projects=[snap,...projectSnapshots.filter(s=>s.project.id!==snap.project.id)]
-    .filter(s=>s.project.id&&!s.project.deletedAt);
-  const id=owner?.project??(rows.size===1?[...rows][0]:!rows.size&&projects.length===1?projects[0].project.id:undefined);
+  const projects=dispatchProjects(snap,projectSnapshots);
+  const [hint]=useState(()=>noteDispatchScope(note,projects,notes));
+  const id=hint.scope?.project??(!hint.choose&&projects.length===1?projects[0].project.id:undefined);
   const target=projects.find(s=>s.project.id===id);
-  const sub=target?.projectPlanning?.subprojects?.find(g=>g.id===owner?.sub);
+  const sub=target&&visibleSubprojects(target).find(g=>g.id===hint.scope?.sub);
   const {defaultId,available,runtime}=useTaskAgents(target);
-  const direct=target&&defaultId&&(!owner?.sub||sub);
+  const resolved=!hint.chooseSub&&(!hint.scope?.sub||sub);
+  const direct=target&&defaultId&&resolved;
   const [agentId,chooseAgent]=useState('');
-  const existing=useExistingTasks(!owner?.sub||sub?target:undefined,value.goal,sub?.id,note);
+  const existing=useExistingTasks(resolved?target:undefined,value.goal,sub?.id,note);
   const pending=useRef(false);
   const savedDraft=useRef(note);
   const [preview,show]=useState(false);
@@ -79,7 +84,8 @@ function PrepareDialog({note,point,close,saved}:{note:KnowledgeNote;point?:NoteP
       const savedNote=await savePreparation(savedDraft.current,value,true);
       savedDraft.current=savedNote;
       const projectId=target.project.id;
-      const current=(await runtime.listProjects()).find(s=>s.project.id===projectId&&!s.project.deletedAt);
+      const snapshots=await runtime.listProjects();
+      const current=snapshots.find(s=>s.project.id===projectId&&!s.project.deletedAt);
       if(!current||current.project.name!==target.project.name||
         sub&&!current.projectPlanning?.subprojects?.some(g=>g.id===sub.id&&g.name===sub.name))
         throw Error('所属项目已变化，请打开派发设置。');
@@ -87,11 +93,12 @@ function PrepareDialog({note,point,close,saved}:{note:KnowledgeNote;point?:NoteP
       const library=await readKnowledge();
       const live=library.notes.find(n=>n.id===savedNote.id&&!library.deletedNoteIds?.includes(n.id));
       verifyPreparedSource(live,savedNote.revision,text,scopeKey(owner),value.goal);
+      if(live)checkDispatchScope(hint,noteDispatchScope(live,snapshots,library.notes));
       const noteSource={noteId:savedNote.id,lineIndex:0,prepared:true as const};
       const result=await sendNoteDispatch(runtime,{projectId,text,...agentId&&{mode:'single' as const},origin:{
         title:savedNote.title,noteSource,key:dispatchSourceKey(noteSource,text,'line'),instruction,preparedGoal:instruction,
         assignment:{requirement:instruction},dispatch:{agentId:agentId||defaultId,logic:[],customTags:[]},
-        ...(sub&&{organization:{expectedRevision:current.projectPlanning?.revision??0,name:sub.name}}),
+        ...(sub&&{organization:{expectedRevision:current.projectPlanning?.revision??0,subprojectId:sub.id,name:sub.name}}),
       }});
       if(!result.ok||!result.taskId||result.dispatchMode==='conflict')throw Error(result.message||'请打开派发设置核对原任务。');
       if(result.dispatchMode==='joined'){
@@ -181,15 +188,17 @@ function PrepareDialog({note,point,close,saved}:{note:KnowledgeNote;point?:NoteP
   </Modal></div>;
 }
 
-export function PrepareTask({flush,disabled,arrange,prepare}:{flush:()=>Promise<KnowledgeNote|undefined>;disabled?:boolean;arrange:(item:Assignment)=>void;prepare:Ref<(p?:NotePoint)=>void>}){
+type Passage={blocks:WorkBlock[];quote:WorkQuote};
+export type Prepare=(point?:NotePoint,passage?:Passage)=>void;
+export function PrepareTask({notes,flush,disabled,arrange,prepare}:{notes:KnowledgeNote[];flush:()=>Promise<KnowledgeNote|undefined>;disabled?:boolean;arrange:(item:Assignment)=>void;prepare:Ref<Prepare>}){
   const side=useSidebar()!;
   const {toast}=useWorkdeck();
   const [note,edit]=useState<KnowledgeNote>();
   const [source,review]=useState<NoteTaskSource>();
   const [busy,wait]=useState(false);
   const [point,selectPoint]=useState<NotePoint>();
-  useImperativeHandle(prepare,()=>p=>void begin(p));
-  async function begin(seed?:NotePoint){
+  useImperativeHandle(prepare,()=>(p,passage)=>void begin(p,passage));
+  async function begin(seed?:NotePoint,passage?:Passage){
     if(disabled||busy||note||source)return;
     wait(true);
     try{
@@ -198,23 +207,31 @@ export function PrepareTask({flush,disabled,arrange,prepare}:{flush:()=>Promise<
       if(!written||!latest)throw Error('请先保存笔记。');
       if(latest.revision!==written.revision)throw Error('正文已修改，请重新打开核对。');
       if(seed&&scopeKey(latest.studio?.work?.owner)!==scopeKey(side.note.studio?.work?.owner))throw Error('所属项目已变化，请重新核对。');
+      if(passage){
+        const selection=workQuoteSelection(passage.blocks,passage.quote,latest.body);
+        if(!selection)throw Error('选段已变化，请重新选择。');
+        const lineIndex=latest.body.slice(0,selection.offset).split('\n').length-1;
+        review({noteId:latest.id,noteTitle:latest.title,selection,lineIndex,selected:true,
+          text:selectedTaskText(selection.quote),pictures:noteDispatchFileChoices(latest,selection),
+          ...taskAppointment(latest,lineIndex,selection.quote)});
+        return;
+      }
       selectPoint(seed);edit(latest);
     }catch(e){toast(message(e),'error')}
     finally{wait(false)}
   }
   return <>
-    {source?<NoteTaskDialog source={source} onClose={()=>review(undefined)} onOpenTask={target=>{review(undefined);edit(undefined);side.openReceipt({...target,originNoteId:side.note.id})}}
+    {source?<NoteTaskDialog notes={notes} source={source} onClose={()=>review(undefined)} onOpenTask={target=>{review(undefined);edit(undefined);side.openReceipt({...target,originNoteId:side.note.id})}}
       onDispatched={receipt=>{review(undefined);edit(undefined);side.dispatched(receipt)}}/>:
-      note&&createPortal(<PrepareDialog note={note} point={point} close={()=>edit(undefined)} saved={(next,send,agentId)=>{
+      note&&createPortal(<PrepareDialog notes={notes} note={note} point={point} close={()=>edit(undefined)} saved={(next,send,agentId)=>{
         if(send==='save'){edit(undefined);toast('已保存任务草稿');return}
         const draft=next.taskPreparation!,owner=next.studio?.work?.owner;
         if(send==='arrange'){
-          edit(undefined);arrange({source:next,request:preparationText(draft),prepared:true});return;
+          edit(undefined);arrange({source:next,request:preparationText(draft),prepared:true,initialAgent:agentId});return;
         }
-        const candidates=new Set(side.activity?.rows.map(row=>row.snapshot.project.id));
         selectPoint(undefined);edit(next);
         review({noteId:next.id,noteTitle:next.title,lineIndex:0,prepared:true,text:preparationText(draft),
-          preparation:{goal:draft.goal,agentId,parallel:send==='parallel',revision:next.revision,scope:scopeKey(owner),project:owner?.project??(candidates.size===1?[...candidates][0]:undefined),sub:owner?.sub}});
+          preparation:{goal:draft.goal,agentId,parallel:send==='parallel',revision:next.revision,scope:scopeKey(owner),project:owner?.project,sub:owner?.sub}});
       }}/>,document.body)}
   </>;
 }

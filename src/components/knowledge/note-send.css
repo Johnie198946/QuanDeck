@@ -1,6 +1,3 @@
-.qd-note-send { width:min(470px, calc(100vw - 32px)); }
-.qd-note-send-route { display:grid; gap:12px; grid-template-columns:minmax(0, 3fr) minmax(0, 2fr); align-items:end; }
-.qd-note-send-route .qd-handoff-field { margin:0; }
 .qd-note-send-options { margin-top:18px; border-top:1px solid var(--qd-line-soft); padding-top:12px; font-size:13px; }
 .qd-note-send-options > summary { cursor:pointer; color:var(--qd-body); }
 .qd-note-send-options > summary small { color:var(--qd-muted); margin-inline-start:8px; }
@@ -13,12 +10,10 @@
 }
 .qd-floating-receipt > span { overflow-wrap:anywhere; }
 .qd-floating-receipt > button { flex:none; color:var(--qd-brand); }
-@media (max-width:440px) { .qd-note-send-route { grid-template-columns:1fr; } }
 .qd-note-send-quote > summary { cursor:pointer; color:var(--qd-muted); font-size:12px; }
 
 .qd-note-project-intake { display:grid; justify-items:stretch; gap:10px; padding-bottom:14px; border-bottom:1px solid var(--qd-line-soft); margin-bottom:14px; font-size:13px; }
 .qd-note-project-intake > button { justify-self:start; }
-.qd-note-send-route.is-new,.qd-note-send-route[data-existing] { grid-template-columns:1fr; }
 .qd-note-send.qd-note-project-wizard { width:min(960px,calc(100vw - 32px)); padding:0; }
 @media (max-width:380px) { .qp-intake-meta { grid-template-columns:minmax(0,1fr); } }
 
@@ -66,167 +61,96 @@
 .qd-continuation-source[open] > summary svg { transform:rotate(90deg); }
 .qd-continuation-source .qd-continuation-preview { margin:0 0 10px 6px; }
 
-.qd-note-recipient { position:relative; display:block; min-width:0; }
-.qd-note-recipient > span { position:absolute; left:10px; top:50%; transform:translateY(-50%); pointer-events:none; }
-.qd-note-recipient select { width:100%; }
-.qd-note-recipient > span + select { padding-inline-start:40px; }
-
 .qd-note-schedule-fields { display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px; }
 
 .qd-note-ack { display:inline-grid; place-items:center; margin-inline-start:7px; vertical-align:middle; width:20px; height:20px; border-radius:50%; background:#23794f; color:white; }
 .qd-floating-receipt [data-acknowledged] {font-size:var(--qd-type-body,15px);font-weight:650;}
 
-.qd-note-send .qd-note-agent-message textarea {
-  border-radius: 14px;
-  resize: vertical;
-  max-height: 160px;
-  font: inherit;
+/* Keep both actions available when the team editor or the source is expanded. */
+html dialog.qd-note-send.qd-send-sheet {
+  padding:0;width:min(680px,calc(100vw - 24px));max-width:none;max-height:min(92dvh,900px);height:fit-content;
+  overflow:hidden;color:var(--qr-copy);background:var(--qr-surface);
+  border:1px solid var(--qr-hairline);border-radius:22px;box-shadow:0 30px 110px #190f0929,0 4px 15px #190f090c;
 }
-
-/* Shared send surface. Only the body scrolls, including on a short display. */
-dialog.qd-note-send.qd-handoff-dialog { padding:0; width:min(506px,calc(100vw - 24px)); overflow:hidden; border-radius:22px; }
-dialog.qd-note-send.is-continuation {width:min(600px,calc(100vw - 24px));}
-.qd-note-send > form { display:flex; flex-direction:column; max-height:calc(100dvh - 36px); }
-.qd-note-send > form > header { flex:none; padding:18px 22px 14px; align-items:center; justify-content:center; position:relative; }
-.qd-note-send > form > header h2 { font-size:18px; font-weight:660; }
-.qd-note-send > form > header button { position:absolute; inset-inline-start:16px; width:32px; height:32px; border-radius:50%; }
-.qd-note-send-scroll { overflow:auto; padding:3px 22px 12px; min-height:0; overscroll-behavior:contain; }
-.qd-note-send .qd-handoff-source { margin:0 0 16px; padding:10px 14px; background:var(--qd-inset); border:0; border-radius:14px; }
-.qd-note-send .qd-handoff-source small { display:flex; align-items:center; gap:5px; color:var(--qd-muted); font-size:12px; }
-.qd-note-send .qd-handoff-source strong { font-size:14px; font-weight:570; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+.qd-send-sheet > form {display:flex;flex-direction:column;min-width:0;max-height:calc(min(92dvh,900px) - 2px)}
+.qd-send-sheet > form > :is(header,footer) {display:flex;align-items:center;gap:10px;flex:none;margin:0}
+.qd-send-sheet > form > header {padding:14px 18px 14px 23px;border-bottom:1px solid var(--qr-hairline)}
+.qd-send-sheet > form > header h2 {flex:1;font-size:17px;font-weight:650;letter-spacing:-.015em}
+.qd-send-sheet > form > header button {
+  display:inline-grid;place-items:center;height:32px;width:32px;border-radius:50%;padding:0;color:var(--qr-copy);
+}
+.qd-send-sheet > form > header button:hover {background:var(--qr-hover)}
+.qd-note-send-scroll {overflow:auto;padding:18px 23px;min-height:0;overscroll-behavior:contain}
+.qd-send-sheet .qd-dispatch-heading {margin-bottom:16px}
+.qd-send-sheet .qd-handoff-source {
+  margin:0;display:grid;gap:5px;min-width:0;padding:0;overflow-wrap:anywhere;border:0;background:none;
+}
+.qd-send-sheet .qd-handoff-source small {display:flex;gap:6px;align-items:center;color:var(--qr-muted);font-size:12px;line-height:1.5}
+.qd-send-sheet .qd-handoff-source strong {
+  font-size:18px;line-height:1.5;font-weight:620;color:var(--qr-copy);margin:0;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
+}
+.qd-send-sheet .qd-note-send-quote>p {white-space:pre-wrap;line-height:1.7;overflow:auto;margin-top:9px;font-size:14px;max-height:24vh}
 .qd-note-send-quote > summary { display:flex; gap:8px; align-items:center; justify-content:space-between; }
 .qd-note-send-quote > summary strong { color:var(--qd-text); }
 .qd-note-send-quote > summary svg { flex:none; }
 .qd-note-send-quote > summary .qd-quote-count { flex:none; margin-left:auto; color:var(--qr-secondary,var(--qd-muted)); font-size:12px; }
 .qd-note-send-quote[data-prepared] p { white-space:pre-wrap; overflow-wrap:anywhere; max-height:25vh; overflow:auto; }
 .qd-note-send-quote[open] > summary svg { transform:rotate(180deg); }
- .qd-note-send .qd-handoff-field { gap:6px; min-width:0; font-size:13px; }
+.qd-note-send .qd-handoff-field { gap:6px; min-width:0; font-size:13px; }
 .qd-note-send .qd-handoff-field :is(input,select) { border-radius:12px; height:40px; }
-.qd-note-send .qd-handoff-field > select, .qd-note-send .qd-note-recipient select { text-overflow:ellipsis; }
-.qd-note-send .qd-note-agent-message {margin-top:12px;}
-.qd-note-send .qd-note-agent-message textarea { font-size:14px; line-height:1.55; padding:11px 13px; min-height:76px; background:var(--qd-inset); border-color:transparent; }
-.qd-note-send .qd-note-agent-message textarea:focus { background:var(--qd-bg); }
+.qd-note-send .qd-handoff-field > select {text-overflow:ellipsis}
 .qd-note-send .qd-note-project-intake { margin-top:14px; }
 .qd-note-send .qd-send-pictures, .qd-note-send .qd-note-continuation { margin-top:12px; }
 .qd-note-send .qd-send-pictures legend {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
 .qd-note-send .qd-send-file-options label { border-radius:12px; font-size:12px; }
 .qd-note-send .qd-send-file-options img { height:32px; width:42px; border-radius:6px; background:white; }
-.qd-note-scope { display:flex; align-items:center; gap:10px; margin-top:9px; color:var(--qd-muted); font-size:12px; }
-.qd-note-scope > button { flex:none; display:flex; align-items:center; gap:3px; }
-.qd-note-scope > button:hover { color:var(--qd-text); }
-.qd-note-scope :is(input,select) { flex:1; min-width:0; padding:6px 10px; border:1px solid var(--qd-line); border-radius:10px; background:var(--qd-bg); color:var(--qd-text); }
-.qd-note-send > form > footer { padding:10px 22px 19px; margin:0; align-items:center; flex:none; }
-.qd-note-send > form > footer .qd-btn { border-radius:24px; height:42px; justify-content:center; font-size:14px; }
-.qd-note-send > form > footer .qd-btn.primary { flex:1; background:var(--qd-text); color:var(--qd-bg); }
-.qd-note-send > form > footer .qd-btn.ghost { border:0; padding:0 16px; color:var(--qd-muted); }
-@media(max-width:430px) {
-  .qd-note-send-scroll, .qd-note-send > form > footer { padding-inline:15px; }
-  .qd-note-send > form > footer .qd-btn.ghost { flex:0 0 auto; }
-}
-
 .qd-note-share-image {display:flex;align-items:center;gap:9px;font-size:12px;margin-top:12px}
 .qd-note-share-image img {width:44px;height:36px;object-fit:cover;border-radius:7px}
 .qd-note-share-image button {padding:6px}
 
-/* Dispatch uses the original passage as context, the right side for actions. */
-dialog.qd-note-send.qd-dispatch[open] {
-  display:grid; grid-template-columns:minmax(0, .78fr) minmax(0, 1.35fr);
-  width:min(814px,calc(100vw - 36px));max-width:none;max-height:calc(100dvh - 36px);
-  color:var(--qr-ink,var(--qd-text)); background:var(--qr-surface,var(--qd-bg));
-  border:none; border-radius:22px; box-shadow:0 20px 70px #0002;
+.qd-send-sheet .qd-delivery-choices {
+  display:inline-grid;grid-template-columns:1fr 1fr;position:relative;isolation:isolate;margin:0 0 12px;
+  border-radius:24px;background:var(--qr-subtle);padding:3px;
 }
-.qd-dispatch > form {min-width:0;min-height:0;gap:0}
-.qd-dispatch > form > header {padding:22px 24px 20px}
-.qd-dispatch .qd-note-send-scroll {padding:0 24px 14px;scrollbar-gutter:auto}
-.qd-dispatch > form > footer {padding:12px 24px 21px;gap:10px}
-.qd-dispatch > form > header .qd-mobile-close {display:none}
-.qd-dispatch .qd-dispatch-intro {
-  display:flex;flex-direction:column;align-self:stretch;min-height:0;min-width:0;overflow:hidden;
-  background:var(--qr-canvas,var(--qd-inset));border-right:1px solid var(--qr-line,var(--qd-line));
+.qd-send-sheet .qd-delivery-choices::before {
+  position:absolute;inset:3px auto 3px 3px;width:calc(50% - 3px);content:'';z-index:-1;
+  border-radius:22px;background:var(--qr-surface);box-shadow:0 1px 4px #321d0f16;
 }
-.qd-dispatch-intro > button {flex:none;margin:14px 0 14px 14px;background:var(--qd-bg);width:32px;height:32px;border-radius:100%;box-shadow:0 1px 5px #0001}
-.qd-dispatch .qd-dispatch-intro > div {padding:12px 24px;overflow:auto;min-height:0;overscroll-behavior:contain;margin:0;background:none}
-.qd-dispatch-intro > div > small {font-size:var(--qr-task-caption,13px);line-height:1.5;color:var(--qr-muted,var(--qd-muted));display:flex;align-items:center;gap:6px;overflow-wrap:anywhere}
-.qd-dispatch-intro .qd-handoff-source :is(strong,p) {display:block;-webkit-line-clamp:unset;color:inherit;padding:0;margin:14px 0;border:0;font-size:var(--qr-task-title,16px);line-height:1.6;font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere;letter-spacing:normal}
-.qd-dispatch-intro .qd-note-send-quote[data-prepared] p {font-size:13px;font-weight:420;color:var(--qr-secondary,var(--qd-muted));line-height:1.65;margin:4px 0;overflow:auto;max-height:30vh;white-space:pre-wrap;overflow-wrap:anywhere}
-@media(max-width:760px){.qd-dispatch-intro .qd-note-send-quote[data-prepared] p{max-height:12vh}}
-.qd-dispatch-intro svg {flex:none}
-.qd-dispatch-intro .q-progress-trail {width:100%;height:auto;margin-top:auto;align-self:stretch;display:block}
-.qd-dispatch .qd-delivery-choices {display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:20px}
-.qd-dispatch .qd-delivery-choices button {
-  display:grid;grid-template-columns:auto 1fr;align-items:center;text-align:left;gap:3px 10px;
-  border:1px solid var(--qr-line,var(--qd-line));border-radius:16px;padding:13px 12px;min-width:0;
-  color:inherit;line-height:1.4;background:var(--qd-bg);
+.qd-send-sheet .qd-delivery-choices:has(button:last-child[aria-pressed=true])::before {transform:translateX(100%)}
+.qd-send-sheet .qd-delivery-choices button {
+  display:flex;align-items:center;justify-content:center;gap:6px;min-height:32px;
+  border:0;background:none;border-radius:20px;padding:3px 13px;color:var(--qr-muted);
 }
-.qd-dispatch .qd-delivery-choices button > span {grid-row:span 2;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--qr-hover,var(--qd-inset))}
-.qd-dispatch .qd-delivery-choices button[aria-pressed=true] {border-color:currentColor;box-shadow:inset 0 0 0 .5px currentColor}
-.qd-dispatch .qd-delivery-choices button[aria-pressed=true] > span {color:var(--qd-bg);background:var(--qr-ink,var(--qd-text))}
-.qd-dispatch .qd-delivery-choices button:hover:enabled {background:var(--qr-canvas,var(--qd-inset))}
-.qd-dispatch .qd-delivery-choices strong {font-size:var(--qr-task-body,14px);font-weight:600}
-.qd-dispatch .qd-delivery-choices small {color:var(--qr-muted,var(--qd-muted));font-size:var(--qr-task-caption,13px);font-weight:400}
-.qd-dispatch .qd-handoff-field :is(input,select) {border-color:var(--qr-line,var(--qd-line));height:42px;border-radius:24px;padding-inline:14px}
-.qd-dispatch .qd-note-recipient :is(svg,img) {pointer-events:none}
-html dialog.qd-note-send.qd-dispatch .qd-handoff-field .qd-note-recipient > span + select {padding-inline-start:40px}
-html dialog.qd-note-send.qd-dispatch .qd-handoff-field :is(select,input:not([type=file])) {border-radius:22px;border-color:var(--qr-line,var(--qd-line))}
-html dialog.qd-note-send.qd-dispatch .qd-handoff-field textarea {border-radius:16px}
-html dialog.qd-note-send.qd-dispatch .qd-handoff-field :is(select,textarea,input):focus {outline:none;border-color:var(--qr-ink,var(--qd-text))}
-html dialog.qd-note-send.qd-dispatch footer .qd-btn {font-size:14px;font-weight:590;padding:0 14px}
-html dialog.qd-note-send.qd-dispatch footer .qd-btn.primary {background:var(--qr-ink,var(--qd-text));border:0}
-html dialog.qd-note-send.qd-dispatch footer .qd-btn.ghost {border:0}
-html dialog.qd-note-send.qd-dispatch .qd-note-send-scroll>.qd-method-hint {margin:8px 0 14px}
-.qd-dispatch .qd-note-agent-message textarea {background:var(--qd-bg);border:1px solid var(--qr-line,var(--qd-line));border-radius:16px;padding:14px;min-height:96px}
-.qd-dispatch .qd-handoff-field :is(textarea,input,select):focus {border-color:currentColor;outline:none;box-shadow:inset 0 0 0 .25px currentColor}
-.qd-dispatch .qd-note-scope button,.qd-dispatch .qd-destination-toggle {font-size:var(--qr-task-caption,13px);align-items:center;gap:3px;padding:4px 8px;border-radius:20px;background:var(--qr-hover,var(--qd-inset));color:inherit}
-.qd-dispatch .qd-btn.primary {gap:7px}
-.qd-dispatch .qd-note-send-route,.qd-dispatch .qd-note-scope {align-items:end}
-.qd-dispatch .qd-note-scope {align-items:center}
+.qd-send-sheet .qd-delivery-choices button span {display:grid;place-items:center}
+.qd-send-sheet .qd-delivery-choices button svg {width:15px;height:15px}
+.qd-send-sheet .qd-delivery-choices button strong {font-size:13px;font-weight:560}
+.qd-send-sheet .qd-delivery-choices button:is([aria-pressed=true],:hover) {color:var(--qr-ink)}
+.qd-send-sheet .qd-delivery-choices button[aria-pressed=true] span {color:var(--qr-copper)}
+.qd-send-sheet .qd-dispatch-path+.qd-dispatch-compose {margin-top:14px}
+.qd-send-sheet .qd-note-send-scroll>.qd-method-hint {display:block;margin:10px 0 0}
+.qd-send-sheet > form > footer {
+  border-top:1px solid var(--qr-hairline);padding:14px 22px 16px;justify-content:flex-end;flex-wrap:wrap;
+}
+.qd-send-sheet > form > footer .qd-btn {
+  border-radius:24px;min-height:39px;gap:7px;justify-content:center;font-size:14px;padding:8px 18px;font-weight:560;
+}
+.qd-send-sheet > form > footer .qd-btn.primary {background:var(--qr-ink);color:var(--qr-surface);border:0}
+.qd-send-sheet > form > footer .qd-btn.primary:enabled:hover {background:#31302f}
+.qd-send-sheet > form > footer .qd-btn.ghost {color:var(--qr-muted);border:0;background:none}
+.qd-send-sheet > form > footer .qd-btn.ghost:enabled:hover {color:var(--qr-copy);background:var(--qr-hover)}
+@media(max-width:550px) {
+  .qd-send-sheet .qd-handoff-source strong {font-size:16px}
+  .qd-send-sheet > form > header,.qd-send-sheet > form > footer {padding:11px 14px}
+  .qd-send-sheet > form > footer .qd-btn {padding:7px 12px;font-size:13px}
+  .qd-send-sheet .qd-note-send-scroll {padding:14px}
+}
 @media(prefers-reduced-motion:no-preference){
-  html:not([data-reduced-motion="true"]) .qd-dispatch .qd-delivery-choices button {transition:transform .18s,box-shadow .18s,border-color .18s}
-  html:not([data-reduced-motion="true"]) .qd-dispatch .qd-delivery-choices button:active {transform:scale(.975)}
-  html:not([data-reduced-motion="true"]) .qd-dispatch .qd-delivery-choices button[aria-pressed=true] svg {animation:qd-launch .36s cubic-bezier(.2,.75,.25,1)}
-  html:not([data-reduced-motion="true"]) .qd-dispatch .q-progress-trail path[pathLength] {transition:stroke-dasharray .46s ease-out}
-  html:not([data-reduced-motion="true"]) .qd-dispatch .q-progress-trail > circle {transition:cx .4s ease,cy .4s ease}
-  html:not([data-reduced-motion="true"]) .qd-dispatch[open] {animation:qo-arrive .22s cubic-bezier(.2,.75,.25,1)}
+  html:not([data-motion=reduced]) {
+    .qd-send-sheet[open] {animation:qd-sheet-enter .24s var(--qr-in) both}
+    .qd-send-sheet .qd-delivery-choices::before {transition:transform .25s var(--qr-in)}
+    .qd-send-sheet .qd-delivery-choices button[aria-pressed=true] svg {animation:qd-send-in .36s var(--qr-in) both}
+    .qd-send-sheet .qd-note-send-quote[open]>p {animation:qd-dispatch-in .22s var(--qr-in) both}
+  }
 }
-@keyframes qd-launch {0%{opacity:.2;transform:translate(-4px,4px) rotate(-14deg)}60%{transform:translate(1px,-1px)}100%{opacity:1;transform:none}}
-@media(max-width:735px) {
-  dialog.qd-note-send.qd-dispatch[open]{display:flex;flex-direction:column;width:min(506px,calc(100vw - 20px))}
-  .qd-dispatch .qd-dispatch-intro {max-height:23dvh;position:relative;padding-left:40px;flex:none;min-height:48px;border:0}
-  .qd-dispatch .qd-dispatch-intro>button {position:absolute;left:6px;top:9px;margin:0}
-  .qd-dispatch .qd-dispatch-intro > div {padding:12px}
-  .qd-dispatch .qd-dispatch-intro .q-progress-trail {display:none}
-  .qd-dispatch-intro .qd-handoff-source :is(strong,p) {font-size:14px;margin:5px 0}
-  .qd-dispatch > form > header {padding:12px}
-  .qd-dispatch .qd-note-send-scroll,.qd-dispatch > form > footer {padding-inline:16px}
-}
-@media(max-width:450px) {
-  .qd-dispatch .qd-delivery-choices button {padding:10px;gap:2px 6px}
-  .qd-dispatch .qd-delivery-choices button > span {width:25px;height:25px}
-  .qd-dispatch .qd-delivery-choices svg {width:15px}
-  .qd-dispatch .qd-delivery-choices small {font-size:10px}
-  .qd-dispatch .qd-note-send-route {grid-template-columns:1fr}
-}
-/* A sole executable connection needs no multi-step introduction. */
-html dialog.qd-note-send.qd-dispatch[data-single][open] {
-  display:flex;flex-direction:column;min-height:0;height:fit-content;max-height:calc(100dvh - 32px);
-  width:min(532px,100vw - 24px);padding:0;overflow:hidden;
-}
-html dialog.qd-note-send.qd-dispatch[data-single]>form {min-width:0;min-height:0;max-height:calc(100dvh - 32px);width:100%;}
-html dialog.qd-note-send.qd-dispatch[data-single] > form > header {justify-content:space-between; padding:14px 18px 14px 23px;}
-html dialog.qd-note-send.qd-dispatch[data-single] .qd-mobile-close {display:inline-flex; position:static; background:var(--qr-canvas);}
-html dialog.qd-note-send.qd-dispatch[data-single] .qd-handoff-source {
-  background:none;margin:0 0 14px;display:grid;gap:6px;max-height:145px;overflow:auto;
-}
-html dialog.qd-note-send.qd-dispatch[data-single] .qd-handoff-source small {display:flex;align-items:center;gap:6px;color:var(--qr-muted);}
-html dialog.qd-note-send.qd-dispatch[data-single] .qd-handoff-source strong {font-size:18px;font-weight:600;line-height:1.5;}
-html dialog.qd-note-send.qd-dispatch[data-single] .qd-delivery-choices {display:flex;gap:0;align-items:center;width:fit-content;background:var(--qr-subtle);border-radius:22px;padding:3px;margin-block:6px 16px;}
-html dialog.qd-note-send.qd-dispatch[data-single] .qd-delivery-choices button {
-  display:inline-flex;justify-content:center;align-items:center;gap:5px;min-height:28px;border:0;
-  border-radius:20px;padding:4px 13px;background:none;color:var(--qr-muted);box-shadow:none;
-}
-html dialog.qd-note-send.qd-dispatch[data-single] .qd-delivery-choices button[aria-pressed=true] {
-  color:var(--qr-ink);background:var(--qr-surface);box-shadow:0 1px 4px var(--qr-line);
-}
-html dialog.qd-note-send.qd-dispatch[data-single] .qd-delivery-choices button>span {display:none;}
-html dialog.qd-note-send.qd-dispatch[data-single] .qd-delivery-choices button strong {font-size:13px;font-weight:550;}
-html dialog.qd-note-send.qd-dispatch[data-single] .qd-note-agent-message textarea {min-height:66px;max-height:155px;}
+@keyframes qd-sheet-enter {from{opacity:0;transform:translateY(10px) scale(.984)}}

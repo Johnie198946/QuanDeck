@@ -10,7 +10,8 @@ export interface SubprojectTask {title:string;goal:string;owner:'me'|'agent';del
 export interface SubprojectPlan {groups:{name:string;tasks:SubprojectTask[]}[]}
 export interface NoteOrganization {
   expectedRevision:number;
-  /** An existing name reuses the same scope. An omitted name keeps work at the project root. */
+  /** Existing groups are addressed by ID. Name-only callers can still create or reuse a group. */
+  subprojectId?:string;
   name?:string;
   personal?:boolean;
   personalGoal?:string;
@@ -89,10 +90,15 @@ export function checkOrganization(snapshot:Snapshot,settings:NoteOrganization) {
   if(settings.expectedRevision!==(snapshot.projectPlanning?.revision??0))throw Error('项目内容已更新，请重新选择子项目后发送。');
   if(settings.personalGoal!==undefined && (!settings.personal || !line(settings.personalGoal,'任务说明',1000)))throw Error('请填写个人任务说明。');
   if(settings.name!==undefined)nameOf(settings.name);
+  if(settings.subprojectId!==undefined){
+    const group=snapshot.projectPlanning?.subprojects?.find(g=>g.id===settings.subprojectId);
+    if(!group||settings.name!==undefined&&group.name!==settings.name)throw Error('子项目已变化，请重新选择。');
+  }
   if(settings.personal!==undefined && typeof settings.personal!=='boolean')throw Error('负责人无效。');
 }
 export function placeTask(snapshot:Snapshot,task:Task,settings:NoteOrganization) {
-  if(settings.name)task.subprojectId=scopeOf(snapshot,settings.name).id;
+  if(settings.subprojectId)task.subprojectId=settings.subprojectId;
+  else if(settings.name)task.subprojectId=scopeOf(snapshot,settings.name).id;
   if(settings.personal)task.personalChecklist=true;
 }
 

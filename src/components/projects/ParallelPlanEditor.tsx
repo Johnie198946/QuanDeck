@@ -12,6 +12,20 @@ const suggestions=[
   '从使用者角度检查遗漏，给出验收步骤。',
 ];
 
+// Remember edits only for the lifetime of this task and the current project.
+// The editor validates a restored team against the live connections.
+export function useResumeParallelPlan(plan?:ParallelPlan,project?:string){
+  const previous=useRef<{project?:string;plan:ParallelPlan}>(undefined);
+  useEffect(()=>{
+    if(plan)previous.current={project,plan};
+    else if(previous.current?.project!==project)previous.current=undefined;
+  },[plan,project]);
+  return (agents:Choices,preferred?:string)=>{
+    const saved=previous.current;
+    return saved&&saved.project===project?saved.plan:newParallelPlan(agents,preferred);
+  };
+}
+
 export function newParallelPlan(agents:Choices,preferred?:string):ParallelPlan {
   const ids=Array.from(agents.keys());
   const coordinatorId=preferred && agents.has(preferred)?preferred:ids[0] || '';

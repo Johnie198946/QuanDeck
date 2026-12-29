@@ -97,8 +97,12 @@ try{
   await button('回到笔记').first().click();
   await links();
   await button('打开任务 '+task).press('Enter');
-  const scheduleNote=button('帮你记 · 日程原文');
+  // One source can be both the linked note and the scheduled task's original
+  // line. Keep one link with the current title and the exact schedule target.
+  const scheduleNote=button('关联笔记《'+title+'》');
   await scheduleNote.waitFor();
+  assert.equal(await scheduleNote.count(),1);
+  assert.equal(await button('帮你记 · 日程原文').count(),0);
   assert((await scheduleNote.getAttribute('title')).includes(title));
   await shot('completed-task');await scheduleNote.click();
   assert.deepEqual((await read()).tasks,initial.tasks);

@@ -3,12 +3,18 @@ import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {installNoteBridge} from './note-dispatch-fixture.mjs';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4441';
 const out=process.env.QUANDECK_UI_OUTPUT || 'output/note-projects';
 await mkdir(out,{recursive:true});
-const browser=await chromium.launch({headless:true,channel:'chrome'});
-const page=await browser.newPage({viewport:{width:1440,height:885}});
+assert.match(origin,/^http:\/\/127\.0\.0\.1:\d+$/);
+await withBrowser(async openPage=>{
+  async function newPage(options){
+    const tab=await openPage(options);
+    await tab.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
+    return tab;
+  }
+const page=await newPage({viewport:{width:1440,height:885}});
 page.setDefaultTimeout(7000);
 const errors=[];
 page.on('pageerror',error=>errors.push(error.message));
@@ -80,7 +86,8 @@ try{
    // Playwright does not guarantee ordering between init scripts.
    document.addEventListener('DOMContentLoaded',()=>Object.assign(window.quandeckDesktop,window.fixtureHost));
  },{paragraph,personal});
- await page.goto(origin);
+ await page.goto(origin,{timeout:45000});
+ await button('帮你记').waitFor({timeout:45000});
  await openNotes();
  await send(paragraph);
  await screenshot('plane');
@@ -115,6 +122,8 @@ try{
  await button('回到笔记',current).click();await editor.getByText(paragraph,{exact:true}).waitFor();
  await send(personal);
  await dialog.getByLabel('交给谁',{exact:true}).selectOption('@me');
+ assert.equal(await dialog.getByLabel('目标项目',{exact:true}).locator('option:checked').innerText(),projectName);
+ assert.equal(await dialog.getByLabel('所属子项目').locator('option:checked').innerText(),'请选择子项目');
  await dialog.getByLabel('所属子项目').selectOption({label:'竞争分析'});
  await screenshot('personal');
  await button('加入个人待办',dialog).click();
@@ -145,6 +154,8 @@ try{
  await dialog.waitFor();
  assert.match(await dialog.innerText(),/小红书产品观察/);
  assert.doesNotMatch(await dialog.innerText(),/独立笔记|抖音选段/);
+ assert.equal(await button('发给 Codex',dialog).isDisabled(),true);
+ await dialog.getByLabel('所属子项目').selectOption({label:'直接放入项目'});
  await screenshot('share');
  await button('发给 Codex',dialog).click();
  await dialog.waitFor({state:'detached'});
@@ -152,6 +163,7 @@ try{
  const tasks=await page.evaluate(async()=>Object.values((await window.noteDispatchStore.listProjects())[0].tasks));
  const sent=tasks.find(t=>JSON.stringify(t.inputs).includes('xhslink.com'));
  assert.ok(sent);
+ assert.equal(sent.subprojectId,undefined);
  assert.match(JSON.stringify(sent),/公开资料摘录/);
  assert.doesNotMatch(sent.inputs[0].text,/独立笔记|douyin\.com/);
  assert.equal(sent.inputs[0].noteSource.selection.quote,'[小红书选段](<'+urls[1]+'> "预览卡片")');
@@ -162,6 +174,7 @@ try{
  assert.deepEqual(errors,[]);
  console.log('PASS dispatch, plan, personal progress, project library, source note, share preview, selection, analysis and reload');
 }catch(error){
- console.error('Console errors',errors,(await page.locator('body').innerText()).slice(-900));
+ console.error('Console errors',errors,(await page.locator('body').innerText().catch(()=>'')).slice(-900));
  await screenshot('failure');throw error;
-}finally{await browser.close();}
+}
+});

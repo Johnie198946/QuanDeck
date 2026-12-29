@@ -8,7 +8,7 @@ import {replyMaterial,taskFollowUp} from '../../data/projections/taskReplyHistor
 import {TaskComposer,ExecutionPicker,ParallelEntry} from '../projects/TaskComposer';
 import {ExistingTasks,useExistingTasks} from '../projects/TaskEntry';
 import {prepareTaskMaterials,type ProjectTaskSource} from '../../data/projectTaskMaterials';
-import {newParallelPlan,parallelPlanIssue,ParallelPlanEditor} from '../projects/ParallelPlanEditor';
+import {newParallelPlan,parallelPlanIssue,ParallelPlanEditor,useResumeParallelPlan} from '../projects/ParallelPlanEditor';
 import {parallelScope,type ParallelPlan} from '../../data/parallelTask';
 import {useTaskAgents} from '../projects/useTaskAgents';
 import {fileSize} from '../../data/outputFiles';
@@ -80,6 +80,7 @@ export function HomeTaskDialog({projects,initialProject,initialSub,projectLocked
     if(canAdjust&&!draft&&!chosenAgent)setDraft(newParallelPlan(available,defaultId));
   },[loading,canAdjust,draft,chosenAgent,available,defaultId]);
   const plan=draft;
+  const resume=useResumeParallelPlan(plan,project);
   const mayExecute=!!defaultId && (!!plan||!materials?.length && !fromAgent && !action);
   const planIssue=plan && parallelPlanIssue(plan,available);
   const adjusting=!!plan;
@@ -93,8 +94,9 @@ export function HomeTaskDialog({projects,initialProject,initialSub,projectLocked
     return ()=>cancelAnimationFrame(frame);
   },[adjusting,followUp?.parallel,initialTitle]);
   function changeRoute(value:string) {
+    restorePlan.current=false;
     if(value==='@adjust'){
-      setDraft(newParallelPlan(available,chosenAgent||defaultId));
+      setDraft(resume(available,chosenAgent||defaultId));
     }else{setDraft(undefined);chooseAgent(value);}
     setError('');
   }

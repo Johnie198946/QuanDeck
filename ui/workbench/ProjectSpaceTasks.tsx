@@ -717,7 +717,8 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
     {schedules.filter(s=>s.slot.noteId&&s.note!==undefined).map(({slot,note,inherited})=>
       <button type="button" key={'source:'+slot.key} title={note+' · '+slot.title}
         onClick={()=>edits.leave(()=>openNote(slot.noteId!,slot.todoId))}>
-        <Icon name="document" size={14}/><span>帮你记 · {inherited?'前置任务原文':'日程原文'}</span>
+        <Icon name="document" size={14}/><span>{inherited?'帮你记 · 前置任务原文':notes.some(n=>n.id===slot.noteId)?
+          '关联笔记《'+(note||'未命名笔记')+'》':'帮你记 · 日程原文'}</span>
       </button>)}
     {notes.filter(n=>!schedules.some(s=>s.slot.noteId===n.id)).map(n=><button key={n.id} type="button" title={n.title} onClick={()=>edits.leave(()=>openNote(n.id))}>
       <Icon name="document" size={14}/><span>关联笔记《{n.title||'未命名笔记'}》</span><Icon name="arrow-right" size={13}/>

@@ -84,7 +84,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   const travel=studio.kind==='travel',result=planResult(studio);
   const {toast,projectSnapshots,snap}=useWorkdeck();
   const recipient=useStudioRecipient(note.id,studio,snap.defaultAgent);
-  const [arrangement,setArrangement]=useState<{request:string;source:KnowledgeNote;prepared?:boolean}>();
+  const [arrangement,setArrangement]=useState<{request:string;source:KnowledgeNote;prepared?:boolean;initialAgent?:string}>();
   const initial=initialWork(studio);
   function manage(request:string){
     void (async()=>{const source=format?await formatting.flush():note;if(source)setArrangement({request,source})})().catch(e=>notice(message(e),true));
@@ -390,7 +390,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
         {!travel&&<button type="button" disabled={!!job} className="qds-text qnc-arrange" title="拆分多项任务，安排分工和时间" onClick={()=>manage(initial||note.title||studio.seed)}>
           <Icon name="check-square" size={14}/>安排工作</button>}
         {!travel&&<div className="qd-impact-actions">
-          <PrepareTask prepare={prepareTask} arrange={setArrangement} disabled={!!job} flush={format?formatting.flush:async()=>note}/>
+          <PrepareTask notes={notes} prepare={prepareTask} arrange={setArrangement} disabled={!!job} flush={format?formatting.flush:async()=>note}/>
           <DocumentImpact check={side.check} editing={side.editing}/>
         </div>}
         {discovery?<><span className="qds-state">临时探索</span>
@@ -454,7 +454,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
           </div>
         </div>
       </div>
-      {arrangement&&<WorkArrangementDialog prepared={arrangement.prepared} request={arrangement.request} existing={arrangement.source}
+      {arrangement&&<WorkArrangementDialog notes={notes} initialAgent={arrangement.initialAgent} prepared={arrangement.prepared} request={arrangement.request} existing={arrangement.source}
         close={()=>setArrangement(undefined)} opened={()=>setArrangement(undefined)}/>}
       {projects&&<div className="qd-writing"><Projects current={studio.work||{refs:[]}} conversation={studio} skip={note.id}
         source={discovery?undefined:note} schedules={projects==='schedules'} navigate={target=>{

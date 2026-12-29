@@ -1,0 +1,154 @@
+/* A single route and composer for personal tasks, agents and parallel work. */
+.qd-dispatch-heading {display:flex;gap:16px;align-items:flex-start;min-width:0}
+.qd-dispatch-heading>:first-child {flex:1;min-width:0}
+.qd-dispatch-flight {display:flex;align-items:center;gap:3px;user-select:none;pointer-events:none;flex:none}
+.qd-dispatch-flight>svg {flex:none}
+.qd-dispatch-flight-people {display:flex;align-items:center;flex-direction:row-reverse}
+.qd-dispatch-flight-people>span {
+  display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:50%;
+  background:var(--qr-paper);color:var(--qr-copper);border:2px solid var(--qr-surface);
+  font-size:12px;font-weight:600;box-shadow:0 1px 4px #4220081c;
+}
+.qd-dispatch-flight-people>span+span {margin-inline-end:-6px}
+.qd-dispatch-flight-fold {transform-origin:65px 25px}
+@media (max-width:550px) {
+  .qd-dispatch-heading {gap:6px}
+  .qd-dispatch-flight>svg {width:70px}
+  .qd-dispatch-flight-people {display:none}
+  .qd-dispatch-heading:has(.qd-note-send-quote[open]) .qd-dispatch-flight {display:none}
+}
+@media (max-width:360px) {.qd-dispatch-flight {display:none}}
+.qd-send-mark {
+  display:inline-grid;place-items:center;width:32px;height:32px;flex:none;
+  color:var(--qr-copper);background:var(--qr-peach);border-radius:11px;
+}
+.qd-dispatch-path {
+  position:relative;display:grid;grid-template-columns:minmax(0,1.08fr) 26px minmax(0,1fr);
+  align-items:start;min-width:0;padding:13px 14px 14px;
+  background:var(--qr-subtle);border-radius:16px;
+}
+.qd-dispatch-path[data-root]{grid-template-columns:minmax(0,1fr)}
+.qd-path-part {min-width:0;display:grid;gap:5px;grid-template-columns:minmax(0,1fr)}
+.qd-path-label {
+  display:flex;align-items:center;flex-wrap:wrap;gap:3px 8px;
+  min-height:22px;color:var(--qr-muted);font-size:12px;font-weight:550;line-height:1.4;
+}
+.qd-path-label .qd-destination-toggle {
+  display:inline-flex;align-items:center;gap:2px;font-size:12px;margin-inline-start:auto;padding:2px 3px;
+  border-radius:6px;color:var(--qr-muted);
+}
+.qd-path-label .qd-destination-toggle:enabled:hover {color:var(--qr-copper);background:var(--qr-peach);text-decoration:none}
+.qd-path-link {align-self:start;display:grid;justify-content:center;padding-top:39px;color:var(--qr-sienna)}
+.qd-path-part .qd-path-select {position:relative;display:grid;grid-template-columns:minmax(0,1fr);min-width:0}
+.qd-path-select .qd-path-caption {
+  position:absolute;inset:1px;pointer-events:none;display:grid;grid-template-columns:16px minmax(0,1fr) 14px;
+  align-items:center;gap:8px;padding:0 10px;border-radius:9px;background:var(--qr-surface);
+  font:500 14px/1.4 var(--font-sans);color:var(--qr-copy);
+}
+.qd-path-caption>span {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.qd-path-caption>svg {color:var(--qr-muted)}
+.qd-path-select select:open+.qd-path-caption>svg:last-child {transform:rotate(180deg)}
+.qd-path-select select:disabled+.qd-path-caption {background:var(--qr-paper);color:var(--qr-muted)}
+html[data-workbench] .qd-dispatch-path :is(.qd-path-select select,.qd-path-part>input,.qd-link-picker .qd-link-trigger) {
+  font:500 14px/1.4 var(--font-sans);height:40px;width:100%;min-width:0;margin:0;
+  padding:8px 11px;border:1px solid var(--qr-hairline);border-radius:10px;
+  color:var(--qr-copy);background-color:var(--qr-surface);text-overflow:ellipsis;
+  box-shadow:0 1px 2px rgb(34 26 18 / .03);
+}
+html[data-workbench] dialog .qd-dispatch-path .qd-path-part .qd-path-select select {
+  padding-inline:35px 27px;white-space:nowrap;overflow:hidden;cursor:pointer;
+}
+html[data-workbench] .qd-dispatch-path :is(select,input,button.qd-link-trigger):enabled:hover {border-color:var(--qr-note)}
+html[data-workbench] .qd-dispatch-path :is(select,input,button.qd-link-trigger):focus-visible {
+  outline:2px solid var(--qr-copper);outline-offset:1px;
+}
+html[data-workbench] .qd-dispatch-path :is(select,input,button.qd-link-trigger):disabled {
+  cursor:default;color:var(--qr-muted);background-color:var(--qr-paper);
+}
+.qd-path-part .qd-link-picker .qd-link-trigger .qd-link-name {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.qd-path-part .qd-link-trigger .qd-link-name small {display:none}
+html[data-workbench] .qd-dispatch-path .qd-path-via {
+  display:inline-flex;align-items:center;gap:4px;
+  color:var(--qr-copper);font-size:12px;line-height:18px;font-weight:500;
+}
+html .qd-dispatch-compose {
+  min-width:0;border:1px solid var(--qr-line);background:var(--qr-surface);border-radius:16px;
+  box-shadow:0 2px 4px rgb(44 25 13 / .03);color:var(--qr-copy);
+}
+.qd-dispatch-compose:focus-within {border-color:var(--qr-sienna);box-shadow:0 0 0 3px var(--qr-peach)}
+.qd-dispatch-compose[data-team] {border-color:color-mix(in srgb,var(--qr-sienna) 38%,var(--qr-hairline))}
+.qd-dispatch-compose .qh-task-goal {min-width:0;padding:13px 14px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+html[data-workbench] dialog .qd-dispatch-compose .qh-task-goal>textarea,
+html[data-workbench] dialog .qd-dispatch-compose .qh-task-goal>textarea:focus-visible {
+  min-width:0;width:100%;margin:0;padding:0 1px;font:480 15px/1.55 var(--font-sans);
+  color:var(--qr-copy);background:transparent;box-shadow:none;border:0;outline:none;
+  field-sizing:content;resize:none;min-height:1.55em;max-height:min(24vh,150px);border-radius:0;
+  overflow-wrap:anywhere;scrollbar-width:thin;
+}
+html[data-workbench] dialog.qd-send-sheet .qd-dispatch-compose .qh-task-goal>textarea {min-height:3.1em}
+/* The enclosing composer already carries the visible focus ring. */
+html[data-workbench] dialog.qd-send-sheet .qd-dispatch-compose .qh-task-goal>textarea:focus-visible {outline:none!important}
+html[data-workbench] .qd-dispatch-compose .qh-task-goal>textarea::placeholder {color:var(--qr-muted)}
+.qd-dispatch-compose .qh-task-tools {align-items:center;gap:6px}
+html[data-workbench] .qd-dispatch-compose .qh-task-tools :is(.qh-task-route,button),
+html[data-workbench] .qd-continue-execution .qh-task-route {
+  position:relative;display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  max-width:100%;min-width:0;min-height:31px;height:auto;margin:0;padding:5px 10px;cursor:pointer;
+  font-size:13px;line-height:1.4;font-weight:520;border:0;border-radius:99px;
+  color:var(--qr-copy);background:var(--qr-subtle);white-space:nowrap;
+}
+html[data-workbench] .qd-dispatch-compose .qh-task-route span {max-width:min(200px,36vw)}
+html[data-workbench] dialog .qd-dispatch-compose label.qh-task-route select {
+  position:absolute;inset:0;height:100%;width:100%;min-height:0;min-width:0;max-width:100%;
+  opacity:0;cursor:pointer;margin:0;padding:0;outline:none;appearance:auto;
+}
+html[data-workbench] .qd-dispatch-compose .qh-task-tools button.qh-follow-team,
+html[data-workbench] .qd-dispatch-compose[data-team] .qh-task-route {background:var(--qr-peach);color:var(--qr-copper)}
+html[data-workbench] .qd-dispatch-compose .qh-task-tools button[aria-haspopup=dialog] {
+  margin-inline-start:auto;background:transparent;color:var(--qr-muted);font-variant-numeric:tabular-nums;
+}
+html[data-workbench] .qd-dispatch-compose .qh-task-tools :is(button:enabled,.qh-task-route):hover {
+  color:var(--qr-ink);background:var(--qr-hover);
+}
+html[data-workbench] .qd-dispatch-compose .qh-task-tools :is(button:focus-visible,.qh-task-route:focus-within) {
+  outline:2px solid var(--qr-copper);outline-offset:1px;
+}
+.qd-team-outcome {display:inline-flex;align-items:center;gap:4px;color:var(--qr-muted);font-size:12px;white-space:nowrap}
+.qd-dispatch-team {border-top:1px solid var(--qr-hairline);margin-inline:13px;padding:6px 0 8px;min-width:0}
+.qd-dispatch-team .qd-parallel-context {font-size:13px;line-height:1.55}
+.qd-dispatch-team .qd-parallel-context p {color:var(--qr-muted);margin:4px 0 6px;padding-inline:7px}
+.qd-dispatch-team .qf-advice {gap:6px;flex-wrap:wrap}
+html .qd-dispatch-compose.qd-continue-execution {border:none;box-shadow:none}
+@media(max-width:610px){
+  .qd-dispatch-path{grid-template-columns:minmax(0,1fr);gap:9px;padding:10px 12px 12px}
+  .qd-dispatch-path .qd-path-link {display:none}
+  .qd-dispatch-compose .qh-task-goal{padding:12px;gap:9px}
+  .qd-dispatch-team {margin-inline:7px}
+}
+@media (prefers-reduced-motion:no-preference){
+  html:not([data-motion=reduced]) {
+    .qd-dispatch-flight-tail {animation:qd-trace .63s var(--qr-in) both}
+    .qd-dispatch-flight-fold {animation:qd-fly .62s var(--qr-in) both}
+    .qd-dispatch-flight-people>span {animation:qd-dispatch-in .34s var(--qr-in) both}
+    .qd-send-mark svg {animation:qd-send-in .44s var(--qr-in) both}
+    .qd-path-link svg {animation:qd-path-in .4s var(--qr-in) both}
+    .qd-path-via {animation:qd-dispatch-in .32s .08s var(--qr-in) both}
+    .qd-dispatch-compose {transition:box-shadow .22s,border-color .22s}
+    .qd-dispatch-team,.qd-arrange-row,.qd-team-outcome,.qd-path-part>input {
+      animation:qd-dispatch-in .3s var(--qr-in) both;
+    }
+    .qd-arrange-row:nth-child(2){animation-delay:35ms}
+    .qd-arrange-row:nth-child(3){animation-delay:70ms}
+    .qd-dispatch-compose .qh-task-tools :is(.qh-task-route,button) {transition:color .18s,background-color .18s,transform .2s var(--qr-in)}
+    .qd-dispatch-compose .qh-task-tools button:active {transform:scale(.97)}
+    .qd-dispatch-compose .qh-task-tools button.qh-follow-team:hover svg {animation:qd-path-in .36s var(--qr-in)}
+  }
+}
+@keyframes qd-trace {from{opacity:0;stroke-dashoffset:36}}
+@keyframes qd-fly {
+  from{opacity:0;transform:translate(-26px,8px) rotate(10deg) scale(.65)}
+  65%{transform:translate(2px,-2px) rotate(-5deg)}
+}
+@keyframes qd-send-in {from{opacity:0;transform:translate(-6px,6px) rotate(12deg) scale(.74)}}
+@keyframes qd-path-in {from{opacity:0;transform:translateX(-7px)}}
+@keyframes qd-dispatch-in {from{opacity:0;transform:translateY(6px)}}

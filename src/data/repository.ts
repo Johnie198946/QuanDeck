@@ -1174,7 +1174,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
         } catch(error){return {ok:false,message:error instanceof Error?error.message:'保存子项目失败。'};}
       }
       const goal=source?.prepared?preparedGoal(text,fromNote.preparedGoal):'';
-      const sub=destinationGroup(this.state,organization?.name);
+      const sub=organization?.subprojectId??destinationGroup(this.state,organization?.name);
       const match=goal&&source?existingAssignment(this.state,goal,{noteId:source.noteId,sub,linked}):undefined;
       if (fromNote.dispatch) {
         const origin = { ...fromNote, dispatch:fromNote.dispatch };
@@ -1209,10 +1209,8 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
       if(match)return match;
       const noteKey = fromNote.key;
       for (const task of Object.values(this.state.tasks)) {
-        if (source?.prepared&&(goal||task.subprojectId!==sub))continue; // Older requests without a goal still match by their original key.
+        if (task.subprojectId!==sub||source?.prepared&&goal)continue; // Older requests without a goal still match by their original key.
         if (organization?.personal && (!task.personalChecklist || task.breakdownKey)) continue;
-        if(organization?.name && this.state.projectPlanning?.subprojects?.find(row=>row.id===task.subprojectId)?.name!==organization.name.trim())continue;
-        if(organization?.personal && !organization.name && task.subprojectId)continue;
         if(task.breakdownKey || this.state.collaboration?.tasks[task.id]?.archived || isDiscarded(task.manualClosure))continue;
         const input = task.inputs?.find(row => row.id === noteKey ||
           (source?.todoId && row.noteSource?.noteId === source.noteId && row.noteSource.todoId === source.todoId));

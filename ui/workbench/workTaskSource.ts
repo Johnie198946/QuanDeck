@@ -12,5 +12,5 @@ export function workTaskSource(note:KnowledgeNote,body:string,projectId:string,r
   // One return location, never an inferred link with a nearby reminder.
   // The picker validates the selected texts again on submission.
   return {noteId:note.id,noteTitle:note.title,selected:true,selection,lineIndex:anchor.anchor.lineIndex,
-    text:'新回复将回到「'+anchor.title+'」的原文位置',fromWork:{projectId,pins,plan,onSaved}};
+    text:'新回复将回到「'+anchor.title+'」的原文位置',fromWork:{projectId,taskIds:sources.map(row=>row!.taskId),pins,plan,onSaved}};
 }

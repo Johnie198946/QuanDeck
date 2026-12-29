@@ -8,7 +8,7 @@ import {outlineReview,type ResearchCommand} from '../../../src/data/researchOutl
 import {ProductionBar} from './ProductionBar';
 import {FollowContext} from './FollowContext';
 import {FollowStatus,useFollowPanel} from './NoteFollow';
-import {PrepareTask} from './PrepareTask';
+import {PrepareTask,type Prepare} from './PrepareTask';
 import {WorkTracking} from './WorkTracking';
 import {WorkArrangementDialog} from './WorkArrangementDialog';
 import {suggestsWork} from '../../../src/data/workBrief';
@@ -31,7 +31,7 @@ import {blockAtLine,markAt,paperText,readWorkBlock} from '../../../src/data/work
 import {appendSelectedProgress,changeWork,manualProgress,type ProgressEntry} from '../../../src/data/workStore';
 import {progressCommand,progressText} from '../../../src/data/studioCapture';
 import {generalReview,validateRemarks} from '../../../src/data/workEditions';
-import {scopeKey,type WorkAction,type NotePoint} from '../../../src/data/workNote';
+import {scopeKey,type WorkAction} from '../../../src/data/workNote';
 import {requestWork,turnOffer} from '../../../src/data/workRequest';
 import {arrangedTasks,assignmentChanges,writingDirectory} from '../../../src/data/projections/workWriting';
 import {readableDocument} from '../../../src/data/documentText';
@@ -74,7 +74,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
  const [chosenOutput,chooseOutput]=useState<OutputType>();
  const travelQuestion=info.travelQuestion;
  const output=travelQuestion?'travel':chosenOutput;
- const [arrangement,arrange]=useState<{request:string;source:KnowledgeNote;draft?:ChatDraft;prepared?:boolean}>();
+ const [arrangement,arrange]=useState<{request:string;source:KnowledgeNote;draft?:ChatDraft;prepared?:boolean;initialAgent?:string}>();
  const [tracking,track]=useState(false);
  const [progress,setProgress]=useState<(ProgressDraft&{source?:ChatDraft;separate?:boolean})>();
  const [cursor,point]=useState(paper.blocks.at(-1)?.id||'');
@@ -104,7 +104,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
  const [pending,setPending]=useState<Offer>(),[waiting,notify]=useState('');
  const arrived=useRef(false),last=useRef(''),sent=useRef(0),guard=useRef(false),ref=useRef<HTMLDivElement>(null);
  const pinTurn=studio.turns.find(m=>m.id===info.pin&&m.result);
- const prepare=useRef<((point?:NotePoint)=>void)|null>(null);
+ const prepare=useRef<Prepare|null>(null);
  const following=useFollowPanel(note,format?formatting.flush:w.flush,locked||!!job);
  const stamp=useMemo(()=>readingStamp(paper),[paper]);
  const proposed=pending&&studio.turns.find(t=>t.id===pending.id)?.work;
@@ -433,7 +433,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
       organize={()=>chooseOutput('briefing')} record={recordTask}
       ask={d=>{returnChat();void send(d)}}/>
     <FollowStatus note={note} open={following.controls.manage}/>
-    <PrepareTask prepare={prepare} arrange={arrange} flush={format?formatting.flush:w.flush} disabled={locked||!!job}/>
+    <PrepareTask notes={notes} prepare={prepare} arrange={arrange} flush={format?formatting.flush:w.flush} disabled={locked||!!job}/>
     <DocumentImpact check={side.check} editing={side.editing}/>
     <span className="grow"/>
     <small className="saved" title={w.status}><I n={w.fault?'alert':w.status==='保存中'?'clock':'check'} size={14}/><span>{w.status}</span></small>
@@ -469,7 +469,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
      omit={key=>void saveProject({owner:info.owner,refs:info.refs.filter(a=>a.key!==key)}).catch(alert)}/></ChatAgentScope>
     {!focus&&!solo&&<div className="resizer" role="separator" aria-label="调整对话宽度" aria-orientation="vertical" tabIndex={0} aria-valuemin={280} aria-valuemax={620} aria-valuenow={width||382} onKeyDown={e=>{if(e.key.startsWith('Arrow')){e.preventDefault();resize(Math.max(280,Math.min(620,(width||382)+(e.key==='ArrowLeft'?-25:25))))}}} onDoubleClick={()=>resize(0)}
      onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))resize(Math.max(280,Math.min(innerWidth*.48,620,e.clientX-e.currentTarget.parentElement!.getBoundingClientRect().x)))}}/>}
-    {format?<FormatPane source={formatting} at={formatAt} done={()=>{formattingOpen(false);locateFormat(undefined)}}/>:<Paper view={view} chooseView={next=>{
+    {format?<FormatPane source={formatting} at={formatAt} done={()=>{formattingOpen(false);locateFormat(undefined)}}/>:<Paper dispatch={quote=>prepare.current?.(undefined,{quote,blocks:paper.blocks})} view={view} chooseView={next=>{
       if(next==='edition')leave(()=>chooseView(next));else chooseView(next);
     }} outline={reviewOutline&&<ResearchOutline key={reviewOutline.id} note={note} review={reviewOutline} changed={saved=>{w.source.current=saved}}
       busy={locked||!!job||!!pending||!!info.pending} request={requestResearch}/>}
@@ -480,7 +480,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
      toggle={compact?returnChat:()=>collapse(false)} solo={(compact||solo)&&!focus} go={go} suggest={suggest} message={s=>toast(s)} selectRef={refQuote}/>}
    </div>
   </div>
-  {arrangement&&<WorkArrangementDialog prepared={arrangement.prepared} existing={arrangement.source} request={arrangement.request} preset={plan?.brief}
+  {arrangement&&<WorkArrangementDialog notes={notes} initialAgent={arrangement.initialAgent} prepared={arrangement.prepared} existing={arrangement.source} request={arrangement.request} preset={plan?.brief}
     close={()=>arrange(undefined)} opened={saved=>{
       w.source.current=saved;
       side.chat();

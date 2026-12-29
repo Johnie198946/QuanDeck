@@ -17,7 +17,7 @@ export function startableSplit(s:Snapshot,id:string) {
 // Each operation keeps its normal acknowledgement and version checks. Don't
 // translate "started" to "completed", and never replay successful siblings.
 export async function startSubprojectTasks(api:Pick<WorkdeckDataSource,'listProjects'|'collaborate'>&Partial<Pick<RuntimeCommands,'dispatchProjectTask'|'runParallelTask'>>,
-  before:Snapshot,ids:string[],onChange?:(count:number)=>void,plans?:ReadonlyMap<string,ParallelPlan>){
+  before:Snapshot,ids:string[],onChange?:(count:number)=>void,plans?:ReadonlyMap<string,ParallelPlan>,single?:ReadonlySet<string>){
   const selected=[...new Set(ids)];
   const projectId=before.project.id;
   const failed:{id:string;message:string}[]=[];
@@ -38,6 +38,7 @@ export async function startSubprojectTasks(api:Pick<WorkdeckDataSource,'listProj
       const result=plan?await api.runParallelTask!(projectId,id,{kind:'start',plan,expectedScope:parallelScope(before,before.tasks[id])})
         :now.owner==='me'?await api.collaborate({projectId,taskId:id,expectedVersion:now.version,
         type:'set_task_state',idempotencyKey:'start-'+id+'-'+now.version,payload:{status:'running'}})
+        :single?.has(id)?await api.dispatchProjectTask?.(projectId,id,now.agent,undefined,false,undefined,'single')
         :await api.dispatchProjectTask?.(projectId,id,now.agent);
       if(!result?.ok)throw Error(result?.message||'未收到任务受理结果，请在详情中核对。');
       started.push(id);

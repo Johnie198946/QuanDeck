@@ -14,6 +14,7 @@ import { createPortal } from 'react-dom';
 import type { KnowledgeNote } from '../../data/knowledgeNotes';
 import { setNoteTodoCompleted } from '../../data/knowledgeStore';
 import { resultExcerpt } from '../../data/resultExcerpt';
+import {todoDispatchFields} from '../../data/noteTaskSource';
 import type { NoteTaskSource } from '../knowledge/NoteTaskDialog';
 import { Icon } from '../ui/Icon';
 import type { Snapshot } from '../../data/types';
@@ -204,7 +205,8 @@ function AgendaCardDetail({origin,recordModal,card,focusKey,focusScope,notes,pro
     </div>
     {error && <p className="qhb-error" role="alert">{error}</p>}
     <footer ref={setActionFooter} className="qhb-detail-actions">
-      {todo && note && <><button type="button" className="qd-btn" onClick={()=>onSend({noteId:note.id,noteTitle:note.title,todoId:todo.id,lineIndex:todo.lineIndex,text:todo.text})}>加入项目</button>
+      {todo && note && <><button type="button" className="qd-btn" onClick={()=>onSend({noteId:note.id,noteTitle:note.title,...todoDispatchFields(note,todo),
+        lineIndex:todo.lineIndex,text:todo.text})}>加入项目</button>
         <button type="button" className="qd-btn primary" disabled={busy} onClick={()=>void toggle()}>{todo.completedAt?'重新打开待办':'完成待办'}</button></>}
       {!drawer.expanded && openTask}
     </footer>

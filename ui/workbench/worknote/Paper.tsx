@@ -42,7 +42,7 @@ function savedTarget(n:Note,id?:string){
 }
 export type WorkView='body'|'sources'|'outline'|'edition';
 const views={outline:['提纲','toc'],body:['正文','document'],sources:['来源','link'],edition:['成品','box']} as const;
-type Props={owner?:Project;assignments:WorkTarget[];paste:(at:Pick<Quote,'id'|'before'|'start'|'end'>,input:ClipboardPaste)=>void;sourceNote?:()=>void;annotate:(q:Quote)=>void;marks?:WorkRemark[];format:(at?:number)=>void;n:Note;cursor:string;setCursor:(s:string)=>void;open:(v:DialogType,seed?:string)=>void;peek:(ids:WorkLink[])=>void;pending:(o?:Offer)=>void;apply:()=>void;edit:(b:Block,label?:string)=>void;title:(t:string)=>void;add:(b:Block,split?:number,end?:number)=>void;remove:(b:Block)=>void;quote:(q?:Quote)=>void;toggle:()=>void;solo:boolean;go:(id:string)=>void;suggest:(s:string,k?:string,q?:Quote)=>void;message:(s:string)=>void;view:WorkView;chooseView:(s:WorkView)=>void;outline?:React.ReactNode;edition?:React.ReactNode;selectRef:(p:WorkReference)=>void};
+type Props={dispatch:(q:Quote)=>void;owner?:Project;assignments:WorkTarget[];paste:(at:Pick<Quote,'id'|'before'|'start'|'end'>,input:ClipboardPaste)=>void;sourceNote?:()=>void;annotate:(q:Quote)=>void;marks?:WorkRemark[];format:(at?:number)=>void;n:Note;cursor:string;setCursor:(s:string)=>void;open:(v:DialogType,seed?:string)=>void;peek:(ids:WorkLink[])=>void;pending:(o?:Offer)=>void;apply:()=>void;edit:(b:Block,label?:string)=>void;title:(t:string)=>void;add:(b:Block,split?:number,end?:number)=>void;remove:(b:Block)=>void;quote:(q?:Quote)=>void;toggle:()=>void;solo:boolean;go:(id:string)=>void;suggest:(s:string,k?:string,q?:Quote)=>void;message:(s:string)=>void;view:WorkView;chooseView:(s:WorkView)=>void;outline?:React.ReactNode;edition?:React.ReactNode;selectRef:(p:WorkReference)=>void};
 export function focusBlock(id:string,start=true){
  const node=document.querySelector<HTMLElement>('[data-focus="'+id+'"]');
  if(!node)return;
@@ -170,7 +170,7 @@ export function Paper(props:Props){
    const limit=scroller.current?.getBoundingClientRect().top||0;
    const bottom=scroller.current?.getBoundingClientRect().bottom||innerHeight;
    const top=rpos.top>=limit+50?rpos.top-bounds.y-44:Math.min(bottom-47,rpos.bottom+6)-bounds.y;
-   moveFloat({top,left:Math.min(Math.max(rpos.x-bounds.x,0),Math.max(0,bounds.width-(following?468:398)))});
+   moveFloat({top,left:Math.min(Math.max(rpos.x-bounds.x,0),Math.max(0,bounds.width-(following?546:476)))});
    mark({id:b.id,range:s.toString(),start,end,before:b.text});
  }
  function carry(q=sel){
@@ -259,6 +259,7 @@ export function Paper(props:Props){
  {sel?.id===b.id&&<div className="selectionActions" style={floatStyle} onMouseDown={e=>e.preventDefault()}>
    <button aria-label="标记选段" onClick={()=>{props.annotate(sel);mark(undefined);getSelection()?.removeAllRanges()}}><I n="ask-ai" size={14}/>标记</button>
    <button aria-label="给选段加批注" onClick={()=>annotate(sel)}><I n="pencil" size={14}/>批注</button>
+   <button aria-label="发送选段到项目" disabled={n.locked} onClick={()=>{props.dispatch(sel);mark(undefined);getSelection()?.removeAllRanges()}}><I n="plane" size={14}/>派发</button>
    <button aria-label="将选段带到对话" onClick={()=>carry()}><I n="message" size={14}/>对话</button>
    {following&&!b.code&&<button aria-label="跟进选段" disabled={following.disabled} onClick={()=>{following.start({blocks,quote:sel});mark(undefined);getSelection()?.removeAllRanges()}}><I n="clock" size={14}/>跟进</button>}
    <button onClick={()=>promptSelection('精简选段')}>精简</button><button onClick={()=>promptSelection('整理成待办清单')}>变清单</button><button onClick={()=>promptSelection('把这段记为进展')}>记进展</button></div>}

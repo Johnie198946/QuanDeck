@@ -4,12 +4,18 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { mkdir } from 'node:fs/promises';
 
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4441';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/note-dispatch';
 await mkdir(output,{recursive:true});
-const browser = await chromium.launch({headless:true,channel:'chrome'});
-const page = await browser.newPage({viewport:{width:1380,height:880},deviceScaleFactor:1});
+assert.match(origin,/^http:\/\/127\.0\.0\.1:\d+$/);
+await withBrowser(async openPage=>{
+  async function newPage(options){
+    const tab=await openPage(options);
+    await tab.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
+    return tab;
+  }
+const page = await newPage({viewport:{width:1380,height:880},deviceScaleFactor:1});
 const action = '比较京都与和歌山的两条路线。';
 const next = '列出各自的换乘时间。';
 const hidden = '我的随手草稿不应进入本次派发';
@@ -103,7 +109,7 @@ async function openOptions(dialog) {
 const receipt = testPage => testPage.locator('.qd-note-send-receipt');
 
 async function checkConflictDispatch() {
-  const testPage = await browser.newPage({viewport:{width:1380,height:880}});
+  const testPage = await newPage({viewport:{width:1380,height:880}});
   testPage.setDefaultTimeout(8000);
   testPage.on('pageerror', error => errors.push(error.message));
   try {
@@ -191,7 +197,7 @@ async function checkConflictDispatch() {
 }
 
 async function checkIntakeAndRecall() {
-  const testPage=await browser.newPage({viewport:{width:1380,height:880}});
+  const testPage=await newPage({viewport:{width:1380,height:880}});
   testPage.setDefaultTimeout(10000);
   testPage.on('pageerror',e=>errors.push(e.message));
   try {
@@ -300,7 +306,7 @@ async function checkIntakeAndRecall() {
 }
 
 async function checkResultContinuation({single = false} = {}) {
-  const tab = await browser.newPage({viewport:{width:1024,height:850}});
+  const tab = await newPage({viewport:{width:1024,height:850}});
   tab.on('pageerror',error=>errors.push(error.message));
   const requirement = '根据这版原型，实现可用键盘操作的路线选择页面。';
   try {
@@ -491,7 +497,7 @@ async function checkResultContinuation({single = false} = {}) {
 }
 
 async function checkCopiedAnswerSelection() {
-  const tab = await browser.newPage({viewport:{width:1320,height:840}});
+  const tab = await newPage({viewport:{width:1320,height:840}});
   tab.setDefaultTimeout(6500);
   const shortcut = process.platform === 'darwin' ? 'Meta' : 'Control';
   const first = '先按项目创建日程。';
@@ -635,7 +641,7 @@ async function checkCopiedAnswerSelection() {
 }
 
 async function checkNoteLinks() {
-  const tab = await browser.newPage({viewport:{width:1380,height:880}});
+  const tab = await newPage({viewport:{width:1380,height:880}});
   tab.setDefaultTimeout(8000);
   try {
     const drag = await openNote(tab);
@@ -693,7 +699,7 @@ async function checkNoteLinks() {
 }
 
 async function checkExplicitTaskTime() {
-  const tab=await browser.newPage();
+  const tab=await newPage();
   try {
     const select=await openNote(tab);
     await select();
@@ -733,7 +739,7 @@ async function checkExplicitTaskTime() {
   } finally { await tab.close(); }
 }
 
-try {
+{
   await checkExplicitTaskTime();
   await checkCopiedAnswerSelection();
   await checkNoteLinks();
@@ -755,7 +761,10 @@ try {
   assert.ok(!await dialog.getByRole('combobox',{name:'执行思路'}).isVisible());
   assert.ok(!await dialog.getByRole('group',{name:'工作文件夹'}).isVisible());
   assert.ok(await dialog.getByRole('button',{name:'发给 Codex',exact:true}).isVisible());
-  assert.ok(await dialog.locator('.qd-note-recipient img').evaluate(img=>img.complete && img.naturalWidth>0));
+  assert.ok(await dialog.locator('.qd-note-recipient img').evaluate(async img=>{
+    await img.decode();
+    return img.complete && img.naturalWidth>0;
+  }));
   await dialog.screenshot({path:path.join(output,'compact-dispatch.png')});
   await openOptions(dialog);
   const search=dialog.getByRole('combobox',{name:'执行思路'});
@@ -911,7 +920,7 @@ try {
   await progressDialog.getByRole('button',{name:'关闭项目进展'}).click();
   assert.equal(await page.evaluate(()=>window.noteDispatchCalls.length),0,'opening after reload does not start another run');
 
-  const retryPage=await browser.newPage({viewport:{width:1380,height:880}});
+  const retryPage=await newPage({viewport:{width:1380,height:880}});
   retryPage.on('pageerror',e=>errors.push(e.message));
   const selectRetry=await openNote(retryPage);
   await selectRetry();
@@ -972,7 +981,7 @@ try {
   assert.equal(afterChoice[0].tasks.length,1);
   console.log('Passed: changing only a background after a lost receipt requires explicit reuse; the original background is preserved and the note is separately saved once.');
 
-  const emptyPage=await browser.newPage({viewport:{width:1380,height:880}});
+  const emptyPage=await newPage({viewport:{width:1380,height:880}});
   emptyPage.on('pageerror',e=>errors.push(e.message));
   const selectFirst=await openNote(emptyPage,{withProject:false});
   await selectFirst();
@@ -988,7 +997,7 @@ try {
   assert.deepEqual(await emptyPage.evaluate(()=>window.workspaceChoices),[],'save only needs no folder');
 
   for (const profileKind of ['application','legacy','conflicting']) {
-    const profilePage=await browser.newPage({viewport:{width:1380,height:880}});
+    const profilePage=await newPage({viewport:{width:1380,height:880}});
     profilePage.on('pageerror',e=>errors.push(e.message));
     const selectProfile=await openNote(profilePage,{profileKind});
     await selectProfile();
@@ -1082,7 +1091,7 @@ try {
     assert.equal(await profilePage.evaluate(()=>window.noteDispatchCalls.length),1);
     console.log('Passed: '+profileKind+' Codex profile dispatched with '+(custom?'an explicitly chosen':'a project-specific automatic')+' workspace and deduplicated a repeated send.');
   }
-  const savedOnlyPage=await browser.newPage({viewport:{width:1150,height:850}});
+  const savedOnlyPage=await newPage({viewport:{width:1150,height:850}});
   const selectExisting=await openNote(savedOnlyPage,{profileKind:'application'});
   const savedOnly=await savedOnlyPage.evaluate(async()=>(await window.noteDispatchStore.createProject({name:'待整理的行程'})).projectId);
   await selectExisting();
@@ -1127,7 +1136,7 @@ try {
   await savedDialog.getByRole('button',{name:'取消'}).click();
   assert.equal(await savedOnlyPage.evaluate(()=>window.noteDispatchCalls.length),1);
   console.log('Passed: another note remembers the previous successful destination without sending or inheriting its method tags.');
-  const featurePage=await browser.newPage({viewport:{width:1380,height:880}});
+  const featurePage=await newPage({viewport:{width:1380,height:880}});
   await openNote(featurePage,{projectName:'帮你记页面优化',profileKind:'application'});
   await featurePage.evaluate(()=>{window.chosenWorkspace='/isolated/materials';});
   await switchLibraryNote(featurePage,/编辑器反馈/);
@@ -1191,7 +1200,7 @@ try {
   assert.ok(derived.calls[0].prompt.includes(verification) && derived.calls[0].prompt.includes(derived.plan.deliverable));
   console.log('Passed: notebook requirement creates an executable project task, persists the derived acceptance and deliverable, opens its project task detail, and submits the same specification to the selected transport.');
   for (const includeAppendix of [false,true]) {
-    const documentPage=await browser.newPage();
+    const documentPage=await newPage();
     await openNote(documentPage,{profileKind:'application'});
     await switchLibraryNote(documentPage,/资料整理/);
     const reportLine=documentPage.getByRole('textbox',{name:'笔记正文'}).getByText('请整理预算表。',{exact:false}).last();
@@ -1228,7 +1237,7 @@ try {
     await documentPage.close();
   }
   console.log('Passed: selected note document bytes forwarded on the default workspace, unrelated file left out.');
-  const picturePage=await browser.newPage({viewport:{width:1380,height:880}});
+  const picturePage=await newPage({viewport:{width:1380,height:880}});
   await openNote(picturePage);
   await switchLibraryNote(picturePage,/图片反馈/);
   const pickPicture=async()=>{
@@ -1276,7 +1285,7 @@ try {
   assert.deepEqual(pictureRun.ids,['copied-pic14']);
   assert.deepEqual(pictureRun.calls.map(call=>call.noteImageIds),[['copied-pic14'],['copied-pic14']]);
   console.log('Passed: selected item 14, excluded one of its two pictures, sent no neighbor images, and reused the same task and picture after retry and repeat.');
-  const captionPage=await browser.newPage({viewport:{width:1380,height:880}});
+  const captionPage=await newPage({viewport:{width:1380,height:880}});
   await openNote(captionPage);
   await switchLibraryNote(captionPage,/普通配图说明/);
   const captionText='如图对应帮你管的成果，我想继续开发';
@@ -1297,7 +1306,7 @@ try {
   assert.ok(captionRun.call.prompt.includes(captionText));
   assert.deepEqual(captionRun.tasks[captionRun.call.taskId].inputs[0].attachments.map(file=>file.id),captionRun.ids);
   console.log('Passed: a screenshot above a plain “如图” caption crosses the editor paragraph break, appears checked, and reaches the selected agent without another section’s image.');
-  const numberedPage=await browser.newPage({viewport:{width:1380,height:880}});
+  const numberedPage=await newPage({viewport:{width:1380,height:880}});
   numberedPage.on('pageerror',e=>errors.push(e.message));
   await openNote(numberedPage);
   await switchLibraryNote(numberedPage,/编号反馈/);
@@ -1327,7 +1336,7 @@ try {
   assert.equal(session.runtime.dispatchId, retried.calls[1].dispatchId);
   console.log('Passed: selected complete numbered item 26, rejected by the isolated driver, retried the same saved task once and accepted it.');
   if(process.env.QUANDECK_UI_NOTE_SELECTION) {
-    const sourcePage=await browser.newPage();
+    const sourcePage=await newPage();
     await openNote(sourcePage);
     await switchLibraryNote(sourcePage,/隔离选段/);
     await sourcePage.getByRole('textbox',{name:'笔记正文'}).click();
@@ -1345,4 +1354,5 @@ try {
   console.log('Passed: create from an existing project, switch back, cancel, preserve quote and logic, retry after a lost task receipt, empty library, automatic and explicit project folders, and duplicate send receipts.');
   console.log('Lightweight transport: '+prompt.length+' chars; final collected; repeat deduplicated; latest method displayed.');
   console.log('Passed: mouse selection across paragraphs → graph and project → claim → isolated external transport.');
-} finally { await browser.close(); }
+}
+});

@@ -86,14 +86,16 @@ export async function syncArrangement(api:Source,note:KnowledgeNote){
       ...batch.request!==s.seed&&{request:batch.request}};
   });
   const plans=new Map<string,ParallelPlan>();
+  const single=new Set<string>();
   const dispatch=replayed?[]:(tasks||[]).flatMap((task,i)=>{
     const job=batch.jobs[i];
     if(!job.agentId||task.plannedAgentId!==job.agentId||task.title!==job.title||
       task.subprojectId!==sub||snapshot.collaboration?.tasks[task.id]?.version!==1)return [];
     if(job.parallel)plans.set(task.id,job.parallel);
+    else if(!job.automatic)single.add(task.id);
     return [task.id];
   });
-  return {saved,snapshot,dispatch,replayed,plans};
+  return {saved,snapshot,dispatch,replayed,plans,single};
 }
 
 // Starting a task is a distinct, user-confirmed action. The source itself
@@ -101,5 +103,5 @@ export async function syncArrangement(api:Source,note:KnowledgeNote){
 export async function dispatchArrangement(api:SourceWithRuntime,receipt:Awaited<ReturnType<typeof syncArrangement>>){
   const {dispatch,snapshot}=receipt;
   if(!dispatch.length||receipt.replayed)throw Error('没有本次确认的待派发任务。');
-  return startSubprojectTasks(api,snapshot,dispatch,undefined,receipt.plans);
+  return startSubprojectTasks(api,snapshot,dispatch,undefined,receipt.plans,receipt.single);
 }

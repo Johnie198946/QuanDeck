@@ -205,7 +205,10 @@ function record(
   data: Omit<NoteWorkChange, "id" | "at" | "noteIds">,
   tasks: Task[],
 ) {
-  const id = "division-" + hashText(data.request);
+  // A new split receives its own placement after registration. Its related
+  // peers have already been filtered to this exact destination.
+  const group=tasks.find(t=>t.subprojectId)?.subprojectId;
+  const id = "division-" + hashText(group?JSON.stringify([data.request,group]):data.request);
   if (!snapshot.noteWorkChanges?.some((change) => change.id === id))
     (snapshot.noteWorkChanges ??= []).push({
       ...data,
@@ -315,9 +318,9 @@ export function registerNoteWork(
     ? [origin.key,origin.dispatch.agentId,origin.assignment.requirement.trim(),logicKey,directory,origin.schedule]
     : directory ? [origin.key,logicKey,directory] : [origin.key,logicKey]));
   const effectiveDirectory = directory ?? projectDirectory(s, origin.dispatch.agentId);
-  const sub=destinationGroup(s,origin.organization?.name);
+  const sub=origin.organization?.subprojectId??destinationGroup(s,origin.organization?.name);
   const tasks = Object.values(s.tasks).filter(task => workDirectory(s, task) === effectiveDirectory &&
-    (!(origin.assignment||origin.noteSource?.prepared)||task.subprojectId===sub) &&
+    task.subprojectId===sub &&
     (!origin.noteSource?.prepared||openBusinessTask(s,task)) &&
     (!isDiscarded(task.manualClosure)||!origin.noteSource?.todoId||task.inputs?.some(input=>
       input.noteSource?.noteId===origin.noteSource?.noteId&&input.noteSource?.todoId===origin.noteSource?.todoId)));
@@ -523,7 +526,8 @@ export function renderNoteWorkBoundary(s: Snapshot, taskId: string) {
     return ["这是用户单独发送的任务。按本次要求和随附思路独立完成。原选段是来源材料，其他会话的进展仅供背景参考。",...assigned].join("\n");
   }
   const peers = Object.values(s.tasks).filter(
-    (t) => t.id !== taskId && !isIndependentNoteTask(t) && workDirectory(s, t) === workDirectory(s, task) && active(s, t) && (t.noteWork || t.owner === "agent"),
+    (t) => t.id !== taskId && t.subprojectId === task.subprojectId && !isIndependentNoteTask(t) &&
+      workDirectory(s, t) === workDirectory(s, task) && active(s, t) && (t.noteWork || t.owner === "agent"),
   );
   return [
     "下列各项来自选中的笔记，包含需求和背景。只执行以下认领事项。",
@@ -574,7 +578,8 @@ export function reconcileNoteCheckpoint(s: Snapshot, taskId: string, remaining: 
     work = task?.noteWork;
   if (!work || !remaining.length || isIndependentNoteTask(task)) return remaining;
   const peers = Object.values(s.tasks).filter(
-    (peer) => peer !== task && !isIndependentNoteTask(peer) && workDirectory(s, peer) === workDirectory(s, task) && active(s, peer) && (peer.noteWork || executing(s, peer)),
+    (peer) => peer !== task && peer.subprojectId === task.subprojectId && !isIndependentNoteTask(peer) &&
+      workDirectory(s, peer) === workDirectory(s, task) && active(s, peer) && (peer.noteWork || executing(s, peer)),
   );
   const retained: string[] = [];
   for (const unit of remaining) {
@@ -652,7 +657,10 @@ export function checkpointOverlap(s: Snapshot, id: string, value: unknown) {
     theirs = row.theirs as string;
   if (isIndependentNoteTask(task) || isIndependentNoteTask(peer) || independentFlightLookup(unit,taskMethods(task))) return;
   const request = JSON.stringify(["report", id, peer.id, unit, theirs]);
-  const exact = unitKey(unit) === unitKey(theirs) && methodMatches(s, peer, task.noteWork.logicKey);
+  // Shared files still require conflict checks. Only work in the same
+  // destination can be counted as already assigned to another task.
+  const exact = task.subprojectId === peer.subprojectId &&
+    unitKey(unit) === unitKey(theirs) && methodMatches(s, peer, task.noteWork.logicKey);
   if (exact) shareUnit(task, peer, unit);
   const detail =
     (exact

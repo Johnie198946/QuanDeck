@@ -2,7 +2,7 @@ import type {IdeaRunInput} from './noteIdeaFlow';
 import { hashText } from './contentHash';
 import { locateSelection, type KnowledgeNote, type ReceiptClipSource, type NoteExpansion, type NoteSelection } from './knowledgeNotes';
 import { noteRequirement } from './noteRequirement';
-import { todoLineText } from './noteTodos';
+import { todoLineText,noteDueEndsDay,type NoteTodo } from './noteTodos';
 import type { Snapshot,Task } from './types';
 
 // An arrangement originates in the approved task list, before any paragraph exists.
@@ -54,6 +54,21 @@ export function noteAnswerTaskSource(note: KnowledgeNote, expansion: NoteExpansi
 
 export function noteTaskKey(noteId: string, lineIndex: number, text: string) {
   return 'note-' + hashText(JSON.stringify([noteId, lineIndex, text]));
+}
+
+/** Only an exact, unlinked line may share completion with a new task.
+ * A linked appointment can still supply a destination for part of its text. */
+export function taskAppointment(note:KnowledgeNote,line:number|undefined,quote:string){
+  const appointment=line===undefined||quote.includes('\n')?undefined:
+    note.todos?.find(todo=>!todo.follows&&todo.lineIndex===line);
+  if(appointment&&(appointment.association||note.body.split('\n')[appointment.lineIndex]===quote))
+    return todoDispatchFields(note,appointment);
+  return {};
+}
+
+export function todoDispatchFields(note:KnowledgeNote,todo:NoteTodo){
+  if(todo.association)return {scopeTodoId:todo.id};
+  return {todoId:todo.id,sourceDueAt:todo.dueAt,sourceDayEnd:todo.dayEnd??(noteDueEndsDay(todo,note.updatedAt)||undefined)};
 }
 
 // A selection can start inside one emphasis run and end outside another.

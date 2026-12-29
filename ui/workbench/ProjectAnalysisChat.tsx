@@ -120,7 +120,7 @@ export function ProjectAnalysisChat({ snapshot, ready, inspect,historyOpen,hideH
     timeZone:snapshot.project.timeZone ?? 'Asia/Shanghai',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',
   }),[snapshot.project.timeZone]);
   const id=snapshot.project.id, noteId=useMemo(()=>analysisNoteId(id),[id]);
-  const { library, error:libraryError }=useKnowledgeLibrary();
+  const { library, ready:historyReady, error:libraryError }=useKnowledgeLibrary();
   const note=library.notes.find(n=>n.id===noteId && !n.archivedAt), body=note?.body ?? '';
   const history=chatHistory(note);
   const previousRecipient=history.slice().reverse().find(turn=>turn.agentConnectionId&&sameDiscussion(turn,chat.target));
@@ -536,7 +536,7 @@ export function ProjectAnalysisChat({ snapshot, ready, inspect,historyOpen,hideH
     (scoped||!body.trim()&&hasContent);
   const draftQuestion=(text:string)=>{if(!draft.trim())changeDraft(text);input.current?.focus({preventScroll:true});};
   const recentText=lastTurn?[lastTurn.question,lastTurn.reply?.text].filter(Boolean).join('\n'):'';
-  return <ChatAgentScope value={recipient}><section className="qpc-chat" aria-label="项目对话消息">
+  return <ChatAgentScope value={note?recipient:undefined}><section className="qpc-chat" aria-label="项目对话消息">
     {historyOpen&&<DiscussionHistory turns={history} branches={branches} close={()=>{hideHistory();input.current?.focus();}}/>}
     {choosingTask&&<ConfirmDialog title="继续哪个任务？" text="选择本条消息要交给的任务。" confirmLabel="继续执行"
       confirmDisabled={!chosenTask} onClose={()=>setChoosingTask(undefined)} onConfirm={()=>{
@@ -643,6 +643,8 @@ export function ProjectAnalysisChat({ snapshot, ready, inspect,historyOpen,hideH
     {awayFromLatest && <div className="qpc-jump-anchor"><button type="button" title="回到最新消息" aria-label="回到最新消息"
       onClick={()=>{follow.current=true;if(thread.current)thread.current.scrollTop=thread.current.scrollHeight;setAwayFromLatest(false);}}>
       <Icon name="arrow-right" size={16}/></button></div>}
+    {/* Do not expose a temporary default recipient before the saved conversation reaches this view. */}
+    {!historyReady?<div className="qpc-composer" role="status" aria-busy="true" aria-label="正在读取项目对话"/>:
     <ChatComposer onSend={()=>void send()} before={<>
       {experienceReceipt && <ExperienceSavedNotice key={experienceReceipt.id} receiptId={experienceReceipt.id}
         label={experienceReceipt.label} dismiss={()=>setExperienceReceipt(undefined)}/>}
@@ -676,7 +678,7 @@ export function ProjectAnalysisChat({ snapshot, ready, inspect,historyOpen,hideH
     </>} send={(live || generation && onStopGeneration) ?
       <PromptButton type="button" stopping className="qpc-send" disabled={live?.finishing || live?.stopping} aria-label={live?'停止当前回复':'停止当前分析'} onClick={live?stop:onStopGeneration}/> :
       <PromptButton type="submit" className="qpc-send" data-activity-control="action.chat" aria-label="发送消息" glyph={!draft.trim()&&!materials.items.length?'plane':'send'} disabled={(!draft.trim()&&!materials.items.length)||!ready||busy}/>
-    }/>
+    }/>}
     <small className="qcm-footnote"><span aria-hidden="true">ⓘ</span> AI 回复可能有误，请核对重要信息。</small>
   </section></ChatAgentScope>;
 }

@@ -1,3 +1,4 @@
+import {noteOwner} from '../../data/projections/noteDispatchScope';
 import { ModalDialog } from '../ui/ModalDialog';
 import { useLayoutEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -37,16 +38,18 @@ export function NoteFavoriteDialog({noteId, excerpt, library, projects, onSave, 
   const optionsId = useId();
   const choices = useMemo(() => {
     const notes = new Map(library.notes.filter(note=>!note.archivedAt).map(note=>[note.id,note]));
+    const source=notes.get(noteId);
+    const owner=source&&noteOwner(source,projects)?.project;
     const created = (project:Project) => Date.parse(project.createdAt ?? '') || 0;
     return projects.filter(row=>row.project.id && !row.project.deletedAt)
-      .sort((a,b)=>created(b.project)-created(a.project))
+      .sort((a,b)=>Number(b.project.id===owner)-Number(a.project.id===owner)||created(b.project)-created(a.project))
       .map(row => {
         const project = row.project, note = notes.get(analysisNoteId(project.id));
         const summary=directorySummary(row,note);
         return {id:project.id, name:project.name, coverId:note?.coverId,
           description:summary.text || (summary.pending ? '等待分析完成' : '暂无项目描述')};
       });
-  }, [projects, library.notes]);
+  }, [projects, library.notes,noteId]);
   const term = query.trim().toLocaleLowerCase();
   const results = term ? choices.filter(row=>row.name.toLocaleLowerCase().includes(term)) : choices.slice(0,8);
   const selectedIds = new Set(selected.map(row=>row.id));

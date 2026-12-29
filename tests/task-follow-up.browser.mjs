@@ -372,6 +372,12 @@ async function exercise(page,mode){
         await setup.locator('.qf-agent[data-agent='+agent+']').click();
         await setup.getByLabel('分工 '+(index+1)+' 的要求').fill(parts[index]);
       }
+      await setup.getByLabel('执行方式').selectOption('claude');
+      assert.equal(await setup.locator('.qd-parallel-edit').count(),0);
+      await setup.getByLabel('执行方式').selectOption('@adjust');
+      await setup.locator('.qf-agent[data-agent=codex]').click();
+      assert.equal(await setup.getByLabel('分工 1 的要求').inputValue(),parts[0]);
+      await hit(setup,'收起分工');
     }else if(mode==='single' || mode==='older' || mode==='retry' || mode==='attachment'){
       await setup.getByLabel('执行方式').selectOption('antigravity');
       if(mode==='single')await check.uncheck();
