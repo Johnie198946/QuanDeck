@@ -711,6 +711,7 @@ if (ownsInstance) app.whenReady().then(async () => {
       ? path.join(process.resourcesPath, 'QuanDeckMapKey.node') : undefined,
     openExternal: url => shell.openExternal(url),
     fetchGuide: (url, options) => electron.net.fetch(String(url), options),
+    compressMapPhoto: bytes => shareThumbnail(nativeImage,bytes,BrowserWindow,1440),
     findBrowser: () => findBinary('ego-browser'),
   });
   const cacheFolder=path.join(app.getPath('userData'),'Cache','QuanDeckShared');

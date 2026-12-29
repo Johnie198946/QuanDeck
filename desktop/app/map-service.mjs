@@ -6,10 +6,12 @@ import { macMapKeyAccess } from './mac-map-key.mjs';
 import { createGoogleMapsPilot } from './google-maps-pilot.mjs';
 import { createPlaceGuide } from './note-place-guide.mjs';
 import { createNotePlaceSearch } from './note-place-search.mjs';
+import {createMerchantReader} from './trip-map-merchant.mjs';
+import {createMapImporter,googleDetails,openMapLink} from './trip-map-import.mjs';
 
 /** Register via the main process's trusted-sender dispatcher. Passive map reads never request Mac authorization. */
 export function registerMapService(handle, {
-  profileDir, safeStorage, nativeKeyPath, openExternal, fetchGuide, findBrowser,
+  profileDir, safeStorage, nativeKeyPath, openExternal, fetchGuide, findBrowser, compressMapPhoto,
   macMaps = process.platform === 'darwin',
 }) {
   registerRouteArtService(handle,{profileDir,safeStorage});
@@ -89,6 +91,14 @@ export function registerMapService(handle, {
     return result.summary;
   });
   handle('note-place-ego-search', query => lookupNoteMapPlaces(query, {findBrowser}));
+  const importer=createMapImporter({
+    browse:input=>openMapLink(input,findBrowser),
+    google:place=>googleDetails(place,readNoteMapKey,fetchGuide),
+    amap:input=>notePlaces.readAmapLink(input,fetchGuide),
+    fetcher:fetchGuide,compress:compressMapPhoto,profileDir,merchant:createMerchantReader(),
+  });
+  handle('trip-map-link',importer.read);
+  handle('trip-map-photos',importer.gallery);
   // Passive public suggestions use the same Google place service as the
   // picker. Never ask the user to unlock anything for a background lookup.
   async function publicPlaces(query,signal){

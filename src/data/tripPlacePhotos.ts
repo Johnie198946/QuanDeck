@@ -2,14 +2,14 @@ import {KNOWLEDGE_FILES,type KnowledgeNote} from './knowledgeNotes';
 import {guidePicture} from './tripMaterials';
 import {saveOutputFile,removeOutputFile} from './outputFiles';
 import {checkPhotoSet} from './photoUpload';
-import {albumLimit,checkedPlaceUrl,type PlacePhoto} from './tripPlaceCapture';
+import {albumLimit,checkedPlaceUrl,type PlacePhoto,type PhotoOrigin} from './tripPlaceCapture';
 import type {StudioPlace} from './travelStudio';
 import type {OutputAttachment} from './types';
 
-export type PhotoInput={key:string;file:File;source?:string};
+export type PhotoInput=PhotoOrigin&{key:string;file:File};
 export type PhotoEdit={add:PhotoInput[];remove:string[];cover?:string;google?:string[]};
-export function webPictures(images:string[],source:string):PhotoInput[]{
-  return images.slice(0,albumLimit).map((data,i)=>({key:'web-'+i,source,file:guidePicture(data,i)}));
+export function webPictures(images:string[],source:string,origins?:PhotoOrigin[]):PhotoInput[]{
+  return images.slice(0,albumLimit).map((data,i)=>({key:'web-'+i,source:origins?.[i]?.source||source,credit:origins?.[i]?.credit,file:guidePicture(data,i)}));
 }
 
 // A thumbnail is an ordinary note attachment. Only IDs and the public page
@@ -26,7 +26,7 @@ export async function preparePlacePhotos(edit?:PhotoEdit){
         if(item.source&&checkedPlaceUrl(item.source)!==item.source)throw Error('图片来源无效。');
         const image=item.source?new File([item.file],item.file.name.replace(/^攻略配图/,'地点照片'),{type:item.file.type}):item.file;
         const file=await saveOutputFile(KNOWLEDGE_FILES,image);
-        added.push({key:item.key,file,photo:{fileId:file.id,...item.source&&{source:item.source}}});
+        added.push({key:item.key,file,photo:{fileId:file.id,...item.source&&{source:item.source},...item.credit&&{credit:item.credit.slice(0,130)}}});
       }
     }catch(e){await rollback();throw e}
   }

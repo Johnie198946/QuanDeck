@@ -6,6 +6,6 @@ import {join} from 'node:path';
 export function copyDomainModules(root,build){
   const target=join(build,'desktop/app');
   mkdirSync(target,{recursive:true});
-  for(const name of ['schedule-cleanup.mjs','rail-stop-name.mjs','travel-query.mjs','travel-timing.mjs'])
+  for(const name of ['schedule-cleanup.mjs','rail-stop-name.mjs','travel-query.mjs','travel-timing.mjs','trip-map-link.mjs'])
     copyFileSync(join(root,'desktop/app',name),join(target,name));
 }

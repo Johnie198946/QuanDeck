@@ -708,9 +708,9 @@ export async function saveTripPlace(id:string,draft:PlaceDraft,reading?:Promise<
   await pictures.finish(note);
   const place=studioPlaces(note.studio!).find(p=>p.key===key)!;
   const url=place.capture?.url;
-  if(reading&&url)void reading.then(async({fields,warning,images})=>{
+  if(reading&&url)void reading.then(async({fields,warning,images,origins})=>{
     if(warning||!fields.name)return;
-    const late=await preparePlacePhotos(images?.length?{add:webPictures(images,url),remove:[]}:undefined);
+    const late=await preparePlacePhotos(images?.length?{add:webPictures(images,url,origins),remove:[]}:undefined);
     try{
       const updated=await mutateStudio(id,library=>{
         const current=library.notes.find(n=>n.id===id&&!n.archivedAt),s=current?.studio;

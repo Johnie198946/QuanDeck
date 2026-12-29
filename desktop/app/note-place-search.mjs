@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { createMapKeyFile } from './map-key-file.mjs';
+import { readAmap } from './trip-amap.mjs';
 
 const providers = ['google','amap'];
 function checkProvider(provider) {
@@ -14,6 +15,10 @@ export function createNotePlaceSearch(directory, vault, fetcher = fetch, googleK
     return files.get(provider);
   }
   return {
+    async readAmapLink(input,request){
+      if(!keyFile('amap').exists())return;
+      return readAmap(input,await keyFile('amap').read({allowUnlock:false}),request);
+    },
     googleLegacyKey(options) { return keyFile('google').read(options); },
     configured() { return Object.fromEntries(providers.map(id => [id, keyFile(id).exists()])); },
     configure(provider, value) {

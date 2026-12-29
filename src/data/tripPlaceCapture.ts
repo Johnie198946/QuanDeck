@@ -1,4 +1,5 @@
 import {hasSecret,isLocalOnly} from './chat/privacy';
+import {mapLink,type MapLink} from '../../desktop/app/trip-map-link.mjs';
 import {linkedPlace,mapCoordinateQuery,type ReadingPlace} from './maps/readingPlace';
 import {pastedShare} from './notePaste';
 import {publicImageLink} from './publicImageLink';
@@ -10,13 +11,14 @@ import type {StudioPlace} from './travelStudio';
 export const detailFields=['intro','address','hours','fee','transport','tips'] as const;
 export type DetailField=typeof detailFields[number];
 export type PlaceDetails=Partial<Record<DetailField|'name'|'title'|'coordinates'|'url'|'placeId',string>> & {provider?:boolean;catalog?:ReadingPlace};
-export type PlaceClip={fields:PlaceDetails;warning?:string;map?:boolean;images?:string[];imageIssue?:boolean};
-export type PlacePhoto={fileId:string;source?:string};
+export type PhotoOrigin={credit?:string;source?:string};
+export type PlaceClip={fields:PlaceDetails;warning?:string;map?:boolean;link?:MapLink;images?:string[];origins?:PhotoOrigin[];imageIssue?:boolean;notice?:string};
+export type PlacePhoto=PhotoOrigin&{fileId:string};
 export type PlaceAlbum={photos:PlacePhoto[];hidden:string[];cover?:string};
 export type PlaceChange={version:string;parent?:boolean;url?:string;title?:string;fields:DetailField[];pin?:boolean;google?:boolean;album?:PlaceAlbum};
 // A traveller's caption never replaces the venue used by map lookup or routing.
 export const placeTitle=(place:StudioPlace)=>place.capture?.title||place.name;
-export const albumLimit=8;
+export const albumLimit=60;
 export const fieldTitle={intro:'简介',address:'地址',hours:'开放时间',fee:'费用',transport:'交通',tips:'备注',coordinates:'坐标'};
 export const placeFold=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/[\s·・]/gu,'');
 const oneLine=(text:string)=>text.replace(/[\s\p{C}]+/gu,' ').trim();
@@ -25,7 +27,9 @@ const validName=(s:string)=>!!s&&s.length<=130&&safe(s)&&/\p{L}/u.test(s)&&!mapC
   !/^(?:地点|名称|住所|未命名|未定|暂无|位置|首页|主页|预订|订房|网页|地图|官方[网網]站|登录|ログイン|予約|予約サイト|宿泊予約|空室検索|プラン一覧|アクセス|施設情報|ホーム|トップページ|予約確認|ご予約|home|welcome|booking|sign in|google maps|untitled|not found|access denied|error\b.*|404.*)$/iu.test(s);
 export function checkedPlaceUrl(value:string){
   if(!value||hasSecret(value)||/[\s<>\\]/u.test(value))return;
-  const url=publicImageLink(value.replace(/^http:/iu,'https:'));
+  const secure=value.replace(/^http:/iu,'https:');
+  const supported=mapLink(secure);
+  const url=supported?.url||publicImageLink(secure);
   if(!url)return;
   const parsed=new URL(url);
   try{
@@ -39,7 +43,7 @@ export function checkedPlaceUrl(value:string){
 
 const labels=[
   ['name','地点名称|设施名称|名称|店名|地名|施設名|name'],
-  ['intro','地点简介|简介|介绍|description'],
+  ['intro','地点简介|简介|概述|介绍|overview|description'],
   ['address','详细地址|地址|所在地|住所|address|location'],
   ['hours','営業時間|営業日時|开放时间|開放時間|营业时间|开放时段|开放|营业|开馆时间|開館時間|入浴時間|时间|opening hours|hours'],
   ['fee','门票与费用|门票|费用|票价|人均|入館料|入場料|入浴料|料金|价格|price|admission|fee'],
@@ -96,13 +100,23 @@ function linesOf(text:string,web:boolean){
   return {fields,multiple:repeated.has('name')||repeated.has('address')};
 }
 
+function unwrapLinks(input:string){
+  return input.trim().replace(/\[[^\]\r\n]*\]\((https?:\/\/[^\s]+?)\)(?=\s|【|$)/giu,(match,url:string)=>{const raw=url.replace(/\\&/gu,'&');return mapLink(raw)?raw:match});
+}
+export function mapBatch(input:string){
+  if(input.length>32768||hasSecret(input)||isLocalOnly(input))return [];
+  const urls=unwrapLinks(input).match(/https?:\/\/[^\s<>"'【】，。！？；、（）]+/giu)??[];
+  if(urls.length<2||urls.length>12)return [];
+  const links=urls.map(s=>mapLink(s.replace(/[.,;!]+$/u,'')));
+  return links.every(Boolean)?[...new Set(links.map(l=>l!.url))]:[];
+}
 export function placeClip(input:string):PlaceClip{
-  const text=input.trim();
+  const text=unwrapLinks(input);
   if(!text)return {fields:{}};
   if(text.length>8192||hasSecret(text))return {fields:{},warning:'请粘贴较短的公开资料，移除口令或凭据。'};
   const urls=text.match(/https?:\/\/[^\s<>"'【】，。！？；、（）]+/giu)??[];
   if(urls.length>1)return {fields:{},warning:'请一次贴一个地点的链接，也可以把整篇攻略存为素材。'};
-  const share=pastedShare(text);
+  const share=urls.length&&mapLink(urls[0])?undefined:pastedShare(text);
   const raw=share?.url||urls[0]?.replace(/[.,;!]+$/u,'');
   if(!raw&&/(?:https?|file|blob|data|javascript|ftp):|www\./iu.test(text))
     return {fields:{},warning:'只能识别公开网页链接。'};
@@ -113,6 +127,16 @@ export function placeClip(input:string):PlaceClip{
   if(multiple)return {fields:{},warning:'这段资料里有多个地点。请选择一处，或导入整篇攻略。'};
   if(!url)return {fields};
   fields.url=url;
+  const link=mapLink(url);
+  if(link){
+    if(link.kind!=='place')return {fields:{url},map:true,link};
+    const {label,address,placeId,lat,lon}=link.place;
+    if(validName(label)&&(!fields.name||/高德地图|Google Maps|分享|^【/iu.test(fields.name)))fields.name=label;
+    if(placeId)fields.placeId=placeId;
+    if(address&&safe(address))fields.address??=address;
+    if(lat!=null&&lon!=null)fields.coordinates??=lat+', '+lon;
+    return {fields,map:true,link};
+  }
   const map=linkedPlace(url);
   if(!map)return {fields};
   const path=new URL(url).pathname;

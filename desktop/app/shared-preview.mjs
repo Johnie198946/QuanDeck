@@ -28,14 +28,16 @@ export function address(value,platform,image){
   url.hash='';return url;
 }
 
-export function shareThumbnail(nativeImage,bytes,BrowserWindow){
+export function shareThumbnail(nativeImage,bytes,BrowserWindow,maxSide=640){
   const mime=imageType(bytes);
   if(mime==='image/webp'||mime==='image/gif')return decodeShareImage(BrowserWindow,bytes,mime);
   const picture=nativeImage.createFromBuffer(bytes);
   if(picture.isEmpty())return;
   const {width,height}=picture.getSize();
   if(width<48||height<48||width*height>40000000)return;
-  return (Math.max(width,height)>640?picture.resize(width>height?{width:640}:{height:640}):picture).toJPEG(84);
+  const resize=side=>Math.max(width,height)>side?picture.resize(width>height?{width:side}:{height:side}):picture;
+  const output=resize(maxSide).toJPEG(84);
+  return maxSide>640&&output.length>420000?resize(980).toJPEG(76):output;
 }
 
 export function shareTarget(raw){

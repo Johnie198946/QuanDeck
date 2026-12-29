@@ -2,8 +2,9 @@ import {useEffect,useMemo,useRef,useState,type RefObject,type DragEvent} from 'r
 import {Icon} from '../../../src/components/ui/Icon';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
 import {saveTripPlace} from '../../../src/data/studioStore';
-import {detailFields,fieldTitle,matchingPlace,pagePlace,placeClip,placeFold,samePlaceName,placeTitle,
+import {mapBatch,detailFields,fieldTitle,matchingPlace,pagePlace,placeClip,placeFold,samePlaceName,placeTitle,
   type PlaceClip,type PlaceDetails} from '../../../src/data/tripPlaceCapture';
+import {useMapImport,type MapReading} from './useMapImport';
 import {CaptureLocation} from './CaptureLocation';
 import {CapturePhotos,droppedPictures,useCapturePhotos,type PhotoSelection} from './CapturePhotos';
 import type {StudioPlace} from '../../../src/data/travelStudio';
@@ -12,7 +13,7 @@ import {message,useStudio} from './context';
 import './place-capture.css';
 
 export type PlaceEditor={place?:StudioPlace;text?:string;files?:File[];saved?:(place:StudioPlace)=>void};
-type Props=PlaceEditor&{inline?:boolean;full?:boolean;formRef?:RefObject<HTMLFormElement|null>;done:(place:StudioPlace)=>void};
+type Props=PlaceEditor&{mapReading?:MapReading;onMapPaste?:(text:string)=>void;inline?:boolean;full?:boolean;formRef?:RefObject<HTMLFormElement|null>;done:(place:StudioPlace)=>void};
 const editable=[...detailFields,'coordinates'] as const;
 const failed:PlaceClip={warning:'没读到公开资料，可以先填名字或粘贴原文。',fields:{}};
 
@@ -57,7 +58,7 @@ function usePage(url?:string){
     retry:()=>setAttempt(n=>n+1),read:()=>read()?.complete};
 }
 
-export function PlaceCapture({place,files,text='',inline,full,formRef,done}:Props){
+export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapReading,onMapPaste}:Props){
   const {studio,note,places,notify,jobs}=useStudio();
   const [scope]=useState(()=>({brief:studio.briefRevision,membership:studio.membershipRevision,
     transient:!!place?.added&&!places.some(p=>p.key===place.key)}));
@@ -76,7 +77,13 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done}:Prop
   const clip=useMemo(()=>placeClip(extra),[extra]);
   const input={...original.fields,...clip.fields};
   const url=input.url;
-  const page=usePage(clip.map||!clip.fields.url&&original.map?undefined:url);
+  const link=clip.fields.url?clip.link:original.link;
+  const useOuter=!!mapReading&&(!clip.fields.url||clip.fields.url===original.fields.url);
+  const inside=useMapImport(!useOuter?link:undefined);
+  const map=useOuter?mapReading:inside;
+  const web=usePage(clip.map||!clip.fields.url&&original.map?undefined:url);
+  const page=link?map:web;
+  const route=!!link&&(link.kind==='route'||map.preview?.kind==='route'||link.kind==='short'&&!map.preview);
   const fromWeb=page.current?.fields;
   const candidate={...fromWeb,...input};
   const name=edits.name??candidate.name??'';
@@ -87,13 +94,14 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done}:Prop
   const different=!!(target&&candidate.name&&!samePlaceName(candidate.name,target.name,target.local)||
     fromWeb?.name&&input.name&&!samePlaceName(fromWeb.name,input.name,target?.local));
   const conflict=!!target&&!!candidate.address&&!!target.profile.address&&placeFold(candidate.address)!==placeFold(target.profile.address);
-  const held=(different||conflict)&&!confirmSource;
+  const replaced=!!(link&&edits.name!==undefined&&candidate.name&&!samePlaceName(edits.name,candidate.name));
+  const held=replaced||(different||conflict)&&!confirmSource;
   const google=edits.provider===undefined?
     target&&(target.capture?.google||target.point.placeId&&target.added?.lookup)?{point:target.point}:undefined:
     edits.provider?location:undefined;
-  const hasSourcePhotos=!!url&&target?.capture?.album?.photos.some(photo=>photo.source===url);
-  const album=useCapturePhotos(target,url,held||hasSourcePhotos?undefined:page.current?.images,files,google,edits.catalog,edits.provider!==undefined);
-  const picked:PlaceDetails={name:target?.name||name,...(url||edits.url)&&{url:url||edits.url},
+  const hasSourcePhotos=!!url&&!link&&target?.capture?.album?.photos.some(photo=>photo.source===url);
+  const album=useCapturePhotos(target,url,held||hasSourcePhotos?undefined:page.current?.images,files,google,edits.catalog,edits.provider!==undefined,page.current?.origins);
+  const picked:PlaceDetails={name:target?.name||name,...(replaced?edits.url:url||edits.url)&&{url:replaced?edits.url:url||edits.url},
     title:edits.title,
     placeId:edits.provider!==undefined?edits.placeId:!held?candidate.placeId:undefined,provider:edits.provider,catalog:edits.catalog};
   for(const key of editable){
@@ -116,13 +124,18 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done}:Prop
   const already=target&&studio.favorites.includes(target.key);
   const submit=already?'保存补充':busy?'先存到想去':'存到想去';
   const update=(patch:PlaceDetails)=>{edit(e=>({...e,...patch,...patch.provider!==undefined&&{catalog:patch.catalog}}));fail('')};
-  function changeText(s:string){paste(s);confirm(false);fail('')}
+  function changeText(s:string){
+    const mapped=placeClip(s).link||mapBatch(s).length;
+    if(mapped&&onMapPaste&&s!==text){onMapPaste(s);return}
+    if(mapped||clip.link){edit({});setLocation(undefined);select('')}
+    paste(s);confirm(false);fail('');
+  }
   function chooseLocation(patch:PlaceDetails,point:PhotoSelection['point'],thumbnail?:PhotoSelection['thumbnail']){
     setLocation(patch.provider?{point,thumbnail}:undefined);
     update(patch);
   }
   async function submitPlace(values=picked){
-    if(lock.current)return;
+    if(lock.current||route)return;
     if(!values.name?.trim()){fail('填个地点名就能先保存。');return}
     lock.current=true;save(true);fail('');
     try{
@@ -164,6 +177,7 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done}:Prop
           value={extra} onChange={e=>changeText(e.target.value)}
           onDrop={e=>{const value=dropText(e);if(value)changeText(value)}}/>
       </label>}
+      {route&&<div className="qds-capture-status" role="status">{map.loading?'正在识别地图链接…':'请在旅行地图的搜索框中粘贴路线，查看方案。'}</div>}
       {url&&!place&&available.length>0&&<label className="qds-capture-target">
         <Icon name="map-pin" size={14}/>
         <select aria-label="保存到哪个地点" value={selected} onChange={e=>{select(e.target.value);confirm(false);edit({});fail('')}}>
@@ -177,12 +191,13 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done}:Prop
         change={update} pick={chooseLocation}/>}
       {(!quick||album.items.length>0)&&<CapturePhotos album={album} loading={page.gallery} failed={page.current?.imageIssue}/>}
       {(url||warning||active||count>0)&&<div className="qds-capture-status" role="status">
-        <span>{warning|| (page.loading?'正在读网页，可先保存':held?'资料与原卡不同，暂时只保留链接':count?'已填入 '+count+' 项，可直接修改':
+        <span>{warning|| (page.loading?(link?'正在读取地图，可先保存':'正在读网页，可先保存'):replaced?'已换地点，原链接资料不会带入':held?'资料与原卡不同，暂时只保留链接':count?'已填入 '+count+' 项，可直接修改':
           active?'正在补充公开资料，只填空白项':url?'链接将保留在地点卡里':'')}</span>
-        {page.current===failed&&<button type="button" className="qds-text" onClick={page.retry}>重试</button>}
-        {held&&!warning&&<button type="button" className="qds-text" onClick={()=>confirm(true)}>仍用这份资料</button>}
+        {(page.current===failed||!!link&&!!(page.current?.notice||page.current?.imageIssue))&&<button type="button" className="qds-text" onClick={page.retry}>重试</button>}
+        {held&&!replaced&&!warning&&<button type="button" className="qds-text" onClick={()=>confirm(true)}>仍用这份资料</button>}
       </div>}
-      {held&&candidate.name&&<small className="qds-meta">识别为「{candidate.name}」{conflict&&' · '+candidate.address}</small>}
+      {!replaced&&page.current?.notice&&<small className="qds-meta">{page.current.notice}</small>}
+      {held&&!replaced&&candidate.name&&<small className="qds-meta">识别为「{candidate.name}」{conflict&&' · '+candidate.address}</small>}
       {!quick&&(card||expanded||target?.capture?.title||field('intro'))&&<div className="qds-card-copy">
         <input aria-label="卡片标题" placeholder={picked.name||'卡片标题，默认使用地点名称'} maxLength={130}
           value={edits.title??target?.capture?.title??picked.name??''} onChange={e=>update({title:e.target.value})}/>
@@ -210,7 +225,7 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done}:Prop
     <div className="qds-capture-actions">
       <button type="button" className="qds-text" aria-expanded={expanded} onClick={()=>expand(!expanded)}>
         <Icon name={expanded?'chevron-down':'pencil'} size={14}/>{expanded?'精简':'补资料'}</button>
-      <button type="submit" className="qr-primary-action" disabled={saving||!picked.name?.trim()}>
+      <button type="submit" className="qr-primary-action" disabled={saving||route||!picked.name?.trim()}>
         <Icon name={already?'check':'plus'} size={15}/>{saving?'正在保存':submit}
       </button>
     </div>

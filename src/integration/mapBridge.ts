@@ -10,6 +10,8 @@ export interface TravelLandmarkGuide {
 
 /** Desktop maps, location and Settings capabilities. The web host may omit individual methods. */
 export interface MapBridge {
+  readTripMap?(url:string):Promise<import('../data/tripMapImport').MapPreview>;
+  readTripMapPhotos?(key:string):Promise<Pick<import('../data/tripPlaceCapture').PlaceClip,'images'|'origins'|'imageIssue'>>;
   atlasArtGuides?(query:{stops:{label:string;landmark?:string;activity?:string;placeId?:string;address?:string;googleName?:string;searchName?:string;lat?:number;lon?:number}[];season?:string}):Promise<(TravelLandmarkGuide|null)[]>;
   atlasArtTile?(tile:{z:number;x:number;y:number;vectorOnly?:boolean}):Promise<{vector?:string;relief?:string}>;
   atlasArtPlace?(term:string):Promise<{coordinate:[number,number];region?:string;label?:string}|null>;

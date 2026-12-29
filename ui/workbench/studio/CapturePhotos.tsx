@@ -4,7 +4,7 @@ import {checkPhotoSet,photoAccept} from '../../../src/data/photoUpload';
 import {areaLandmark} from '../map/placeSearchPhotos';
 import {catalogPhoto} from '../../../src/data/maps/placeMedia';
 import type {ReadingPlace} from '../../../src/data/maps/readingPlace';
-import {albumLimit} from '../../../src/data/tripPlaceCapture';
+import {albumLimit,type PhotoOrigin} from '../../../src/data/tripPlaceCapture';
 import {publicImageLink} from '../../../src/data/publicImageLink';
 import type {GoogleNotePoint,PlaceSearchResult} from '../../../src/data/noteMap';
 import {desktopHost} from '../../../src/integration/desktop';
@@ -51,7 +51,7 @@ function useGooglePhotos(selection?:PhotoSelection){
   return {photos,loading:!!key&&!!host?.googleNoteMapFrame&&!current};
 }
 
-export function useCapturePhotos(place:StudioPlace|undefined,source:string|undefined,images:string[]|undefined,initial?:File[],selection?:PhotoSelection,selected?:ReadingPlace,relocating=false){
+export function useCapturePhotos(place:StudioPlace|undefined,source:string|undefined,images:string[]|undefined,initial?:File[],selection?:PhotoSelection,selected?:ReadingPlace,relocating=false,origins?:PhotoOrigin[]){
   const google=useGooglePhotos(selection);
   const [uploads,change]=useState<PhotoInput[]>(()=>initial?.slice(0,albumLimit).map(file=>({file,key:crypto.randomUUID()}))??[]);
   const [removed,remove]=useState<string[]>([]);
@@ -59,9 +59,9 @@ export function useCapturePhotos(place:StudioPlace|undefined,source:string|undef
   const [issue,warn]=useState('');
   const web=useMemo(()=>{
     if(!images?.length||!source)return [];
-    try{return webPictures(images,source).map(item=>({...item,key:crypto.randomUUID()}))}
+    try{return webPictures(images,source,origins).map(item=>({...item,key:crypto.randomUUID()}))}
     catch{return []}
-  },[images,source]);
+  },[images,source,origins]);
   const area=selected&&areaLandmark(selected);
   const chosen=selected&&catalogPhoto(selected.catalogPhoto);
   const sourcePhoto=chosen||(area&&publicImageLink(area.url)&&{url:area.url,caption:area.caption,credit:area.credit,page:area.source,license:area.licenseUrl,lic:area.license});
@@ -93,7 +93,7 @@ export function useCapturePhotos(place:StudioPlace|undefined,source:string|undef
       warn(added.length<files.length?'只加入了前 '+added.length+' 张照片。':'');
     }catch(e){warn(message(e))}
   }
-  return {edit,items,add,pick,loading:google.loading,issue:issue||(available.length>albumLimit?'最多保存 8 张附件，可移除后替换。':''),drop:(id:string)=>{
+  return {edit,items,add,pick,loading:google.loading,issue:issue||(available.length>albumLimit?'最多保存 '+albumLimit+' 张附件，可移除后替换。':''),drop:(id:string)=>{
     warn('');remove(list=>[...list,id]);if(id===picked)pick('');
   },restore:removed.length?()=>remove(list=>list.slice(0,-1)):undefined};
 }
@@ -114,6 +114,10 @@ export function CapturePhotos({album,loading,failed}:{album:ReturnType<typeof us
   const input=useRef<HTMLInputElement>(null);
   const roll=useRef<HTMLDivElement>(null);
   useEffect(()=>{if(roll.current)roll.current.scrollLeft=0},[album.items[0]?.key]);
+  const imported=album.items.flatMap(({added,original},i)=>{
+    const credit=added?.credit||(original?.fileId&&original.credit),source=added?.source||original?.page;
+    return credit&&source?[{credit,source,i}]:[];
+  });
   const publicPhotos=album.items.flatMap((item,i)=>item.original?.license&&!item.original.google?[{photo:item.original,i}]:[]);
   const google=album.items.flatMap((item,i)=>item.original?.google?[{photo:item.original,i}]:[]);
   return <div className="qds-capture-pictures" role="group" aria-label="地点照片">
@@ -136,12 +140,13 @@ export function CapturePhotos({album,loading,failed}:{album:ReturnType<typeof us
         e.currentTarget.value='';
       }}/>
     </div>
-    {(loading||album.loading||failed&&!album.items.length||album.items.length>1||album.restore||album.issue)&&<div className="qds-capture-photo-hint">
-      <span>{album.issue||(loading||album.loading?'正在添加照片…':failed&&!album.items.length?'未找到照片，可直接添加':album.items.length>1?'点选图片设为封面':'')}</span>
+    {(loading||album.loading||failed||!!imported.length||album.items.length>1||album.restore||album.issue)&&<div className="qds-capture-photo-hint">
+      <span>{album.issue||(loading||album.loading?'正在添加照片…':failed&&!album.items.length?'未找到照片，可直接添加':failed?'部分照片未能下载':imported.length?album.items.length+' 张照片 · 点选设为封面':album.items.length>1?'点选图片设为封面':'')}</span>
       {album.restore&&<button type="button" className="qds-text" onClick={album.restore}>撤销移除</button>}
     </div>}
-    {(google.length>0||publicPhotos.length>0)&&<details className="qds-where-credit">
+    {(imported.length>0||google.length>0||publicPhotos.length>0)&&<details className="qds-where-credit">
       <summary aria-label="照片信息">ⓘ</summary>
+      {imported.map(({source,credit,i})=><div key={i}>第 {i+1} 张 · <a href={source} target="_blank" rel="noreferrer">{credit}</a></div>)}
       {publicPhotos.map(({photo,i})=><div key={photo.url}>第 {i+1} 张 · <a href={photo.page} target="_blank" rel="noreferrer">{photo.credit}</a>
         {' · '}<a href={photo.license} target="_blank" rel="noreferrer">{photo.lic||'许可'}</a></div>)}
       {google.length>0&&<span translate="no">Google Maps</span>}

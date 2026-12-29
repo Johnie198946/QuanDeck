@@ -281,6 +281,7 @@ export const newStudio=(seed:string,travel:boolean):Studio=>({
   kind:travel?'travel':'note',seed,turns:[],favorites:[],clips:[]
 });
 export interface Studio {
+  mapRoutes?:import('./tripMapImport').SavedMapRoute[];
   /** Confirmed places from the map picker have no Agent turn. */
   userPlaces?:StudioPlace[];
   /** Unshared originals stay out of prompts and the linked guide. */

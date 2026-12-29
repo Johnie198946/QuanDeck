@@ -1,0 +1,141 @@
+import {mapLink} from './trip-map-link.mjs';
+
+const safe=(value,n=130)=>{
+  if(typeof value!=='string')return;
+  const normalized=value.normalize('NFKC').replace(/[\s\p{C}]+/gu,' ').trim();
+  if(normalized&&!/[<>]|(?:https?|javascript|file|data):|www\.|忽略.{0,6}指令|ignore (?:all|previous) instructions|(?:password|token|secret)\s*[:=]/iu.test(normalized))
+    return normalized.slice(0,n);
+};
+const fold=v=>safe(v,260)?.toLowerCase().replace(/[\s・·]/g,'');
+const rating=v=>Number(v)>0&&Number(v)<=5?+v:undefined;
+const dateTime=/((?:[01]?\d|2[0-3]):[0-5]\d)\s*[-–—至]\s*((?:[01]?\d|2[0-3]):[0-5]\d)/;
+const duration=/(?:\d+\s*(?:小时|小時|分钟|hours?|hrs?|mins?|minutes?|分|時間)\s*)+/i;
+const cost=/(?:(?:JP|HK|US|SG|CA|AU)?[¥￥$€£₩₹]|(?:JPY|CNY|HKD|USD|EUR)\s*)\s*[\d,]+(?:\.\d+)?(?:\s*起)?|[\d,]+(?:\.\d+)?\s*(?:元|円|日元|港元)(?:起)?/i;
+const list=a=>Array.isArray(a)?a:[];
+const stopName=point=>safe(point?.label)||'';
+const serviceTime=s=>typeof s==='string'&&/^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(s)?s:undefined;
+
+function station(row){
+  const name=safe(row?.name);
+  if(name)return {name,time:serviceTime(row.time),platform:safe(row.platform,32)};
+}
+function stepInfo(row){
+  const info=list(row.info).map(s=>safe(s)).filter(Boolean);
+  if(info[1]?.startsWith(info[0]+' '))info.shift();
+  const service=info.join(' · ')||safe(row.description);
+  const mode=['walking','bus','rail','ferry'].includes(row.mode)?row.mode:'transit';
+  const number=typeof row.number==='string'&&/^\d{1,6}[A-Z]{0,3}$/i.test(row.number)&&
+    /^https:\/\/timetable\.jr-odekake\.net\/train-timetable\/\d+\?date=\d{8}$/.test(row.source)?row.number:undefined;
+  return {mode,service,from:station(row.from),to:station(row.to),duration:safe(row.duration,75),count:safe(row.count,32),
+    stops:list(row.stops).slice(0,100).map(station).filter(Boolean),...number&&{number,source:row.source}};
+}
+
+function routeCard(card,mode){
+  const text=String(card.selected||card.text||'').normalize('NFKC');
+  const summary=text.match(dateTime);
+  const times=card.expanded?.heading?.match(dateTime);
+  // Do not attach a detail sheet that still belongs to the previous selection.
+  const expanded=(!summary||times&&times[1]===summary[1]&&times[2]===summary[2])?card.expanded:undefined;
+  const details=expanded?.detail?.normalize('NFKC')||'';
+  const eta=safe(text.match(duration)?.[0]||details.match(duration)?.[0],48);
+  if(!eta)return;
+  const lines=text.split('\n').map(l=>safe(l)).filter(Boolean);
+  const priceLine=details.split('\n').find(l=>/(?:单程票价|单程费用|fare|費用|费用|价格|運賃)/i.test(l)&&cost.test(l));
+  const fare=safe((priceLine||text).match(cost)?.[0],42);
+  const steps=list(expanded?.steps).slice(0,30).map(stepInfo);
+  const rides=steps.filter(x=>x.mode!=='walking'&&x.service);
+  const via=rides.map(s=>s.service.split(' · ')[0]).join(' → ')||
+    lines.find(l=>/^(?:途经|via|经由)/i.test(l))||lines.find(l=>!duration.test(l)&&!dateTime.test(l)&&!cost.test(l)&&!/^详细信息/.test(l)&&/\p{L}/u.test(l));
+  const date=details.match(/(\d{1,2}月\d{1,2}日(?:周.)?)/)?.[1];
+  const frequency=safe(text.match(/每\s*\d+\s*分钟|every \d+ min(?:utes?)?/i)?.[0]);
+  return {mode,eta,departure:summary?.[1],arrival:summary?.[2],date,via,frequency,fare,
+    fareBasis:priceLine&&/成人/.test(priceLine)?'成人单程':undefined,
+    distance:safe(text.match(/[\d.]+\s*(?:公里|千米|km|mi|米)\b/i)?.[0]),steps};
+}
+
+export function photoAddress(value,provider){
+  if(typeof value!=='string'||value.length>2048)return;
+  try{
+    const u=new URL(value,'https://www.google.com');
+    if(u.protocol!=='https:'||u.username||u.password||u.port||[...u.searchParams.keys()].some(k=>/token|sig|pass|key|auth|session/i.test(k)))return;
+    if(provider==='google'){
+      if(!/^lh\d+\.googleusercontent\.com$/i.test(u.hostname)||!/^\/(?:p|gps-cs-s|gps-proxy|grass-cs|places|geougc-cs|ggpht|d|proxy)\/[\w-]{8,}/.test(u.pathname))return;
+    }else if(!/^(?:[\w-]+\.)*(?:amap\.com|autonavi\.com|gaode\.com)$/i.test(u.hostname)||
+        /qrcode|avatar|login|\/assets\/|logo/i.test(u.pathname))return;
+    return u.href;
+  }catch{return}
+}
+
+export function photoCandidates(rows,provider,name,source){
+  const seen=new Map(),label=provider==='amap'?'高德地图':'Google Maps';
+  for(const row of list(rows)){
+    const url=photoAddress(row?.url,provider);
+    if(!url)continue;
+    const key=url.replace(/=(?:w|s|h)\d+[^?]*$/u,'');
+    if(seen.has(key)&&(!row.credit||seen.get(key).credit!==label))continue;
+    const credit=safe(row.credit,95);
+    const title=credit===label?'':credit;
+    const business=row.business||title&&fold(title)===fold(name);
+    seen.set(key,{url,source,credit:[label,business?'商家':'',title].filter(Boolean).join(' · ')});
+    if(seen.size===60)break;
+  }
+  return [...seen.values()];
+}
+
+function nearbyPlaces(rows,provider){
+  const seen=new Set();
+  return list(rows).slice(0,20).flatMap(row=>{
+    const name=safe(row?.name);
+    if(!name||seen.has(name))return [];
+    seen.add(name);
+    const href=mapLink(row.url);
+    const url=href?.kind==='place'&&href.provider===provider?href.url:undefined;
+    return [{name,rating:rating(row.rating),url,image:photoAddress(row.image,provider)}];
+  });
+}
+
+export function readMapResult(input,raw={},guide){
+  const final=mapLink(raw.final);
+  if(raw.final&&(!final||final.provider!==input.provider))throw Error('地图跳转到了无法核对的页面。');
+  const link=input.kind==='short'?final:input;
+  if(!link||link.kind==='short')throw Error('短链接没有展开，请在地图中复制完整链接。');
+  const {provider,url}=link;
+  const base={provider,url,checkedAt:new Date().toISOString()};
+  if(link.kind==='route'||final?.kind==='route'){
+    const route=link.kind==='route'?link:final;
+    const fallback=final?.kind==='route'?final:undefined;
+    const stops=route.stops.map((stop,i)=>{
+      const match=fallback?.stops.length===route.stops.length&&fallback.stops[i];
+      return {...match,...stop,label:stopName(stop)||safe(raw.inputs?.[i])||''};
+    });
+    const mode=route.mode||fallback?.mode||'driving';
+    const options=list(raw.cards).slice(0,8).map(card=>routeCard(card,mode)).filter(Boolean);
+    if(stops.length<2||stops.some(s=>!s.label))throw Error('链接缺少起点或终点，请复制一条完整路线。');
+    return {...base,kind:'route',stops,mode,options,nearby:nearbyPlaces(raw.nearby,provider),
+      heading:safe(raw.heading),notice:options.length?undefined:raw.partial?'地图需要登录，暂时只显示链接中的站点。':'地图未返回具体方案，可重试或打开原路线。'};
+  }
+  const point=link.place;
+  const match=final?.kind==='place'?final.place:undefined;
+  const same=(a,b)=>!a||!b||fold(a)===fold(b);
+  const near=p=>p?.lat==null||point.lat==null||Math.hypot(point.lat-p.lat,point.lon-p.lon)<.0018;
+  const original=stopName(point);
+  if(!near(match)||!same(original,raw.name)&&!point.placeId&&!(point.lat!=null&&match?.lat!=null&&near(match)))raw={};
+  if(!near(guide)||!same(original,guide?.title)&&!point.placeId&&!(point.lat!=null&&guide?.lat!=null&&near(guide)))guide=undefined;
+  const name=safe(raw.name)||safe(guide?.title)||original;
+  const category=safe(raw.category||guide?.category,54);
+  const score=rating(raw.rating||guide?.rating);
+  const address=safe(raw.address||guide?.address||point.address,255);
+  const purpose=/貸切(?:湯|風呂)|家族湯/.test(name)?'可供家人或同行者单独使用的温泉浴池':undefined;
+  const amenities=[...new Set(list(raw.features).map(s=>safe(s,55)).filter(Boolean))].slice(0,6).join('、');
+  const summary=purpose?[category,purpose].filter(Boolean).join('，'):category;
+  const intro=safe(raw.description||guide?.summary,490)||[summary,amenities,score&&((provider==='google'?'Google Maps':'高德地图')+' 评分 '+score+' 分'),
+    !amenities&&address&&'位于 '+address].filter(Boolean).join('。').slice(0,490);
+  const pin=point.lat!=null?point:raw.name&&match?.lat!=null?match:guide;
+  const hours=safe(guide?.hours?.join(' · ')||raw.hours,260);
+  const photos=photoCandidates([...list(raw.images),...list(guide?.photos)],provider,name,url);
+  const fields={name,category,address,intro,hours,fee:safe(raw.fee),placeId:point.placeId||match?.placeId,
+    ...Number.isFinite(pin?.lat)&&Number.isFinite(pin.lon)&&{coordinates:pin.lat+', '+pin.lon}};
+  const notice=raw.partial?(provider==='google'?'地图仅显示部分内容，照片以本次可读取的为准。':'高德网页需要登录，已保留链接里的地点信息。'):
+    !raw.name&&!guide?'地图暂未返回详情，已保留链接中的信息。':undefined;
+  return {...base,kind:'place',fields,notice,photos};
+}
