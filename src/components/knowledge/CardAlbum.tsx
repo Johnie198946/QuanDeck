@@ -1,10 +1,15 @@
 import { useEffect, useState } from 'react';
+import { PaperThumb, usePictureQueue } from './PaperPictures';
 import { desktopHost } from '../../integration/desktop';
 import type { CardMedia, CardPicture } from '../../data/agentCard';
 import { Icon } from '../ui/Icon';
 import { LoadingDots } from '../ui/LoadingDots';
 
 export function Thumb({photo}:{photo:CardPicture}){
+ const queue=usePictureQueue();
+ return queue?<PaperThumb key={photo.url} photo={photo} queue={queue}/>:<ImmediateThumb photo={photo}/>;
+}
+function ImmediateThumb({photo}:{photo:CardPicture}){
  const [data,show]=useState<string>();
  const [failed,fail]=useState(false);
  useEffect(()=>{

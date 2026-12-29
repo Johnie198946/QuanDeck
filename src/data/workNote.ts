@@ -15,7 +15,8 @@ export type WorkAction=EditionKind|'review'|'talk'|'research'|'photo'|'illustrat
 export type WorkLink={title:string;url:string;detail?:string;row?:number;checkedAt?:string};
 export type Stroke=[path:string,fill:string,stroke:string,width:number];
 export type Drawing={background:string;paths:Stroke[];labels?:string[]};
-export type WorkImage={title:string;caption:string;photo?:CardPicture;drawing?:Drawing};
+export type PhotoFrame='natural'|'wide'|'square';
+export type WorkImage={frame?:PhotoFrame;title:string;caption:string;photo?:CardPicture;drawing?:Drawing};
 export type WorkKind='p'|'h'|'matrix'|'photo'|'illustration'|'flow'|'progress'|'quote'|'checklist'|'card';
 export type WorkBlock={
  id:string;type:WorkKind;text:string;chart?:WorkChart;level?:number;cells?:string[][];items?:string[];ticks?:boolean[];
@@ -25,7 +26,10 @@ export type WorkBlock={
 export type WorkQuote={id:string;range:string;start:number;end:number;before:string};
 export type WorkRemark={quote:WorkQuote;comment:string};
 export type SuggestedChange=WorkRemark&{text:string;explanation?:string;skip?:boolean};
-export type WorkPlace={after:string;label:string;replace?:WorkQuote;existing?:WorkBlock};
+// An inline proposal names one field of the saved block. Never accept a path
+// supplied by the model. The client enumerates and rechecks the field on save.
+export type WorkField={key:string;before:string;value:string;label:string;revision:number;noteId:string};
+export type WorkPlace={after:string;label:string;replace?:WorkQuote;original?:{noteId:string;revision:number};existing?:WorkBlock;field?:WorkField};
 export type WorkUpdate={schedule?:import('./projections/progressTargets').ProgressSlot;text:string;task:string;selected:boolean;state?:string;version?:number;reason?:string;key:string};
 export type WorkOffer={id:string;data:WorkBlock;additional?:WorkBlock[];to:WorkPlace;alternative?:WorkPlace;
  changes?:SuggestedChange[];edition?:Edition&{title:string;revision:number};fromBody?:WorkQuote;parts?:WorkUpdate[];owner?:string;matched?:string;alsoBody?:boolean;sync?:boolean;retryOnly?:boolean};
@@ -56,7 +60,7 @@ export const newBlock=(type:WorkKind,text:string,fields:Partial<WorkBlock>={}):W
 export const scopeKey=(s?:WorkScope)=>s?JSON.stringify([s.project,s.sub||'']):'';
 export const taskKey=(project:string,task:string)=>JSON.stringify([project,task]);
 export const nameOf:Record<WorkKind,string>={p:'段落',h:'小节',matrix:'对比表',photo:'参考照片',illustration:'插画',flow:'流程图',progress:'项目进展',checklist:'待办清单',quote:'引用',card:'卡片'};
-export type WorkDetail={chart?:WorkChart;type:Exclude<WorkKind,'p'|'h'|'card'>;drawing?:Drawing;origin?:string;turn?:string;rows?:number[]};
+export type WorkDetail={frame?:PhotoFrame;chart?:WorkChart;type:Exclude<WorkKind,'p'|'h'|'card'>;drawing?:Drawing;origin?:string;turn?:string;rows?:number[]};
 export const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const clean=(v:unknown,n:number)=>typeof v==='string'?v.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g,'').trim().slice(0,n):'';
 const arr=(v:unknown):unknown[]=>Array.isArray(v)?v:[];
@@ -84,7 +88,8 @@ export function readDetail(v:unknown):WorkDetail|undefined{
  const drawing=readDrawing(v.drawing);
  if(v.type==='illustration'&&!drawing)return;
  const rows=arr(v.rows).slice(0,10).map(i=>typeof i==='number'&&Number.isInteger(i)&&i>0&&i<=14?i:0);
- return {type:v.type as WorkDetail['type'],...v.type==='matrix'&&{chart:readWorkChart(v.chart)},drawing,rows:rows.length?rows:undefined,origin:clean(v.origin,120)||undefined,turn:clean(v.turn,80)||undefined};
+ const frame=v.type==='photo'&&(v.frame==='natural'||v.frame==='wide'||v.frame==='square')?v.frame:undefined;
+ return {type:v.type as WorkDetail['type'],...frame&&{frame},...v.type==='matrix'&&{chart:readWorkChart(v.chart)},drawing,rows:rows.length?rows:undefined,origin:clean(v.origin,120)||undefined,turn:clean(v.turn,80)||undefined};
 }
 export function workLinks(raw:unknown):WorkLink[]{
  const seen=new Set<string>(),links:WorkLink[]=[];

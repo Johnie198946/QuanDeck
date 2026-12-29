@@ -7,7 +7,7 @@ import {readKnowledge} from './knowledgeStore';
 import type {ProgressSlot} from './projections/progressTargets';
 import {updateNote,type KnowledgeNote} from './knowledgeNotes';
 import {newBlock,scopeKey,type WorkInfo,type WorkOffer,type WorkQuote,type WorkScope,type WorkUpdate} from './workNote';
-import {paperText,stampPaper,type Paper} from './workPaper';
+import {adopt,readPaper,paperText,stampPaper,type Paper} from './workPaper';
 import {combineUpdates,writingDirectory,type WorkTarget} from './projections/workWriting';
 import type {WorkdeckDataSource} from './repository';
 
@@ -100,9 +100,21 @@ export const changeWork=(id:string,mutate:(w:WorkInfo)=>void)=>editStudio(id,(_,
 export function saveWriting(note:KnowledgeNote,p:Paper,visit:string,offer?:WorkOffer,files?:OutputAttachment[]){
  const body=paperText(p.blocks);
  return editStudio(note.id,(current,s)=>{
+   if(s.kind!==note.studio?.kind||s.kind==='travel'&&(offer?.to.field||offer?.to.original))
+     throw Error('笔记类型已变化，请重新打开。旅行行程未修改。');
    if(current.revision!==note.revision||!s.work)throw Error('另一处已经修改了正文。本页保留了你的草稿，请复制后再重新打开。');
    const info=s.work;
    if(offer){
+     const field=offer.to.field;
+     const source=offer.to.replace&&offer.to.original;
+     if(source&&(source.noteId!==current.id||source.revision!==current.revision||offer.owner!==scopeKey(info.owner)))
+       throw Error('选段或所属项目已变化，请重新选择原文。');
+     if(field||source){
+       if(field&&(field.noteId!==current.id||field.revision!==current.revision||offer.owner!==scopeKey(info.owner)))
+         throw Error('笔记、正文或所属项目已变化，请按最新正文重新生成建议。');
+       const expected=adopt(readPaper(current),offer);
+       if(expected.title!==p.title||paperText(expected.blocks)!==body)throw Error('原位置已经变化，未写入这次改动。');
+     }
      if((offer.edition||offer.changes)&&offer.owner!==scopeKey(info.owner))throw Error('所属项目已经改变。请在当前项目中重新发起。');
      if(offer.edition){
        if(offer.edition.kind==='study')checkResearchAdoption(current,s.turns.find(t=>t.id===offer.id));

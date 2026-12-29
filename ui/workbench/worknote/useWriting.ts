@@ -124,10 +124,10 @@ export function useWriting(note:KnowledgeNote){
      const result=await saveWriting(saved,upcoming,crypto.randomUUID(),o);
      source.current=result;current.current=upcoming;display(upcoming);warn('');show('已存本机');
      typing.current.field='';future([]);
-     remember(old=>[snapshot(before,o.to.existing?'更新原表':o.to.replace?'替换选段':updates.length?'记录进展':'插入内容','',updates.length?o.id:undefined),...old.slice(0,23)]);
+     remember(old=>[snapshot(before,o.to.field?'修改'+o.to.field.label:o.to.existing?'更新原表':o.to.replace?'替换选段':updates.length?'记录进展':'插入内容',o.to.field||o.to.replace?'review:'+o.id:'',updates.length?o.id:undefined),...old.slice(0,23)]);
      done(upcoming.adopted[o.id]);
      if(updates.length)await sync(o.id);
-     else toast(o.to.existing?'已更新原表，可撤销':o.to.replace?'已替换选段，可撤销':'已写入正文，可直接修改',{noteId:note.id});
+     else if(!o.to.field&&!o.to.replace)toast(o.to.existing?'已更新原表，可撤销':'已写入正文，可直接修改',{noteId:note.id});
    },options.onError);
  }
  function roll(forward=false,withProgress=false){

@@ -282,7 +282,7 @@ export function TextEditor({close,append}:{append?:string;close:()=>void}){
 export function ExportDocument({close}:{close:()=>void}){
   const {note,plan,notify}=useStudio();
   const load=desktopHost()?.travelPicture;
-  const urls=useMemo(()=>plan&&load?tripImageUrls(note):[],[note,plan,load]);
+  const urls=useMemo(()=>load?tripImageUrls(note):[],[note,load]);
   const task=useRef<AbortController|undefined>(undefined);
   const [status,update]=useState('');
   const count=new Set(urls).size;

@@ -13,6 +13,7 @@ import {readForTurn} from './noteReading';
 import {editionContext,editionNames,isEdition,matchingChanges,remarkContext} from './workEditions';
 import {newBlock,scopeKey,type WorkAction,type WorkAnswer,type WorkBlock,type WorkQuote,type WorkScope,type WorkOffer,type WorkSelection} from './workNote';
 import {type WorkDirectory,type WorkTarget,matchUpdates,candidates,pathFor,arrangedTasks,assignmentStamp} from './projections/workWriting';
+import {cardTarget,fieldContext,cardFieldOffer,matrixField,type CardTarget} from './workFields';
 import {readPaper,recommend,workQuoteSelection,type Paper} from './workPaper';
 
 export function writingIntent(text:string,chosen?:WorkAction,q?:WorkQuote):WorkAction{
@@ -32,7 +33,7 @@ export function writingIntent(text:string,chosen?:WorkAction,q?:WorkQuote):WorkA
  return 'talk';
 }
 export type WorkInput={
- scope?:WorkScope;selection:WorkSelection;context:string;requiredContextChars:number;options:WorkTarget[];paper:Paper;question:string;excerpt?:string;
+ noteId?:string;cardTarget?:CardTarget;scope?:WorkScope;selection:WorkSelection;context:string;requiredContextChars:number;options:WorkTarget[];paper:Paper;question:string;excerpt?:string;
 };
 const trimText=(s:string,n:number)=>s.replace(/(?:attachment|file|blob|data):\S+/g,'').slice(0,n);
 function tableFor(p:Paper,q:string,cursor?:string){
@@ -41,6 +42,7 @@ function tableFor(p:Paper,q:string,cursor?:string){
  const named=tables.find(x=>q.includes(x.text));
  const target=named||tables.find(x=>x.id===cursor);
  if(target)return target;
+ if(/列名|表头|最后一列/.test(q))return tables.length===1?tables[0]:undefined;
  if(/再加|补充|按.{0,6}表|原表|这个表|这张表|上一张|[增添补加改删]加?.{0,6}[行列]|第.{1,3}列|更新表/.test(q))return tables.at(-1);
 }
 export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string,hint?:WorkAction,cursor?:string,quote?:WorkQuote,paper=readPaper(note),draftTable?:WorkBlock,extras:Pick<WorkSelection,'remarks'|'lens'|'feedback'|'guided'|'noteAction'>&{research?:ResearchCommand;channel?:ChatChannel;preview?:WorkOffer;decision?:{reuse:boolean};referenceChars?:number}={}):WorkInput{
@@ -50,7 +52,9 @@ export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string
  const noteAction=extras.remarks?.length?undefined:extras.noteAction;
  const action=extras.remarks?.length?'review':noteAction==='organize'?'table':noteAction==='questions'?'talk':extras.decision&&hint?hint:writingIntent(question,hint,quote);
  if(action==='review'&&!extras.remarks?.length)throw Error('请先选中要修改的字句并添加标记。');
- const base=!noteAction&&action==='table'?tableFor(paper,question,cursor):undefined;
+ const tableEdit=!noteAction&&!quote&&(action==='table'||action==='talk'&&/列名|表头|最后一列/.test(question));
+ const base=tableEdit?tableFor(paper,question,cursor):undefined;
+ const target=!base&&!noteAction&&!extras.preview&&action==='talk'?cardTarget(paper.blocks,question,quote?.id):undefined;
  const current=base||(noteAction?undefined:draftTable);
  const project=dir.projects.find(p=>p.id===scopeKey(owner));
  if(owner&&!project)throw Error('所属项目不可用，请重新选择。');
@@ -61,7 +65,7 @@ export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string
  if(action==='study')selection.research=researchStep(note,extras.research);
  if(quote)selection.anchor=workQuoteSelection(paper.blocks,quote,note.body);
  const options=action==='progress'?candidates(dir,owner,question+' '+(quote?.range||''),refs):[];
- const table=current&&action==='table'?JSON.stringify({id:current.id,title:current.text,cells:current.cells,chart:current.chart,sources:current.sources?.map(s=>s.url)}):'';
+ const table=current&&(action==='table'||base)?JSON.stringify({id:current.id,title:current.text,cells:current.cells,chart:current.chart,sources:current.sources?.map(s=>s.url)}):'';
  if(table.length>7200)throw Error('原表太长，请先缩短内容或分表。');
  // A selection already includes its two neighbours in remarkContext.
  // Keep broader context for requests that explicitly refer to it.
@@ -81,6 +85,8 @@ export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string
    selection.remarks?.length&&remarkContext(selection.remarks,paper.blocks),
    quote&&'本次选段 '+JSON.stringify(quote.range.slice(0,3500)),
    table&&'表格当前内容，包括用户手工修改 '+table,
+   base&&'如果仅修改表头或某一格，返回 target 为该表编号的完整 matrix，保留表标题、行列顺序、其他单元格和出处。不要代替作者确认。',
+   target&&fieldContext(target),
    options.length&&'允许建议对应的任务 '+JSON.stringify(options.map((t,i)=>['T'+(i+1),pathFor(t).slice(0,135),t.status])),
    refs.length&&'用户选择的其他项目摘录 '+JSON.stringify(refs.map((ref,i)=>['R'+(i+1),ref.title,ref.label,ref.text])),
    studio.clips.length&&'当前笔记素材 '+JSON.stringify(studio.clips.slice(-5).map(c=>[c.title,c.url,trimText(c.body,310)])),
@@ -141,7 +147,7 @@ export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string
    excerpt=text;
    data.push((reading.partial?'正在编辑的正文（节选，未提供的内容不能作为依据） ':'正在编辑的正文 ')+text);
  }
- return {scope:owner,selection,context:data.join('\n').slice(0,max),requiredContextChars:parts.length,options,paper,question,excerpt};
+ return {noteId:note.id,cardTarget:target,scope:owner,selection,context:data.join('\n').slice(0,max),requiredContextChars:parts.length,options,paper,question,excerpt};
 }
 function retainedEdit(base:WorkBlock,proposal:WorkBlock,q:string){
  if(!/加.{0,4}列|增加一列|添加列|补一列|新增.{0,6}维度/.test(q)||!base.cells||!proposal.cells)return proposal;
@@ -168,6 +174,11 @@ export function makeOffer(input:WorkInput,result:WorkAnswer,turnId:string):WorkO
    const table=result.blocks.find(row=>row.type==='matrix');
    if(!table){result.issue||='这次没有可编辑的表格，已保留回答。可以重新梳理。';return}
    return {id:turnId,data:table,owner,to:{after:'',label:'文末'}};
+ }
+ if(input.cardTarget&&input.noteId&&result.changes?.length){
+   const offer=cardFieldOffer(input.cardTarget,paper.blocks,result,turnId,input.noteId,input.selection.revision!,owner);
+   if(!offer)result.issue||='未能核对卡片中的改动位置，原文已保留。';
+   return offer;
  }
  const [b,...rest]=result.blocks;
  if(action==='review'){
@@ -202,14 +213,18 @@ export function makeOffer(input:WorkInput,result:WorkAnswer,turnId:string):WorkO
  }
  let to=recommend(paper,data,question,cursor,quote,result.section);
  if(action==='rewrite'&&quote&&b.type==='p'){
-   to={label:'替换当前选段',after:quote.id,replace:quote};additional=[];
+   to={label:'替换当前选段',after:quote.id,replace:quote,
+     ...input.noteId&&{original:{noteId:input.noteId,revision:input.selection.revision!}}};
+   additional=[];
  }else if(data.type==='matrix'&&base&&(!result.target||result.target===base.id)){
    to={after:base.id,existing:base,label:'更新原表'};
    data=retainedEdit(base,data,question);
    if(base.chart&&!data.chart&&data.cells?.[0].length===2)data={...data,chart:base.chart};
    if(!data.sources?.length)data={...data,sources:base.sources};
+   const field=input.noteId&&!additional.length&&matrixField(base,data,input.noteId,input.selection.revision!);
+   if(field)return {id:turnId,owner,data,to:{...to,field}};
  }
- return {id:turnId,data,additional:additional.length?additional:undefined,to};
+ return {id:turnId,data,...to.replace&&{owner},additional:additional.length?additional:undefined,to};
 }
 export function turnOffer(t:StudioTurn,p:Paper):WorkOffer|undefined{
  if(t.work?.research&&t.work.research.phase!=='write')return;

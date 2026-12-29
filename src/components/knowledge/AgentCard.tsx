@@ -1,3 +1,4 @@
+import {partKey} from '../../data/workFields';
 import {type ReactNode} from 'react';
 import {AirlineLogos} from '../../../ui/workbench/AirlineLogo';
 import {type CardDesign,type CardPart} from '../../data/agentCard';
@@ -7,7 +8,9 @@ export function Carrier({airline='',number}:{airline?:string;number:string}){
  return <span className="qac-carrier"><AirlineLogos segments={[{airline,number}]}/>{airline}</span>;
 }
 type Render=(value:string,name:string,patch:(value:string)=>CardDesign,max?:number)=>ReactNode;
-export function AgentFace({card,checks,toggle,change}:{
+export type PartReview={key:string;display:ReactNode};
+export function AgentFace({card,checks,toggle,change,review}:{
+  review?:PartReview;
   card:CardDesign;checks:string;toggle?:(i:number)=>void;change?:(design:CardDesign)=>void;
 }){
  const field:Render=(v,label,patch,max=500)=>change?
@@ -17,12 +20,12 @@ export function AgentFace({card,checks,toggle,change}:{
    const {rows,columns,kind}=part;
    const patch=(value:Partial<CardPart>)=>({...card,parts:card.parts.map((p,i)=>i===index?{...part,...value}:p)});
    const name=part.title||'第 '+(index+1)+' 组';
-   const cell=(i:number,j:number)=>field(rows[i][j]??'',name+' · 第 '+(i+1)+' 行 · '+(columns[j]||'第 '+(j+1)+' 列'),s=>{
+   const cell=(i:number,j:number)=>review?.key===partKey(index,i,j)?review.display:field(rows[i][j]??'',name+' · 第 '+(i+1)+' 行 · '+(columns[j]||'第 '+(j+1)+' 列'),s=>{
       const row=[...rows[i]];while(row.length<=j)row.push('');
       row[j]=s;
       return patch({rows:rows.map((r,k)=>k===i?row:r)});
    });
-   const col=(j:number)=>field(columns[j]||'',name+' · 列名 '+(j+1),s=>patch({columns:columns.map((x,i)=>i===j?s:x)}),70);
+   const col=(j:number)=>review?.key===partKey(index,-1,j)?review.display:field(columns[j]||'',name+' · 列名 '+(j+1),s=>patch({columns:columns.map((x,i)=>i===j?s:x)}),70);
    const width=Math.max(columns.length,...rows.map(r=>r.length));
    const keys=Array.from({length:width},(_,i)=>i);
    const tail=(i:number,start:number)=>rows[i].slice(start).map((v,n)=>(change||v)?<span key={n}>{cell(i,n+start)}</span>:null);
@@ -34,7 +37,7 @@ export function AgentFace({card,checks,toggle,change}:{
      </table></div>
    }else if(kind==='flight'){
      content=rows.map(([number,airline],i)=><div key={i} className="qac-ticket">
-       <div className="qac-air"><Carrier number={number} airline={change?'':airline}/>{change&&cell(i,1)}<b>{cell(i,0)}</b></div>
+       <div className="qac-air"><Carrier number={number} airline={change||review?.key===partKey(index,i,1)?'':airline}/>{(change||review?.key===partKey(index,i,1))&&cell(i,1)}<b>{cell(i,0)}</b></div>
        <div className="qsentence-pass">
          <div><b>{cell(i,4)}</b>{cell(i,2)}</div>
          <div><span><Icon name="airplane" size={17}/></span></div>
@@ -46,7 +49,7 @@ export function AgentFace({card,checks,toggle,change}:{
        const n=cursor++,done=checks[n]==='1';
        return change?<div className="qac-task" key={i}>{tail(i,0)}</div>:
          <button type="button" key={i} aria-pressed={done} disabled={!toggle} onClick={()=>toggle?.(n)}>
-           <i>{done&&<Icon name="check" size={12}/>}</i><span>{row.filter(Boolean).join(' · ')}</span>
+           <i>{done&&<Icon name="check" size={12}/>}</i><span>{review?row.map((v,j)=>v&&<span key={j}>{j>0&&' · '}{cell(i,j)}</span>):row.filter(Boolean).join(' · ')}</span>
          </button>
      })}</div>
    }else if(kind==='columns'||kind==='numbers'){

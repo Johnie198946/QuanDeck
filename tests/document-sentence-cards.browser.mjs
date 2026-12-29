@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import {recordDirectly} from './fixtures/existing-conversation.mjs';
 
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4389';
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
-try {
-  const page = await browser.newPage({ viewport: { width: 1172, height: 765 } });
+assert.match(origin,/^http:\/\/127\.0\.0\.1:\d+$/);
+await withIsolatedPage({viewport:{width:1172,height:765},locale:'zh-CN',serviceWorkers:'block'},async page=>{
+  await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
   page.setDefaultTimeout(7000);
   const error = [];
   page.on('pageerror', (e) => error.push(e.message));
@@ -39,12 +39,13 @@ try {
   };
 
   await page.goto(origin);
-  await button('帮你记').click();
+  await button('帮你记').first().click({timeout:45000});
   await page
-    .locator('textarea[data-slot=prompt-box-input]')
+    .locator('.qds-start:not(.compact)').getByLabel('写下想法')
     .fill([note, ...headings, todo, metric, '文末'].join('\n\n'));
   await recordDirectly(page.locator('.qds-start:not(.compact)'));
   await button('排版与插入').click();
+  await button('更多排版').click();
   await writer.waitFor();
   const bar = page.locator('.qd-writer-bar');
   const list = page.locator('.qdh-menu:popover-open');
@@ -76,6 +77,7 @@ try {
   await writer.getByText('1 / 3', { exact: true }).waitFor();
   await reopen();
   await button('排版与插入').click();
+  await button('更多排版').click();
   assert.equal(await button('准备手套', writer).getAttribute('aria-pressed'), 'true');
   assert.deepEqual(await writer.locator('h1,h2,h3,h4,h5,h6').allInnerTexts(), headings);
   await button('编辑待办清单卡片', writer).click();
@@ -154,6 +156,4 @@ try {
   console.log(
     'PASS · Document headings, keyboard, all 23 layouts, insertion, undo, plain text editor, reload and task checks.',
   );
-} finally {
-  await browser.close();
-}
+});

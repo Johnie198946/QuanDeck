@@ -1,4 +1,10 @@
-import {useFollowing} from './FollowContext';
+import type {Resize} from '../../../src/data/workStructures';
+import {inlineLine,plainLine} from '../../../src/data/workInline';
+import {PaperText} from './PaperText';
+import {useObjectTools} from './ObjectTools';
+import './object-tools.css';
+import {cellKey} from '../../../src/data/workFields';
+import type {SentenceReview} from '../../../src/components/knowledge/SentenceCard';
 import React,{useState} from 'react';
 import {BrandDots,Btn,Editable,I} from './common';
 import {ChartEditor} from './ChartEditor';
@@ -9,35 +15,58 @@ import {checkDestination,ProgressDestination} from '../ProgressDestination';
 import {chartSeries} from '../../../src/data/workChart';
 import {type WorkLink,type Block,type Note,type Offer} from './model';
 import {markAt} from '../../../src/data/workPaper';
-type Props={data:Block;change:(b:Block)=>void;source:(k:WorkLink[])=>void;preview?:boolean;log?:{scope:string;text:string;title:string};openLog?:()=>void};
-function List({data:b,change}:Props){
- const items=b.items||[],flow=b.type==='flow';const [edit,start]=useState(false);
+type Props={follow?:{disabled:boolean;start:()=>void};markdown?:boolean;review?:SentenceReview;data:Block;change:(b:Block,label?:string,resize?:Resize)=>void;source:(k:WorkLink[])=>void;preview?:boolean;log?:{scope:string;text:string;title:string};openLog?:()=>void};
+function Value({raw,...props}:React.ComponentProps<typeof Editable>&{raw?:boolean}){
+ if(!raw)return <Editable {...props}/>;
+ const {text,name,keyboard,write,start}=props;
+ const parsed=inlineLine(text),line=parsed&&!parsed.prefix?parsed:plainLine(text);
+ return <PaperText b={{id:name,type:'p',text}} line={line} index={0} cell={name} keyboard={keyboard} write={write} start={start}/>;
+}
+function List({data:b,change,markdown}:Props){
+ const items=b.items||[],flow=b.type==='flow';
+ const {root,active,show,focus}=useObjectTools();
+ function add(after=items.length-1){
+   if(items.length>=14)return;
+   const next=items.slice(),checks=items.map((_,j)=>!!b.ticks?.[j]);
+   next.splice(after+1,0,flow?'新节点':'新待办');checks.splice(after+1,0,false);
+   focus.current=node=>node.querySelectorAll<HTMLElement>('.step .editable')[after+1];
+   change({...b,items:next,...!flow&&{ticks:checks}},flow?'新增节点':'新增待办',{axis:'row',at:after+1,remove:false});
+ }
  const patch=(i:number,s:string)=>change({...b,items:items.map((p,j)=>i===j?s:p)});
  function move(i:number,delta:number){
   const a=items.slice(),k=i+delta;if(k<0||k>=a.length)return;
-  [a[i],a[k]]=[a[k],a[i]];change({...b,items:a});
+  [a[i],a[k]]=[a[k],a[i]];change({...b,items:a},'移动节点');
  }
- return <div className="listBlock"><header>
- <Editable name={flow?'流程图标题':'清单标题'} cls="miniTitle" text={b.text} write={v=>change({...b,text:v})} single/>
+ return <div className="listBlock" ref={root} data-active={active||undefined} onFocus={()=>show(true)}
+   onPointerDown={()=>show(true)} onKeyDownCapture={e=>{
+     if(e.nativeEvent.isComposing||e.keyCode===229||e.key!=='Enter'||e.shiftKey||e.metaKey||e.ctrlKey)return;
+     const row=Array.from(root.current!.querySelectorAll('.step .editable')).indexOf(e.target as Element);
+     if(row<0||items.length>=14)return;
+     e.preventDefault();e.stopPropagation();add(row);
+   }}><header>
+ {!markdown&&<Editable name={flow?'流程图标题':'清单标题'} cls="miniTitle" text={b.text} write={v=>change({...b,text:v})} single/>}
  <span className="grow"/>{!flow&&<small>{b.ticks?.filter(Boolean).length||0} / {items.length}</small>}
- <button onClick={()=>start(!edit)}><I n={edit?'check':'pencil'} size={14}/>{edit?'完成':flow?'调整节点':'编辑'}</button></header>
+ <button type="button" className="listAdd" disabled={items.length>=14} onClick={()=>add()}><I n="plus" size={14}/>{flow?'新增节点':'新增待办'}</button></header>
  <div className={flow?'process':'checklist'}>{items.map((s,i)=><React.Fragment key={i}>
  {i>0&&flow&&<I n="arrow-right" size={17}/>}<div className="step">
  {flow?<div className="stepGlyph"><I n={(['message','pencil','check-square','send','chart'] as const)[i%5]} size={18}/></div>:
- <button aria-label={s||'勾选任务'} className="check" aria-pressed={!!b.ticks?.[i]} onClick={()=>change({...b,ticks:items.map((_,j)=>i===j?!b.ticks?.[i]:!!b.ticks?.[j])})}>{b.ticks?.[i]&&<I n="check" size={14}/>}</button>}
- <Editable text={s} placeholder={flow?'新节点':'新待办'} name={(flow?'节点':'待办')+(i+1)} write={v=>patch(i,v)} single/>
- {edit&&<div className="nodeActions">{flow&&<><Btn i="chevron-left" size={13} run={()=>move(i,-1)} label={'前移'+s} disabled={!i}/><Btn i="chevron-right" size={13} run={()=>move(i,1)} label={'后移'+s} disabled={i===items.length-1}/></>}
- <Btn i="minus" size={14} label={'移除'+s} run={()=>change({...b,items:items.filter((_,j)=>i!==j),ticks:b.ticks?.filter((_,j)=>i!==j)})} disabled={items.length===1}/></div>}
+ <button aria-label={s||'勾选任务'} className="check" aria-pressed={!!b.ticks?.[i]} onClick={()=>change({...b,ticks:items.map((_,j)=>i===j?!b.ticks?.[i]:!!b.ticks?.[j])},'勾选待办')}>{b.ticks?.[i]&&<I n="check" size={14}/>}</button>}
+ <Value raw={markdown} text={s} placeholder={flow?'新节点':'新待办'} name={(flow?'节点':'待办')+(i+1)} write={v=>patch(i,v)} single/>
+ <div className="nodeActions">{flow&&<><Btn i="chevron-left" size={13} run={()=>move(i,-1)} label={'前移'+s} disabled={!i}/><Btn i="chevron-right" size={13} run={()=>move(i,1)} label={'后移'+s} disabled={i===items.length-1}/></>}
+ <Btn i="minus" size={14} label={'移除'+s} run={()=>change({...b,items:items.filter((_,j)=>i!==j),ticks:b.ticks?.filter((_,j)=>i!==j)},flow?'移除节点':'移除待办',{axis:'row',at:i,remove:true})} disabled={items.length===1}/></div>
  </div></React.Fragment>)}
- </div>{edit&&<button className="subtle" disabled={items.length>=14} onClick={()=>change({...b,items:[...items,flow?'新节点':'新待办']})}><I n="plus"/>{flow?'新增节点':'新增待办'}</button>}</div>
+ </div></div>
 }
 export function Result(props:Props){
- const {data:b,change,preview,source,log,openLog}=props;
- const following=useFollowing();
+ const {data:b,change,preview,source,log,openLog,review,markdown}=props;
+ const following=props.follow;
  const update=(text:string)=>change({...b,text});
  const [extra,expand]=useState(false),[dataOpen,showData]=useState(()=>!!b.chart&&!chartSeries(b.cells||[],b.chart));
  const [row,pick]=useState(1),[full,expandAll]=useState(false);
- if(b.type==='card'&&b.card)return <SavedSentence fields={b.card} change={card=>{if(typeof card==='object')change({...b,text:card.text,card});else if(typeof card==='string')change({id:b.id,type:'p',text:card});else change({id:b.id,type:'p',text:''})}}/>;
+ const [address,selectCell]=useState<{row:number;col:number}>();
+ const {root,active,show,focus}=useObjectTools();
+ React.useEffect(()=>{if(!active){expand(false);selectCell(undefined)}},[active]);
+ if(b.type==='card'&&b.card)return <SavedSentence review={review} fields={b.card} change={card=>{if(typeof card==='object')change({...b,text:card.text,card});else if(typeof card==='string')change({id:b.id,type:'p',text:card});else change({id:b.id,type:'p',text:''})}}/>;
  if(b.type==='photo'||b.type==='illustration')return <Media data={b} change={change} preview={preview}/>;
  if(b.type==='flow'||b.type==='checklist')return <List {...props}/>;
  if(b.type==='matrix'){
@@ -45,23 +74,71 @@ export function Result(props:Props){
  const selRow=Math.min(row,grid.length-1);
  const setCell=(i:number,j:number,s:string)=>change({...b,cells:grid.map((r,k)=>k!==i?r:r.map((v,a)=>a===j?s:v))});
  const multi=grid[0].length;
- const editing=!b.chart||dataOpen;
- return <div className={'matrix cols'+multi+(full||b.chart?' showGrid':'')+(b.chart?' chartMatrix':'')}>
- <header><Editable text={b.text} write={update} name="表格标题" single cls="miniTitle"/><span className="grow"/>{!b.chart&&multi===2&&<button type="button" className="smallSource" onClick={()=>{change({...b,chart:{kind:'bar',source:'',caption:'',unit:''}});showData(true)}}><I n="chart" size={14}/>转为图表</button>}
- {!b.chart&&<button className="switchTable"  onClick={()=>expandAll(!full)}><I n={full?'toc':'table'} size={14}/>{full?'逐行':'表格'}</button>}{!!b.sources?.length&&<button className="smallSource" onClick={()=>source(b.sources!)}><BrandDots links={b.sources}/>{b.sources.length} 条来源</button>}{editing&&<Btn label="调整行列" i="options" size={15} cls="xs" pressed={extra} run={()=>expand(!extra)}/>}</header>
+ const editing=!b.chart||dataOpen||!!review;
+ const operations=editing&&active&&!review;
+ function chooseCell(i:number,j:number){
+   selectCell({row:i,col:j});show(true);
+ }
+ function focusCell(i:number,j:number){
+   chooseCell(i,j);if(i)pick(i);
+   focus.current=node=>{
+     const cell=node.querySelector('table')?.rows[i]?.cells[j]?.querySelector<HTMLElement>('.editable');
+     return cell?.getClientRects().length?cell:node.querySelectorAll<HTMLElement>('.rowValues .editable')[j];
+   };
+ }
+ function resize(axis:'row'|'col',remove=false){
+   const rows=axis==='row',count=rows?grid.length:multi;
+   if(remove?count<=2:count>=(rows?15:6))return;
+   if(!rows&&b.chart)return;
+   const at=Math.min(Math.max(rows?1:0,(address?.[axis]??count-1)+(remove?0:1)),count-(remove?1:0));
+   const cells=grid.map(r=>r.slice());
+   let sources=b.sources;
+   if(rows){
+     if(remove)cells.splice(at,1);else cells.splice(at,0,grid[0].map(()=>''));
+     sources=b.sources?.filter(s=>!remove||s.row!==at).map(s=>s.row&&s.row>=at?{...s,row:s.row+(remove?-1:1)}:s);
+   }else cells.forEach((r,i)=>{if(remove)r.splice(at,1);else r.splice(at,0,i?'':'新维度')});
+   change({...b,cells,sources},(remove?'删除':'新增')+(rows?'表格行':'表格列'),{axis,at,remove});
+   expand(false);
+   focusCell(rows?Math.min(at,cells.length-1):address?.row??0,rows?address?.col??0:Math.min(at,cells[0].length-1));
+ }
+ function nextCell(e:React.KeyboardEvent<HTMLElement>){
+   if(e.key!=='Tab'||e.metaKey||e.ctrlKey||e.altKey)return;
+   const cells=Array.from(e.currentTarget.closest('table')!.querySelectorAll<HTMLElement>('.editable'));
+   const next=cells[cells.indexOf(e.currentTarget)+(e.shiftKey?-1:1)];
+   if(next){e.preventDefault();next.focus()}
+ }
+ const cell=(i:number,j:number,s:string)=>{
+   const match=review?.key===cellKey(i,j);
+   if(match&&!review.applied)return review.display;
+   const editor=<Value raw={markdown} name={i?'第'+i+'行 '+grid[0][j]:'表头 '+(j+1)} text={s} write={v=>setCell(i,j,v)} single={!i}
+     keyboard={nextCell} start={()=>chooseCell(i,j)} cls={match?'fieldValue':''}/>;
+   return match?<div data-field-target="applied">{editor}</div>:editor;
+ };
+ return <div ref={root} data-active={active||undefined} onClick={e=>{
+   const cell=(e.target as Element).closest('td,th') as HTMLTableCellElement|null;
+   if(cell&&!review)chooseCell((cell.parentElement as HTMLTableRowElement).rowIndex,cell.cellIndex);
+ }} className={'matrix cols'+multi+(full||b.chart||review?' showGrid':'')+(b.chart?' chartMatrix':'')}>
+ <header>{!markdown&&<Editable text={b.text} write={update} name="表格标题" single cls="miniTitle"/>}<span className="grow"/>{review?.controls}{operations&&<div className="matrixTools" role="toolbar" aria-label="表格工具">
+   <button type="button" aria-label="在下方插入行" disabled={grid.length>=15} onClick={()=>resize('row')}><I n="plus" size={14}/>行</button>
+   {!b.chart&&<button type="button" aria-label="在右侧插入列" disabled={multi>=6} onClick={()=>resize('col')}><I n="plus" size={14}/>列</button>}
+ </div>}{!markdown&&!review&&!b.chart&&multi===2&&<button type="button" className="smallSource" onClick={()=>{change({...b,chart:{kind:'bar',source:'',caption:'',unit:''}});showData(true)}}><I n="chart" size={14}/>转为图表</button>}
+ {!review&&!b.chart&&<button className="switchTable"  onClick={()=>expandAll(!full)}><I n={full?'toc':'table'} size={14}/>{full?'逐行':'表格'}</button>}{!!b.sources?.length&&<button className="smallSource" onClick={()=>source(b.sources!)}><BrandDots links={b.sources}/>{b.sources.length} 条来源</button>}{editing&&!review&&<Btn label="调整行列" i="options" size={15} cls="xs matrixOptions" pressed={extra} run={()=>{show(true);expand(!extra)}}/>}</header>
  {b.chart&&<ChartEditor block={b} change={change} spec={b.chart} editing={dataOpen} toggle={showData}/>}
  {editing&&<><div className="matrixRow">
   <div className="pickCompany">{grid.length<6?grid.slice(1).map((r,j)=><button aria-label={'查看第'+(j+1)+'行 '+r[0]} key={j} aria-pressed={selRow===j+1} onClick={()=>pick(j+1)}>{r[0]||'第 '+(j+1)+' 行'}</button>):<>
     <Btn label="上一行" i="chevron-left" cls="xs" disabled={selRow===1} run={()=>pick(selRow-1)}/><b>{selRow} / {grid.length-1}</b><Btn label="下一行" i="chevron-right" cls="xs" disabled={selRow===grid.length-1} run={()=>pick(selRow+1)}/></>}
   </div>
   <div key={selRow} className="rowValues">{grid[selRow].map((v,j)=><div key={j}><span>{grid[0][j]||'第'+(j+1)+'列'}</span>
-   <Editable text={v} placeholder="补充内容" name={'逐行修改 '+grid[0][j]} write={s=>setCell(selRow,j,s)}/></div>)}</div>
+   <Value raw={markdown} text={v} placeholder="补充内容" name={'逐行修改 '+grid[0][j]} start={()=>chooseCell(selRow,j)} write={s=>setCell(selRow,j,s)}/></div>)}</div>
  </div>
- <div className="tableScroll"><table><thead><tr>{grid[0].map((s,j)=><th key={j}><Editable name={'表头 '+(j+1)} text={s} write={v=>change({...b,cells:grid.map((r,i)=>i?r:r.map((c,k)=>k===j?v:c))})} single/></th>)}</tr></thead>
+ <div className="tableScroll"><table><thead><tr>{grid[0].map((s,j)=><th key={j}>{cell(0,j,s)}</th>)}</tr></thead>
  <tbody>{grid.slice(1).map((row,i)=><tr key={i}>{row.map((s,j)=><td key={j}>
- <Editable text={s} name={'第'+(i+1)+'行 '+grid[0][j]} write={v=>change({...b,cells:grid.map((r,a)=>a===i+1?r.map((c,k)=>k===j?v:c):r)})}/>{!j&&b.sources?.map((ref,k)=>ref.row===i+1&&<button key={ref.url} className="cite" title={ref.title} aria-label={s+'的出处 '+(k+1)} onClick={()=>source([ref])}>{k+1}</button>)}</td>)}</tr>)}</tbody></table></div>
+ {cell(i+1,j,s)}{!j&&b.sources?.map((ref,k)=>ref.row===i+1&&<button key={ref.url} className="cite" title={ref.title} aria-label={s+'的出处 '+(k+1)} onClick={()=>source([ref])}>{k+1}</button>)}</td>)}</tr>)}</tbody></table></div>
  {b.origin&&<small className="originInfo">参考《{b.origin}》中的做法</small>}
- {extra&&<div className="editTable"><button disabled={grid.length>=15} onClick={()=>change({...b,cells:[...grid,grid[0].map(()=>'' )]})}>＋ 行</button><button disabled={!!b.chart||grid[0].length>=6} onClick={()=>change({...b,cells:grid.map((r,i)=>[...r,i===0?'新维度':''])})}>＋ 列</button><button disabled={grid.length<3} onClick={()=>change({...b,cells:grid.slice(0,-1),sources:b.sources?.filter(s=>s.row!==grid.length-1)})}>删除末行</button><button disabled={grid[0].length<=2} onClick={()=>change({...b,cells:grid.map(r=>r.slice(0,-1))})}>删除末列</button>{!preview&&following&&<button disabled={following.disabled} onClick={()=>{expand(false);following.start({target:{kind:'matrix',id:b.id}})}}><I n="clock" size={14}/>跟进这张表</button>}<button onClick={()=>expand(false)}>完成</button></div>}</>}
+ {operations&&extra&&<div className="editTable">
+   <button disabled={grid.length<3||address?.row===0} onClick={()=>resize('row',true)}>{address?'删除当前行':'删除末行'}</button>
+   {!b.chart&&<button disabled={multi<=2} onClick={()=>resize('col',true)}>{address?'删除当前列':'删除末列'}</button>}
+   {!markdown&&!preview&&following&&<button disabled={following.disabled} onClick={()=>{expand(false);following.start()}}><I n="clock" size={14}/>跟进这张表</button>}<Btn label="收起行列操作" i="close" size={14} run={()=>expand(false)}/></div>}</>}
  </div>
  }
  return <div className={'excerpt '+b.type}>

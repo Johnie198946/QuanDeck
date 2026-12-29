@@ -4,7 +4,8 @@ import { projectSentence, type Projection } from '../../data/sentenceProjection'
 import { isChecklist, templates, type TemplateId } from '../../data/sentenceTemplates';
 import { Icon, type IconName } from '../ui/Icon';
 import type {CardDesign} from '../../data/agentCard';
-import {AgentFace, Carrier} from './AgentCard';
+import {timeKey} from '../../data/workFields';
+import {AgentFace, Carrier,type PartReview} from './AgentCard';
 import {WorkChartImage} from './WorkChartImage';
 import {WorkArt} from './WorkArt';
 import {CardAlbum} from './CardAlbum';
@@ -59,7 +60,8 @@ export function CardGlyph() {
     </svg>
   );
 }
-function CardBody({ data, checks, toggle }: { data: Projection; checks: string; toggle?: (i: number) => void }) {
+export type SentenceReview=PartReview & {controls:ReactNode;applied:boolean};
+function CardBody({ data, checks, toggle, review }: { review?: SentenceReview; data: Projection; checks: string; toggle?: (i: number) => void }) {
   const { fields: f, id, steps } = data;
   const comparison = compareValues(data);
   const summary = (content: ReactNode) => <div className="qsentence-caption">{content}</div>;
@@ -138,11 +140,12 @@ function CardBody({ data, checks, toggle }: { data: Projection; checks: string; 
         {id === 'day' && !f.span && f.dateText && title(f.dateText)}
         <div className="qsentence-trail">
           {steps.map(({ label, title: name, value, action }, i) => (
-            <div key={i}>
+            <div key={i} data-review={review?.key===timeKey(i)?(review.applied?'applied':'pending'):undefined}>
               <span>{label || String(i + 1).padStart(2, '0')}</span>
               <i />
               <strong>{name || value}</strong>
               {!!action && <span>{action}</span>}
+              {review?.key===timeKey(i)&&review.controls}
             </div>
           ))}
         </div>
@@ -270,7 +273,9 @@ export function SentenceCard({
   toggle,
   preview = false,
   changeDesign,
+  review,
 }: {
+  review?:SentenceReview;
   fields: SentenceFields;
   edit?: () => void;
   toggle?: (i: number) => void;
@@ -297,6 +302,7 @@ export function SentenceCard({
             {checks.split('1').length - 1} / {view.steps.length}
           </span>
         )}
+        {design&&review?.controls}
         {edit && (
           <button type="button" title="编辑原句或更换版式" aria-label={'编辑' + label + (/卡(?:片)?$/.test(label) ? '' : '卡片')} onClick={edit}>
             <Icon name="pencil" size={13} />
@@ -308,7 +314,7 @@ export function SentenceCard({
         {fields.work?.chart&&design?.parts[0]?.kind==='matrix'&&<WorkChartImage title={design.title} spec={fields.work.chart} cells={[design.parts[0].columns,...design.parts[0].rows]}/>}
         {fields.work?.drawing&&<WorkArt art={fields.work.drawing} name={design?.title||text}/>}
         {media && <CardAlbum media={media} />}
-        {design?<AgentFace card={design} checks={checks} toggle={toggle} change={changeDesign}/>:<CardBody data={view} checks={checks} toggle={toggle} />}
+        {design?<AgentFace review={review} card={design} checks={checks} toggle={toggle} change={changeDesign}/>:<CardBody review={review} data={view} checks={checks} toggle={toggle} />}
       </div>
     </section>
   );

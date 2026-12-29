@@ -1,27 +1,23 @@
-import type {WorkBlock,WorkLink} from './workNote';
+import {paperStructure} from './workStructures';
+import {inlineLine} from './workInline';
+import type {PhotoFrame,WorkBlock,WorkLink} from './workNote';
 import {chartNames,chartSvg} from './workChart';
 import {readDrawing} from './workNote';
-import type {CardPart,CardPicture} from './agentCard';
+import type {CardPicture} from './agentCard';
 import {publicImageLink} from './publicImageLink';
 
-export const escapeText=(s='')=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-export const sourceLink=(s:string,url?:string)=>{
- const target=publicImageLink(url);
- return target?'<a href="'+escapeText(target)+'" rel="noreferrer noopener" target="_blank">'+escapeText(s)+'</a>':escapeText(s);
-};
-export type PublicationOptions={project?:string;images?:ReadonlyMap<string,string>;offline?:boolean};
+import {escapeText,sourceLink,publishedSentence,publishedPhoto,type PublicationOptions} from './sentencePublication';
+export {escapeText,sourceLink,type PublicationOptions} from './sentencePublication';
 export function picturesIn(blocks:WorkBlock[]){
  return Array.from(new Set(blocks.flatMap(b=>[...b.images?.map(x=>x.photo)||[],...b.card?.media?.pictures||[]])
    .map(p=>p&&publicImageLink(p.url)).filter((url):url is string=>!!url)));
 }
 
-function figure(p:CardPicture,caption:string,o:PublicationOptions){
- const url=publicImageLink(p.url),cached=url&&o.images?.get(url);
- const embedded=cached&&/^data:image\/(?:jpeg|png|webp);base64,[a-zA-Z\d+/]+=*$/.test(cached);
- const src=embedded?cached:o.offline?undefined:url;
+function figure(p:CardPicture,caption:string,o:PublicationOptions,frame?:PhotoFrame){
+ const url=publicImageLink(p.url),src=publishedPhoto(p,o);
  const title=caption||p.caption||p.subject;
  const captionText=[title,p.credit].filter(Boolean).join(' · ');
- return '<figure class="story">'+(src?'<img referrerpolicy="no-referrer" src="'+escapeText(src)+'" alt="'+escapeText(title)+'">':
+ return '<figure class="story"'+(frame?' data-photo-frame="'+escapeText(frame)+'"':'')+'>'+(src?'<img referrerpolicy="no-referrer" src="'+escapeText(src)+'" alt="'+escapeText(title)+'">':
      sourceLink('查看原图',p.page||url))+'<figcaption>'+sourceLink(captionText,p.page)+
      (p.license?' · '+sourceLink(p.lic||'许可',p.license):'')+'</figcaption></figure>';
 }
@@ -36,6 +32,44 @@ function illustration(b:WorkBlock){
 }
 
 type Render=(s:string)=>string;
+// Only allow the same typed marks as the right-hand paper. Citations are
+// resolved on text nodes, never inside URLs, tags or code.
+export function printedText(raw:string,cite:Render=escapeText){
+ const line=inlineLine(raw);
+ if(!line||line.prefix)return cite(raw).replace(/\*\*([^\n*]{1,600})\*\*/g,'<strong>$1</strong>');
+ return line.runs.map(({value,wraps})=>{
+   let text=wraps.some(w=>w.kind==='a'||w.kind==='code')?escapeText(value):cite(value);
+   for(const {kind,href} of [...wraps].reverse()){
+     if(kind==='a')text=sourceLink(value,href);
+     else if(kind!=='escape')text='<'+kind+'>'+text+'</'+kind+'>';
+   }
+   return text;
+ }).join('');
+}
+export function printedParagraph(text:string,pretty:Render=printedText){
+ if(!text.trim())return '';
+ // Shared link previews are still useful without the app or network. The
+ // export never tries to fetch a pasted thumbnail or a private attachment.
+ const link=/^\[([^\n]*)\]\(<(https?:\/\/[^\s<>]+)> "预览卡片"\)$/i.exec(text);
+ if(link){
+   const url=publicImageLink(link[2]),title=link[1].replace(/\\([\[\]\\])/g,'$1');
+   return '<div class="written-link">'+(url?'<small>'+escapeText(new URL(url).hostname)+'</small>':'')+
+     sourceLink(title||url||'网页',url)+'</div>';
+ }
+ const file=/^!\[([^\n]*)\]\(attachment:[\w-]+\)$/.exec(text);
+ if(file)return '<p class="written-file">本机附件 · '+escapeText(file[1]||'图片')+'</p>';
+ const structure=paperStructure({id:'',text,type:'p'});
+ if(structure?.cells)return matrix(structure.cells[0],structure.cells.slice(1),pretty);
+ if(structure?.items)return checks(structure.items,structure.ticks||[],pretty);
+ const line=inlineLine(text);
+ if(line?.prefix==='> ')return '<blockquote class="quote">'+pretty(text.slice(2))+'</blockquote>';
+ if(line?.prefix.includes('[')){
+   const done=/\[[xX]\]/.test(line.prefix);
+   return '<p class="written-task" data-done="'+done+'">'+(done?'☑　':'☐　')+pretty(text.slice(line.prefix.length))+'</p>';
+ }
+ return '<p>'+pretty(text)+'</p>';
+}
+export const writtenStyle='.written-link{border:1px solid #dbdfdf;border-radius:12px;margin:16px 0;padding:12px 16px;break-inside:avoid;overflow-wrap:anywhere}.written-link small,.written-file{display:block;color:#57666a;font-size:13px}.written-link a{font-size:16px;font-weight:600}.story[data-photo-frame] img{width:100%;max-height:none;object-fit:cover}.story[data-photo-frame=wide] img{aspect-ratio:2.1}.story[data-photo-frame=square] img{aspect-ratio:1;width:min(100%,490px)}.story[data-photo-frame=natural] img{aspect-ratio:auto;height:auto}mark{color:inherit;background:#fff0b9;border-radius:.15em}.written-task[data-done=true]{text-decoration:line-through;color:#777}';
 function matrix(columns:string[],rows:string[][],pretty:Render){
  return '<div class="scroll" tabindex="0"><table><thead><tr>'+columns.map(c=>'<th scope="col">'+pretty(c)+'</th>').join('')+
    '</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(cell=>'<td>'+pretty(cell)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
@@ -46,15 +80,6 @@ function checks(items:string[],ticks:boolean[],pretty:Render){
 }
 function track(items:string[],pretty:Render){
  return '<ol class="track">'+items.map(t=>'<li><div>'+pretty(t)+'</div></li>').join('')+'</ol>';
-}
-function cardBody(p:CardPart,pretty:Render,ticks:boolean[]){
- if(p.kind==='matrix')return matrix(p.columns,p.rows,pretty);
- const items=p.rows.map(r=>r.join(' · '));
- if(p.kind==='timeline'||p.kind==='route'||p.kind==='flight')return track(items,pretty);
- if(p.kind==='checklist')return checks(items,ticks.splice(0,items.length),pretty);
- if(p.kind==='numbers'||p.kind==='columns')return '<ul class="cues">'+p.rows.map(r=>
-   '<li><strong>'+pretty(r[0]||'')+'</strong>'+pretty(r.slice(1).join(' · '))+'</li>').join('')+'</ul>';
- return items.map(t=>p.kind==='quote'?'<blockquote class="quote">'+pretty(t)+'</blockquote>':'<p>'+pretty(t)+'</p>').join('');
 }
 export function publicationBlock(b:WorkBlock,pretty:Render,o:PublicationOptions,refs:WorkLink[]){
  const {type,text}=b;
@@ -77,16 +102,16 @@ export function publicationBlock(b:WorkBlock,pretty:Render,o:PublicationOptions,
  }
  if(type==='flow')return partTitle(text)+track(b.items||[],pretty);
  if(type==='checklist')return partTitle(text)+checks(b.items||[],b.ticks||[],pretty);
- if(type==='photo'&&b.images?.length)return b.images.map(i=>i.photo?figure(i.photo,i.caption,o):'').join('');
+ if(type==='photo'&&b.images?.length)return b.images.map(i=>i.photo?figure(i.photo,i.caption,o,i.frame):'').join('');
  if(type==='illustration')return illustration(b);
- if(type==='card'&&b.card?.design){
-   const {design,media,checks}=b.card,ticks=Array.from(checks,v=>v==='1');
-   const sources=design.references.map(s=>refs.findIndex(r=>s.url===r.url)+1).filter(Boolean);
-   return partTitle(design.title)+(design.summary?'<p>'+pretty(design.summary)+'</p>':'')+
-    design.parts.map(p=>partTitle(p.title)+cardBody(p,pretty,ticks)).join('')+
-    (media?.pictures.map(p=>figure(p,p.caption||p.subject,o)).join('')||'')+
-    (sources.length?'<div class="caption">资料来源 '+sources.map(i=>'<a href="#ref-'+i+'">['+i+']</a>').join(' ')+'</div>':'');
+ if(type==='card'&&b.card){
+   const {design}=b.card;
+   const sources=design?.references.map(s=>{
+     const i=refs.findIndex(r=>s.url===r.url)+1;
+     return i?'<a href="#ref-'+i+'">['+i+']</a>':sourceLink(s.title||s.url,s.url);
+   });
+   return publishedSentence(b.card,pretty,o,sources);
  }
  if(b.code)return '<pre class="code">'+escapeText(text)+'</pre>';
- return text.trim()?'<p>'+pretty(text)+'</p>':'';
+ return printedParagraph(text,pretty);
 }

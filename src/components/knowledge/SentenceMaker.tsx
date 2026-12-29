@@ -39,11 +39,13 @@ export function CardButton({
 
 export function SavedSentence({
   fields,
+  review,
   change,
   disabled,
   hint,
 }: {
   fields: SentenceFields;
+  review?: import('./SentenceCard').SentenceReview;
   change?: CardEdit;
   disabled?: boolean;
   hint?: string;
@@ -68,6 +70,7 @@ export function SavedSentence({
     <>
       <SentenceCard
         fields={fields}
+        review={review}
         edit={available ? () => set(fields) : undefined}
         toggle={available ? toggle : undefined}
       />

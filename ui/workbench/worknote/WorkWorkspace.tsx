@@ -27,7 +27,7 @@ import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {editStudio,linkStudioProject,studioJob,submitStudio,watchStudio} from '../../../src/data/studioStore';
 import {readingStamp,readingChange} from '../../../src/data/noteReading';
-import {blockAtLine,markAt,paperText,readWorkBlock} from '../../../src/data/workPaper';
+import {blockAtLine,markAt,paperText,readWorkBlock,splitParagraph} from '../../../src/data/workPaper';
 import {appendSelectedProgress,changeWork,manualProgress,type ProgressEntry} from '../../../src/data/workStore';
 import {progressCommand,progressText} from '../../../src/data/studioCapture';
 import {generalReview,validateRemarks} from '../../../src/data/workEditions';
@@ -86,7 +86,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
    narrow.addEventListener('change',update);
    return ()=>narrow.removeEventListener('change',update);
  },[narrow,note.id]);
- const [format,formattingOpen]=useState(!plan&&!reviewOutline&&!paper.edition&&(formatting.preferred||formatting.hasWork&&!info.pending&&!progressId));
+ const [format,formattingOpen]=useState(!plan&&!reviewOutline&&!paper.edition&&formatting.preferred);
  const [formatAt,locateFormat]=useState<{line:number}>();
  const [width,resize]=useState(0),[dialog,modal]=useState<DialogType>();
  const [chosenView,chooseView]=useState<WorkView>(reviewOutline&&!info.pending?'outline':'body');
@@ -136,6 +136,12 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
    requestAnimationFrame(()=>{
      const el=id==='title'?ref.current?.querySelector('[data-focus="title"]'):document.getElementById(id==='pending'?id:'b'+id);
      if(!el)return;
+     const field=el.matches('[data-field-target]')?el:el.querySelector<HTMLElement>('[data-field-target="applied"]');
+     if(field){
+       field.scrollIntoView({behavior:effectsReduced()?'instant':'smooth',block:'center',inline:'nearest'});
+       if(!effectsReduced())field.animate([{outline:'2px solid currentColor',outlineOffset:'3px'},{outline:'2px solid transparent',outlineOffset:'3px'}],{duration:700});
+       return;
+     }
      el.scrollIntoView({behavior:effectsReduced()?'instant':'smooth',block:id==='pending'?'start':'center'});
      if(!effectsReduced())el.animate([{backgroundColor:'#fbebdc'},{backgroundColor:'transparent'}],{duration:850});
    });
@@ -170,6 +176,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
      if(o.id!==pending?.id||o.to.after!==pending.to.after)go('pending');
    }
  }
+ const [reviewed,showField]=useState<Offer>();
  const pendingRef=useRef(pending);
  useLayoutEffect(()=>{pendingRef.current=pending},[pending]);
  useEffect(()=>{
@@ -184,13 +191,14 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
    if(n.info.deliveries?.[o.id]&&!n.info.deliveries?.[o.id]?.cancelled)open('tasks');
    else if(n.paper.adopted[o.id]){
      const found=n.paper.adopted[o.id].find(id=>n.paper.blocks.some(b=>b.id===id));
-     if(found)go(found);else toast('这段内容已移除。可以在版本记录中查看。');
+     if(found){showField(o.to.field||o.to.replace?o:undefined);go(found)}else toast('这段内容已移除。可以在版本记录中查看。');
    }else go('pending');
  };
  function apply(){
    if(!pending)return;
    if(stalePending){toast(stalePending+'，请按最新正文重问。');return}
    void w.apply(pending,ids=>{
+     showField(pending.to.field||pending.to.replace?pending:undefined);
      setPending(undefined);notify('');pendingRef.current=undefined;
      if(ids.length){point(ids.at(-1)!);go(ids[0])}
    });
@@ -205,7 +213,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
    const turn=studio.turns.find(m=>m.id===id),o=turn&&turnOffer(turn,paper);
    if(!o)return;
    last.current=id;
-   if(format||progressId&&!arrived.current||focus||solo||dialog||progress||tab||sent.current<w.modifiedAt.current.time||!!pending&&pending.id!==o.id){
+   if(format||progressId&&!arrived.current||(focus||solo)&&!o.to.replace&&!o.to.field||dialog||progress||tab||sent.current<w.modifiedAt.current.time||!!pending&&pending.id!==o.id){
      notify(id);return;
    }
    setPending(o);go('pending');
@@ -221,16 +229,21 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
        if(anchor){point(anchor);go(anchor)}
        else open('tasks',source[0]);
      }
-   }else if(!info.pending&&!studio.turns.length&&cursor)focusBlock(cursor,false);
+   }else if(!info.pending&&!studio.turns.length&&cursor&&paper.blocks.length===1&&!paper.blocks[0].text)focusBlock(cursor,false);
  },[note.id]);
  function edit(b:Block,label?:string){
-   modify((label?'style-':'edit-')+b.id,p=>({...p,blocks:p.blocks.map(x=>x.id===b.id?b:x)}),label||'编辑'+blockName[b.type]);
+   showField(undefined);
+   const field=document.activeElement?.closest('.paperArea .editable')?.getAttribute('aria-label');
+   modify(label?'':'edit-'+b.id+(field&&b.type!=='h'?':'+field:''),p=>({...p,blocks:p.blocks.map(x=>x.id===b.id?b:x)}),label||'编辑'+blockName[b.type]);
  }
  function add(b:Block,split?:number,end?:number){
    const rows=w.current.current.blocks.slice(),index=split===-1?-1:rows.findIndex(b=>b.id===cursor);
    if(index>=0&&split!=null&&split>=0){
     const old=rows[index],pos=Math.min(old.text.length,split);
-    if(old.type==='p'||old.type==='h'){rows[index]={...old,text:old.text.slice(0,pos)};b.text=old.text.slice(end??pos)}
+    if(old.type==='p'||old.type==='h'){
+      const {left,right}=splitParagraph(old,pos,end??pos);
+      rows[index]={...old,text:left};b.text=right;
+    }
    }
    rows.splice(index<0?rows.length:index+1,0,b);
    modify('',p=>({...p,blocks:rows}),'添加'+blockName[b.type]);point(b.id);
@@ -249,7 +262,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
    const entry=(forward?redo:undo)[0];
    if(!entry)return;
    if(!forward&&entry.delivery&&info.deliveries?.[entry.delivery]&&!info.deliveries[entry.delivery].cancelled){open('confirm');return}
-   void w.roll(forward);
+   showField(undefined);void w.roll(forward);
  }
  useEffect(()=>{
    const keys=(e:KeyboardEvent)=>{
@@ -258,7 +271,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
     if(!(e.metaKey||e.ctrlKey))return;
     const k=e.key.toLowerCase();
     if(k==='s'){e.preventDefault();void w.flush().then(()=>toast('已存本机'),alert)}
-    if(k==='z'&&!(e.target as HTMLElement)?.closest('textarea,input,.draft')){e.preventDefault();roll(e.shiftKey)}
+    if(k==='z'&&!format&&!(e.target as HTMLElement)?.closest('textarea,input,.draft,.paperRevision')){e.preventDefault();roll(e.shiftKey)}
    };
    window.addEventListener('keydown',keys);return()=>window.removeEventListener('keydown',keys);
  });
@@ -301,7 +314,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
  }
  function suggest(s:string,k?:string,q?:Quote){
    if(s==='把这段记为进展'){record({text:k||'',quote:q});return}
-   if(q){void send({text:s,quote:q});return}
+   if(q){void send({text:s,quote:q,...k==='rewrite'&&{action:'rewrite'}});return}
    update({...readDraft(),action:k as WorkAction,noteAction:undefined,direct:undefined});askFocus();
  }
  async function send(submitted:ChatDraft,reference?:NoteReference,paste?:NotePaste,clear?:()=>void){
@@ -480,7 +493,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
      omit={key=>void saveProject({owner:info.owner,refs:info.refs.filter(a=>a.key!==key)}).catch(alert)}/></ChatAgentScope>
     {!focus&&!solo&&<div className="resizer" role="separator" aria-label="调整对话宽度" aria-orientation="vertical" tabIndex={0} aria-valuemin={280} aria-valuemax={620} aria-valuenow={width||382} onKeyDown={e=>{if(e.key.startsWith('Arrow')){e.preventDefault();resize(Math.max(280,Math.min(620,(width||382)+(e.key==='ArrowLeft'?-25:25))))}}} onDoubleClick={()=>resize(0)}
      onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))resize(Math.max(280,Math.min(innerWidth*.48,620,e.clientX-e.currentTarget.parentElement!.getBoundingClientRect().x)))}}/>}
-    {format?<FormatPane source={formatting} at={formatAt} done={()=>{formattingOpen(false);locateFormat(undefined)}}/>:<Paper dispatch={quote=>prepare.current?.(undefined,{quote,blocks:paper.blocks})} view={view} chooseView={next=>{
+    {format?<FormatPane source={formatting} at={formatAt} done={()=>{formattingOpen(false);locateFormat(undefined)}}/>:<Paper writing={!!job} dispatch={quote=>prepare.current?.(undefined,{quote,blocks:paper.blocks})} view={view} revision={note.revision} dirty={w.hasEdits()} reviewed={reviewed} undoField={roll} chooseView={next=>{
       if(next==='edition')leave(()=>chooseView(next));else chooseView(next);
     }} outline={reviewOutline&&<ResearchOutline key={reviewOutline.id} note={note} review={reviewOutline} changed={saved=>{w.source.current=saved}}
       busy={locked||!!job||!!pending||!!info.pending} request={requestResearch}/>}

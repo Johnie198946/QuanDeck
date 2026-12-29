@@ -1,3 +1,5 @@
+import {cutLine,inlineLine} from './workInline';
+import {replaceField} from './workFields';
 import {chartNames,readWorkChart} from './workChart';
 import {makeSelection,type KnowledgeNote} from './knowledgeNotes';
 import {documentSpans} from './documentText';
@@ -18,7 +20,7 @@ export function readWorkBlock(id:string,f:SentenceFields):WorkBlock{
   data.cells=[part.columns,...part.rows];data.sources=sources;
   if(w.chart)data.chart=w.chart;
  }else if(w.type==='photo'||w.type==='illustration'){
-  data.images=[{title:card.title,caption:part.rows[0]?.[0]??'',photo,drawing}];
+  data.images=[{title:card.title,caption:part.rows[0]?.[0]??'',photo,drawing,...w.frame&&{frame:w.frame}}];
  }else if(w.type==='checklist'||w.type==='flow'){
   data.items=part.rows.map(row=>row[0]);
   if(w.type==='checklist')data.ticks=data.items.map((_,i)=>f.checks[i]==='1');
@@ -48,7 +50,7 @@ function fields(b:WorkBlock):SentenceFields{
  const design:CardDesign={v:1,label,title:name,summary,parts:[part],
   references:sources.map(({title,url})=>({title,url})),provider:b.provider||''};
  const value=composedFields(text.slice(0,2400)||name,design,image?.photo?{pictures:[image.photo]}:undefined);
- value.work={type,...chart&&{chart},origin:b.origin,turn:b.turn,drawing:image?.drawing,rows:sources.map(l=>l.row||0)};
+ value.work={type,...image?.frame&&{frame:image.frame},...chart&&{chart},origin:b.origin,turn:b.turn,drawing:image?.drawing,rows:sources.map(l=>l.row||0)};
  if(type==='checklist')value.checks=items.map((_,i)=>b.ticks?.[i]?'1':'0').join('');
  return value;
 }
@@ -60,15 +62,31 @@ export function markdown(b:WorkBlock){
  if(!readSentence(fence.split('\n')[1]))throw Error('这张卡片还不完整或过长，请调整后再存。');
  return fence;
 }
+// Retain a validated, unchanged card's source verbatim. Opening a historic
+// card may normalize the order of photo metadata and other defaults. Undo
+// restores the same block instance, without saving a second draft in the note.
+// Never use the source cache to compare offers received over the wire.
+const cardSource=new WeakMap<WorkBlock,{source:string;value:string}>();
+function sourceFor(b:WorkBlock){
+ const saved=cardSource.get(b);
+ if(saved&&JSON.stringify(b)===saved.value)return saved.source;
+ return markdown(b);
+}
 // An inserted card is its own paragraph. Keep the original paragraph id
 // with the retained text so selections in other blocks stay addressable.
-export function insertPaperMedia(paper:Paper,at:Pick<WorkQuote,'id'|'before'|'start'|'end'>,parts:string[]){
+export type PaperInsertion=Pick<WorkQuote,'id'|'before'|'start'|'end'>&{visible?:boolean};
+export function splitParagraph(old:WorkBlock,start:number,end:number,visible=true){
+ const line=visible&&formattedBlock(old)&&inlineLine(old.text);
+ if(line&&end<=line.visible.length)return cutLine(line,start,end);
+ return {left:old.text.slice(0,start),right:old.text.slice(end)};
+}
+export function insertPaperMedia(paper:Paper,at:PaperInsertion,parts:string[]){
  const blocks=paper.blocks.slice(),index=blocks.findIndex(b=>b.id===at.id);
  const old=blocks[index];
  if(!old||old.code||old.type!=='p'&&old.type!=='h'||old.text!==at.before||
     !parts.length||at.start<0||at.start>at.end||at.end>old.text.length)
    throw Error('粘贴位置已变化，请重新选择。');
- const left=old.text.slice(0,at.start),right=old.text.slice(at.end);
+ const {left,right}=splitParagraph(old,at.start,at.end,!!at.visible);
  const tail=left?newBlock('p',right):{...old,text:right,gap:undefined};
  const inserted=parts.map(text=>newBlock('p',text));
  if(left)inserted.unshift({...old,text:left});
@@ -77,13 +95,13 @@ export function insertPaperMedia(paper:Paper,at:Pick<WorkQuote,'id'|'before'|'st
  return {next:{...paper,blocks},focus:tail.id};
 }
 export function paperText(blocks:WorkBlock[]){
- const body=blocks.map((b,i)=>(i?b.gap||'\n\n':'')+markdown(b)).join('');
+ const body=blocks.map((b,i)=>(i?b.gap||'\n\n':'')+sourceFor(b)).join('');
  if(body.length>50000)throw Error('正文已超过 5 万字，缩短后可重试。');
  return body;
 }
 /** Keep multi-line Markdown intact when switching between the layout toolbar
  * and block editing. Whitespace is part of the saved source. */
-function paragraphs(raw:string){
+export function paperParagraphs(raw:string){
  const parts=raw.split(/((?:\r?\n)+)/),out:string[]=[];
  const list=/^\s*(?:[-+*]|\d+[.)])\s+/, quote=/^\s*>/;
  for(let i=0;i<parts.length;i++){
@@ -101,12 +119,12 @@ export function formattedBlock(b:WorkBlock){
  // The plain editor would expose literal Markdown escapes and turn a saved
  // web address back into inert text when the work note is reopened.
  if(b.type==='p'&&/(?:https?:\/\/[^\s<>]+|\\[\\*~[\]<>|_&#+=.)-])/i.test(b.text))return true;
- return (b.type==='p'||b.type==='h')&&(b.code||/(?:\*\*|__|~~|[`]|\*[^*\n]+\*|(?:^|\s)_[^_\n]+_|\[[^\n\]]*\]\(|^\s*(?:>|[-+*]\s|\d+[.)]\s|---+\s*$)|\|.*\n.*\|)/m.test(b.text));
+ return (b.type==='p'||b.type==='h')&&(b.code||/(?:\*\*|__|~~|==[^=\n]+==|[`]|\*[^*\n]+\*|(?:^|\s)_[^_\n]+_|\[[^\n\]]*\]\(|^\s*(?:>|[-+*]\s|\d+[.)]\s|---+\s*$)|\|.*\n.*\|)/m.test(b.text));
 }
 export function blockLine(blocks:WorkBlock[],at:number){
  let n=0;
  for(let i=0;i<at;i++){
-   n+=(markdown(blocks[i])+(blocks[i+1]?.gap||'\n\n')).split('\n').length-1;
+   n+=(sourceFor(blocks[i])+(blocks[i+1]?.gap||'\n\n')).split('\n').length-1;
  }
  return n;
 }
@@ -115,7 +133,7 @@ export function blockAtLine(blocks:WorkBlock[],line:number){
  let start=0;
  for(const [i,block] of blocks.entries()){
    if(start>line)return;
-   const end=start+markdown(block).split('\n').length-1;
+   const end=start+sourceFor(block).split('\n').length-1;
    if(end>=line)return block;
    const next=blocks[i+1];
    start=end+(next?.gap||'\n\n').split('\n').length-1;
@@ -135,7 +153,7 @@ export function workQuoteSelection(blocks:WorkBlock[],quote:WorkQuote,body=paper
 }
 export function readPaper(note:KnowledgeNote):Paper{
  const {body}=note,info=note.studio?.work;
- const ids=info?.bodyRevision===note.revision?info.ids:undefined;
+ const ids=info&&info.bodyRevision===note.revision?info.ids:undefined;
  const blocks:WorkBlock[]=[];
  let gap='';
  const unique=new Set<string>();
@@ -152,9 +170,13 @@ export function readPaper(note:KnowledgeNote):Paper{
  };
  for(const span of documentSpans(body)){
    const raw=body.slice(span.start,span.end);
-   if(span.card)append(readWorkBlock(span.card.id,span.card.fields));
+   if(span.card){
+     append(readWorkBlock(span.card.id,span.card.fields));
+     const block=blocks.at(-1)!;
+     if(block.id===span.card.id)cardSource.set(block,{source:raw,value:JSON.stringify(block)});
+   }
    else if(span.code)append(newBlock('p',raw,{code:true}));
-   else for(const line of paragraphs(raw)){
+   else for(const line of paperParagraphs(raw)){
      if(!line)continue;
      if(/^[\r\n]+$/.test(line)){gap+=line;continue}
      if(!blocks.length&&gap){const keep=gap;gap='';append(newBlock('p',''));gap=keep}
@@ -193,8 +215,24 @@ export function recommend(p:Paper,b:WorkBlock,request:string,cursor?:string,q?:W
  return target?markAt(p,target.id,true):markAt(p,cursor);
 }
 
+// For field-level previews the block snapshot is only an identity check.
+// Rebuild from the current typed block so an answer cannot replace its metadata.
+export function fieldReplacement(p:Paper,o:WorkOffer){
+ const {field,existing,after}=o.to;
+ if(!field||!existing||existing.id!==after||o.to.replace||o.edition||o.changes||o.additional?.length||o.parts||o.sync||o.alsoBody===false)return;
+ const current=p.blocks.find(b=>b.id===after);
+ if(!current||current.type!==existing.type||markdown(current)!==markdown(existing))return;
+ return replaceField(current,field);
+}
 export function adopt(p:Paper,o:WorkOffer):Paper{
  if(Object.prototype.hasOwnProperty.call(p.adopted,o.id))throw Error('这份内容已经写入，可以在正文里继续修改。');
+ if(o.to.field){
+   const next=fieldReplacement(p,o);
+   if(!next)throw Error('原表或卡片已经改动，请按最新正文重新生成建议。');
+   const blocks=p.blocks.map(b=>b.id===next.id?next:b);
+   paperText(blocks);
+   return {...p,blocks,adopted:{...p.adopted,[o.id]:[next.id]}};
+ }
  if(o.changes){
    const {blocks,ids}=reviseBlocks(p.blocks,o.changes);
    paperText(blocks);
@@ -219,7 +257,8 @@ export function adopt(p:Paper,o:WorkOffer):Paper{
      if(blocks[i]?.id!==existing.id||markdown(blocks[i])!==markdown(existing))throw Error('原表已经改动。请重新生成建议，或选择其他位置另插一张。');
      blocks[i]={...o.data,id:existing.id,gap:existing.gap,turn:o.id};ids.push(existing.id);
    }else if(replace){
-     if(blocks[i]?.id!==replace.id||!unchanged(replace,blocks))throw Error('选段已经改动，请重新选择。');
+     if(blocks[i]?.id!==replace.id||blocks[i].code||!['h','p'].includes(blocks[i].type)||
+       o.data.type!=='p'||!o.data.text.trim()||!unchanged(replace,blocks))throw Error('选段已经改动，请重新选择。');
      blocks[i]={...blocks[i],text:replace.before.slice(0,replace.start)+o.data.text+replace.before.slice(replace.end)};
      ids.push(replace.id);
    }else{

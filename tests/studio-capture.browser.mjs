@@ -164,6 +164,7 @@ try{
   const text='已核对两组印刷样稿。';
   await para.fill(text);
   await para.press('ControlOrMeta+a');
+  await button('更多选段操作').click();
   await button('记进展').click();
   const quote=dialog('将选段记为进展');
   assert.equal(await quote.getByLabel('进展内容').inputValue(),text);
@@ -274,6 +275,7 @@ try{
   await para.waitFor();
   const composing=page.locator('#work-prompt');
   await button('排版与插入').click();
+  await button('更多排版').click();
   const layout=page.locator('.qds-format-pane .qd-writer-content');
   await layout.waitFor();
   await layout.click();

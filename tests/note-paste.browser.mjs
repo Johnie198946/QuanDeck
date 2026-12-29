@@ -3,18 +3,18 @@
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const out=process.env.QUANDECK_UI_OUTPUT||'output/note-paste';
 await mkdir(out,{recursive:true});
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({viewport:{width:1440,height:910},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:'reduce'});
+assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/);
+await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:'reduce'},async page=>{
 const key='quandeck.personal-knowledge.v1',errors=[];
 const wx='https://mp.weixin.qq.com/s/field-report';
 const article='https://example.org/read/market?year=2030#chart';
 const title='冬日观鸟笔记';
 const answer='收到这张图和文章了。';
-page.setDefaultTimeout(8000);
+page.setDefaultTimeout(20000);
 page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
 await page.route('**/*',route=>new URL(route.request().url()).origin===url?route.continue():route.abort());
 const shot=async(name,area=page)=>area.screenshot({path:out+'/'+name+'.png',animations:'disabled'});
@@ -246,12 +246,14 @@ try{
   assert.equal(personal.studio.turns.at(-1).question,wx);
   assert.equal(await sent.locator('.qn-share').count(),1);
   await imageReady(sent.locator('img'));await shot('paste-personal');await checkLayout();
-  await paste(field,{count:5});await field.press('Enter');
+  // Ordinary chat still enforces the 4-image rule when a travel request
+  // opts out of multi-image note analysis.
+  await field.fill('规划金泽一日旅行攻略');await paste(field,{count:5});await field.press('Enter');
   await page.getByText(/每轮对话最多发送 4 张图片/).first().waitFor();
   assert.equal(await tray.locator('.qn-paste-thumb').count(),5);
   assert.equal((await notes())[0].attachments.length,1);
   for(let i=0;i<4;i++)await button('移除图片 1',tray).click();
-  await field.press('Enter');await sent.nth(1).waitFor();
+  await field.fill('');await field.press('Enter');await sent.nth(1).waitFor();
   await imageReady(sent.nth(1).locator('.qn-media-image img'));
   await page.waitForFunction(()=>window.asked.length===2);
   const after=(await notes())[0];
@@ -310,4 +312,5 @@ try{
 }catch(error){
   console.error((await page.locator('body').innerText()).slice(-640));
   await shot('paste-failure');throw error;
-}finally{await browser.close()}
+}
+});

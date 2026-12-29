@@ -7,6 +7,7 @@ import { Icon, type IconName } from '../ui/Icon';
 import { viewportObserver } from '../ui/viewport';
 import { useNoteCover } from '../../../ui/workbench/coverStore';
 import { isNotePicture } from './noteDraft';
+import { usePictureQueue } from './PaperPictures';
 
 // The list, editor and reader can display the same image. Keep one source URL
 // while any surface uses it, including across a Strict Mode effect replay.
@@ -97,9 +98,43 @@ function useVisiblePicture(noteId: string, file: OutputAttachment, keepLoaded: b
   return { element, src, clear: () => setSrc('') };
 }
 
-export function DeferredNoteImage({ noteId, file, alt, className, thumbnail }: {
-  noteId: string; file: OutputAttachment; alt: string; className?: string; thumbnail?:boolean;
+type ImageProps = { noteId: string; file: OutputAttachment; alt: string; className?: string; thumbnail?: boolean };
+
+export function DeferredNoteImage(props: ImageProps) {
+  const queue = usePictureQueue();
+  return queue ? <PaperImage {...props} queue={queue}/> : <VisibleImage {...props}/>;
+}
+
+// The paper shares its viewport and decode budget with travel albums. A
+// large JPEG gets a reading-size preview. NoteImage opens/copies the original.
+function PaperImage({ noteId, file, alt, className, thumbnail, queue }: ImageProps & {
+  queue: NonNullable<ReturnType<typeof usePictureQueue>>;
 }) {
+  const ref = useRef<HTMLImageElement>(null);
+  const [failed, fail] = useState(false);
+  useEffect(() => {
+    const el = ref.current!;
+    let live = true, picture: ReturnType<typeof acquireNotePicture> | undefined;
+    el.setAttribute('aria-busy', 'true');
+    const cancel = queue(el, async () => {
+      try {
+        picture = acquireNotePicture(noteId, file, thumbnail ? 'enlarged' : undefined);
+        const src = await picture.url;
+        if (!live) return;
+        el.src = src;
+        await el.decode();
+        if (live) el.removeAttribute('aria-busy');
+      } catch {
+        if (live) fail(true);
+      }
+    });
+    return () => { live = false; cancel(); picture?.release(); };
+  }, [queue, noteId, file.id, file.type, file.size, thumbnail]);
+  if (failed) return <span>{alt} · 图片暂不可用</span>;
+  return <span><img ref={ref} decoding="async" alt={alt} className={className} data-note-image={file.id}/></span>;
+}
+
+function VisibleImage({ noteId, file, alt, className, thumbnail }: ImageProps) {
   const { element, src } = useVisiblePicture(noteId, file, true,thumbnail);
   return <span ref={element}><img src={src || undefined} decoding="async" alt={alt} className={className} data-note-image={file.id}/></span>;
 }
