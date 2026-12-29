@@ -1,5 +1,5 @@
 // These functions are serialized into the task's Ego Lite space. Read only
-// the rendered route list, the selected detail and public nearby controls.
+// the rendered route list and the selected detail.
 export function amapBlocked(text){
   // A generic 登录 link in the header is not an access barrier.
   return /(?:扫码登录|请先登录|登录后(?:继续|才可|查看路线|使用路线)|验证后继续|拖动到最右边|验证码拦截|滑动下方滑块|验证失败[，,]点击框体重试|请完成(?:安全|滑块|人机)验证)/.test(
@@ -74,9 +74,7 @@ export function amapList(){
     return {text:row.innerText.slice(0,1300),web:true,selected,icon:selected?active.src:undefined,lines,shape,via:pick('RoutePlanItem_roadRow'),tag:pick('RoutePlanItem_tag'),
       length:pick('RoutePlanItem_infoRow'),walking:pick('BusRoutePlanItem_walkDistance')};
   });
-  const heading=document.querySelector('[class*="ExploreDestinationCard_title"]')?.innerText;
-  const themes=[...document.querySelectorAll('[class*="ExploreDestinationCard_categoryButton"]')].filter(visible).map(el=>el.innerText.trim());
-  return {cards,heading,themes};
+  return {cards};
 }
 
 export function amapDetail(){

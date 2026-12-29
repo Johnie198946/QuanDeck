@@ -1,10 +1,18 @@
 import assert from 'node:assert/strict';
 import {mapLink,amapPoint,mapLineStyle} from '../desktop/app/trip-map-link.mjs';
 import {mapBatch,mapShareOnly,placeClip,checkedPlaceUrl,validatePlace} from '../src/data/tripPlaceCapture';
-import {alternateTwoWheeler,amapLayers,changeMapRoute,endpointsOnly,importedRoute,nearbyLink,type MapRoutePreview} from '../src/data/tripMapImport';
+import {mainlandMapCenter,alternateTwoWheeler,amapLayers,changeMapRoute,endpointsOnly,importedRoute,nearbyLink,type MapRoutePreview} from '../src/data/tripMapImport';
 import {railSource,publicTripLayers} from '../src/data/maps/publicTrip';
 import {newStudio} from '../src/data/travelStudio';
 import {arrivalDay,routeMinutes,routeHighlights,transitChanges} from '../src/data/tripRouteComparison';
+
+for(const [lon,lat] of [[102.722277,25.015257],[102.698418,25.042276],[116.39,39.87]]){
+  const point=amapPoint(lon+','+lat)!;
+  const center=mainlandMapCenter(point.lat,point.lon)!;
+  assert.ok(Math.abs(center.lon-lon)<.000001&&Math.abs(center.lat-lat)<.000001);
+}
+assert.equal(mainlandMapCenter(50,-1),undefined);
+assert.equal(mainlandMapCenter(NaN,130),undefined);
 
 const place='https://www.google.com/maps/place/'+encodeURIComponent('西浜湯')+'+'+encodeURIComponent('別館')+
   '/@35.0964379,132.349762,17z/data=!4m10!3d35.0963933!4d132.349665!16s%2Fg%2Fexample?entry=ttu&g_ep=abc';

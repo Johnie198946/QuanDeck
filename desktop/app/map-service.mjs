@@ -1,4 +1,5 @@
 import path from 'node:path';
+import {execFile} from 'node:child_process';
 import { createMapKeyFile } from './map-key-file.mjs';
 import { registerRouteArtService } from './route-art-service.mjs';
 import { lookupNoteMapPlaces, lookupNoteMapDirections } from './note-map-directions.mjs';
@@ -9,12 +10,39 @@ import { createNotePlaceSearch } from './note-place-search.mjs';
 import {createMerchantReader} from './trip-map-merchant.mjs';
 import {createMapImporter,googleDetails,mapBrowser} from './trip-map-import.mjs';
 
+// Frames are transient. Share identical in-flight requests and limit native
+// processes during fast panning. Never store Apple images in the tile cache.
+export function routeMapReader(helper,run=execFile){
+  const active=new Map();
+  return async view=>{
+    if(!helper||!view)return;
+    const {lat,lon,zoom,width,height}=view;
+    if(!Number.isFinite(lat)||Math.abs(lat)>85||!Number.isFinite(lon)||Math.abs(lon)>180||
+      ![zoom,width,height].every(Number.isInteger)||zoom<3||zoom>19||Math.min(width,height)<128||
+      Math.max(width,height)>2048||width*height>3200000)return;
+    const body=JSON.stringify({lat,lon,zoom,width,height});
+    if(active.has(body))return active.get(body);
+    if(active.size>=2)return;
+    const frame=new Promise(resolve=>{
+      const child=run(helper,[],{timeout:12500,maxBuffer:5*1024*1024,encoding:'buffer'},(error,bytes)=>{
+        const valid=!error&&bytes?.[0]===255&&bytes[1]===216&&bytes[2]===255&&bytes.at(-2)===255&&bytes.at(-1)===217;
+        resolve(valid?'data:image/jpeg;base64,'+bytes.toString('base64'):undefined);
+      });
+      child.stdin?.on('error',()=>{});
+      child.stdin?.end(body);
+    }).finally(()=>active.delete(body));
+    active.set(body,frame);
+    return frame;
+  };
+}
+
 /** Register via the main process's trusted-sender dispatcher. Passive map reads never request Mac authorization. */
 export function registerMapService(handle, {
-  profileDir, safeStorage, nativeKeyPath, openExternal, fetchGuide, findBrowser, compressMapPhoto, rememberVenue, catalog,
+  profileDir, safeStorage, nativeKeyPath, routeMapHelper, openExternal, fetchGuide, findBrowser, compressMapPhoto, rememberVenue, catalog,
   macMaps = process.platform === 'darwin',
 }) {
   registerRouteArtService(handle,{profileDir,safeStorage});
+  if(macMaps)handle('trip-map-frame',routeMapReader(routeMapHelper));
   const keyFile = path.join(profileDir, 'google-maps-browser.key');
   const automaticAccess = nativeKeyPath ? macMapKeyAccess(nativeKeyPath, keyFile) : undefined;
   const mapsKey = createMapKeyFile(keyFile, safeStorage, { automaticAccess });

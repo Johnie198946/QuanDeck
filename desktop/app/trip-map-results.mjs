@@ -168,10 +168,9 @@ export function readMapResult(input,raw={},guide){
     const mode=route.mode||fallback?.mode||'driving';
     const options=list(raw.cards).slice(0,8).map(card=>provider==='amap'&&card.web?
       amapCard(card,mode,stops):routeCard(card,mode)).filter(Boolean);
-    const themes=provider==='amap'?[...new Set(list(raw.themes).filter(v=>['停车','充电','加油','美食','景点','酒店','购物','地铁','公交'].includes(v)))]:[];
     if(stops.length<2||stops.some(s=>!s.label))throw Error('链接缺少起点或终点，请复制一条完整路线。');
-    return {...base,kind:'route',stops,mode,options,nearby:nearbyPlaces(raw.nearby,provider),...themes.length&&{themes},
-      heading:safe(raw.heading),notice:options.length?undefined:raw.partial?'地图需要登录，暂时只显示链接中的站点。':'地图未返回具体方案，可重试或打开原路线。'};
+    return {...base,kind:'route',stops,mode,options,nearby:provider==='google'?nearbyPlaces(raw.nearby,provider):[],
+      heading:provider==='google'?safe(raw.heading):undefined,notice:options.length?undefined:'地图未返回具体方案。'};
   }
   // A nearby suggestion can land directly on the exact place sheet.
   // Only a real sheet matching the requested name may skip the chooser.
@@ -217,7 +216,7 @@ export function readMapResult(input,raw={},guide){
   const photos=photoCandidates([...list(raw.images),...list(guide?.photos)],provider,name,url);
   const fields={name,category,address,intro,hours,transport:safe(raw.transport,260),fee:safe(raw.fee),placeId:point.placeId||match?.placeId,
     ...Number.isFinite(pin?.lat)&&Number.isFinite(pin.lon)&&{coordinates:pin.lat+', '+pin.lon}};
-  const notice=raw.partial?(provider==='google'?'地图仅显示部分内容，照片以本次可读取的为准。':'高德网页需要登录，已保留链接里的地点信息。'):
+  const notice=raw.partial?(provider==='google'?'地图仅显示部分内容，照片以本次可读取的为准。':'已保留链接中的地点信息。'):
     !raw.name&&!guide?'地图暂未返回详情，已保留链接中的信息。':undefined;
   return {...base,kind:'place',fields,notice,photos};
 }

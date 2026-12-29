@@ -723,7 +723,18 @@ if (ownsInstance) app.whenReady().then(async () => {
       .finally(() => { locating = undefined; });
     return locating;
   });
+  // Return to the same visible editor only after the browser has handed
+  // the task back. Never reopen a dismissed or minimized window.
+  ipcMain.handle('trip-map-focus', event => {
+    requireTrusted(event);
+    const owner=BrowserWindow.fromWebContents(event.sender);
+    if(!quitting&&!smokeTest&&owner&&!owner.isDestroyed()&&owner.isVisible()&&!owner.isMinimized()&&!owner.isFocused()){
+      owner.focus();
+    }
+  });
   mapService = registerMapService(handle, {
+    routeMapHelper:app.isPackaged&&process.platform==='darwin'&&!smokeTest&&!process.env.QUANDECK_TEST_DATA
+      ? path.join(path.dirname(process.execPath),'QuanDeckRouteMap') : undefined,
     rememberVenue:mapSync.rememberVenue,catalog:online.travelCatalog,
     profileDir: app.getPath('userData'), safeStorage: electron.safeStorage,
     nativeKeyPath: app.isPackaged && process.platform === 'darwin'

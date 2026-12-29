@@ -13,7 +13,7 @@ import { hasPoint, type LocatedStop, type ReadingStop } from '../../../src/data/
 import streets from '../reading-shanghai-map.svg';
 import './place-map.css';
 import {placeTripLabels,watchTripControls,type TripControlBox} from './tripLabels';
-import {tripLayer,rasterLayer} from './tripTerrain';
+import {attachTripBase,importInsets,type BaseSource} from './tripBasemap';
 
 // The bundled OpenFreeMap drawing covers precisely tile 13720/6694 at zoom 14.
 const tileOrigin = L.point(13720 * 256, 6694 * 256);
@@ -27,7 +27,7 @@ export function isOnLocalMap(place: LocatedStop) {
 
 type Props = {
   zooms?:(number|undefined)[];cameraMode?:'overview'|'stop';cameraRevision?:number;
-  details?:GoogleNotePoint[];ordered?:boolean;numbers?:number[][];paths?:PublicPath[];onVector?:(yes:boolean)=>void;
+  details?:GoogleNotePoint[];ordered?:boolean;numbers?:number[][];paths?:PublicPath[];onBase?:(source:BaseSource)=>void;night?:boolean;
   selected: LocatedStop; stops: ReadingStop[]; stopIndex: number; local: boolean; frameStops?: boolean; onSelect: (index: number) => void;
 };
 // A map with floating day tabs and a bottom place card has a smaller safe
@@ -36,6 +36,8 @@ function routeInsets(map:L.Map) {
   const style=getComputedStyle(map.getContainer()),size=map.getSize();
   const value=(name:string)=>Number.parseFloat(style.getPropertyValue(name))||42;
   const x=Math.min(value('--route-edge'),size.x/5);
+  if(map.getContainer().matches('[data-night]')&&map.getContainer().closest('.qds-map[data-import=route][data-compare]'))
+    return importInsets(size);
   return {paddingTopLeft:L.point(x,Math.min(value('--route-top'),size.y*.25)),
     paddingBottomRight:L.point(x,Math.min(value('--route-bottom'),size.y*.36))};
 }
@@ -45,13 +47,13 @@ function withLineBounds(bounds:L.LatLngBounds,paths?:PublicPath[]){
   }
   return bounds;
 }
-export function PlaceMap({selected, stops, stopIndex, local, frameStops = false, onSelect,details,ordered,numbers,paths,onVector,zooms,cameraMode,cameraRevision}: Props) {
+export function PlaceMap({selected, stops, stopIndex, local, frameStops = false, onSelect,details,ordered,numbers,paths,onBase,night=false,zooms,cameraMode,cameraRevision}: Props) {
   const canvas = useRef<HTMLDivElement>(null);
   const instance = useRef<L.Map | null>(null);
   const markers = useRef(new Map<number, L.Marker>());
   const [limits, setLimits] = useState({minus: false, plus: false});
   const [tileStatus, setTileStatus] = useState<'ready'|'loading'|'failed'>('ready');
-  const initialSelection = useRef<string | undefined>(undefined);
+  const initialSelection = useRef<{key:string;markers:string} | undefined>(undefined);
   const adjusted=useRef(false);
   const controls=useRef<TripControlBox[]>([]);
   const vehicles=useRef<L.LatLng[]>([]);
@@ -68,7 +70,12 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
   const markerData = JSON.stringify(source.map(({label, lat, lon},i) => [label,lat,lon,numbers?.[i],sequence,faces[i],zooms?.[i]]));
   const getSource = useEffectEvent(() => source);
   const fitOverview=useEffectEvent((map:L.Map)=>showAll(map));
-  const reportVector=useEffectEvent((used:boolean)=>onVector?.(used));
+  const reportSource=useEffectEvent((source:BaseSource)=>onBase?.(source));
+  const numbered=!!numbers;
+  const frameMany=useEffectEvent(()=>{
+    const rows=source.filter(hasPoint);
+    return frameStops&&rows.length>1&&rows.some(row=>row.lat!==rows[0].lat||row.lon!==rows[0].lon);
+  });
   function frameZoom(map:L.Map){
     const {x,y}=map.getSize();
     return selectedZoom&&selectedZoom<=7&&Math.min(x,y)<380?Math.max(2,selectedZoom-1):selectedZoom;
@@ -168,31 +175,13 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
     if (local) {
       L.imageOverlay(streets, localBounds, {alt:'', interactive:false}).addTo(map);
       map.setMaxBounds(localBounds);
-    } else {
-      function showLayer(layer:L.GridLayer,vector:boolean){
-        reportVector(vector);
-        let loaded=false;
-        layer.on('loading',()=>{loaded=false});
-        layer.on('tileload',()=>{if(map.hasLayer(layer)){loaded=true;setTileStatus('ready')}});
-        layer.on('load',()=>{if(map.hasLayer(layer))setTileStatus(loaded?'ready':'failed')});
-        if(vector)layer.once('tileerror',()=>{
-          if(instance.current!==map||!map.hasLayer(layer))return;
-          layer.remove();showLayer(rasterLayer(),false);
-        });
-        layer.addTo(map);
-      }
-      const tiles=numbers&&tripLayer();
-      showLayer(tiles||rasterLayer(),!!tiles);
     }
-    const positions = getSource().filter(hasPoint).map(stop => L.latLng(stop.lat, stop.lon));
-    const bounds = L.latLngBounds(positions);
-    const frameAll = frameStops && positions.length > 1 && !bounds.getNorthEast().equals(bounds.getSouthWest());
     adjusted.current=cameraMode==='stop'&&stopIndex>=0;
     const host = canvas.current.parentElement!;
     const manual = () => { adjusted.current = true; };
     host.addEventListener('pointerdown', manual);
     host.addEventListener('keydown', manual);
-    if(frameAll&&!adjusted.current)fitOverview(map);
+    if(frameMany()&&!adjusted.current)fitOverview(map);
     else map.setView(getCenter(), local ? 17 : frameZoom(map)??15, {animate:false});
     const updateSize = () => {
       map.invalidateSize({animate:false});
@@ -203,9 +192,9 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
         if (!Number.isFinite(min)) return;
         map.setMinZoom(min);
         if (adjusted.current) map.panInsideBounds(localBounds,{animate:false});
-        else if (!frameAll) map.setView(getCenter(), Math.min(19, min+0.9), {animate:false});
+        else if (!frameMany()) map.setView(getCenter(), Math.min(19, min+0.9), {animate:false});
       }
-      if (!adjusted.current && frameAll)fitOverview(map);
+      if (!adjusted.current && frameMany())fitOverview(map);
       else if (!adjusted.current && !local) map.panTo(getCenter(),{animate:false});
     };
     const updateZoom = () => setLimits({
@@ -213,9 +202,35 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
     });
     const observer = new ResizeObserver(() => { updateSize(); updateZoom(); });
     observer.observe(canvas.current);
+    // The floating route sheet can fold without resizing the canvas.
+    const sheet=canvas.current.closest('.qds-map[data-import]');
+    const layout=new MutationObserver(()=>{
+      if(!adjusted.current&&frameMany())fitOverview(map);
+    });
+    if(sheet)layout.observe(sheet,{attributes:true,attributeFilter:['data-compare']});
     map.on('zoomend zoomlevelschange', updateZoom);
     updateSize();
     updateZoom();
+    const cancelBase=local?undefined:attachTripBase(map,numbered,night,reportSource,setTileStatus);
+    map.on('move zoomend resize viewreset', arrange);
+    const unwatch=numbered?watchTripControls(map.getContainer(),boxes=>{controls.current=boxes;arrange()}):undefined;
+    return () => {
+      cancelBase?.();
+      unwatch?.();
+      controls.current=[];
+      observer.disconnect();
+      layout.disconnect();
+      host.removeEventListener('pointerdown', manual);
+      host.removeEventListener('keydown', manual);
+      map.remove();
+      instance.current = null;
+    };
+  }, [local, numbered, night, frameStops]);
+  // An import first knows its endpoints, then receives the selected route.
+  // Rebuild only the markers while preserving the map, its tiles and camera.
+  useLayoutEffect(()=>{
+    const map=instance.current;
+    if(!map)return;
     getSource().forEach((stop,index) => {
       if (!hasPoint(stop) || (local && !isOnLocalMap(stop))) return;
       const pin = document.createElement('span'), label = document.createElement('span');
@@ -266,32 +281,25 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
         }
       });
     });
-    map.on('move zoomend resize viewreset', arrange);
-    const unwatch=numbers?watchTripControls(map.getContainer(),boxes=>{controls.current=boxes;arrange()}):undefined;
     arrange();
-    return () => {
-      unwatch?.();
-      controls.current=[];
-      observer.disconnect();
-      host.removeEventListener('pointerdown', manual);
-      host.removeEventListener('keydown', manual);
+    return ()=>{
+      for(const pin of markers.current.values())pin.remove();
       markers.current.clear();
-      map.remove();
-      instance.current = null;
     };
-  }, [local, markerData, frameStops]);
+  }, [local, numbered, night, markerData, frameStops]);
   useLayoutEffect(() => {
     const key = [selected.lat,selected.lon,stopIndex,cameraMode,cameraRevision].join(',');
-    if (initialSelection.current !== undefined && initialSelection.current !== key) {
-      const map=instance.current;
-      if(cameraMode==='overview'&&map)showAll(map,!effectsReduced());
-      else if(numbers&&map&&stopIndex>=0){
+    const previous=initialSelection.current;
+    const map=instance.current;
+    if (map&&previous&&(previous.markers!==markerData||previous.key!==key)) {
+      const animate=!effectsReduced();
+      if(cameraMode==='overview'||!cameraMode&&frameMany()&&previous.markers!==markerData)showAll(map,animate);
+      else if(numbers&&stopIndex>=0){
         adjusted.current=true;
-        const animate=!effectsReduced();
-        map.setView([selected.lat,selected.lon],frameZoom(map)??Math.max(14,map.getZoom()),{animate,duration:.26});
-      }else map?.panTo([selected.lat,selected.lon], {animate:false});
+        map.setView([selected.lat,selected.lon],frameZoom(map)??Math.max(14,map.getZoom()),{animate,duration:.36});
+      }else map.panTo([selected.lat,selected.lon], {animate:false});
     }
-    initialSelection.current = key;
+    initialSelection.current = {key,markers:markerData};
     arrange();
   }, [selected.lat,selected.lon,stopIndex,markerData,local,frameStops,cameraMode,cameraRevision,selectedZoom]);
   useLayoutEffect(()=>{
@@ -317,10 +325,10 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
     }
     arrange();
     return ()=>{vehicles.current=[];group.remove()};
-  },[paths,local,markerData,frameStops]);
+  },[paths,local,numbered,night,markerData,frameStops]);
   return <>
-    <div ref={canvas} className="qr-map-canvas" data-frame-stops={frameStops || undefined} role="group" aria-label={selected.label+'周边地图'}/>
-    {tileStatus !== 'ready' && <span role="status" className="qr-map-unavailable">{tileStatus === 'loading' ? <><LoadingDots/>正在载入地图底图…</> : '底图暂时无法载入，地点仍可查看'}</span>}
+    <div ref={canvas} className="qr-map-canvas" data-night={night||undefined} data-frame-stops={frameStops || undefined} role="group" aria-label={selected.label+'周边地图'}/>
+    {tileStatus !== 'ready' && !(night&&tileStatus==='loading') && <span role="status" className="qr-map-unavailable">{tileStatus === 'loading' ? <><LoadingDots/>正在载入地图底图…</> : '底图暂时无法载入，地点仍可查看'}</span>}
     <div className="qr-map-zoom" data-fit-stops={numbers&&stops.length>1||undefined} role="group" aria-label="地图工具">
       {numbers&&stops.length>1&&<button type="button" aria-label="查看全部站点" title="查看全部站点" onClick={()=>{
         const map=instance.current;

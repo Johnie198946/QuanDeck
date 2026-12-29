@@ -82,27 +82,31 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
   page.on('requestfailed',r=>{if(r.url().startsWith(origin)&&/script|document/.test(r.resourceType()))console.error('load',r.url().slice(0,110),r.failure()?.errorText)});
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
-  const verification=[];
+  let returns=0,release,paused;
+  const pause=()=>{
+    paused=new Promise(resolve=>{release=()=>{paused=undefined;resolve()}});
+  };
+  await page.exposeFunction('focusTestMap',()=>{returns++});
   await page.exposeFunction('readTestMap',async (url,action)=>{
+    assert.equal(action,undefined);
     calls.push(url);
     const input=mapLink(url);
-    if(input?.kind==='short'&&input.provider==='amap')return {
-      ...readMapResult(mapLink(motorcycle),{partial:true}),verification:'waiting'};
+    if(input?.kind==='short'&&input.provider==='amap')return {...twoWheeler(mapLink(motorcycle)),returned:true};
     if(input?.kind==='short')return route;
     if(input?.kind==='route'&&url.includes('policy=3'))throw Error('reader unavailable');
-    if(action)verification.push([input.kind,action]);
     if(url===mapLink(routeURL).url)return route;
     if(url===mapLink(nightURL).url)return night;
-    if(url===motorcycle&&action!=='resume')
-      return {...readMapResult(input,{partial:true}),verification:'waiting',notice:'请在刚打开的 Ego Lite 窗口登录高德或完成验证。看到路线方案后，保留页面并返回这里继续。'};
-    if(url===motorcycle||url===bike)return twoWheeler(input);
+    if(url===motorcycle){
+      await paused;
+      return {...twoWheeler(input),returned:true,themes:['停车','充电','加油','景点','酒店']};
+    }
+    if(url===bike)return twoWheeler(input);
     if(url===mapLink(placeURL).url){
       const {photos,...preview}=place;
       return {...preview,photoCount:photos.length,photoKey:'sample-gallery'};
     }
     if(input?.provider==='amap'&&url.includes('/ssr/')){
-      if(url.includes('policy=2')||input.place?.poi===pois[0].id&&action!=='resume')
-        return {...readMapResult(input,{partial:true}),verification:action==='verify'?'waiting':'available'};
+      if(url.includes('policy=2'))return readMapResult(input,{});
       const {photos,venue,...preview}=await readAmap(input,'example-only',service);
       return photos?.length?{...preview,photoKey:'example-'+input.place.poi}:preview;
     }
@@ -131,7 +135,7 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
       picture.width=120;picture.height=80;
       picture.getContext('2d').fillRect(10,10,60,20);
       window.quandeckDesktop={
-        readTripMap:window.readTestMap,
+        readTripMap:window.readTestMap,focusTripMap:window.focusTestMap,
         readTripMapPhotos:async ticket=>{
           if(ticket.startsWith('example-')){
             picture.getContext('2d').fillStyle='#286479';
@@ -200,8 +204,22 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
     const create=page.locator('.qds-capture-dialog').first();
     const inDialog=create.locator('.qds-ride-options article>button');
     const reads=calls.length;
+    // Native snapshots are in-memory views. The dialog warms one before
+    // opening the map, and a later zoom can fall back to the vector layer.
+    await page.evaluate(()=>{
+      window.mapViews=[];
+      window.quandeckDesktop.routeMapFrame=async view=>{
+        window.mapViews.push(view);
+        const backing=document.createElement('canvas');
+        backing.width=view.width;backing.height=view.height;
+        backing.getContext('2d').fillRect(0,0,view.width,view.height);
+        return backing.toDataURL();
+      };
+    });
     await paste(create.getByLabel('粘贴地点资料'),shares[7]);
     await create.getByText(/请在旅行地图的搜索框|个方案|仅起终点/).first().waitFor();
+    await page.waitForFunction(()=>window.mapViews.length>0);
+    assert.deepEqual(await page.evaluate(()=>Object.keys(window.mapViews[0]).sort()),['height','lat','lon','width','zoom']);
     await snap('dialog-route');
     assert.doesNotMatch(await create.innerText(),/请在旅行地图的搜索框/);
     assert.equal(await inDialog.count(),2);
@@ -216,6 +234,26 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
     await page.locator('.qds-map[data-import=route] path[stroke="#e06322"]').waitFor({state:'attached'});
     assert.equal(await page.locator('.qds-ride-options article>button').nth(1).getAttribute('aria-pressed'),'true');
     assert.equal(calls.length,reads+1,'hand off the snapshot, not another provider request');
+    await page.locator('[data-base=apple] .qd-apple-map').first().waitFor();
+    assert.equal(await page.evaluate(()=>window.mapViews.length),1,'same overview reuses the prepared image');
+    await page.evaluate(()=>{
+      window.quandeckDesktop.routeMapFrame=async()=>undefined;
+      window.vectorReads=[];
+      window.quandeckDesktop.atlasArtTile=async tile=>{
+        window.vectorReads.push(tile);
+        // Empty but valid synthetic Mapbox Vector Tile layer.
+        return {vector:btoa(String.fromCharCode(26,9,10,5,119,97,116,101,114,120,2))};
+      };
+    });
+    await button('放大地图').click();
+    await page.locator('[data-base=vector] canvas.leaflet-tile-loaded').first().waitFor();
+    await page.locator('.qd-apple-map').waitFor({state:'detached'});
+    assert.equal(await page.evaluate(()=>window.vectorReads.every(v=>v.vectorOnly)),true);
+    assert.match(await page.locator('.qd-public-trip .qr-map-source').innerText(),/OpenFreeMap/);
+    await page.evaluate(()=>{
+      delete window.quandeckDesktop.routeMapFrame;
+      delete window.quandeckDesktop.atlasArtTile;
+    });
     assert.equal(commits,0);
     assert.equal((await readNote()).studio.mapRoutes,undefined);
     await button('清除地图搜索').click();
@@ -327,7 +365,11 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
     await page.setViewportSize({width:1000,height:730});
     await snap('map-narrow');
     assert.equal(await page.locator('.qds-map-options').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
-    await button('移除路线').click();await button('确认移除').click();
+    assert.doesNotMatch(await page.locator('.qds-ride footer').innerText(),/高德地图|移除路线|重新查询/);
+    await button('移除路线').click();
+    await page.locator('.qds-ride-headline').getByRole('button',{name:'取消',exact:true}).click();
+    assert.equal(await button('确认移除').count(),0);
+    await button('移除路线').press('Enter');await button('确认移除').click();
     await page.locator('.qds-ride').waitFor({state:'hidden'});
     assert.equal((await readNote()).studio.mapRoutes,undefined);
     await showSearch();
@@ -356,8 +398,7 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
     const places=[];
     for(const [i,poi] of pois.entries()){
       if(i===0){
-        await button('去高德验证',form).click();
-        await button('我已验证，继续读取',form).press('Enter');
+        assert.equal(await form.getByText(/去高德验证|我已验证/).count(),0);
         assert.equal((await readNote()).studio.userPlaces.length,3);
       }
       await page.waitForFunction(name=>document.querySelector('[aria-label="卡片标题"]')?.value===name,poi.name);
@@ -375,7 +416,8 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
     await rides.first().waitFor();
     assert.equal(await rides.count(),2);
     assert.match(await rides.first().innerText(),/过路费 ¥8/);
-    assert.equal(await page.locator('.qds-ride-near button').count(),2);
+    assert.equal(await page.locator('.qds-ride-near,.qds-amap-topics,.qds-ride-source').count(),0);
+    assert.doesNotMatch(await page.locator('.qds-ride').innerText(),/重新查询|路线仅账号可见|周边|去高德验证/);
     await page.locator('.qds-ride-detail summary').first().click();
     assert.match(await detail.innerText(),/右转进入机场路/);
     await onMap.first().waitFor({state:'attached'});
@@ -397,10 +439,8 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
     await button('保存路线').click();await button('已保存').waitFor();
     await button('清除地图搜索').click();await showSearch();
     await paste(search,shares[6].replace('policy=1','policy=2'));
-    await button('去高德验证').press('Enter');
-    await button('我已验证，继续读取').click();
-    await button('去高德验证').waitFor();
-    assert.deepEqual(verification,[['place','verify'],['place','resume'],['route','verify'],['route','resume']]);
+    await button('仅存起终点').waitFor();
+    assert.equal(await page.getByText(/去高德验证|我已验证/).count(),0);
     assert.equal((await readNote()).studio.mapRoutes.length,2);
     await button('仅存起终点').waitFor();
     assert.equal(await rides.count(),0);
@@ -421,7 +461,7 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
       assert.match(await rows.nth(2).innerText(),/过路费 ¥8/);
       if(tab==='想法'){
         await rows.first().press('Enter');
-        await page.getByText(/只保存了起终点和高德原链接/).waitFor();
+        await page.getByText(/已保存起终点。/).waitFor();
         assert.equal(await rides.count(),0);
       }else{
         await rows.nth(1).click();
@@ -443,7 +483,7 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
     await source.fill(shares[7].replace('policy=0','policy=3'));
     await button('仅存起终点',create).waitFor();
     assert.equal(await inDialog.count(),0);
-    assert.match(await create.innerText(),/未取得实际线路/);
+    assert.match(await create.innerText(),/暂无完整路线/);
     await snap('dialog-endpoints');
     await button('返回填写地点',create).click();
     await source.fill('https://maps.app.goo.gl/TestRoute');
@@ -531,7 +571,10 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
       document.addEventListener('animationstart',e=>{if(e.animationName.startsWith('qds-'))window.ticketAnimation.push(e.animationName)});
     });
     await fastest.click();
-    await page.waitForFunction(()=>window.ticketAnimation.includes('qds-transfer'));
+    await page.waitForFunction(()=>window.ticketAnimation.includes('qds-trace-draw'));
+    assert.equal(await page.evaluate(()=>window.ticketAnimation.includes('qds-transfer')),false);
+    assert.ok(await page.locator('.qds-ride-options [aria-expanded=true] .qds-ride-trace>span').first()
+      .evaluate(el=>parseFloat(getComputedStyle(el,'::before').animationDuration)>=.7));
     assert.equal(await rides.nth(3).getAttribute('aria-expanded'),'true');
     await page.locator('.qds-ride-detail [data-vehicle=train]').waitFor();
     await rides.nth(3).press('Enter');
@@ -542,16 +585,53 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
     assert.equal(await page.locator('.qds-ride-trace').evaluate(n=>n.getAnimations({subtree:true}).length),0);
     await page.evaluate(()=>document.documentElement.removeAttribute('data-motion'));
     await page.emulateMedia({reducedMotion:'reduce'});
+    // Use only the shared vector interface, as on Windows.
+    await page.evaluate(()=>{
+      window.vectorReads=[];
+      window.quandeckDesktop.atlasArtTile=async tile=>{
+        window.vectorReads.push(tile);
+        return {vector:btoa(String.fromCharCode(26,9,10,5,119,97,116,101,114,120,2))};
+      };
+    });
+    pause();
     await paste(rides.first(),pasteShares([motorcycle]));
-    const resume=button('我已验证，继续读取');
-    await resume.waitFor();
+    const waiting=page.locator('.qds-import-wait');
+    await waiting.waitFor();
     await snap('login');
-    assert.match(await page.locator('.qds-ride').innerText(),/摩托车/);
+    assert.match(await waiting.innerText(),/摩托车/);
+    assert.doesNotMatch(await waiting.innerText(),/验证|登录|Ego|打开原链接/);
+    assert.equal(await page.locator('.qds-ride,.qds-ride-gate').count(),0);
     assert.equal(await onMap.count(),0);
     assert.equal(commits,baseline);
-    await resume.press('Enter');
+    assert.equal(returns,0);
+    await page.locator('[data-base=vector] canvas.leaflet-tile-loaded').first().waitFor();
+    assert.equal(await page.evaluate(()=>window.vectorReads.every(v=>v.vectorOnly)),true);
+    const mapBeforeRead=await page.locator('[data-base=vector] .leaflet-map-pane').elementHandle();
+    release();
     await onMap.first().waitFor({state:'attached'});
     assert.equal(await onMap.first().getAttribute('data-vehicle'),'motorcycle');
+    assert.equal(returns,1);
+    assert.ok(await mapBeforeRead.evaluate(el=>el.isConnected),'the pending viewport survives login');
+    const inView=await page.evaluate(()=>{
+      const edge=document.querySelector('.qds-map-find').getBoundingClientRect().right;
+      return [...document.querySelectorAll('.qr-map-marker')].every(el=>el.getBoundingClientRect().left>edge);
+    });
+    assert.equal(inView,true,'the route remains visible beside the floating panel');
+    for(const width of [1090,940,1440]){
+      await page.setViewportSize({width,height:width===1440?900:720});
+      await page.waitForFunction(()=>{
+        const sheet=document.querySelector('.qds-map-find')?.getBoundingClientRect();
+        const pins=[...document.querySelectorAll('.qr-map-marker')];
+        return sheet&&pins.length>=2&&pins.every(el=>{
+          const pin=el.getBoundingClientRect();
+          return (pin.left>=sheet.right||pin.top>=sheet.bottom)&&pin.bottom<=innerHeight&&pin.right<=innerWidth;
+        });
+      });
+      if(width!==1440)await snap('viewport-'+width);
+    }
+    assert.doesNotMatch(await page.locator('.qds-ride').innerText(),/重新查询|路线仅账号可见|周边|验证|登录|仅起终点/);
+    assert.equal(await page.locator('.qds-amap-topics,.qds-ride-source,.qds-ride-gate').count(),0);
+    await page.evaluate(()=>{window.firstCanvas=document.querySelector('[data-import=route] .leaflet-map-pane')});
     await assertTravelVehicles(onMap);
     await assertTravelVehicles(page.locator('.qds-ride-detail [data-vehicle]'));
     assert.equal(await rides.count(),2);
@@ -567,17 +647,18 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
     assert.match(await rides.first().innerText(),/33分钟/);
     await snap('cycling');
     await paste(page.locator('.qds-map[data-import=route]'),motorcycle);
-    await resume.waitFor();
-    await resume.click();
+    await page.locator('.qds-import-wait').waitFor({state:'hidden'});
     await page.locator('.qds-ride-detail [data-vehicle=motorcycle]').waitFor();
     assert.equal(commits,baseline);
     await rides.nth(1).press('Enter');
+    assert.ok(await page.evaluate(()=>window.firstCanvas&&window.firstCanvas===document.querySelector('[data-import=route] .leaflet-map-pane')));
     await button('保存路线').click();
     await button('已保存',page.locator('.qds-ride')).waitFor();
     const record=(await readNote()).studio.mapRoutes[0];
     assert.equal(record.mode,'motorcycling');
     assert.equal(record.selected,1);
     assert.equal(record.verification,undefined);
+    assert.equal(record.returned,undefined);
     assert.equal(record.url,motorcycle);
     assert.ok(record.options[1].steps[0].coordinates.length>2);
     for(const tab of ['想法','探索']){
@@ -591,10 +672,9 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
     await paste(page.locator('body'),bike);
     await page.locator('.qds-ride-detail [data-vehicle=cycling]').waitFor();
     await paste(rides.first(),'https://surl.amap.com/demo');
-    await resume.click();
     await page.locator('.qds-ride-detail [data-vehicle=motorcycle]').waitFor();
-    assert.equal(calls.at(-1),motorcycle,'resume must use the verified expanded URL');
-    assert.deepEqual(verification.at(-1),['route','resume']);
+    assert.equal(calls.at(-1),'https://surl.amap.com/demo','the native reader owns short link expansion and login');
+    assert.equal(returns,3);
     await button('改查自行车').click();
     await page.locator('.qds-ride-detail [data-vehicle=cycling]').waitFor();
     const old=calls.length;
@@ -604,6 +684,18 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
     assert.equal(calls.length,old);
     assert.deepEqual((await readNote()).studio.turns,initial);
     assert.equal(commits,baseline+1);
+    pause();
+    await paste(rides.first(),motorcycle);
+    await page.locator('.qds-import-wait').waitFor();
+    await page.waitForFunction(()=>document.querySelector('.qds-import-wait[aria-busy=true]'));
+    await page.waitForTimeout(350);
+    assert.equal(calls.at(-1),motorcycle);
+    await button('清除地图搜索').click();
+    release();
+    await page.waitForTimeout(180);
+    assert.equal(returns,3,'late results after dismissal do not switch window focus');
+    assert.equal(await page.locator('.qds-ride').count(),0);
+    console.log('PASS native preloading · Windows vector path · Apple unavailable · dismissal during login');
     console.log('PASS overnight · ranking · motion preferences · map/card paste · same-link verification · cycle/motorcycle · private save and replay');
 
     assert.deepEqual(agentCalls,[],'map readers must not delegate extraction or fallback to an Agent');

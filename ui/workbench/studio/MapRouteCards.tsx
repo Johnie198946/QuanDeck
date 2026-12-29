@@ -41,7 +41,7 @@ export function MapRouteCards(){
           <span>{[option.via,...numbers].filter(Boolean).join(' · ')}</span>
           <small>{[time,option.eta,mapProvider(row),row.options.length+' 个方案'].filter(Boolean).join(' · ')}</small></>:
           <><span><LineIcon line={mapLineStyle(row.mode)}/>{labels[mapLineStyle(row.mode).vehicle]}</span>
-            <small>高德地图 · 仅起终点 · 可重新查询</small></>}
+            <small>仅起终点</small></>}
         </button>
       </article>;
     })}</div>

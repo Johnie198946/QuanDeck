@@ -1,10 +1,10 @@
-import {mapLink,mapLineStyle,type LineStyle,type MapMode,type MapStop} from '../../desktop/app/trip-map-link.mjs';
+import {amapPoint,mapLink,mapLineStyle,type LineStyle,type MapMode,type MapStop} from '../../desktop/app/trip-map-link.mjs';
 import type {GoogleNoteLeg,GoogleNotePoint,GoogleNoteRoute,RailwayTrack} from './noteMap';
 import type {Studio} from './travelStudio';
 import type {PlaceDetails} from './tripPlaceCapture';
 import {railSource,type TripPin,type PublicPath} from './maps/publicTrip';
 
-type MapSource={url:string;provider:'google'|'amap';checkedAt:string;notice?:string;verification?:'available'|'waiting'};
+type MapSource={url:string;provider:'google'|'amap';checkedAt:string;notice?:string;returned?:boolean};
 export type MapStation={name:string;time?:string;platform?:string;lat?:number;lon?:number;rail?:boolean};
 export type MapStep={
   style?:LineStyle;
@@ -106,6 +106,19 @@ export function importedRoute(route:Pick<MapRoutePreview,'stops'|'mode'|'options
   return {from:stops[0],to:stops.at(-1),stops,legs,mode:roadMode(route.mode),showSequence:true};
 }
 
+// MapKit's mainland street map uses the same local coordinate grid as
+// the original AMap share. The stored route and open-data layers stay
+// in WGS84. Invert our existing conversion only for the native camera.
+export function mainlandMapCenter(lat:number,lon:number){
+  let x=lon,y=lat;
+  for(let i=0;i<3;i++){
+    const point=amapPoint(x.toFixed(7)+','+y.toFixed(7));
+    if(!point?.approximate)return;
+    x+=lon-point.lon;y+=lat-point.lat;
+  }
+  return {lat:y,lon:x};
+}
+
 // Only for an explicit AMap preview. Neither an open-data claim nor a
 // directions request. The provider's already-converted geometry stays local.
 export function amapLayers(route:GoogleNoteRoute){
@@ -144,16 +157,6 @@ export function nearbyLink(p:NearbyPlace,route:MapRoutePreview){
   return 'https://www.google.com/maps/search/?api=1&query='+label;
 }
 
-export function nearbyCategory(name:string,route:MapRoutePreview){
-  const source=mapLink(route.url);
-  if(source?.provider!=='amap'||source.kind!=='route'||!route.themes?.includes(name))return;
-  const end=source.stops.at(-1);
-  if(!end?.gcj)return;
-  const [longitude,latitude]=end.gcj.split(',');
-  const query=new URLSearchParams({keyword:name,center:longitude+','+latitude,radius:'2000',callnative:'0'});
-  return 'https://uri.amap.com/search?'+query;
-}
-
 // A preview is never a plan revision or a favorite. Store only the selected
 // comparison and its provenance, with no expiring CDN links or session state.
 export function changeMapRoute(studio:Studio,expected:Pick<Studio,'briefRevision'|'membershipRevision'>,
@@ -186,6 +189,6 @@ export function changeMapRoute(studio:Studio,expected:Pick<Studio,'briefRevision
   for(const option of saved)for(const step of option.steps)step.style=mapLineStyle(step.mode,step.style);
   const item:SavedMapRoute={kind:'route',url,provider,mode,checkedAt,stops,options:saved,
     nearby,heading,selected,...route.themes?.length&&{themes:[...route.themes]},
-    ...bookmark&&{notice:'只保存了起终点和高德原链接，可重新查询方案。'},version:crypto.randomUUID()};
+    ...bookmark&&{notice:'已保存起终点。'},version:crypto.randomUUID()};
   studio.mapRoutes=[item,...rest];
 }

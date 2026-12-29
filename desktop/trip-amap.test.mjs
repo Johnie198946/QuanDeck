@@ -70,14 +70,12 @@ test('AMap drive and transit use different strategy ids, paired POIs, city codes
         }else assert.equal(p.get('destination_id'),pois[5].id);
       }else if(u.pathname.includes('regeo')){
         assert.ok(['116.39,39.87','116.42,39.92'].includes(p.get('location')));
-      }else assert.equal(p.get('location'),'116.42,39.92');
+      }else assert.fail('No destination category request is needed for a route');
       return service(u);
     };
     const preview=await readAmap(input,'example-only',fetcher);
     assert.equal(preview.options.length,2);
-    assert.equal(preview.nearby.length,2);
-    assert.equal(mapLink(preview.nearby[0].url).place.poi,pois[3].id);
-    assert.ok(preview.nearby[0].image.startsWith('https:'));
+    assert.deepEqual(preview.nearby,[]);
     assert.doesNotMatch(JSON.stringify(preview),/example-only/);
     if(!i){
       assert.deepEqual(preview.options.map(o=>o.tolls),['¥8','¥0']);
@@ -119,7 +117,7 @@ test('AMap web fallback blocks unrelated sheets, personal pins, login overlays a
   const reader=createMapImporter({browse:async()=>({partial:true,final:'https://www.amap.com/login',name:'扫码登录',
     images:[{url:'https://www.amap.com/imgs/logo.png'}]})});
   const limited=await reader.read(shares[3]);
-  assert.match(limited.notice,/登录/);
+  assert.doesNotMatch(limited.notice,/登录|验证/);
   assert.equal(limited.fields.name,pois[3].name);
   assert.ok(!limited.photoKey);
   const route=await reader.read(shares[7]);
@@ -137,46 +135,35 @@ test('AMap web fallback blocks unrelated sheets, personal pins, login overlays a
   assert.equal(fromCache.id,pois[5].id);
 });
 
-test('manual verification retains only the original AMap task space until the user resumes that link',async()=>{
+test('verification stays inside one pending read, without exposing a browser handle to the editor',async()=>{
   const {mapBrowser}=await import('./app/trip-map-import.mjs');
   const scripts=[];
-  let space;
+  let finish;
+  const approve=new Promise(resolve=>{finish=resolve});
   const browse=mapBrowser(async()=>'ego-browser',async(_,args,script)=>{
     if(args[0]==='skill')return '';
     scripts.push(script);
-    assert.doesNotMatch(script,/document\.cookie|sessionStorage|localStorage|Network\.getCookies|input\[type=password\]/);
-    assert.doesNotThrow(()=>new (Object.getPrototypeOf(async()=>{}).constructor)(script));
-    if(script.includes('task.handOff')&&!script.includes('takeOverTaskSpace')){
-      space=JSON.parse(script.match(/createTaskSpace\(("[^"]+")/)[1]);
-      return 'QD_MAP_DATA {"verification":"waiting","partial":true}';
-    }
-    if(script.includes('takeOverTaskSpace')){
-      assert.ok(script.includes(JSON.stringify(space)));
-      return 'QD_MAP_DATA '+JSON.stringify({name:pois[1].name,final:shares[1],address:pois[1].address,images:pois[1].photos.slice(1)});
-    }
-    if(script.includes('task.finish')){
-      assert.ok(script.includes(JSON.stringify(space)));
-      return '';
-    }
-    throw Error('unexpected operation');
+    assert.doesNotMatch(script,/document\.cookie|sessionStorage|localStorage|Network\.getCookies|input\[type=password\]|takeOverTaskSpace/);
+    if(script.includes('task.finish'))return '';
+    assert.match(script,/task\.handOff\(\)[\s\S]*task\.waitForControl/);
+    await approve;
+    return 'QD_MAP_DATA '+JSON.stringify({returned:true,name:pois[1].name,final:shares[1],address:pois[1].address,images:pois[1].photos.slice(1)});
   });
   const reader=createMapImporter({browse});
-  assert.throws(()=>reader.read('https://www.google.com/maps/place/Test','verify'));
-  assert.throws(()=>reader.read(shares[1],'any-other-space'));
-  const waiting=await reader.read(shares[1],'verify');
-  assert.equal(waiting.verification,'waiting');
-  assert.doesNotMatch(JSON.stringify(waiting),/QuanDeck AMap/);
+  assert.throws(()=>reader.read(shares[1],'resume'));
+  const first=reader.read(shares[1]);
+  const second=reader.read(shares[1]);
+  await new Promise(resolve=>setImmediate(resolve));
   assert.equal(scripts.length,1);
-  await reader.read(shares[1],'verify');
-  await reader.read(shares[2],'resume');
-  assert.equal(scripts.length,1);
-  const result=await reader.read(shares[1],'resume');
+  finish();
+  const result=await first;
+  assert.deepEqual(result,await second);
+  assert.equal(result.returned,true);
   assert.equal(result.fields.address,pois[1].address);
   assert.equal(result.photoCount,1);
-  assert.equal(scripts.length,3);
-  assert.match(scripts[2],/task.finish/);
-  assert.equal((await reader.read(shares[1],'resume')).verification,'available');
-  assert.equal(scripts.length,3);
+  assert.doesNotMatch(JSON.stringify(result),/QuanDeck Maps|我已验证|验证后继续/);
+  assert.equal(scripts.length,2);
+  assert.match(scripts[1],/task.finish/);
 });
 
 test('web plans keep provider colors, icons, track and fare together, reject substituted positions',async()=>{
@@ -189,7 +176,7 @@ test('web plans keep provider colors, icons, track and fare together, reject sub
   const read=()=>readMapResult(input,{cards:[card],themes:['购物','酒店','打开账户','购物']});
   const result=read(),a=result.options[0],s=a.steps[0];
   assert.equal(a.fare,'6元');
-  assert.deepEqual(result.themes,['购物','酒店']);
+  assert.equal(result.themes,undefined);
   assert.equal(s.style.color,'#00876e');
   assert.equal(s.style.icon,icon);
   assert.equal(s.first,'06:15');
@@ -242,74 +229,76 @@ test('SSR motorcycle and bicycle keep their own tab, icons and tracks without su
   assert.equal(reply.options[0].eta,'10 分钟');
 });
 
-test('login hands off the original page, stays paused on challenges and resumes only the matching route',async()=>{
+test('a genuine gate brings the original page forward and waits for Ego to return control',async()=>{
   const {mapBrowser}=await import('./app/trip-map-import.mjs');
   const input=mapLink(shares[6]);
-  let state='扫码登录',body='',current,home,visits=0,reads=0,handedOff=0,closed=0,name,ownership;
-  const page={
-    goto:async raw=>{visits++;home=current=raw},
-    waitForFunction:async()=>true,url:async()=>current,
-    snapshot:async()=>state,
-    evaluate:async fn=>{
-      if(fn.name==='amapBlocked')return fn(body);
-      reads++;
-      if(fn.name==='amapList')return {cards:[]};
-      if(fn.name==='amapPanel')return {cards:[{web:true,selected:'driving',text:'22分钟',length:'5.2公里'}]};
-      throw Error('unexpected read');
-    },
-  };
-  const task={page:()=>page,userPage:()=>page,handOff:async()=>{handedOff++;ownership='agentDelegatedToUser'},finish:async()=>{closed++}};
   const AsyncFunction=Object.getPrototypeOf(async()=>{}).constructor;
-  const browse=mapBrowser(async()=>'ego-browser',async(_,args,script)=>{
-    if(args[0]==='skill')return '';
-    let output='';
-    const execute=new AsyncFunction('console','createTaskSpace','listTaskSpaces','takeOverTaskSpace','useTaskSpace',script);
-    await execute({log:s=>{output+=s}},async id=>{name=id;ownership='active';return task},
-      async()=>[{name:'unrelated',ownership:'user'},{name,ownership}],
-      async id=>{assert.equal(id,name);assert.equal(ownership,'agentDelegatedToUser');ownership='active';return task},
-      async id=>{assert.equal(id,name);assert.equal(ownership,'active');return task});
-    return output;
-  });
-  const reader=createMapImporter({browse});
-  const blocked=await reader.read(input.url);
-  assert.equal(blocked.verification,'waiting');
-  assert.match(blocked.notice,/登录/);
-  assert.doesNotMatch(blocked.notice,/Web 服务/);
-  assert.equal(new URL(home).searchParams.get('fname'),'分享起点');
-  assert.equal(blocked.url,input.url);
-  assert.equal((await reader.read(input.url)).verification,'waiting');
-  assert.equal((await reader.read(shares[7],'resume')).verification,'available');
-  assert.equal(handedOff,1);
-  state='验证码拦截';
-  assert.equal((await reader.read(input.url,'resume')).verification,'waiting');
-  assert.equal(handedOff,2);
-  state='路线方案';
-  body='请先登录高德地图';
-  assert.equal((await reader.read(input.url,'resume')).verification,'waiting');
-  body='登录\n路线方案';
-  assert.equal(handedOff,3);
-  for(const changed of [home.replace('type=0','type=4'),home.replace('policy=1','policy=2'),home.replace('116.39','116.49'),
-    home+'&type=0',home.replace('www.amap.com','example.org'),home.replace('BEXAMPLE06','BEXAMPLE07')]){
-    current=changed;
-    const mismatch=await reader.read(input.url,'resume');
-    assert.equal(mismatch.verification,'waiting');
-    assert.match(mismatch.notice,/不一致/);
+  async function scenario({change=url=>url,abandon=false,transient=false,blockedTwice=false}={}){
+    const events=[];
+    let current,owned=true,blocked=true,visits=0,checks=0,ready=0;
+    const page={
+      goto:async raw=>{visits++;current=raw},
+      waitForFunction:async(_fn,_args,options)=>{
+        if(transient&&options.timeout===1450)blocked=false;
+        if(options.timeout===9200)ready++;
+      },
+      url:async()=>{assert.ok(owned);return current},
+      snapshot:async()=>{assert.ok(owned);return blocked?'扫码登录':'登录\n路线方案'},
+      cdp:async method=>{assert.equal(method,'Page.bringToFront');events.push('front')},
+      evaluate:async fn=>{
+        assert.ok(owned);
+        if(fn.name==='amapBlocked')return blocked;
+        assert.equal(blocked,false);
+        if(fn.name==='amapList'){
+          assert.ok(ready>=2,'wait for the route after the login sheet disappears');
+          return {cards:[]};
+        }
+        if(fn.name==='amapPanel'){
+          events.push('read');
+          return {cards:[{web:true,selected:'driving',text:'22分钟',length:'5.2公里'}]};
+        }
+        throw Error('unexpected read');
+      },
+    };
+    const task={page:key=>{assert.equal(key,'p1');return page},
+      handOff:async()=>{events.push('handoff');owned=false},
+      waitForControl:async({timeout})=>{
+        assert.ok(timeout>0&&timeout<=900000);
+        events.push('wait');
+        if(abandon)throw Error('expired');
+        owned=true;blocked=blockedTwice&&checks++===0;current=change(current);
+      }};
+    const browse=mapBrowser(async()=>'ego-browser',async(_,args,script)=>{
+      if(args[0]==='skill')return '';
+      if(script.includes('task.finish')){assert.ok(owned);events.push('close');return ''}
+      let output='';
+      await new AsyncFunction('console','createTaskSpace',script)({log:s=>{output+=s}},async()=>task);
+      return output;
+    });
+    const result=await createMapImporter({browse}).read(input.url);
+    assert.equal(visits,1);
+    assert.equal(result.url,input.url);
+    assert.doesNotMatch(JSON.stringify(result),/我已验证|Ego Lite 窗口|登录后|verification/);
+    return {result,events};
   }
-  assert.equal(visits,1);
-  assert.equal(closed,0);
-  assert.equal(reads,0);
-  const same=new URL(home);
-  same.searchParams.set('flat','39.87');
-  same.searchParams.sort();
-  current=same.href;
-  const done=await reader.read(input.url,'resume');
-  assert.equal(done.options.length,1);
-  assert.equal(done.verification,undefined);
-  assert.equal(done.options[0].eta,'22分钟');
-  assert.equal(visits,1);
-  assert.equal(closed,1);
-  assert.match((await reader.read(input.url,'resume')).notice,/过期/);
-  assert.equal(reads,2);
+  const {result,events}=await scenario({change:href=>{
+    const same=new URL(href);assert.equal(same.searchParams.get('fname'),'分享起点');
+    same.searchParams.set('flat','39.87');same.searchParams.sort();return same.href;
+  }});
+  assert.deepEqual(events,['front','handoff','wait','read','close']);
+  assert.equal(result.options[0].eta,'22分钟');
+  assert.equal(result.returned,true);
+  assert.deepEqual((await scenario({transient:true})).events,['read','close']);
+  assert.deepEqual((await scenario({blockedTwice:true})).events,['front','handoff','wait','front','handoff','wait','read','close']);
+  assert.deepEqual((await scenario({abandon:true})).events,['front','handoff','wait']);
+  for(const change of [url=>url.replace('type=0','type=4'),url=>url.replace('policy=1','policy=2'),url=>url.replace('116.39','116.49'),
+    url=>url+'&type=0',url=>url.replace('www.amap.com','example.org'),url=>url.replace('BEXAMPLE06','BEXAMPLE07')]){
+    const mismatch=await scenario({change});
+    assert.deepEqual(mismatch.events,['front','handoff','wait','close']);
+    assert.equal(mismatch.result.options.length,0);
+    assert.equal(mismatch.result.returned,undefined);
+    assert.match(mismatch.result.notice,/页面已改变/);
+  }
 });
 
 test('a challenge when opening a plan stops further detail clicks',async()=>{
@@ -326,12 +315,13 @@ test('AMap short links bind the handoff to a validated full destination only',as
   const short='https://surl.amap.com/demo';
   const reader=createMapImporter({browse:async(input,action)=>{
     opened.push([input.url,action]);
-    return input.kind==='short'?{final:shares[6],partial:true}:{verification:'waiting',partial:true};
+    return input.kind==='short'?{final:shares[6],partial:true}:{returned:true,cards:[{web:true,selected:'driving',text:'17分钟'}]};
   }});
   const result=await reader.read(short);
-  assert.equal(result.verification,'waiting');
+  assert.equal(result.options[0].eta,'17分钟');
+  assert.equal(result.returned,true);
   assert.equal(result.url,mapLink(shares[6]).url);
-  assert.deepEqual(opened,[[short,undefined],[result.url,'verify']]);
+  assert.deepEqual(opened,[[short,undefined],[result.url,undefined]]);
   assert.throws(()=>reader.read(short,'resume'));
 });
 
@@ -341,7 +331,7 @@ test('distinguish an unavailable browser, onboarding and an empty AMap response'
     [mapBrowser(async()=>'ego-browser',async()=>'Please complete the onboarding process first.'),/首次使用引导/],
     [async()=>({}),/尚未读到路线方案/]]){
     const result=await createMapImporter({browse}).read(shares[6]);
-    assert.equal(result.verification,'available');
+    assert.equal(result.returned,undefined);
     assert.match(result.notice,pattern);
     assert.doesNotMatch(result.notice,/Web 服务|native failure/);
   }

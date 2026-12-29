@@ -113,7 +113,7 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
   const reading=useMapImport(replay||shelf?undefined:clip.link,incoming?.route);
   const journey=replay||(reading.preview?.kind==='route'?reading.preview:undefined);
   const linkLabel=clip.link&&(batch.length>1?batch.length+' 条地图链接':journey?expanded?'':routeTitle(journey):
-    reading.preview?.kind==='place'?reading.preview.fields.name:clip.fields.name||'正在识别地图链接…');
+    reading.preview?.kind==='place'?reading.preview.fields.name:expanded&&clip.link.kind!=='place'?'':clip.fields.name||'正在识别地图链接…');
   const routePending=!journey&&(clip.link?.kind==='route'||clip.link?.kind==='short'&&!reading.preview);
   const preview=useMemo(():GoogleNoteRoute|undefined=>{
     if(journey)return importedRoute(journey,option);
@@ -380,7 +380,7 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
   return <section className="qds-atlas" ref={atlas} aria-label="旅行地图" data-rail={rail||undefined}
     data-pending-stops={!preview&&!showRaw&&pending.length?unresolved.join(','):undefined}>
     {preview?<div className="qds-map" data-import={journey||routePending?'route':'place'} data-compare={expanded||undefined}>
-      <TripMap key={option} scopeRoute={preview} amapPreview={(journey?.provider||clip.link?.provider)==='amap'} items={[]} camera={{revision:option+1}} onFocus={()=>expand(false)}/>
+      <TripMap scopeRoute={preview} amapPreview={(journey?.provider||clip.link?.provider)==='amap'} items={[]} camera={{revision:option+1}} onFocus={()=>expand(false)}/>
     </div>:target&&route?<div className="qds-map"><TripMap owner={layer?undefined:note.id} scopeRoute={route} items={!layer&&typeof scope==='number'?plan?.days[scope]?.items||[]:[]}
       camera={{point:index==null&&selected<0?undefined:target.point,revision:index==null?0:index+1}}
       onFocus={(p,point)=>{const n=entries.findIndex(e=>e.point===p);if(n!==-1){if(point)hit({key:pinKey(entries[n]),point});focus(n);expand(false)}}}/></div>:
@@ -493,16 +493,13 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
         </div>)}
       </div>}
       {openResults&&(!chatLayer||!!matches.length)&&<div className="qds-map-options" data-creating={newPlace||undefined}>
-        {!chatLayer&&!journey&&<div className="qds-near-label"><span role="status">{shelf?'已存路线':clip.link?(clip.link.provider==='amap'?'高德地图':'Google Maps')+(routePending?' · 解析链接':' · 地点'):round?summary:along?heading:link?new URL(link).hostname:creating?'创建地点':composing?'正在输入…':loading?(localCount?'地点库 · '+localCount+' 处，查找更多…':'正在查找地点…'):remoteCount?'Google Maps · '+remoteCount+' 处'+(localCount?'，本地 '+localCount+' 处':''):lookup.status|| (matches.length?(lookup.rows.length?'在线地点库':'本次旅行')+' · '+matches.length+' 处':failed?'地图服务暂不可用，可先记下地点':center?'附近暂无匹配，试试扩大范围':'本次旅行 · 可先存名字')}</span>
+        {!chatLayer&&!journey&&!routePending&&<div className="qds-near-label"><span role="status">{shelf?'已存路线':clip.link?(clip.link.provider==='amap'?'高德地图':'Google Maps')+' · 地点':round?summary:along?heading:link?new URL(link).hostname:creating?'创建地点':composing?'正在输入…':loading?(localCount?'地点库 · '+localCount+' 处，查找更多…':'正在查找地点…'):remoteCount?'Google Maps · '+remoteCount+' 处'+(localCount?'，本地 '+localCount+' 处':''):lookup.status|| (matches.length?(lookup.rows.length?'在线地点库':'本次旅行')+' · '+matches.length+' 处':failed?'地图服务暂不可用，可先记下地点':center?'附近暂无匹配，试试扩大范围':'本次旅行 · 可先存名字')}</span>
           <button type="button" className="qds-text" onClick={()=>expand(false)}>收起</button></div>}
         <MapBatchTabs batch={batch} part={part} choose={i=>{setPart(i);selectOption(0)}}/>
         {shelf?<MapRouteShelf rows={studio.mapRoutes||[]} choose={row=>{
           change(row.url);openSaved(row);selectOption(row.selected);
         }}/>:journey?<MapImportPanel key={journey.url+journey.checkedAt} route={journey} selected={option} select={selectOption}
-          refresh={()=>{openSaved(undefined);selectOption(0);reading.retry()}} replace={replaceMapLink}
-          verify={replay&&replay.provider==='amap'&&!replay.options.length?()=>{
-            openSaved(undefined);selectOption(0);reading.startVerification(replay.url);
-          }:reading.verify} close={reset}/>:
+          replace={replaceMapLink} close={reset}/>:
           routePending&&clip.link?<MapImportWait link={clip.link} reading={reading}/>:newPlace?<PlaceCapture key={activeText} text={activeText} inline full={creating} formRef={creation} done={saved}
             mapReading={reading} batch={batch} onMapPaste={change} onMapPick={replaceMapLink}/>:matches.map((p,i)=>
           <div key={p.key} data-active={current===i||undefined} id={'qds-map-option-'+i}>

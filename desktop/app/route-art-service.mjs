@@ -18,7 +18,11 @@ async function publicFetch(url,ms=9000) {
   // System proxy and network policies can differ between Node and the desktop Chromium session.
   if(process.versions.electron){
     const {net}=await import('electron');
-    transports.push((input,options)=>net.fetch(input,options));
+    // Desktop map requests should honor the system proxy immediately.
+    // These are public tiles, independent of any signed-in web session.
+    const system=(input,options)=>net.fetch(input,{...options,credentials:'omit'});
+    if(url.startsWith('https://tiles.openfreemap.org/'))transports.unshift(system);
+    else transports.push(system);
   }
   for(const transport of transports){
     try{

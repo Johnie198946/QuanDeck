@@ -250,8 +250,6 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
         {held&&!replaced&&!warning&&<button type="button" className="qds-text" onClick={()=>confirm(true)}>仍用这份资料</button>}
       </div>}
       {!replaced&&page.current?.notice&&<small className="qds-meta">{page.current.notice}</small>}
-      {!replaced&&link&&map.verify&&<button type="button" className="qds-action qds-amap-verify" onClick={map.verify}>
-        <Icon name="external" size={14}/>{map.verifyLabel}</button>}
       {!replaced&&link?.provider==='amap'&&link.kind==='place'&&link.place.parentPoi&&!verified&&
         <small className="qds-meta">{original.fields.coordinates?'已按同批路线的终点编号定位，坐标为近似值。':
           '链接指向「'+(link.place.parentLabel||'场所')+'」内的子地点，请核对具体名称后保存。'}</small>}
@@ -321,6 +319,13 @@ function CaptureRoute({link,reading,back,replace,leave,batch,onSaved}:{
   const button=useRef<HTMLButtonElement>(null);
   useLayoutEffect(()=>button.current?.focus({preventScroll:true}),[]);
   const route=reading.preview?.kind==='route'?reading.preview:undefined;
+  const source=link.kind==='route'?link:route;
+  useEffect(()=>{
+    if(source?.provider!=='amap')return;
+    let active=true;
+    void import('../map/tripBasemap').then(m=>{if(active)m.warmRoute(source.stops)}).catch(()=>{});
+    return ()=>{active=false};
+  },[source?.url]);
   function returnToPlace(){
     const dialog=button.current?.closest('dialog');
     back();
@@ -333,10 +338,8 @@ function CaptureRoute({link,reading,back,replace,leave,batch,onSaved}:{
   }}>
     <div className="qds-capture-route-head">
       <button ref={button} type="button" className="qds-text qds-route-back" onClick={returnToPlace}><Icon name="chevron-left" size={14}/>返回填写地点</button>
-      {!route&&<small>{link.provider==='amap'?'高德地图':'Google Maps'}</small>}
     </div>
     {route?<MapImportPanel key={route.checkedAt} route={route} selected={selected} select={select} close={returnToPlace} replace={replace}
-      refresh={()=>{select(0);reading.retry()}} verify={reading.verify&&(()=>{select(0);reading.verify?.()})}
       addNearby={add} onSaved={onSaved} view={leave&&(()=>{leave();showMapRoute({route,selected,batch:batch?.includes(route.url)?batch:undefined})})}/>:
       <MapImportWait link={link} reading={reading}/>}
     {nearby&&<PlaceCaptureDialog editor={{text:nearby}} close={()=>add(undefined)}/>}

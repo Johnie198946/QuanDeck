@@ -13,8 +13,6 @@ const clock=value=>{
   if(m)return m[1].padStart(2,'0')+':'+m[2];
 };
 const poiId=value=>typeof value==='string'&&/^[A-Z][A-Z0-9]{7,19}$/.test(value);
-const placeUrl=poi=>'https://uri.amap.com/marker?'+new URLSearchParams({position:poi.location,coordinate:'gaode',name:poi.name,
-  ...poiId(poi.id)&&{poiid:poi.id}});
 // Preserve raw GCJ-02 in the private link, round only at the service boundary.
 const servicePoint=value=>value.split(',').map(n=>String(+Number(n).toFixed(6))).join(',');
 const imageUrl=value=>photoAddress(typeof value==='string'?value.replace(/^http:/,'https:'):undefined,'amap');
@@ -173,18 +171,8 @@ export async function readAmap(input,key,fetcher=fetch){
     params.AlternativeRoute='5';
   }
   if(mode==='driving'&&stops.length>2)params.waypoints=stops.slice(1,-1).map(s=>servicePoint(s.gcj)).join(';');
-  const [paths,around]=await Promise.all([query('v5/direction/'+(mode==='transit'?'transit/integrated':mode),params),
-    query('v5/place/around',{location:destination,radius:'2000',types:'110000|140000|050000',page_size:'10',show_fields:field}).catch(()=>null)]);
+  const paths=await query('v5/direction/'+(mode==='transit'?'transit/integrated':mode),params);
   const options=amapRoutes(paths,mode);
   if(!options.length)return;
-  const seen=new Set();
-  const nearby=list(around?.pois).filter(p=>{
-    if(!text(p?.name)||!amapPoint(text(p.location))||endId&&p.id===endId)return false;
-    const key=poiId(p.id)?p.id:p.name+p.location;
-    if(seen.has(key))return false;
-    seen.add(key);return true;
-  }).slice(0,10).map(p=>({
-    name:text(p.name),...amapPoint(p.location),rating:Number(p.business?.rating)>0&&Number(p.business.rating)<=5?Number(p.business.rating):undefined,
-    url:placeUrl(p),image:imageUrl(p.photos?.[0]?.url)}));
-  return {provider:'amap',kind:'route',url:input.url,stops,mode,options,nearby,checkedAt:new Date().toISOString()};
+  return {provider:'amap',kind:'route',url:input.url,stops,mode,options,nearby:[],checkedAt:new Date().toISOString()};
 }

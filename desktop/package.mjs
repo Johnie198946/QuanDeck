@@ -70,6 +70,8 @@ for (const [platform, arch] of targets) {
   if (platform === 'darwin') {
     execFileSync('xcrun', ['swiftc', '-O', '-target', 'arm64-apple-macosx12.0',
       path.join(here, 'note-location.swift'), '-o', path.join(unpacked, 'QuanDeck.app/Contents/MacOS/QuanDeckLocation')], {stdio: 'inherit'});
+    execFileSync('xcrun', ['swiftc', '-O', '-target', 'arm64-apple-macosx12.0',
+      path.join(here, 'route-map.swift'), '-o', path.join(unpacked, 'QuanDeck.app/Contents/MacOS/QuanDeckRouteMap')], {stdio: 'inherit'});
     const nodeHeaders = path.resolve(path.dirname(realpathSync(process.execPath)), '../include/node');
     execFileSync('xcrun', ['swiftc', '-O', '-target', 'arm64-apple-macosx12.0',
       path.join(here, 'selection-toolbar.swift'), '-o', path.join(unpacked, 'QuanDeck.app/Contents/MacOS/QuanDeckSelectionToolbar')], {stdio: 'inherit'});

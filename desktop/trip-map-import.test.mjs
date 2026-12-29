@@ -120,7 +120,7 @@ test('configured Places supplies an attributed gallery using a field mask, never
   assert.equal(guide.summary,'Ocean views');
 });
 
-test('AMap uses the original GCJ points and v5 route/nearby fields with distinct train fares',async()=>{
+test('AMap uses the original GCJ points and v5 routes with distinct train fares',async()=>{
   const source=mapLink('https://uri.amap.com/navigation?from=116.42,39.91,A&to=116.38,39.87,B&mode=bus&coordinate=gaode');
   const ride={cost:{duration:'1620',transit_fee:'35.5'},segments:[{walking:{distance:'90',cost:{duration:'60'}}},
     {railway:{name:'城际',trip:'C301',departure_stop:{name:'甲站',time:'0812'},arrival_stop:{name:'乙站',time:'0838'}}}]};
@@ -152,7 +152,7 @@ test('AMap uses the original GCJ points and v5 route/nearby fields with distinct
   assert.deepEqual(mixed.map(r=>r.style.vehicle),['bus','tram','ferry']);
   assert.deepEqual(mixed.slice(0,2).map(r=>r.style.color),['#121234','#172844']);
   assert.equal(result.options[1].steps[0].coordinates.length,3);
-  assert.equal(result.nearby[0].name,'北岸公园');
+  assert.deepEqual(result.nearby,[]);
   assert.doesNotMatch(JSON.stringify(result),/test-only/);
   const venue=await readAmap(mapLink('https://uri.amap.com/marker?position=116.42,39.91&name=北岸公园'),'test-only',fetcher);
   assert.equal(venue.photos[0].url,photo);

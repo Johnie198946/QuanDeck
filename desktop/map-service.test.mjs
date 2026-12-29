@@ -3,9 +3,53 @@ import test from 'node:test';
 import {mkdtemp, readdir, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {registerMapService} from './app/map-service.mjs';
+import {registerMapService,routeMapReader} from './app/map-service.mjs';
 import {noteMapRequest,queryJourney,routeOverlay} from './app/note-google-map.mjs';
 import {lookupNoteMapDirections,lookupNoteMapPlaces} from './app/note-map-directions.mjs';
+
+test('Mac route snapshots send a bounded viewport only, coalesce duplicate frames and fail safely',async()=>{
+  const view={lat:25.04,lon:102.7,width:1024,height:960,zoom:14};
+  const calls=[];
+  const read=routeMapReader('helper',(file,args,settings,done)=>{
+    assert.equal(file,'helper');assert.deepEqual(args,[]);
+    return {stdin:{on(){},end:body=>calls.push({data:JSON.parse(body),done})}};
+  });
+  for(const invalid of [{lat:100},{width:6000},{width:2048,height:2048},{height:10},{zoom:Infinity},{zoom:4.5},{lon:NaN}]){
+    assert.equal(await read({...view,...invalid}),undefined);
+  }
+  assert.equal(await routeMapReader(undefined)(view),undefined);
+  const a=read({...view,label:'private',url:'private'}),b=read(view),c=read({...view,zoom:13});
+  assert.equal(await read({...view,zoom:12}),undefined);
+  assert.equal(calls.length,2);
+  assert.deepEqual(calls[0].data,view);
+  calls[0].done(null,Buffer.from([255,216,255,123,255,217]));
+  calls[1].done(Error('offline'));
+  assert.match(await a,/^data:image\/jpeg;base64,/);
+  assert.equal(await a,await b);assert.equal(await c,undefined);
+  const retry=read(view);
+  assert.equal(calls.length,3);
+  calls[2].done(null,Buffer.from('invalid'));
+  assert.equal(await retry,undefined);
+});
+
+test('Windows routes expose the shared importer and the vector reader without a native Mac helper',async t=>{
+  const profileDir=await mkdtemp(path.join(tmpdir(),'quandeck-route-windows-'));
+  t.after(()=>rm(profileDir,{recursive:true,force:true}));
+  const handlers=new Map();
+  const service=registerMapService((name,fn)=>handlers.set(name,fn),{
+    profileDir,macMaps:false,safeStorage:{},findBrowser:async()=>undefined,
+  });
+  t.after(service.close);
+  assert.equal(handlers.has('trip-map-frame'),false);
+  assert.equal(typeof handlers.get('trip-map-link'),'function');
+  assert.equal(typeof handlers.get('route-art-tile'),'function');
+  await assert.rejects(handlers.get('route-art-tile')({z:10,x:-1,y:3,vectorOnly:true}),/无效的图幅/);
+  const point='https://uri.amap.com/navigation?from=116.42,39.91,A&to=116.38,39.87,B&mode=car&coordinate=gaode';
+  const result=await handlers.get('trip-map-link')(point);
+  assert.equal(result.stops.length,2);
+  assert.equal(result.options.length,0);
+  assert.equal(result.returned,undefined);
+});
 
 test('responsive map labels avoid panels without moving or reidentifying the stop',async()=>{
   class OverlayView{

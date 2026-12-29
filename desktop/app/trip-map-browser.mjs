@@ -106,13 +106,12 @@ export function amapPanel(){
     const summary=x.innerText.slice(0,1200);
     return {text:summary,expanded:{heading:summary,detail:summary,steps}};
   });
-  const nearby=select(document,'[class*="nearby"] .poi-name,[class*="around"] .poi-name').slice(0,16).map(x=>({name:x.innerText,url:x.closest('a')?.href}));
-  return {name,address,category,description,hours,rating,images,cards,nearby};
+  return {name,address,category,description,hours,rating,images,cards};
 }
 
 // Code is constant. The sole user-controlled value is passed as a JSON
 // string, never interpreted as a selector, a command, or browser script.
-export function mapBrowserScript(name,input,existing=false,action) {
+export function mapBrowserScript(name,input) {
   const url=new URL(input.url);
   if(input.provider==='amap'&&input.kind==='place'&&input.place.parentPoi){
     url.pathname='/place/'+input.place.poi;
@@ -126,41 +125,42 @@ export function mapBrowserScript(name,input,existing=false,action) {
   if(input.provider==='amap'&&url.hostname==='uri.amap.com')url.searchParams.set('callnative','0');
   if(input.provider==='google'&&input.kind!=='short')url.searchParams.set('hl','zh-CN');
   const key=JSON.stringify(name);
-  if(action==='verify'&&input.provider==='amap')return [
+  return [
     'const task=await createTaskSpace('+key+');',
     'const page=task.page("p1");',
-    'await page.goto('+JSON.stringify(url.href)+',{waitUntil:"domcontentloaded",timeout:20000});',
-    'await task.handOff();',
-    'console.log("QD_MAP_DATA "+JSON.stringify({partial:true,verification:"waiting"}));',
-  ].join('\n');
-  const resume=action==='resume'&&input.provider==='amap';
-  return [
-    resume?'const entry=(await listTaskSpaces()).find(item=>item.name==='+key+');'+
-      'const task=!entry||entry.ownership==="user"?null:entry.ownership==="agentDelegatedToUser"?await takeOverTaskSpace('+key+'):await useTaskSpace('+key+');':
-      'const task = await '+(existing?'useTaskSpace':'createTaskSpace')+'('+key+');',
-    'const page = '+(resume?'task&&(entry.ownership==="agentDelegatedToUser"?task.userPage():task.page("p1"))':existing?'await task.newPage()':'task.page("p1")')+';',
-    'const input='+JSON.stringify({url:url.href,provider:input.provider,kind:input.kind,resume,canHandOff:resume||action==='read',poi:input.place?.poi})+';',
+    'const input='+JSON.stringify({url:url.href,provider:input.provider,kind:input.kind,poi:input.place?.poi})+';',
     readVenue,directionList,directionDetail,readDirections,verifyWest,amapPanel,amapBlocked,amapList,amapDetail,readAmapPlans,sameAmapPage,
     String.raw`
-    async function run(){
-      if(input.resume){
-        // Do not reload a challenge the user just completed, or read a
-        // different tab they navigated to while the space was handed off.
-        if(!page)return {expired:true};
-        if(!sameAmapPage(input,await page.url()))return {partial:true,moved:true};
+    async function run(resume=false){
+      if(resume){
+        if(!sameAmapPage(input,await page.url()))return {moved:true};
       }else await page.goto(input.url,{timeout:20000,waitUntil:'domcontentloaded'});
-      await page.waitForFunction(()=>document.querySelector('[role=main] [data-trip-index],[role=main] [role=feed] a[href*="/maps/place/"],[role=main] [data-item-id=address],[role=main] button[jsaction*="heroHeaderImage"],.poi-detail,.poidetail,.poi-info,.bus-plan,.route-plan')||
+      const ready=()=>page.waitForFunction(()=>document.querySelector('[role=main] [data-trip-index],[role=main] [role=feed] a[href*="/maps/place/"],[role=main] [data-item-id=address],[role=main] button[jsaction*="heroHeaderImage"],.poi-detail,.poidetail,.poi-info,.bus-plan,.route-plan')||
         document.querySelector('.planlist_wrap .plan,.planlist_wrap .plan_item,.poi-detail-panel,[class*="poidetail" i] h1,[class*="placedetail" i] h1,.planlist_wrap.noresult,[class*="RoutePlanItem_detailLink"]')||
         /扫码登录|验证后继续|拖动到最右边|验证码拦截|滑动下方滑块|找不到路线|无法计算从|登录后继续|can.t find a way/i.test(document.body?.innerText||''),undefined,{timeout:9200}).catch(()=>{});
-      if(input.resume&&!sameAmapPage(input,await page.url()))return {partial:true,moved:true};
-      const snapshot=await page.snapshot({scope:'full_page'});
+      await ready();
+      if(resume&&!sameAmapPage(input,await page.url()))return {moved:true};
       const final=await page.url();
       const u=new URL(final);
       if(u.protocol!=='https:'||u.username||u.password||u.port)return {};
       if(input.provider==='amap'){
         if(!/^(?:(?:www|ditu|uri|m)\.)?amap\.com$/.test(u.hostname))return {};
-        if(input.resume&&!sameAmapPage(input,final))return {partial:true,moved:true};
-        if(amapBlocked(snapshot)||await page.evaluate(amapBlocked))return {final,partial:true};
+        if(resume&&!sameAmapPage(input,final))return {moved:true};
+        const moved=async()=>{const next=await page.url();return next!==final&&!sameAmapPage(input,next)};
+        const gated=async()=>amapBlocked(await page.snapshot({scope:'full_page'}))||await page.evaluate(amapBlocked);
+        if(await gated()){
+          // The sign-in sheet can briefly precede a usable route. Give the
+          // original page a chance to settle before switching applications.
+          await page.waitForFunction(()=>document.body&&!/扫码登录|请先登录|登录后(?:继续|查看路线)|验证后继续|验证码拦截|拖动到最右边|滑动下方滑块|请完成(?:安全|滑块|人机)验证/.test(document.body.innerText),
+            undefined,{timeout:1450}).catch(()=>{});
+          if(await moved())return {moved:true};
+          if(await gated())return {final,partial:true};
+          // A disappearing overlay doesn't imply the directions have
+          // rendered yet. Keep the same page and wait for its content.
+          await ready();
+          if(await moved())return {moved:true};
+          if(await gated())return {final,partial:true};
+        }
         if(input.kind==='route'||/^\/(?:ssr\/)?dir\/?$/.test(u.pathname)){
           const plans=await readAmapPlans(page,amapList,amapDetail);
           if(plans)return {final,...plans};
@@ -174,11 +174,30 @@ export function mapBrowserScript(name,input,existing=false,action) {
       if(result)await verifyWest(task,result).catch(()=>{});
       return {final,...result};
     }
-    const data=await run();
-    if(input.provider==='amap'&&input.canHandOff&&data.partial){
-      await task.handOff();
-      console.log('QD_MAP_DATA '+JSON.stringify({partial:true,verification:'waiting',moved:data.moved}));
-    }else console.log('QD_MAP_DATA '+JSON.stringify(data));`
+    let data=await run();
+    // Short links are resolved and validated in the host first. Wait for
+    // control in the same task, without polling the user's page, creating
+    // another login tab or taking control from the user.
+    if(input.provider==='amap'&&input.kind!=='short'&&data.partial){
+      const until=Date.now()+15*60000;
+      for(let i=0;i<3&&data.partial&&Date.now()<until;i++){
+        await page.cdp('Page.bringToFront').catch(()=>{});
+        await task.handOff();
+        try{
+          const back=await task.waitForControl({interval:500,timeout:Math.max(1,until-Date.now())});
+          if(back===false)throw Error('no control');
+        }catch{
+          data={abandoned:true};
+          break;
+        }
+        data=await run(true);
+        if(!data.moved&&!data.partial){
+          if(!sameAmapPage(input,await page.url()))data={moved:true};
+          else data.returned=true;
+        }
+      }
+    }
+    console.log('QD_MAP_DATA '+JSON.stringify(data));`
   ].map(String).join('\n');
 }
 

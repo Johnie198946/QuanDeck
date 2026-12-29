@@ -20,42 +20,27 @@ function command(binary,args,script,timeout){
   });
 }
 
-// Only the native process knows its own task spaces. Resume is explicit,
-// scoped to the original URL and never grants access to other browser tabs.
+// Keep the validated link and the Ego task in a single request. A login
+// challenge can hold that request open, but never exposes a browser handle.
 export function mapBrowser(findBrowser,run=command){
-  const waiting=new Map();
-  return async(input,action)=>{
-    if(input.provider!=='amap'||input.kind==='short')return openMapLink(input,findBrowser,run);
-    const id=createHash('sha256').update(input.url).digest('hex');
-    for(const [key,row] of waiting)if(row.until<Date.now())waiting.delete(key);
-    const prior=waiting.get(id);
-    if(action!=='resume'&&prior)return {partial:true,verification:'waiting'};
-    if(action==='resume'&&!prior)return {expired:true};
-    if(!prior&&waiting.size>=8)throw Error('请先完成已打开的高德验证。');
-    const name=prior?.name||'QuanDeck AMap '+randomUUID();
-    const result=await openMapLink(input,findBrowser,run,{name,action:action||'read'}).catch(error=>{
-      waiting.delete(id);throw error;
-    });
-    if(result?.verification==='waiting')waiting.set(id,{name,until:Date.now()+15*60000});
-    else waiting.delete(id);
-    return result;
-  };
+  return input=>openMapLink(input,findBrowser,run);
 }
 
-export async function openMapLink(input,findBrowser,run=command,handoff){
+export async function openMapLink(input,findBrowser,run=command){
   const binary=await findBrowser();
   if(!binary)throw Error('未找到 Ego Lite，可打开原链接或稍后重试。');
   await run(binary,['skill'],'',6000);
-  const name=handoff?.name||'QuanDeck Maps '+randomUUID();
+  const name='QuanDeck Maps '+randomUUID();
   let handedOff=false;
   try{
-    const output=await run(binary,['nodejs'],mapBrowserScript(name,input,false,handoff?.action),58000);
+    const login=input.provider==='amap'&&input.kind!=='short';
+    const output=await run(binary,['nodejs'],mapBrowserScript(name,input),login?17*60000:58000);
     const line=output.split(/\r?\n/).map(s=>s.trim()).find(l=>l.startsWith('QD_MAP_DATA '));
     if(!line&&/complete (?:the )?onboarding|完成首次使用引导/i.test(output))
       throw Object.assign(Error('请完成 Ego Lite 首次使用引导。'),{code:'EGO_SETUP'});
     if(!line)throw Error('地图没有返回可识别的内容。');
     const data=JSON.parse(line.slice('QD_MAP_DATA '.length));
-    handedOff=!!handoff&&(data.verification==='waiting'||data.expired);
+    handedOff=!!data.abandoned;
     return data;
   }finally{
     // A separate round closes only the pages owned by this exact request.
@@ -123,12 +108,12 @@ export function createMapImporter({browse,google,amap,fetcher,compress,profileDi
     galleries.set(photoKey,{photos,site,name:result.fields.name,provider:result.provider,until:Date.now()+120000});
     return {...preview,photoKey,photoCount:photos.length};
   }
-  async function read(input,action){
-    if(!action&&input.provider==='amap'&&input.kind!=='short'&&input.mode!=='motorcycling'){
+  async function read(input){
+    if(input.provider==='amap'&&input.kind!=='short'&&input.mode!=='motorcycling'){
       const result=await amap?.(input).catch(()=>undefined);
       if(result)return remember(result,undefined,undefined,input);
     }
-    const [page,details]=await Promise.allSettled([browse(input,action),
+    const [page,details]=await Promise.allSettled([browse(input),
       input.provider==='google'&&input.kind==='place'&&!input.search?google?.(input.place):undefined]);
     let data=page.status==='fulfilled'?page.value:{};
     const final=mapLink(data?.final);
@@ -146,32 +131,29 @@ export function createMapImporter({browse,google,amap,fetcher,compress,profileDi
     }
     if(input.kind==='short'&&(!final||final.provider!==input.provider||final.kind==='short'))
       throw Error('未能展开地图短链接。请在 Ego Lite 中打开后复制完整链接。');
+    if(input.kind==='short'&&input.provider==='amap'&&data.partial)return read(final);
     if(input.kind==='short'&&input.provider==='amap'&&final.mode!=='motorcycling'){
       const result=await amap?.(final).catch(()=>undefined);
       if(result)return remember(result,undefined,undefined,input);
     }
-    // Verification is bound to the validated destination, never to a
-    // redirector that may send a subsequent request to another place.
-    if(input.kind==='short'&&input.provider==='amap'&&data.partial)return read(final,'verify');
     const guide=details.status==='fulfilled'&&details.value||
       (input.provider==='google'&&input.kind==='short'&&final?.kind==='place'?await google?.(final.place).catch(()=>undefined):undefined);
     const result=readMapResult(input,data,guide);
     if(result.candidates)return result;
     if(result.kind==='route'&&result.options.length)await attachMapTracks(result,profileDir).catch(()=>{});
     if(page.status==='rejected'&&!guide)result.notice='未能通过 Ego Lite 打开地图，已保留链接内的信息。';
-    if(input.provider==='amap'&&(result.kind==='route'?!result.options.length:!data?.name)){
-      result.verification=data?.verification==='waiting'?'waiting':'available';
-      if(result.verification==='waiting'){
-        result.notice=data.moved?'当前页面与分享链接不一致。请在原来的 Ego Lite 窗口返回该高德页面，再继续读取。':
-          '请在刚打开的 Ego Lite 窗口登录高德或完成验证。看到'+(result.kind==='route'?'路线方案':'地点详情')+'后，保留页面并返回这里继续。';
-      }else if(data?.expired)result.notice='上次验证窗口已关闭或过期，请重新打开高德。';
-      else if(page.status==='rejected')result.notice=page.reason?.code==='EGO_SETUP'?'请先完成 Ego Lite 首次使用引导，再打开高德。':
-        '无法连接 Ego Lite。请确认浏览器已安装并启动，再打开高德。';
-      else if(data?.moved)result.notice='高德网页改变了路线或起终点，未采用这批方案。请在高德核对原路线。';
-      else if(data?.partial)result.notice='高德需要登录或验证。请在 Ego Lite 完成后回来继续。';
-      else result.notice=(result.kind==='route'?'尚未读到路线方案。':'尚未读到地点详情。')+'请打开高德查看，若页面要求登录，请先完成登录。';
+    if(input.provider==='amap'){
+      const ready=result.kind==='route'?result.options.length>0:!!data?.name;
+      if(ready&&data.returned)result.returned=true;
+      if(!ready){
+        if(page.status==='rejected')result.notice=page.reason?.code==='EGO_SETUP'?'请先完成 Ego Lite 首次使用引导。':
+          '无法连接 Ego Lite，请检查浏览器是否可用。';
+        else if(data.moved)result.notice='页面已改变，未采用其他地点或路线。';
+        else if(data.abandoned)result.notice='这次读取已结束。';
+        else result.notice=result.kind==='route'?'尚未读到路线方案。':'暂时没有更多地点资料。';
+      }
     }
-    if(catalog&&result.kind==='place'&&!data?.name&&!guide&&result.verification!=='waiting'){
+    if(catalog&&result.kind==='place'&&!data?.name&&!guide&&!data.abandoned){
       const old=await sharedVenue(input.kind==='short'?final:input,catalog()).catch(()=>undefined);
       if(old){
         result.fields={name:old.name,category:old.category,intro:old.category,coordinates:old.lat+', '+old.lon};
@@ -231,9 +213,8 @@ export function createMapImporter({browse,google,amap,fetcher,compress,profileDi
     read:(raw,action)=>{
       const input=mapLink(raw);
       if(!input)throw Error('请粘贴公开的 Google 地图或高德链接。');
-      if(action!==undefined&&(input.provider!=='amap'||input.kind==='short'||!['verify','resume'].includes(action)))
-        throw Error('请重新打开需要验证的高德分享链接。');
-      return run((action||'read')+':'+input.url,()=>read(input,action));
+      if(action!==undefined)throw Error('不支持此地图操作。');
+      return run('read:'+input.url,()=>read(input));
     },
     gallery:key=>run('photos:'+key,()=>gallery(key)),
   };
