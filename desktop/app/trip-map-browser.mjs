@@ -71,11 +71,12 @@ function amapPanel(){
   const panel=document.querySelector('.poi-detail, .poidetail, .poi-info, .poi-detail-panel, [class*=poiDetail], [class*=PoiDetail]');
   const name=panel?.querySelector('h1,h2,h3,.name,.title,[class*=poiName]')?.innerText;
   const address=panel?.querySelector('[class*=address]')?.innerText;
+  const category=panel?.querySelector('[class*=category],[class*=poi-type]')?.innerText;
   const description=panel?.querySelector('[class*=desc],[class*=intro]')?.innerText;
   const images=[...panel?.querySelectorAll('img')||[]].filter(x=>x.naturalWidth>100&&x.naturalHeight>60).map(x=>({url:x.src,credit:x.alt}));
   const cards=[...document.querySelectorAll('.route-plan,.bus-plan,.route-list-item,.plan-item,.route-item,[class*="routePlanItem"],[class*="planItem"]')].filter(x=>/\d+\s*(?:分钟|小时)/.test(x.innerText)).map(x=>({text:x.innerText.slice(0,1000)}));
   const nearby=[...document.querySelectorAll('[class*="nearby"] .poi-name,[class*="around"] .poi-name')].map(x=>({name:x.innerText}));
-  return {name,address,description,images,cards,nearby,partial:restricted};
+  return {name,address,category,description,images,cards,nearby,partial:restricted};
 }
 
 // Code is constant. The sole user-controlled value is passed as a JSON
@@ -267,14 +268,19 @@ function directionDetail(){
     }
     const lines=part?.innerText.split('\n').map(clean).filter(Boolean)||[];
     const description=lines[0]||'';
-    const mode=/步行|walk|徒歩/i.test(description)?'walking':/公共汽车|巴士|公交|bus/i.test(icons[0]?.alt)?'bus':
-      /渡轮|ferry/i.test(icons[0]?.alt)?'ferry':/火车|列车|地铁|轨道|轻轨|train|rail|tram|metro|subway|鉄/i.test(icons[0]?.alt)?'rail':'transit';
+    const vehicle=icons[0]?.alt||'';
+    const mode=/步行|walk|徒歩/i.test(vehicle||description)?'walking':/公共汽车|公车|巴士|公交|bus|バス/i.test(vehicle)?'bus':
+      /渡轮|渡輪|ferry|フェリー/i.test(vehicle)?'ferry':/火车|火車|列车|地铁|地鐵|轨道|轻轨|电车|電車|train|rail|tram|metro|subway|鉄/i.test(vehicle)?'rail':
+      /自行车|骑行|bike|bicycl/i.test(vehicle)?'bicycling':/汽车|驾车|driv|car/i.test(vehicle)?'driving':'transit';
+    const stripe=[...row.querySelectorAll('div[style]')].find(x=>x.style.borderColor&&x.getBoundingClientRect().width);
+    const chip=spans.find(x=>x.style.backgroundColor&&x.style.color);
+    const style={vehicle,icon:icons[0]?.src,color:stripe?.style.borderColor||chip?.style.backgroundColor};
     const stops=[];
     for(const h of part?.querySelectorAll('h2')||[]){
       const name=clean(h.textContent),time=clock(h.parentElement.textContent);
       if(name&&time&&!stops.some(s=>s.name===name&&s.time===time))stops.push({name,time});
     }
-    return {mode,from:station(endpoints[0]),to:station(endpoints[1]),info,description,
+    return {mode,style,from:station(endpoints[0]),to:station(endpoints[1]),info,description,
       duration:lines.find(x=>/\d\s*(?:分钟|分|小时|mins?|hours?)/i.test(x)),
       count:lines.find(x=>/\d+\s*(?:站|stops?|駅)\s*[)）]/i.test(x)),stops};
   });

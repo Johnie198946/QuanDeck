@@ -1,3 +1,8 @@
+export type MapSyncStatus={
+  state:'done'|'signin'|'account'|'claim'|'waiting'|'retry'|'stale'|'key'|'conflict'|'capacity'|'attachment'|'refused';
+  pending:number;
+  shared?:'waiting'|'accepted'|'duplicate'|'retry'|'conflict'|'refused'|'capacity';
+};
 export interface OnlineStatus {
   signedIn: boolean;
   agreementRequired: boolean;

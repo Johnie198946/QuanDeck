@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from urllib.parse import parse_qsl, unquote, urlsplit
 
 from .atlas import MEDIA_BASE, Atlas
+from . import map_venues
 from .materials import Problem
 
 # Keep descriptive material longer than volatile visiting information.
@@ -253,12 +254,14 @@ class TravelCatalog:
                 ) WITHOUT ROWID
             """)
             db.execute("CREATE INDEX IF NOT EXISTS expiry ON places(recorded)")
+            map_venues.initialize(db)
         self.path.chmod(0o600)
 
     def ready(self):
         self.atlas.ready()
         with self.connection() as db:
             db.execute("SELECT recorded FROM places LIMIT 1").fetchone()
+            db.execute("SELECT target FROM map_aliases LIMIT 1").fetchone()
 
     def search(self, body):
         keys = body.get("keys")
@@ -274,6 +277,7 @@ class TravelCatalog:
         items = []
         curated = self.atlas.search(keys, now, page)
         with self.connection() as db:
+            venues = [] if page else map_venues.lookup(db, self.atlas, keys, now)
             for key in keys:
                 group = curated.get(key, [])
                 items.extend(group)
@@ -308,9 +312,11 @@ class TravelCatalog:
                     slots -= 1
                     if slots == 0:
                         break
-        return {"items": items}
+        return {"items": items, **({"mapVenues": venues} if venues else {})}
 
     def publish(self, body):
+        if set(body) == {"venue"}:
+            return map_venues.publish(self, body["venue"])
         items = body.get("items")
         require(
             set(body) == {"items"} and isinstance(items, list) and 1 <= len(items) <= 6

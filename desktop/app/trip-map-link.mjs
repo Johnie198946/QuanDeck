@@ -121,3 +121,59 @@ export function mapLink(raw){
     return {...base,kind:'place',place:{...stop(name,marker&&pin(marker[1],marker[2]),id),...q.get('address')&&{address:label(q.get('address'))}}};
   }catch{return}
 }
+
+// Also serialized into the sandboxed map frame. Never forward arbitrary CSS,
+// SVG markup, query strings or image hosts supplied by an imported document.
+export function mapLineStyle(mode,raw){
+  const normalize=value=>{
+    if(typeof value!=='string')return;
+    if(/^#?[0-9a-f]{6}$/i.test(value))return '#'+value.slice(-6).toLowerCase();
+    const rgb=value.match(/^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i);
+    if(rgb&&rgb.slice(1).every(n=>+n<=255))return '#'+rgb.slice(1).map(n=>Number(n).toString(16).padStart(2,'0')).join('');
+  };
+  const type=typeof raw?.vehicle==='string'?raw.vehicle.slice(0,35):'';
+  const vehicle=mode==='rail'?/地铁|地下鉄|地鐵|metro|subway/i.test(type)?'subway':
+    /轻轨|輕軌|電車軌道|路面電車|有轨|tram|light rail/i.test(type)?'tram':'train':
+    mode==='bicycling'?'cycling':mode==='transit'&&type==='ferry'?'ferry':['bus','walking','cycling','ferry','driving'].includes(mode)?mode:'transit';
+  const fallback={train:'#2366a3',subway:'#147958',tram:'#75489c',bus:'#ae501a',walking:'#596474',
+    ferry:'#036f89',driving:'#3f63bc',cycling:'#247553',transit:'#326d82'};
+  const color=normalize(raw?.color);
+  const icon=raw?.icon;
+  const allowed=typeof icon==='string'&&/^https:\/\/maps\.gstatic\.com\/mapfiles\/transit\/iw2\/svg\/(?:[\w-]{1,60}\/){0,5}[\w-]{1,80}\.svg$/.test(icon);
+  return {vehicle,color:color||fallback[vehicle],sourceColor:!!color&&raw?.sourceColor!==false,
+    ...allowed&&{icon}};
+}
+
+// Used by both DOM map renderers after mapLineStyle validation.
+export function mapLineSymbol(style,symbols){
+  const {vehicle,color,icon}=style;
+  const label={train:'列车',subway:'地铁',tram:'有轨电车',bus:'公交',walking:'步行',
+    ferry:'轮渡',cycling:'骑行',driving:'驾车',transit:'公共交通'}[vehicle];
+  const node=document.createElement('div');
+  node.setAttribute('role','img');
+  node.setAttribute('aria-label',label);
+  node.dataset.vehicle=vehicle;
+  Object.assign(node.style,{display:'grid',placeItems:'center',width:'26px',height:'26px',boxSizing:'border-box',
+    border:'2px solid '+color,background:'#fff',borderRadius:'50%',boxShadow:'0 1px 6px #1e304a42',pointerEvents:'none'});
+  const fallback=()=>{
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    const path=document.createElementNS(svg.namespaceURI,'path');
+    const d={walking:'M13 5a1.5 1.5 0 1 0 .1-3 1.5 1.5 0 1 0-.1 3M7 12l3-4 3-1 2 5 4 1M13 7l-2 7 4 3 1 5m-5-8-3 5-3 2',
+      driving:'M3 18v-7l3-6h12l3 6v7H3M4 11h16M6 14h2m8 0h2M5 18v2m14-2v2',
+      cycling:'M6 20a4 4 0 1 0 0-8 4 4 0 0 0 0 8M18 20a4 4 0 1 0 0-8 4 4 0 0 0 0 8M6 16l4-8 4 8H6m8 0 3-9m1 9-2-12h3M8 8h4'};
+    svg.setAttribute('viewBox','0 0 24 24');
+    svg.setAttribute('width','16');svg.setAttribute('height','16');
+    path.setAttribute('d',d[vehicle]||symbols[vehicle]||symbols.train);
+    path.setAttribute('fill','none');path.setAttribute('stroke','#24303a');path.setAttribute('stroke-width','1.9');
+    path.setAttribute('stroke-linejoin','round');path.setAttribute('stroke-linecap','round');
+    svg.append(path);node.replaceChildren(svg);
+  };
+  fallback();
+  if(icon){
+    const img=document.createElement('img');
+    img.alt='';img.width=16;img.height=16;img.referrerPolicy='no-referrer';
+    img.onload=()=>node.replaceChildren(img);
+    img.src=icon;
+  }
+  return node;
+}

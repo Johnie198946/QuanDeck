@@ -10,7 +10,7 @@ import type {StudioPlace} from './travelStudio';
 // search query, or renderer-provided markup is a place or an Agent request.
 export const detailFields=['intro','address','hours','fee','transport','tips'] as const;
 export type DetailField=typeof detailFields[number];
-export type PlaceDetails=Partial<Record<DetailField|'name'|'title'|'coordinates'|'url'|'placeId',string>> & {provider?:boolean;catalog?:ReadingPlace};
+export type PlaceDetails=Partial<Record<DetailField|'name'|'title'|'coordinates'|'url'|'placeId'|'category',string>> & {provider?:boolean;catalog?:ReadingPlace};
 export type PhotoOrigin={credit?:string;source?:string};
 export type PlaceClip={fields:PlaceDetails;warning?:string;map?:boolean;link?:MapLink;images?:string[];origins?:PhotoOrigin[];imageIssue?:boolean;notice?:string};
 export type PlacePhoto=PhotoOrigin&{fileId:string};

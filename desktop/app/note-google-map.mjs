@@ -1,8 +1,9 @@
+import {mapLineStyle,mapLineSymbol} from './trip-map-link.mjs';
 import travelSymbols from './travel-symbols.json' with {type:'json'};
 import {googlePlaceGuide, matchGooglePlace} from './note-place-guide.mjs';
 
 // Only normalized map inputs cross into the isolated Google Maps browser frame.
-export function noteMapRequest(input,glyphs=travelSymbols) {
+export function noteMapRequest(input,glyphs=travelSymbols,lineStyle=mapLineStyle) {
   if (!input || !['walking','driving','transit','bicycling'].includes(input.mode)) throw Error('地图交通方式无效。');
   const stop = raw => {
     if (!raw || typeof raw.label !== 'string' || !raw.label.trim() || raw.label.length > 500) throw Error('地点名称无效。');
@@ -31,7 +32,8 @@ export function noteMapRequest(input,glyphs=travelSymbols) {
     const valid=i=>Number.isInteger(i) && i>=0 && i<input.stops.length;
     if(!leg || !valid(leg.from) || !valid(leg.to) || leg.from===leg.to || !['walking','driving','transit','bicycling'].includes(leg.mode)) throw Error('地图路段无效。');
     if(leg.departure!==undefined && (typeof leg.departure!=='string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:Z|[+-]\d\d:\d\d)$/.test(leg.departure) || !Number.isFinite(Date.parse(leg.departure)))) throw Error('路线出发时间无效。');
-    return {from:leg.from,to:leg.to,mode:leg.mode,...(leg.googleOnly===true && {googleOnly:true}),...(['RAIL','BUS'].includes(leg.transitMode) && {transitMode:leg.transitMode}),...(leg.departure && {departure:leg.departure}),...(typeof leg.label==='string' && leg.label.trim() && {label:leg.label.trim().slice(0,100)})};
+    const travel=leg.mode==='transit'?leg.transitMode==='RAIL'?'rail':leg.transitMode==='BUS'?'bus':'transit':leg.mode;
+    return {from:leg.from,to:leg.to,mode:leg.mode,...leg.style&&{style:lineStyle(travel,leg.style)},...(leg.googleOnly===true && {googleOnly:true}),...(['RAIL','BUS'].includes(leg.transitMode) && {transitMode:leg.transitMode}),...(leg.departure && {departure:leg.departure}),...(typeof leg.label==='string' && leg.label.trim() && {label:leg.label.trim().slice(0,100)})};
   });
   // Accept frames from the earlier boolean protocol at this boundary only.
   const operations = {map: null, directions: 'routeOnly', locate: 'matchLocation', search: 'lookup', guide: 'guide', preview: 'visual'};
@@ -122,7 +124,7 @@ export function routeOverlay(maps) {
     const controls=atlas.length||hostBoxes.length?controlBoxes():[];
     if(atlas.length)arrangeAtlas(atlas,controls);
     for(const pin of visible){
-      if(!pin.pixel||pin.atlas)continue;
+      if(!pin.pixel||pin.atlas||pin.node.dataset?.vehicle)continue;
       const {x,y,width,height}=pin.pixel;
       const step=x<width/2 ? 42 : -42;
       const shift=[0,step,-step,2*step,-2*step,3*step,-3*step,4*step,-4*step].find(dx=>
@@ -202,7 +204,7 @@ export function routeOverlay(maps) {
   };
 }
 
-export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, matchPlace, symbols, overlay, normalize) {
+export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, matchPlace, symbols, overlay, normalize, lineSymbol) {
   const notice = document.getElementById('status');
   const retry = document.getElementById('retry');
   retry.onclick = () => parent.postMessage({retryMap:true},'quandeck://app');
@@ -564,7 +566,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
       const emit=payload=>{
         if(!disposed)parent.postMessage({...payload,...(routeToken && {routeToken})},'quandeck://app');
       };
-      const paths=[];
+      const paths=[],lineSymbols=[];
       const marks=new Map(),pinsById=new Map(),pinsByLocation=new Map(),routePositions=[],credits=new Map();
       const drawn=new Set(), retried=new Set();
       let journeyReplies;
@@ -722,6 +724,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
         area.removeEventListener('pointerdown',userMovedMap);
         for(const pin of new Set(marks.values()))detachMarker(pin.marker);
         for(const path of paths)path.setMap(null);
+        for(const badge of lineSymbols)detachMarker(badge);
         for(const {line} of connectors.values())line.setMap(null);
         for(const {line} of gaps.values())line.setMap(null);
         info.hidden=true;
@@ -789,7 +792,9 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
             firstPoint ??= path[0];
             lastPoint=path.at(-1);
             const walking=piece.walking || legs[i].mode==='walking';
-            const color=journey.roadReference?'#bb6417':quiet?'#1a2329':walking?'#294f9b':'#195746';
+            const imported=legs[i].style;
+            const color=journey.roadReference?'#bb6417':walking&&imported&&imported.vehicle!=='walking'?'#596474':
+              imported?.color||(quiet?'#1a2329':walking?'#294f9b':'#195746');
             const dashes=walking ? {icons:[{icon:{path:'M 0,-1 0,1',strokeColor:color,strokeOpacity:1,scale:2},repeat:'9px'}]} : {};
             paths.push(new google.maps.Polyline({map,path,strokeColor:'#ffffff',strokeWeight:quiet?8:6,strokeOpacity:.94,clickable:false,zIndex:1}));
             paths.push(new google.maps.Polyline({map,path,strokeColor:color,strokeWeight:quiet?4:3,strokeOpacity:walking?0:.98,clickable:false,zIndex:2,...dashes}));
@@ -807,7 +812,11 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
             const transit=route?.legs?.flatMap(part=>part.steps||[]).find(step=>step.transitDetails?.transitLine)?.transitDetails?.transitLine;
             const label=journey.roadReference?'道路参考 · 非巴士轨迹':leg.label || transit?.nameShort || transit?.name || (walking?'步行':'');
             const mins=/^\d+(?:\.\d+)?s$/.test(route?.duration || '') ? Math.round(parseFloat(route.duration)/60) : undefined;
-            if(!noteMap.showSequence && label && labelAt && legs.length<=8 && typeof AdvancedMarkerElement==='function'){
+            if(!journey.roadReference && leg.style && lineSymbol && labelAt && legs.length<=20 && typeof Marker==='function'){
+              const pos=labelAt[Math.floor(labelAt.length/2)];
+              const position=labelAt.length===2?{lat:(pos.lat+labelAt[0].lat)/2,lng:(pos.lng+labelAt[0].lng)/2}:pos;
+              lineSymbols.push(new Marker({map,position,content:lineSymbol(leg.style,symbols),anchorLeft:'-50%',anchorTop:'-50%',zIndex:2}));
+            }else if(!noteMap.showSequence && label && labelAt && legs.length<=8 && typeof AdvancedMarkerElement==='function'){
               const badge=document.createElement('div');badge.className='leg-badge';
               badge.setAttribute('data-color',journey.roadReference?'amber':walking?'walk':i%2?'amber':'green');
               badge.textContent=label+(mins!==undefined?' · 约 '+mins+' 分钟':'');
@@ -1235,5 +1244,5 @@ export function noteMapPage(nonce) {
   </style><div id="map" aria-label="Google 地图"></div><p id="status" role="status">正在加载行程地图…</p><button id="retry" hidden>重试地图</button>
   <div id="map-controls" hidden><button id="map-layers" type="button" aria-label="切换地图图层" title="切换到地形图" aria-pressed="false"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="m2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg> <span>图层</span></button><button id="map-fit" type="button" aria-label="显示全部地点" title="显示全部地点"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5"/><circle cx="12" cy="12" r="3"/></svg></button><div><button id="map-plus" type="button" aria-label="放大地图">＋</button><button id="map-minus" type="button" aria-label="缩小地图">−</button></div></div>
   <details id="pending-layers" hidden><summary id="pending-count"></summary><div id="pending-names"></div></details>
-  <details id="credits" hidden><summary>图片与路线来源</summary><div id="sources"></div></details><script nonce="${nonce}">(${runNoteMap.toString()})(${queryJourney.toString()},${referenceJourney.toString()},${googlePlaceGuide.toString()},${matchGooglePlace.toString()},${JSON.stringify(travelSymbols)},${routeOverlay.toString()},${noteMapRequest.toString()});</script></html>`;
+  <details id="credits" hidden><summary>图片与路线来源</summary><div id="sources"></div></details><script nonce="${nonce}">(${runNoteMap.toString()})(${queryJourney.toString()},${referenceJourney.toString()},${googlePlaceGuide.toString()},${matchGooglePlace.toString()},${JSON.stringify(travelSymbols)},${routeOverlay.toString()},(input,glyphs)=>(${noteMapRequest.toString()})(input,glyphs,${mapLineStyle.toString()}),${mapLineSymbol.toString()});</script></html>`;
 }

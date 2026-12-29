@@ -198,7 +198,7 @@ export function inStudio(note:KnowledgeNote):KnowledgeNote{
   return {...note,studio:{...newStudio(note.body||note.title,trip),manual:true,fromExisting:true}};
 }
 type StudioEdit=(note:KnowledgeNote,studio:Studio,library:KnowledgeLibrary)=>void;
-export async function editStudio(id:string,edit:StudioEdit,passive=false){
+export async function editStudio(id:string,edit:StudioEdit,passive=false,mapSave=false){
   const saved=await mutateStudio(id,lib=>{
     const note=lib.notes.find(n=>n.id===id&&!n.archivedAt);
     if(!note)throw Error(gone);
@@ -209,7 +209,7 @@ export async function editStudio(id:string,edit:StudioEdit,passive=false){
     reconcilePlaces(note.studio,note.projectTripPlan);
     if(note.projectTripPlan&&note.studio.activePlanId)note.projectTripPlan=settledPlan(note.projectTripPlan,planResult(note.studio));
     note.updatedAt=now();
-  },passive);
+  },passive,mapSave);
   const updated=saved.notes.find(n=>n.id===id)!;
   if(updated.studio?.activePlanId)continuePhotos(updated,updated.studio.activePlanId);
   return updated;
@@ -703,7 +703,7 @@ export async function saveTripPlace(id:string,draft:PlaceDraft,reading?:Promise<
       key=keepCapturedPlace(s,before,draft);
       pictures.apply(current,s.userPlaces?.find(p=>p.key===key),prior);
       syncTripPlace(current,s,key,prior);
-    });
+    },false,true);
   }catch(error){await pictures.rollback();throw error}
   await pictures.finish(note);
   const place=studioPlaces(note.studio!).find(p=>p.key===key)!;
@@ -719,7 +719,7 @@ export async function saveTripPlace(id:string,draft:PlaceDraft,reading?:Promise<
         const saved=finishCapturedPlace(s,place,fields,prior);
         late.apply(current,saved,undefined,true);
         if(saved){syncTripPlace(current,s,key,prior);current.updatedAt=now()}
-      },true);
+      },true,true);
       await late.finish(updated.notes.find(n=>n.id===id));
     }catch(error){await late.rollback();throw error}
   }).catch(()=>{/* Retain the confirmed card if the optional lookup fails. */});

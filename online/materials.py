@@ -91,6 +91,15 @@ class Materials:
                   PRIMARY KEY(owner,id)
                 ) WITHOUT ROWID
             """)
+            # A keyed, account-specific equality marker for map saves only.
+            # Kept separate so older releases can read the same store and
+            # a regular upload cannot inherit an out-of-date receipt.
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS map_receipts(
+                  owner TEXT NOT NULL, id TEXT NOT NULL, revision INTEGER NOT NULL,
+                  tag TEXT NOT NULL, PRIMARY KEY(owner,id)
+                ) WITHOUT ROWID
+            """)
             if db.execute("PRAGMA quick_check").fetchone()[0] != "ok":
                 raise RuntimeError("unhealthy store")
 
@@ -117,8 +126,13 @@ class Materials:
             return {**metadata(row), "payload": encoded(row["payload"])}
 
     def put(self, owner, item, base, body):
+        fields = {"keyId", "header", "payload"}
+        tag = body.get("contentTag")
         if (
-            set(body) != {"keyId", "header", "payload"}
+            set(body) not in (fields, fields | {"contentTag"})
+            or "contentTag" in body and (
+                not isinstance(tag, str) or not re.fullmatch("[0-9a-f]{64}", tag)
+            )
             or not isinstance(body["keyId"], str)
             or not HEX_ID.fullmatch(body["keyId"])
         ):
@@ -137,6 +151,20 @@ class Materials:
             ).fetchone()
             if previous and previous["header"] is None:
                 raise Problem(409, "deleted")
+            if (
+                tag and previous and previous["key_id"] == key
+                and previous["revision"] in (base, base + 1)
+                and previous["size"] == size
+                and db.execute(
+                    """SELECT 1 FROM map_receipts
+                       WHERE owner=? AND id=? AND revision=? AND tag=?""",
+                    (owner, item, previous["revision"], tag),
+                ).fetchone()
+            ):
+                # A new nonce on retry changes the ciphertext. Never accept
+                # the new bytes on tag equality. The client authenticates the
+                # existing record and verifies its contents before success.
+                return {**metadata(previous), "unchanged": True}
             if (
                 previous
                 and previous["revision"] == base + 1
@@ -186,6 +214,13 @@ class Materials:
                     fingerprint,
                 ),
             )
+            if tag:
+                db.execute(
+                    "INSERT OR REPLACE INTO map_receipts VALUES (?,?,?,?)",
+                    (owner, item, base + 1, tag),
+                )
+            else:
+                db.execute("DELETE FROM map_receipts WHERE owner=? AND id=?", (owner, item))
             return metadata(
                 db.execute(
                     f"SELECT {COLUMNS} FROM materials WHERE owner=? AND id=?",
@@ -206,6 +241,7 @@ class Materials:
             if row[1] or row[0] != base:
                 raise Problem(409, "revision_conflict")
             # Retain the write fence, never the encrypted content or file name.
+            db.execute("DELETE FROM map_receipts WHERE owner=? AND id=?", (owner, item))
             db.execute(
                 """
                 UPDATE materials SET revision=revision+1, header=NULL, payload=NULL, size=0,

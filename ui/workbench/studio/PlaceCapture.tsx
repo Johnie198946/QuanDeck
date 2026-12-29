@@ -109,7 +109,7 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
   const hasSourcePhotos=!!url&&!link&&target?.capture?.album?.photos.some(photo=>photo.source===url);
   const album=useCapturePhotos(target,url,held||hasSourcePhotos?undefined:page.current?.images,files,google,edits.catalog,edits.provider!==undefined,page.current?.origins);
   const picked:PlaceDetails={name:target?.name||name,...(replaced?edits.url:url||edits.url)&&{url:replaced?edits.url:url||edits.url},
-    title:edits.title,
+    title:edits.title,category:!held&&link?fromWeb?.category:undefined,
     placeId:edits.provider!==undefined?edits.placeId:!held?candidate.placeId:undefined,provider:edits.provider,catalog:edits.catalog};
   for(const key of editable){
     if(edits[key]!==undefined)picked[key]=edits[key];
@@ -227,6 +227,7 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
         <label className="qds-capture-line"><span>坐标</span><input aria-label="地点坐标" maxLength={60} placeholder="纬度, 经度"
           value={field('coordinates')} onChange={e=>update({coordinates:e.target.value,placeId:undefined,provider:false})}/></label>
       </details>}
+      {!!link&&!route&&<small className="qds-map-privacy">已核实的公开地点会去重入库。照片和个人修改仅同步到你的账号。</small>}
       {error&&<span role="alert">{error}</span>}
     </div>
     <div className="qds-capture-actions">

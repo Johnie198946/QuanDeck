@@ -1,4 +1,5 @@
-import {amapPoint} from './trip-map-link.mjs';
+import {amapPoint,mapLineStyle} from './trip-map-link.mjs';
+import {amapVenue} from './trip-map-venue.mjs';
 import {readMapResult,photoAddress} from './trip-map-results.mjs';
 
 const list=value=>Array.isArray(value)?value:[];
@@ -22,7 +23,8 @@ function path(row){
   });
 }
 function step(row,mode,service,from,to,stops=[]){
-  return {mode,service,duration:duration(row),from:stop(from),to:stop(to),stops:list(stops).map(stop).filter(Boolean),
+  const style=mapLineStyle(mode,{vehicle:text(row.type)||service,color:row.buslinecolor||row.line_color||row.color});
+  return {mode,style,service,duration:duration(row),from:stop(from),to:stop(to),stops:list(stops).map(stop).filter(Boolean),
     coordinates:path(row),distance:positive(row.distance)?row.distance+' 米':undefined};
 }
 
@@ -31,7 +33,8 @@ function transitSteps(segment){
   if(walk&&Number(walk.distance)>0)result.push(step(walk,'walking','步行'));
   const bus=list(segment.bus?.buslines)[0]||list(segment.bus?.steps)[0];
   if(bus&&text(bus.name)){
-    result.push(step(bus,/地铁|铁路|轻轨|火车/.test(text(bus.type)+bus.name)?'rail':'bus',text(bus.name),
+    const type=text(bus.type)+bus.name;
+    result.push(step(bus,/地铁|铁路|轻轨|火车|有轨电车|磁悬浮/.test(type)?'rail':/轮渡|渡轮|水上巴士/.test(type)?'ferry':'bus',text(bus.name),
       bus.departure_stop,bus.arrival_stop,bus.via_stops));
   }
   const rail=list(segment.railway?.steps)[0]||segment.railway;
@@ -102,6 +105,8 @@ export async function readAmap(input,key,fetcher=fetch){
       fee:price?'人均参考 '+price:undefined,images:list(poi.photos).map(p=>({url:typeof p.url==='string'?p.url.replace(/^http:/,'https:'):undefined,credit:text(p.title)}))});
     const p=amapPoint(poi.location);
     info.fields.coordinates=p.lat+', '+p.lon;
+    const venue=amapVenue(poi,category,p);
+    if(venue)info.venue=venue;
     return info;
   }
   if(input.stops.length<2||input.stops.length>18||input.stops.length>2&&input.mode!=='driving')return;

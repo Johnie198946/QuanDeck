@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mapLink,amapPoint} from '../desktop/app/trip-map-link.mjs';
+import {mapLink,amapPoint,mapLineStyle} from '../desktop/app/trip-map-link.mjs';
 import {mapBatch,placeClip,checkedPlaceUrl,validatePlace} from '../src/data/tripPlaceCapture';
 import {changeMapRoute,importedRoute,nearbyLink,type MapRoutePreview} from '../src/data/tripMapImport';
 import {railSource,publicTripLayers} from '../src/data/maps/publicTrip';
@@ -46,8 +46,9 @@ for(const url of ['https://maps.google.com.example.com/maps/place/A','file:///tm
   assert.equal(mapLink(url),undefined,url);
 
 const track:[number,number][]=[[135.49,34.70],[135.58,34.86],[135.76,34.98]];
+const line=mapLineStyle('rail',{vehicle:'train',color:'#1073c0',icon:'https://maps.gstatic.com/mapfiles/transit/iw2/svg/jp/K.svg'});
 const preview:MapRoutePreview={provider:'google',kind:'route',url:link.url,mode:'transit',checkedAt:new Date().toISOString(),stops:link.stops,
-  options:[{mode:'transit',eta:'30 分钟',fare:'JP¥580',via:'快车',steps:[{mode:'rail',service:'快车',stops:[],number:'121T',
+  options:[{mode:'transit',eta:'30 分钟',fare:'JP¥580',via:'快车',steps:[{mode:'rail',service:'快车',stops:[],number:'121T',style:line,
     from:{name:'大阪',lat:34.70,lon:135.49,rail:true},to:{name:'京都',lat:34.98,lon:135.76,rail:true},
     railway:{company:'铁路',line:'本线',edition:'N02-25',points:track}}]},
     {mode:'transit',eta:'50 分钟',fare:'JP¥630',steps:[{mode:'walking',stops:[]},{mode:'rail',service:'市营线',stops:[],
@@ -57,6 +58,8 @@ const train=importedRoute(preview,0);
 assert.equal(train.stops?.[0].openSource,railSource);
 assert.equal(train.legs?.[0].transitMode,'RAIL');
 assert.deepEqual(train.legs?.[0].coordinates,track);
+assert.deepEqual(train.legs?.[0].style,line);
+assert.deepEqual(publicTripLayers(train).paths[0].style,line);
 assert.equal(publicTripLayers(train).paths[0].schematic,false);
 const transfer=importedRoute(preview,1);
 assert.deepEqual(transfer.stops?.map(p=>p.label),['大阪站','北口','中间站','四条','京都站']);
@@ -67,6 +70,9 @@ const original=JSON.stringify(s);
 changeMapRoute(s,s,preview,1);
 const saved=s.mapRoutes![0];
 assert.equal(saved.selected,1);
+assert.deepEqual(saved.options[0].steps[0].style,line);
+assert.deepEqual(saved.options[1].steps.map(r=>r.style?.vehicle),['walking','train','walking','bus']);
+assert.deepEqual(importedRoute(JSON.parse(JSON.stringify(saved)),0).legs?.[0].style,line);
 assert.equal(saved.options[0].steps[0].number,'121T');
 assert.doesNotMatch(JSON.stringify(s),/googleusercontent|temporary/);
 assert.throws(()=>changeMapRoute(s,s,preview,0),/更新/);
@@ -76,4 +82,4 @@ assert.equal(s.mapRoutes!.length,1);
 assert.throws(()=>changeMapRoute(s,s,preview,null,saved.version),/更新/);
 changeMapRoute(s,s,preview,null,s.mapRoutes![0].version);
 assert.equal(JSON.stringify(s),original);
-console.log('Map links, true pins, route alternatives, station transfers, railway shapes, local-only selection and stale guards passed');
+console.log('Map links, true pins, route alternatives, station transfers, railway shapes, line styles, selection and stale guards passed');

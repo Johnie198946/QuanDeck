@@ -23,6 +23,8 @@ import {mapOverview} from '../../../src/integration/placeLookup';
 import {StopNote} from './StopNote';
 import {editStudio,openIdeaAlbum} from '../../../src/data/studioStore';
 import {Favorite} from './PlaceFavorite';
+import {mapLink} from '../../../desktop/app/trip-map-link.mjs';
+import {MapRouteCards} from './MapRouteCards';
 import {placeDrop} from './PlaceCapture';
 import {placeTitle} from '../../../src/data/tripPlaceCapture';
 import {placeFit,placeService} from '../../../src/data/tripBookings';
@@ -115,6 +117,10 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
   const query=filter.trim().toLocaleLowerCase();
   const visible=active.filter(p=>(!group||!groups.includes(group)||p.region===group||p.kind===group)&&
     (!query||[p.name,p.local,p.region,p.kind,p.summary].join(' ').toLocaleLowerCase().includes(query)));
+  // A place saved on the map is outside the search turn. Keep it accessible
+  // without changing the user's filters or counting it as a search result.
+  const imported=current&&!saved&&!query&&!group?places.filter(p=>p.capture?.url&&studio.favorites.includes(p.key)&&
+    !active.some(a=>a.key===p.key)&&mapLink(p.capture.url)).sort((a,b)=>b.at.localeCompare(a.at)):[];
   const list=visible.slice(0,limit);
   const grid=useRef<HTMLDivElement>(null),firstNew=useRef<number|undefined>(undefined);
   useLayoutEffect(()=>{
@@ -151,6 +157,13 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
       <button className="qds-text" type="button" onClick={()=>{reset();recall(false)}}><Icon name="chevron-left" size={12}/>全部探索</button>
       <span>{current.expansion?'更多地点':current.question}</span>
     </div>}
+    {!saved&&<MapRouteCards/>}
+    {!!imported.length&&<section aria-label="从地图添加">
+      <div className="qds-heading"><h3>从地图添加</h3>
+        <button className="qds-text" type="button" onClick={reset}>查看全部地点</button>
+      </div>
+      <div className="qds-grid">{imported.slice(0,3).map(p=><PlaceTile key={p.key} place={p}/>)}</div>
+    </section>}
     <SavedTime places={places.filter(p=>studio.favorites.includes(p.key))}/>
     <TripRecheck scope={saved?'saved':'explore'} rows={venueChecks(list,saved?'saved':'explore')}
       feedback={!saved&&<TripFeedback view="explore"/>}>

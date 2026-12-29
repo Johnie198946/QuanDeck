@@ -530,3 +530,21 @@ test('ledger verification only reads registered material and validates historica
   store.write(key,data);
   assert.equal((await store.verifyProjectAttachment('real',file.id)).verified,false);
 }));
+
+test('travel card and sync outbox share one SQLite transaction, including on disk failure',()=>fixture(async(_directory,open)=>{
+  const store=open(),notes='quandeck.personal-knowledge.v1',jobs='quandeck.map-sync.v1';
+  const one={notes:[{id:'one'}]},two={notes:[{id:'two'}]},rows={job:{revision:1}};
+  store.write(notes,one);
+  const db=new DatabaseSync(store.file);
+  try{
+    db.exec("CREATE TRIGGER fail_queue BEFORE INSERT ON documents WHEN NEW.key='quandeck.map-sync.v1' BEGIN SELECT RAISE(ABORT,'disk failure'); END;");
+    assert.throws(()=>store.saveMapKnowledge(JSON.stringify(two),rows),/disk failure/);
+    assert.deepEqual(store.read(notes),one);
+    assert.equal(store.storage.getItem(jobs),null);
+    db.exec('DROP TRIGGER fail_queue');
+    store.saveMapKnowledge(JSON.stringify(two),rows);
+    const again=open();
+    assert.deepEqual(again.read(notes),two);
+    assert.deepEqual(again.read(jobs),rows);
+  }finally{db.close()}
+}));

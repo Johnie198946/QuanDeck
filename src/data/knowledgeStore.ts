@@ -115,7 +115,7 @@ export function onKnowledgeChange(handler: () => void) {
 // Note-owned metadata can change without a new body revision. Receipts and
 // reminders live outside this edit timestamp, as does simply opening the note.
 export function mutateKnowledge(
-  mutate: (library: KnowledgeLibrary) => void, modifiedNoteId?: string, reason?: 'manual-graph-links',
+  mutate: (library: KnowledgeLibrary) => void, modifiedNoteId?: string, reason?: 'manual-graph-links'|{mapSave:string;passive?:boolean},
 ): Promise<KnowledgeLibrary> {
   const persist = async () => {
     const host = desktopHost();

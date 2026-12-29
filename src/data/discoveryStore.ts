@@ -35,14 +35,14 @@ export function visitDiscovery(id:string,stop:()=>void){
 }
 
 type Edit=(library:KnowledgeLibrary)=>void;
-export async function mutateStudio(id:string,change:Edit,passive=false):Promise<KnowledgeLibrary>{
+export async function mutateStudio(id:string,change:Edit,passive=false,mapSave=false):Promise<KnowledgeLibrary>{
   const preview=previews.get(id);
-  if(!preview||preview.saved)return mutateKnowledge(change,id);
+  if(!preview||preview.saved)return mutateKnowledge(change,id,mapSave?{mapSave:id,passive}:undefined);
   if(preview.saving){
     // If saving races a receipt, apply that receipt after the compare succeeds
     // (or back in the preview if it fails). Never replay the Agent request.
     await preview.saving.catch(()=>{});
-    return mutateStudio(id,change,passive);
+    return mutateStudio(id,change,passive,mapSave);
   }
   if(passive){
     const library=emptyKnowledge();
@@ -58,7 +58,7 @@ export async function mutateStudio(id:string,change:Edit,passive=false):Promise<
     if(library.deletedNoteIds?.includes(id)||library.notes.some(n=>n.id===id))throw Error('笔记已变化，请重新打开。');
     library.notes.unshift(structuredClone(preview.note));
     change(library);
-  },id);
+  },id,mapSave?{mapSave:id}:undefined);
   try{
     const saved=await preview.saving;
     preview.saved=true;

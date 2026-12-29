@@ -150,6 +150,10 @@ export function withPlaceDetails(base:StudioPlace|undefined,local:StudioPlace):S
 
 function writeDetails(place:StudioPlace,input:PlaceDetails){
   const capture=place.capture!;
+  if(input.category&&!capture.parent&&(!place.kind||place.kind==='地点')&&input.category.length<=54){
+    place.kind=input.category;
+    place.point.kind=input.category;
+  }
   if(input.title!==undefined){
     const title=input.title.trim();
     if(title&&title!==place.name)capture.title=title;
@@ -245,7 +249,7 @@ export function finishCapturedPlace(studio:Studio,saved:StudioPlace,data:PlaceDe
       place.capture.version!==saved.capture?.version||!place.capture.url||place.capture.url!==saved.capture.url||
       !studio.favorites.includes(saved.key)||!data.name||!samePlaceName(data.name,place.name,place.local))return;
   if(data.address&&visible.profile.address&&placeFold(data.address)!==placeFold(visible.profile.address))return;
-  const input:PlaceDetails={name:place.name};
+  const input:PlaceDetails={name:place.name,category:data.category};
   for(const key of detailFields)if(data[key]&&!visible.profile[key]&&!place.capture.fields.includes(key))input[key]=data[key];
   if(data.coordinates&&!visible.point.placeId&&visible.point.lat==null&&!place.capture.pin){
     input.coordinates=data.coordinates;

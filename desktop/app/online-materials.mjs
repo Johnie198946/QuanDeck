@@ -1,4 +1,4 @@
-import {createHash, randomBytes} from 'node:crypto';
+import {createHash, createHmac, randomBytes} from 'node:crypto';
 import {constants} from 'node:fs';
 import {lstat, open, realpath, unlink} from 'node:fs/promises';
 import path from 'node:path';
@@ -99,9 +99,9 @@ async function writeSelection(root,file,bytes,active) {
 }
 
 export function createMaterialSession({subject,devices,dialogs,project,request,active}) {
-  let master=null, records=null;
+  let master=null, records=null, creating;
   const uri='/quandeck/v1/materials';
-  async function list() {
+  async function list(passive=false) {
     const {items}=await request(uri,{},2*1024*1024);
     active();
     if(!Array.isArray(items) || items.length>256 || new Set(items.map(item=>item.id)).size!==items.length)throw invalid();
@@ -109,7 +109,10 @@ export function createMaterialSession({subject,devices,dialogs,project,request,a
       const id=items[0].keyId;
       if(!validId(id) || items.some(item=>item.keyId!==id))throw invalid();
       if(!master || keyId(master)!==id){
-        const available=await devices.unlock(subject,id);
+        let available;
+        try{available=await (passive?devices.load?.(subject,id):devices.unlock(subject,id))}
+        catch(error){throw Object.assign(error,{sync:'key'})}
+        if(passive&&!available)throw keyNeeded();
         active();
         if(!available || keyId(available)!==id)throw invalid();
         master=available;
@@ -118,6 +121,89 @@ export function createMaterialSession({subject,devices,dialogs,project,request,a
     const files=items.map(item=>openMaterial(master,subject,item));
     records=new Map(items.map(item=>[item.id,item]));
     return {files};
+  }
+  function keyNeeded(){
+    return Object.assign(Error('请先启用账号加密同步。'),{sync:'key'});
+  }
+  // A manual file upload and a map save can start at the same time.
+  // Provision just one recovery key and never continue after cancellation.
+  async function provision(){
+    if(!creating)creating=(async()=>{
+      const fresh=await devices.generate(subject);
+      try{
+        active();
+        if(!await devices.exportKey(subject,fresh))return false;
+        active();
+        master=Buffer.from(fresh);
+        return true;
+      }finally{fresh.fill(0)}
+    })().finally(()=>{creating=undefined});
+    return creating;
+  }
+  // Only the main-process map queue has access to these closures. Ordinary
+  // file transfers retain their existing file selection and confirmation.
+  async function mapStorage(interactive=false){
+    active();
+    if(!records)await list(!interactive);
+    active();
+    if(!master){
+      if(!interactive)throw keyNeeded();
+      if(!await provision().catch(()=>false))throw keyNeeded();
+      active();
+    }
+    const secret=master;
+    const check=()=>{active();if(!secret||secret!==master||!records)throw keyNeeded()};
+    const identify=(kind,value)=>{
+      check();
+      return createHmac('sha256',subkey(secret,['map',subject,kind])).update(value).digest('hex');
+    };
+    async function upload(id,base,file,immutable=false){
+      check();
+      if(file.bytes.length>maxBytes)throw Object.assign(invalid(),{status:413});
+      const contentTag=identify('content',file.bytes);
+      const verify=async saved=>{
+        const record=await request(uri+'/'+id,{},36*1024*1024);
+        check();
+        if(record.id!==id||record.revision!==saved.revision||record.header!==saved.header)throw conflict();
+        const prior=openMaterial(secret,subject,record,true);
+        if(!prior.bytes.equals(file.bytes))throw Object.assign(conflict(),{status:409});
+        return {id,revision:record.revision};
+      };
+      // Content-addressed photos never overwrite an existing material.
+      // Authenticate the saved bytes even when an earlier device uploaded it.
+      const prior=records.get(id);
+      if(immutable&&prior)return verify(prior);
+      const record=encryptMaterial(secret,subject,file,id,base+1);
+      const {keyId,header,payload}=record;
+      const saved=await request(uri+'/'+id,{method:'PUT',revision:base,body:{keyId,header,payload,contentTag}});
+      check();
+      if(saved.id!==id||saved.keyId!==keyId||saved.size!==file.bytes.length)throw invalid();
+      openMaterial(secret,subject,saved);
+      if(saved.unchanged===true){
+        if(![base,base+1].includes(saved.revision))throw conflict();
+        await verify(saved);
+      }else if(saved.header!==header||saved.revision!==record.revision)throw conflict();
+      check();
+      records.set(id,saved);
+      return {id,revision:saved.revision};
+    }
+    return {
+      async photo(bytes,extension){
+        const id=identify('photo',bytes).slice(0,32);
+        return upload(id,0,{bytes,project:'地图照片',name:'照片-'+id.slice(0,10)+'.'+extension},true);
+      },
+      async save(item,revision,bytes,name,labels){
+        const id=identify('card',item).slice(0,32);
+        return upload(id,revision,{name:allowed(name)?name:'地图-'+id.slice(0,10)+'.json',project:'旅行地图',bytes,labels});
+      },
+      async remove(item,base){
+        const id=identify('card',item).slice(0,32);
+        const reply=await request(uri+'/'+id,{method:'DELETE',revision:base});
+        check();
+        if(reply.deleted!==true||reply.revision!==base+1)throw conflict();
+        records.delete(id);
+      },
+    };
   }
   function selected({id,revision}) {
     const record=records?.get(id);
@@ -178,13 +264,8 @@ export function createMaterialSession({subject,devices,dialogs,project,request,a
       buttons:['取消',previous?'加密并替换':'加密并上传'],defaultId:0,cancelId:0});
     if(confirm.response!==1)return {canceled:true};
     active();
-    if(!master){
-      const fresh=await devices.generate(subject);
-      active();
-      if(!await devices.exportKey(subject,fresh))return {canceled:true};
-      active();
-      master=fresh;
-    }
+    if(!master&&!await provision())return {canceled:true};
+    active();
     const current=await project(action.projectId);
     if(current.root!==target.root || current.name!==target.name)throw conflict();
     const record=encryptMaterial(master,subject,{...file,project:target.name,labels},item?.id,(item?.revision??0)+1);
@@ -196,5 +277,5 @@ export function createMaterialSession({subject,devices,dialogs,project,request,a
     records.set(saved.id,saved);
     return {ok:true};
   }
-  return {transfer,clear(){master?.fill(0);master=null;records=null;}};
+  return {transfer,mapStorage,clear(){master?.fill(0);master=null;records=null;}};
 }

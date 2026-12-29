@@ -158,8 +158,8 @@ export function createOnlineClient({devices,dialogs,project,openExternal,fetcher
     }
     return {active,request};
   }
-  // Only the native travel flow gets these two operations. Capture the current
-  // lifetime so logout/shutdown cancels pending work, even for a guest. Neither
+  // Only the native travel flow gets these operations. Capture the current
+  // lifetime so logout/shutdown cancels pending work, even for a guest. No
   // operation ever sends a bearer, even while an account is connected.
   function travelCatalog(){
     const {request,active}=transport(session);
@@ -171,6 +171,7 @@ export function createOnlineClient({devices,dialogs,project,openExternal,fetcher
         return post('search',page?{keys,page}:{keys},signal);
       },
       publish:(items,signal)=>post('cards',{items},signal),
+      saveVenue:(venue,signal)=>post('cards',{venue},signal),
     };
   }
   async function command(action) {
@@ -260,5 +261,9 @@ export function createOnlineClient({devices,dialogs,project,openExternal,fetcher
       throw error;
     }finally{running=false;}
   }
-  return {command,logout,travelCatalog};
+  function mapAccount(){
+    const {subject,materials}=session;
+    if(subject&&materials)return {subject,storage:materials.mapStorage};
+  }
+  return {command,logout,travelCatalog,mapAccount};
 }

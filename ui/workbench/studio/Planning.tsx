@@ -11,6 +11,7 @@ import {nextProposal,tripBrief,tripDateChange} from '../../../src/data/tripBrief
 import {orderedIdeas} from '../../../src/data/placePreview';
 import {useStudio,message} from './context';
 import {PlaceTile} from './Explore';
+import {MapRouteCards} from './MapRouteCards';
 import {centerNewRow,MoreIdeas,IdeaText} from './IdeaBatch';
 import {CreatePlaceButton,dropText} from './PlaceCapture';
 import {droppedPictures} from './CapturePhotos';
@@ -133,6 +134,7 @@ export function Ideas(){
         latest?.candidates?'可以先选想去的地点，实景图会陆续补齐。':'正在核对资料与地点…'}</div>}
     <Proposal/>
     <TripOriginals compact/>
+    <MapRouteCards/>
     {!!fresh.length&&<section aria-label="最新推荐">
       <div className="qds-heading"><h3>这次推荐 · {fresh.length}</h3>
         <button className="qds-text" type="button" onClick={()=>mapPlaces(batch)}><Icon name="map" size={15}/>在地图上看</button>

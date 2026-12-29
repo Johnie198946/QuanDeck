@@ -11,7 +11,7 @@ import {createMapImporter,googleDetails,openMapLink} from './trip-map-import.mjs
 
 /** Register via the main process's trusted-sender dispatcher. Passive map reads never request Mac authorization. */
 export function registerMapService(handle, {
-  profileDir, safeStorage, nativeKeyPath, openExternal, fetchGuide, findBrowser, compressMapPhoto,
+  profileDir, safeStorage, nativeKeyPath, openExternal, fetchGuide, findBrowser, compressMapPhoto, rememberVenue, catalog,
   macMaps = process.platform === 'darwin',
 }) {
   registerRouteArtService(handle,{profileDir,safeStorage});
@@ -95,7 +95,7 @@ export function registerMapService(handle, {
     browse:input=>openMapLink(input,findBrowser),
     google:place=>googleDetails(place,readNoteMapKey,fetchGuide),
     amap:input=>notePlaces.readAmapLink(input,fetchGuide),
-    fetcher:fetchGuide,compress:compressMapPhoto,profileDir,merchant:createMerchantReader(),
+    fetcher:fetchGuide,compress:compressMapPhoto,profileDir,merchant:createMerchantReader(),rememberVenue,catalog,
   });
   handle('trip-map-link',importer.read);
   handle('trip-map-photos',importer.gallery);

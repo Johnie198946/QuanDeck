@@ -70,7 +70,7 @@ export interface DesktopHost extends AssistantQuestionBridge, MapBridge, AgentTo
   resolveNoteTodoDue?(text: string): Promise<string>;
   readKnowledge?(): Promise<string | null>;
   changeNoteFollow?(input:import('../data/noteFollow').FollowCommand):Promise<string>;
-  compareKnowledge?(expected: string | null, value: string, reason?: 'manual-graph-links'): Promise<boolean>;
+  compareKnowledge?(expected: string | null, value: string, reason?: 'manual-graph-links'|{mapSave:string;passive?:boolean}): Promise<boolean>;
   onAgendaReminderClick?(listener: () => void): () => void;
   onKnowledgeChange?(listener: () => void): () => void;
   previewKnowledgeAttachment?(noteId: string, fileId: string): Promise<RuntimeAttachmentPreview>;
@@ -132,6 +132,8 @@ export interface DesktopHost extends AssistantQuestionBridge, MapBridge, AgentTo
   toggleFullscreen?(): Promise<void>;
   onWindowState?(listener: (state: DesktopWindowState) => void): () => void;
   platform: string;
+  tripMapSync?(noteId:string,action?:'status'|'claim'|'retry'):Promise<import('./online').MapSyncStatus|undefined>;
+  onTripMapSync?(callback:()=>void):()=>void;
   onlineCommand?(action:import('./online').OnlineAction):Promise<import('./online').OnlineResult>;
   protectDraft?(operation:'seal'|'open', name:string, value:string):string|null;
   agentGateway?(route:string, input?:unknown): Promise<unknown>;

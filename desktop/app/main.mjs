@@ -6,6 +6,7 @@ import { installedVersionNotice, windowUpdates } from './window-updates.mjs';
 import {createRedNoteReader} from './share-browser.mjs';
 import {createMarkdownVault} from './markdown-vault.mjs';
 import { registerMapService } from './map-service.mjs';
+import {createTripMapSync} from './trip-map-sync.mjs';
 import {createCoverSearch,createVenueSearch} from './travel-cover-browser.mjs';
 import {createTurnCovers,discoveryAlbums,loadIdeaAlbum} from './travel-idea-photos.mjs';
 import { cancelMacCover, chooseMacCover, pickNotePhotos } from './mac-cover-panel.mjs';
@@ -685,11 +686,30 @@ if (ownsInstance) app.whenReady().then(async () => {
       if(!owner?.name)throw Error('找不到项目');
       return {root:await projectFolders.directory(id),name:owner.name};
     }});
+  const mapSync=createTripMapSync({
+    online,readKnowledge,readAttachment:id=>store.attachment(knowledgeFiles,id),
+    available:()=>!smokeTest&&!maintenanceActive&&!graphShutdown.signal.aborted,
+    readQueue:()=>store.read('quandeck.map-sync.v1',{}),
+    writeQueue:rows=>store.write('quandeck.map-sync.v1',rows),
+    commitSave:(value,rows)=>store.saveMapKnowledge(value,rows),
+    notify:()=>broadcast('trip-map-sync-changed',null),
+  });
+  ipcMain.handle('trip-map-sync',(event,id,action)=>{
+    requireTrusted(event);
+    if(!window||window.isDestroyed()||window.webContents!==event.sender)return;
+    if(!maintenanceActive&&!smokeTest)return mapSync.status(id,action);
+  });
+  graphShutdown.signal.addEventListener('abort',()=>mapSync.close(),{once:true});
+  mapSync.resume();
   ipcMain.handle('online-command', (event,action)=>{
     requireTrusted(event);
     if (!window || window.isDestroyed() || window.webContents!==event.sender || smokeTest || maintenanceActive)
       throw Error('请在主窗口中使用在线服务。');
-    return online.command(action);
+    return online.command(action).finally(()=>{
+      if(['login','accept','logout','upload','list','syncKey'].includes(action?.op)){
+        mapSync.resume(true);broadcast('trip-map-sync-changed',null);
+      }
+    });
   });
   // Share the application's cancellation signal so quit has just one owner.
   graphShutdown.signal.addEventListener('abort', online.logout, {once:true});
@@ -706,6 +726,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     return locating;
   });
   mapService = registerMapService(handle, {
+    rememberVenue:mapSync.rememberVenue,catalog:online.travelCatalog,
     profileDir: app.getPath('userData'), safeStorage: electron.safeStorage,
     nativeKeyPath: app.isPackaged && process.platform === 'darwin'
       ? path.join(process.resourcesPath, 'QuanDeckMapKey.node') : undefined,
@@ -1175,7 +1196,9 @@ if (ownsInstance) app.whenReady().then(async () => {
     if (changedChats.size) for (const id of store.projectIds()) {
       if (changedChats.has('project-analysis-' + createHash('sha256').update(id).digest('hex'))) linkedProjects.add(id);
     }
-    store.storage.setItem(knowledgeKey, value);
+    const mapSave=typeof reason?.mapSave==='string'&&reason.mapSave.length<=256&&!smokeTest;
+    if(!mapSave||!mapSync.save(reason.mapSave,previousLibrary,library,value,reason.passive!==true))
+      store.storage.setItem(knowledgeKey,value);
     if(markdownVault?.status().automatic){
       const before=new Map(previous.map(n=>[n.id,n.updatedAt]));
       if(library.notes.some(n=>n.updatedAt!==before.get(n.id)&&n.studio?.turns?.some(t=>t?.media?.photoBrief&&t.result)))

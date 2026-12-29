@@ -4,6 +4,7 @@ import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import * as L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import symbols from '../../../desktop/app/travel-symbols.json';
+import {mapLineStyle,mapLineSymbol} from '../../../desktop/app/trip-map-link.mjs';
 import { Icon } from '../../../src/components/ui/Icon';
 import { usePreferences } from '../../../src/state/preferences';
 import type {PublicPath} from '../../../src/data/maps/publicTrip';
@@ -287,10 +288,15 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
       const points=path.points.map(([lon,lat])=>L.latLng(lat,lon));
       if(points.some((p,i)=>i&&Math.abs(p.lng-points[i-1].lng)>180))continue;
       const thin=path.schematic;
-      const dashArray=thin?'4 7':undefined;
+      const style=path.style&&mapLineStyle(path.mode,path.style);
+      const dashArray=thin?'4 7':style?.vehicle==='walking'?'2 6':undefined;
       L.polyline(points,{weight:thin?6:8,color:'#fff',opacity:.9,interactive:false,dashArray}).addTo(group);
-      L.polyline(points,{weight:thin?3:5,color:thin?'#b65328':path.mode==='walking'?'#25796a':'#3f63bc',
+      const line=L.polyline(points,{weight:thin?3:5,color:style?.color||(thin?'#b65328':path.mode==='walking'?'#25796a':'#3f63bc'),
         opacity:thin ? .83 : 1,interactive:false,dashArray}).addTo(group);
+      if(style&&points.length>=2&&paths.length<=20){
+        const icon=L.divIcon({html:mapLineSymbol(style,symbols),className:'qtrip-vehicle',iconSize:[26,26]});
+        L.marker(line.getCenter(),{icon,interactive:false,keyboard:false,zIndexOffset:-1000}).addTo(group);
+      }
     }
     return ()=>{group.remove()};
   },[paths,local,markerData,avatar,frameStops]);

@@ -461,6 +461,9 @@ export function createLocalStore(directory, keys = new Map()) {
   }
   return {
     storage, directory, file, watchDocument,
+    saveMapKnowledge(value,queue){
+      commit([['quandeck.personal-knowledge.v1',value],['quandeck.map-sync.v1',JSON.stringify(queue)]]);
+    },
     attachmentFilePath:existingAttachment, importDispatchFile,
     attachmentSize: (project,id)=>lstatSync(existingAttachment(project,id)).size - (attachmentKey ? 32 : 0),
     withAttachmentFiles: (project,consumer)=>withAttachmentFiles(directory,attachmentKey,existingAttachment,project,consumer),

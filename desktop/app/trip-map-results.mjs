@@ -1,4 +1,4 @@
-import {mapLink} from './trip-map-link.mjs';
+import {mapLink,mapLineStyle} from './trip-map-link.mjs';
 
 const safe=(value,n=130)=>{
   if(typeof value!=='string')return;
@@ -23,10 +23,10 @@ function stepInfo(row){
   const info=list(row.info).map(s=>safe(s)).filter(Boolean);
   if(info[1]?.startsWith(info[0]+' '))info.shift();
   const service=info.join(' · ')||safe(row.description);
-  const mode=['walking','bus','rail','ferry'].includes(row.mode)?row.mode:'transit';
+  const mode=['walking','bus','rail','ferry','driving','bicycling'].includes(row.mode)?row.mode:'transit';
   const number=typeof row.number==='string'&&/^\d{1,6}[A-Z]{0,3}$/i.test(row.number)&&
     /^https:\/\/timetable\.jr-odekake\.net\/train-timetable\/\d+\?date=\d{8}$/.test(row.source)?row.number:undefined;
-  return {mode,service,from:station(row.from),to:station(row.to),duration:safe(row.duration,75),count:safe(row.count,32),
+  return {mode,style:mapLineStyle(mode,row.style),service,from:station(row.from),to:station(row.to),duration:safe(row.duration,75),count:safe(row.count,32),
     stops:list(row.stops).slice(0,100).map(station).filter(Boolean),...number&&{number,source:row.source}};
 }
 

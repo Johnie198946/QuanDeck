@@ -39,6 +39,7 @@ export type GoogleNoteMode = TravelMode;
 /** An independently matched line geometry. Never a timetable or provider response. */
 export type RailwayTrack={edition:'N02-25';line:string;company:string;points:[number,number][]};
 export interface GoogleNoteLeg {
+  style?:import('../../desktop/app/trip-map-link.mjs').LineStyle;
   railway?:RailwayTrack;
   from: number;
   to: number;

@@ -1,4 +1,4 @@
-import {mapLink,type MapMode,type MapStop} from '../../desktop/app/trip-map-link.mjs';
+import {mapLink,mapLineStyle,type LineStyle,type MapMode,type MapStop} from '../../desktop/app/trip-map-link.mjs';
 import type {GoogleNoteLeg,GoogleNotePoint,GoogleNoteRoute,RailwayTrack} from './noteMap';
 import type {Studio} from './travelStudio';
 import type {PlaceDetails} from './tripPlaceCapture';
@@ -7,6 +7,7 @@ import {railSource} from './maps/publicTrip';
 type MapSource={url:string;provider:'google'|'amap';checkedAt:string;notice?:string};
 export type MapStation={name:string;time?:string;platform?:string;lat?:number;lon?:number;rail?:boolean};
 export type MapStep={
+  style?:LineStyle;
   mode:MapMode|'bus'|'rail'|'ferry';from?:MapStation;to?:MapStation;service?:string;
   duration?:string;distance?:string;number?:string;source?:string;count?:string;stops:MapStation[];
   coordinates?:[number,number][];railway?:RailwayTrack;railwayFrom?:MapStation;
@@ -52,22 +53,23 @@ export function importedRoute(route:MapRoutePreview,index:number):GoogleNoteRout
       const transitMode=step.mode==='rail'?'RAIL':step.mode==='bus'?'BUS':undefined;
       const mode=step.mode==='rail'||step.mode==='bus'||step.mode==='ferry'?'transit':step.mode;
       const label=[step.service,step.number].filter(Boolean).join(' · ');
+      const style=mapLineStyle(step.mode,step.style);
       // If a provider gives two distinct platforms without a walk step,
       // preserve both, without inventing a ride between them.
       if(i>0&&step.from&&steps[i-1].to&&step.from.name!==steps[i-1].to?.name){
-        legs.push({from:stops.length-1,to:stops.length,mode:'walking',label:'换乘'});
+        legs.push({from:stops.length-1,to:stops.length,mode:'walking',label:'换乘',style:mapLineStyle('walking')});
         stops.push(station(step.from));
       }
       if(step.railwayFrom){
-        legs.push({from:stops.length-1,to:stops.length,mode,label,transitMode});
+        legs.push({from:stops.length-1,to:stops.length,mode,label,transitMode,style});
         stops.push(station(step.railwayFrom));
       }
-      legs.push({from:stops.length-1,to:stops.length,mode,label,transitMode,
+      legs.push({from:stops.length-1,to:stops.length,mode,label,transitMode,style,
         railway:step.railway,coordinates:step.railway?.points||step.coordinates});
       stops.push(point);
     }
   }else if(chosen){
-    for(let i=1;i<stops.length;i++)legs.push({from:i-1,to:i,mode:route.mode,label:chosen.via});
+    for(let i=1;i<stops.length;i++)legs.push({from:i-1,to:i,mode:route.mode,label:chosen.via,style:mapLineStyle(route.mode)});
   }
   return {from:stops[0],to:stops.at(-1),stops,legs,mode:route.mode,showSequence:true};
 }
@@ -110,7 +112,9 @@ export function changeMapRoute(studio:Studio,expected:Pick<Studio,'briefRevision
     name,rating,lat,lon,url:mapLink(url)?.kind==='place'?url:undefined,
   }));
   const stops=route.stops.map(p=>({...mapStop(p),approximate:p.approximate}));
-  const item:SavedMapRoute={kind:'route',url,provider,mode,checkedAt,stops,options:structuredClone(options),
+  const saved=structuredClone(options);
+  for(const option of saved)for(const step of option.steps)step.style=mapLineStyle(step.mode,step.style);
+  const item:SavedMapRoute={kind:'route',url,provider,mode,checkedAt,stops,options:saved,
     nearby,heading,selected,version:crypto.randomUUID()};
   studio.mapRoutes=[item,...rest];
 }

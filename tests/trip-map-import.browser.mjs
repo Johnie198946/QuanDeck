@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {dialogueShape} from '../desktop/app/travel-dialogue.mjs';
 import {mapLink} from '../desktop/app/trip-map-link.mjs';
 import {readMapResult} from '../desktop/app/trip-map-results.mjs';
+import {createTripMapSync} from '../desktop/app/trip-map-sync.mjs';
 import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
@@ -21,7 +22,8 @@ const place=readMapResult(mapLink(placeURL),{name:'Sea Bath',description:'Privat
 const route=readMapResult(mapLink(routeURL),{cards:[0,1].map(i=>{
   const time='10:0'+i+' – 10:4'+i;
   return {text:time+'\n40 分钟\n快速\nJP¥'+(500+i*10),expanded:{heading:time,detail:'成人单程票价 JP¥'+(500+i*10),
-    steps:[{from:{name:'South',time:'10:0'+i,platform:'1 站台'},to:{name:'North',time:'10:4'+i},
+    steps:[...i?[{mode:'walking',info:['步行'],duration:'4 分钟',style:{vehicle:'步行',icon:'https://maps.gstatic.com/mapfiles/transit/iw2/svg/walk.svg'}}]:[],
+      {style:{color:i?'rgb(68, 113, 81)':'#1073C0',vehicle:i?'地铁':'火车',icon:'https://maps.gstatic.com/mapfiles/transit/iw2/svg/example/A.svg'},from:{name:'South',time:'10:0'+i,platform:'1 站台'},to:{name:'North',time:'10:4'+i},
       info:['海湾快线 '+(i+1)],mode:'rail',duration:'40 分钟',number:'40'+i+'M',
       source:'https://timetable.jr-odekake.net/train-timetable/123?date=20261229',stops:[{name:'Bay',time:'10:25'}]}]}};
 }),heading:'探索北站周边',nearby:[{name:'北站公园',rating:4.4,image:imageUrl},{name:'海湾水族馆'}]});
@@ -34,6 +36,17 @@ const photoData=undefined;
 await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedMotion:'reduce'},async page=>{
   page.setDefaultTimeout(10500);
   const errors=[],calls=[],frames=[];
+  // Drive the same CAS -> map outbox that the desktop bridge uses. No
+  // account, network or data from the user's normal profile is involved.
+  let queue={},current,commits=0;
+  const sync=createTripMapSync({online:{mapAccount:()=>undefined},readKnowledge:()=>current,
+    readQueue:()=>structuredClone(queue),writeQueue:rows=>{queue=structuredClone(rows)},
+    commitSave:(value,rows)=>{current=JSON.parse(value);queue=structuredClone(rows);commits++},
+    notify:()=>{}});
+  await page.exposeFunction('mapCommit',(a,b,reason)=>{
+    if(reason?.mapSave)sync.save(reason.mapSave,JSON.parse(a),JSON.parse(b),b);
+  });
+  await page.exposeFunction('mapStatus',id=>sync.status(id));
   page.on('requestfailed',r=>{if(r.url().startsWith(origin)&&/script|document/.test(r.resourceType()))console.error('load',r.url().slice(0,110),r.failure()?.errorText)});
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
@@ -46,7 +59,7 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
       return {...preview,photoCount:photos.length,photoKey:'sample-gallery'};
     }
     if(input?.provider==='amap')return readMapResult(input,{name:input.place.label,description:'滨水绿地'});
-    return readMapResult(input,{});
+    return readMapResult(input,{name:input.place.label,address:'北岸 3 号',description:'在站外散步'});
   });
   await page.exposeFunction('testFrame',data=>frames.push(data));
   const button=(name,scope=page)=>scope.getByRole('button',{name,exact:true}).first();
@@ -86,7 +99,13 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
         readKnowledgeImage:async(_,id)=>new Uint8Array(await (await fetch(localStorage.getItem('file:'+id))).arrayBuffer()),
         composeStudio:async()=>{throw Error('unexpected agent')},
         readKnowledge:async()=>localStorage.getItem(k),
-        compareKnowledge:async(a,b)=>{if(localStorage.getItem(k)!==a)return false;localStorage.setItem(k,b);return true},
+        tripMapSync:window.mapStatus,
+        onTripMapSync:cb=>{window.addEventListener('test-map-sync',cb);return ()=>window.removeEventListener('test-map-sync',cb)},
+        compareKnowledge:async(a,b,reason)=>{
+          if(localStorage.getItem(k)!==a)return false;
+          await window.mapCommit(a,b,reason);
+          localStorage.setItem(k,b);window.dispatchEvent(new Event('test-map-sync'));return true
+        },
         onNoteAnswerProgress:()=>()=>{}};
     },{k:key,credit:place.photos[0].credit,source:place.url,photoData});
     await showSearch();
@@ -99,7 +118,7 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
     if(!process.env.QUANDECK_CAPTURE_DIR)return;
     const path=process.env.QUANDECK_CAPTURE_DIR+'/'+name;
     await page.screenshot({path:path+'.png',animations:'disabled'});
-    await page.locator('.qds-map-find').screenshot({path:path+'-panel.png',animations:'disabled'});
+    if(await page.locator('.qds-map-find').count())await page.locator('.qds-map-find').screenshot({path:path+'-panel.png',animations:'disabled'});
   };
   try{
     await page.goto(origin);
@@ -132,12 +151,19 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
     assert.equal(note.attachments.length,1);
     assert.equal(note.studio.mapRoutes,undefined);
     assert.equal(await page.locator('.qds-ride-options article').count(),route.options.length);
+    assert.deepEqual(note.studio.favorites,[added.key]);
+    assert.equal(commits,1);
     const detail=page.locator('.qds-ride-detail');
     assert.ok((await detail.innerText()).includes(first.number));
     assert.ok((await page.locator('.qds-ride').innerText()).includes(route.options[0].fare));
     assert.equal(await page.locator('.qds-ride-near button').count(),route.nearby.length);
     await page.locator('.qds-map[data-import=route] .qtrip-map-select select').waitFor({state:'attached'});
     await page.waitForFunction(()=>/国土交通省|重试底图|底图暂时无法载入|离线地图/.test(document.querySelector('.qds-map[data-import=route]')?.innerText||''));
+    const onMap=page.locator('.qds-map[data-import=route] .qtrip-vehicle [data-vehicle]');
+    await onMap.first().waitFor({state:'attached'});
+    assert.equal(await onMap.first().getAttribute('data-vehicle'),first.style.vehicle);
+    const strokes=await page.locator('.qds-map[data-import=route] .leaflet-overlay-pane path').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('stroke')));
+    assert.ok(strokes.includes(first.style.color));
     await snap('map-route');
     const choice=route.options.findIndex((o,i)=>i&&o.steps.length>1);
     const selected=choice>0?choice:1;
@@ -146,15 +172,59 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
     await button('保存路线').click();
     await button('已保存',page.locator('.qds-ride')).waitFor();
     await snap('map-alternative');
+    assert.equal(commits,2);
+    assert.equal(sync.status('map-demo').pending,2);
+    const syncButton=page.getByRole('button',{name:/地图同步详情 · 本机已存/});
+    await syncButton.click();
+    const status=page.getByRole('dialog',{name:'地图同步详情'});
+    await status.waitFor();
+    await snap('map-sync');
+    assert.match(await status.innerText(),/2 项待同步/);
+    await status.press('Escape');await status.waitFor({state:'hidden'});
     note=await readNote();
     assert.equal(note.studio.mapRoutes[0].selected,selected);
     assert.equal(note.studio.mapRoutes[0].options.length,route.options.length);
     assert.deepEqual(note.studio.turns,initial);
+    assert.deepEqual(note.studio.mapRoutes[0].options[selected].steps.map(s=>s.style),route.options[selected].steps.map(s=>s.style));
     assert.doesNotMatch(JSON.stringify(note),/googleusercontent|sample-gallery|data:image/);
     assert.equal(note.projectTripPlan,undefined);
     await page.locator('.qds-ride-near button').first().click();
     await page.getByRole('dialog',{name:'创建地点'}).waitFor();
-    await button('取消填写').click();
+    const dialog=page.getByRole('dialog',{name:'创建地点'});
+    await page.waitForFunction(()=>document.querySelector(':is(dialog,[role=dialog]) [aria-label="地点简介"]')?.value==='在站外散步');
+    await button('存到想去',dialog).click();
+    await dialog.waitFor({state:'hidden'});
+    const near=(await readNote()).studio.userPlaces.at(-1);
+    assert.equal(near.name,route.nearby[0].name);
+    const cards=async (tab,again=true)=>{
+      await page.getByRole('tab',{name:tab,exact:true}).click();
+      const tile=place=>page.locator('[data-idea-key="'+place.key+'"]');
+      await tile(added).waitFor();
+      assert.equal(await tile(added).count(),1);
+      assert.ok((await tile(added).innerText()).includes(place.fields.intro.slice(0,18)));
+      await tile(added).locator('img').first().evaluate(el=>el.decode());
+      assert.equal(await tile(near).count(),1);
+      const card=page.locator('.qds-route-cards article button');
+      if(!again){assert.equal(await card.count(),0);return}
+      await card.waitFor();
+      assert.equal(await card.count(),1);
+      const option=route.options[selected];
+      assert.ok((await card.innerText()).includes(option.fare));
+      assert.deepEqual(await card.locator('[data-vehicle]').evaluateAll(nodes=>nodes.map(x=>x.dataset.vehicle)),
+        option.steps.slice(0,5).map(s=>s.style.vehicle));
+      if(process.env.QUANDECK_CAPTURE_DIR){
+        await page.getByText(/已保存路线和备选方案|已存到想去|已加入想去/).first().waitFor({state:'hidden'});
+        await page.screenshot({path:process.env.QUANDECK_CAPTURE_DIR+'/'+tab+'.png',animations:'disabled'});}
+      const before=calls.length;
+      if(tab==='想法')await card.press('Enter');else await card.click();
+      await page.locator('.qds-ride-options article').first().waitFor();
+      assert.equal(await page.locator('.qds-ride-options article>button').nth(selected).getAttribute('aria-pressed'),'true');
+      assert.equal(calls.length,before,'reopen the snapshot without another map request');
+      assert.deepEqual(await page.locator('.qds-ride-detail .qds-line-symbol').evaluateAll(nodes=>nodes.map(el=>el.style.borderColor)),
+        option.steps.map(s=>'rgb('+s.style.color.slice(1).match(/../g).map(x=>parseInt(x,16)).join(', ')+')'));
+    };
+    await cards('想法');
+    await cards('探索');
     const count=calls.length;
     await open();
     await button('已存路线 1').click();
@@ -175,11 +245,18 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
     await button('存到想去',form).click();
     await form.waitFor({state:'hidden'});
     note=await readNote();
-    assert.equal(note.studio.userPlaces.length,2);
-    assert.equal(note.studio.userPlaces[1].name,'北岸公园');
-    assert.ok(Math.abs(note.studio.userPlaces[1].point.lon-116.401)<.002);
+    assert.equal(note.studio.userPlaces.length,3);
+    assert.equal(commits,5);
+    assert.equal(sync.status('map-demo').pending,3);
+    assert.equal(note.studio.userPlaces[2].name,'北岸公园');
+    assert.ok(Math.abs(note.studio.userPlaces[2].point.lon-116.401)<.002);
+    await open();
+    await cards('想法',false);
+    await cards('探索',false);
+    assert.equal(await page.locator('[data-idea-key="'+note.studio.userPlaces[2].key+'"]').count(),1);
     assert.deepEqual(errors,[]);
-    console.log('PASS map paste, batch, credited attachment, overview, '+route.options.length+' options, '+route.nearby.length+' nearby, switch, save, reopen, remove, AMap, frames '+frames.length);
+    sync.close();
+    console.log('PASS 想法 + 探索 place/nearby/route cards, keyboard + pointer replay, colors, icons, map paste, batch, credited attachment, overview, '+route.options.length+' options, '+route.nearby.length+' nearby, switch, save, reopen, remove, AMap, frames '+frames.length);
   }catch(e){
     await snap('map-error').catch(()=>{});
     console.error('last page',await page.locator('.qds-atlas').innerText({timeout:500}).catch(()=>''),errors);

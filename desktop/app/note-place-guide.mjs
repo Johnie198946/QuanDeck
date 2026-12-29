@@ -253,6 +253,7 @@ export async function googlePlaceGuide(place, request, matchPlace = matchGoogleP
   }else photos=(await Promise.all(Array.from(references.values(),resolvePhoto))).filter(Boolean);
   return {
     title: record.displayName.text, lat: record.location?.latitude, lon: record.location?.longitude,
+    ...record.id&&{providerId:record.id},
     category: record.primaryTypeDisplayName?.text, address: record.formattedAddress ?? place.address,
     summary: record.editorialSummary?.text, summaryProvider: 'Google Maps', summarySource: map,
     photos, ...(references.size && !photos.length && {photosUnavailable:true}), items: [], attributions: (record.attributions ?? []).filter(a => a.provider).map(a => ({name: a.provider, url: link(a.providerUri)})),

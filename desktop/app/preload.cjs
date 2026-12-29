@@ -240,6 +240,8 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   getWindowState: () => ipcRenderer.invoke('window-state'),
   toggleFullscreen: () => ipcRenderer.invoke('window-fullscreen'),
   onWindowState: callback => on('window-state', callback),
+  tripMapSync: (id,action) => ipcRenderer.invoke('trip-map-sync',id,action),
+  onTripMapSync: callback => on('trip-map-sync-changed',callback),
   onlineCommand: action => ipcRenderer.invoke('online-command', action),
   protectDraft: (operation,name,value) => ipcRenderer.sendSync('protect-draft', operation,name,value),
   agentGateway: (route, input) => ipcRenderer.invoke('agent-gateway', route, input),

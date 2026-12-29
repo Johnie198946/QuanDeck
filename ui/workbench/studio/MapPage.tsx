@@ -69,7 +69,7 @@ function ratingLine(detail?:{rating?:number;reviews?:number;priceTier?:number}){
   const {rating,reviews,priceTier}=detail;
   return [rating&&'★ '+rating.toFixed(1)+(reviews?' ('+reviews.toLocaleString()+')':''),priceTier!=null&&(priceTier?'¥'.repeat(priceTier):'免费')].filter(Boolean).join(' · ');
 }
-export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlace;origin:Tab;single:boolean;keys?:string[];subset?:boolean}){
+export function MapPage({located,origin,single,keys,subset,routeVersion}:{routeVersion?:string;located?:StudioPlace;origin:Tab;single:boolean;keys?:string[];subset?:boolean}){
   const {travelPrompt,plan,day,selectDay,places,note,go,arrange,open,studio,entries:byItem,collectText,busy,notify,capturePlace,locate,brief}=useStudio();
   const suggestions=useMemo(()=>recommendedPlaces(studio,places).all,[studio,places]);
   const draft=useMemo(()=>unappliedOutline(studio,plan),[studio,plan]);
@@ -90,17 +90,18 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
   useEffect(()=>{
     if(scope==='where'&&!destinations.length){show(plan?'all':'places');setCursor(undefined)}
   },[scope,destinations.length,plan]);
-  const [query,type]=useState('');
+  const savedRoute=routeVersion?studio.mapRoutes?.find(row=>row.version===routeVersion):undefined;
+  const [query,type]=useState(savedRoute?.url||'');
   const [editingQuery,editQuery]=useState(false);
   const [center,near]=useState<StudioPlace>();
   const [radius,within]=useState(5);
-  const [expanded,expand]=useState(false);
+  const [expanded,expand]=useState(!!savedRoute);
   const input=useRef<HTMLInputElement>(null);
   const creation=useRef<HTMLFormElement>(null);
   const [creating,create]=useState(false);
   const [shelf,showShelf]=useState(false);
-  const [replay,openSaved]=useState<SavedMapRoute>();
-  const [option,selectOption]=useState(0);
+  const [replay,openSaved]=useState<SavedMapRoute|undefined>(savedRoute);
+  const [option,selectOption]=useState(savedRoute?.selected??0);
   const [part,setPart]=useState(0);
   const [editingLink,editLink]=useState(false);
   const batch=useMemo(()=>mapBatch(query),[query]);

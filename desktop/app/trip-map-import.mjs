@@ -7,6 +7,7 @@ import {imageType} from './note-question-images.mjs';
 import {googlePlaceGuide} from './note-place-guide.mjs';
 import {merchantSite} from './trip-map-merchant.mjs';
 import {attachMapTracks} from './trip-map-rail.mjs';
+import {mapVenue,sharedVenue} from './trip-map-venue.mjs';
 
 function command(binary,args,script,timeout){
   return new Promise((resolve,reject)=>{
@@ -80,11 +81,13 @@ async function photoBytes(bytes,compress){
 
 // Only the main process owns the short-lived CDN URLs. The renderer
 // presents the opaque gallery ticket, never an arbitrary fetch target.
-export function createMapImporter({browse,google,amap,fetcher,compress,profileDir,merchant}){
+export function createMapImporter({browse,google,amap,fetcher,compress,profileDir,merchant,rememberVenue,catalog}){
   const active=new Map(),galleries=new Map();
-  function remember(result,source){
+  function remember(result,source,guide,input){
     if(result.kind!=='place')return result;
-    const {photos,...preview}=result;
+    const {photos,venue,...preview}=result;
+    const facts=venue||mapVenue(result,source,guide);
+    if(facts)rememberVenue?.(facts,[result.url,input?.url].filter(Boolean));
     const site=merchant&&photos.length<12&&result.provider==='google'&&source?.name===result.fields.name&&merchantSite(source.website)?.href;
     if(!photos.length&&!site)return preview;
     for(const [key,entry] of galleries)if(entry.until<Date.now())galleries.delete(key);
@@ -96,7 +99,7 @@ export function createMapImporter({browse,google,amap,fetcher,compress,profileDi
   async function read(input){
     if(input.provider==='amap'&&input.kind!=='short'){
       const result=await amap?.(input).catch(()=>undefined);
-      if(result)return remember(result);
+      if(result)return remember(result,undefined,undefined,input);
     }
     const [page,details]=await Promise.allSettled([browse(input),
       input.provider==='google'&&input.kind==='place'?google?.(input.place):undefined]);
@@ -106,7 +109,7 @@ export function createMapImporter({browse,google,amap,fetcher,compress,profileDi
       throw Error('未能展开地图短链接。请在 Ego Lite 中打开后复制完整链接。');
     if(input.kind==='short'&&input.provider==='amap'){
       const result=await amap?.(final).catch(()=>undefined);
-      if(result)return remember(result);
+      if(result)return remember(result,undefined,undefined,input);
     }
     const guide=details.status==='fulfilled'&&details.value||
       (input.provider==='google'&&input.kind==='short'&&final?.kind==='place'?await google?.(final.place).catch(()=>undefined):undefined);
@@ -115,7 +118,14 @@ export function createMapImporter({browse,google,amap,fetcher,compress,profileDi
     if(page.status==='rejected'&&!guide)result.notice='未能通过 Ego Lite 打开地图，已保留链接内的信息。';
     if(input.provider==='amap'&&data?.partial&&!data.name&&!data.cards?.length)
       result.notice='高德网页要求登录，仅保留链接信息。可在设置中配置高德地图 Web 服务后重试。';
-    return remember(result,data);
+    if(catalog&&result.kind==='place'&&!data?.name&&!guide){
+      const old=await sharedVenue(input.kind==='short'?final:input,catalog()).catch(()=>undefined);
+      if(old){
+        result.fields={name:old.name,category:old.category,intro:old.category,coordinates:old.lat+', '+old.lon};
+        result.notice='暂时无法读取原页面，已使用共享地点库中的公开位置和类别。';
+      }
+    }
+    return remember(result,data,guide,input);
   }
   async function gallery(key){
     const entry=galleries.get(key);

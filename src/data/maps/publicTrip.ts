@@ -2,11 +2,12 @@ import {isAreaPoint} from './areaReference';
 import {desktopHost} from '../../integration/desktop';
 import {routeLegs,routeStops,type GoogleNotePoint,type GoogleNoteRoute} from '../noteMap';
 import type {LonLat} from './atlasProjection';
+import {mapLineStyle,type LineStyle} from '../../../desktop/app/trip-map-link.mjs';
 
 export const railSource='https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html';
 export const railCredit='国土交通省「国土数値情報（鉄道）2025」加工';
 export const railLicence='https://creativecommons.org/licenses/by/4.0/';
-export interface PublicPath {localOnly?:boolean;railway?:string;points:LonLat[];mode:string;schematic:boolean;leg:number}
+export interface PublicPath {localOnly?:boolean;railway?:string;points:LonLat[];mode:string;schematic:boolean;leg:number;style?:LineStyle}
 export interface TripPin {label:string;lat:number;lon:number;visits:number[]}
 export const associationRecord=(source?:string)=>!!source&&/^https:\/\/www\.japan47go\.travel\/ja\/detail\/[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/.test(source);
 export const lodgingRecord=(source?:string)=>!!source&&/^https:\/\/travel\.rakuten\.co\.jp\/HOTEL\/[1-9]\d{1,7}\/rtmap\.html$/.test(source);
@@ -48,6 +49,7 @@ export function publicTripLayers(route:GoogleNoteRoute){
         joins(track.points[0],a)&&joins(track.points.at(-1)!,b)){
       paths.push({leg,mode,points:track.points,railway:track.line,schematic:false});
     }else paths.push({leg,mode,points:[[a.lon,a.lat],[b.lon,b.lat]],schematic:true});
+    if(l.style)paths.at(-1)!.style=mapLineStyle(mode,l.style);
   }
   return {pins,missing,paths};
 }

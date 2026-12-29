@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mapLink} from './app/trip-map-link.mjs';
+import {noteMapRequest} from './app/note-google-map.mjs';
+import {mapLink,mapLineStyle} from './app/trip-map-link.mjs';
 import {readMapResult,photoAddress,photoCandidates} from './app/trip-map-results.mjs';
 import {createMapImporter,openMapLink,googleDetails} from './app/trip-map-import.mjs';
 import {createMerchantReader,merchantSite} from './app/trip-map-merchant.mjs';
@@ -123,7 +124,7 @@ test('AMap uses the original GCJ points and v5 route/nearby fields with distinct
   const source=mapLink('https://uri.amap.com/navigation?from=116.42,39.91,A&to=116.38,39.87,B&mode=bus&coordinate=gaode');
   const ride={cost:{duration:'1620',transit_fee:'35.5'},segments:[{walking:{distance:'90',cost:{duration:'60'}}},
     {railway:{name:'城际',trip:'C301',departure_stop:{name:'甲站',time:'0812'},arrival_stop:{name:'乙站',time:'0838'}}}]};
-  const route={transits:[ride,{cost:{duration:'2100'},segments:[{bus:{buslines:[{name:'地铁2号线',polyline:'116.42,39.91;116.41,39.90;116.38,39.87',
+  const route={transits:[ride,{cost:{duration:'2100'},segments:[{bus:{buslines:[{name:'地铁2号线',buslinecolor:'00AD75',polyline:'116.42,39.91;116.41,39.90;116.38,39.87',
     via_stops:[{name:'中间站'}],departure_stop:{name:'甲'},arrival_stop:{name:'乙'}}]},cost:{transit_fee:'4'}}]}]};
   const photo='https://store.is.autonavi.com/showpic/a.jpg';
   const fetcher=async(url,options)=>{
@@ -140,6 +141,15 @@ test('AMap uses the original GCJ points and v5 route/nearby fields with distinct
   assert.deepEqual(result.options.map(o=>o.fare),['¥35.5','¥4']);
   assert.equal(result.options[0].steps[1].number,'C301');
   assert.equal(result.options[0].departure,'08:12');
+  assert.deepEqual(result.options[0].steps.map(s=>s.style.vehicle),['walking','train']);
+  assert.deepEqual(result.options[1].steps[0].style,{vehicle:'subway',color:'#00ad75',sourceColor:true});
+  const mixed=amapRoutes({route:{transits:[{cost:{duration:'60'},segments:[
+    {bus:{buslines:[{name:'33路',line_color:'#121234'}]}},
+    {bus:{buslines:[{name:'有轨电车',color:'rgb(23, 40, 68)'}]}},
+    {bus:{buslines:[{name:'渡轮'}]}}
+  ]}]}},'transit')[0].steps;
+  assert.deepEqual(mixed.map(r=>r.style.vehicle),['bus','tram','ferry']);
+  assert.deepEqual(mixed.slice(0,2).map(r=>r.style.color),['#121234','#172844']);
   assert.equal(result.options[1].steps[0].coordinates.length,3);
   assert.equal(result.nearby[0].name,'北岸公园');
   assert.doesNotMatch(JSON.stringify(result),/test-only/);
@@ -170,4 +180,29 @@ test('merchant photos must depict this facility and come from a public same-orig
   assert.deepEqual(await reader.photos(source,'別の湯 貸切湯',AbortSignal.timeout(2000)),[]);
   const denied=createMerchantReader({resolve:async()=>[{address:'127.0.0.1',family:4}],fetchPage});
   await assert.rejects(denied.photos(source,'山海湯 別館 貸切湯',AbortSignal.timeout(2000)));
+});
+
+test('transit style round-trips safe source colors and icons only, with accessible mode defaults',()=>{
+  const icon='https://maps.gstatic.com/mapfiles/transit/iw2/svg/jp/rail/K.svg';
+  const style=mapLineStyle('rail',{vehicle:'地下鉄',color:'rgb(15, 32, 255)',icon});
+  assert.deepEqual(style,{vehicle:'subway',color:'#0f20ff',sourceColor:true,icon});
+  assert.deepEqual(mapLineStyle('rail',style),style);
+  const walk=mapLineStyle('walking');
+  assert.equal(walk.vehicle,'walking');assert.equal(walk.sourceColor,false);
+  assert.deepEqual(mapLineStyle('walking',walk),walk);
+  for(const url of [icon+'?secret',icon+'#1',icon.replace('com/','com@localhost/'),icon.replace('jp/','../'),icon.replace('https:','http:'),'data:image/svg+xml,bad']){
+    assert.deepEqual(mapLineStyle('bus',{icon:url,color:'red;background:url(evil)',vehicle:'rail'}),mapLineStyle('bus'));
+  }
+  assert.equal(mapLineStyle('bus',{color:'rgb(0,256,1)'}).sourceColor,false);
+});
+
+test('the isolated Google map frame accepts per-leg styles and rejects arbitrary image URLs',()=>{
+  const stops=[{label:'A'},{label:'B'},{label:'C'}];
+  const icon='https://maps.gstatic.com/mapfiles/transit/iw2/svg/jp/rail/K.svg';
+  const map=noteMapRequest({mode:'transit',from:stops[0],to:stops[2],stops,legs:[
+    {from:0,to:1,mode:'transit',transitMode:'RAIL',style:{vehicle:'subway',color:'10ABFF',icon}},
+    {from:1,to:2,mode:'walking',style:{vehicle:'train',color:'red',icon:'https://localhost/secret'}},
+  ]});
+  assert.deepEqual(map.legs[0].style,{vehicle:'subway',color:'#10abff',sourceColor:true,icon});
+  assert.deepEqual(map.legs[1].style,mapLineStyle('walking'));
 });

@@ -4,6 +4,8 @@ import {editStudio} from '../../../src/data/studioStore';
 import {changeMapRoute,mapProvider,nearbyLink,routeTitle,
   type MapRoutePreview,type MapOption,type MapStep,type SavedMapRoute} from '../../../src/data/tripMapImport';
 import {message,useStudio} from './context';
+import {LegStrip,LineIcon} from './MapRouteCards';
+import {mapLineStyle} from '../../../desktop/app/trip-map-link.mjs';
 import './map-import.css';
 
 const join=(...values:(string|undefined)[])=>values.filter(Boolean).join(' · ');
@@ -14,7 +16,9 @@ const price=(o:MapOption)=>o.fare||(o.mode==='transit'?'票价未提供':o.dista
 
 function Step({step:s}:{step:MapStep}){
   const names=[s.from?.name,s.to?.name].filter(Boolean);
-  return <li>
+  const line=mapLineStyle(s.mode,s.style);
+  return <li style={{borderColor:line.color,borderLeftStyle:s.mode==='walking'?'dotted':'solid'}}>
+    <LineIcon line={line}/>
     <strong>{s.service||modeName[s.mode]}</strong>
     {s.number&&(s.source?<a href={s.source} target="_blank" rel="noreferrer" title="查看列车时刻表">{s.number} ↗</a>:<b>{s.number}</b>)}
     <small>{join(s.duration,s.distance,s.count?.replace(/^[（(]|[)）]$/g,''),s.mode==='rail'&&!s.number?'车次号未提供':undefined)}</small>
@@ -30,7 +34,7 @@ function OptionRow({option:o,active,choose,index}:{option:MapOption;active:boole
   return <article data-selected={active||undefined}>
     <button type="button" aria-pressed={active} aria-label={join('方案 '+(index+1),service,timeRange(o),o.eta,price(o))} onClick={choose}>
       <span><b>{timeRange(o)||o.eta}</b><strong>{price(o)}</strong></span>
-      <span><span>{join(service,...numbers.filter(n=>!service.includes(n)))}</span><small>{timeRange(o)?o.eta:''}</small></span>
+      <span className="qds-ride-via"><LegStrip option={o}/><span>{join(service,...numbers.filter(n=>!service.includes(n)))}</span><small>{timeRange(o)?o.eta:''}</small></span>
     </button>
     {active&&<div className="qds-ride-detail">
       {(o.fareBasis||o.frequency||o.date||o.distance)&&<small>{join(o.date,o.frequency&&'同方向'+o.frequency,o.fareBasis,o.distance)}</small>}
@@ -45,6 +49,7 @@ export function MapRouteShelf({rows,choose}:{rows:SavedMapRoute[];choose:(row:Sa
     const option=row.options[row.selected];
     return <button key={row.url} type="button" onClick={()=>choose(row)}>
       <b>{routeTitle(row)}</b>
+      {option&&<LegStrip option={option}/>}
       <small>{join(option?.via,option?.eta,option?.fare,stamp(row))}</small>
     </button>;
   })}</section>;
@@ -66,7 +71,7 @@ export function MapImportPanel({route,selected,select,refresh,close}:{
     if(lock.current)return;
     lock.current=true;show(true);
     try{
-      const updated=await editStudio(note.id,(_,s)=>changeMapRoute(s,scope,route,remove?null:selected,version));
+      const updated=await editStudio(note.id,(_,s)=>changeMapRoute(s,scope,route,remove?null:selected,version),false,true);
       remember(updated.studio?.mapRoutes?.find(r=>r.url===route.url)?.version);
       notify(remove?'已移除路线':'已保存路线和备选方案');
       if(remove)close();
@@ -101,6 +106,7 @@ export function MapImportPanel({route,selected,select,refresh,close}:{
     </section>}
     <div className="qds-ride-source">
       <a href={route.url} target="_blank" rel="noreferrer">{mapProvider(route)} ↗</a>
+      {!removing&&<small>路线仅账号可见</small>}
       {existing&&<button className="qds-text" type="button" disabled={working} onClick={()=>confirm(!removing)}>{removing?'取消':'移除路线'}</button>}
       {removing&&<button className="qds-text" type="button" disabled={working} onClick={()=>void save(true)}>确认移除</button>}
     </div>
