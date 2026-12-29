@@ -63,3 +63,8 @@ html[data-workbench=desktop] .qd-home-shell .qd-product-home .qh-modules .qr-age
     .qh-question-action { grid-area:2 / 2; align-self:end; justify-self:end; }
   }
 }
+
+.qh-agenda-links {display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}
+.qh-agenda-links:empty {display:none}
+.qh-agenda-links button {display:inline-flex;align-items:center;gap:5px;font-size:13px;color:var(--qr-secondary);border-radius:8px;min-height:30px;padding:4px 8px;text-align:left;overflow-wrap:anywhere}
+.qh-agenda-links button:hover {background:var(--qr-hover);color:var(--qr-ink)}

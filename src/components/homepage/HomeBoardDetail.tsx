@@ -31,7 +31,7 @@ import { dateInZone } from '../../data/timeline';
 import { agendaDisplayAt, boardCardStatus, type BoardCard } from '../../data/projections/homeBoardData';
 
 export interface BoardNavigation {
-  onOpenSchedule?: (key: string, at: number) => void;
+  onOpenSchedule?: (key: string, at: number, detail?: boolean) => void;
   onOpenNote: OpenNoteSource;
   onOpenMonitor: (id: string) => void;
   onOpenBoardTask: (projectId: string, taskId: string, itemId?: string, resultId?: string) => void;
@@ -56,6 +56,7 @@ export function HomeBoardDetail(props:Props) {
     : undefined,[project,props.card.taskId,props.focusScope?.itemId]);
   if(project && branch) return <LinkedTaskDialog key={JSON.stringify([project.project.id,branch.key,props.focusScope?.resultId])}
     projects={props.projects} target={{projectId:project.project.id,taskId:branch.taskId,itemId:branch.itemId,resultId:props.focusScope?.resultId}}
+    onOpenSchedule={props.onOpenSchedule&&((key,at)=>props.onOpenSchedule?.(key,at,true))}
     onOpenNote={props.onOpenNote} onAttention={props.onOpenMonitor} onClose={props.onClose}
     recordActions={props.recordModal && <details className="qh-task-record-actions">
       <summary>关联信息</summary>

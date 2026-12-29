@@ -12,7 +12,7 @@ import {AgentLogo} from '../ui/AgentLogo';
 import {Icon} from '../ui/Icon';
 import {ActivityReply} from '../deck/ActivityReply';
 import {TaskWorkspace} from '../runtime/TaskWorkspace';
-import {useTaskAgents} from './OutlineReview';
+import {useTaskAgents} from './useTaskAgents';
 import {ParallelFlow,type FlowNode} from './ParallelFlow';
 import {TaskHandoff} from './TaskHandoff';
 import {quotaExhausted} from '../../data/relayHandoff';

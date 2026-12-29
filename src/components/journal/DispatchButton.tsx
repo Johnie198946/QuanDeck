@@ -1,3 +1,4 @@
+import {useTaskAgents} from '../projects/useTaskAgents';
 import { useState } from "react";
 import { useWorkdeck } from "../../state/WorkdeckContext";
 import { Icon } from "../ui/Icon";
@@ -19,10 +20,12 @@ export function DispatchButton({
   busy?: boolean;
   showLabel?: boolean;
 }) {
-  const { snap, agentOf } = useWorkdeck();
+  const { snap } = useWorkdeck();
+  const {available,defaultId}=useTaskAgents(snap);
   const [open, setOpen] = useState(false);
-  const def = agentOf(snap.defaultAgent);
-  const targets = snap.agents.filter((a) => a.tracked);
+  const targets = snap.agents.filter(a=>available.has(a.id));
+  const def = targets.find(a=>a.id===defaultId)??targets[0];
+  if(!def)return null;
 
   return (
     <div className="qd-dispatch">
@@ -55,13 +58,11 @@ export function DispatchButton({
       >
         <div className="qd-menu-title">委派给</div>
         {targets.map((a) => {
-          const offline = a.connection !== "healthy";
           return (
             <button
               key={a.id}
               type="button"
               className="qd-menu-item"
-              disabled={offline}
               onClick={() => {
                 setOpen(false);
                 onDispatch(a.id);
@@ -70,7 +71,6 @@ export function DispatchButton({
               <AgentLogo agent={a} size={22} />
               <span className="qd-menu-item-main">
                 <strong>{a.name}</strong>
-                {offline && <small>{a.custom ? "待配置" : "未连接"}</small>}
               </span>
               {a.id === snap.defaultAgent && <span className="qd-tag">默认</span>}
             </button>

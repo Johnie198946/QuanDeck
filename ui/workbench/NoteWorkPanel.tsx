@@ -59,7 +59,7 @@ export interface WorkPanelActions extends WorkActions,AgendaActions {
     renderAnswer:(answer:NoteExpansion,current:boolean)=>ReactNode;
     pending:{answerId:string;parentAnswerId?:string;question:string;status:ReactNode}[];
   };
-  todos:NoteTodo[];
+  todos:NoteTodo[];targetTodo?:string;
   onOpen:OpenNoteReceipt;
   onNew:(source:NoteTaskSource)=>void;
   prepare:()=>Promise<unknown>;
@@ -162,7 +162,7 @@ export function NoteWorkPanel({compact=false}:{compact?:boolean}){
         className="qn-work-wait"><strong>{p.question}</strong>{p.status}</div>)}
       {questions.slice(0,revealAll?undefined:2).map(t=><WorkEntry key={t.key} thread={t}/>)}
     </section>}
-    {!!todos.length&&<NoteWorkAgenda note={note} body={body} todos={todos} projects={projects}
+    {!!todos.length&&<NoteWorkAgenda targetTodo={work.targetTodo} onOpen={onOpen} groups={groups} note={note} body={body} todos={todos} projects={projects}
       onRecall={onRecall} onEdit={onEdit} onComplete={onComplete} linked={linked} prepare={prepare}
       collapse={completed>0&&!!tasks.length}/>}
     {!!tasks.length&&<section aria-label="本篇项目任务">

@@ -30,3 +30,11 @@ html[data-workbench=desktop] :is(.qh-task-dialog,.qd-writing.qprep) .qh-task-goa
 .qh-task-route span {max-width:230px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;}
 .qh-task-goal .qh-task-route select {position:absolute; inset:0; width:100%; max-height:100%; opacity:0; cursor:pointer;}
 .qh-task-route:focus-within {outline:2px solid var(--qr-accent,#212322);outline-offset:2px;}
+
+button.qh-follow-team,.qd-writing.qprep .qh-task-tools button.qh-follow-team {
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;
+  padding:5px 10px;background:var(--qr-peach);color:var(--qr-copper);border:0;
+  border-radius:999px;min-height:30px;font-size:13px;font-weight:550;cursor:pointer;
+}
+button.qh-follow-team:enabled:hover {background:var(--qr-hover);color:var(--qr-ink)}
+button.qh-follow-team:disabled {opacity:.55;cursor:default}

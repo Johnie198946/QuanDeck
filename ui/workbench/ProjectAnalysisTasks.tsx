@@ -1,3 +1,4 @@
+import {TaskParallelEntry} from '../../src/components/projects/TaskParallelEntry';
 import { desktopHost } from '../../src/integration/desktop';
 import { noteTaskIntake } from '../../src/data/noteTaskIntake';
 import { useKnowledgeLibrary } from '../../src/components/knowledge/useKnowledgeLibrary';
@@ -123,6 +124,7 @@ function TaskDetail({snapshot,branch,branches,runs,retry,dismiss,titleId,heading
   return <article className="qat-detail" data-branch-key={branch.key} aria-labelledby={titleId}>
     <nav className="qat-detail-nav" aria-label="任务详情导航">
       <button type="button" className="qat-back" data-qd-press="off" aria-label="返回项目任务" title="返回项目任务" onClick={dismiss}><Icon name="chevron-left" size={17}/></button>
+      {retry&&neverStarted&&!item&&<TaskParallelEntry snapshot={snapshot} task={task} disabled={retrying}/>}
       {retry && (neverStarted ? <button type="button" className="qat-retry" data-activity-control="action.run" disabled={retrying} onClick={()=>void retryOne()}>
         <Icon name="play" size={14}/>{retrying?'正在启动':'开始执行'}</button> : canRetry &&
         <TaskMenu label={checkingReceipt?'核对回执':'重新执行'} busy={retrying} onRun={()=>void retryOne()}/>)}

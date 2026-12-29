@@ -1,6 +1,7 @@
 import type {WorkdeckDataSource} from './repository';
 import type {RuntimeCommands} from './runtimeContracts';
 import type {Snapshot} from './types';
+import {parallelScope,type ParallelPlan} from './parallelTask';
 import {needsSplitReview} from './splitReview';
 
 export function startableSplit(s:Snapshot,id:string) {
@@ -15,8 +16,8 @@ export function startableSplit(s:Snapshot,id:string) {
 
 // Each operation keeps its normal acknowledgement and version checks. Don't
 // translate "started" to "completed", and never replay successful siblings.
-export async function startSubprojectTasks(api:Pick<WorkdeckDataSource,'listProjects'|'collaborate'>&Partial<Pick<RuntimeCommands,'dispatchProjectTask'>>,
-  before:Snapshot,ids:string[],onChange?:(count:number)=>void){
+export async function startSubprojectTasks(api:Pick<WorkdeckDataSource,'listProjects'|'collaborate'>&Partial<Pick<RuntimeCommands,'dispatchProjectTask'|'runParallelTask'>>,
+  before:Snapshot,ids:string[],onChange?:(count:number)=>void,plans?:ReadonlyMap<string,ParallelPlan>){
   const selected=[...new Set(ids)];
   const projectId=before.project.id;
   const failed:{id:string;message:string}[]=[];
@@ -31,7 +32,11 @@ export async function startSubprojectTasks(api:Pick<WorkdeckDataSource,'listProj
           prior.agent!==now.agent||snapshot?.tasks[id].subprojectId!==before.tasks[id].subprojectId||
           snapshot.tasks[id].title!==before.tasks[id].title)
         throw Error('任务已变化或已开始，请核对。');
-      const result=now.owner==='me'?await api.collaborate({projectId,taskId:id,expectedVersion:now.version,
+      const plan=plans?.get(id);
+      if(plan&&(now.owner!=='agent'||now.agent!==plan.coordinatorId||!api.runParallelTask))
+        throw Error('分工已变化，请在任务中重新核对。');
+      const result=plan?await api.runParallelTask!(projectId,id,{kind:'start',plan,expectedScope:parallelScope(before,before.tasks[id])})
+        :now.owner==='me'?await api.collaborate({projectId,taskId:id,expectedVersion:now.version,
         type:'set_task_state',idempotencyKey:'start-'+id+'-'+now.version,payload:{status:'running'}})
         :await api.dispatchProjectTask?.(projectId,id,now.agent);
       if(!result?.ok)throw Error(result?.message||'未收到任务受理结果，请在详情中核对。');

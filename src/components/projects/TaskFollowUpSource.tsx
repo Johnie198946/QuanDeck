@@ -11,6 +11,7 @@ export interface FollowUpDraft {
   draft?:TaskInputDraft;
   reply?:TaskReplyEdition;
   parallel?:boolean;
+  schedule?:{when:string;inNote:boolean};
 }
 
 export function TaskFollowUpSource({source,include,change,busy}:{
@@ -20,6 +21,7 @@ export function TaskFollowUpSource({source,include,change,busy}:{
   const quote=reply && replyMaterial(reply);
   return <section className="qh-follow-source" aria-label="前置任务">
     <div><Icon name="merge" size={15}/><span>前置任务</span><strong title={source.title}>{source.title}</strong></div>
+    {source.schedule&&<small>来自 {source.schedule.when} 的日程。新任务会在原日程{source.schedule.inNote?'和帮你记':''}中单独列出。</small>}
     {reply && quote ? <>
       <label><input type="checkbox" checked={include} disabled={busy} onChange={e=>change(e.target.checked)}/>
         附上第 {reply.number} 轮回复正文

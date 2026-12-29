@@ -93,7 +93,7 @@ export function sourceReplies(snapshot: Snapshot, session: Session, taskId: stri
 
 /** Notes keep anchors and read acknowledgements. The project owns the authoritative result. */
 export function projectNoteActivity(projects: Snapshot[], notes: KnowledgeNote[], now = Date.now()) {
-  const known = new Set(notes.map(note => note.id));
+  const known = new Map(notes.map(note => [note.id,note]));
   const byNote = new Map<string, ReceiptAnchor[]>();
   const tasksByNote = new Map<string, NoteTaskLink[]>();
   const legacy = legacyNoteSources(projects, notes);
@@ -119,10 +119,26 @@ export function projectNoteActivity(projects: Snapshot[], notes: KnowledgeNote[]
         noteIds.add(ref.noteId);
         const quote = ref.selection?.quote || input.text.replace(/^来自笔记《[^\n]*》\n/,'');
         const arrangement=!!ref.prepared||!!task.workIntake&&input.id===intakeInputId(task.workIntake);
-        const key = JSON.stringify([projectId, ref.noteId, arrangement?input.id:ref.selection ?? ref.lineIndex, quote]);
+        const key = JSON.stringify([projectId, ref.noteId, arrangement?input.id:ref.selection ?? (ref.todoId?['todo',ref.todoId]:ref.lineIndex), quote]);
         let anchor = byAnchor.get(key);
         if (!anchor) {
-          anchor = { key, ...arrangement&&{arrangement}, ...ref.prepared&&{prepared:ref.prepared}, noteId:ref.noteId, lineIndex:ref.lineIndex, selection:ref.selection, quote, receipts:[] };
+          // A schedule owns an explicit todo ID. Re-anchor a repeated line
+          // only while the current todo, text and saved body still agree.
+          let selection=ref.selection,lineIndex=ref.lineIndex;
+          if(ref.todoId&&!selection&&!arrangement){
+            const note=known.get(ref.noteId)!;
+            const todo=note.todos?.find(t=>t.id===ref.todoId&&!t.follows);
+            if(todo&&todo.text===quote){
+              const lines=note.body.split('\n');
+              const line=lines[todo.lineIndex];
+              if(line&&todoLineText(line)===quote){
+                lineIndex=todo.lineIndex;
+                const offset=lines.slice(0,lineIndex).reduce((n,s)=>n+s.length+1,0);
+                selection=makeSelection(note.body,offset,offset+line.length);
+              }
+            }
+          }
+          anchor = { key, ...arrangement&&{arrangement}, ...ref.prepared&&{prepared:ref.prepared}, noteId:ref.noteId, lineIndex, selection, quote, receipts:[] };
           byAnchor.set(key, anchor);
         }
         const acknowledged = task.sessionIds.some(id=>{

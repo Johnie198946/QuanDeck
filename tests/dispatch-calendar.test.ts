@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import {dispatchableProfiles,reusableAgentProfiles} from '../src/integration/agentProfiles';
+import {taskSchedules,scheduleFollowUps} from '../src/data/projections/taskSchedule';
+import {createScheduleTodo,readKnowledge} from '../src/data/knowledgeStore';
+import {registerProjectTodo} from '../src/data/projectTodo';
+import {projectNoteReceipts,receiptSelection} from '../src/data/noteReceipts';
+import {scheduleEntries} from '../src/data/agendaSchedule';
+import {readTaskBriefFields} from '../src/data/taskBriefFields';
+import {blankNote} from '../src/components/knowledge/noteDraft';
+import {prepareArrangement,syncArrangement,dispatchArrangement} from '../src/data/workArrangement';
+import {checkBatch,intakeFingerprint} from '../src/data/workIntake';
+import {plan,setup} from './parallel-fixture';
+
+Object.defineProperty(globalThis,'window',{value:new EventTarget()});
+const path='/test';
+const valid={tool:'codex' as const,agentId:'codex',connectionId:'c',projectPath:path,capabilities:{dispatch:true}};
+const buddy={...valid,tool:'workbuddy' as const,agentId:'workbuddy',connectionId:'w'};
+const candidates=[valid,buddy];
+assert.deepEqual(dispatchableProfiles(candidates,[]),[]);
+assert.deepEqual(dispatchableProfiles(candidates,[valid,{...buddy,capabilities:{dispatch:false}}]),[valid]);
+assert.deepEqual(dispatchableProfiles(candidates,[{...valid,agentId:'stale'},{...buddy,connectionId:'stale'}]),[]);
+assert.deepEqual(dispatchableProfiles(candidates,[{...valid,health:{status:'unavailable',connectionId:'c',checkedAt:new Date().toISOString(),
+  expiresAt:new Date(Date.now()+30000).toISOString(),canStart:false,checks:[]}},buddy]),[buddy]);
+assert.deepEqual(dispatchableProfiles([...candidates,valid],candidates),candidates);
+assert.equal(reusableAgentProfiles([valid,{...valid,model:'conflict'}]).profiles.length,0);
+
+async function run(){
+  const {api,base,driver,projectId,read,start,send}=await setup();
+  const profiles=(['codex','antigravity'] as const).map(tool=>({id:tool,tool,connectionId:'test-'+tool,capabilities:{dispatch:true}}));
+  driver.dispatchProfiles=()=>profiles.slice(0,1);
+  assert.equal((await send(start)).ok,false);
+  assert.equal(driver.records.length,0);
+  let reads=0;
+  driver.dispatchProfiles=()=>++reads===1?profiles:profiles.slice(0,1);
+  assert.equal((await send(start)).ok,false);
+  assert.equal(driver.records.length,0);
+  driver.dispatchProfiles=()=>profiles;
+  const title='筹备内部会议';
+  const first=await createScheduleTodo(title,'2032-05-20','15:00','Asia/Shanghai','a');
+  await createScheduleTodo(title,'2032-05-20','18:00','Asia/Shanghai','b');
+  const id=await registerProjectTodo(api,projectId,first);
+  assert.equal(await registerProjectTodo(api,projectId,first),id);
+  const next=await api.createTaskWithAttachments('补充会场建议',[],projectId,undefined,'manual',readTaskBriefFields({materialRequestId:'follow-cal',background:'',plan:'',deliverable:'',criteria:[]}),{followUp:{projectId,taskId:id}});
+  assert.ok(next.taskId,next.message);
+  const {notes}=await readKnowledge();
+  const s=await read();
+  const schedules=(task:string)=>taskSchedules([s],notes,projectId,task);
+  assert.deepEqual(schedules(id).map(row=>[row.slot.todoId,row.inherited]),[['a',false]]);
+  assert.deepEqual(schedules(next.taskId).map(row=>[row.slot.todoId,row.inherited]),[['a',true]]);
+  const entries=scheduleEntries(notes,[s]);
+  const row=(key:string)=>entries.find(e=>'todoId' in e&&e.todoId===key)!;
+  assert.deepEqual(scheduleFollowUps(s,row('a')).map(t=>t.id),[next.taskId]);
+  assert.deepEqual(scheduleFollowUps(s,row('b')),[]);
+  assert.deepEqual(taskSchedules([s],notes,'unrelated',id),[]);
+  const anchor=projectNoteReceipts([s],notes).get(first.noteId)!.find(a=>a.sources?.some(t=>t.taskId===id))!;
+  assert.equal(receiptSelection(anchor,notes.find(n=>n.id===first.noteId)!.body)?.offset,0);
+  const batch={project:projectId,title:'会议组织',request:'整理会议预算和交通',expectedRevision:s.projectPlanning?.revision??0,linked:[],
+    jobs:[{title:'梳理资料',agentId:plan.coordinatorId,parallel:plan},{title:'统计参会名单'}]};
+  assert.throws(()=>checkBatch(s,{...batch,jobs:[{...batch.jobs[0],agentId:'other'}]}),/汇总人/);
+  assert.notEqual(intakeFingerprint('n',batch),intakeFingerprint('n',{...batch,jobs:[{title:'梳理资料',agentId:plan.coordinatorId},batch.jobs[1]]}));
+  const note=await prepareArrangement(base,{blank:blankNote(),batch,refs:[],clips:[]});
+  const receipt=await syncArrangement(base,note);
+  assert.equal(receipt.dispatch.length,1);
+  const task=receipt.dispatch[0];
+  assert.deepEqual(receipt.plans.get(task),plan);
+  const noRuntime=await dispatchArrangement(base,receipt);
+  assert.equal(noRuntime.failed.length,1);
+  assert.equal(driver.records.length,0);
+  const sent=await dispatchArrangement(api,receipt);
+  assert.deepEqual(sent.failed,[]);
+  assert.deepEqual(sent.started,[task]);
+  assert.deepEqual(driver.records.map(r=>r.taskId),[task,task]);
+  await dispatchArrangement(api,receipt);
+  assert.equal(driver.records.length,2);
+  console.log('PASS connected roster, mid-flight disconnect, exact agenda links, anchored repeated text, scoped parallel intake and no replay');
+}
+void run().catch(e=>{console.error(e);process.exitCode=1;});

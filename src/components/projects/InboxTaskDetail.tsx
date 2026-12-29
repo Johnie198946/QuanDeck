@@ -2,6 +2,8 @@ import './inbox-task-detail.css';
 import { currentReferenceFailure, referenceCorrectionRunning } from '../../data/resultReferenceRepair';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import {TaskParallelEntry} from './TaskParallelEntry';
+import {useTaskAgents} from './useTaskAgents';
 import { TaskEndAction } from './TaskEndAction';
 import { TaskReplyActions } from './TaskReplyActions';
 import { interruptedDispatch, isDiscarded } from '../../data/taskClosure';
@@ -45,6 +47,7 @@ interface DetailProps {
 export function InboxTaskDetail({row,itemId,resultId,onShowTask,onOpenNote,onAttention,inlinePermissions,onArtifact,onReadResult,actionFooter,renderHeading,showHistory=true,replyActionsInHeader}: DetailProps) {
   const {api,refreshProjects,openSourceSession,switchProject,snap} = useWorkdeck();
   const runtime = api as typeof api & Partial<RuntimeCommands>;
+  const {available}=useTaskAgents(row.snapshot);
   const [version,setVersion] = useState(resultId);
   const versions=useMemo(()=>inboxResultVersions(row,itemId,resultId),[row,itemId,resultId]);
   const current = version ? findInboxVersion(versions, version) :
@@ -230,7 +233,10 @@ export function InboxTaskDetail({row,itemId,resultId,onShowTask,onOpenNote,onAtt
           <Icon name="play" size={14}/>{busy || runtimeState?.controlPending === 'resume' ? '正在恢复…' : '继续执行'}
         </button>
       : <p className="qi-muted">{paused.reason}</p>}</div>}
-    {resend && <div className="qi-detail-actions"><button type="button" className="qd-btn primary" disabled={busy} onClick={()=>void retry()}>{busy?'正在发送…':session?'重试发送':'发送给 '+row.agent}</button></div>}
+    {resend && <div className="qi-detail-actions">
+      {(session||available.has(row.task.noteWork?.agentId??''))&&<button type="button" className="qd-btn primary" disabled={busy} onClick={()=>void retry()}>{busy?'正在发送…':session?'重试发送':'发送给 '+row.agent}</button>}
+      {!session&&!itemId&&<TaskParallelEntry snapshot={row.snapshot} task={row.task} disabled={busy} onStarted={onShowTask}/>}
+    </div>}
     {reviewOutside && attention && <div className="qi-detail-actions"><button className="qi-link" type="button" onClick={()=>onAttention(attention.id)}>{attention.action}<Icon name="arrow-right" size={13}/></button></div>}
     {feedback && <p role="status">{feedback}</p>}
     {current && <>

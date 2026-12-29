@@ -1,7 +1,7 @@
 import {Fragment,useMemo,useRef,useState} from 'react';
 import {TaskEntry,taskContext} from '../../../src/components/projects/TaskEntry';
 import {foldName,taskMatches} from '../../../src/data/noteTaskIdentity';
-import {useTaskAgents} from '../../../src/components/projects/OutlineReview';
+import {useTaskAgents} from '../../../src/components/projects/useTaskAgents';
 import {blankNote} from '../../../src/components/knowledge/noteDraft';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {suggestedScope,workBrief} from '../../../src/data/workBrief';
@@ -13,6 +13,7 @@ import {editionChannel} from '../../../src/data/chat/channels';
 import {ProductionFields} from './ProductionFields';
 import {dateInZone} from '../../../src/data/timeline';
 import {isLocalOnly,hasSecret} from '../../../src/data/chat/privacy';
+import {ParallelPlanEditor,newParallelPlan,parallelPlanIssue} from '../../../src/components/projects/ParallelPlanEditor';
 import {checkWorkContent,type WorkJob} from '../../../src/data/workIntake';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import type {Studio} from '../../../src/data/travelStudio';
@@ -54,7 +55,7 @@ export function WorkArrangementDialog({request,prepared,preset,existing,current,
   const [sub,under]=useState(pending?.newGroup?fresh:hint?.sub||'');
   const [name,rename]=useState(pending?.title||brief.title),[group,groupName]=useState(pending?.newGroup||brief.title);
   const [title,edit]=useState(pending?.title||brief.title);
-  const [jobs,set]=useState(pending?.jobs??brief.jobs),[linked,link]=useState(pending?.linked??[]);
+  const [jobs,set]=useState<WorkJob[]>(pending?.jobs??brief.jobs),[linked,link]=useState(pending?.linked??[]);
   const [needs,fill]=useState(()=>pending?.brief||preset||suggestBriefing(intent,brief.kind||'briefing'));
   const [material,include]=useState(!!(pending?.brief||!pending&&!prepared&&brief.kind));
   const [requirements,clarify]=useState(!pending&&!preset&&!prepared&&!!brief.kind);
@@ -63,6 +64,7 @@ export function WorkArrangementDialog({request,prepared,preset,existing,current,
   const target=projects.find(s=>s.project.id===project);
   const {available,runtime}=useTaskAgents(target);
   const local=isLocalOnly(request)||hasSecret(request);
+  const canPlan=!local&&available.size>=2&&!!runtime.runParallelTask;
   const zone=target?.project.timeZone||Intl.DateTimeFormat().resolvedOptions().timeZone;
   const options=useMemo(()=>target?writingDirectory([target],[]).tasks.filter(t=>!sub||t.owner.sub===sub):[],[target,sub]);
   // Do not intercept an outbox replay after the project already accepted it.
@@ -75,7 +77,10 @@ export function WorkArrangementDialog({request,prepared,preset,existing,current,
   const duplicate=unassigned.length!==jobs.length;
   const agents=unassigned.filter(j=>j.agentId).length;
   const counts=new Map<string,number>();
-  for(const {agentId=''} of unassigned)counts.set(agentId,(counts.get(agentId)||0)+1);
+  for(const {agentId='',parallel} of unassigned){
+    const key=parallel?'@adjust':agentId;
+    counts.set(key,(counts.get(key)||0)+1);
+  }
   function useOriginal(i:number,id:string){
     set(jobs.filter((_,n)=>n!==i));
     if(!linked.includes(id))link([...linked,id]);
@@ -86,7 +91,7 @@ export function WorkArrangementDialog({request,prepared,preset,existing,current,
   }
   function switchScope(id:string,next:string){
     select(id);under(next);link([]);warn('');
-    if(id!==project)set(jobs.map(({agentId,...job})=>job));
+    if(id!==project)set(jobs.map(({agentId,parallel,...job})=>job));
   }
   async function save(){
     if(admission.current||duplicate)return;
@@ -99,6 +104,10 @@ export function WorkArrangementDialog({request,prepared,preset,existing,current,
       if(sub===fresh&&!newGroup)throw Error('请填写子项目名称。');
       checkWorkContent([label,request,newGroup||'',project===fresh?name.trim():'',...jobs.map(j=>j.title)]);
       if(existing?.studio?.work?.production?.approval?.marks.length)throw Error('请先回到文案处理成品批注，再安排工作。');
+      for(const job of jobs)if(job.parallel){
+        const issue=parallelPlanIssue(job.parallel,available);
+        if(!canPlan||issue)throw Error(issue||'请核对并行分工。');
+      }
       if(jobs.some(j=>j.agentId&&!available.has(j.agentId)))throw Error('请核对执行者，或先选择自己跟进。');
       const confirmed=material?checkedProductionBrief(needs):undefined;
       if(jobs.length+linked.length>16)throw Error('每次最多安排 16 项任务。');
@@ -169,20 +178,26 @@ export function WorkArrangementDialog({request,prepared,preset,existing,current,
       </div>
       <h3>分工与日程 <small>共 {jobs.length+linked.length} 项</small></h3>
       {agents>0&&<div className="qd-arrange-counts" role="status" aria-label="分工汇总">
-        {Array.from(counts,([id,n])=><span key={id}>{id?available.get(id)||'执行者不可用':'我跟进'} <strong>{n} 项</strong></span>)}
+        {Array.from(counts,([id,n])=><span key={id}>{id==='@adjust'?'并行分工':id?available.get(id)||'执行者不可用':'我跟进'} <strong>{n} 项</strong></span>)}
         {!!linked.length&&<span>仅关联 <strong>{linked.length} 项</strong></span>}
       </div>}
       <p className="helper">每项任务单独跟进，截止日期同步到日程。选「我跟进」不会给同事发消息。</p>
       {jobs.map((job,i)=><Fragment key={i}><div className="qd-arrange-row" data-existing={!!matches[i].length||undefined}>
         <span className="qd-row-number" aria-hidden="true">{String(i+1).padStart(2,'0')}</span>
         <input type="text" aria-label={'任务 '+(i+1)} value={job.title} maxLength={160} placeholder="要完成什么" onChange={e=>update(i,{title:e.target.value})}/>
-        {!matches[i].length&&<><select aria-label={'任务 '+(i+1)+' 执行者'} value={job.agentId||''} disabled={local} onChange={e=>update(i,{agentId:e.target.value||undefined})}>
+        {!matches[i].length&&<><select aria-label={'任务 '+(i+1)+' 执行者'} value={job.parallel?'@adjust':job.agentId||''} disabled={local} onChange={e=>{
+          const parallel=e.target.value==='@adjust'?newParallelPlan(available,job.agentId):undefined;
+          update(i,{agentId:parallel?.coordinatorId||e.target.value||undefined,parallel});
+        }}>
           <option value="">我跟进</option>
+          {(canPlan||job.parallel)&&<option value="@adjust">并行分工</option>}
           {[...available].map(([id,label])=><option key={id} value={id}>{'派给 '+label}</option>)}
         </select>
         <JobDate job={job} index={i+1} zone={zone} change={due=>update(i,{due})}/></>}
         <button type="button" className="icon" aria-label={'移除任务 '+(i+1)} onClick={()=>set(jobs.filter((_,n)=>n!==i))}><I n="close" size={14}/></button>
       </div>
+      {!matches[i].length&&job.parallel&&<ParallelPlanEditor agents={available} busy={busy} plan={job.parallel}
+        change={parallel=>update(i,{agentId:parallel.coordinatorId,parallel})}/>}
       {!!matches[i].length&&<section className="qd-existing-tasks" aria-label={'任务 '+(i+1)+' 的已有任务'}>
         <p role="status">关联后沿用原任务的执行者和排期，不再派发。独立任务请另写目标。</p>
         {matches[i].map(row=><TaskEntry key={row.key} row={row}

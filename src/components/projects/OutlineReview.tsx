@@ -13,9 +13,7 @@ import {useFormQuestion} from '../chat/useFormQuestion';
 import {toolContext} from '../../state/workspaceChat';
 import {useWorkdeck} from '../../state/WorkdeckContext';
 import {desktopHost} from '../../integration/desktop';
-import {canAttemptAgentDispatch} from '../../integration/agentProfiles';
-import {testForConfig,useConfiguredAgents} from '../../integration/configuredAgents';
-import type {RuntimeCommands} from '../../data/runtimeContracts';
+import {useTaskAgents} from './useTaskAgents';
 import type {Snapshot} from '../../data/types';
 import {outlineKey,readOutlineContent,readOutlineResponse,type OutlineSource,type OutlineInput,type ProjectOutline} from '../../data/projectOutlines';
 import {projectProfile} from '../../data/projectUnderstanding';
@@ -24,31 +22,6 @@ import {DialogCloseButton,ModalDialog} from '../ui/ModalDialog';
 import {Icon} from '../ui/Icon';
 import {OutlineTree} from './OutlineTree';
 import './outline-review.css';
-
-export function useTaskAgents(target?:Snapshot){
-  const {api}=useWorkdeck();
-  const {configured,reusableProfiles,tested} = useConfiguredAgents(target?.agents ?? []);
-  const runtime = api as typeof api & Partial<RuntimeCommands>;
-  const canRun = api.mode === 'live' && typeof runtime.dispatchProjectTask === 'function';
-  const host = desktopHost();
-  const available = new Map<string,string>();
-  if (canRun) {
-    for (const profile of configured) {
-      const id = profile.agentId || profile.tool;
-      const binding = target?.runtimeConnections?.[id];
-      if ((profile.scope === 'application' || binding?.connectionId === profile.connectionId || (host && reusableProfiles.includes(profile))) &&
-          canAttemptAgentDispatch(profile,binding,testForConfig(profile,tested))) available.set(id,profile.displayName || target?.agents.find(a => a.id === id)?.name || id);
-    }
-    for (const agent of target?.agents ?? []) {
-      const binding = target?.runtimeConnections?.[agent.id];
-      if (binding && canAttemptAgentDispatch(undefined,binding)) {
-        available.set(agent.id,agent.name);
-      }
-    }
-  }
-  const defaultId = target && available.has(target.defaultAgent) ? target.defaultAgent : available.keys().next().value ?? '';
-  return {available,defaultId,host,runtime,canRun};
-}
 
 type Routes={
   propose:(snapshot:Snapshot,source:OutlineSource)=>Promise<void>;

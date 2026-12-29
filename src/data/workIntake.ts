@@ -1,3 +1,4 @@
+import {validateParallelPlan,type ParallelPlan} from './parallelTask';
 import {checkedProductionBrief,productionRequirements,type ProductionBrief} from './workProduction';
 import {checkWorkContent} from './chat/privacy';
 export {checkWorkContent} from './chat/privacy';
@@ -12,7 +13,7 @@ import type {KnowledgeNote} from './knowledgeNotes';
 import {isBusinessTask} from './projectWorkflow';
 import {isDiscarded} from './taskClosure';
 
-export type WorkJob={title:string;agentId?:string;due?:{date:string;time:string}};
+export type WorkJob={title:string;parallel?:ParallelPlan;agentId?:string;due?:{date:string;time:string}};
 export type WorkBatch={
   project:string;sub?:string;newGroup?:string;jobs:WorkJob[];linked:string[];
   expectedRevision:number;request:string;title:string;brief?:ProductionBrief;
@@ -26,7 +27,7 @@ export type WorkArrangement={
 };
 export const intakeFingerprint=(noteId:string,batch:WorkBatch)=>hashText(JSON.stringify(
   [noteId,batch.project,batch.sub,batch.newGroup,batch.request,batch.title,batch.linked,batch.brief?checkedProductionBrief(batch.brief):undefined,
-    batch.jobs.map(j=>[j.title,j.agentId,j.due?.date,j.due?.time])]));
+    batch.jobs.map(j=>[j.title,j.agentId,j.due?.date,j.due?.time,...j.parallel?[validateParallelPlan(j.parallel)]:[]])]));
 
 const valid=(s:unknown,length:number):s is string=>typeof s==='string'&&!!s.trim()&&s.length<=length&&!/[\x00-\x08\x0b\x0c\x0e-\x1f]/u.test(s);
 export function intakeTasks(snapshot:Snapshot,noteId:string){
@@ -56,6 +57,7 @@ export function checkBatch(snapshot:Snapshot,batch:WorkBatch,noteId?:string){
   for(const item of jobs){
     if(!valid(item?.title,160)||item.agentId!==undefined&&!valid(item.agentId,180))
       throw Error('请填写任务名称并核对执行者。');
+    if(item.parallel&&validateParallelPlan(item.parallel).coordinatorId!==item.agentId)throw Error('请核对分工和汇总人。');
     if(item.due&&(!optionalDate(item.due.date)||typeof item.due.time!=='string'||!/^(?:[01]\d|2[0-3]):[0-5]\d$|^$/.test(item.due.time)))
       throw Error('请核对截止日期和时间。');
     const name=fold(item.title);
@@ -64,7 +66,7 @@ export function checkBatch(snapshot:Snapshot,batch:WorkBatch,noteId?:string){
     if(!newGroup&&taskMatches(snapshot,item.title,{sub,noteId},true).length)
       throw Error('已有任务「'+item.title+'」，可改为关联已有任务。');
   }
-  checkWorkContent([title,request,newGroup||'',...jobs.map(j=>j.title)]);
+  checkWorkContent([title,request,newGroup||'',...jobs.flatMap(j=>[j.title,...j.parallel?.assignments.map(a=>a.instruction)??[]])]);
   return newGroup?.trim()||target?.name;
 }
 

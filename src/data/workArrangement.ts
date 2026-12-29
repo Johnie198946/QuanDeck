@@ -7,11 +7,12 @@ import {editionNames} from './workEditions';
 import {checkBatch,matchingBatch,intakeFingerprint,type WorkBatch,type WorkArrangement} from './workIntake';
 import {scopeKey,type EditionKind,type WorkInfo} from './workNote';
 import type {Studio} from './travelStudio';
+import type {ParallelPlan} from './parallelTask';
 import {startSubprojectTasks} from './startSubprojectTasks';
 import type {RuntimeCommands} from './runtimeContracts';
 
 type Source=Pick<WorkdeckDataSource,'listProjects'|'updateProjectPlanning'>;
-type SourceWithRuntime=Source&Pick<WorkdeckDataSource,'collaborate'>&Partial<Pick<RuntimeCommands,'dispatchProjectTask'>>;
+type SourceWithRuntime=Source&Pick<WorkdeckDataSource,'collaborate'>&Partial<Pick<RuntimeCommands,'dispatchProjectTask'|'runParallelTask'>>;
 export type ArrangementDraft={
   blank:KnowledgeNote;existing?:KnowledgeNote;prepared?:boolean;batch:WorkBatch;edition?:EditionKind;
   refs:WorkInfo['refs'];clips:Studio['clips'];
@@ -84,12 +85,15 @@ export async function syncArrangement(api:Source,note:KnowledgeNote){
     intake.origin={scope:scopeKey(s.work.owner),at:new Date().toISOString(),
       ...batch.request!==s.seed&&{request:batch.request}};
   });
+  const plans=new Map<string,ParallelPlan>();
   const dispatch=replayed?[]:(tasks||[]).flatMap((task,i)=>{
     const job=batch.jobs[i];
-    return job.agentId&&task.plannedAgentId===job.agentId&&task.title===job.title&&
-      task.subprojectId===sub&&snapshot.collaboration?.tasks[task.id]?.version===1?[task.id]:[];
+    if(!job.agentId||task.plannedAgentId!==job.agentId||task.title!==job.title||
+      task.subprojectId!==sub||snapshot.collaboration?.tasks[task.id]?.version!==1)return [];
+    if(job.parallel)plans.set(task.id,job.parallel);
+    return [task.id];
   });
-  return {saved,snapshot,dispatch,replayed};
+  return {saved,snapshot,dispatch,replayed,plans};
 }
 
 // Starting a task is a distinct, user-confirmed action. The source itself
@@ -97,5 +101,5 @@ export async function syncArrangement(api:Source,note:KnowledgeNote){
 export async function dispatchArrangement(api:SourceWithRuntime,receipt:Awaited<ReturnType<typeof syncArrangement>>){
   const {dispatch,snapshot}=receipt;
   if(!dispatch.length||receipt.replayed)throw Error('没有本次确认的待派发任务。');
-  return startSubprojectTasks(api,snapshot,dispatch);
+  return startSubprojectTasks(api,snapshot,dispatch,undefined,receipt.plans);
 }

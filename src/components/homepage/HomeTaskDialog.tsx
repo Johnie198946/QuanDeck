@@ -5,12 +5,12 @@ import type {OutcomeActionDraft} from '../../data/outcomeActions';
 import {visibleSubprojects} from '../../data/businessTasks';
 import {TaskFollowUpSource,type FollowUpDraft} from '../projects/TaskFollowUpSource';
 import {replyMaterial,taskFollowUp} from '../../data/projections/taskReplyHistory';
-import {TaskComposer,ExecutionPicker} from '../projects/TaskComposer';
+import {TaskComposer,ExecutionPicker,ParallelEntry} from '../projects/TaskComposer';
 import {ExistingTasks,useExistingTasks} from '../projects/TaskEntry';
 import {prepareTaskMaterials,type ProjectTaskSource} from '../../data/projectTaskMaterials';
 import {newParallelPlan,parallelPlanIssue,ParallelPlanEditor} from '../projects/ParallelPlanEditor';
 import {parallelScope,type ParallelPlan} from '../../data/parallelTask';
-import {useTaskAgents} from '../projects/OutlineReview';
+import {useTaskAgents} from '../projects/useTaskAgents';
 import {fileSize} from '../../data/outputFiles';
 import {Icon} from '../ui/Icon';
 import {ProjectPurpose} from '../projects/ProjectPurpose';
@@ -70,11 +70,17 @@ export function HomeTaskDialog({projects,initialProject,initialSub,projectLocked
   const group=groups.find(row=>row.id===sub);
   const existing=useExistingTasks(step===2&&onOpenTask?chosen:undefined,title,sub||undefined);
   const canContinue=(step===1||!sub||!!group)&&!!(chosen || created || project==='new' && projectName.trim());
-  const {available,defaultId,runtime}=useTaskAgents(chosen);
-  const mayExecute=!!defaultId && !materials?.length && !fromAgent && !action;
-  const canAdjust=mayExecute && available.size>1 && !!runtime.runParallelTask;
+  const {available,defaultId,runtime,loading}=useTaskAgents(chosen);
+  const canAdjust=!!defaultId && available.size>1 && !!runtime.runParallelTask;
   const [draft,setDraft]=useState<ParallelPlan|undefined>(()=>followUp?.parallel && canAdjust ? newParallelPlan(available,defaultId) : undefined);
-  const plan=draft && mayExecute ? draft : undefined;
+  const restorePlan=useRef(!!followUp?.parallel&&loading);
+  useEffect(()=>{
+    if(loading||!restorePlan.current)return;
+    restorePlan.current=false;
+    if(canAdjust&&!draft&&!chosenAgent)setDraft(newParallelPlan(available,defaultId));
+  },[loading,canAdjust,draft,chosenAgent,available,defaultId]);
+  const plan=draft;
+  const mayExecute=!!defaultId && (!!plan||!materials?.length && !fromAgent && !action);
   const planIssue=plan && parallelPlanIssue(plan,available);
   const adjusting=!!plan;
   useEffect(()=>{
@@ -105,6 +111,7 @@ export function HomeTaskDialog({projects,initialProject,initialSub,projectLocked
   }
   async function submit(execute=false,confirmed?:TaskMaterialDraft){
     if(pending.current || !canContinue || !title.trim())return;
+    if(execute && plan && !mayExecute){setError('连接已变化，请重新安排分工。');return;}
     if(execute && (planIssue || chosenAgent && !plan && !available.has(chosenAgent))){
       setError(planIssue||'指定的 Agent 连接已变化。请选择可用连接。');return;
     }
@@ -208,9 +215,8 @@ export function HomeTaskDialog({projects,initialProject,initialSub,projectLocked
               {groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}
             </select>
           </label>}
-          {mayExecute&&<ExecutionPicker available={available} agentId={chosenAgent} canAdjust={canAdjust} adjusting={!!plan} busy={busy} change={changeRoute}/>}
-          {followUp && canAdjust && !plan && <button type="button" className="qh-follow-team" disabled={busy}
-            onClick={()=>changeRoute('@adjust')}><Icon name="merge" size={15}/>并行分工</button>}
+          {!mayExecute&&!plan&&canAdjust&&<ParallelEntry agents={available} busy={busy} open={()=>changeRoute('@adjust')}/>}
+          {(mayExecute||plan)&&<ExecutionPicker available={available} agentId={chosenAgent} canAdjust={canAdjust} adjusting={!!plan} busy={busy} change={changeRoute}/>}
           {!action&&<button type="button" onClick={()=>showMore(!more)} aria-expanded={more} disabled={busy}>
             <Icon name={more?'chevron-down':'plus'} size={14}/>{more?'收起要求':'补充要求'}</button>}
         </>}>
@@ -250,7 +256,7 @@ export function HomeTaskDialog({projects,initialProject,initialSub,projectLocked
       </div>}
       {(error||planIssue) && <p className="qh-task-error" role="alert">{error||planIssue}</p>}
       <footer>
-        {action&&<span className="qh-action-notice">只创建任务，稍后安排执行</span>}
+        {action&&!plan&&<span className="qh-action-notice">只创建任务，稍后安排执行</span>}
         {step===2 && mayExecute && <button type="button" disabled={busy||!canContinue||!title.trim()} onClick={()=>void submit()}>仅创建</button>}
         <button type="submit" disabled={busy || !canContinue || step===2 && (!title.trim() || !!planIssue)}
           title={step===2 && mayExecute ? (plan?'按所选分工并行执行':chosenAgent?'仅交给 '+available.get(chosenAgent):

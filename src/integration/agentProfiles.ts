@@ -51,3 +51,22 @@ export function canAttemptAgentDispatch(profile:AgentProfileRecord|undefined, bi
   }
   return binding?.capabilities?.dispatch===true;
 }
+
+type LiveConnection = Pick<import('./contracts').ManagedConnection,'connectionId'|'agentId'|'tool'|'capabilities'|'health'>;
+
+/** A project can keep directory bindings long after an application connection
+ * was removed. Only a saved, unambiguous profile with a matching live identity
+ * may receive new desktop work. No probes or account changes on menu open. */
+export function dispatchableProfiles<T extends AgentProfileRecord>(profiles:readonly T[],connections:readonly LiveConnection[],now=Date.now()){
+  const seen=new Set<string>();
+  return profiles.filter(profile=>{
+    const id=profile.agentId || profile.tool;
+    const live=profile.connectionId && connections.find(c=>c.connectionId===profile.connectionId &&
+      c.tool===profile.tool && (c.agentId||c.tool)===id);
+    if(!live || seen.has(live.connectionId) || !canAttemptAgentDispatch(profile) || live.capabilities?.dispatch!==true)return false;
+    if(live.health && live.health.connectionId===live.connectionId && Date.parse(live.health.expiresAt)>now &&
+      (live.health.status==='unavailable'||!live.health.canStart))return false;
+    seen.add(live.connectionId);
+    return true;
+  });
+}

@@ -519,7 +519,7 @@ function Workbench() {
       onCollected={(id, selection) => openNote(id,undefined,undefined,undefined,selection,undefined,!selection)}/>}
     {linkedTask && <LinkedTaskDialog key={JSON.stringify(linkedTask)} target={linkedTask} projects={projects} onClose={()=>setLinkedTask(undefined)}
       onOpenGuide={(id,key)=>void openProject(id,'space',undefined,'guide',{actionKey:key})}
-      onOpenNote={openSourceNote} onAttention={inspectReminder}/>}
+      onOpenNote={openSourceNote} onOpenSchedule={openProjectSchedule} onAttention={inspectReminder}/>}
     {resultReview && reviewProject && <SelectedResultDialog snapshot={reviewProject} selection={resultReview} close={()=>setResultReview(undefined)}
       onOpenSource={()=>openMonitoredTask(resultReview.projectId,resultReview.taskId,resultReview.itemId)}/>}
     <a className="qd-skip-nav" href="#qd-page-content">跳到页面内容</a>

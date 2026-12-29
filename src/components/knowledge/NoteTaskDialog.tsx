@@ -1,7 +1,9 @@
+import {ParallelEntry} from '../projects/TaskComposer';
 import { ModalDialog } from '../ui/ModalDialog';
 import {verifyPreparedSource} from '../../data/notePreparation';
 import {outlineFailure} from '../projects/outlineRecovery';
-import {useOutlineReview,useTaskAgents} from '../projects/OutlineReview';
+import {useOutlineReview} from '../projects/OutlineReview';
+import {useTaskAgents} from '../projects/useTaskAgents';
 import {ProgressTrail} from '../../../ui/workbench/ProgressTrail';
 import {coverFile,sharedMaterial} from './sharedLinks';
 import { MethodSuggestions } from '../../../ui/workbench/MethodSuggestions';
@@ -142,7 +144,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
     text:source.text, context:materialContext, projectId:projectId || undefined, projectName:target?.project.name ?? name.trim(),
     ...(source.todoId && {exclude:{noteId:source.noteId,todoId:source.todoId}}),
   }) : [], [findMaterial,source.text,source.noteId,source.todoId,projectId,target?.project.name,name,materialContext]);
-  const {runtime,host,available,defaultId}=useTaskAgents(target);
+  const {runtime,host,available,defaultId,loading}=useTaskAgents(target);
   const outline=useOutlineReview();
   const remembered = [preferred, lastDestination].find(pref => pref?.projectId === projectId && available.has(pref.agentId));
   const [mode,setMode]=useState<'assign'|'manual'|'plan'>();
@@ -160,6 +162,14 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
     const first=agentChoice||defaultId;
     return newParallelPlan(available,first);
   });
+  const restorePlan=useRef(!!source.preparation?.parallel&&loading);
+  useEffect(()=>{
+    if(loading||!restorePlan.current)return;
+    restorePlan.current=false;
+    if(available.size>1&&runtime.runParallelTask&&!draftPlan&&mode===undefined){
+      setMode('assign');setDraftPlan(newParallelPlan(available,agentChoice||defaultId));
+    }
+  },[loading,available,runtime,defaultId,agentChoice,draftPlan,mode]);
   const canPlan=(available.size>1 || !!draftPlan) && !manual && !planning && !continuing && !scheduleLater && !!runtime.runParallelTask;
   const parallel=canPlan ? draftPlan : undefined;
   const automatic=canPlan && !parallel && agentChoice===undefined;
@@ -169,7 +179,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
   const excerpt=noteQuoteLabel(source.text);
   const summary=source.preparation?.goal.trim().slice(0,100)||share?.title || (excerpt!==source.text.trim()?excerpt.split('\n')[0].slice(0,100):brief.title);
   const splitInstruction=assignment.trim() || '只拆分本次选段，先理解目标，缺少必要背景请先问我。请建议分工，由我确认。';
-  const agentLabel = available.get(agentId) || agentId;
+  const agentLabel = available.get(agentId) || '所选 Agent';
   const missingAgent = !available.size;
   const [directory, setDirectory] = useState('');
   const connectedDirectory = target?.runtimeConnections?.[agentId]?.projectPath;
@@ -475,6 +485,11 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
     setDraftPlan(undefined);setError('');
     requestAnimationFrame(()=>dialog.current?.querySelector<HTMLElement>('[data-parallel-entry]')?.focus());
   };
+  const openPlan=()=>{
+    setMode('assign');
+    setDraftPlan(newParallelPlan(available,agentId||defaultId));setError('');
+    requestAnimationFrame(()=>dialog.current?.querySelector<HTMLElement>('.qd-parallel-edit .qf-agent')?.focus());
+  };
   const routing=<>
         <div className="qd-note-send-route" data-existing={!!existing.length||undefined}>
           {creating ? <div className="qd-handoff-field">
@@ -492,12 +507,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
           {!parallel && !existing.length && <label className="qd-handoff-field">{planning?'规划助手':'交给谁'}<span className="qd-note-recipient">
             {manual && <span><Icon name="user" size={17}/></span>}{automatic && <span><Icon name="merge" size={17}/></span>}{!automatic && available.has(agentId) && <AgentLogo size={22} agent={target?.agents.find(agent=>agent.id===agentId) ?? {id:agentId,name:agentLabel,color:"#64748b"}}/>}
             <select data-parallel-entry aria-label={planning?'规划助手':'交给谁'} value={manual?'@me':automatic?'@auto':agentId} disabled={busy} onChange={e => {
-              if(e.target.value==='@adjust'){
-                const first=agentId||defaultId;
-                setDraftPlan(newParallelPlan(available,first));setError('');
-                requestAnimationFrame(()=>dialog.current?.querySelector<HTMLElement>('.qd-parallel-edit .qf-agent')?.focus());
-                return;
-              }
+              if(e.target.value==='@adjust')return openPlan();
               const personal=e.target.value==='@me';
               if(!planning&&!continuing)setMode(personal?'manual':'assign');
               if(personal)setScheduleLater(false);
@@ -510,6 +520,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
           </select></span></label>}
         </div>
         {!planning && !continuing && <div className="qd-note-scope">
+          {canPlan&&!parallel&&!existing.length&&<ParallelEntry agents={available} busy={busy} open={openPlan}/>}
           {newScope ? <><input disabled={busy} aria-label="新子项目名称" maxLength={80} autoFocus placeholder="子项目名称" value={scopeName} onChange={e=>setScopeName(e.target.value)}/>
             <button type="button" disabled={busy} onClick={()=>{setNewScope(false);setScopeName('');}}>不添加</button></>
             : <>{groups.length>0 && <select disabled={busy} aria-label="所属子项目" value={scopeName} onChange={e=>setScopeName(e.target.value)}>

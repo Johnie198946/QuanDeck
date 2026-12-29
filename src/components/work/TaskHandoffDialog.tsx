@@ -1,6 +1,10 @@
 import { ModalDialog } from '../ui/ModalDialog';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import {ParallelEntry} from '../projects/TaskComposer';
+import {ParallelPlanEditor,newParallelPlan,parallelPlanIssue} from '../projects/ParallelPlanEditor';
+import {parallelScope,type ParallelPlan} from '../../data/parallelTask';
+import {useTaskAgents} from '../projects/useTaskAgents';
 import { getTaskHandoff } from '../../data/taskHandoff';
 import { useWorkdeck } from '../../state/WorkdeckContext';
 import { Icon } from '../ui/Icon';
@@ -10,6 +14,9 @@ import './task-handoff.css';
 export function TaskHandoffDialog({ sourceTaskKey, sourceTitle, onClose }: { sourceTaskKey: string; sourceTitle: string; onClose: () => void }) {
   const { snap, api, toast, openWorkspace } = useWorkdeck();
   const [title, setTitle] = useState(`继续：${sourceTitle}`.slice(0, 200)), [goal, setGoal] = useState('');
+  const {runtime,available,defaultId}=useTaskAgents(snap);
+  const [plan,change]=useState<ParallelPlan>();
+  const issue=plan&&parallelPlanIssue(plan,available);
   const [targetTaskKey, setTargetTaskKey] = useState('');
   const [execute, setExecute] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const request = useRef<{ fingerprint: string; key: string } | null>(null);
@@ -31,7 +38,10 @@ export function TaskHandoffDialog({ sourceTaskKey, sourceTitle, onClose }: { sou
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (busy || (!target && !title.trim()) || !valid) return;
+    if(issue){setError(issue);return}
+    if(execute&&!plan&&!available.has(snap.defaultAgent)){setError('项目默认 Agent 已断开，请先保存交接。');return}
     const input = target ? { sourceTaskKey, title: target.title, targetTaskKey: target.key, expectedTargetVersion: target.version, execute } : { sourceTaskKey, title: title.trim(), goal: goal.trim() || undefined, execute };
+    if(plan)input.execute=false;
     const fingerprint = JSON.stringify(input);
     if (request.current?.fingerprint !== fingerprint) request.current = { fingerprint, key: crypto.randomUUID() };
     setBusy(true); setError('');
@@ -39,7 +49,16 @@ export function TaskHandoffDialog({ sourceTaskKey, sourceTitle, onClose }: { sou
       const result = await api.createTaskFromHandoff(snap.project.id, { ...input, idempotencyKey: request.current.key });
       // A dispatch failure can follow successful creation. Never invite another create.
       if (result.taskId) {
-        toast(result.message || (result.ok ? '任务交接已保存' : '交接已保存，请在任务内继续处理'), result.ok ? 'info' : 'error');
+        if(result.ok&&!result.replayed&&plan){
+          try{
+            const fresh=(await api.listProjects()).find(p=>p.project.id===snap.project.id);
+            const task=fresh?.tasks[result.taskId];
+            if(!fresh||!task||!runtime.runParallelTask||!fresh.collaboration?.handoffTransfers?.some(t=>
+              t.id===result.transferId&&t.targetTaskKey===task.id&&t.sourceTaskKey===sourceTaskKey))throw Error('交接已变化。');
+            const response=await runtime.runParallelTask(fresh.project.id,task.id,{kind:'start',plan,expectedScope:parallelScope(fresh,task)});
+            toast(response.message||'交接任务已保存，请核对分工。',response.ok?'info':'error');
+          }catch{toast('交接任务已保存，请在原任务中核对分工。','error');}
+        }else toast(result.message || (result.ok ? '任务交接已保存' : '交接已保存，请在任务内继续处理'), result.ok ? 'info' : 'error');
         onClose(); openWorkspace(result.taskId, { view: 'tasks', focus: true, pane: 'main', selected: null });
       } else if (!result.ok) setError(result.message || '交接尚未保存，请重试。');
       else setError('未收到新任务编号，请重试核对同一次创建。');
@@ -56,7 +75,10 @@ export function TaskHandoffDialog({ sourceTaskKey, sourceTitle, onClose }: { sou
         <label className="qd-handoff-field">新任务名称<input value={title} maxLength={200} disabled={busy} required onChange={event => setTitle(event.target.value)} /></label>
         <label className="qd-handoff-field">这一步要完成什么<textarea value={goal} rows={3} maxLength={12000} disabled={busy} placeholder="补充新目标；来源总结和规范由系统固定带入。" onChange={event => setGoal(event.target.value)} /></label>
       </> : <p role="alert">目标任务已变化，请重新选择。</p>}
-      <label className="qd-handoff-execute"><input type="checkbox" checked={execute} disabled={busy} onChange={event => setExecute(event.target.checked)} /><span>{targetTaskKey ? '交接后立即执行' : '创建后立即执行'}<small>使用当前项目默认 Agent，开启独立对话。</small></span></label>
+      {plan?<><ParallelPlanEditor agents={available} plan={plan} busy={busy} change={change}/>
+        <button type="button" className="qd-btn ghost" disabled={busy} onClick={()=>{change(undefined);setExecute(false);}}>取消分工</button></>:<>
+      {runtime.runParallelTask&&<ParallelEntry agents={available} busy={busy} open={()=>{change(newParallelPlan(available,defaultId));setExecute(true);}}/>}
+      {available.has(snap.defaultAgent)&&<label className="qd-handoff-execute"><input type="checkbox" checked={execute} disabled={busy} onChange={event => setExecute(event.target.checked)} /><span>{targetTaskKey ? '交接后立即执行' : '创建后立即执行'}<small>使用当前项目默认 Agent，开启独立对话。</small></span></label>}</>}
       <p className="qd-handoff-boundary">将固定来源版本，并建立任务依赖。后续执行沿用这次交接。</p>
       {error && <p className="qd-handoff-error" role="alert">{error}</p>}
       <footer><button type="button" className="qd-btn ghost" disabled={busy} onClick={onClose}>取消</button><button type="submit" className="qd-btn primary" disabled={busy || (!target && !title.trim()) || !valid}>{busy ? '正在保存交接…' : targetTaskKey ? execute ? '交接并执行' : '交接给任务' : execute ? '创建并执行' : '创建交接任务'}</button></footer>

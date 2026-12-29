@@ -126,6 +126,9 @@ export async function dispatchParallel(projectId:string,taskId:string,command:Pa
     : group.members.filter(row=>!replacing || row.sessionId===command.sessionId);
   if (!selected.length) throw Error(changed);
 
+  const roster=driver.dispatchProfiles && (starting || command.kind==='handoff') ? taskAgents(initial,initial.tasks[taskId],driver) : undefined;
+  if(roster && selected.some(m=>!roster.some(r=>r.id===m.agentId)))
+    throw Error('所选 Agent 已断开，请重新选择分工。');
   // Resolve in order: the first connection can create the managed project directory.
   // No provider receives the user request during this phase.
   const directory=taskSourceDirectory(initial,taskId);
@@ -261,9 +264,9 @@ export async function dispatchParallel(projectId:string,taskId:string,command:Pa
     const root=d.tasks[taskId];
     if (starting) {
       const route=deps.routing??recordRoute('manual',root,taskAgents(d,root,driver).filter(a=>selected.some(m=>m.agentId===a.id)),'按手动分工执行');
-      if(deps.routing)for(const member of selected) {
+      if(deps.routing || roster)for(const member of selected) {
         const pin=route.pool.find(c=>c.id===member.agentId);
-        if(!pin)throw Error(changed);
+        if(!pin || roster && !roster.some(r=>r.id===member.agentId && r.profile===pin.profile))throw Error(changed);
         verifyTarget(d,root,driver,pin);
       }
       root.routing=route;
@@ -281,6 +284,11 @@ export async function dispatchParallel(projectId:string,taskId:string,command:Pa
       if(selected.length!==1 || selected[0].agentId!==deps.target.id)throw Error(changed);
       verifyTarget(d,root,driver,deps.target);
       if(replacing)sessions[0].runtime!.automaticHandoff=true;
+    }
+    if(roster&&command.kind==='handoff'){
+      const verified=roster.find(member=>member.id===command.targetAgentId);
+      if(!verified)throw Error(changed);
+      verifyTarget(d,root,driver,{id:verified.id,profile:verified.profile});
     }
     if (replacing) {
       connectRelayHistory(d,command.sessionId,sessions[0]);

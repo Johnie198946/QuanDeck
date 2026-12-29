@@ -1,7 +1,7 @@
 import {useImperativeHandle,useMemo,useRef,useState,type Ref} from 'react';
 import {TaskComposer,ExecutionPicker} from '../../../src/components/projects/TaskComposer';
 import {ExistingTasks,useExistingTasks} from '../../../src/components/projects/TaskEntry';
-import {useTaskAgents} from '../../../src/components/projects/OutlineReview';
+import {useTaskAgents} from '../../../src/components/projects/useTaskAgents';
 import {dispatchSourceKey} from '../../../src/data/noteTaskSource';
 import {sendNoteDispatch} from '../../../src/data/sendNoteDispatch';
 import {createPortal} from 'react-dom';

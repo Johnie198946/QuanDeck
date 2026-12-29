@@ -1,3 +1,4 @@
+import {TaskParallelEntry} from '../../src/components/projects/TaskParallelEntry';
 import { ModalDialog } from '../../src/components/ui/ModalDialog';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -56,7 +57,10 @@ function NextStepDialog({source,current,snapshot,close,openTask}:{source:Accepte
     <header><h2 id={heading} tabIndex={-1} ref={savedTitle}>{step==='saved'?(result?.replayed?'已找到这项下一步任务':'下一步任务已创建'):step==='preview'?'确认下一步任务':'用这版继续下一步'}</h2>
       <button data-qd-dismiss type="button" className="qmr-next-close" aria-label="关闭下一步" disabled={busy} onClick={close}><Icon name="close" size={17}/></button></header>
     {step==='saved'? <><p className="qmr-next-title">{title}</p><p className="qmr-next-muted">已存入「{source.projectName}」，待分派。</p>
-      <footer><button type="button" onClick={close}>完成</button>{openTask&&savedInProject&&result&&<button type="button" className="primary" onClick={()=>{close();openTask(source.projectId,result.id);}}>打开新任务</button>}</footer></> :
+      <footer><button type="button" onClick={close}>完成</button>
+        {result&&savedInProject&&<TaskParallelEntry snapshot={snapshot} task={snapshot.tasks[result.id]}
+          onStarted={()=>{close();openTask?.(source.projectId,result.id);}}/>}
+        {openTask&&savedInProject&&result&&<button type="button" className="primary" onClick={()=>{close();openTask(source.projectId,result.id);}}>打开新任务</button>}</footer></> :
       <form onSubmit={event=>{event.preventDefault();if(!valid||!title||pending.current)return;if(step==='goal')setStep('preview');else void confirm();}}>
         <section className="qmr-next-source" aria-label="已验收来源"><span>{source.projectName} / {source.taskTitle}</span><p><strong>{source.artifactTitle}</strong><small>已验收 · v{source.pin.version}</small></p>
           {source.excerpt&&<p className="qmr-next-excerpt">{source.excerpt}</p>}

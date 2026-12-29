@@ -42,6 +42,8 @@ export function ParallelPlanEditor({agents,plan,change,busy}:{
   useEffect(()=>{
     if(editing!==undefined)root.current?.querySelector('.qf-editor')?.scrollIntoView({block:'nearest'});
   },[editing]);
+  // A removed member is never drawn, even for an already-open draft. Keep
+  // the requested roles until the user explicitly reviews a new roster.
   const free=Array.from(agents.keys()).filter(id=>!assignments.some(row=>row.agentId===id));
   const choices=[...assignments.map(m=>m.agentId),...free].slice(0,MAX_PARTICIPANTS);
   const nodes:FlowNode[]=choices.map((agentId,i)=>{
@@ -90,6 +92,17 @@ export function ParallelPlanEditor({agents,plan,change,busy}:{
     edit(undefined);
     focus(Math.min(i,next.length-1));
   };
+  if(assignments.some(row=>!agents.has(row.agentId)))return <fieldset className="qd-parallel" disabled={busy}>
+    <p role="status">{agents.size<2?'连接不足，请返回选择单人执行或重新连接 Agent。':'连接已变化，请为以下分工重新选择执行者。'}</p>
+    {assignments.map((member,i)=>!agents.has(member.agentId)&&<div key={i} className="qf-editor-bar">
+      <span>{assignmentLabel(member.instruction)}{coordinatorId===member.agentId&&' · 负责汇总'}</span>
+      <select aria-label={'替换分工 '+(i+1)+' 的执行者'} value="" disabled={!free.length} onChange={e=>swap(i,e.target.value)}>
+        <option disabled value="">待选择</option>
+        {free.map(id=><option key={id} value={id}>{agents.get(id)}</option>)}
+      </select>
+      {assignments.length>2&&<button type="button" className="qd-parallel-action" onClick={()=>remove(i)}>移除这份分工</button>}
+    </div>)}
+  </fieldset>;
   return <><fieldset className="qd-parallel qd-parallel-edit" disabled={busy} ref={root} aria-label="分工安排">
     <ParallelFlow nodes={nodes} busy={busy} selected={editing} onSelect={select} onDrop={drop}
       title={'已选 '+assignments.length+' 位'} detail="自动汇总"/>

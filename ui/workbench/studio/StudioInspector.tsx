@@ -66,7 +66,7 @@ export function useNoteSidebar({impact,formatting,note,editing,folded,reveal,edi
     chat();
     requestAnimationFrame(()=>field.current?.focus({preventScroll:true}));
   }
-  const selected=(travel||editing||empty)&&(list??(startOnList&&!activity?.rows.length));
+  const selected=(travel||editing||empty)&&(list??(startOnList&&(!activity?.rows.length||!!formatting.focusTodo)));
   const check=useDocumentImpact(note,impact,chat,locate);
   return {check,activity,openReceipt:formatting.openReceipt,prepare:editing?formatting.flush:undefined,
     hasTasks:!!(sent||activity?.rows.length),sent,dispatched,announce,id,travel,note,host,mount,actions,mountActions,options,field,request,requestWork,reference,attach,

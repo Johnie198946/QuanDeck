@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {installNoteBridge} from './note-dispatch-fixture.mjs';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const base=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
 const output=process.env.QUANDECK_UI_OUTPUT || 'output/parallel-task';
 await mkdir(output,{recursive:true});
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({viewport:{width:1440,height:930},locale:'zh-CN'});
+await withIsolatedPage({viewport:{width:1440,height:930},locale:'zh-CN'},async page=>{
+await page.route('**/*',r=>new URL(r.request().url()).origin===base?r.continue():r.abort());
 const errors=[];
 page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
 page.setDefaultTimeout(12000);
@@ -236,4 +236,5 @@ try {
   console.error((await page.locator('body').innerText()).slice(-1150));
   await capture(page,'parallel-error');
   throw error;
-} finally {await browser.close();}
+}
+});

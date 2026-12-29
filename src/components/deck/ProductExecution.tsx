@@ -18,8 +18,9 @@ import { planningTask } from '../../data/projectPlanning';
 import { deriveProjectActivity } from '../../data/projectActivity';
 import { productReminderSnapshot, watchProductReminders, productReminderHidden, readProductReminderActions, selectProductAttention, updateProductReminder } from '../../data/productAttention';
 import type { RuntimeCommands } from '../../data/runtimeContracts';
-import { canAttemptAgentDispatch } from '../../integration/agentProfiles';
-import { testForConfig, useConfiguredAgents } from '../../integration/configuredAgents';
+import {useTaskAgents} from '../projects/useTaskAgents';
+import {TaskParallelEntry} from '../projects/TaskParallelEntry';
+import { useConfiguredAgents } from '../../integration/configuredAgents';
 import { desktopHost } from '../../integration/desktop';
 import { useWorkdeck } from '../../state/WorkdeckContext';
 import { ProgressIndicator } from '../journal/RunProgress';
@@ -72,17 +73,15 @@ export function ProductDispatchDock({ onManage }: { onManage: () => void }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const sending = useRef(false);
-  const { agents: configuredAgents, configured, tested } = useConfiguredAgents(snap.agents);
-  const agents = [...configuredAgents, ...snap.agents.filter(agent => !configuredAgents.some(current => current.id === agent.id) && (!!snap.runtimeConnections?.[agent.id] || agent.id.startsWith('custom-')))];
+  const {configured}=useConfiguredAgents(snap.agents);
+  const {available:roster}=useTaskAgents(snap);
+  const agents=snap.agents.filter(agent=>roster.has(agent.id));
   const rows = useMemo(() => deriveProjectActivity(snap).entries, [snap]);
-  const canSend = (agentId: string) => {
-    const profile = configured.find(config => (config.agentId || config.tool) === agentId);
-    return api.mode === 'sample' || (api.mode === 'live' && canAttemptAgentDispatch(profile,snap.runtimeConnections?.[agentId],profile && testForConfig(profile,tested)));
-  };
+  const canSend=(id:string)=>roster.has(id);
   const prepare = (next: ProductTaskTarget) => {
     if (sending.current) return;
     setComparison(undefined);
-    setSelected(next.agentId ? [next.agentId] : []);
+    setSelected(next.agentId && (next.agentId===self || canSend(next.agentId)) ? [next.agentId] : []);
     pick(undefined);setTarget(next); setDragTarget(undefined); setDrag(null); setOver(undefined); setError('');
   };
   useEffect(() => {
@@ -94,7 +93,7 @@ export function ProductDispatchDock({ onManage }: { onManage: () => void }) {
     window.addEventListener('dragend', end);
     window.addEventListener('drop', end);
     return () => { window.removeEventListener(dispatchEvent, request); window.removeEventListener(dragEvent, started); window.removeEventListener('dragend', end); window.removeEventListener('drop', end); };
-  }, [setDrag]);
+  }, [setDrag,roster]);
   const dragged = dragTarget ?? (drag?.type === 'task' && {taskId:drag.taskId});
   const task = target && snap.tasks[target.taskId];
   const item = target?.itemId && snap.orchestrations?.[target.taskId]?.items[target.itemId] || undefined;
@@ -176,6 +175,8 @@ export function ProductDispatchDock({ onManage }: { onManage: () => void }) {
       <AgentRelay selected={selected} multiple={comparisonMode} busy={pending} onToggle={toggle}
         choices={choices.map(choice=>({...choice,disabled:!choice.available ||
           (selected.length>=4 && !selected.includes(choice.id) && compareChoices.some(c=>c.id===choice.id))}))}/>
+      {available&&task&&!item&&!running&&<TaskParallelEntry key={task.id} snapshot={snap} task={task}
+        preferred={selected.length===1?selected[0]:undefined} disabled={pending} onStarted={close}/>}
       <button type="button" className="qd-link" disabled={pending} onClick={() => { close(); onManage(); }}>管理 Agent</button>
       {comparisonMode && selected.length < 2 && <button type="button" className="qd-btn ghost qd-compare-open"
         disabled={pending || running || compareChoices.length < 2} title={compareChoices.length < 2 ? '先连接两位支持只读分析的 Agent' : undefined}

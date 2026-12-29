@@ -1,7 +1,9 @@
+import {TaskParallelEntry} from '../../src/components/projects/TaskParallelEntry';
 import {useTaskMaterialReview} from './worknote/TaskMaterialPicker';
 import {personalOwnerLabel,TaskOwnerMark} from '../../src/components/projects/TaskOwnerMark';
 import {TaskDispositionButton} from '../../src/components/projects/TaskDispositionButton';
-import {OutlineInbox,useTaskAgents} from '../../src/components/projects/OutlineReview';
+import {OutlineInbox} from '../../src/components/projects/OutlineReview';
+import {useTaskAgents} from '../../src/components/projects/useTaskAgents';
 import {ReviewSplitTasks} from './ReviewSplitTasks';
 import {startableSplit,startSubprojectTasks} from '../../src/data/startSubprojectTasks';
 import {ProgressButton} from './ProjectProgress';
@@ -122,10 +124,10 @@ export function ProjectSubprojects({snapshot,initial,agenda,openTask,openNote,no
         onChange={event=>edit({...draft,value:event.target.value})} onKeyDown={event=>{if(event.key==='Escape')edit(undefined);}}/>
       {mode==='task'&&<>
         <input aria-label="完成条件" placeholder="完成条件" value={draft.goal??''} maxLength={1800} disabled={busy} onChange={e=>edit({...draft,goal:e.target.value})}/>
-        <TaskOwnerMark snapshot={snapshot} id={draft.agentId} agent={!!draft.agentId}/>
+        <TaskOwnerMark snapshot={snapshot} id={draft.agentId&&available.has(draft.agentId)?draft.agentId:undefined} agent={!!draft.agentId}/>
         <select aria-label="任务负责人" value={draft.agentId||''} disabled={busy} onChange={e=>edit({...draft,agentId:e.target.value})}>
           <option value="">我 · 个人待办</option>
-          {draft.agentId&&!available.has(draft.agentId)&&<option value={draft.agentId}>{draft.agentId}</option>}
+          {draft.agentId&&!available.has(draft.agentId)&&<option value={draft.agentId} disabled>连接已变化</option>}
           {Array.from(available,([key,name])=><option value={key} key={key}>{name}</option>)}
         </select>
       </>}
@@ -165,11 +167,13 @@ export function ProjectSubprojects({snapshot,initial,agenda,openTask,openNote,no
           <Icon name="bookmark" size={13}/>{progressNote?'任务来源':'回到笔记'}</button>}
         {!picking && !manage && personal && !done && <button type="button" className="qsub-action" disabled={busy} onClick={()=>progress(row,state?.status==='running'?'paused':'running')}>
           {state?.status==='running'?'暂停':state?.status==='paused'?'继续':'开始'}</button>}
-        {!picking && !manage && !done && owner==='agent' && planned && !task.sessionIds.length && !state?.activeRunId && runtime.dispatchProjectTask &&
+        {!picking && !manage && !done && owner==='agent' && planned && available.has(planned) && !task.sessionIds.length && !state?.activeRunId && runtime.dispatchProjectTask &&
           <button type="button" className="qsub-action" disabled={busy} onClick={()=>void perform(async()=>{
             if(!await materials.review(snapshot,[task]))return {ok:true};
             return runtime.dispatchProjectTask!(projectId,task.id,planned);
           })}><TaskOwnerMark snapshot={snapshot} id={planned} size={15}/>交给 {agent}</button>}
+        {!manage&&!picking&&!done&&startableSplit(snapshot,task.id)&&<TaskParallelEntry snapshot={snapshot} task={task}
+          label={'并行分工 · '+task.title} disabled={busy} onStarted={()=>openTask(task.id)}/>}
         {manage&&!done&&<TaskDispositionButton snapshot={snapshot} taskId={task.id} disabled={busy}/>}
         {manage && state && startableSplit(snapshot,task.id) && <>
           <button disabled={busy} aria-label={'编辑 '+task.title} type="button" onClick={()=>edit({mode:'task',scope:current.id,id:task.id,version:state.version,value:task.title,goal,agentId:planned})}><Icon name="pencil" size={14}/>编辑</button>

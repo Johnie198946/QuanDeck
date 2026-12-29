@@ -1,4 +1,4 @@
-import {useMemo,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {ScheduleOutcomeDialog} from '../../src/components/homepage/ScheduleOutcomeDialog';
 import {ScheduleProgressLog} from '../../src/components/homepage/ScheduleProgressLog';
@@ -10,7 +10,11 @@ import {useWorkdeck} from '../../src/state/WorkdeckContext';
 import {ProgressDialog} from './ProjectProgress';
 import {makeSelection,type KnowledgeNote,type NoteSelection} from '../../src/data/knowledgeNotes';
 import {noteDueLabel,type NoteTodo} from '../../src/data/noteTodos';
-import {scheduleNoteDate} from '../../src/data/projections/noteWork';
+import {TaskParallelEntry} from '../../src/components/projects/TaskParallelEntry';
+import type {OpenNoteReceipt} from '../../src/components/knowledge/NoteReceiptMarks';
+import {agendaStatus} from '../../src/data/agendaSchedule';
+import {scheduleFollowUps} from '../../src/data/projections/taskSchedule';
+import {scheduleNoteDate,type NoteWorkGroup} from '../../src/data/projections/noteWork';
 import {resultExcerpt} from '../../src/data/resultExcerpt';
 import type {Snapshot} from '../../src/data/types';
 
@@ -21,12 +25,20 @@ export type AgendaActions={
 };
 
 type Props=AgendaActions & {
+  targetTodo?:string;groups:NoteWorkGroup[];onOpen:OpenNoteReceipt;
   note:KnowledgeNote;body:string;todos:NoteTodo[];projects:Snapshot[];
   onRecall:(selection:NoteSelection)=>void;prepare:()=>Promise<unknown>;collapse:boolean;
 };
 
-export function NoteWorkAgenda({note,body,todos,projects,linked,onRecall,onEdit,onComplete,prepare,collapse}:Props){
-  const [hiding,toggleDone]=useState(collapse);
+export function NoteWorkAgenda({targetTodo,groups,onOpen,note,body,todos,projects,linked,onRecall,onEdit,onComplete,prepare,collapse}:Props){
+  const [hiding,toggleDone]=useState(collapse&&!targetTodo);
+  const focused=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if(!targetTodo)return;
+    toggleDone(false);
+    const frame=requestAnimationFrame(()=>focused.current?.scrollIntoView({block:'nearest'}));
+    return ()=>cancelAnimationFrame(frame);
+  },[targetTodo]);
   const [justFinished,keepVisible]=useState('');
   const {api}=useWorkdeck();
   const rows=useMemo(()=>new Map(progressOccurrences(projects,[note])
@@ -69,10 +81,16 @@ export function NoteWorkAgenda({note,body,todos,projects,linked,onRecall,onEdit,
         const label=todo.scheduleTitle||todo.text;
         const line=lines[todo.lineIndex];
         const occurrence=rows.get(todo.id);
-        const last=occurrence?.entry.progress?.filter(p=>!p.source).at(-1)??todo.progress?.at(-1);
+        const owner=occurrence?.entry.linkedTask;
+        const project=owner&&projects.find(p=>p.project.id===owner.project);
+        const task=project&&owner&&project.tasks[owner.task];
+        const row=owner&&groups.find(g=>g.snapshot.project.id===owner.project)?.rows.find(r=>r.taskId===owner.task);
+        const last=occurrence?.entry.progress?.filter(p=>!p.source||p.source==='progress').at(-1)??todo.progress?.at(-1);
         const summary=todo.outcome?.text||last?.text;
+        const reply=row?.material?.text??occurrence?.entry.progress?.filter(p=>p.source==='reply').at(-1)?.text;
+        const openTask=(taskId:string)=>owner&&onOpen({projectId:owner.project,taskId,originNoteId:note.id});
         const action=todo.completedAt&&independent(todo)?todo.outcome?'编辑结果':'记结果':'写进展';
-        return <div className="qn-work-slot" key={todo.id} data-done={!!todo.completedAt}>
+        return <div className="qn-work-slot" key={todo.id} ref={todo.id===targetTodo?focused:undefined} data-located={todo.id===targetTodo||undefined} data-done={!!todo.completedAt}>
           <input type="checkbox" checked={!!todo.completedAt} aria-label={'完成日程 · '+label}
             onChange={e=>{keepVisible(e.target.checked?todo.id:'');onComplete(todo.id,e.target.checked);}}/>
           <button type="button" title="编辑日程" aria-label={'编辑日程 · '+label} onClick={()=>onEdit(todo.id)}>
@@ -84,6 +102,13 @@ export function NoteWorkAgenda({note,body,todos,projects,linked,onRecall,onEdit,
           {occurrence&&(independent(todo)||linked(todo.id)&&occurrence.task)&&<button type="button" className="qn-work-log-open" disabled={busy}
             aria-label={action+' · '+label} aria-haspopup="dialog" onClick={()=>void open(todo)}>{action}</button>}
           {occurrence?.slot.projectId&&<p className="qn-work-log-line">{occurrence.path}</p>}
+          {project&&task&&occurrence&&<div className="qn-agenda-links">
+            <button type="button" onClick={()=>openTask(task.id)}>{row?.status||agendaStatus(occurrence.entry)} · {reply?'查看回复':'打开任务'} <Icon name="arrow-right" size={13}/></button>
+            {!occurrence.entry.done&&<TaskParallelEntry snapshot={project} task={task} disabled={busy} onStarted={()=>openTask(task.id)}/>}
+            {reply&&reply!==summary&&<p>{resultExcerpt(reply,120)}</p>}
+            {scheduleFollowUps(project,occurrence.entry).map(next=><button type="button" key={next.id}
+              onClick={()=>openTask(next.id)}>后续任务 · {next.title} {next.status}</button>)}
+          </div>}
           {summary&&<p className="qn-work-log-line" title={summary}>{resultExcerpt(summary,110)}</p>}
         </div>;
       })}

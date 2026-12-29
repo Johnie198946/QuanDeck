@@ -1009,7 +1009,7 @@ function NoteEditor({ backControl, embedded = false, note, library, onOpenWorksp
           </>}];
         }),
       },
-      dispatched:dispatchReceipt,todos:inlineTodos,onOpen:onOpenReceipt,
+      dispatched:dispatchReceipt,todos:inlineTodos,targetTodo:inlineTarget,onOpen:onOpenReceipt,
       // A saved answer can open from an effect. The writer resolves this
       // range after render, so update the source index in the same batch.
       onRecall:source=>{
@@ -1274,7 +1274,7 @@ export function NotesWorkspace({ backAction, tripSources,onDesk,noteIndex, libra
     /> : unified ? (StudioWorkspace ?
       <StudioWorkspace discovery={!!preview} backLabel={sourceBack?.label} tripReceipts={receipts.get(chosen.id)} tripSources={chosen.id===target&&tripSources} key={chosen.id} openNote={openFromLibrary} progressId={chosen.id===target?progressId:undefined}
         library={library} note={inStudio(chosen)} back={sourceBack?.onClick??(()=>showLibrary(new CustomEvent('return',{detail:chosen.id})))}
-        formatting={{openDestination:onOpenWorkspaceSource,pane:noteEditor,preferred,hasWork,activity,openReceipt:onOpenReceipt,flush:()=>flushDraft(noteDraftSession(chosen,saved.has(chosen.id)),true)}}/>
+        formatting={{openDestination:onOpenWorkspaceSource,pane:noteEditor,preferred,hasWork,focusTodo:chosen.id===target?todoId:undefined,activity,openReceipt:onOpenReceipt,flush:()=>flushDraft(noteDraftSession(chosen,saved.has(chosen.id)),true)}}/>
       : <LoadingState size="page">正在读取笔记</LoadingState>) :
       <div className="qd-knowledge-split qd-notebook qr-library-editor">
       {noteEditor}

@@ -55,6 +55,8 @@ import { RelatedMaterials } from './RelatedMaterials';
 
 import './schedule-followups.css';
 import './daily-agenda.css';
+import {TaskParallelEntry} from '../projects/TaskParallelEntry';
+import {scheduleFollowUps} from '../../data/projections/taskSchedule';
 import './agenda-entry.css';
 import './agenda-records.css';
 
@@ -358,6 +360,18 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
           <div className="qd-link-summary" aria-label="进展归属"><Icon name="calendar" size={15}/>
             <span>{occurrence.path} · {whenLabel(entry,zone)}{entry.association?.taskId?' · 仅完成本次安排':''}</span>
           </div>
+          {!entry.cancelled&&!entry.unavailable&&<div className="qh-agenda-links">
+            {project&&task&&entry.linkedTask&&<>
+              <button type="button" onClick={()=>openSource(()=>onOpenResult(project.project.id,task.id,plan?.workItemId))}>
+                打开任务 <Icon name="arrow-right" size={13}/></button>
+              {!entry.done&&!plan?.workItemId&&<TaskParallelEntry snapshot={project} task={task}
+                onStarted={()=>openSource(()=>onOpenResult(project.project.id,task.id))}/>}
+            </>}
+            {sourceNote&&'noteId' in entry&&<button type="button" title={sourceNote.title}
+              onClick={()=>openSource(()=>onOpenNoteTodo(entry.noteId,entry.todoId))}><Icon name="document" size={14}/>帮你记 · 日程原文</button>}
+            {project&&scheduleFollowUps(project,entry).map(row=><button type="button" key={row.id}
+              onClick={()=>openSource(()=>onOpenResult(project.project.id,row.id))}>后续任务 · {row.title} {row.status}</button>)}
+          </div>}
           {!entry.done && !entry.cancelled && reviewArtifactId && project && task &&
             <button type="button" className="qr-result-action qh-pending-review" aria-haspopup="dialog"
               onClick={()=>openSource(() => onOpenResult(project.project.id,task.id,plan?.workItemId,reviewArtifactId))}>

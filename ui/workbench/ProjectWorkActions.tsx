@@ -3,7 +3,7 @@ import {createPortal} from 'react-dom';
 import {useWorkdeck} from '../../src/state/WorkdeckContext';
 import {ConfirmDialog} from '../../src/components/ui/ConfirmDialog';
 import {TaskDispositionDialog} from '../../src/components/projects/TaskDispositionButton';
-import {useTaskAgents} from '../../src/components/projects/OutlineReview';
+import {useTaskAgents} from '../../src/components/projects/useTaskAgents';
 import {canPlanOwner,type SubprojectEdit} from '../../src/data/subprojects';
 import {buildProjectBranches} from '../../src/data/projections/projectBranches';
 import {moveTo,type WorkItem,type Lane} from '../../src/data/projections/projectWork';

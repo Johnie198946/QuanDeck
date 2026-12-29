@@ -22,7 +22,7 @@ export { readContextEvidence } from './contextEvidence';
 
 export { listSpecAttachmentCandidates, recordSpecAttachmentImport } from "./specAttachments";
 
-export { reusableAgentProfiles } from '../integration/agentProfiles';
+export { reusableAgentProfiles, dispatchableProfiles } from '../integration/agentProfiles';
 
 export { isDirectionRetrospective } from './discussionAuthority';
 export { settledDiscussion } from './settledDiscussion';

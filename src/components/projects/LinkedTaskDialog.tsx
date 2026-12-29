@@ -1,4 +1,5 @@
 import {useKnowledgeLibrary} from '../knowledge/useKnowledgeLibrary';
+import {taskSchedules} from '../../data/projections/taskSchedule';
 import {taskNotes} from '../../data/projections/noteConnections';
 import { LoadingState } from '../ui/LoadingState';
 import { resultReceiptId } from '../../data/noteReceipts';
@@ -21,7 +22,8 @@ import type { OpenNoteSource } from './NoteDispatchTrail';
 export type LinkedTask=InboxTarget & { taskId:string; resultId?:string; originNoteId?:string };
 
 /** Resolve links against live snapshots. Never navigate away from the note or monitor. */
-export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote,onOpenGuide,recordActions,cover,initialTab}:{
+export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote,onOpenSchedule,onOpenGuide,recordActions,cover,initialTab}:{
+  onOpenSchedule?:(key:string,at:number)=>void;
   onOpenGuide?:(project:string,key:string)=>void;
   recordActions?:ReactNode;cover?:string;initialTab?:0|1|'latest';
   target:LinkedTask;projects:Snapshot[];onClose:()=>void;onAttention:(id:string)=>void;onOpenNote:OpenNoteSource
@@ -57,6 +59,8 @@ export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote
   const branch=useMemo(()=>project && buildProjectBranches(project).find(b=>b.taskId===scope.taskId &&
     b.itemId===scope.itemId),[project,scope]);
   const row=useMemo(()=>project && inboxRows([project],scope,state,now).find(r=>r.task.id===scope.taskId),[project,scope,state,now]);
+  const schedules=useMemo(()=>taskSchedules(projects,library.notes,scope.projectId,scope.taskId,scope.itemId),
+    [projects,library.notes,scope.projectId,scope.taskId,scope.itemId]);
   const [checked,setChecked]=useState(false);
   useEffect(()=>{
     // A new note dispatch may be visible just before its project snapshot arrives.
@@ -95,7 +99,8 @@ export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote
   return <ProjectSpaceTaskDrawer key={JSON.stringify(scope)} snapshot={project} branch={branch} onClose={onClose}
     notes={!branch.item?taskNotes(library.notes,project.project.id,branch.task):[]}
     openGuide={onOpenGuide&&((key)=>{onClose();onOpenGuide(project.project.id,key);})}
-    openNote={id=>{onClose();onOpenNote(id)}}
+    openNote={(id,todoId)=>{onClose();onOpenNote(id,todoId)}} schedules={schedules}
+    openSchedule={onOpenSchedule&&((key,at)=>{onClose();onOpenSchedule(key,at);})}
     initialReplyId={scope.replyId} openTask={navigate} back={trail.length?()=>navigate():undefined}
     initialReportId={scope.resultId} recordActions={trail.length?undefined:recordActions} cover={cover}
     decision={decision} pendingReviewReply={!!retry} initialTab={landing??(branch.task.parallel && !branch.task.parallel.merge && !scope.itemId && !scope.resultId
