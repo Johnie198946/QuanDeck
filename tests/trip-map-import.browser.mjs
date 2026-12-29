@@ -39,7 +39,8 @@ const photoData=undefined;
 await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedMotion:'reduce'},async page=>{
   page.setDefaultTimeout(10500);
   page.setDefaultNavigationTimeout(90000);
-  const errors=[],calls=[],frames=[];
+  const errors=[],calls=[],frames=[],agentCalls=[];
+  await page.exposeFunction('rejectAgent',method=>{agentCalls.push(method);throw Error('unexpected Agent call '+method)});
   // Drive the same CAS -> map outbox that the desktop bridge uses. No
   // account, network or data from the user's normal profile is involved.
   let queue={},current,commits=0;
@@ -58,6 +59,8 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
   await page.exposeFunction('readTestMap',async (url,action)=>{
     calls.push(url);
     const input=mapLink(url);
+    if(input?.kind==='short')return route;
+    if(input?.kind==='route'&&url.includes('policy=3'))throw Error('reader unavailable');
     if(action)verification.push([input.kind,action]);
     if(url===mapLink(routeURL).url)return route;
     if(url===mapLink(placeURL).url){
@@ -117,7 +120,11 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
           return {id,name:file.name,type:file.type,size:file.bytes.byteLength};
         },removeAttachment:async(_,id)=>localStorage.removeItem('file:'+id),
         readKnowledgeImage:async(_,id)=>new Uint8Array(await (await fetch(localStorage.getItem('file:'+id))).arrayBuffer()),
-        composeStudio:async()=>{throw Error('unexpected agent')},
+        composeStudio:()=>window.rejectAgent('composeStudio'),
+        prepareConversation:()=>window.rejectAgent('prepareConversation'),
+        askWorkspaceChat:()=>window.rejectAgent('askWorkspaceChat'),
+        startAgentTool:()=>window.rejectAgent('startAgentTool'),
+        composeSentence:()=>window.rejectAgent('composeSentence'),
         readKnowledge:async()=>localStorage.getItem(k),
         tripMapSync:window.mapStatus,
         onTripMapSync:cb=>{window.addEventListener('test-map-sync',cb);return ()=>window.removeEventListener('test-map-sync',cb)},
@@ -153,6 +160,33 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
     },{key,shape});
     await open();
     const initial=(await readNote()).studio.turns;
+    // The ideas dialog is a separate entry point from the inline map editor.
+    const ideas=page.getByRole('tab',{name:'想法',exact:true});
+    await ideas.click();
+    await button('建地点',page.locator('.qds-ideas')).click();
+    const create=page.locator('.qds-capture-dialog').first();
+    const inDialog=create.locator('.qds-ride-options article>button');
+    const reads=calls.length;
+    await paste(create.getByLabel('粘贴地点资料'),shares[7]);
+    await create.getByText(/请在旅行地图的搜索框|个方案|仅起终点/).first().waitFor();
+    await snap('dialog-route');
+    assert.doesNotMatch(await create.innerText(),/请在旅行地图的搜索框/);
+    assert.equal(await inDialog.count(),2);
+    assert.equal(await create.getAttribute('aria-label'),'导入路线');
+    assert.equal(await button('存到想去',create).count(),0);
+    assert.match(await create.innerText(),/我的位置 → 海湾机场T2航站楼/);
+    assert.match(await inDialog.first().innerText(),/¥6/);
+    await inDialog.nth(1).press('Enter');
+    await create.locator('.qds-ride-detail [data-vehicle=bus]').waitFor();
+    await button('在地图上查看',create).click();
+    await create.waitFor({state:'hidden'});
+    await page.locator('.qds-map[data-import=route] path[stroke="#e06322"]').waitFor({state:'attached'});
+    assert.equal(await page.locator('.qds-ride-options article>button').nth(1).getAttribute('aria-pressed'),'true');
+    assert.equal(calls.length,reads+1,'hand off the snapshot, not another provider request');
+    assert.equal(commits,0);
+    assert.equal((await readNote()).studio.mapRoutes,undefined);
+    await button('清除地图搜索').click();
+    await showSearch();
     await button('建地点').click();
     const inner=page.locator('.qds-capture-where [role=combobox]');
     await paste(inner,'['+placeURL+']('+placeURL+')【地点】；['+routeURL+']('+routeURL+')【路线】');
@@ -357,6 +391,90 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
     }
     assert.equal(calls.length,before);
     console.log('PASS AMap web shares · 6 POIs · 12 photos · driving/transit alternatives · fares and tolls · real overlay strokes · endpoint-only private card · 想法/探索 replay');
+    await ideas.click();
+    await button('建地点',page.locator('.qds-ideas')).press('Enter');
+    const source=create.getByLabel('粘贴地点资料');
+    await create.getByLabel('地点简介',{exact:true}).fill('保留的地点草稿');
+    await paste(create.locator('[role=combobox]').first(),shares[6]);
+    await inDialog.first().waitFor();
+    assert.match(await inDialog.first().innerText(),/过路费 ¥8/);
+    await button('返回填写地点',create).press('Enter');
+    assert.equal(await create.getByLabel('地点简介',{exact:true}).inputValue(),'保留的地点草稿');
+    await source.fill(shares[7].replace('policy=0','policy=3'));
+    await button('仅存起终点',create).waitFor();
+    assert.equal(await inDialog.count(),0);
+    assert.match(await create.innerText(),/未取得实际线路/);
+    await snap('dialog-endpoints');
+    await button('返回填写地点',create).click();
+    await source.fill('https://maps.app.goo.gl/TestRoute');
+    await inDialog.first().waitFor();
+    assert.match(await create.innerText(),/探索北站周边/);
+    await create.locator('.qds-ride-near button').first().click();
+    const nearDialog=page.getByRole('dialog',{name:'创建地点'});
+    await nearDialog.waitFor();
+    await nearDialog.press('Escape');
+    await nearDialog.waitFor({state:'hidden'});
+    await inDialog.first().waitFor();
+    await create.press('Escape');
+    await create.waitFor({state:'hidden'});
+    const beforeSave=await readNote(),savedCount=commits;
+    const transit=shares[7].replace('policy=0','policy=1');
+    await paste(ideas,transit);
+    await inDialog.nth(1).click();
+    await button('保存路线',create).press('Enter');
+    await button('已保存',create).waitFor();
+    await snap('dialog-saved');
+    const afterSave=await readNote();
+    assert.equal(commits,savedCount+1);
+    assert.equal(afterSave.studio.mapRoutes.length,beforeSave.studio.mapRoutes.length+1);
+    assert.equal(afterSave.studio.mapRoutes[0].selected,1);
+    assert.equal(afterSave.studio.mapRoutes[0].options[1].fare,'¥7');
+    assert.deepEqual(afterSave.studio.userPlaces,beforeSave.studio.userPlaces);
+    assert.deepEqual(afterSave.studio.favorites,beforeSave.studio.favorites);
+    assert.deepEqual(afterSave.studio.turns,initial);
+    await button('取消填写',create).click();
+    await open();
+    const reopened=calls.length;
+    for(const tab of ['想法','探索']){
+      await page.getByRole('tab',{name:tab,exact:true}).click();
+      const rows=page.locator('.qds-route-cards article button');
+      await rows.first().waitFor();
+      assert.equal(await rows.count(),4);
+      assert.match(await rows.first().innerText(),/¥7/);
+      await rows.first().click();
+      await page.locator('.qds-ride-detail [data-vehicle=bus]').waitFor();
+      assert.equal(await rides.nth(1).getAttribute('aria-pressed'),'true');
+    }
+    assert.equal(calls.length,reopened);
+    await ideas.click();
+    const composer=page.locator('.qds-compose textarea').first();
+    await composer.fill(shares[7]);
+    await button('预览地图链接').waitFor();
+    await composer.press('Enter');
+    await inDialog.first().waitFor();
+    await button('更新路线',create).click();
+    await button('已保存',create).waitFor();
+    await create.press('Escape');
+    assert.equal(await composer.inputValue(),'');
+    assert.equal((await readNote()).studio.mapRoutes.length,4,'updating a share should not duplicate it');
+    await button('建地点',page.locator('.qds-ideas')).click();
+    await paste(source,pasteShares([shares[5],shares[6],shares[7]]));
+    const tabs=create.locator('.qds-map-batch button');
+    await tabs.nth(2).waitFor();
+    await page.waitForFunction(name=>document.querySelector('dialog [aria-label="卡片标题"]')?.value===name,pois[5].name);
+    await tabs.nth(2).click();
+    await inDialog.first().waitFor();
+    await inDialog.nth(1).click();
+    await snap('dialog-batch');
+    await button('在地图上查看',create).click();
+    await page.locator('.qds-map[data-import=route] path[stroke="#e06322"]').waitFor({state:'attached'});
+    assert.equal(await links.count(),3);
+    assert.equal(await links.nth(2).getAttribute('aria-pressed'),'true');
+    assert.equal(commits,savedCount+2);
+    assert.deepEqual((await readNote()).studio.turns,initial);
+    console.log('PASS local share detection · mixed paste · no Agent calls or extra saves');
+    console.log('PASS 创建地点 · paste + lower field + canvas · preview handoff · draft back · endpoint fallback · short link · nearby · explicit private save · both tabs replay');
+    assert.deepEqual(agentCalls,[],'map readers must not delegate extraction or fallback to an Agent');
     assert.deepEqual(errors,[]);
     sync.close();
     console.log('PASS 想法 + 探索 place/nearby/route cards, keyboard + pointer replay, colors, icons, map paste, batch, credited attachment, overview, '+route.options.length+' options, '+route.nearby.length+' nearby, switch, save, reopen, remove, AMap, frames '+frames.length);

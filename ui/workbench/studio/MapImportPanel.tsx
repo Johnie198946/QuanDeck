@@ -1,11 +1,13 @@
 import {useRef,useState} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {editStudio} from '../../../src/data/studioStore';
+import {placeClip} from '../../../src/data/tripPlaceCapture';
 import {changeMapRoute,endpointsOnly,mapProvider,nearbyCategory,nearbyLink,routeTitle,routePrice as price,
   type MapRoutePreview,type MapOption,type MapStep,type SavedMapRoute} from '../../../src/data/tripMapImport';
 import {message,useStudio} from './context';
 import {LegStrip,LineIcon} from './MapRouteCards';
-import {mapLineStyle} from '../../../desktop/app/trip-map-link.mjs';
+import {mapLineStyle,type MapLink} from '../../../desktop/app/trip-map-link.mjs';
+import type {MapReading} from './useMapImport';
 import './map-import.css';
 
 const join=(...values:(string|undefined)[])=>values.filter(Boolean).join(' · ');
@@ -58,8 +60,27 @@ export function MapRouteShelf({rows,choose}:{rows:SavedMapRoute[];choose:(row:Sa
   })}</section>;
 }
 
-export function MapImportPanel({route,selected,select,refresh,close,verify}:{
-  verify?:()=>void;
+export function MapBatchTabs({batch,part,choose}:{batch:string[];part:number;choose:(index:number)=>void}){
+  if(batch.length<2)return null;
+  return <nav className="qds-map-batch" aria-label="选择地图链接">{batch.map((url,i)=>{
+    const entry=placeClip(url,batch),item=entry.link;
+    const mode=item?.kind==='route'&&item.provider==='amap'&&item.mode?{driving:'驾车',transit:'公交',walking:'步行',bicycling:'骑行'}[item.mode]:'';
+    return <button key={url} type="button" aria-pressed={i===part} onClick={()=>choose(i)}>
+      {i+1} · {item?.kind==='route'?mode||'路线':item?.kind==='place'?(entry.fields.name||item.place.label).slice(0,16)||'子地点':'链接'}</button>;
+  })}</nav>;
+}
+
+export function MapImportWait({link,reading}:{link:MapLink;reading:MapReading}){
+  return <section className="qds-import-wait" role="status">
+    {link.kind==='route'&&<strong>{routeTitle(link)}{link.mode&&' · '+modeName[link.mode]}</strong>}
+    {reading.loading?(link.kind==='short'?'正在展开地图链接…':'正在读取路线、票价和周边地点…'):reading.error}
+    {!reading.loading&&<button type="button" className="qds-text" onClick={reading.retry}>重试</button>}
+    <br/><a href={link.url} target="_blank" rel="noreferrer">打开原链接 ↗</a>
+  </section>;
+}
+
+export function MapImportPanel({route,selected,select,refresh,close,verify,view,addNearby,onSaved}:{
+  verify?:()=>void;view?:()=>void;addNearby?:(text:string)=>void;onSaved?:()=>void;
   route:MapRoutePreview;selected:number;select:(index:number)=>void;refresh:()=>void;close:()=>void;
 }){
   const {note,studio,notify,capturePlace}=useStudio();
@@ -70,6 +91,7 @@ export function MapImportPanel({route,selected,select,refresh,close,verify}:{
   const saved=existing&&existing.checkedAt===route.checkedAt&&existing.selected===selected;
   const [removing,confirm]=useState(false);
   const nearby=useRef<HTMLElement>(null);
+  const options=useRef<HTMLDivElement>(null);
   const lock=useRef(false);
   const [working,show]=useState(false);
   async function save(remove=false){
@@ -79,7 +101,7 @@ export function MapImportPanel({route,selected,select,refresh,close,verify}:{
       const updated=await editStudio(note.id,(_,s)=>changeMapRoute(s,scope,route,remove?null:selected,version),false,true);
       remember(updated.studio?.mapRoutes?.find(r=>r.url===route.url)?.version);
       notify(remove?'已移除路线':bookmark?'已保存起终点和原链接':'已保存路线和备选方案');
-      if(remove)close();
+      if(remove)close();else onSaved?.();
     }catch(error){notify(message(error),true)}
     finally{lock.current=false;show(false)}
   }
@@ -102,10 +124,10 @@ export function MapImportPanel({route,selected,select,refresh,close,verify}:{
     {route.verification&&verify&&<button type="button" className="qds-action qds-amap-verify" onClick={verify}>
       <Icon name="external" size={14}/>{route.verification==='waiting'?'我已验证，继续读取':'去高德验证'}</button>}
     {bookmark&&<p>{existing?.options.length?'此前保存的方案仍可查看。':'地图只标出起终点，未取得实际线路。'}</p>}
-    <div className="qds-ride-options">{route.options.map((o,i)=><OptionRow key={i} option={o} active={i===selected}
+    <div className="qds-ride-options" ref={options}>{route.options.map((o,i)=><OptionRow key={i} option={o} active={i===selected}
       index={i} choose={()=>{
         select(i);
-        requestAnimationFrame(()=>document.querySelector('.qds-ride-options article[data-selected]')?.scrollIntoView({block:'nearest'}));
+        requestAnimationFrame(()=>options.current?.querySelector('article[data-selected]')?.scrollIntoView({block:'nearest'}));
       }}/>)}</div>
     {active&&<p>{join(approximate?'高德坐标已近似转换':undefined,partial?'无轨迹路段按站点示意':undefined,
       route.mode==='transit'?'班次和票价以出发日为准':undefined)}</p>}
@@ -115,7 +137,10 @@ export function MapImportPanel({route,selected,select,refresh,close,verify}:{
         {topics.map(({name,url})=><a key={name} href={url} target="_blank" rel="noreferrer">{name} ↗</a>)}
       </nav>}
       <div>{route.nearby.map((p,i)=><button key={i} type="button" title={'查看并添加'+p.name}
-        onClick={()=>capturePlace({text:p.name+'\n'+nearbyLink(p,route)})}>
+        onClick={()=>{
+          const text=p.name+'\n'+nearbyLink(p,route);
+          if(addNearby)addNearby(text);else capturePlace({text});
+        }}>
         {p.image&&<img alt="" loading="lazy" referrerPolicy="no-referrer" src={p.image} onError={e=>{e.currentTarget.hidden=true}}/>}
         <b>{p.name}</b><small>{p.rating?'★ '+p.rating.toFixed(1)+' · ':''}添加地点</small>
       </button>)}</div>
@@ -128,6 +153,7 @@ export function MapImportPanel({route,selected,select,refresh,close,verify}:{
     </div>
     <footer>
       <button type="button" className="qds-text" onClick={refresh} disabled={working}>重新查询</button>
+      {view&&<button type="button" className="qds-text" onClick={view} disabled={working}><Icon name="map" size={15}/>在地图上查看</button>}
       <button type="button" className="qr-primary-action" onClick={()=>void save()} disabled={working||!!saved||!active&&(!bookmark||!!existing?.options.length)}>
         <Icon name={saved?'check':'plus'} size={14}/>{working?'处理中':saved?'已保存':bookmark?'仅存起终点':existing?'更新路线':'保存路线'}
       </button>

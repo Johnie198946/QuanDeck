@@ -45,7 +45,8 @@
 .qds-map-batch button,.qds-map-head .qds-ride-toggle{white-space:nowrap;flex:none}
 .qds-map-batch button{font-size:12px;border-radius:20px;padding:5px 10px;background:var(--qr-subtle);color:var(--qr-copy)}
 .qds-map-batch button[aria-pressed=true]{background:var(--qr-accent);color:var(--qr-surface)}
-.qds-map-find .qds-import-wait{padding:14px 12px;line-height:1.6;font-size:13px;color:var(--qr-muted)}
+.qds-import-wait{padding:14px 12px;line-height:1.6;font-size:13px;color:var(--qr-muted)}
+.qds-import-wait strong{display:block;color:var(--qr-ink);font-size:15px;margin-bottom:6px;overflow-wrap:anywhere}
 .qds-import-wait a{color:var(--qr-sienna)}
 .qds-ride header>div{display:flex;justify-content:space-between;align-items:center;gap:5px}
 .qds-ride-near,.qds-ride-options article{scroll-margin-bottom:56px}

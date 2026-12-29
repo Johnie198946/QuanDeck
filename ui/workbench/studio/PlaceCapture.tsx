@@ -1,10 +1,12 @@
-import {useEffect,useMemo,useRef,useState,type RefObject,type DragEvent} from 'react';
+import {useEffect,useLayoutEffect,useMemo,useRef,useState,type RefObject,type DragEvent} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
 import {saveTripPlace} from '../../../src/data/studioStore';
 import {mapBatch,detailFields,fieldTitle,matchingPlace,pagePlace,placeClip,placeFold,samePlaceName,placeTitle,
   type PlaceClip,type PlaceDetails} from '../../../src/data/tripPlaceCapture';
 import {useMapImport,type MapReading} from './useMapImport';
+import {MapBatchTabs,MapImportPanel,MapImportWait} from './MapImportPanel';
+import type {MapLink} from '../../../desktop/app/trip-map-link.mjs';
 import {CaptureLocation} from './CaptureLocation';
 import {CapturePhotos,droppedPictures,useCapturePhotos,type PhotoSelection} from './CapturePhotos';
 import type {StudioPlace} from '../../../src/data/travelStudio';
@@ -12,8 +14,9 @@ import {desktopHost} from '../../../src/integration/desktop';
 import {message,useStudio} from './context';
 import './place-capture.css';
 
-export type PlaceEditor={place?:StudioPlace;text?:string;files?:File[];saved?:(place:StudioPlace)=>void};
-type Props=PlaceEditor&{mapReading?:MapReading;batch?:string[];onMapPaste?:(text:string)=>void;onMapPick?:(url:string)=>void;inline?:boolean;full?:boolean;formRef?:RefObject<HTMLFormElement|null>;done:(place:StudioPlace)=>void};
+export type PlaceEditor={place?:StudioPlace;text?:string;files?:File[];saved?:(place:StudioPlace)=>void;routeSaved?:()=>void};
+type Props=PlaceEditor&{mapReading?:MapReading;batch?:string[];onMapPaste?:(text:string)=>void;onMapPick?:(url:string)=>void;inline?:boolean;full?:boolean;formRef?:RefObject<HTMLFormElement|null>;done:(place:StudioPlace)=>void;
+  dialogTitle?:(title?:string)=>void;replaceBatch?:(urls:string[])=>void;close?:()=>void};
 const editable=[...detailFields,'coordinates'] as const;
 const failed:PlaceClip={warning:'没读到公开资料，可以先填名字或粘贴原文。',fields:{}};
 
@@ -65,11 +68,12 @@ function usePage(url?:string){
     retry:()=>setAttempt(n=>n+1),read:()=>read()?.complete};
 }
 
-export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapReading,batch,onMapPaste,onMapPick}:Props){
+export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapReading,batch,onMapPaste,onMapPick,dialogTitle,replaceBatch,routeSaved,close}:Props){
   const {studio,note,places,notify,jobs}=useStudio();
   const [scope]=useState(()=>({brief:studio.briefRevision,membership:studio.membershipRevision,
     transient:!!place?.added&&!places.some(p=>p.key===place.key)}));
   const [extra,paste]=useState(inline?'':text);
+  const beforeRoute=useRef('');
   const [expanded,expand]=useState(false);
   const [editing,focusField]=useState<typeof editable[number]>();
   const [edits,edit]=useState<PlaceDetails>({});
@@ -81,7 +85,7 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
   const [saving,save]=useState(false);
   const lock=useRef(false);
   const original=useMemo(()=>placeClip(inline?text:'',batch),[inline,text,batch]);
-  const clip=useMemo(()=>placeClip(extra),[extra]);
+  const clip=useMemo(()=>placeClip(extra,batch),[extra,batch]);
   const input={...original.fields,...clip.fields};
   const url=input.url;
   const link=clip.fields.url?clip.link:original.link;
@@ -93,6 +97,8 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
   const candidates=map.preview?.kind==='place'?map.preview.candidates:undefined;
   const collection=candidates!==undefined||link?.kind==='place'&&link.search&&!map.preview;
   const route=!!link&&(link.kind==='route'||map.preview?.kind==='route'||link.kind==='short'&&!map.preview);
+  const routeTitle=route?(link.kind==='short'&&!map.preview?'识别地图链接':'导入路线'):undefined;
+  useLayoutEffect(()=>dialogTitle?.(routeTitle),[dialogTitle,routeTitle]);
   const fromWeb=page.current?.fields;
   const candidate={...fromWeb,...input};
   const verified=link?.provider==='amap'&&link.kind==='place'&&map.preview?.kind==='place'&&
@@ -139,10 +145,18 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
   const already=target&&studio.favorites.includes(target.key);
   const submit=already?'保存补充':busy?'先存到想去':'存到想去';
   const update=(patch:PlaceDetails)=>{edit(e=>({...e,...patch,...patch.provider!==undefined&&{catalog:patch.catalog}}));fail('')};
+  const hasEdits=!!(place||selected||Object.keys(edits).length||album.edit.add.length);
   function changeText(s:string){
-    const mapped=placeClip(s).link||mapBatch(s).length;
-    if(mapped&&onMapPaste&&s!==text){onMapPaste(s);return}
-    if(mapped||clip.link){edit({});setLocation(undefined);select('')}
+    const next=placeClip(s).link;
+    const urls=next?[]:mapBatch(s);
+    if((next||urls.length)&&onMapPaste&&s!==text){onMapPaste(s);return}
+    if(urls.length&&replaceBatch&&!hasEdits){replaceBatch(urls);return}
+    if(!inline&&(next?.kind==='route'||next?.kind==='short')){
+      if(!route)beforeRoute.current=extra;
+      paste(s);
+      return;
+    }
+    if(next||urls.length||clip.link){edit({});setLocation(undefined);select('')}
     paste(s);confirm(false);fail('');
   }
   function chooseLocation(patch:PlaceDetails,point:PhotoSelection['point'],thumbnail?:PhotoSelection['thumbnail']){
@@ -159,6 +173,11 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
       notify(placeTitle(saved)+(already?' 的资料已更新':' 已存到想去'));
       done(saved);
     }catch(e){lock.current=false;save(false);fail(message(e))}
+  }
+  if(route&&link){
+    return <CaptureRoute key={link.url} link={link} reading={map} replace={changeText} batch={batch} onSaved={routeSaved}
+      back={()=>{if(batch?.length&&replaceBatch)replaceBatch([]);else paste(beforeRoute.current)}}
+      leave={beforeRoute.current||hasEdits?undefined:close}/>;
   }
   if(collection)return <form className="qds-place-capture" aria-label="选择地图搜索结果" ref={formRef} onSubmit={e=>e.preventDefault()}>
     <div className="qds-map-results">
@@ -183,7 +202,9 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
       if(items.length){e.preventDefault();e.stopPropagation();album.add(items);return}
       const text=e.clipboardData.getData('text/plain').trim();
       const onPicker=e.target instanceof HTMLInputElement&&e.target.role==='combobox';
-      if(text&&(onPicker&&/[\r\n]|https?:\/\//iu.test(text)||
+      const source=e.target instanceof HTMLTextAreaElement&&e.target.closest('.qds-capture-paste');
+      const shared=source?placeClip(text).link:undefined;
+      if(text&&(shared?.kind==='route'||shared?.kind==='short'||source&&mapBatch(text).length||onPicker&&/[\r\n]|https?:\/\//iu.test(text)||
         !inline&&!(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement))){
         e.preventDefault();e.stopPropagation();
         changeText(text);
@@ -204,11 +225,10 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
     <div className="qds-capture-body">
       {(expanded||!inline&&(!place||!!text)||full&&!text)&&<label className="qds-capture-paste">
         <Icon name="link" size={16}/>
-        <textarea aria-label="粘贴地点资料" placeholder="粘贴网址或分享文字，自动提取图文" rows={1} maxLength={8192}
+        <textarea aria-label="粘贴地点资料" placeholder="粘贴地点、路线链接或分享文字" rows={1} maxLength={8192}
           value={extra} onChange={e=>changeText(e.target.value)}
           onDrop={e=>{const value=dropText(e);if(value)changeText(value)}}/>
       </label>}
-      {route&&<div className="qds-capture-status" role="status">{map.loading?'正在识别地图链接…':'请在旅行地图的搜索框中粘贴路线，查看方案。'}</div>}
       {url&&!place&&available.length>0&&<label className="qds-capture-target">
         <Icon name="map-pin" size={14}/>
         <select aria-label="保存到哪个地点" value={selected} onChange={e=>{select(e.target.value);confirm(false);edit({});fail('')}}>
@@ -228,7 +248,7 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
         {held&&!replaced&&!warning&&<button type="button" className="qds-text" onClick={()=>confirm(true)}>仍用这份资料</button>}
       </div>}
       {!replaced&&page.current?.notice&&<small className="qds-meta">{page.current.notice}</small>}
-      {!replaced&&link&&!route&&map.verify&&<button type="button" className="qds-action qds-amap-verify" onClick={map.verify}>
+      {!replaced&&link&&map.verify&&<button type="button" className="qds-action qds-amap-verify" onClick={map.verify}>
         <Icon name="external" size={14}/>{map.verifyLabel}</button>}
       {!replaced&&link?.provider==='amap'&&link.kind==='place'&&link.place.parentPoi&&!verified&&
         <small className="qds-meta">{original.fields.coordinates?'已按同批路线的终点编号定位，坐标为近似值。':
@@ -256,13 +276,13 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
         <label className="qds-capture-line"><span>坐标</span><input aria-label="地点坐标" maxLength={60} placeholder="纬度, 经度"
           value={field('coordinates')} onChange={e=>update({coordinates:e.target.value,placeId:undefined,provider:false})}/></label>
       </details>}
-      {!!link&&!route&&<small className="qds-map-privacy">已核实的公开地点会去重入库。照片和个人修改仅同步到你的账号。</small>}
+      {!!link&&<small className="qds-map-privacy">已核实的公开地点会去重入库。照片和个人修改仅同步到你的账号。</small>}
       {error&&<span role="alert">{error}</span>}
     </div>
     <div className="qds-capture-actions">
       <button type="button" className="qds-text" aria-expanded={expanded} onClick={()=>expand(!expanded)}>
         <Icon name={expanded?'chevron-down':'pencil'} size={14}/>{expanded?'精简':'补资料'}</button>
-      <button type="submit" className="qr-primary-action" disabled={saving||route||!picked.name?.trim()}>
+      <button type="submit" className="qr-primary-action" disabled={saving||!picked.name?.trim()}>
         <Icon name={already?'check':'plus'} size={15}/>{saving?'正在保存':submit}
       </button>
     </div>
@@ -270,11 +290,55 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
 }
 
 export function PlaceCaptureDialog({editor,close}:{editor:PlaceEditor;close:()=>void}){
-  const title=editor.place?'补充「'+placeTitle(editor.place)+'」':'创建地点';
-  return <ModalDialog className="qds-modal qds-capture-dialog" aria-label={title} onDismiss={close} initialFocus="textarea, .qds-where-main, [role=combobox]" dismissOnBackdrop>
+  const [heading,setHeading]=useState<string>();
+  const allowBatch=!editor.place&&!editor.files?.length;
+  const initial=useMemo(()=>allowBatch?mapBatch(editor.text||''):[],[allowBatch,editor.text]);
+  const [batch,setBatch]=useState(initial);
+  const [part,choose]=useState(0);
+  function replaceBatch(urls:string[]){setBatch(urls);choose(0)}
+  function done(place:StudioPlace){
+    if(batch.length>1)replaceBatch(batch.filter((_,i)=>i!==part));
+    else close();
+    editor.saved?.(place);
+  }
+  const title=heading||(editor.place?'补充「'+placeTitle(editor.place)+'」':'创建地点');
+  return <ModalDialog className="qds-modal qds-capture-dialog" aria-label={title} onDismiss={close} initialFocus=".qds-route-back, textarea, .qds-where-main, [role=combobox]" dismissOnBackdrop>
     <header><strong>{title}</strong><DialogCloseButton label="取消填写" onClick={close}/></header>
-    <PlaceCapture {...editor} done={p=>{close();editor.saved?.(p)}}/>
+    <MapBatchTabs batch={batch} part={part} choose={choose}/>
+    <PlaceCapture {...editor} key={batch[part]||'draft'} text={batch[part]??(initial.length?'':editor.text)}
+      batch={batch} replaceBatch={allowBatch?replaceBatch:undefined} dialogTitle={setHeading} close={close} done={done}/>
   </ModalDialog>;
+}
+
+function CaptureRoute({link,reading,back,replace,leave,batch,onSaved}:{
+  link:MapLink;reading:MapReading;back:()=>void;replace:(text:string)=>void;leave?:()=>void;batch?:string[];onSaved?:()=>void;
+}){
+  const {showMapRoute}=useStudio();
+  const [selected,select]=useState(0);
+  const [nearby,add]=useState<string>();
+  const button=useRef<HTMLButtonElement>(null);
+  useLayoutEffect(()=>button.current?.focus({preventScroll:true}),[]);
+  const route=reading.preview?.kind==='route'?reading.preview:undefined;
+  function returnToPlace(){
+    const dialog=button.current?.closest('dialog');
+    back();
+    requestAnimationFrame(()=>dialog?.querySelector<HTMLElement>('textarea, .qds-where-main, [role=combobox]')?.focus());
+  }
+  return <div className="qds-capture-route" onPaste={e=>{
+    if(e.target instanceof Element&&e.target.closest('dialog')!==e.currentTarget.closest('dialog'))return;
+    const text=e.clipboardData.getData('text/plain').trim();
+    if(placeClip(text).link||mapBatch(text).length){e.preventDefault();e.stopPropagation();replace(text)}
+  }}>
+    <div className="qds-capture-route-head">
+      <button ref={button} type="button" className="qds-text qds-route-back" onClick={returnToPlace}><Icon name="chevron-left" size={14}/>返回填写地点</button>
+      <small>{link.provider==='amap'?'高德地图':'Google Maps'}</small>
+    </div>
+    {route?<MapImportPanel key={route.checkedAt} route={route} selected={selected} select={select} close={returnToPlace}
+      refresh={()=>{select(0);reading.retry()}} verify={reading.verify&&(()=>{select(0);reading.verify?.()})}
+      addNearby={add} onSaved={onSaved} view={leave&&(()=>{leave();showMapRoute({route,selected,batch:batch?.includes(route.url)?batch:undefined})})}/>:
+      <MapImportWait link={link} reading={reading}/>}
+    {nearby&&<PlaceCaptureDialog editor={{text:nearby}} close={()=>add(undefined)}/>}
+  </div>;
 }
 
 export function dropText(e:DragEvent){

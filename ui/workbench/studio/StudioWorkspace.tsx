@@ -20,7 +20,7 @@ import {withLiveCovers} from '../../../src/data/placePreview';
 import {tripBrief,tripWindow} from '../../../src/data/tripBrief';
 import {acknowledgeStudioTurn,submitStudio,linkedGuide,updateBrief,linkStudioProject,undoFilledItinerary,undoScheduleEdit,watchStudio,studioJob,studioJobs,undoDraft,canSync,fillingItinerary} from '../../../src/data/studioStore';
 import {byItem,tripRows} from '../../../src/data/studioTable';
-import {StudioContext,tabs,type Tab,message} from './context';
+import {StudioContext,tabs,type Tab,type MapRouteTarget,message} from './context';
 import {Explore,Inspiration,PlaceSheet,type ExploreState} from './Explore';
 import {Transit} from './Journey';
 import {Schedule,Calendar} from './Schedule';
@@ -165,7 +165,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   const [sheet,view]=useState<{p:StudioPlace;photo?:string}>();
   const [placeEditor,capturePlace]=useState<PlaceEditor>();
   const [located,locate]=useState<StudioPlace>();
-  const [routeVersion,showRoute]=useState<string>();
+  const [routeTarget,showRoute]=useState<MapRouteTarget>();
   const [mapKeys,setMapKeys]=useState<string[]>();
   const bookingView=useRef<BookingView>({service:returning?.bookingFor?.category??(scope==='stay'||scope==='food'?scope:
     scope==='transport'||scope==='flights'?'transport':undefined),slot:returning?.bookingFor?.item});
@@ -326,8 +326,8 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
       go('explore');
       if(tab==='explore')main.current?.scrollTo(0,0);
     },
-    showMapRoute:(version:string)=>{
-      showRoute(version);setMapKeys(undefined);locate(undefined);mapScope(false);go('map');
+    showMapRoute:(target:MapRouteTarget)=>{
+      showRoute(target);setMapKeys(undefined);locate(undefined);mapScope(false);go('map');
     },
     capturePlace,mapPlaces:(group:StudioPlace[])=>{setMapKeys(group.map(p=>p.key));locate(undefined);mapScope(false);go('map')},
     organize:(text?:string,sent?:()=>void)=>chooseOutput({text,sent}),
@@ -442,7 +442,9 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
             {tab==='edition'?<EditionReader note={note} project={project} onEdit={()=>go(travel&&!studio.generated&&!studio.fromExisting?'schedule':'body')} onExport={()=>saveAs(true)}/>:tab==='body'&&format&&!travel?<FormatPane source={formatting} at={formatAt} done={()=>{locateFormat(undefined);formattingOpen(false)}}/>:tab==='ideas'?<Ideas/>:tab==='media'?<TripMedia/>:tab==='bookings'?<Bookings memory={bookingView.current}/>:tab==='body'||tab==='guide'?<Document key={tab} job={job} undo={undo} edit={part=>part?editing(part):openEdit()}
               quote={v=>{setQuote(v);side.chat()}}/>:tab==='explore'||tab==='saved'?<Explore key={tab+exploreVisit} memory={filters.current[tab]} saved={tab==='saved'}/>:
               tab==='inspire'?<Inspiration memory={ideaFilter.current}/>:tab==='calendar'?<Calendar/>:tab==='traffic'?<Transit/>:
-              tab==='schedule'?<Schedule/>:tab==='map'?<MapPage routeVersion={routeVersion} key={routeVersion||located?.key||JSON.stringify(mapKeys)||String(single)} located={located} origin={mapOrigin} single={single} subset={!!mapKeys} keys={mapKeys??(mapOrigin==='explore'||mapOrigin==='saved'?filters.current[mapOrigin].keys:undefined)}/>:<Sources append={value=>editing('\n\n'+value)}/>}
+              tab==='schedule'?<Schedule/>:tab==='map'?<MapPage routeTarget={routeTarget}
+                key={typeof routeTarget==='object'?routeTarget.route.checkedAt:routeTarget||located?.key||JSON.stringify(mapKeys)||String(single)}
+                located={located} origin={mapOrigin} single={single} subset={!!mapKeys} keys={mapKeys??(mapOrigin==='explore'||mapOrigin==='saved'?filters.current[mapOrigin].keys:undefined)}/>:<Sources append={value=>editing('\n\n'+value)}/>}
           </div>
         </div>
       </div>

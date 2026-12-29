@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {mapLink,amapPoint,mapLineStyle} from '../desktop/app/trip-map-link.mjs';
-import {mapBatch,placeClip,checkedPlaceUrl,validatePlace} from '../src/data/tripPlaceCapture';
+import {mapBatch,mapShareOnly,placeClip,checkedPlaceUrl,validatePlace} from '../src/data/tripPlaceCapture';
 import {amapLayers,changeMapRoute,endpointsOnly,importedRoute,nearbyLink,type MapRoutePreview} from '../src/data/tripMapImport';
 import {railSource,publicTripLayers} from '../src/data/maps/publicTrip';
 import {newStudio} from '../src/data/travelStudio';
@@ -40,6 +40,11 @@ assert.deepEqual(china.stops.map(p=>p.label),['A','B']);
 assert.equal(china.stops[0].gcj,'116.42,39.91');
 const web='https://www.amap.com/ssr/';
 const toAirport=web+'dir?dname=海湾机场T2航站楼&dlat=39.92&dlon=116.42&did=BEXAMPLE06&fname=我的位置&flat=39.870000012345&flon=116.390000012345';
+const airportShare=toAirport+'&type=1&policy=0&dateTime=now';
+for(const share of [place,route,airportShare,markdown(airportShare),markdown(airportShare)+' 和'+markdown(place),
+  'https://surl.amap.com/demo','https://maps.app.goo.gl/example'])assert.equal(mapShareOnly(share),true);
+for(const other of ['解释一下 '+route,place+' 有什么好玩的',airportShare+'&token=private',
+  'https://www.amap.com.invalid/ssr/place/BEXAMPLE06','https://example.org/',place+'\n请比较一下'])assert.equal(mapShareOnly(other),false);
 const driving=toAirport+'&type=0&policy=1',transit=toAirport+'&type=1&policy=0&dateTime=now';
 const sub=web+'place/BEXAMPLE00/poi_detail?source=sub_poi_navi&name=海湾机场&id=BEXAMPLE06';
 const examples=['Bay+Plaza购物中心','北岸自然保护区','滨海乐园','Sand+Bakery%28海湾店%29','湾前%28地铁站%29'].map((name,i)=>

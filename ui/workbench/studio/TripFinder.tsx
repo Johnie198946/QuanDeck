@@ -21,7 +21,7 @@ export function TripFinder(){
   const id=useId();
   const area=tripSearchArea(studio);
   const [composing,compose]=useState(false);
-  const {route,submit:explore}=useTripSearch(composing?'':query);
+  const {route,submit:explore,mapShare}=useTripSearch(composing?'':query);
   const text=query.trim();
   const pasted=/https?:|[\r\n]/i.test(query);
   const pause=!!route||travelPrompt||composing||pasted;
@@ -31,10 +31,13 @@ export function TripFinder(){
   const autoImport=useRef<number|undefined>(undefined);
   const link=guideLink(text);
   useEffect(()=>{
-    if(!link||travelPrompt)return;
-    autoImport.current=window.setTimeout(()=>showImport(true),450);
+    if((!link&&!mapShare)||travelPrompt||composing)return;
+    autoImport.current=window.setTimeout(()=>{
+      if(mapShare)capturePlace({text,saved:()=>update(''),routeSaved:()=>update('')});
+      else showImport(true);
+    },450);
     return ()=>window.clearTimeout(autoImport.current);
-  },[link,travelPrompt]);
+  },[link,travelPrompt,mapShare,text,composing,capturePlace]);
   function update(value:string){type(value);highlight(-1)}
   // This is the compact canvas fallback. The split view already has the
   // conversation for questions, links and attachments. Do not create two
@@ -46,13 +49,14 @@ export function TripFinder(){
       e.preventDefault();
       if(composing)return;
       const place=results[active]??results[0];
-      if(link||/^https?:/i.test(text))showImport(true);
+      if(mapShare){window.clearTimeout(autoImport.current);capturePlace({text,saved:()=>update(''),routeSaved:()=>update('')})}
+      else if(link||/^https?:/i.test(text))showImport(true);
       else if(route){if(explore())update('')}
       else if(place)open(place);
       else if(text)capturePlace({text,saved:()=>update('')});
     }}>
       <Icon name="search" size={17}/>
-      <input type="search" aria-label="搜索旅行地点" placeholder="搜地点、玩法或粘贴链接" value={query} maxLength={2048}
+      <input type="search" aria-label="搜索旅行地点" placeholder="搜地点、玩法或粘贴链接" value={query} maxLength={32768}
         aria-controls={text?id:undefined} aria-activedescendant={results[active]?id+'-'+active:undefined}
         onCompositionStart={()=>compose(true)} onCompositionEnd={()=>compose(false)}
         onKeyDown={e=>{
@@ -69,7 +73,7 @@ export function TripFinder(){
     </form>
     {!!text&&<div className="qds-trip-hits" id={id}>
       <div className="qds-heading"><span role="status" className="qds-meta">{composing?'正在输入…':route?route.join(' → '):results.length?(remoteCount?'地点与 Google Maps':lookup.rows.length?'在线地点库':'本次旅行')+' · '+results.length+' 处':lookup.status||(loading?'正在查找地点…':'未找到匹配地点')}</span>
-        {link||/^https?:/i.test(text)?<button type="button" className="qds-text" onClick={()=>showImport(true)}>预览攻略</button>:
+        {mapShare?<button type="submit" className="qds-text">预览地图链接</button>:link||/^https?:/i.test(text)?<button type="button" className="qds-text" onClick={()=>showImport(true)}>预览攻略</button>:
         <button type="button" className="qds-text" disabled={busy||text.length>260} onClick={explore}>{route?'沿线找地点':'去探索更多'}<Icon name="arrow-right" size={14}/></button>}
       </div>
       {results.map((p,i)=>{

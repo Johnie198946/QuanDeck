@@ -111,6 +111,14 @@ export function mapBatch(input:string){
   const links=urls.map(s=>mapLink(s.replace(/[.,;!]+$/u,'')));
   return links.every(Boolean)?[...new Set(links.map(l=>l!.url))]:[];
 }
+// Only bare shares belong to the local map reader. A request that mentions
+// a URL, an explicit conversation or a quotation keeps its own workflow.
+export function mapShareOnly(input:string){
+  if(input.length>32768||!input.includes('://'))return false;
+  const text=unwrapLinks(input);
+  if(!/^https?:\/\/\S+(?:\s+https?:\/\/\S+)*$/iu.test(text))return false;
+  return !!placeClip(text).link||mapBatch(text).length>0;
+}
 // The parent page title in a sub-POI share cannot identify its child.
 // Match only an unambiguous, named *destination* from the same paste.
 // Keep this local hint separate from both the source URL and shared facts.

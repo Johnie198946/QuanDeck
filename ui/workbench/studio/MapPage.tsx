@@ -22,7 +22,7 @@ import type {GoogleNoteRoute,GoogleNotePoint} from '../../../src/data/noteMap';
 import {modeName,pointUrl,tripPhotos,placeItem,recommendationPoint,travelDay,type StudioPlace} from '../../../src/data/travelStudio';
 import type {TripItem} from '../../../src/data/tripPlan';
 import {Picture,PlaceCover} from './Pictures';
-import {useStudio,useTripSearch,tabs,type Tab} from './context';
+import {useStudio,useTripSearch,tabs,type Tab,type MapRouteTarget} from './context';
 import {PlanRecheck} from './TripUpdate';
 import {compactDate} from './Schedule';
 import {Favorite} from './PlaceFavorite';
@@ -41,7 +41,7 @@ import {isAreaPoint} from '../../../src/data/maps/areaReference';
 import {useNoteDeviceLocation} from '../map/useNoteDeviceLocation';
 import {mapBatch,placeClip,placePin,placeTitle} from '../../../src/data/tripPlaceCapture';
 import {importedRoute,mapProvider,routeTitle,type SavedMapRoute} from '../../../src/data/tripMapImport';
-import {MapImportPanel,MapRouteShelf} from './MapImportPanel';
+import {MapBatchTabs,MapImportPanel,MapImportWait,MapRouteShelf} from './MapImportPanel';
 import {useMapImport} from './useMapImport';
 import {CreatePlaceButton,PlaceCapture,dropText} from './PlaceCapture';
 import {droppedPictures} from './CapturePhotos';
@@ -69,7 +69,7 @@ function ratingLine(detail?:{rating?:number;reviews?:number;priceTier?:number}){
   const {rating,reviews,priceTier}=detail;
   return [rating&&'★ '+rating.toFixed(1)+(reviews?' ('+reviews.toLocaleString()+')':''),priceTier!=null&&(priceTier?'¥'.repeat(priceTier):'免费')].filter(Boolean).join(' · ');
 }
-export function MapPage({located,origin,single,keys,subset,routeVersion}:{routeVersion?:string;located?:StudioPlace;origin:Tab;single:boolean;keys?:string[];subset?:boolean}){
+export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTarget?:MapRouteTarget;located?:StudioPlace;origin:Tab;single:boolean;keys?:string[];subset?:boolean}){
   const {travelPrompt,plan,day,selectDay,places,note,go,arrange,open,studio,entries:byItem,collectText,busy,notify,capturePlace,locate,brief}=useStudio();
   const suggestions=useMemo(()=>recommendedPlaces(studio,places).all,[studio,places]);
   const draft=useMemo(()=>unappliedOutline(studio,plan),[studio,plan]);
@@ -90,25 +90,26 @@ export function MapPage({located,origin,single,keys,subset,routeVersion}:{routeV
   useEffect(()=>{
     if(scope==='where'&&!destinations.length){show(plan?'all':'places');setCursor(undefined)}
   },[scope,destinations.length,plan]);
-  const savedRoute=routeVersion?studio.mapRoutes?.find(row=>row.version===routeVersion):undefined;
-  const [query,type]=useState(savedRoute?.url||'');
+  const savedRoute=typeof routeTarget==='string'?studio.mapRoutes?.find(row=>row.version===routeTarget):undefined;
+  const incoming=typeof routeTarget==='object'?routeTarget:undefined;
+  const [query,type]=useState(savedRoute?.url||incoming?.batch?.join('\n')||incoming?.route.url||'');
   const [editingQuery,editQuery]=useState(false);
   const [center,near]=useState<StudioPlace>();
   const [radius,within]=useState(5);
-  const [expanded,expand]=useState(!!savedRoute);
+  const [expanded,expand]=useState(!!savedRoute||!!incoming);
   const input=useRef<HTMLInputElement>(null);
   const creation=useRef<HTMLFormElement>(null);
   const [creating,create]=useState(false);
   const [shelf,showShelf]=useState(false);
   const [replay,openSaved]=useState<SavedMapRoute|undefined>(savedRoute);
-  const [option,selectOption]=useState(savedRoute?.selected??0);
-  const [part,setPart]=useState(0);
+  const [option,selectOption]=useState(savedRoute?.selected??incoming?.selected??0);
+  const [part,setPart]=useState(()=>incoming?.batch?Math.max(0,incoming.batch.indexOf(incoming.route.url)):0);
   const [editingLink,editLink]=useState(false);
   const batch=useMemo(()=>mapBatch(query),[query]);
   const activeText=batch[part]||query;
   const search=!!query.trim()||!!center||shelf;
   const clip=useMemo(()=>placeClip(activeText,batch),[activeText,batch]);
-  const reading=useMapImport(replay||shelf?undefined:clip.link);
+  const reading=useMapImport(replay||shelf?undefined:clip.link,incoming?.route);
   const journey=replay||(reading.preview?.kind==='route'?reading.preview:undefined);
   const linkLabel=clip.link&&(batch.length>1?batch.length+' 条地图链接':journey?routeTitle(journey):
     reading.preview?.kind==='place'?reading.preview.fields.name:clip.fields.name||'正在识别地图链接…');
@@ -464,21 +465,12 @@ export function MapPage({located,origin,single,keys,subset,routeVersion}:{routeV
       {openResults&&(!chatLayer||!!matches.length)&&<div className="qds-map-options" data-creating={newPlace||undefined}>
         {!chatLayer&&<div className="qds-near-label"><span role="status">{shelf?'已存路线':journey?mapProvider(journey)+' · 路线':clip.link?(clip.link.provider==='amap'?'高德地图':'Google Maps')+(routePending?' · 解析链接':' · 地点'):round?summary:along?heading:link?new URL(link).hostname:creating?'创建地点':composing?'正在输入…':loading?(localCount?'地点库 · '+localCount+' 处，查找更多…':'正在查找地点…'):remoteCount?'Google Maps · '+remoteCount+' 处'+(localCount?'，本地 '+localCount+' 处':''):lookup.status|| (matches.length?(lookup.rows.length?'在线地点库':'本次旅行')+' · '+matches.length+' 处':failed?'地图服务暂不可用，可先记下地点':center?'附近暂无匹配，试试扩大范围':'本次旅行 · 可先存名字')}</span>
           <button type="button" className="qds-text" onClick={()=>expand(false)}>收起</button></div>}
-        {batch.length>1&&<nav className="qds-map-batch" aria-label="选择地图链接">{batch.map((url,i)=>{
-          const entry=placeClip(url,batch),item=entry.link;
-          const mode=item?.kind==='route'&&item.provider==='amap'&&item.mode?{driving:'驾车',transit:'公交',walking:'步行',bicycling:'骑行'}[item.mode]:'';
-          return <button key={url} type="button" aria-pressed={i===part} onClick={()=>{setPart(i);selectOption(0)}}>
-            {i+1} · {item?.kind==='route'?mode||'路线':item?.kind==='place'?(entry.fields.name||item.place.label).slice(0,16)||'子地点':'链接'}</button>;
-        })}</nav>}
+        <MapBatchTabs batch={batch} part={part} choose={i=>{setPart(i);selectOption(0)}}/>
         {shelf?<MapRouteShelf rows={studio.mapRoutes||[]} choose={row=>{
           change(row.url);openSaved(row);selectOption(row.selected);
         }}/>:journey?<MapImportPanel key={journey.url+journey.checkedAt} route={journey} selected={option} select={selectOption}
           refresh={()=>{openSaved(undefined);selectOption(0);reading.retry()}} verify={reading.verify} close={reset}/>:
-          routePending?<section className="qds-import-wait" role="status">
-            {reading.loading?(clip.link?.kind==='short'?'正在展开地图链接…':'正在读取路线、票价和周边地点…'):reading.error}
-            {!reading.loading&&<button type="button" className="qds-text" onClick={reading.retry}>重试</button>}
-            <br/><a href={link} target="_blank" rel="noreferrer">打开原链接 ↗</a>
-          </section>:newPlace?<PlaceCapture key={activeText} text={activeText} inline full={creating} formRef={creation} done={saved}
+          routePending&&clip.link?<MapImportWait link={clip.link} reading={reading}/>:newPlace?<PlaceCapture key={activeText} text={activeText} inline full={creating} formRef={creation} done={saved}
             mapReading={reading} batch={batch} onMapPaste={change} onMapPick={url=>{
               if(batch.length<2){change(url);return}
               const next=batch.map((v,i)=>i===part?url:v);

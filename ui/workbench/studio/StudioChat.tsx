@@ -2,6 +2,7 @@ import {ChatAgent,useChatConnection} from '../../../src/components/chat/ChatAgen
 import {PlaceTime} from './TimeRail';
 import {useFollowing} from '../worknote/FollowContext';
 import {tripShare} from '../../../src/data/tripCatalog';
+import {mapShareOnly} from '../../../src/data/tripPlaceCapture';
 import {WrittenQuestion} from '../../../src/components/runtime/QuestionSteps';
 import {StudioQuestionSlot} from '../../../src/components/runtime/AgentQuestions';
 import {ImpactFindings} from '../DocumentImpact';
@@ -620,6 +621,7 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
   }
   const linked=()=>{change('');write(undefined)};
   const send=(action?:StudioMode)=>{
+    if(!action&&search.mapShare){search.dispatch(clearSent);return}
     if(pasted.has){
       if(busy)return;
       const raw=direct&&!quote&&!reference;
@@ -731,13 +733,20 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
       {quote&&<button type="button" className="qds-quote" onClick={clear} aria-label="移除选段">{quote.slice(0,60)} <Icon name="close" size={13}/></button>}
       {pasted.tray}
       {search.route&&<span className="qds-route-intent" role="status"><Icon name="map" size={14}/>{search.route.join(' → ')} · 沿线找地点</span>}
-      {(linkOnly||travel&&!pasted.has&&!quote&&!reference&&!!tripShare(text))&&
+      {search.mapShare?<button className="qds-quote" type="button" onClick={()=>search.dispatch(clearSent)}>
+        <Icon name="map" size={14}/> 预览地图链接 <Icon name="chevron-right" size={14}/></button>:
+      (linkOnly||travel&&!pasted.has&&!quote&&!reference&&!!tripShare(text))&&
         <button className="qds-quote" type="button" onClick={()=>collectText(text.trim(),()=>change(current=>current===text?'':current))}>
           <Icon name="link" size={14}/> 识别链接中的地点，添加到本次旅行 <Icon name="chevron-right" size={14}/></button>}
-      <PromptField nativeDraft onPaste={e=>{if(travel&&!e.clipboardData.files.length&&tripShare(e.clipboardData.getData('text/plain')))return;pasted.paste(e)}} hints={quote||reference||side?.selected?undefined:studio.kind==='travel'?['记想法、搜地点，或贴攻略链接…','说说路线，或问问时间够不够…']:['把这一段整理成清单…','还想补充哪些细节？']} ref={field} value={text}
+      <PromptField nativeDraft onPaste={e=>{
+        const clip=e.clipboardData.getData('text/plain');
+        if(!e.clipboardData.files.length&&(plainTrip&&mapShareOnly(clip)||travel&&tripShare(clip)))return;
+        pasted.paste(e);
+      }} hints={quote||reference||side?.selected?undefined:studio.kind==='travel'?['记想法、搜地点，或贴攻略链接…','说说路线，或问问时间够不够…']:['把这一段整理成清单…','还想补充哪些细节？']} ref={field} value={text}
         onChange={e=>{
           change(e.target.value);
-          if(!travel&&!busy&&e.target.value.trim()&&!isLocalOnly(e.target.value))prepareConversation(studio.work?.owner?.project||note.specProjectId,'studio',agentConnectionId);
+          if(!travel&&!busy&&e.target.value.trim()&&!isLocalOnly(e.target.value)&&!(plainTrip&&mapShareOnly(e.target.value)))
+            prepareConversation(studio.work?.owner?.project||note.specProjectId,'studio',agentConnectionId);
         }} rows={1} maxLength={6000}
         placeholder={direct&&!quote&&!reference?'只发原话，沿用本篇直接对话…':reference?.kind==='annotation'?'围绕这条批注，问问 Agent…':reference?.kind==='message'?'围绕这段对话追问…':reference?'想怎么修改这段原文？':side?.selected?'直接提问，或选中正文带到对话…':studio.kind==='travel'?'继续说说你的想法…':'选一段修改，或补充新想法…'} aria-label="继续梳理"
         onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)send()}}}/>
