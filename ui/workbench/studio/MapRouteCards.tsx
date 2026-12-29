@@ -2,11 +2,12 @@ import {useState} from 'react';
 import {mapLineStyle,type LineStyle} from '../../../desktop/app/trip-map-link.mjs';
 import {Icon} from '../../../src/components/ui/Icon';
 import {endpointsOnly,mapProvider,routeTitle,routePrice,type MapOption,type MapStep} from '../../../src/data/tripMapImport';
+import {arrivalDay} from '../../../src/data/tripRouteComparison';
 import {useStudio} from './context';
 import './map-import.css';
 
 const labels={train:'列车',subway:'地铁',tram:'有轨电车',walking:'步行',bus:'公交',
-  driving:'驾车',cycling:'骑行',ferry:'轮渡',transit:'公共交通'};
+  driving:'驾车',cycling:'骑行',motorcycle:'摩托车',ferry:'轮渡',transit:'公共交通'};
 export function LineIcon({line}:{line:LineStyle}){
   const {vehicle,color,icon}=line;
   const [failed,fail]=useState<string>();
@@ -35,7 +36,7 @@ export function MapRouteCards(){
     <div className="qds-heading"><h3>已存路线 · {rows.length}</h3></div>
     <div>{rows.map(row=>{
       const option=row.options[row.selected];
-      const time=[option?.departure,option?.arrival].filter(Boolean).join(' – ');
+      const time=[option?.departure,[option?.arrival,option&&arrivalDay(option)].filter(Boolean).join(' ')].filter(Boolean).join(' – ');
       const numbers=option?.steps.map(s=>s.number||s.serviceCode).filter(n=>n&&!option.via?.includes(n));
       return <article key={row.version}>
         <button type="button" onClick={()=>showMapRoute(row.version)} title={'在地图上打开'+routeTitle(row)}>

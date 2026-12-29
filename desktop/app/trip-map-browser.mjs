@@ -1,5 +1,5 @@
 
-import {amapList,amapDetail,readAmapPlans} from './trip-amap-web.mjs';
+import {amapBlocked,amapList,amapDetail,readAmapPlans,sameAmapPage} from './trip-amap-web.mjs';
 
 // Public JR West station boards, not train numbers or schedules. Never
 // infer a train number from the station ID, platform or timetable URL.
@@ -98,7 +98,8 @@ export function amapPanel(){
       const service=value(s,'.line-name,.bus-name,.step-name,[class*=lineName]')||s.innerText.split('\n')[0];
       const badge=select(s,'.line-name,.line-color,[class*=lineColor]')[0];
       const mode=/步行/.test(service)?'walking':/地铁|轨道|列车|火车|城际|高铁/.test(service)?'rail':
-        /轮渡|渡轮/.test(service)?'ferry':/驾车|开车|自驾|打车/.test(service)?'driving':/公交|巴士|路/.test(service)?'bus':'transit';
+        /轮渡|渡轮/.test(service)?'ferry':/摩托/.test(service)?'motorcycling':/骑行|自行车/.test(service)?'bicycling':
+        /驾车|开车|自驾|打车/.test(service)?'driving':/公交|巴士|路/.test(service)?'bus':'transit';
       return {mode,info:[service],from:{name:value(s,'.start-stop,.departure-stop')},to:{name:value(s,'.end-stop,.arrival-stop')},
         style:{vehicle:service,color:badge&&getComputedStyle(badge).backgroundColor},duration:s.innerText.match(/(?:\d+\s*(?:分钟|小时)\s*)+/)?.[0]};
     });
@@ -135,32 +136,31 @@ export function mapBrowserScript(name,input,existing=false,action) {
   const resume=action==='resume'&&input.provider==='amap';
   return [
     resume?'const entry=(await listTaskSpaces()).find(item=>item.name==='+key+');'+
-      'const task=entry?.ownership==="agentDelegatedToUser"?await takeOverTaskSpace('+key+'):await useTaskSpace('+key+');':
+      'const task=!entry||entry.ownership==="user"?null:entry.ownership==="agentDelegatedToUser"?await takeOverTaskSpace('+key+'):await useTaskSpace('+key+');':
       'const task = await '+(existing?'useTaskSpace':'createTaskSpace')+'('+key+');',
-    'const page = '+(resume?'entry?.ownership==="agentDelegatedToUser"?task.userPage():task.page("p1")':existing?'await task.newPage()':'task.page("p1")')+';',
-    'const input='+JSON.stringify({url:url.href,provider:input.provider,kind:input.kind,resume,poi:input.place?.poi})+';',
-    readVenue,directionList,directionDetail,readDirections,verifyWest,amapPanel,amapList,amapDetail,readAmapPlans,
+    'const page = '+(resume?'task&&(entry.ownership==="agentDelegatedToUser"?task.userPage():task.page("p1"))':existing?'await task.newPage()':'task.page("p1")')+';',
+    'const input='+JSON.stringify({url:url.href,provider:input.provider,kind:input.kind,resume,canHandOff:resume||action==='read',poi:input.place?.poi})+';',
+    readVenue,directionList,directionDetail,readDirections,verifyWest,amapPanel,amapBlocked,amapList,amapDetail,readAmapPlans,sameAmapPage,
     String.raw`
     async function run(){
       if(input.resume){
         // Do not reload a challenge the user just completed, or read a
         // different tab they navigated to while the space was handed off.
-        const current=new URL(await page.url());
-        const expected=new URL(input.url);
-        if(current.origin!==expected.origin||current.username||current.password)return {partial:true};
-        const id=current.pathname.match(/^\/(?:ssr\/)?place\/([A-Z0-9]+)\/?$/)?.[1];
-        if(input.poi&&id?input.poi!==id:current.href!==expected.href)return {partial:true};
+        if(!page)return {expired:true};
+        if(!sameAmapPage(input,await page.url()))return {partial:true,moved:true};
       }else await page.goto(input.url,{timeout:20000,waitUntil:'domcontentloaded'});
       await page.waitForFunction(()=>document.querySelector('[role=main] [data-trip-index],[role=main] [role=feed] a[href*="/maps/place/"],[role=main] [data-item-id=address],[role=main] button[jsaction*="heroHeaderImage"],.poi-detail,.poidetail,.poi-info,.bus-plan,.route-plan')||
         document.querySelector('.planlist_wrap .plan,.planlist_wrap .plan_item,.poi-detail-panel,[class*="poidetail" i] h1,[class*="placedetail" i] h1,.planlist_wrap.noresult,[class*="RoutePlanItem_detailLink"]')||
-        /扫码登录|验证后继续|拖动到最右边|找不到路线|无法计算从|登录后继续|can.t find a way/i.test(document.body?.innerText||''),undefined,{timeout:9200}).catch(()=>{});
+        /扫码登录|验证后继续|拖动到最右边|验证码拦截|滑动下方滑块|找不到路线|无法计算从|登录后继续|can.t find a way/i.test(document.body?.innerText||''),undefined,{timeout:9200}).catch(()=>{});
+      if(input.resume&&!sameAmapPage(input,await page.url()))return {partial:true,moved:true};
       const snapshot=await page.snapshot({scope:'full_page'});
       const final=await page.url();
       const u=new URL(final);
       if(u.protocol!=='https:'||u.username||u.password||u.port)return {};
       if(input.provider==='amap'){
         if(!/^(?:(?:www|ditu|uri|m)\.)?amap\.com$/.test(u.hostname))return {};
-        if(/验证码拦截|滑动下方滑块|验证失败，点击框体重试|扫码登录/.test(String(snapshot)))return {final,partial:true};
+        if(input.resume&&!sameAmapPage(input,final))return {partial:true,moved:true};
+        if(amapBlocked(snapshot)||await page.evaluate(amapBlocked))return {final,partial:true};
         if(input.kind==='route'||/^\/(?:ssr\/)?dir\/?$/.test(u.pathname)){
           const plans=await readAmapPlans(page,amapList,amapDetail);
           if(plans)return {final,...plans};
@@ -174,7 +174,11 @@ export function mapBrowserScript(name,input,existing=false,action) {
       if(result)await verifyWest(task,result).catch(()=>{});
       return {final,...result};
     }
-    console.log('QD_MAP_DATA '+JSON.stringify(await run()));`
+    const data=await run();
+    if(input.provider==='amap'&&input.canHandOff&&data.partial){
+      await task.handOff();
+      console.log('QD_MAP_DATA '+JSON.stringify({partial:true,verification:'waiting',moved:data.moved}));
+    }else console.log('QD_MAP_DATA '+JSON.stringify(data));`
   ].map(String).join('\n');
 }
 

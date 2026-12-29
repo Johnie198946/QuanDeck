@@ -5,6 +5,7 @@ import * as L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import symbols from '../../../desktop/app/travel-symbols.json';
 import {mapLineStyle,mapLineSymbol} from '../../../desktop/app/trip-map-link.mjs';
+import {motorcyclePath} from '../../../src/data/maps/transportShapes';
 import { Icon } from '../../../src/components/ui/Icon';
 import { usePreferences } from '../../../src/state/preferences';
 import type {PublicPath} from '../../../src/data/maps/publicTrip';
@@ -294,7 +295,7 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
       const line=L.polyline(points,{weight:thin?3:5,color:style?.color||(thin?'#b65328':path.mode==='walking'?'#25796a':'#3f63bc'),
         opacity:thin ? .83 : 1,interactive:false,dashArray}).addTo(group);
       if(style&&points.length>=2&&paths.length<=20){
-        const icon=L.divIcon({html:mapLineSymbol(style,symbols),className:'qtrip-vehicle',iconSize:[26,26]});
+        const icon=L.divIcon({html:mapLineSymbol(style,{...symbols,motorcycle:motorcyclePath}),className:'qtrip-vehicle',iconSize:[26,26]});
         L.marker(line.getCenter(),{icon,interactive:false,keyboard:false,zIndexOffset:-1000}).addTo(group);
       }
     }

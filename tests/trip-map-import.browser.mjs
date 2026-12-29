@@ -30,6 +30,32 @@ const route=readMapResult(mapLink(routeURL),{cards:[0,1].map(i=>{
       info:['海湾快线 '+(i+1)],mode:'rail',duration:'40 分钟',number:'40'+i+'M',
       source:'https://timetable.jr-odekake.net/train-timetable/123?date=20261229',stops:[{name:'Bay',time:'10:25'}]}]}};
 }),heading:'探索北站周边',nearby:[{name:'北站公园',rating:4.4,image:imageUrl},{name:'海湾水族馆'}]});
+const motorcycle=shares[6].replace('type=0&policy=1','type=4&policy=0');
+const bike=motorcycle.replace('type=4','type=3');
+const nightURL='https://www.google.com/maps/dir/海湾站/北岸站/data=!1d135.50!2d34.7!1d135.76!2d34.985!3e3';
+const night=readMapResult(mapLink(nightURL),{cards:[
+  ['23:53','05:11','5 小时 18 分钟','6,280','海湾夜行巴士 18 号','23:55','05:10'],
+  ['23:19','05:05','5 小时 46 分钟','6,600','滨海快巴 S10','23:21','05:04'],
+  ['00:19','05:15','4 小时 56 分钟','6,900','北岸直达巴士 A12','00:21','05:14'],
+  ['05:46','06:48','1 小时 02 分钟','7,080','海湾快线 101 号','05:48','06:47'],
+  ['06:25','07:36','1 小时 11 分钟','7,550','海湾快线 103 号','06:27','07:35'],
+  ['07:31','08:35','1 小时 04 分钟','7,080','海湾快线 105 号','07:33','08:34'],
+].map(([a,b,eta,cost,name,from,to],i)=>{
+  const time=a+' – '+b;
+  return {text:time+'\n'+eta+'\n'+name+'\nJP¥'+cost+'起',expanded:{heading:time,detail:'12月29日周二\n成人单程票价 JP¥'+cost+'起',steps:[
+    {mode:'walking',info:['步行'],duration:'2 分钟、120 米'},
+    {mode:i<3?'bus':'rail',style:{color:i<3?'#bf5720':'#146cbc',vehicle:i<3?'公交':'火车'},info:[name],from:{name:'海湾站东口',time:from},to:{name:'北岸中央广场',time:to},duration:['5 小时 15 分钟','5 小时 43 分钟','4 小时 53 分钟','59 分钟','1 小时 08 分钟','1 小时 01 分钟'][i]},
+    {mode:'walking',info:['步行'],duration:'1 分钟、85 米'},
+  ]}};
+}),heading:'探索北岸站周边',nearby:[{name:'北岸公园'},{name:'海湾水族馆'},{name:'滨水步道'}]});
+function twoWheeler(input){
+  const moto=input.mode==='motorcycling';
+  return readMapResult(input,{cards:[0,1].map(i=>({web:true,selected:input.mode,
+    text:(moto?21+i*2:33+i*10)+'分钟',length:i?'6.5公里':'5.2公里',via:i?'林荫大道 → 海湾机场路':'沿海路 → 海湾机场路',
+    shape:{drive:[[116.39,39.87],[116.395,39.876],[116.398,39.88],[116.41,39.88],[116.41,39.895],[116.42,39.92]],
+      instructions:['直行进入沿海路','在路口右转','沿海湾机场路行驶至终点']}}))});
+}
+
 const first=route.options[0].steps[0];
 first.railway={company:'示例',line:'海湾快线',edition:'N02-25',points:[[135.50,34.7],[135.63,34.96],[135.76,34.985]]};
 Object.assign(first.from,{lat:34.7,lon:135.5,rail:true});
@@ -59,10 +85,16 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
   await page.exposeFunction('readTestMap',async (url,action)=>{
     calls.push(url);
     const input=mapLink(url);
+    if(input?.kind==='short'&&input.provider==='amap')return {
+      ...readMapResult(mapLink(motorcycle),{partial:true}),verification:'waiting'};
     if(input?.kind==='short')return route;
     if(input?.kind==='route'&&url.includes('policy=3'))throw Error('reader unavailable');
     if(action)verification.push([input.kind,action]);
     if(url===mapLink(routeURL).url)return route;
+    if(url===mapLink(nightURL).url)return night;
+    if(url===motorcycle&&action!=='resume')
+      return {...readMapResult(input,{partial:true}),verification:'waiting',notice:'请在刚打开的 Ego Lite 窗口登录高德或完成验证。看到路线方案后，保留页面并返回这里继续。'};
+    if(url===motorcycle||url===bike)return twoWheeler(input);
     if(url===mapLink(placeURL).url){
       const {photos,...preview}=place;
       return {...preview,photoCount:photos.length,photoKey:'sample-gallery'};
@@ -474,6 +506,94 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
     assert.deepEqual((await readNote()).studio.turns,initial);
     console.log('PASS local share detection · mixed paste · no Agent calls or extra saves');
     console.log('PASS 创建地点 · paste + lower field + canvas · preview handoff · draft back · endpoint fallback · short link · nearby · explicit private save · both tabs replay');
+    // Replay the reported sequence: an existing Google route owns focus
+    // when the next share is pasted, without going back to the search box.
+    const baseline=commits;
+    await paste(rides.nth(1),nightURL);
+    await rides.nth(5).waitFor();
+    assert.equal(await rides.count(),6);
+    assert.match(await rides.first().innerText(),/次日/);
+    assert.equal(await page.locator('.qds-ride-trace .qds-line-symbol').count(),3);
+    assert.equal(await page.locator('.qds-ride').evaluate(el=>el.getAnimations({subtree:true}).filter(a=>a.animationName?.startsWith('qds-ticket')).length),0);
+    await snap('night');
+    const fastest=page.getByRole('button',{name:/^最快/});
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.evaluate(()=>{
+      window.ticketAnimation=[];
+      document.addEventListener('animationstart',e=>{if(e.animationName.startsWith('qds-'))window.ticketAnimation.push(e.animationName)});
+    });
+    await fastest.click();
+    await page.waitForFunction(()=>window.ticketAnimation.includes('qds-transfer'));
+    assert.equal(await rides.nth(3).getAttribute('aria-expanded'),'true');
+    await page.locator('.qds-ride-detail [data-vehicle=train]').waitFor();
+    await rides.nth(3).press('Enter');
+    assert.equal(await rides.nth(3).getAttribute('aria-expanded'),'false');
+    await page.evaluate(()=>document.documentElement.setAttribute('data-motion','reduced'));
+    await page.getByRole('button',{name:/^最低起价/}).click();
+    assert.equal(await rides.first().getAttribute('aria-expanded'),'true');
+    assert.equal(await page.locator('.qds-ride-trace').evaluate(n=>n.getAnimations({subtree:true}).length),0);
+    await page.evaluate(()=>document.documentElement.removeAttribute('data-motion'));
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await paste(rides.first(),pasteShares([motorcycle]));
+    const resume=button('我已验证，继续读取');
+    await resume.waitFor();
+    await snap('login');
+    assert.match(await page.locator('.qds-ride').innerText(),/摩托车/);
+    assert.equal(await onMap.count(),0);
+    assert.equal(commits,baseline);
+    await resume.press('Enter');
+    await onMap.first().waitFor({state:'attached'});
+    assert.equal(await onMap.first().getAttribute('data-vehicle'),'motorcycle');
+    assert.equal(await rides.count(),2);
+    assert.match(await rides.first().innerText(),/21分钟/);
+    await page.locator('.qds-ride-detail summary').click();
+    await snap('motorcycle');
+    await button('改查自行车').click();
+    await page.locator('.qds-ride-detail [data-vehicle=cycling]').waitFor();
+    assert.equal(await onMap.first().getAttribute('data-vehicle'),'cycling');
+    assert.equal(calls.at(-1),bike);
+    assert.match(await rides.first().innerText(),/33分钟/);
+    await snap('cycling');
+    await paste(page.locator('.qds-map[data-import=route]'),motorcycle);
+    await resume.waitFor();
+    await resume.click();
+    await page.locator('.qds-ride-detail [data-vehicle=motorcycle]').waitFor();
+    assert.equal(commits,baseline);
+    await rides.nth(1).press('Enter');
+    await button('保存路线').click();
+    await button('已保存',page.locator('.qds-ride')).waitFor();
+    const record=(await readNote()).studio.mapRoutes[0];
+    assert.equal(record.mode,'motorcycling');
+    assert.equal(record.selected,1);
+    assert.equal(record.verification,undefined);
+    assert.equal(record.url,motorcycle);
+    assert.ok(record.options[1].steps[0].coordinates.length>2);
+    for(const tab of ['想法','探索']){
+      await page.getByRole('tab',{name:tab,exact:true}).click();
+      const card=page.locator('.qds-route-cards article button').first();
+      await card.locator('[data-vehicle=motorcycle]').waitFor();
+      await card.click();
+      await page.locator('.qds-ride-detail [data-vehicle=motorcycle]').waitFor();
+      assert.equal(await rides.nth(1).getAttribute('aria-pressed'),'true');
+    }
+    await paste(page.locator('body'),bike);
+    await page.locator('.qds-ride-detail [data-vehicle=cycling]').waitFor();
+    await paste(rides.first(),'https://surl.amap.com/demo');
+    await resume.click();
+    await page.locator('.qds-ride-detail [data-vehicle=motorcycle]').waitFor();
+    assert.equal(calls.at(-1),motorcycle,'resume must use the verified expanded URL');
+    assert.deepEqual(verification.at(-1),['route','resume']);
+    await button('改查自行车').click();
+    await page.locator('.qds-ride-detail [data-vehicle=cycling]').waitFor();
+    const old=calls.length;
+    await paste(page.locator('.qds-compose textarea').first(),motorcycle);
+    await paste(rides.first(),'请比较一下 '+motorcycle);
+    assert.equal(await page.locator('.qds-ride-detail [data-vehicle=cycling]').count(),1);
+    assert.equal(calls.length,old);
+    assert.deepEqual((await readNote()).studio.turns,initial);
+    assert.equal(commits,baseline+1);
+    console.log('PASS overnight · ranking · motion preferences · map/card paste · same-link verification · cycle/motorcycle · private save and replay');
+
     assert.deepEqual(agentCalls,[],'map readers must not delegate extraction or fallback to an Agent');
     assert.deepEqual(errors,[]);
     sync.close();

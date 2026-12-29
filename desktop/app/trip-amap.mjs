@@ -87,7 +87,7 @@ export function amapRoutes(data,mode){
 }
 
 export async function readAmap(input,key,fetcher=fetch){
-  if(!key||input.provider!=='amap'||input.kind==='short')return;
+  if(!key||input.provider!=='amap'||input.kind==='short'||input.mode==='motorcycling')return;
   const signal=AbortSignal.timeout(13000);
   async function query(path,fields){
     const endpoint=new URL('https://restapi.amap.com/'+path);

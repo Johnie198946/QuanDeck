@@ -1,5 +1,5 @@
 import symbols from '../../../desktop/app/travel-symbols.json';
-import { airplanePath,transportShapes } from '../../data/maps/transportShapes';
+import { airplanePath,motorcyclePath,transportShapes } from '../../data/maps/transportShapes';
 import { createElement,type ReactNode } from "react";
 
 export type IconName =
@@ -24,7 +24,7 @@ export type IconName =
   | "contract"
   | "trash"
   | "plane"
-  | "airplane" | "driving" | "cycling" | "walking"
+  | "airplane" | "driving" | "cycling" | "motorcycle" | "walking"
   | "shopping-bag"
   | "fork-knife"
   | "bed"
@@ -90,6 +90,7 @@ const transportGlyph=(name:'driving'|'walking'|'cycling')=>
 const PATHS: Record<IconName, ReactNode> = {
   walking: transportGlyph('walking'),
   cycling: transportGlyph('cycling'),
+  motorcycle: <path d={motorcyclePath}/>,
   driving: transportGlyph('driving'),
   onsen: <path d={symbols.onsen}/>,
   landmark: <path d={symbols.landmark}/>,

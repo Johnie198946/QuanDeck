@@ -31,6 +31,18 @@ export const mapProvider=(source:MapSource)=>source.provider==='google'?'Google 
 export const routeTitle=(route:Pick<MapRoutePreview,'stops'>)=>route.stops.map(s=>s.label).join(' → ');
 export const routePrice=(o:MapOption)=>o.mode==='driving'&&o.tolls?'过路费 '+o.tolls:
   o.fare||(o.mode==='transit'?'票价未提供':o.distance);
+export function alternateTwoWheeler(route:MapRoutePreview){
+  if(route.provider!=='amap'||!['motorcycling','bicycling'].includes(route.mode))return;
+  const link=mapLink(route.url);
+  if(link?.kind!=='route'||link.mode!==route.mode)return;
+  const url=new URL(link.url);
+  if(!/^\/(?:ssr\/)?dir\/?$/.test(url.pathname)||!['3','4'].includes(url.searchParams.get('type')||''))return;
+  const motorcycle=route.mode==='motorcycling';
+  url.searchParams.set('type',motorcycle?'3':'4');
+  // A different tab is a separate query, never a relabelled set of legs.
+  url.searchParams.set('policy','0');
+  return {label:motorcycle?'改查自行车':'改查摩托车',url:url.href};
+}
 export function endpointsOnly(route:MapRoutePreview){
   if(route.provider!=='amap'||route.options.length||route.stops.length!==2)return false;
   const input=mapLink(route.url);
@@ -43,7 +55,10 @@ function station(stop:MapStation):GoogleNotePoint{
   const {name:label,lat,lon,rail}=stop;
   return {label,lat,lon,...rail&&lat!=null&&lon!=null&&{openSource:railSource},kind:'车站'};
 }
-export function importedRoute(route:MapRoutePreview,index:number):GoogleNoteRoute{
+export function importedRoute(route:Pick<MapRoutePreview,'stops'|'mode'|'options'|'provider'>,index:number):GoogleNoteRoute{
+  // The generic map container has four base modes. AMap always renders
+  // its own local geometry and vehicle style, without a directions call.
+  const roadMode=(mode:MapMode)=>mode==='motorcycling'?'driving':mode;
   const chosen=route.options[index];
   const stops=route.stops.map(mapStop),legs:GoogleNoteLeg[]=[];
   const steps=chosen?.steps||[];
@@ -65,7 +80,7 @@ export function importedRoute(route:MapRoutePreview,index:number):GoogleNoteRout
         [point.lon,point.lat]=step.coordinates.at(-1)!;
       }
       const transitMode=step.mode==='rail'?'RAIL':step.mode==='bus'?'BUS':undefined;
-      const mode=step.mode==='rail'||step.mode==='bus'||step.mode==='ferry'?'transit':step.mode;
+      const mode=step.mode==='rail'||step.mode==='bus'||step.mode==='ferry'?'transit':roadMode(step.mode);
       const label=[step.service,step.number].filter(Boolean).join(' · ');
       const style=mapLineStyle(step.mode,step.style);
       // If a provider gives two distinct platforms without a walk step,
@@ -83,9 +98,9 @@ export function importedRoute(route:MapRoutePreview,index:number):GoogleNoteRout
       stops.push(point);
     }
   }else if(chosen){
-    for(let i=1;i<stops.length;i++)legs.push({from:i-1,to:i,mode:route.mode,label:chosen.via,style:mapLineStyle(route.mode)});
+    for(let i=1;i<stops.length;i++)legs.push({from:i-1,to:i,mode:roadMode(route.mode),label:chosen.via,style:mapLineStyle(route.mode)});
   }
-  return {from:stops[0],to:stops.at(-1),stops,legs,mode:route.mode,showSequence:true};
+  return {from:stops[0],to:stops.at(-1),stops,legs,mode:roadMode(route.mode),showSequence:true};
 }
 
 // Only for an explicit AMap preview. Neither an open-data claim nor a
@@ -102,7 +117,8 @@ export function amapLayers(route:GoogleNoteRoute){
   for(const [leg,l] of (route.legs||[]).entries()){
     const a=pins.find(p=>p.visits.includes(l.from)),b=pins.find(p=>p.visits.includes(l.to));
     if(!a||!b||a===b||l.googleOnly)continue;
-    const mode=l.transitMode==='RAIL'?'rail':l.transitMode==='BUS'?'bus':l.style?.vehicle==='ferry'?'ferry':l.mode;
+    const mode=l.transitMode==='RAIL'?'rail':l.transitMode==='BUS'?'bus':l.style?.vehicle==='ferry'?'ferry':
+      l.style?.vehicle==='motorcycle'?'motorcycling':l.mode;
     const style=mapLineStyle(mode,{...l.style,icon:l.style?.icon?.startsWith('https://ssr-next.amap.com/')?l.style.icon:undefined});
     const line=l.coordinates;
     const near=(p:[number,number],q:TripPin)=>Math.hypot(p[0]-q.lon,p[1]-q.lat)<.015;

@@ -1,8 +1,9 @@
-import {useRef,useState} from 'react';
+import {arrivalDay,routeHighlights,routeMinutes,transitChanges} from '../../../src/data/tripRouteComparison';
+import {useRef,useState,type CSSProperties} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {editStudio} from '../../../src/data/studioStore';
 import {placeClip} from '../../../src/data/tripPlaceCapture';
-import {changeMapRoute,endpointsOnly,mapProvider,nearbyCategory,nearbyLink,routeTitle,routePrice as price,
+import {alternateTwoWheeler,changeMapRoute,endpointsOnly,mapProvider,nearbyCategory,nearbyLink,routeTitle,routePrice as price,
   type MapRoutePreview,type MapOption,type MapStep,type SavedMapRoute} from '../../../src/data/tripMapImport';
 import {message,useStudio} from './context';
 import {LegStrip,LineIcon} from './MapRouteCards';
@@ -11,43 +12,82 @@ import type {MapReading} from './useMapImport';
 import './map-import.css';
 
 const join=(...values:(string|undefined)[])=>values.filter(Boolean).join(' · ');
-const modeName={transit:'公共交通',walking:'步行',driving:'驾车',bicycling:'骑行',rail:'列车',bus:'公交',ferry:'轮渡'};
+const modeName={transit:'公共交通',walking:'步行',driving:'驾车',bicycling:'骑行',motorcycling:'摩托车',rail:'列车',bus:'公交',ferry:'轮渡'};
 const timeRange=(o:MapOption)=>[o.departure,o.arrival].filter(Boolean).join(' – ');
 const stamp=(route:MapRoutePreview)=>new Date(route.checkedAt).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
 
-function Step({step:s}:{step:MapStep}){
-  const names=[s.from?.name,s.to?.name].filter(Boolean);
+function Step({step:s,solo}:{step:MapStep;solo:boolean}){
   const line=mapLineStyle(s.mode,s.style);
-  return <li style={{borderColor:line.color,borderLeftStyle:s.mode==='walking'?'dotted':'solid'}}>
+  const onlyDirections=solo&&!!s.instructions?.length&&!s.from&&!s.to&&!s.number&&(!s.service||s.service===modeName[s.mode]);
+  const timing=join(s.duration,s.distance,s.count?.replace(/^[（(]|[)）]$/g,''),line.vehicle==='train'&&!s.number&&!s.serviceCode?'车次号未提供':undefined);
+  const station=(p:MapStep['from'])=>p&&<span className="qds-ride-stop">
+    {p.time&&<time>{p.time}</time>}<span>{p.name}</span>{p.platform&&<small>{p.platform}</small>}
+  </span>;
+  return <li style={{'--leg-color':line.color} as CSSProperties} data-walk={s.mode==='walking'||undefined}>
     <LineIcon line={line}/>
-    <strong>{s.service||modeName[s.mode]}</strong>
-    {s.number&&(s.source?<a href={s.source} target="_blank" rel="noreferrer" title="查看列车时刻表">{s.number} ↗</a>:<b>{s.number}</b>)}
-    <small>{join(s.duration,s.distance,s.count?.replace(/^[（(]|[)）]$/g,''),line.vehicle==='train'&&!s.number&&!s.serviceCode?'车次号未提供':undefined)}</small>
+    {!onlyDirections&&<div className="qds-ride-service">
+      <strong>{s.service||modeName[s.mode]}</strong>
+      {s.number&&(s.source?<a href={s.source} target="_blank" rel="noreferrer" title="查看列车时刻表">{s.number} ↗</a>:<b>{s.number}</b>)}
+      {timing&&<small>{timing}</small>}
+    </div>}
     {(s.first||s.last||s.interval)&&<small>{join(s.first&&'本站首班 '+s.first,s.last&&'末班 '+s.last,s.interval)}</small>}
-    {names.length>0&&<span>{join(s.from?.time,s.from?.name,s.from?.platform)}</span>}
+    {station(s.from)}
     {!!s.stops.length&&<details><summary>途经 {s.stops.length} 站</summary>
       {s.stops.map((p,i)=><span key={i}>{join(p.time,p.name,p.platform)}</span>)}</details>}
-    {s.to&&<span>{join(s.to.time,s.to.name,s.to.platform)}</span>}
-    {!!s.instructions?.length&&<details><summary>行驶指引 · {s.instructions.length} 步</summary>
+    {station(s.to)}
+    {!!s.instructions?.length&&<details><summary>{s.mode==='walking'?'步行指引':s.mode==='bicycling'?'骑行指引':'行驶指引'} · {s.instructions.length} 步</summary>
       {s.instructions.map((text,i)=><span key={i}>{i+1}. {text}</span>)}</details>}
   </li>;
 }
-function OptionRow({option:o,active,choose,index}:{option:MapOption;active:boolean;choose:()=>void;index:number}){
+
+// A small itinerary above the detailed stops. Only use relative durations
+// when every leg has one. The minimum segment width keeps walks visible.
+function JourneyStrip({option:o}:{option:MapOption}){
+  const parts=o.steps.length?o.steps:[{mode:o.mode,style:undefined,duration:o.eta}];
+  if(parts.length>8)return <LegStrip option={o}/>;
+  const durations=parts.map(s=>routeMinutes(s.duration));
+  const timed=durations.every(Boolean);
+  return <span className="qds-ride-trace" aria-hidden="true">
+    {parts.map((s,i)=>{
+      const line=mapLineStyle(s.mode,s.style);
+      return <span key={i} data-walk={s.mode==='walking'||undefined}
+        style={{color:line.color,flexGrow:timed?durations[i]:1}}>
+        <LineIcon line={line}/>
+      </span>;
+    })}
+  </span>;
+}
+function OptionRow({option:o,active,open,choose,index}:{option:MapOption;active:boolean;open:boolean;choose:()=>void;index:number}){
   const numbers=o.steps.flatMap(s=>[s.number||s.serviceCode].filter((n):n is string=>!!n));
   const service=o.via||modeName[o.mode];
+  const time=timeRange(o),day=arrivalDay(o),cost=price(o);
+  const caption=join(service,...numbers.filter(n=>!service.includes(n)));
+  const info=join(o.tag,o.date,o.frequency&&'同方向'+o.frequency,o.fareBasis,cost!==o.distance?o.distance:undefined,o.walking);
+  const changes=transitChanges(o);
+  const tripTime=time?o.eta:undefined;
   return <article data-selected={active||undefined}>
-    <button type="button" aria-pressed={active} aria-label={join('方案 '+(index+1),service,timeRange(o),o.eta,price(o))} onClick={choose}>
-      <span><b>{timeRange(o)||o.eta}</b><strong>{price(o)}</strong></span>
-      <span className="qds-ride-via"><LegStrip option={o}/><span>{join(service,...numbers.filter(n=>!service.includes(n)))}</span><small>{timeRange(o)?o.eta:''}</small></span>
+    <button type="button" aria-pressed={active} aria-expanded={open}
+      aria-label={join('方案 '+(index+1),caption,time,day,o.eta,changes,cost)} onClick={choose}>
+      <span className="qds-ride-figures">
+        <b>{time||o.eta}{day&&<em>{day}</em>}</b>
+        {cost&&<strong data-empty={cost==='票价未提供'||undefined}>{cost}</strong>}
+        <Icon name="chevron-down" size={14}/>
+      </span>
+      {active&&open?<><span className="qds-ride-metrics" data-road={o.mode!=='transit'||undefined}>
+        <span>{join(tripTime,changes)||modeName[o.mode]}</span><span>{caption!==modeName[o.mode]?caption:''}</span>
+      </span><JourneyStrip option={o}/></>:
+        <span className="qds-ride-via"><LegStrip option={o}/><span>{caption}</span>{tripTime&&<small>{tripTime}</small>}</span>}
     </button>
-    {active&&<div className="qds-ride-detail">
-      {(o.fareBasis||o.frequency||o.date||o.distance||o.tag||o.walking)&&<small>{join(o.tag,o.date,o.frequency&&'同方向'+o.frequency,o.fareBasis,o.distance,o.walking)}</small>}
-      {o.taxi&&<small>　打车参考 {o.taxi}</small>}
-      {!!o.steps.length&&<ol>{o.steps.map((s,i)=><Step key={i} step={s}/>)}</ol>}
+    {open&&<div className="qds-ride-detail">
+      {(info||o.taxi)&&<div className="qds-ride-facts">
+        {info&&<small>{info}</small>}{o.taxi&&<small>打车参考 {o.taxi}</small>}
+      </div>}
+      {!!o.steps.length&&<ol>{o.steps.map((s,i)=><Step key={i} step={s} solo={o.steps.length===1&&o.mode!=='transit'}/>)}</ol>}
       {!o.steps.length&&<small>地图没有提供分段详情，请查看原路线。</small>}
     </div>}
   </article>;
 }
+
 
 export function MapRouteShelf({rows,choose}:{rows:SavedMapRoute[];choose:(row:SavedMapRoute)=>void}){
   return <section className="qds-ride-shelf" aria-label="已存路线">{rows.map(row=>{
@@ -64,7 +104,7 @@ export function MapBatchTabs({batch,part,choose}:{batch:string[];part:number;cho
   if(batch.length<2)return null;
   return <nav className="qds-map-batch" aria-label="选择地图链接">{batch.map((url,i)=>{
     const entry=placeClip(url,batch),item=entry.link;
-    const mode=item?.kind==='route'&&item.provider==='amap'&&item.mode?{driving:'驾车',transit:'公交',walking:'步行',bicycling:'骑行'}[item.mode]:'';
+    const mode=item?.kind==='route'&&item.provider==='amap'&&item.mode?{driving:'驾车',transit:'公交',walking:'步行',bicycling:'骑行',motorcycling:'摩托车'}[item.mode]:'';
     return <button key={url} type="button" aria-pressed={i===part} onClick={()=>choose(i)}>
       {i+1} · {item?.kind==='route'?mode||'路线':item?.kind==='place'?(entry.fields.name||item.place.label).slice(0,16)||'子地点':'链接'}</button>;
   })}</nav>;
@@ -73,14 +113,14 @@ export function MapBatchTabs({batch,part,choose}:{batch:string[];part:number;cho
 export function MapImportWait({link,reading}:{link:MapLink;reading:MapReading}){
   return <section className="qds-import-wait" role="status">
     {link.kind==='route'&&<strong>{routeTitle(link)}{link.mode&&' · '+modeName[link.mode]}</strong>}
-    {reading.loading?(link.kind==='short'?'正在展开地图链接…':'正在读取路线、票价和周边地点…'):reading.error}
+    {reading.loading?(link.kind==='short'?'正在展开地图链接…':link.provider==='amap'?'正在读取高德路线，若需登录将打开验证页面…':'正在读取路线、票价和周边地点…'):reading.error}
     {!reading.loading&&<button type="button" className="qds-text" onClick={reading.retry}>重试</button>}
     <br/><a href={link.url} target="_blank" rel="noreferrer">打开原链接 ↗</a>
   </section>;
 }
 
-export function MapImportPanel({route,selected,select,refresh,close,verify,view,addNearby,onSaved}:{
-  verify?:()=>void;view?:()=>void;addNearby?:(text:string)=>void;onSaved?:()=>void;
+export function MapImportPanel({route,selected,select,refresh,close,verify,replace,view,addNearby,onSaved}:{
+  verify?:()=>void;replace?:(url:string)=>void;view?:()=>void;addNearby?:(text:string)=>void;onSaved?:()=>void;
   route:MapRoutePreview;selected:number;select:(index:number)=>void;refresh:()=>void;close:()=>void;
 }){
   const {note,studio,notify,capturePlace}=useStudio();
@@ -113,24 +153,57 @@ export function MapImportPanel({route,selected,select,refresh,close,verify,view,
   const nearCount=route.nearby.length||topics.length;
   const approximate=route.stops.some(s=>s.approximate);
   const partial=active&&(!active.steps.length||active.steps.some(s=>s.railwayFrom||!s.railway&&!s.coordinates?.length));
+  const shortcuts=routeHighlights(route.options);
+  const alternative=replace&&alternateTwoWheeler(route);
+  const waiting=route.verification==='waiting';
+  const gate=!!verify&&(route.verification||bookmark);
+  const [folded,fold]=useState(false);
+  function choose(i:number,jump=false){
+    const collapse=!jump&&selected===i&&!folded;
+    fold(collapse);
+    select(i);
+    if(collapse)return;
+    requestAnimationFrame(()=>{
+      const row=options.current?.querySelector<HTMLElement>('article[data-selected]');
+      const scroll=row?.closest('.qds-map-options')||options.current?.closest('.qds-ride');
+      if(!row||!scroll)return;
+      if(jump)row.querySelector('button')?.focus({preventScroll:true});
+      const bounds=scroll.getBoundingClientRect(),item=row.getBoundingClientRect();
+      const room=bounds.height-65;
+      if(item.top<bounds.top||item.bottom>bounds.top+room)
+        scroll.scrollTop+=item.top-bounds.top-8;
+    });
+  }
   return <section className="qds-ride" aria-label="导入地图路线">
-    <header><h3>{routeTitle(route)}</h3>
-      <div><small>{join(modeName[route.mode],bookmark?'仅起终点':route.options.length+' 个方案',stamp(route)+' 查询')}</small>
+    <header>
+      <h3>{routeTitle(route)}</h3>
+      <div className="qds-ride-meta">
+        <small role="status">{join(mapProvider(route),modeName[route.mode],bookmark?'仅起终点':route.options.length+' 个方案')}</small>
+        {alternative&&<button type="button" className="qds-text" data-mode={route.mode} disabled={working} onClick={()=>replace?.(alternative.url)}>
+          <Icon name={route.mode==='motorcycling'?'cycling':'motorcycle'} size={14}/>{alternative.label}</button>}
         {!!nearCount&&<button className="qds-text" type="button" onClick={()=>{
           nearby.current?.scrollIntoView({block:'nearest'});nearby.current?.querySelector<HTMLElement>('button,a')?.focus({preventScroll:true});
-        }}>周边 {nearCount}{!route.nearby.length&&' 类'} ↓</button>}</div>
+        }}>周边 {nearCount}{!route.nearby.length&&' 类'} <Icon name="chevron-down" size={12}/></button>}
+      </div>
     </header>
-    {route.notice&&<p role="status">{route.notice}</p>}
-    {route.verification&&verify&&<button type="button" className="qds-action qds-amap-verify" onClick={verify}>
-      <Icon name="external" size={14}/>{route.verification==='waiting'?'我已验证，继续读取':'去高德验证'}</button>}
-    {bookmark&&<p>{existing?.options.length?'此前保存的方案仍可查看。':'地图只标出起终点，未取得实际线路。'}</p>}
-    <div className="qds-ride-options" ref={options}>{route.options.map((o,i)=><OptionRow key={i} option={o} active={i===selected}
-      index={i} choose={()=>{
-        select(i);
-        requestAnimationFrame(()=>options.current?.querySelector('article[data-selected]')?.scrollIntoView({block:'nearest'}));
-      }}/>)}</div>
+    {gate?<div className="qds-ride-gate" data-waiting={waiting||undefined}>
+      <div className="qds-ride-gate-heading"><Icon name={waiting?'lock':'map'} size={17}/>
+        <strong>{waiting?'在高德完成登录或验证':'在高德查看完整方案'}</strong></div>
+      <p role="status">{route.notice}</p>
+      <button type="button" className="qr-primary-action" onClick={verify} disabled={working}>
+        <Icon name={waiting?'arrow-right':'external'} size={15}/>{waiting?'我已验证，继续读取':'去高德验证'}</button>
+    </div>:route.notice&&<p role="status">{route.notice}</p>}
+    {bookmark&&<p>{existing?.options.length?'此前保存的方案仍可查看。':'地图仅标出起终点，未取得实际线路。'}</p>}
+    {shortcuts.length>0&&<nav className="qds-ride-jumps" aria-label="路线比较">
+      {shortcuts.map(s=><button key={s.label} type="button" aria-pressed={selected===s.index} onClick={()=>choose(s.index,true)}>
+        {s.label==='最快'&&<Icon name="clock" size={13}/>}{s.label}<b>{s.value}</b>
+      </button>)}
+    </nav>}
+    <div className="qds-ride-options" ref={options}>{route.options.map((o,i)=><OptionRow key={i} option={o}
+      active={i===selected} open={i===selected&&!folded} index={i} choose={()=>choose(i)}/>)}</div>
+
     {active&&<p>{join(approximate?'高德坐标已近似转换':undefined,partial?'无轨迹路段按站点示意':undefined,
-      route.mode==='transit'?'班次和票价以出发日为准':undefined)}</p>}
+      route.mode==='transit'?'班次和票价以出发日为准':undefined,stamp(route)+' 查询')}</p>}
     {!!nearCount&&<section className="qds-ride-near" ref={nearby}>
       <h4>{route.heading||'探索'+route.stops.at(-1)?.label+'周边'}</h4>
       {!!topics.length&&<nav aria-label="在高德地图探索终点周边" className="qds-amap-topics">
@@ -147,14 +220,14 @@ export function MapImportPanel({route,selected,select,refresh,close,verify,view,
     </section>}
     <div className="qds-ride-source">
       <a href={route.url} target="_blank" rel="noreferrer">{mapProvider(route)} ↗</a>
-      {!removing&&<small>路线仅账号可见</small>}
+      {!removing&&<small><Icon name="lock" size={12}/>路线仅账号可见</small>}
       {existing&&<button className="qds-text" type="button" disabled={working} onClick={()=>confirm(!removing)}>{removing?'取消':'移除路线'}</button>}
       {removing&&<button className="qds-text" type="button" disabled={working} onClick={()=>void save(true)}>确认移除</button>}
     </div>
     <footer>
-      <button type="button" className="qds-text" onClick={refresh} disabled={working}>重新查询</button>
+      <button type="button" className="qds-text" title={stamp(route)+' 查询'} onClick={refresh} disabled={working}><Icon name="refresh" size={13}/>重新查询</button>
       {view&&<button type="button" className="qds-text" onClick={view} disabled={working}><Icon name="map" size={15}/>在地图上查看</button>}
-      <button type="button" className="qr-primary-action" onClick={()=>void save()} disabled={working||!!saved||!active&&(!bookmark||!!existing?.options.length)}>
+      <button type="button" className={bookmark?'qds-action qds-endpoints':'qr-primary-action'} onClick={()=>void save()} disabled={working||!!saved||!active&&(!bookmark||!!existing?.options.length)}>
         <Icon name={saved?'check':'plus'} size={14}/>{working?'处理中':saved?'已保存':bookmark?'仅存起终点':existing?'更新路线':'保存路线'}
       </button>
     </footer>

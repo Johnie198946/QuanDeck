@@ -1,5 +1,32 @@
 // These functions are serialized into the task's Ego Lite space. Read only
 // the rendered route list, the selected detail and public nearby controls.
+export function amapBlocked(text){
+  // A generic 登录 link in the header is not an access barrier.
+  return /(?:扫码登录|请先登录|登录后(?:继续|才可|查看路线|使用路线)|验证后继续|拖动到最右边|验证码拦截|滑动下方滑块|验证失败[，,]点击框体重试|请完成(?:安全|滑块|人机)验证)/.test(
+    text===undefined?document.body?.innerText||'':String(text));
+}
+
+export function sameAmapPage(input,href){
+  const original=new URL(input.url),current=new URL(href);
+  if(current.origin!==original.origin||current.username||current.password)return false;
+  if(current.href===original.href)return true;
+  const poi=current.pathname.match(/^\/(?:ssr\/)?place\/([A-Z0-9]+)\/?$/)?.[1];
+  if(input.poi&&poi)return input.poi===poi&&current.searchParams.getAll('id').every(id=>id===poi);
+  // AMap can reorder the parameters or round them after sign-in. Only
+  // resume a web route with the same two pins, mode, POIs and strategy.
+  if(input.kind!=='route'||![original,current].every(u=>/^\/(?:ssr\/)?dir\/?$/.test(u.pathname)))return false;
+  const a=original.searchParams,b=current.searchParams;
+  if(!a.has('type'))return false;
+  for(const key of ['flat','flon','dlat','dlon']){
+    if(![a,b].every(q=>q.getAll(key).length===1&&/^-?\d{1,3}(?:\.\d+)?$/.test(q.get(key)))||
+      Math.abs(+a.get(key)-Number(b.get(key)))>.000001)return false;
+  }
+  for(const key of ['type','policy','dateTime','coordinate','fid','did','via','waypoints']){
+    if(a.getAll(key).length>1||b.getAll(key).length>1||a.get(key)!==b.get(key))return false;
+  }
+  return true;
+}
+
 export function amapList(){
   const visible=node=>node.getClientRects().length;
   // The visible plan card supplies the same points AMap draws on its
@@ -23,13 +50,18 @@ export function amapList(){
       return {parts:plan.segmentlist.slice(0,30).map(s=>({mode:s.type==='walk'||s.type==='transfer'?'walking':
         s.type==='subway'||s.type==='railway'?'rail':s.type==='bus'?'bus':undefined,points:slim(s.path)}))};
     }
-    if(Array.isArray(plan.roads)){
-      const steps=plan.roads.slice(0,140).flatMap(r=>Array.isArray(r.steps)?r.steps:[]).slice(0,300);
+    if(Array.isArray(plan.roads)||Array.isArray(plan.steps)){
+      // Driving is grouped by road. Bicycles and motorcycles carry an
+      // ordered list of instructions and polylines on the plan itself.
+      const steps=Array.isArray(plan.roads)&&plan.roads.length?
+        plan.roads.slice(0,140).flatMap(r=>Array.isArray(r.steps)?r.steps:[]).slice(0,300):(plan.steps||[]).slice(0,300);
       const points=steps.flatMap(s=>typeof s.polyline==='string'?s.polyline.split(';',2000).map(pair=>pair.split(',')):[]);
       return {drive:slim(points),instructions:steps.map(s=>typeof s.instruction==='string'?s.instruction.slice(0,130):'').filter(Boolean).slice(0,100)};
     }
   }
   const rows=[...document.querySelectorAll('[class*="BusRoutePlanItem_busRoutePlanItem"],[class*="CarOrWalkRoutePlanItem_routePlanItem"]')].filter(visible);
+  const active=[...document.querySelectorAll('[class*="NavigationTypeSelector_active"] img[alt]')].find(visible);
+  const selected=({驾车:'driving',公交:'transit',步行:'walking',骑行:'bicycling',摩托车:'motorcycling'})[active?.alt];
   const cards=rows.slice(0,8).map(row=>{
     const pick=key=>row.querySelector('[class*="'+key+'"]')?.innerText?.trim();
     const lines=[...row.querySelectorAll('[class*="BusRoutePlanItem_busLineTag"]')].map(el=>{
@@ -39,7 +71,7 @@ export function amapList(){
     });
     let shape;
     try{shape=geometry(row)}catch{/* A readable summary is still useful. */}
-    return {text:row.innerText.slice(0,1300),web:true,lines,shape,via:pick('RoutePlanItem_roadRow'),tag:pick('RoutePlanItem_tag'),
+    return {text:row.innerText.slice(0,1300),web:true,selected,icon:selected?active.src:undefined,lines,shape,via:pick('RoutePlanItem_roadRow'),tag:pick('RoutePlanItem_tag'),
       length:pick('RoutePlanItem_infoRow'),walking:pick('BusRoutePlanItem_walkDistance')};
   });
   const heading=document.querySelector('[class*="ExploreDestinationCard_title"]')?.innerText;
@@ -49,7 +81,7 @@ export function amapList(){
 
 export function amapDetail(){
   const bus=document.querySelector('[class*="BusRouteDetail_main"]');
-  const car=document.querySelector('[class*="CarRouteDetail_main"],[class*="WalkRouteDetail_main"]');
+  const car=document.querySelector('[class*="CarRouteDetail_main"],[class*="WalkRouteDetail_main"],[class*="MotorRouteDetail_main"],[class*="RideRouteDetail_main"],[class*="CyclingRouteDetail_main"]');
   if(!bus&&!car)return;
   const root=bus||car;
   const value=(el,prefix)=>el?.querySelector('[class*="'+prefix+'"]')?.innerText?.trim();
@@ -96,7 +128,7 @@ export async function readAmapPlans(page,list,detail){
   for(const [index,card] of out.cards.entries()){
     if(Date.now()-start>20700)break;
     try{
-      await page.snapshot({scope:'full_page'});
+      if(amapBlocked(await page.snapshot({scope:'full_page'})))return {partial:true};
       const key=card.text.replace(/\s*详情\s*$/,'').trim();
       const clicked=await page.evaluate(({key,index})=>{
         const rows=[...document.querySelectorAll('[class*="BusRoutePlanItem_busRoutePlanItem"],[class*="CarOrWalkRoutePlanItem_routePlanItem"]')].filter(x=>x.getClientRects().length);
@@ -110,16 +142,17 @@ export async function readAmapPlans(page,list,detail){
         const button=document.querySelector('[class*="RoutePlanItem_detailLink"]');
         return button?.parentElement?.innerText.replace(/\s*详情\s*$/,'').trim()===key;
       },key,{timeout:1600});
-      await page.snapshot({scope:'full_page'});
+      if(amapBlocked(await page.snapshot({scope:'full_page'})))return {partial:true};
       await page.click('[class*="RoutePlanItem_detailLink"]',{timeout:1800});
       await page.waitForFunction(()=>document.querySelector('[class*="RouteDetailHeader_backButton"]'),undefined,{timeout:2400});
       const data=await page.evaluate(detail);
       if(data)card.sheet=data;
-      await page.snapshot({scope:'full_page'});
+      if(amapBlocked(await page.snapshot({scope:'full_page'})))return {partial:true};
       await page.click('[class*="RouteDetailHeader_backButton"]',{timeout:1600});
       await page.waitForFunction(()=>!document.querySelector('[class*="RouteDetailHeader_backButton"]')&&
         document.querySelector('[class*="RoutePlanItem_detailLink"]'),undefined,{timeout:2000});
     }catch{
+      if(await page.evaluate(amapBlocked).catch(()=>false))return {partial:true};
       if(await page.evaluate(()=>!!document.querySelector('[class*="RouteDetailHeader_backButton"]')).catch(()=>true))break;
     }
   }

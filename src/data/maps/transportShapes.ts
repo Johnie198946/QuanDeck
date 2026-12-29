@@ -3,6 +3,8 @@ import type { AtlasMode } from './confirmedRoute';
 
 // Both the live route controls and exported drawings use these 24-point transport glyphs.
 export const airplanePath = symbols.airplane;
+// AMap's motorcycle is a separate mode from a bicycle and a car.
+export const motorcyclePath='M8.5 16.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0Zm14 0a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0ZM5 16.5l4-6.8h2.3L13 8h3.4M19 16.5l-4-12H12m5 4h2.5M2 8.2h5l4.5 8.3H5m6.5 0 5.2-7';
 type Shape = {tag:'path'|'circle'|'rect'; attrs:Record<string,string|number>};
 const path=(d:string, extra:Record<string,string|number>={}):Shape=>({tag:'path',attrs:{d,...extra}});
 const wheel=(cx:number,cy:number,r:number):Shape=>({tag:'circle',attrs:{cx,cy,r}});

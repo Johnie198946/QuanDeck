@@ -331,9 +331,9 @@ function CaptureRoute({link,reading,back,replace,leave,batch,onSaved}:{
   }}>
     <div className="qds-capture-route-head">
       <button ref={button} type="button" className="qds-text qds-route-back" onClick={returnToPlace}><Icon name="chevron-left" size={14}/>返回填写地点</button>
-      <small>{link.provider==='amap'?'高德地图':'Google Maps'}</small>
+      {!route&&<small>{link.provider==='amap'?'高德地图':'Google Maps'}</small>}
     </div>
-    {route?<MapImportPanel key={route.checkedAt} route={route} selected={selected} select={select} close={returnToPlace}
+    {route?<MapImportPanel key={route.checkedAt} route={route} selected={selected} select={select} close={returnToPlace} replace={replace}
       refresh={()=>{select(0);reading.retry()}} verify={reading.verify&&(()=>{select(0);reading.verify?.()})}
       addNearby={add} onSaved={onSaved} view={leave&&(()=>{leave();showMapRoute({route,selected,batch:batch?.includes(route.url)?batch:undefined})})}/>:
       <MapImportWait link={link} reading={reading}/>}

@@ -24,7 +24,7 @@ function stepInfo(row){
   if(info[1]?.startsWith(info[0]+' '))info.shift();
   const service=info.filter((s,i)=>!i||!info[i-1].startsWith(s+' ')).join(' · ')||safe(row.description);
   const mode=/新干线|新幹線|高铁|高鐵|shinkansen/i.test(row.style?.vehicle||'')?'rail':
-    ['walking','bus','rail','ferry','driving','bicycling'].includes(row.mode)?row.mode:'transit';
+    ['walking','bus','rail','ferry','driving','bicycling','motorcycling'].includes(row.mode)?row.mode:'transit';
   const number=typeof row.number==='string'&&/^\d{1,6}[A-Z]{0,3}$/i.test(row.number)&&
     /^https:\/\/timetable\.jr-odekake\.net\/train-timetable\/\d+\?date=\d{8}$/.test(row.source)?row.number:undefined;
   const serviceCode=mode==='rail'?info.find(s=>/^(?:[\p{L}ー-]+(?:\s+[\p{L}ー-]+){0,2})\s+\d{1,4}\s*号?$/u.test(s)):
@@ -36,6 +36,7 @@ function stepInfo(row){
 // The AMap website shows a road fee inside the driving summary and a
 // ticket inside the transit summary. Neither number is a taxi quote.
 function amapCard(card,mode,stops){
+  if(card.selected&&card.selected!==mode)return;
   const destination=stops.at(-1)?.label;
   const eta=safe(card.text?.normalize('NFKC').match(duration)?.[0],48);
   if(!eta)return;
@@ -60,7 +61,8 @@ function amapCard(card,mode,stops){
   });
   const via=transit?lines.map(s=>safe(s.info?.[0])).filter(Boolean).join(' → '):safe(card.via,165)?.replace(/^途经[：:]\s*/u,'');
   const geometry=card.shape;
-  if(!transit)steps.push({mode,style:mapLineStyle(mode),service:mode==='driving'?'驾车':mode==='walking'?'步行':'骑行',duration:eta,distance,stops:[],
+  if(!transit)steps.push({mode,style:mapLineStyle(mode,{icon:card.icon}),
+    service:({driving:'驾车',walking:'步行',motorcycling:'摩托车',bicycling:'骑行'})[mode],duration:eta,distance,stops:[],
     instructions:list(geometry?.instructions?.length?geometry.instructions:sheet?.instructions).slice(0,100).map(s=>safe(s)).filter(Boolean)});
   const parts=transit?list(geometry?.parts):[{mode,points:geometry?.drive}];
   if(parts.length===steps.length&&parts.every((part,i)=>part?.mode===steps[i].mode)){

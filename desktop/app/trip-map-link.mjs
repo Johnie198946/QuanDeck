@@ -75,8 +75,10 @@ function webRoute(q){
   for(const key of ['flat','flon','fname','fid','dlat','dlon','dname','did','type','dateTime','policy']){
     if(q.getAll(key).length>1)return;
   }
-  if(!/^[0-3]$/.test(q.get('type'))||q.has('coordinate')&&!/^(?:gaode|gcj02)$/i.test(q.get('coordinate')))return;
-  const mode=['driving','transit','walking','bicycling'][Number(q.get('type'))];
+  // The desktop SSR tabs are not numbered in visual order. Cycling is 3
+  // and motorcycle is 4. Never send a motorcycle share to a cycling API.
+  if(!/^[0-4]$/.test(q.get('type'))||q.has('coordinate')&&!/^(?:gaode|gcj02)$/i.test(q.get('coordinate')))return;
+  const mode=['driving','transit','walking','bicycling','motorcycling'][Number(q.get('type'))];
   const stops=[];
   for(const side of ['f','d']){
     const gcj=q.get(side+'lon')+','+q.get(side+'lat');
@@ -190,13 +192,13 @@ export function mapLineStyle(mode,raw){
   const type=typeof raw?.vehicle==='string'?raw.vehicle.slice(0,35):'';
   const vehicle=mode==='rail'?/地铁|地下鉄|地鐵|metro|subway/i.test(type)?'subway':
     /轻轨|輕軌|電車軌道|路面電車|有轨|tram|light rail/i.test(type)?'tram':'train':
-    mode==='bicycling'?'cycling':mode==='transit'&&type==='ferry'?'ferry':['bus','walking','cycling','ferry','driving'].includes(mode)?mode:'transit';
+    mode==='bicycling'?'cycling':mode==='motorcycling'?'motorcycle':mode==='transit'&&type==='ferry'?'ferry':['bus','walking','cycling','ferry','driving'].includes(mode)?mode:'transit';
   const fallback={train:'#2366a3',subway:'#147958',tram:'#75489c',bus:'#ae501a',walking:'#596474',
-    ferry:'#036f89',driving:'#3f63bc',cycling:'#247553',transit:'#326d82'};
+    ferry:'#036f89',driving:'#3f63bc',cycling:'#247553',motorcycle:'#6651ab',transit:'#326d82'};
   const color=normalize(raw?.color);
   const icon=raw?.icon;
   const allowed=typeof icon==='string'&&(/^https:\/\/maps\.gstatic\.com\/mapfiles\/transit\/iw2\/svg\/(?:[\w-]{1,60}\/){0,5}[\w-]{1,80}\.svg$/.test(icon)||
-    /^https:\/\/ssr-next\.amap\.com\/static\/amap-pc-ssr\/production\/[a-f0-9]{6,32}\/_next\/static\/media\/ic-(?:subway|walk|bus|train|car|bike|ferry)(?:-[a-z]{1,10})?\.[a-f0-9]{6,32}\.svg$/.test(icon));
+    /^https:\/\/ssr-next\.amap\.com\/static\/amap-pc-ssr\/production\/[a-f0-9]{6,32}\/_next\/static\/media\/ic-(?:subway|walk|bus|train|car|bike|cycling|motor|ferry)(?:-[a-z]{1,10})?\.[a-f0-9]{6,32}\.svg$/.test(icon));
   return {vehicle,color:color||fallback[vehicle],sourceColor:!!color&&raw?.sourceColor!==false,
     ...allowed&&{icon}};
 }
@@ -205,7 +207,7 @@ export function mapLineStyle(mode,raw){
 export function mapLineSymbol(style,symbols){
   const {vehicle,color,icon}=style;
   const label={train:'列车',subway:'地铁',tram:'有轨电车',bus:'公交',walking:'步行',
-    ferry:'轮渡',cycling:'骑行',driving:'驾车',transit:'公共交通'}[vehicle];
+    ferry:'轮渡',cycling:'骑行',motorcycle:'摩托车',driving:'驾车',transit:'公共交通'}[vehicle];
   const node=document.createElement('div');
   node.setAttribute('role','img');
   node.setAttribute('aria-label',label);

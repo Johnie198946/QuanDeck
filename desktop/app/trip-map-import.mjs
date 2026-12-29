@@ -25,15 +25,17 @@ function command(binary,args,script,timeout){
 export function mapBrowser(findBrowser,run=command){
   const waiting=new Map();
   return async(input,action)=>{
-    if(input.provider!=='amap'||!action)return openMapLink(input,findBrowser,run);
+    if(input.provider!=='amap'||input.kind==='short')return openMapLink(input,findBrowser,run);
     const id=createHash('sha256').update(input.url).digest('hex');
     for(const [key,row] of waiting)if(row.until<Date.now())waiting.delete(key);
     const prior=waiting.get(id);
-    if(action==='verify'&&prior)return {partial:true,verification:'waiting'};
-    if(action==='resume'&&!prior)return {partial:true};
+    if(action!=='resume'&&prior)return {partial:true,verification:'waiting'};
+    if(action==='resume'&&!prior)return {expired:true};
     if(!prior&&waiting.size>=8)throw Error('请先完成已打开的高德验证。');
     const name=prior?.name||'QuanDeck AMap '+randomUUID();
-    const result=await openMapLink(input,findBrowser,run,{name,action});
+    const result=await openMapLink(input,findBrowser,run,{name,action:action||'read'}).catch(error=>{
+      waiting.delete(id);throw error;
+    });
     if(result?.verification==='waiting')waiting.set(id,{name,until:Date.now()+15*60000});
     else waiting.delete(id);
     return result;
@@ -49,9 +51,11 @@ export async function openMapLink(input,findBrowser,run=command,handoff){
   try{
     const output=await run(binary,['nodejs'],mapBrowserScript(name,input,false,handoff?.action),58000);
     const line=output.split(/\r?\n/).map(s=>s.trim()).find(l=>l.startsWith('QD_MAP_DATA '));
+    if(!line&&/complete (?:the )?onboarding|完成首次使用引导/i.test(output))
+      throw Object.assign(Error('请完成 Ego Lite 首次使用引导。'),{code:'EGO_SETUP'});
     if(!line)throw Error('地图没有返回可识别的内容。');
     const data=JSON.parse(line.slice('QD_MAP_DATA '.length));
-    handedOff=handoff?.action==='verify'&&data.verification==='waiting';
+    handedOff=!!handoff&&(data.verification==='waiting'||data.expired);
     return data;
   }finally{
     // A separate round closes only the pages owned by this exact request.
@@ -120,7 +124,7 @@ export function createMapImporter({browse,google,amap,fetcher,compress,profileDi
     return {...preview,photoKey,photoCount:photos.length};
   }
   async function read(input,action){
-    if(!action&&input.provider==='amap'&&input.kind!=='short'){
+    if(!action&&input.provider==='amap'&&input.kind!=='short'&&input.mode!=='motorcycling'){
       const result=await amap?.(input).catch(()=>undefined);
       if(result)return remember(result,undefined,undefined,input);
     }
@@ -132,7 +136,9 @@ export function createMapImporter({browse,google,amap,fetcher,compress,profileDi
        (!final||final.provider!=='amap'||final.kind!==input.kind||data.partial))
       data={partial:!!data.partial};
     if(input.provider==='amap'&&input.kind==='route'&&final?.kind==='route'&&input.stops.some(s=>s.gcj)){
-      const moved=final.mode!==input.mode||input.stops.length!==final.stops.length||input.stops.some((s,i)=>{
+      const type=new URL(input.url).searchParams.get('type');
+      const moved=final.mode!==input.mode||type!=null&&new URL(final.url).searchParams.get('type')!==type||
+        input.stops.length!==final.stops.length||input.stops.some((s,i)=>{
         const other=final.stops[i];
         return s.gcj&&(!other?.gcj||Math.hypot(s.lat-other.lat,s.lon-other.lon)>.0001);
       });
@@ -140,22 +146,30 @@ export function createMapImporter({browse,google,amap,fetcher,compress,profileDi
     }
     if(input.kind==='short'&&(!final||final.provider!==input.provider||final.kind==='short'))
       throw Error('未能展开地图短链接。请在 Ego Lite 中打开后复制完整链接。');
-    if(input.kind==='short'&&input.provider==='amap'){
+    if(input.kind==='short'&&input.provider==='amap'&&final.mode!=='motorcycling'){
       const result=await amap?.(final).catch(()=>undefined);
       if(result)return remember(result,undefined,undefined,input);
     }
+    // Verification is bound to the validated destination, never to a
+    // redirector that may send a subsequent request to another place.
+    if(input.kind==='short'&&input.provider==='amap'&&data.partial)return read(final,'verify');
     const guide=details.status==='fulfilled'&&details.value||
       (input.provider==='google'&&input.kind==='short'&&final?.kind==='place'?await google?.(final.place).catch(()=>undefined):undefined);
     const result=readMapResult(input,data,guide);
     if(result.candidates)return result;
     if(result.kind==='route'&&result.options.length)await attachMapTracks(result,profileDir).catch(()=>{});
     if(page.status==='rejected'&&!guide)result.notice='未能通过 Ego Lite 打开地图，已保留链接内的信息。';
-    if(input.provider==='amap'&&!data?.name&&!data?.cards?.length){
+    if(input.provider==='amap'&&(result.kind==='route'?!result.options.length:!data?.name)){
       result.verification=data?.verification==='waiting'?'waiting':'available';
-      result.notice=(data?.partial?'高德网页需要登录或验证。':'高德暂未返回详情。')+'已保留链接信息，可在设置中配置高德地图 Web 服务后重试。';
-      if(result.verification==='waiting')result.notice='请在 Ego Lite 中用高德地图扫码，完成验证后点「我已验证，继续读取」。';
-      if(action&&page.status==='rejected')result.notice='无法连接本次验证页面。请确认 Ego Lite 已启动并重试。';
-      if(data?.moved)result.notice='高德网页改变了路线或起终点，未采用这批方案。已保留分享链接中的位置。';
+      if(result.verification==='waiting'){
+        result.notice=data.moved?'当前页面与分享链接不一致。请在原来的 Ego Lite 窗口返回该高德页面，再继续读取。':
+          '请在刚打开的 Ego Lite 窗口登录高德或完成验证。看到'+(result.kind==='route'?'路线方案':'地点详情')+'后，保留页面并返回这里继续。';
+      }else if(data?.expired)result.notice='上次验证窗口已关闭或过期，请重新打开高德。';
+      else if(page.status==='rejected')result.notice=page.reason?.code==='EGO_SETUP'?'请先完成 Ego Lite 首次使用引导，再打开高德。':
+        '无法连接 Ego Lite。请确认浏览器已安装并启动，再打开高德。';
+      else if(data?.moved)result.notice='高德网页改变了路线或起终点，未采用这批方案。请在高德核对原路线。';
+      else if(data?.partial)result.notice='高德需要登录或验证。请在 Ego Lite 完成后回来继续。';
+      else result.notice=(result.kind==='route'?'尚未读到路线方案。':'尚未读到地点详情。')+'请打开高德查看，若页面要求登录，请先完成登录。';
     }
     if(catalog&&result.kind==='place'&&!data?.name&&!guide&&result.verification!=='waiting'){
       const old=await sharedVenue(input.kind==='short'?final:input,catalog()).catch(()=>undefined);

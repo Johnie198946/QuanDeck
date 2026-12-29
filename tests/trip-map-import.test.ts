@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import {mapLink,amapPoint,mapLineStyle} from '../desktop/app/trip-map-link.mjs';
 import {mapBatch,mapShareOnly,placeClip,checkedPlaceUrl,validatePlace} from '../src/data/tripPlaceCapture';
-import {amapLayers,changeMapRoute,endpointsOnly,importedRoute,nearbyLink,type MapRoutePreview} from '../src/data/tripMapImport';
+import {alternateTwoWheeler,amapLayers,changeMapRoute,endpointsOnly,importedRoute,nearbyLink,type MapRoutePreview} from '../src/data/tripMapImport';
 import {railSource,publicTripLayers} from '../src/data/maps/publicTrip';
 import {newStudio} from '../src/data/travelStudio';
+import {arrivalDay,routeMinutes,routeHighlights,transitChanges} from '../src/data/tripRouteComparison';
 
 const place='https://www.google.com/maps/place/'+encodeURIComponent('西浜湯')+'+'+encodeURIComponent('別館')+
   '/@35.0964379,132.349762,17z/data=!4m10!3d35.0963933!4d132.349665!16s%2Fg%2Fexample?entry=ttu&g_ep=abc';
@@ -46,6 +47,33 @@ for(const share of [place,route,airportShare,markdown(airportShare),markdown(air
 for(const other of ['解释一下 '+route,place+' 有什么好玩的',airportShare+'&token=private',
   'https://www.amap.com.invalid/ssr/place/BEXAMPLE06','https://example.org/',place+'\n请比较一下'])assert.equal(mapShareOnly(other),false);
 const driving=toAirport+'&type=0&policy=1',transit=toAirport+'&type=1&policy=0&dateTime=now';
+const motorcycle=toAirport+'&type=4&policy=0';
+for(const text of [motorcycle,markdown(motorcycle),new URL(motorcycle).href]){
+  assert.ok(mapShareOnly(text));
+  const link=placeClip(text).link;
+  assert.ok(link?.kind==='route'&&link.mode==='motorcycling'&&link.provider==='amap');
+  assert.equal(link.url,new URL(motorcycle).href);
+  assert.equal(link.policy,'0');
+  assert.equal(link.stops[0].gcj,'116.390000012345,39.870000012345');
+  assert.equal(link.stops[1].poi,'BEXAMPLE06');
+  const moto={...link,mode:link.mode,checkedAt:new Date().toISOString(),options:[],nearby:[]};
+  assert.equal(endpointsOnly(moto),true);
+  const bike=mapLink(alternateTwoWheeler(moto)?.url);
+  assert.ok(bike?.kind==='route'&&bike.mode==='bicycling');
+  assert.deepEqual(bike.stops,moto.stops);
+  assert.equal(new URL(moto.url).searchParams.get('type'),'4');
+  const leg={mode:link.mode,coordinates:link.stops.map(s=>[s.lon!,s.lat!] as [number,number]),stops:[]};
+  const full={...moto,options:[{mode:link.mode,steps:[leg],eta:'24分钟'}]};
+  const studio=newStudio('海湾',true);
+  changeMapRoute(studio,studio,full,0);
+  const saved=structuredClone(studio.mapRoutes![0]);
+  const track=amapLayers(importedRoute(saved,0)).paths[0];
+  assert.equal(saved.mode,'motorcycling');
+  assert.equal(track.mode,'motorcycling');
+  assert.equal(track.style?.vehicle,'motorcycle');
+  assert.ok(track.localOnly&&!track.schematic);
+}
+assert.deepEqual(mapBatch(markdown(motorcycle)+' 和'+markdown(transit)),[new URL(motorcycle).href,new URL(transit).href]);
 const sub=web+'place/BEXAMPLE00/poi_detail?source=sub_poi_navi&name=海湾机场&id=BEXAMPLE06';
 const examples=['Bay+Plaza购物中心','北岸自然保护区','滨海乐园','Sand+Bakery%28海湾店%29','湾前%28地铁站%29'].map((name,i)=>
   web+'place/'+(i===4?'BV99900001':'BEXAMPLE0'+(i+1))+'?source=map&name='+name);
@@ -68,7 +96,8 @@ assert.equal(trip.stops[0].gcj,'116.390000012345,39.870000012345');
 assert.equal(trip.stops[1].poi,'BEXAMPLE06');
 assert.deepEqual(trip.stops.map(s=>s.label),['我的位置','海湾机场T2航站楼']);
 assert.equal(mapLink(transit.replace('/ssr',''))?.kind,'route');
-for(const invalid of [web+'place/XYZ',sub.replace('&id=','&other='),sub+'&id=BEXAMPLE04',
+for(const invalid of [web+'place/XYZ',sub.replace('&id=','&other='),sub+'&id=BEXAMPLE04',motorcycle+'&type=1',motorcycle+'&policy=0',
+  motorcycle.replace('type=4','type=04'),motorcycle.replace('type=4','type=5'),motorcycle+'&token=private',motorcycle+'&flon=116.5',
   transit+'&flat=7',transit.replace('type=1','type=9'),driving.replace('39.92','139.92'),driving.replace('dlon=','bad='),
   transit+'&coordinate=wgs84',transit+'&token=leak',web+'admin/console']){
   assert.equal(mapLink(invalid),undefined);
@@ -154,3 +183,25 @@ const schematic=publicTripLayers(importedRoute(stationOnly,0)).paths[0];
 assert.equal(schematic.schematic,true);
 assert.equal(schematic.mode,'rail');
 assert.deepEqual(schematic.style,line);
+
+{
+  const a={...preview.options[0],eta:'5 小时 18 分钟',departure:'23:53',arrival:'05:11',fare:'JP¥6,280起'};
+  const b={...preview.options[1],eta:'1 小时 02 分钟',departure:'05:46',arrival:'06:48',fare:'JP¥7,080起'};
+  assert.equal(routeMinutes('1時間2分'),62);
+  assert.equal(routeMinutes('1 hr 2 mins'),62);
+  assert.equal(routeMinutes('大约 2 分钟、120 米'),2);
+  assert.equal(routeMinutes('7分钟，1.1 公里'),7);
+  assert.equal(routeMinutes('5 分钟到站'),undefined);
+  assert.equal(routeMinutes('3 stops'),undefined);
+  assert.equal(arrivalDay(a),'次日');
+  assert.equal(arrivalDay(b),undefined);
+  assert.equal(arrivalDay({...a,eta:'15 分钟'}),undefined);
+  assert.equal(transitChanges(a),'直达');
+  assert.equal(transitChanges(b),'换乘 1 次');
+  assert.deepEqual(routeHighlights([a,b]).map(x=>[x.label,x.index]),[['最快',1],['最低起价',0]]);
+  assert.deepEqual(routeHighlights([a,{...b,fare:'¥50'}]).map(x=>x.label),['最快']);
+  assert.deepEqual(routeHighlights([a,{...b,fare:'JP¥8,000'}]).map(x=>x.label),['最快']);
+  assert.deepEqual(routeHighlights([a,{...b,fare:undefined,eta:'未提供'}]),[]);
+  assert.deepEqual(routeHighlights([a,{...a,fare:'JP¥8,000起',fareBasis:'其他舱位'}]),[]);
+  assert.deepEqual(routeHighlights([a,a]),[]);
+}

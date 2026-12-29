@@ -1,7 +1,7 @@
 declare module '*/trip-map-link.mjs' {
   export type MapStop={label:string;lat?:number;lon?:number;address?:string;placeId?:string;gcj?:string;poi?:string;parentPoi?:string;parentLabel?:string;approximate?:boolean};
-  export type MapMode='transit'|'walking'|'driving'|'bicycling';
-  export type LineStyle={vehicle:'train'|'subway'|'tram'|'bus'|'walking'|'driving'|'cycling'|'ferry'|'transit';
+  export type MapMode='transit'|'walking'|'driving'|'bicycling'|'motorcycling';
+  export type LineStyle={vehicle:'train'|'subway'|'tram'|'bus'|'walking'|'driving'|'cycling'|'motorcycle'|'ferry'|'transit';
     color:string;sourceColor:boolean;icon?:string};
   export function mapLineStyle(mode:string,raw?:Partial<LineStyle>):LineStyle;
   export function mapLineSymbol(style:LineStyle,symbols:Record<string,string>):HTMLDivElement;
