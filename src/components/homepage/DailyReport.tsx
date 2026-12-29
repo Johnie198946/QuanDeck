@@ -1,3 +1,4 @@
+import {recordExcerpt} from '../../data/reportRecords';
 import {useEffect, useState} from 'react';
 import type {ReportFact} from '../../data/workReport';
 import {isPlace, type Claim} from '../../data/reportBrief';
@@ -55,7 +56,7 @@ export function DailyReportView({model, draft, open, edit, finalized, claims}: {
   const empty = !outcomes && !progress && !decisions && !closed && !attention && !next && !draft.summary.trim();
   return <div className="qr-day">
     {draft.summary.trim() && <p className="qr-day-lead">{draft.summary}</p>}
-    {empty ? <section className="qr-day-empty">
+    {empty && model.context.length ? null : empty ? <section className="qr-day-empty">
       <Icon name="pencil" size={22}/>
       <h2>这一天还没有汇报内容</h2>
       {!finalized && <button type="button" onClick={edit}>写下今日成果</button>}
@@ -100,8 +101,12 @@ export function dailyReportHtml(date: string, model: DailyReport, draft: DailyDr
   const heading = '工作日报 · ' + date;
   const rows = new Map<string, ReportFact>();
   for (const item of Object.values(model).flat()) {
-    if (item.section !== 'context') for (const row of item.rows) rows.set(row.id, row);
+    for (const row of item.rows) {
+      if (!row.privateMemo && (item.section !== 'context' || row.kind==='note' || row.kind==='schedule'))
+        rows.set(row.id, row);
+    }
   }
+  const steps = new Set(model.next.flatMap(topic=>topic.rows.map(row=>row.id)));
   const body = dailyReportSections(model, draft);
   return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width">' +
     '<title>' + escape(heading) + '</title><style>body{max-width:760px;margin:5vh auto;padding:0 22px;color:#111;font:16px/1.8 system-ui}h1{font-size:24px}article{border-top:1px solid #ddd;padding:16px 0}p{white-space:pre-wrap;overflow-wrap:anywhere}h2{font-size:19px}summary{cursor:pointer}</style>' +
@@ -109,5 +114,5 @@ export function dailyReportHtml(date: string, model: DailyReport, draft: DailyDr
     body.map(({heading, lines}) => '<article>' + (heading ? '<h2>' + escape(heading) + '</h2>' : '') +
       lines.map(line => '<p>' + escape(line) + '</p>').join('') + '</article>').join('') +
     review + (evidence && rows.size ? '<details><summary>证据摘录</summary>' + [...rows.values()].map(row => '<article><b>' +
-      escape(row.title) + ' · ' + dailyLabel(row) + '</b><p>' + escape(row.detail) + '</p></article>').join('') + '</details>' : '') + '</html>';
+      escape(row.title) + ' · ' + dailyLabel(row) + '</b><p>' + escape(recordExcerpt(row,steps.has(row.id))) + '</p></article>').join('') + '</details>' : '') + '</html>';
 }

@@ -1,3 +1,4 @@
+import {recordExcerpt} from '../../data/reportRecords';
 import type { ReportFact } from '../../data/workReport';
 import { weeklyFactLabels, type WeeklyCard, type WeeklyFact, type WeeklyReport } from '../../data/weeklyWorkReport';
 
@@ -45,7 +46,7 @@ function evidenceList(rows: ReportFact[], excerpts: boolean) {
     const changes = isWeekly(row) && excerpts
       ? [row.before && '修改前：' + row.before, row.after && '修改后：' + row.after].filter(Boolean).join('\n') : '';
     const label = isWeekly(row) ? weeklyFactLabels[row.weeklyKind] : undefined;
-    const details = excerpts ? [row.detail, changes].filter(Boolean).join('\n') : '';
+    const details = excerpts ? [recordExcerpt(row), changes].filter(Boolean).join('\n') : '';
     return '<li><strong>' + escape(row.title) + '</strong><small>' +
       escape([row.date, row.projectName, label].filter(Boolean).join(' · ')) + '</small>' +
       (details ? '<p>' + escape(details) + '</p>' : '') + '</li>';
@@ -60,13 +61,17 @@ export function weeklyReportHtml(range: string, through: string, end: string, te
   const body = options.names ? [
     ['汇报摘要', text.summary], ['我的判断', text.decisions], ['下一步与待拍板', text.next],
   ].filter(([, value]) => value.trim()).map(([label, value]) => '<section><h2>' + label + '</h2><p>' + escape(value) + '</p></section>').join('') : '';
+  const includeEvidence = options.names && options.excerpts;
   const charts = selected.map(card => {
     const table = seriesTable(card, options.names);
     if (!options.names && !table) return '';
     return '<section><h2>' + escape(card.title) + '</h2>' +
       (options.names ? '<p>' + escape(card.conclusion) + '</p>' : '') + table +
-      (options.names ? evidenceList(card.evidence, options.excerpts) : '') + '</section>';
+      (options.names && !includeEvidence ? evidenceList(card.evidence, false) : '') + '</section>';
   }).join('');
+  // The same update may also be part of a chart. Write it once, including
+  // unassigned appointments, without requiring the behavior analysis.
+  const sources = includeEvidence ? '<section><h2>证据摘录</h2>' + evidenceList(rows.filter(isWeekly),true) + '</section>' : '';
   const legacy = options.names ? evidenceList(rows.filter(row => !isWeekly(row) && (options.behavior || isDelivery(row))), options.excerpts) : '';
   const next = options.names && options.behavior && report.recommendations.length
     ? '<section><h2>下周工作方向</h2><ul>' + report.recommendations.map(item => '<li><strong>' +
@@ -78,5 +83,5 @@ export function weeklyReportHtml(range: string, through: string, end: string, te
     'table{border-collapse:collapse;width:100%;font-size:14px}th,td{border-bottom:1px solid #e1e1e1;text-align:left;padding:5px}' +
     'caption{text-align:left;color:#555}meter{max-inline-size:70px;width:65%}li{margin-bottom:.8rem}</style></head>' +
     '<body><h1>周报</h1><p>' + escape(range) + (through < end ? ' · 截至 ' + escape(through) : '') + '</p>' +
-    body + (options.names && options.behavior ? review : '') + deliveryTotals(delivery, legacyDelivery) + charts + (legacy ? '<section><h2>原定稿记录</h2>' + legacy + '</section>' : '') + next + '</body></html>';
+    body + (options.names && options.behavior ? review : '') + deliveryTotals(delivery, legacyDelivery) + charts + (legacy ? '<section><h2>原定稿记录</h2>' + legacy + '</section>' : '') + next + sources + '</body></html>';
 }

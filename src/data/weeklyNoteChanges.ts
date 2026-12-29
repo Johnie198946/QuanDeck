@@ -1,5 +1,6 @@
+import {mirrorsTodo,reportableNote} from './reportAgenda';
 import { hashText } from './contentHash';
-import { noteChanges, type KnowledgeNote, type NoteChange } from './knowledgeNotes';
+import { reportNoteEdits, type KnowledgeNote, type NoteChange } from './knowledgeNotes';
 import { readingTextChanges } from './noteTextEdits';
 import { dateInZone } from './timeline';
 
@@ -10,6 +11,28 @@ function undo(body: string | undefined, change: NoteChange) {
   if (body === undefined || offset === undefined || !Number.isInteger(offset)
     || offset < 0 || offset > body.length || body.slice(offset, offset + change.after.length) !== change.after) return;
   return body.slice(0, offset) + change.before + body.slice(offset + change.after.length);
+}
+
+// Only the local reading pane uses a complete note. Later edits must be
+// reversible at their exact offsets. Never substitute today's text for history.
+export function reportNoteBodyAt(note:KnowledgeNote|undefined, day:string, zone:string) {
+  if (!note || !reportableNote(note)) return;
+  const created=Date.parse(note.createdAt), updated=Date.parse(note.updatedAt);
+  if (!Number.isFinite(created) || !Number.isFinite(updated) || dateInZone(created,zone)>day) return;
+  let body:string|undefined=note.body;
+  let reversed=false;
+  for (let i=(note.changes?.length??0)-1;i>=0;i--) {
+    const change=note.changes![i];
+    if (change.field!=='正文') continue;
+    const at=Date.parse(change.at);
+    if (!Number.isFinite(at)) return;
+    if (dateInZone(at,zone)<=day) continue;
+    body=undo(body,change);
+    if (body===undefined) return;
+    reversed=true;
+  }
+  if (!reversed && dateInZone(updated,zone)>day && note.revision>1) return;
+  return body;
 }
 
 function changedPassage(before: string, after: string) {
@@ -35,10 +58,10 @@ function storedFragments(changes: NoteChange[]) {
 }
 
 export function weeklyNoteChanges(note: KnowledgeNote, start: string, end: string, zone: string): Evidence[] {
-  const changes = noteChanges(note).filter(change => change.field !== '附件').map(change => {
+  const changes = reportNoteEdits(note).filter(change => change.field !== '附件').map(change => {
     const time = Date.parse(change.at);
     const day = Number.isFinite(time) ? dateInZone(time, zone) : '';
-    return { change, included: day >= start && day <= end };
+    return { change, day, included: day >= start && day <= end && !mirrorsTodo(note,change) };
   });
   const earliest = changes.findIndex(row => row.included);
   if (earliest === -1) return [];
@@ -47,7 +70,7 @@ export function weeklyNoteChanges(note: KnowledgeNote, start: string, end: strin
   for (let to = changes.length; to > earliest;) {
     const last = changes[to - 1];
     let from = to - 1;
-    while (from > 0 && changes[from - 1].included === last.included) {
+    while (from > 0 && changes[from - 1].included === last.included && changes[from - 1].day === last.day) {
       const other = changes[from - 1].change;
       if (last.change.editVisit ? other.editVisit !== last.change.editVisit : other.editVisit || other.at !== last.change.at) break;
       from--;

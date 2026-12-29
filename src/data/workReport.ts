@@ -1,6 +1,7 @@
 import { visibleWork } from './projections/visibleWork';
 import {isDiscarded} from './taskClosure';
-import {associationScope,planRoots,taskForTodo,taskScope,replyProgress} from './projections/projectProgress';
+import {mirrorsTodo, noteCreatedOn, reportAgenda, reportableNote} from './reportAgenda';
+import {taskScope,replyProgress} from './projections/projectProgress';
 import { dateInZone, dayBounds, nextDate } from './timeline';
 import type { Snapshot, TaskActivityNote } from './types';
 import { legacyNoteSources } from './noteTaskSource';
@@ -9,17 +10,18 @@ import type { ActivityReview } from './activityReview';
 
 export const reportDraftPrefix='quandeck.work-report-drafts.v1:';
 export type ReportPeriod = 'day' | 'week' | 'month';
-export type Kind = 'progress' | 'decision' | 'request' | 'submission' | 'accepted' | 'revision' | 'done' | 'block' | 'note' | 'idea';
+export type Kind = 'progress' | 'decision' | 'request' | 'submission' | 'accepted' | 'revision' | 'done' | 'block' | 'note' | 'idea' | 'schedule';
 export const kindLabels: Record<Kind, string> = {
   progress: '任务进展', decision: '我的判断', request: '我的要求', submission: '提交成果', accepted: '验收通过',
-  revision: '退回修改', done: '任务完成', block: '执行受阻', note: '笔记修订', idea: '画布更新',
+  revision: '退回修改', done: '任务完成', block: '执行受阻', note: '笔记修订', idea: '画布更新', schedule: '计划日程',
 };
 export type ReportFact = {
   id: string; date: string; title: string; detail: string; kind: Kind;
   project?: string; projectName?: string; task?: string; item?: string; note?: string;
   subproject?:string;subprojectName?:string;manual?:boolean;discarded?:boolean;privateMemo?:boolean;progressSource?:'home'|'note'|'project'|'schedule'|'todo'|'status'|'agent'|'reply';
   version?: number; output?: string; delivery?: string; goal?: string;
-  at?: string; taskTitle?: string; todoId?: string; action?: 'created' | 'started' | 'reply' | 'waiting' | 'plan';
+  at?: string; taskTitle?: string; todoId?: string; planId?: string; allDay?: boolean; correction?: boolean; rescheduledFor?: string;
+  action?: 'todoCreated' | 'scheduled' | 'outcome' | 'created' | 'started' | 'reply' | 'waiting' | 'plan';
   nextSteps?: string[]; unresolved?: string[];
 };
 // Fail closed for old, untyped personal records as well as "记给自己".
@@ -33,11 +35,15 @@ export function isReportProgress(note: TaskActivityNote): note is TaskActivityNo
 export function reportFactLabel(row: ReportFact) {
   if (row.discarded) return '已废止';
   if (row.manual) return '手动结束';
+  if (row.action === 'todoCreated') return '新建待办';
+  if (row.action === 'outcome') return '日程结果';
   if (row.action === 'plan') return '下一步';
   if (row.action === 'reply') return '任务回复';
   if (row.action === 'waiting') return '等待回应';
   if (row.action === 'created') return '新建任务';
   if (row.action === 'started') return '启动执行';
+  if (row.kind === 'progress' && row.progressSource === 'todo') return '待办进展';
+  if (row.kind === 'progress' && row.progressSource === 'schedule') return '日程进展';
   if (row.kind === 'done' && row.todoId) return '待办完成';
   return kindLabels[row.kind];
 }
@@ -89,7 +95,7 @@ export function workReport(projects: Snapshot[], notes: KnowledgeNote[], archive
         id:reply.id,kind:'progress',action:'reply',progressSource:'agent',detail:reply.text},reply.at);
     }
     for (const task of Object.values(snapshot.tasks)) {
-      if (daily && task.id.startsWith('planning:')) continue;
+      if (task.id.startsWith('planning:')) continue;
       const source = { date: '', title: task.title,...taskScope(snapshot,task), goal: task.brief?.background };
       add({ ...source, id: project + ':created:' + task.id, kind: 'progress', detail: '新建任务', action: 'created' }, task.createdAt);
       add({ ...source, id: project + ':started:' + task.id, kind: 'progress', detail: '启动执行', action: 'started' }, task.firstExecutionAt);
@@ -120,17 +126,6 @@ export function workReport(projects: Snapshot[], notes: KnowledgeNote[], archive
             kind: 'block', action: 'waiting', detail: request.prompt }, session.lastActivity);
         }
       }
-    }
-    const resolve=planRoots(snapshot);
-    for(const plan of snapshot.plans){
-      const root=resolve(plan);
-      if(!root?.taskId || root.taskId.startsWith('planning:'))continue;
-      const task=snapshot.tasks[root.taskId];
-      const source={date:'',title:task.title,...taskScope(snapshot,task),item:root.workItemId};
-      for(const point of plan.progress??[])add({...source,id:project+':plan-progress:'+plan.id+':'+point.id,
-        kind:'progress',progressSource:'schedule',detail:point.text,...(point.progressOrigin?.noteId&&{note:point.progressOrigin.noteId}),...(point.nextStep&&{nextSteps:[point.nextStep]})},point.at);
-      if(plan.completedAt && plan.outcomeText?.trim())add({...source,id:project+':plan-finish:'+plan.id,
-        kind:'progress',progressSource:'schedule',detail:plan.outcomeText},plan.completedAt);
     }
     if (!ledger) continue;
     for(const event of ledger.events){
@@ -186,20 +181,20 @@ export function workReport(projects: Snapshot[], notes: KnowledgeNote[], archive
       }
     }
   }
-  const lookup=taskForTodo(projects,legacy,notes);
+  for (const {weeklyId, weeklyKind, ...row} of reportAgenda(projects,notes,legacy,start,end,zone))
+    add({...row,date:''},row.at);
   for (const note of notes) {
-    if (note.archivedAt || 'projectAnalysisChat' in note) continue;
+    if (!reportableNote(note)) continue;
     const source = { date: '', title: note.title, note: note.id };
+    const created=noteCreatedOn(note,start,end,zone);
+    let recorded=false;
     for (const [index, change] of reportNoteEdits(note).entries()) {
+      if (mirrorsTodo(note,change)) continue;
       const detail = (change.after || (change.before ? '删除了' + change.field + '内容' : '')).trim();
+      if (detail && created && localDay(change.at)===created) recorded=true;
       if (detail) add({ ...source, id: 'note:' + note.id + ':' + change.at + ':' + index, kind: 'note', detail: detail.slice(0, 650) }, change.at);
     }
-    for (const todo of note.todos ?? []) {
-      const owner=lookup(note.id,todo.id)??(!todo.association?.taskId?associationScope(projects,todo.association):undefined);
-      for (const point of todo.progress ?? []) add({ ...source,...owner,...(owner&&{progressSource:'todo' as const}), id: 'todo:' + note.id + ':' + point.id, title: todo.text, todoId: todo.id,
-        kind: 'progress', detail: point.text,...(point.nextStep&&{nextSteps:[point.nextStep]}) }, point.at);
-      if (todo.completedAt) add({ ...source,...owner, id: 'todo:' + note.id + ':' + todo.id, title: todo.text, todoId: todo.id, kind: 'done', detail: '日程待办已完成' }, todo.completedAt);
-    }
+    if (created && !recorded) add({...source,id:'note:new:'+note.id,kind:'note',detail:'新建笔记'},note.createdAt);
   }
   for (const day of Object.values(archive?.days ?? {})) for (const row of day.rows) {
     // Archived mixed summaries may mention sources outside a feature. Only use canvas-only rows here.

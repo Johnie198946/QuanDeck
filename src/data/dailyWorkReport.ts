@@ -31,14 +31,16 @@ export function dailyExcerpt(text: string, limit = 128) {
 }
 
 const time = (row: ReportFact) => Date.parse(row.at || row.date) || 0;
-const rank = {done: 7, accepted: 6, revision: 5, block: 4, submission: 3, progress: 2, decision: 1, request: 0, note: 0, idea: 0};
+const rank = {done: 7, accepted: 6, revision: 5, block: 4, submission: 3, progress: 2, decision: 1, request: 0, note: 0, idea: 0, schedule: 0};
 function latest(a: ReportFact, b: ReportFact) { return time(b) - time(a) || rank[b.kind] - rank[a.kind]; }
 function isSignal(row: ReportFact) {
-  return row.action !== 'plan' && row.action !== 'created' && row.action !== 'started' && !['request', 'note', 'idea'].includes(row.kind);
+  return row.action !== 'plan' && row.action !== 'created' && row.action !== 'started' && !['request', 'note', 'idea','schedule'].includes(row.kind);
 }
 function subject(row: ReportFact) {
   if (row.task) return ['task', row.project, row.task, row.item];
-  if (row.note) return ['note', row.note, row.todoId];
+  if (row.todoId && row.note) return ['todo',row.note,row.todoId];
+  if (row.planId) return ['plan',row.project,row.planId];
+  if (row.note) return ['note',row.note];
   return ['entry', row.id];
 }
 function groupBy(rows: ReportFact[], key: (row: ReportFact) => unknown[]) {

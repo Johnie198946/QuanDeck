@@ -21,6 +21,7 @@ type WeeklyReportViewProps = {
 
 const cardIcons: Record<WeeklyCard['kind'], IconName> = {
   delivery: 'box',
+  agenda: 'check-square',
   progress: 'chart',
   continuity: 'calendar',
   blockers: 'alert',

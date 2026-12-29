@@ -52,7 +52,8 @@ export function freezeEvidence(rows: ReportFact[], selected: ReportFact[] = rows
 export function sameReportSource(saved: ReportFact, current?: ReportFact) {
   return !!current && !saved.privateMemo && !current.privateMemo &&
     saved.id === current.id && saved.project === current.project && saved.subproject === current.subproject &&
-    saved.task === current.task && saved.item === current.item && saved.note === current.note && saved.todoId === current.todoId;
+    saved.task === current.task && saved.item === current.item && saved.note === current.note && saved.todoId === current.todoId &&
+    (!saved.planId || saved.planId === current.planId);
 }
 
 // Check current access before consulting a snapshot. A revoked, moved, deleted

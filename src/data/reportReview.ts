@@ -13,7 +13,7 @@ export const weeklyKind = (row: ReportFact) => (row as Partial<WeeklyFact>).week
 export function showsProgress(row: ReportFact) {
   if (row.discarded || row.manual || row.privateMemo || ['plan', 'created', 'started'].includes(row.action ?? '')) return false;
   const weekly = weeklyKind(row);
-  return weekly ? ['progress', 'milestone', 'submitted', 'accepted', 'completed'].includes(weekly)
+  return weekly ? ['progress', 'milestone', 'submitted', 'accepted', 'completed', 'outcome'].includes(weekly)
     : ['progress', 'submission', 'accepted', 'revision', 'done'].includes(row.kind);
 }
 export const taskCount = (rows: ReportFact[]) =>

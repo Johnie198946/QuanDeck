@@ -42,7 +42,7 @@ export function reportSources({projects,library,archive,today,zone}:WorkspaceDat
   const rows:Source[]=[];
   const todos=new Map(notes.flatMap(n=>(n.todos||[]).map(t=>[n.id+':'+t.id,t] as const)));
   for(const f of facts){
-    if(f.privateMemo||f.task?.startsWith('planning:'))continue;
+    if(f.kind==='schedule'||(f.action==='outcome'&&f.todoId)||f.privateMemo||f.task?.startsWith('planning:'))continue;
     const project=f.project||(f.note?owners.get(f.note):undefined);
     const s=project?byProject.get(project):undefined;
     if(project&&!s||f.task&&(s?.deletedTasks?.[f.task]||s?.collaboration?.tasks[f.task]?.archived||!s?.tasks[f.task]))continue;

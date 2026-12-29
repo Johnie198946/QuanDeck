@@ -1,3 +1,4 @@
+import {recordSummary} from './reportRecords';
 import {showsProgress as isProgress} from './reportReview';
 import { nextDate } from './timeline';
 import { weeklyFactLabels, type WeeklyFact, type WeeklyKind } from './weeklyWorkFacts';
@@ -12,7 +13,7 @@ export interface WeeklySeries {
 }
 
 export interface WeeklyCard {
-  kind: 'delivery' | 'progress' | 'continuity' | 'blockers' | 'taskFlow' | 'direction';
+  kind: 'delivery' | 'agenda' | 'progress' | 'continuity' | 'blockers' | 'taskFlow' | 'direction';
   title: string;
   conclusion: string;
   action?: string;
@@ -89,6 +90,13 @@ function deliveryCard(rows: WeeklyFact[]): WeeklyCard | undefined {
     series: groups.map(project => series(project[0].projectName ?? '个人待办',
       categories.map(column => column.rows.filter(row => row.project === project[0].project)))),
   };
+}
+
+function agendaCard(rows: WeeklyFact[]): WeeklyCard | undefined {
+  const evidence = rows.filter(row=>row.todoId || row.planId || row.kind==='schedule');
+  if (!evidence.length) return;
+  return {kind:'agenda', title:'日程待办', conclusion:recordSummary(evidence)+'。',
+    action:'按记录时间查看进展、安排和完成情况。', evidence, series:[]};
 }
 
 function progressCard(rows: WeeklyFact[]): WeeklyCard | undefined {
@@ -207,10 +215,10 @@ export function weeklyWorkReport(rows: WeeklyFact[], start: string, end: string)
   const days: string[] = [];
   for (let day = start; day <= end && days.length < 7; day = nextDate(day)) days.push(day);
   const cards = [
-    deliveryCard(rows), progressCard(rows), continuityCard(rows, days), blockersCard(rows), flowCard(rows, days), directionCard(rows),
+    deliveryCard(rows), progressCard(rows), agendaCard(rows), continuityCard(rows, days), blockersCard(rows), flowCard(rows, days), directionCard(rows),
   ].filter((card): card is WeeklyCard => !!card);
   const recommendations = nextWeek(rows);
-  const highlights = ['delivery', 'progress', 'taskFlow', 'direction', 'continuity'] as const;
+  const highlights = ['delivery', 'progress', 'agenda', 'taskFlow', 'direction', 'continuity'] as const;
   const main = highlights.flatMap(kind => cards.filter(card => card.kind === kind)).at(0);
   const blockers = cards.find(card => card.kind === 'blockers');
   const priority = recommendations.find(item => item.kind === 'priority') ?? recommendations[0];
@@ -219,10 +227,12 @@ export function weeklyWorkReport(rows: WeeklyFact[], start: string, end: string)
     { label: '任务完成', evidence: uniqueBy(rows.filter(row => row.task && !row.item && isCompletion(row)), taskKey) },
     { label: '验收通过', evidence: uniqueBy(rows.filter(row => row.weeklyKind === 'accepted' && row.delivery), row => JSON.stringify([row.project, row.delivery])) },
   ].filter(item => item.evidence.length).map(item => ({ ...item, value: item.evidence.length }));
+  const recorded = recordSummary(rows);
   return {
     cards, recommendations, metrics,
     summary: [
-      main?.conclusion,
+      main?.kind==='agenda' ? undefined : main?.conclusion,
+      recorded && recorded + '。',
       blockers && blockers.conclusion !== main?.conclusion ? blockers.conclusion : undefined,
       priority && '下一步可关注 ' + priority.title + '。' + priority.reason,
     ].filter((line): line is string => !!line),

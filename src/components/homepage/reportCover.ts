@@ -37,7 +37,7 @@ function plot(view: ReportOverview) {
       '" title="' + day.label + '"' + (!i ? ' style="grid-column-start:' + (view.offset + 1) + '"' : '') + '>' + Number(day.date.slice(-2)) + '</span>' :
       '<span>' + value + '<b style="height:' + 52 * day.count / view.max + 'px"></b>周' + weekdays[i] + '</span>';
   }).join('');
-  return '<div><strong>推进了 ' + view.total + ' 项任务</strong><small>' + view.projects + ' 个项目 · ' + view.active +
+  return '<div><strong>' + view.total + ' 项任务有进展</strong><small>' + view.projects + ' 个项目 · ' + view.active +
     ' 天有进展' + (month ? '<br>由浅到深为 1、2–4、5 项以上' : '') + '</small></div>' +
     '<div class="plot">' + (month ? weekdays.map(d => '<span>' + d + '</span>').join('') : '') + data + '</div>';
 }

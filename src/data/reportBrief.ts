@@ -1,3 +1,4 @@
+import {writtenUpdate} from './reportRecords';
 import {qualifyHighlight, supportsMetrics} from './reportMetricEvidence';
 import {hashText} from './contentHash';
 import {dailyExcerpt, dailyLabel, dailyWorkReport, type DailyReport, type DailyTopic} from './dailyWorkReport';
@@ -40,10 +41,12 @@ function weight(row: ReportFact) {
   return row.action === 'reply' || row.kind === 'submission' || row.detail.length > 8 ? 2 : 1;
 }
 
-const subject = (row: ReportFact) => JSON.stringify([row.project, row.task || row.note || row.id, row.item]);
+const originalSubject = (row:ReportFact) => JSON.stringify([row.project, row.task || row.note || row.id, row.item]);
+const recordSubject = (row: ReportFact) => row.todoId || row.planId
+  ? JSON.stringify([row.project,row.task,row.item,row.note,row.todoId,row.planId]) : originalSubject(row);
 
 // Reserve a recent state and a starting point for each subject before filling the budget with intermediate updates.
-function prioritizeChanges(rows: ReportFact[]) {
+function prioritizeChanges(rows: ReportFact[], subject:typeof originalSubject) {
   const latest = new Map<string, ReportFact>(), earliest = new Map<string, ReportFact>();
   for (const row of rows) {
     const key = subject(row);
@@ -56,17 +59,21 @@ function prioritizeChanges(rows: ReportFact[]) {
 
 /** IDs stay local. Cover each project before taking more events from a high-volume project. */
 export function briefScope(period: ReportPeriod, start: string, through: string, facts: ReportFact[], hideSteps = false, frozenKey?: string): BriefScope {
-  const current = selectScope(period, start, through, facts, hideSteps, false);
+  const current = selectScope(period, start, through, facts, hideSteps, 'current');
   // Reports finalized before subject sampling used a different citation order.
   // Restore that order only on an exact match. A frozen report is never resubmitted.
   if (!frozenKey || current.key === frozenKey) return current;
-  const original = selectScope(period, start, through, facts, hideSteps, true);
+  const previous = selectScope(period, start, through, facts, hideSteps, 'previous');
+  if (previous.key===frozenKey) return previous;
+  const original = selectScope(period, start, through, facts, hideSteps, 'original');
   return original.key === frozenKey ? original : current;
 }
 
-function selectScope(period: ReportPeriod, start: string, through: string, facts: ReportFact[], hideSteps: boolean, original: boolean): BriefScope {
+function selectScope(period: ReportPeriod, start: string, through: string, facts: ReportFact[], hideSteps: boolean, mode:'current'|'previous'|'original'): BriefScope {
+  const original=mode==='original';
+  const subject=mode==='current'?recordSubject:originalSubject;
   const allowed = facts.filter(row => row.date >= start && row.date <= through && !row.task?.startsWith('planning:') &&
-    !row.privateMemo && (original || (!['created', 'started', 'plan'].includes(row.action ?? '') && !['created', 'started'].includes(weeklyKind(row) ?? ''))));
+    !row.privateMemo && row.kind !== 'schedule' && (original || (!['created', 'started', 'plan'].includes(row.action ?? '') && !['created', 'started'].includes(weeklyKind(row) ?? ''))));
   const groups = new Map<string, ReportFact[]>(), tasks = new Map<string, number>();
   const sources: Source[] = [], rows: ReportFact[] = [];
   const chronology = new Map([...allowed].sort((a, b) => factTime(a) - factTime(b)).map((row, i) => [row.id, i + 1]));
@@ -89,10 +96,21 @@ function selectScope(period: ReportPeriod, start: string, through: string, facts
   }
   let remaining = maxChars;
   const buckets = [...groups.values()];
-  if (!original && (allowed.length > maxSources || allowed.length * 420 > maxChars)) buckets.forEach(prioritizeChanges);
-  for (let index = 0; sources.length < maxSources && remaining > 120; index++) {
+  if (!original && (allowed.length > maxSources || allowed.length * 420 > maxChars)) buckets.forEach(bucket=>prioritizeChanges(bucket,subject));
+  // When the monthly budget is full, retain authored progress before
+  // status changes and autosave fragments. The local record list stays complete.
+  const crowded=mode==='current' && (allowed.length>maxSources || allowed.length*420>maxChars);
+  if (crowded) buckets.forEach(bucket=>bucket.sort((a,b)=>Number(writtenUpdate(b))-Number(writtenUpdate(a))));
+  // First cover each project. Then allow a busy personal agenda to contribute
+  // its remaining written entries before spending the budget on revisions.
+  const passes = crowded ? [
+    buckets.map(bucket=>bucket.slice(0,1)),
+    buckets.map(bucket=>bucket.slice(1).filter(writtenUpdate)),
+    buckets.map(bucket=>bucket.slice(1).filter(row=>!writtenUpdate(row))),
+  ] : [buckets];
+  for (const pass of passes) for (let index = 0; sources.length < maxSources && remaining > 120; index++) {
     let more = false;
-    for (const [group, bucket] of buckets.entries()) {
+    for (const [group, bucket] of pass.entries()) {
       const row = bucket[index];
       if (!row) continue;
       more = true;

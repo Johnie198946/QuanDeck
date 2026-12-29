@@ -20,7 +20,7 @@ export function writingWeek(directory:WorkDirectory,snapshots:Snapshot[],notes:K
  const owners=new Map(notes.map(n=>[n.id,n.studio?.work?.owner]));
  const tasks=new Set<string>(),active=new Set<string>(),noteKeys=new Set<string>();
  for(const fact of weeklyWorkFacts(snapshots,notes,undefined,start,end,zone)){
-   if(fact.privateMemo||fact.discarded)continue;
+   if(fact.kind==='schedule'||fact.privateMemo||fact.discarded)continue;
    const task=fact.project&&fact.task?available.get(taskKey(fact.project,fact.task)):undefined;
    if(fact.task&&!task)continue;
    const owner=task?.owner||(fact.project?{project:fact.project}:fact.note&&owners.get(fact.note));

@@ -49,7 +49,7 @@ export function ReportLandscape({view, open}: Props) {
   const {period} = view;
   const day = period === 'day', week = period === 'week';
   const focus = day && view.slices.find(s => s.key === 'attention');
-  const heading = day ? '日报要点' : week ? '本周任务进展' : '本月任务进展';
+  const heading = day ? '日报要点' : week ? '本周项目任务进展' : '本月项目任务进展';
   return <section className="qr-landscape" aria-label={heading} data-empty={!view.total}>
     <div className="qr-landscape-lead">
       <div className="qr-landscape-kicker"><Icon name={day ? 'pencil' : week ? 'chart' : 'calendar'} size={15}/>{heading}</div>
@@ -59,13 +59,13 @@ export function ReportLandscape({view, open}: Props) {
           : <>整理出 <em>{view.total}</em> 条要点</>}</h2>
         <p>按选中条目统计，点图例查看依据</p>
       </> : <>
-        <h2>推进了 <em>{view.total}</em> 项任务</h2>
+        <h2><em>{view.total}</em> 项任务有进展</h2>
         <p>{view.projects} 个项目 · {view.active} 天有进展</p>
         {!week && <div className="qr-landscape-scale" aria-label="每天推进的任务数">
           {['1 项', '2–4 项', '5 项以上'].map((label, i) => <span key={label}><i data-level={i+1}/>{label}</span>)}
         </div>}
       </> : <>
-        <h2>{day ? '还没有可统计的要点' : '暂无任务推进记录'}</h2>
+        <h2>{day ? '还没有可统计的要点' : '暂无项目任务推进记录'}</h2>
         <p>{day ? '记录进展或决定后，在这里查看分布。' : '记录项目进展、提交成果后，在这里查看变化。'}</p>
       </>}
     </div>

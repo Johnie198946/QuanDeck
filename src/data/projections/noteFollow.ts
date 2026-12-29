@@ -68,7 +68,7 @@ export function weeklyMaterials(note:KnowledgeNote,snapshot:Snapshot|undefined,s
  const tasks=new Map(directory.tasks.filter(t=>!owner.sub||t.owner.sub===owner.sub).map(t=>[t.task,t]));
  const {rows,add}=collector();
  for(const fact of weeklyWorkFacts([snapshot],[],undefined,start,end,zone)){
-   if(fact.privateMemo||fact.discarded||!fact.task||fact.project!==owner.project||!fact.at||Date.parse(fact.at)>slot)continue;
+   if(fact.kind==='schedule'||fact.privateMemo||fact.discarded||!fact.task||fact.project!==owner.project||!fact.at||Date.parse(fact.at)>slot)continue;
    const task=tasks.get(fact.task);
    if(!task||isPrivate(task.title))continue;
    const label=fact.date+' · '+task.title;
