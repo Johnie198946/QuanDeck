@@ -163,7 +163,11 @@ async function run(){
   const session=copy.sessions.local;
   session.status='waiting_reply';session.runtime!.finalReplyId='r1';
   session.rounds.push({id:'r1',at:now,reply:'首场共开放八十个座位。'});
-  session.runtime!.progressUpdates=[{id:'stage',at:now,stage:'正在执行',label:'进展',amount:''}];
+  session.runtime!.progressUpdates=[
+    {id:'stage',at:now,stage:'正在执行',label:'进展',amount:''},
+    {id:'actual',at:now,stage:'核实首场座位数',label:'进展',amount:''},
+  ];
+  assert.deepEqual(projectSpaceTaskActivity(copy,taskId).filter(e=>e.kind==='progress').map(e=>e.title),['核实首场座位数']);
   assert.deepEqual(projectSpaceTaskActivity(copy,taskId).map(e=>e.kind).slice(-2),['progress','reply']);
   assert.deepEqual(state(),['review','回复待确认','回复待确认',false]);
   assert.equal(confirmedDeliveryReply(copy,taskId),undefined);

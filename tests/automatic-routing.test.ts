@@ -140,6 +140,8 @@ async function handoff(kind:'quota'|'rejected'|'unsafe-stop'|'replay'|'other-err
   await until(async()=>driver.records.length===2 && driver.records[1].status==='running',kind);
   assert.equal(driver.records[1].agentId,kind==='alternate-offline'?'claude':'antigravity');
   assert.match(driver.records[1].prompt,/只读资料 Q/);
+  assert.match(driver.records[1].prompt,/默认只给最终正文/);
+  assert.doesNotMatch(driver.records[1].prompt,/检查预算、时间、项目规则/);
   assert.doesNotMatch(driver.records[1].prompt,/旧的私有指令/);
   if(kind!=='rejected'){
     assert.match(driver.records[1].prompt,/公开检查点 1/);

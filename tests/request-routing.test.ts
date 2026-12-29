@@ -49,7 +49,17 @@ const grid:[string,ChatChannel|undefined,DeliveryStage,MethodId][]=[
   ['把研究报告改成给领导的PPT，先只给大纲','briefing','presentation-outline','briefing.leadership'],
   ['做一个竞品分析PPT','research','presentation-outline','research.benchmark'],
   ['把旅行规划做成PPT','travel','presentation-outline','travel.consult'],
+  ['先别起草，只讨论大纲',undefined,'outline','note'],
 ];
+// Direct writing and explicit verification both reach the chosen Agent.
+// Neither project memory nor the answer template changes the requested channel.
+for(const text of ['写一段约一分钟的开场白','按这个项目的进展拟今天的发言稿','沿用上一版，改成口语','请只核实字数和证据缺口']){
+  const route=routeRequest(text);
+  assert.equal(route.stage,'answer');
+  assert.equal(route.channel,undefined);
+  assert.equal(studioInput(text).route.channel,undefined);
+  assert.equal(projectRequest(text).channel,undefined);
+}
 for(const [text,channel,stage,id] of grid){
   const route=routeRequest(text);
   assert.equal(route.channel,channel,text);

@@ -1,6 +1,7 @@
+import type { CollaborationCheckpoint } from './collaboration';
 import type { RuntimeRunView } from '../integration/desktop';
 import type { DiscussionResponse } from './discussionPresentation';
-import { executionProgress } from './executionProgress';
+import { executionProgress, executionStage } from './executionProgress';
 import type { SessionView } from './derive';
 import type { Snapshot, Step } from './types';
 import { rejectedAdmissionStopped } from './dispatchRecovery';
@@ -49,6 +50,24 @@ export function redactRuntimeText(text: string): string {
     .replace(/\b(Bearer\s+)[A-Za-z0-9._~+\/-]+=*/gi, '$1[已隐藏]')
     .replace(/(["']?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|secret)["']?\s*[:=]\s*["']?)([^\s"',;}]+)/gi, '$1[已隐藏]')
     .replace(/([?&](?:token|key|secret|signature)=)[^\s&#"']+/gi, '$1[已隐藏]');
+}
+
+// Historical steps may contain an unredacted tool name or local path. Never use logs or request details.
+export function taskProgressDetail(label?:string|null) {
+  if(!label)return '';
+  if(/(?:\b(?:mcp__|functions[./]|exec_command\b)|(?:[A-Z]:\\|\/(?:Users|home|private|var|tmp)\/)|(?:https?|file):\/\/|\b[A-Z_]*TOKEN=)/i.test(label))return '';
+  const text=executionStage(redactRuntimeText(label));
+  return statusOnly.test(text)?'':text;
+}
+
+// State is already shown by the task and its controls. Only a concrete step
+// belongs in the timeline. Do not pattern-match human notes or public replies.
+const statusOnly=/^(?:任务执行|开始执行|执行中|任务执行中|正在执行(?:任务)?|正在(?:运行|调用)任务工具|执行工具|工具调用|运行命令|执行计划|正在发送任务|已接收\s*·\s*等待执行|排队等待执行|本轮已结束|等待你的(?:回复|授权)|已暂停|执行遇到问题|任务未发送成功|正在核对发送结果)[。.…]*$/u;
+
+export function taskCheckpointDetails(point:CollaborationCheckpoint) {
+  const detail=(text:string)=>taskProgressDetail(text) ? redactRuntimeText(text).trim() : '';
+  return [detail(point.note),...point.completed.map(detail).filter(Boolean).map(s=>'已完成 · '+s),
+    ...point.remaining.map(detail).filter(Boolean).map(s=>'待完成 · '+s)].filter(Boolean).join('\n');
 }
 
 /** Keep adapter-added repair instructions out of the user's visible message. */

@@ -1,9 +1,9 @@
 import { taskKey } from '../collaboration';
 import { pendingReviewSubmission } from '../deliveryReview';
 import { sessionView } from '../derive';
-import { executionProgress, executionStage, sessionProgress } from '../executionProgress';
+import { executionProgress, sessionProgress } from '../executionProgress';
 import { latestAttempt } from '../orchestration';
-import { redactRuntimeText } from '../runtimePresentation';
+import { redactRuntimeText, taskCheckpointDetails, taskProgressDetail } from '../runtimePresentation';
 import type {parallelView} from '../parallelTask';
 import type { Session, Snapshot } from '../types';
 import type { DesktopHost } from '../../integration/desktop';
@@ -76,12 +76,6 @@ function streamSource(snapshot:Snapshot, taskId:string, itemId?:string, fallback
     attempt:attempt?.status==='running' && attempt.workItemId===itemId ? attempt : undefined};
 }
 
-// Historical steps may contain an unredacted tool name or local path. Never use logs or request details.
-function publicStage(label:string) {
-  if(/(?:\b(?:mcp__|functions[./]|exec_command\b)|(?:[A-Z]:\\|\/(?:Users|home|private|var|tmp)\/)|(?:https?|file):\/\/|\b[A-Z_]*TOKEN=)/i.test(label))return '正在运行任务工具';
-  return executionStage(redactRuntimeText(label));
-}
-
 // Some drivers acknowledge an input without a separate user-message event.
 // Use the start of that delivery, so a fast reply received before the ack
 // is included, and steps from the preceding answer are never replayed.
@@ -103,7 +97,7 @@ export function currentSessionProgress(session:Session) {
   const start=turnStart(rt);
   const last=rt?.progressUpdates?.filter(event=>!start || Date.parse(event.at)>=Date.parse(start)).at(-1);
   const progress=sessionProgress(session);
-  return {stage:publicStage(progress?.stage || last?.stage || ''),amount:progress?.amount};
+  return {stage:taskProgressDetail(progress?.stage || last?.stage),amount:progress?.amount};
 }
 
 type Milestone={key:string;at:string;kind:'split'|'transfer'|'step'|'reply'|'merge';label:string;detail?:string};
@@ -126,10 +120,10 @@ export function parallelMilestones(snapshot:Snapshot,view:NonNullable<ReturnType
     }
     const start=turnStart(rt) ?? rt.acceptedAt;
     const current=round ? '' : currentSessionProgress(session).stage;
-    const seen=new Set([current,'','正在运行任务工具']);
+    const seen=new Set([current,'']);
     for(const event of [...(rt.progressUpdates??[])].reverse()){
       if(start && !(Date.parse(event.at)>=Date.parse(start)))continue;
-      const step=publicStage(event.stage);
+      const step=taskProgressDetail(event.stage);
       if(seen.has(step))continue;
       seen.add(step);
       entries.push({key:member.id+'-step-'+event.id,at:event.at,kind:'step',label:name,detail:step});
@@ -147,7 +141,7 @@ export function parallelMilestones(snapshot:Snapshot,view:NonNullable<ReturnType
 function streamProgress(source:ReturnType<typeof streamSource>) {
   const progress=source?.session ? sessionProgress(source.session)
     : source?.attempt ? executionProgress('running',source.attempt.step) : null;
-  return progress && {...progress,stage:publicStage(progress.stage)};
+  return progress && {...progress,stage:taskProgressDetail(progress.stage)};
 }
 
 /** Only display events that belong to this execution. Older turns stay in the task timeline. */
@@ -160,13 +154,12 @@ function streamEvents(snapshot:Snapshot, source:ReturnType<typeof streamSource>,
   const inTurn=(at:string)=>!began || !(Date.parse(at)<Date.parse(began));
   const updates=rt?.progressUpdates?.filter(update=>inTurn(update.at))??[];
   for(const update of updates) {
-    const text=[publicStage(update.stage),update.amount].filter(Boolean).join(' · ') || publicStage(update.label);
+    const text=[taskProgressDetail(update.stage || update.label),update.amount].filter(Boolean).join(' · ');
     if(text)events.push({id:'progress:'+update.id,at:update.at,label:'执行阶段',text});
   }
   if(claimId)for(const point of snapshot.collaboration?.checkpoints??[]){
     if(point.runId!==claimId || point.key!==key || !inTurn(point.at))continue;
-    const text=[point.note,...point.completed.map(s=>'已完成 · '+s),...point.remaining.map(s=>'待完成 · '+s)]
-      .filter(Boolean).map(publicStage).join('\n');
+    const text=taskCheckpointDetails(point);
     if(text)events.push({id:'checkpoint:'+point.id,at:point.at,label:'进度回报',text});
   }
   if(replies)for(const round of session?.rounds ?? attempt?.rounds ?? []) {
@@ -202,7 +195,7 @@ export function taskExecutionStream(branch:ProjectBranch) {
   const start=turnStart(rt);
   const message=start && rt?.finalReplyId && !rt.publicReplyIds?.includes(rt.finalReplyId) ? session?.rounds.find(r=>r.id===rt.finalReplyId && Date.parse(r.at)>=Date.parse(start)) : undefined;
   const update=message && !/<quandeck[-_]/i.test(message.reply) ? redactRuntimeText(message.reply) : '';
-  return {...state,runId:rt?.runId,progress:streamProgress(source),steps,update};
+  return {...state,runId:rt?.runId,agentId:session?.agentId,tool:rt?.connection?.tool,progress:streamProgress(source),steps,update};
 }
 
 /** A preview is transient public assistant text, never a receipt, activity log, or saved result. */

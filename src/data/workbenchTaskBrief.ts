@@ -90,10 +90,11 @@ export type WorkbenchBriefProposal = { fields: Partial<Record<BriefSection,strin
 export function readTaskRelayBrief(snapshot:Snapshot,library:KnowledgeLibrary,taskId:string,itemId?:string) {
   const task=snapshot.tasks[taskId];
   const {fields,files}=taskCard(snapshot,library,task,itemId);
-  const text=[fields.background,fields.plan,fields.deliverable,...fields.criteria.filter(c=>!isDefaultAcceptanceCriterion(c))]
+  const criteria=fields.criteria.filter(c=>!isDefaultAcceptanceCriterion(c));
+  const text=[fields.background,fields.plan,fields.deliverable,...criteria]
     .filter(value=>value.trim());
   const direct=!itemId && task?.brief && !task.noteWork && !task.inputs?.some(input=>input.noteSource);
-  return {text,files,...(direct&&{fields})};
+  return {text,files,...(direct&&{fields:{...fields,criteria}})};
 }
 
 let builtin:ReturnType<typeof createJapanTravelWorkflow>|undefined;

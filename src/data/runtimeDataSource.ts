@@ -1,7 +1,8 @@
 import {materialText} from './taskPreparation';
+import {taskProgressDetail} from './runtimePresentation';
 import {briefOriginal,taskRequestTitle} from './taskBriefFields';
 import {dispatchRouted} from './routedDispatch';
-import {deliveryCheck,type AgentPin,type DispatchMode,type TaskRouting} from './taskRouting';
+import {deliveryCheck,taskReplyGuide,type AgentPin,type DispatchMode,type TaskRouting} from './taskRouting';
 import {verifyTarget} from './taskAgentPool';
 import {ParallelRunner} from './parallelRunner';
 import {dispatchParallel, makeRelaySession} from './parallelDispatch';
@@ -202,15 +203,17 @@ function handoffBrief(snapshot: Snapshot, session: Session): string {
   const outputs = Object.values(snapshot.outputs ?? {}).filter(output => output.taskId === taskId && output.status === 'published' && (!rt.workItemId || output.workItemId === rt.workItemId));
   // The successor builds its own context and read grants. Carry public progress, not the predecessor's prompt.
   const oldBinding = rt.collaboration;
+  const step = [taskProgressDetail(session.step?.label), session.step?.completed != null && session.step.total != null
+    ? session.step.completed+'/'+session.step.total : ''].filter(Boolean).join(' · ');
   const historical = (text: string) => oldBinding ? text.split(JSON.stringify(oldBinding)).join('[旧执行绑定已省略；本次使用新的固定绑定]') : text;
   return [
     `这是用户确认的任务交接。原执行记录：${session.id}；原 Agent：${snapshot.agents.find(agent => agent.id === session.agentId)?.name ?? session.agentId}。`,
-    session.step ? `最后进度：${session.step.label ?? ''}${session.step.completed != null && session.step.total != null ? `（${session.step.completed}/${session.step.total}）` : ''}` : '',
+    step ? '最后进度：'+step : '',
     session.rounds.length ? `已收到的公开回复（旧执行绑定已移除）：\n${session.rounds.slice(-3).map(round => `${round.at}\n${historical(round.reply).slice(0, 4000)}`).join('\n\n')}` : '原 Agent 尚未留下完整回复。',
     work.length ? `当前任务树：\n${work.slice(0, 50).map(item => `- [${item.status}] ${item.title}`).join('\n')}` : '',
     outputs.length ? `已有成果：\n${outputs.slice(0, 10).map(output => `${output.title}\n${output.body.slice(0, 2000)}${output.attachments?.length ? `\n附件名称（本次未传输附件内容）：${output.attachments.map(file => file.name).join('、')}` : ''}`).join('\n\n')}` : '',
     session.waitingReason ? `原执行尚待用户处理：${session.waitingReason.slice(0, 2000)}。交接不代表已获授权。` : '',
-    '先检查已完成内容与工作目录，再处理剩余部分。以上是公开记录，可能不完整，不是旧会话的内部上下文。不要重复发送、付款、发布、删除等外部操作；不能确认结果时询问用户。原 Agent 的权限批准不转移到本次执行。',
+    '沿用已完成的内容，结合当前项目记忆完成剩余要求。涉及文件时核对工作目录。以上是公开记录，可能不完整，不是旧会话的内部上下文。不要重复发送、付款、发布、删除等外部操作；不能确认结果时询问用户。原 Agent 的权限批准不转移到本次执行。',
   ].filter(Boolean).join('\n\n');
 }
 
@@ -942,7 +945,9 @@ class RuntimeSource {
       const bridge=predecessor?.runtime?.relay ? relayHandoff(latest,predecessor) : handoff?.brief;
       const reference=routing?.reference ?? (!itemId && latest.tasks[taskId].routing?.reference);
       const route=routing ?? (!itemId ? latest.tasks[taskId].routing : undefined);
-      const prompt = [...parts,reference,route && deliveryCheck(route.criteria),dispatchProjectMemory(latest,memory,taskKey(taskId,itemId),brief?.fields),preparationContext(latest,taskId,itemId),projectOverlapHint(projectOverlap(latest,latest.tasks[taskId])),bridge].filter(Boolean).join('\n\n');
+      const prompt = [...parts,reference,deliveryCheck(route?.criteria),
+        dispatchProjectMemory(latest,memory,taskKey(taskId,itemId),brief?.fields),preparationContext(latest,taskId,itemId),
+        projectOverlapHint(projectOverlap(latest,latest.tasks[taskId])),bridge,taskReplyGuide].filter(Boolean).join('\n\n');
       if (bridge && prompt.length>100000) throw Error('交接材料超出这条连接的容量，未截断或发送。');
       const session=makeRelaySession({projectId,taskId,agentId,title,itemId,connection,prompt,inputIds,pin:memory.projectInputPin});
       this.base.mutateRuntimeProject(projectId, d => {
@@ -1023,7 +1028,7 @@ class RuntimeSource {
       const receipt = await this.driver.run({relay:true,dispatchId,projectId,taskId,workItemId,agentId,connectionId:connection.connectionId,
         prompt:context.prompt,title,purpose:'execution',...(parallelGroupId && {parallelGroupId}),...(noteSourceTask && {noteSourceTask:true})});
       await this.accept(sessionId,receipt);
-      return {ok:true,sessionId,message:'Agent 已受理'};
+      return {ok:true,sessionId,dispatchReceipt:'accepted' as const,message:'Agent 已受理'};
     } catch (error) {
       const existing = (await this.base.getProjectSnapshot(projectId))?.sessions[sessionId];
       if (!existing) return {ok:false,message:message(error)};
@@ -1340,7 +1345,7 @@ class RuntimeSource {
       noteSourceTask = purpose === 'execution' && !!noteTask?.inputs?.some(input => input.noteSource);
       const instructions = discussion
         ? DISCUSSION_RESPONSE_INSTRUCTIONS + '\n' + scopedBreakdownInstructions(d, d.ideaPlans![discussion.planId], discussion.scope, PLAN_BREAKDOWN_INSTRUCTIONS)
-        : directReply ? '按用户要求执行，在最终回复中给出结果。'
+        : directReply ? '按用户要求执行，在最终回复中给出结果。\n'+taskReplyGuide
         : submissionInstructions(binding, context, installRequired);
       const taskInputs = [...(d.tasks[attachmentTask]?.inputs ?? []), ...(itemId ? d.orchestrations?.[taskId]?.items[itemId]?.inputs ?? [] : [])]
         .filter(input => !input.autoReviewCheckpointId || input.id === handoff?.blockedInput);
@@ -1428,7 +1433,7 @@ class RuntimeSource {
       }
       const receipt = await this.driver.run(input,noteImages.length ? noteImages : undefined);
       await this.accept(sessionId, receipt);
-      return { ok: true, sessionId, message: resumeFrom ? '修改意见已送达原会话' : 'Agent 已受理' };
+      return { ok: true, sessionId, dispatchReceipt: resumeFrom ? undefined : 'accepted' as const, message: resumeFrom ? '修改意见已送达原会话' : 'Agent 已受理' };
     } catch (error) {
       const rejectedByDriver = !!error && typeof error === 'object' && 'rejected' in error && error.rejected === true;
       // Failed admission still has an owned runtime record. Keep its identity without inventing an acceptance receipt.
@@ -2297,7 +2302,9 @@ class RuntimeSource {
         const latest = await this.locateSession(session.id);
         if (latest?.session.runtime?.runId !== runId || latest.snapshot.tasks[rt.taskId]?.manualClosure)
           throw Error('任务或会话在发送前已更新');
-        forwarded = {prompt:[displayPrompt,attachmentText,travel,dispatchProjectMemory(latest.snapshot,turn,taskKey(rt.taskId,rt.parallelGroupId?undefined:rt.workItemId))].filter(Boolean).join('\n\n'),displayPrompt};
+        forwarded = {prompt:[displayPrompt,attachmentText,travel,
+          dispatchProjectMemory(latest.snapshot,turn,taskKey(rt.taskId,rt.parallelGroupId?undefined:rt.workItemId)),
+          !rt.parallelGroupId && taskReplyGuide].filter(Boolean).join('\n\n'),displayPrompt};
       }
       const saveReceipt = (status:'sending'|'sent'|'failed'|'unknown', error?:string) => {
         if (!key) return;
@@ -2850,10 +2857,10 @@ class RuntimeSource {
         const successor = await this.locateSession(result.sessionId), successorRunId = successor?.session.runtime?.runId;
         if (successorRunId) {
           try { await this.driver.resolveIncident(record.runId, { reason: 'handed_off', successorRunId }); await this.flushRuntime(); }
-          catch { return { ...result, message: '已交给备用 Agent，原提醒的处理状态待同步' }; }
+          catch { return { ...result, dispatchReceipt:undefined, message: '已转交，原提醒的处理状态待同步' }; }
         }
       }
-      return { ...result, message: result.ok ? '已交给备用 Agent，原记录与成果保留' : result.message };
+      return result.ok ? { ...result, dispatchReceipt:'transferred' as const, message:'已转交，原记录与成果保留' } : result;
     })();
     this.pending.set(key, operation);
     try { return await operation; } finally { this.pending.delete(key); this.handoffs.delete(sessionId); }

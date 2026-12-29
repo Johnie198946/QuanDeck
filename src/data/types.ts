@@ -573,6 +573,8 @@ export type DemoAction = "end_round" | "steps_full" | "subagent_done";
 
 export interface CommandResult {
   ok: boolean;
+  /** A routine receipt already shown by the task status and execution source. */
+  dispatchReceipt?: 'accepted' | 'transferred';
   message?: string;
   requiresRebind?: boolean;
   fromTaskId?: string;

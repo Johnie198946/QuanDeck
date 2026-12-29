@@ -176,7 +176,7 @@ function TaskAgentPicker({snapshot,branch,value,select,busy,edit,available}:{sna
 function TaskStatus({ branch }: { branch: ProjectBranch }) {
   const {label,running} = projectSpaceExecutionState(branch);
   const tone = isDiscarded(branch.task.manualClosure) ? 'neutral' : branch.tone === 'neutral' ? (running?'running':'pending') : branch.tone;
-  return <span className="qps-task-status" data-tone={tone}>
+  return <span className="qps-task-status" role="status" data-tone={tone}>
     <i aria-hidden="true"/>{branch.taskStatus??(label==='未开始'?'待开始':label)}
   </span>;
 }
@@ -236,7 +236,8 @@ function ActivityReplyBody({ text: raw }: { text: string }) {
     urlTransform={safeResourceUrl}>{markdown}</ReactMarkdown></div>;
 }
 
-function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark,stream,part,replies,openReply,locate,clearLocate}:{
+function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark,stream,part,replies,openReply,locate,clearLocate,recipient}:{
+  recipient?:Agent;
   clearLocate:()=>void;
   replies:TaskReplyEdition[];openReply:(id:string)=>void;locate?:string;
   stream:ReturnType<typeof useTaskStream>;part?:'result'|'history';
@@ -309,7 +310,7 @@ function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark,str
       const agent=snapshot.agents.find(item=>item.id===event.agentId);
       const name=event.actor==='user'?'我':event.actor==='agent'?replyIdentity({agent,provider:event.tool})?.agent.name || event.tool || event.agentId || 'AI':'系统';
       const files=event.files??[];
-      const {label,icon}=activityLabels[event.kind];
+      const {label,icon}=event.permission ? {label:'待授权',icon:'lock' as const} : activityLabels[event.kind];
       const showDetail=['progress','receipt','failure'].includes(event.kind);
       const edition=event.relay ? replies.find(r=>r.activityId===event.id) : undefined;
       const source=event.relay && !edition?.current ? undefined : event.replySource;
@@ -329,7 +330,7 @@ function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark,str
           !edition && <span className="qps-event-tag" data-kind={event.kind} title={event.title}><Icon name={icon} size={12}/>{label}</span>}
           {edition && <button type="button" className="qps-event-round" onClick={()=>openReply(edition.id)}>第 {edition.number} 轮回复<Icon name="chevron-right" size={12}/></button>}
           {event.at&&<time dateTime={event.at}>{formatInboxTime(event.at)||event.at}</time>}</header>
-          {showDetail && <p className="qps-event-detail">{event.title}</p>}
+          {showDetail && event.title && <p className="qps-event-detail">{event.title}</p>}
           <div className="qps-event-content">
           <div className="qps-event-text">
           {event.body && (event.kind==='reply' || event.kind==='delivery'
@@ -372,7 +373,7 @@ function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark,str
         </div>
       </li>;
     })}</ol>:!running && <p className="qps-task-empty">暂无任务操作记录。</p>}
-    {running && <ProjectSpaceTaskStream key={stream.runId} branch={branch} stream={stream}/>}
+    {running && <ProjectSpaceTaskStream key={stream.runId} branch={branch} stream={stream} recipient={recipient}/>}
   </div>;
 }
 
@@ -474,7 +475,12 @@ function TaskExecutionButton({snapshot,branch,agentChoice,agents,onSetup,onExecu
         : await command.controlSession!(next.id,next.kind);
       if (!result.ok) throw Error(result.message || '操作未成功。');
       clearAgentChoice();
-      toast(result.message || (next.kind==='stop'?'任务暂停请求已提交。':'任务执行请求已提交。'));
+      // The drawer already shows the current Agent and state. Keep any
+      // separate notices (e.g. a reminder that could not be synced).
+      if (!('dispatchReceipt' in result && result.dispatchReceipt)) {
+        if (next.kind==='handoff' && result.message) onSetup(result.message);
+        else if (result.message || next.kind==='stop') toast(result.message || '任务暂停请求已提交。');
+      }
     } catch (cause) {
       const message=cause instanceof Error ? cause.message : '操作未成功。';
       onSetup(message,briefSetupPart(message));
@@ -585,7 +591,8 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
   const [agentChoice,setAgentChoice]=useState('');
   const [editingPlan,setEditingPlan]=useState(false);
   const [executing,setExecuting]=useState(false);
-  const selectedAgent=branch.started && agentChoice===executionAgent(snapshot,branch)?'':agentChoice;
+  const selectedAgent=agentChoice && branch.started && (agentChoice===executionAgent(snapshot,branch) ||
+    !executing && !selectedExecutionAction(snapshot,branch,agentChoice)) ? '' : agentChoice;
   function setup(message:string,part?:string) {
     setSetupMessage(message);
     if (!part) return;
@@ -665,6 +672,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
       await refreshProjects();
       if(!receipt.ok) throw Error(receipt.message||'请核对接手状态。');
       setAgentChoice('');
+      if (!receipt.dispatchReceipt && receipt.message) setSetupMessage(receipt.message);
       showProgress();
     } catch(error) {setSetupMessage(error instanceof Error?error.message:'请核对接手状态。');}
     finally {setExecuting(false);}
@@ -677,6 +685,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
   const finalEvent=teamResult && events.find(event=>event.replySource?.sessionId===teamResult.session.id &&
     event.replySource.roundId===teamResult.round.id);
   const renderActivity=(rows:TaskActivity[],part?:'result'|'history')=><ActivityList stream={stream}
+    recipient={selectedAgent ? snapshot.agents.find(a=>a.id===selectedAgent) : undefined}
     key={branch.key} snapshot={snapshot} branch={branch} events={rows} prefix={prefix} onMark={setMarkedEvent}
     openReport={openReport} cover={cover} part={part} replies={replies} openReply={openReply} locate={locate} clearLocate={()=>setLocate(undefined)}/>;
 

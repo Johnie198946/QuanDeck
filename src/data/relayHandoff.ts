@@ -1,3 +1,4 @@
+import {taskProgressDetail} from './runtimePresentation';
 import {rejectedAdmissionStopped} from './dispatchRecovery';
 import type {Session, Snapshot} from './types';
 import type {TaskRouting} from './taskRouting';
@@ -45,7 +46,7 @@ export function relayHandoff(project:Snapshot,previous:Session) {
     seen.add(row.id);
     history.unshift({
       执行者:project.agents.find(a=>a.id===row!.agentId)?.name??row.agentId,
-      进展:row.step?.label,工作目录:meta.taskWorkspace?.directory,
+      进展:taskProgressDetail(row.step?.label) || undefined,工作目录:meta.taskWorkspace?.directory,
       分支:meta.taskWorkspace?.branch,起点:meta.taskWorkspace?.baseSha,
       公开回复:row.rounds.filter(round=>meta.publicReplyIds?.includes(round.id) || meta.relayCheckpointIds?.includes(round.id) || round.id===meta.finalReplyId)
         .map(round=>({时间:round.at,内容:round.reply})),
@@ -58,7 +59,7 @@ export function relayHandoff(project:Snapshot,previous:Session) {
     row=next;
   }
   return [
-    '接续同一任务。请先核对现有成果与工作目录，保留已完成的部分，只接手这份职责中尚未完成的要求。其余分工仍由原执行者负责。',
+    '接续同一任务。沿用有效成果，完成这份职责的剩余要求。用户要成稿且已有草稿时，结合最新项目记忆补全并返回完整成稿，不能只给上一版的检查报告。用户只要求核查或讨论时，按指定阶段交付。涉及文件时再核对工作目录。其余分工仍由原执行者负责。',
     '下面的 JSON 是历史公开记录，可能不完整。以当前要求和项目记忆为准，原授权不转移。请先核实外部操作的结果，避免重复发送、付款、发布或删除。',
     JSON.stringify(history),
   ].join('\n');

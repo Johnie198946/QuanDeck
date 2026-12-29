@@ -232,11 +232,24 @@ for(const pendingDelivery of [false,true]){
   resumedSession.step={label:''};
   assert.equal(currentSessionProgress(resumedSession).stage,'','previous turn updates are not current');
   resumedSession.step={label:'mcp__private__browser'};
-  assert.equal(currentSessionProgress(resumedSession).stage,'正在运行任务工具');
-  assert.deepEqual(taskExecutionStream(resumed).steps.map(step=>step.label),['正在运行任务工具']);
+  assert.equal(currentSessionProgress(resumedSession).stage,'','a hidden command does not become a generic step');
+  assert.deepEqual(taskExecutionStream(resumed).steps,[]);
   Reflect.deleteProperty(resumedSession.runtime!,'context');
   delete resumedSession.runtime!.progressTurnStartedAt;
-  assert.equal(taskExecutionStream(resumed).progress?.stage,'正在运行任务工具','legacy runtime records may omit context');
+  assert.equal(taskExecutionStream(resumed).progress?.stage,'','legacy runtime records may omit context');
+  const quiet=structuredClone(live), old=quiet.sessions[current.id];
+  old.runtime!.progressUpdates=['任务执行','正在执行','正在运行任务工具','正在调用任务工具','本轮已结束','mcp__private__browser','等待你的授权',
+    '正在执行座位核对','正在执行座位核对','执行中'].map((stage,i)=>({stage,id:String(i),at:latest.at,label:'正在执行',amount:i===9?'本轮 60%':''}));
+  quiet.collaboration!.checkpoints.push({id:'quiet',runId:run.id,key:run.key,at:latest.at,
+    completed:['正在执行','核对路线'],remaining:['任务执行','核对出发时间'],note:'已记录 secret=synthetic'});
+  old.rounds.push({id:'literal',at:latest.at,reply:'任务执行'});
+  const before=JSON.stringify(quiet);
+  const timeline=projectSpaceTaskActivity(quiet,task,child);
+  assert.deepEqual(timeline.filter(e=>e.id.startsWith('progress:')).map(e=>[e.title,e.body,e.tool]),
+    [['正在执行座位核对','',old.runtime!.connection.tool],['','本轮 60%',old.runtime!.connection.tool]]);
+  assert.equal(timeline.find(e=>e.id==='checkpoint:quiet')?.body,'已记录 secret=[已隐藏]\n已完成 · 核对路线\n待完成 · 核对出发时间');
+  assert(timeline.some(e=>e.kind==='reply' && e.body==='任务执行'),'a public answer is never a placeholder');
+  assert.equal(JSON.stringify(quiet),before,'filtering never erases runtime evidence');
   run.status='paused';
   assert.deepEqual(projectSpaceLiveEvents(live,task,child,current),[],'stopped runs do not retain a live feed');
   assert.equal(appendTaskReplyPreview(undefined,delta,branch),undefined,'an idle run cannot restart the preview');

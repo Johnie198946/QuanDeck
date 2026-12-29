@@ -4,23 +4,28 @@ import { redactRuntimeText } from '../../data/runtimePresentation';
 import { useId, useState, type CSSProperties } from 'react';
 import type { RuntimeRequest, RuntimePermissionOption } from '../../integration/desktop';
 import { MarkdownMessage } from './RichMessage';
+import { ReplyAgent, replyIdentity } from '../ui/ReplyAgent';
+import type { AgentLogoIdentity } from '../ui/AgentLogo';
 import { AgentGate } from './AgentGate';
 import './runtime-approvals.css';
 import {QuestionSteps, type QuestionDraft} from './QuestionSteps';
 
 type RequestControls = {
+  agent?: AgentLogoIdentity;
   steps?: QuestionDraft;
   requests: RuntimeRequest[]; runId: string; tool?: string; busy: boolean; compact?: boolean; inline?: boolean; optional?:boolean; answerLabel?:string; onSkip?:()=>void;
   onControl: (action: string, payload?: unknown) => Promise<boolean>;
 } & ({ inPermissionSettings: true } | { inPermissionSettings?: false; onOpenPermissions: () => void | Promise<void> });
 
 export function RuntimeRequests(props: RequestControls) {
-  const { requests, runId, ...controls } = props;
+  const { requests, runId, agent, ...controls } = props;
+  const requester=agent && replyIdentity({agent,provider:props.tool});
   const [navigationError, setNavigationError] = useState('');
   const permissions = requests.filter(request => request.kind === 'permission');
   const visible = props.inPermissionSettings ? permissions : requests.filter(request => request.kind !== 'permission');
   return <>
     {!props.inPermissionSettings && !!permissions.length && <div className="qd-permission-link">
+      {requester && <span className="qd-permission-agent"><ReplyAgent agent={requester.agent} provider={requester.tool} size={20}/>{requester.agent.name}</span>}
       <span>有 {permissions.length} 项工具操作等待授权</span>
       <button type="button" className="qd-btn" onClick={() => {
         setNavigationError('');

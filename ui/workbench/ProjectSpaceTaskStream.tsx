@@ -5,6 +5,7 @@ import {FlowDrop,FlowStrand} from '../../src/components/projects/FlowArt';
 import { InlineAiStatus } from '../../src/components/ui/ai/InlineAiStatus';
 import { ProgressIndicator } from '../../src/components/journal/RunProgress';
 import { Icon } from '../../src/components/ui/Icon';
+import type { Agent } from '../../src/data/types';
 import type { ProjectBranch } from '../../src/data/projections/projectBranches';
 import { appendTaskReplyPreview, taskExecutionStream, type TaskReplyPreview } from '../../src/data/projections/taskExecutionStream';
 import { desktopHost } from '../../src/integration/desktop';
@@ -31,13 +32,15 @@ export function useTaskStream(branch:ProjectBranch) {
 }
 
 const clock=new Intl.DateTimeFormat('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
-export function ProjectSpaceTaskStream({branch,stream}:{branch:ProjectBranch;stream:ReturnType<typeof useTaskStream>}) {
+export function ProjectSpaceTaskStream({branch,stream,recipient}:{branch:ProjectBranch;stream:ReturnType<typeof useTaskStream>;recipient?:Agent}) {
   const {progress,steps,text,update}=stream;
-  const {session,snapshot}=branch.row;
-  const agent=snapshot.agents.find(a=>a.id===(session?.agentId || branch.node.agentId));
-  const tool=session?.runtime?.connection?.tool;
+  const {snapshot}=branch.row;
+  const agent=snapshot.agents.find(a=>a.id===(stream.agentId || branch.node.agentId));
+  const tool=stream.tool;
   const name=replyIdentity({agent,provider:tool})?.agent.name || branch.row.agent || 'Agent';
-  const label=text?'正在回复':progress?.label || stream.label;
+  // The selection is a destination until the new run is admitted. Never put
+  // a live delta or a recorded step under the proposed recipient's name.
+  const pending=recipient && recipient.id!==stream.agentId ? recipient : undefined;
   const stage=progress?.stage || steps.at(-1)?.label;
   const earlier=steps.filter((step,i)=>i<steps.length-1 || !stage || !step.label.startsWith(stage));
   return <section className="qps-stream" aria-label="本轮执行">
@@ -48,13 +51,14 @@ export function ProjectSpaceTaskStream({branch,stream}:{branch:ProjectBranch;str
             state="running" eventKey={steps.at(-1)?.id}/>
         </svg>
         <span className="qps-stream-source"><FlowDrop/></span>
-        <span className="qps-stream-agent"><ReplyAgent agent={agent} provider={tool} size={23}/></span>
+        <span className="qps-stream-agent"><ReplyAgent agent={pending ?? agent} provider={pending ? undefined : tool} size={23}/></span>
       </span>
       <div className="qps-stream-phase">
-        <div><strong>{name}</strong>
-          <InlineAiStatus state={text?'writing':steps.length?'analyzing':'thinking'} label={label}/>
+        <div><strong>{pending?.name ?? name}</strong>
+          {pending ? <small role="status">待接手</small> : text && <InlineAiStatus state="writing" label="正在回复"/>}
         </div>
-        {stage && stage!==label && <p className="qps-stream-stage" aria-live="polite">{stage}</p>}
+        {pending && <small>当前由 {name} 处理</small>}
+        {stage && stage!==progress?.amount && <p className="qps-stream-stage" aria-live="polite">{stage}</p>}
       </div>
       {progress?.amount && <small>{progress.amount}</small>}
     </header>

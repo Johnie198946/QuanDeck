@@ -313,6 +313,7 @@ async function testMaterialRecallOnStart() {
       const result = await runtime.dispatchProjectTask(projectId,taskId!,'codex');
       assert.ok(result.ok,result.message);
       assert.match(calls.at(-1)!.prompt,/按用户要求执行，在最终回复中给出结果/);
+      assert.match(calls.at(-1)!.prompt,/默认只给最终正文/);
       assert.doesNotMatch(calls.at(-1)!.prompt,/<quandeck-submission>/);
     }
 

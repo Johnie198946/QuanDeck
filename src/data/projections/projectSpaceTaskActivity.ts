@@ -1,3 +1,4 @@
+import { taskCheckpointDetails, taskProgressDetail } from '../runtimePresentation';
 import {parallelView} from '../parallelTask';
 import {readableHtmlFeedback} from '../htmlAnnotationFeedback';
 import type { RuntimeExecutionMeta } from '../runtimeContracts';
@@ -14,6 +15,7 @@ export interface TaskActivity extends NoteTravelReplyFields {
   relay?:boolean; runId?:string; replySource?:{sessionId:string;runId:string;roundId:string};
   id:string; at:string; actor:Actor; title:string; kind:TaskActivityKind;
   body?:string; files?:OutputAttachment[]; agentId?:string; tool?:string; status?:string;
+  permission?:boolean;
   delivery?:TaskDelivery; inputId?:string; receiptDetails?:{at:string; agentId:string; status:string}[]; retryable?:boolean;
 }
 type Input = NonNullable<Task['inputs']>[number];
@@ -89,7 +91,11 @@ export function projectSpaceTaskActivity(snapshot:Snapshot,taskId:string,itemId?
   const looseFiles=owner.attachments?.filter(file=>!relatedFiles.has(file.id));
   if(looseFiles?.length) events.push({id:'files',at:'',actor:'system',kind:'material',title:'任务关联的附件',files:looseFiles});
   const original = itemId ? tree?.items[itemId]?.expected : task.brief?.background || task.originalTitle || task.noteGoal;
-  if(original && ![...inputs.values()].some(i=>material(i).trim()===original.trim())) events.push({id:'brief',at:atCreated,actor:'system',kind:'material',title:'任务原文',body:original});
+  const isOriginal=(input:Input)=> {
+    const text=material(input).trim();
+    return text===original?.trim() || !!input.noteSource && text.replace(/^来自笔记《[^\n]*》\n/,'')===original?.trim();
+  };
+  if(original && ![...inputs.values()].some(isOriginal)) events.push({id:'brief',at:atCreated,actor:'system',kind:'material',title:'任务原文',body:original});
   const seenRound = new Set<string>(),seenEvent = new Set<string>();
   const deliveries = taskDeliveries(snapshot,taskId,itemId).filter(delivery=>{
     const record=delivery.result?.record;
@@ -150,7 +156,16 @@ export function projectSpaceTaskActivity(snapshot:Snapshot,taskId:string,itemId?
     }
     // Some hosts batch progress and the final reply with one timestamp.
     // Stable sorting must leave the reply (or failure) after that progress.
-    for(const update of session.runtime?.progressUpdates??[]) events.push({id:'progress:'+session.id+':'+update.id,actor:'agent',agentId,at:update.at,kind:'progress',title:update.stage||update.label,body:update.amount});
+    const tool=session.runtime?.connection?.tool;
+    let previous:string|undefined;
+    for(const update of session.runtime?.progressUpdates??[]) {
+      const title=taskProgressDetail(update.stage || update.label);
+      if(!title && !update.amount)continue;
+      const detail=JSON.stringify([update.at,title,update.amount]);
+      if(detail===previous)continue;
+      previous=detail;
+      events.push({id:'progress:'+session.id+':'+update.id,actor:'agent',agentId,tool,at:update.at,kind:'progress',title,body:update.amount});
+    }
     const turns=[session,...(session.previousTurns??[])];
     for(const round of session.rounds) {
       const turn=turns.find(turn=>turn.runtime && ownedRuntime(turn.runtime,snapshot,taskId,itemId) && (turn.runtime.finalReplyId===round.id || turn.runtime.publicReplyIds?.includes(round.id)));
@@ -159,9 +174,14 @@ export function projectSpaceTaskActivity(snapshot:Snapshot,taskId:string,itemId?
         !!r && ownedRuntime(r,snapshot,taskId,itemId) && Date.parse(r.context?.capturedAt || r.acceptedAt || session.startedAt || '')<=Date.parse(round.at))
         .sort((a,b)=>Date.parse(b.context?.capturedAt || b.acceptedAt || '')-Date.parse(a.context?.capturedAt || a.acceptedAt || ''))[0];
       const travel=owned && noteTravelReplyFields(task,session,owned,round);
-      historicalRound(session.id,round,agentId,session.runtime?.connection?.tool,undefined,session.linkedAsHistory,session.runtime?.relay,turn?.runtime?.runId,travel);
+      historicalRound(session.id,round,agentId,owned?.connection?.tool ?? tool,undefined,session.linkedAsHistory,owned?.relay ?? session.runtime?.relay,turn?.runtime?.runId,travel);
     }
-    if(session.waitingQuestion)events.push({id:'question:'+session.id,at:session.lastActivity,kind:'question',title:'需要你答复',actor:'agent',agentId,body:session.waitingQuestion});
+    if(session.waitingQuestion && !session.linkedAsHistory) {
+      const permission=session.status==='waiting_permission' || session.runtime?.request?.kind==='permission' ||
+        Object.values(session.runtime?.requests??{}).some(r=>r.kind==='permission' && r.prompt===session.waitingQuestion);
+      events.push({id:'question:'+session.id,at:session.lastActivity,kind:'question',permission,
+        title:permission?'需要你授权':'需要你答复',actor:'agent',agentId,tool,body:session.waitingQuestion});
+    }
     if(session.failure)events.push({id:'failed:'+session.id,at:session.lastActivity,kind:'failure',
       title:session.runtime?.relay && session.dispatchPhase==='rejected' && session.runtime.stoppedConfirmed ? '发送失败' : '执行遇到问题',
       actor:'system',body:session.failure});
@@ -171,7 +191,6 @@ export function projectSpaceTaskActivity(snapshot:Snapshot,taskId:string,itemId?
       const attempt=tree?.attempts[id];
       if(!attempt || attempt.workItemId!==itemId)continue;
       const agentId=tree?.executors[attempt.executorId]?.agentId ?? undefined;
-      if(!sessions.some(s=>s.id===attempt.sessionId))events.push({id:'attempt:'+id,at:attempt.startedAt,kind:'progress',title:'开始执行',actor:'agent',agentId});
       for(const round of attempt.rounds)historicalRound(attempt.sessionId,round,agentId,undefined,id);
     }
   } else {
@@ -192,8 +211,10 @@ export function projectSpaceTaskActivity(snapshot:Snapshot,taskId:string,itemId?
   for(const point of snapshot.collaboration?.checkpoints??[]) {
     const run=snapshot.collaboration?.runs[point.runId];
     if(!metadata || point.key!==scope || run?.purpose!=='execution' || run.key!==scope)continue;
-    events.push({id:'checkpoint:'+point.id,at:point.at,kind:'progress',title:'回报执行进展',actor:'agent',agentId:run.sessionId?snapshot.sessions[run.sessionId]?.agentId:undefined,
-      body:[point.note,...point.completed.map(s=>'已完成 · '+s),...point.remaining.map(s=>'待完成 · '+s)].filter(Boolean).join('\n')});
+    const session=sessions.find(source=>source.id===run.sessionId);
+    const body=taskCheckpointDetails(point);
+    if(body)events.push({id:'checkpoint:'+point.id,at:point.at,kind:'progress',title:'回报执行进展',actor:'agent',
+      agentId:session?.agentId,tool:session?.runtime?.connection?.tool,body});
   }
   if(!itemId && task.completion)events.push({id:'closed',at:task.completion.at,actor:'system',kind:'completion',title:'任务已完成'});
   if(itemId && tree?.items[itemId]?.completedAt)events.push({id:'closed',at:tree.items[itemId].completedAt!,actor:'system',kind:'completion',title:'任务已完成'});

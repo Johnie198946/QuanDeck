@@ -1,5 +1,5 @@
 import type { RuntimeRequest } from '../integration/desktop';
-import type { Snapshot, Step, SessionStatus } from './types';
+import type { CommandResult, Snapshot, Step, SessionStatus } from './types';
 import type { SourceReference, AgentIncident } from '../integration/contracts';
 import type { RuntimeSubmissionBinding } from './runtimeSubmission';
 import type { CollaborationContext, CollaborationResult } from './collaboration';
@@ -185,7 +185,7 @@ export interface RuntimeCommands {
   resolveProjectAgentConnection(projectId:string,agentId:string):Promise<{ok:boolean;message?:string;binding?:RuntimeConnectionBinding}>;
   bindRuntimeConnection(agentId: string, connection: RuntimeConnectionBinding, guard?: { projectId: string; expectedConnectionId: string }): Promise<{ ok: boolean; message?: string }>;
   runParallelTask(projectId:string, taskId:string, command:import('./parallelTask').ParallelCommand): Promise<{ok:boolean;message?:string;sessionId?:string;groupId?:string}>;
-  dispatchProjectTask(projectId: string, taskId: string, agentId: string, itemId?: string, workbenchBrief?:boolean,reference?:string,mode?:import('./taskRouting').DispatchMode): Promise<{ ok: boolean; message?: string; sessionId?: string; groupId?:string }>;
+  dispatchProjectTask(projectId: string, taskId: string, agentId: string, itemId?: string, workbenchBrief?:boolean,reference?:string,mode?:import('./taskRouting').DispatchMode): Promise<CommandResult & {sessionId?: string; groupId?:string}>;
   sendDirectionMessage(input: DirectionMessage): Promise<{ ok: boolean; message?: string; sessionId?: string; recovery?: 'retry' | 'reconcile' }>;
   startDiscussion(planId: string, agentId?: string, scope?: string, projectId?: string): Promise<{ ok: boolean; message?: string; sessionId?: string }>;
   startReview(submissionId: string, agentId?: string): Promise<{ ok: boolean; message?: string; sessionId?: string }>;
@@ -193,7 +193,7 @@ export interface RuntimeCommands {
   correctResultReferences(sessionId:string):Promise<{ok:boolean;message?:string}>;
   inspectContextRestart(sessionId: string): Promise<import('./runtimeContextRestart').ContextRestart | undefined>;
   restartFreshContext(sessionId: string): Promise<{ ok: boolean; message?: string; sessionId?: string }>;
-  handoffSession(sessionId: string, targetAgentId: string, pendingSubmissionId?: string): Promise<{ ok: boolean; message?: string; sessionId?: string }>;
+  handoffSession(sessionId: string, targetAgentId: string, pendingSubmissionId?: string): Promise<CommandResult & {sessionId?: string}>;
   syncRuntime(): Promise<{ ok: boolean; message?: string }>;
   prepareSourceSession(sessionId: string): Promise<{ ok: boolean; message?: string; runId?: string }>;
 }

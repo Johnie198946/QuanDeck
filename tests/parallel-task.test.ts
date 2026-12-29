@@ -21,6 +21,7 @@ async function full() {
     assert.match(run.prompt!,/春季会议方案/);assert.match(run.prompt!,/预算不超过四千元/);
     assert.match(run.prompt!,/任务卡公开说明/);assert.doesNotMatch(run.prompt!,/另一个项目的私有目标/);
     assert.equal(run.prompt!.split('项目台账（').length,2);
+    assert(!run.prompt!.includes('默认只给最终正文'),'members still return evidence to the coordinator');
   }
   assert.match(left.prompt!,/核算独立预算/);assert.doesNotMatch(left.prompt!,/核实现场容量/);
   assert.match(right.prompt!,/核实现场容量/);assert.doesNotMatch(right.prompt!,/核算独立预算/);
@@ -51,6 +52,7 @@ async function full() {
   assert(one.ok,one.message);assert.deepEqual(one,two);assert.equal(driver.records.length,3);
   const result=driver.records.at(-1)!;
   assert(!result.workItemId);assert.equal(result.agentId,'codex');assert(!result.sourceSessionId);
+  assert.match(result.prompt!,/默认只给最终正文/);
   assert(result.prompt!.indexOf('预算报告')<result.prompt!.indexOf('容量报告'));
   assert.equal(result.prompt!.split('容量报告').length,2);
   assert.equal((await merge()).ok,false);
