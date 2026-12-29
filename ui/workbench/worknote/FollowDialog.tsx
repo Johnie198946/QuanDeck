@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
+import {effectsReduced} from '../../../src/components/ui/useReducedEffects';
 import {I} from './common';
 import './note-follow.css';
 
@@ -10,29 +11,32 @@ export function FollowMark({size=19}:{size?:number}){
  </svg>;
 }
 
-type Props={title:string;kind:'setup'|'manage'|'review';busy:boolean;close:()=>void;children:ReactNode;foot:ReactNode;cancel?:boolean};
-export function FollowDialog({title,kind,busy,close,children,foot,cancel}:Props){
+type Props={
+ title:string;kind:'setup'|'manage'|'review';busy:boolean;close:()=>void;children:ReactNode;
+ heading?:ReactNode;tools?:ReactNode;foot?:ReactNode;cancel?:boolean;fallbackFocus?:string;
+};
+export function FollowDialog({title,kind,busy,close,children,heading,tools,foot,cancel,fallbackFocus='.qf-badge'}:Props){
  const [leaving,exit]=useState(false);
  const timer=useRef<number|undefined>(undefined);
  useEffect(()=>()=>clearTimeout(timer.current),[]);
  function dismiss(){
    if(busy||timer.current!==undefined)return;
-   if(matchMedia('(prefers-reduced-motion: reduce)').matches){close();return}
+   if(effectsReduced()){close();return}
    exit(true);
    timer.current=window.setTimeout(close,145);
  }
  return <ModalDialog aria-label={title} className={'wide qf-window qf-'+kind+(leaving?' qf-leaving':'')}
-   initialFocus="h2" onDismiss={dismiss} busy={busy||leaving} dismissOnBackdrop fallbackFocus=".qf-badge">
+   initialFocus="h2" onDismiss={dismiss} busy={busy||leaving} dismissOnBackdrop fallbackFocus={fallbackFocus}>
    <header>
-    <span className="qf-emblem" key={kind}>{kind==='review'?<I n="check-square" size={21}/>:<FollowMark size={22}/>}</span>
-    <h2 tabIndex={-1}>{title}</h2>
-    <DialogCloseButton label="关闭" onClick={dismiss} disabled={busy} className="icon" />
+    {!heading&&<span className="qf-emblem" key={kind}>{kind==='review'?<I n="check-square" size={21}/>:<FollowMark size={22}/>}</span>}
+    <h2 tabIndex={-1}>{heading||title}</h2>
+    {tools}
+    <DialogCloseButton label="关闭" onClick={dismiss} disabled={busy||leaving} className="icon" />
    </header>
    <div className="modalBody" key={kind} inert={leaving}>{children}</div>
-   <footer inert={leaving}>
+   {foot&&<footer inert={leaving}>
     {cancel&&<button type="button" disabled={busy} onClick={dismiss}>取消</button>}
     {foot}
-    {!cancel&&kind!=='review'&&<button type="button" className="primary" onClick={dismiss} disabled={busy}>完成</button>}
-   </footer>
+   </footer>}
  </ModalDialog>;
 }

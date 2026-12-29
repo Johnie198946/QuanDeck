@@ -44,13 +44,15 @@
    button.primary:enabled:hover{transform:translateY(-1px);box-shadow:0 4px 12px #0002}
    >div{min-width:0;max-width:100%}
  }
- dialog.qf-manage>footer .grow{display:none}
- dialog.qf-manage>footer button:first-of-type:not(.primary){margin-right:auto;padding-left:5px;color:var(--brand)}
- .qf-line,.qf-setting,.qf-settings .qf-select,.qf-setting>span,.qf-tools,.qf-choice,.qf-target,.qf-diff,.qf-follow-receipt,.qf-summary,.qf-meta strong{
+ dialog.qf-window.qf-manage{width:min(464px,calc(100vw - 16px))}
+ dialog.qf-window.qf-manage>header{gap:6px;padding-block:19px 14px}
+ dialog.qf-window>header .qf-header-action{padding:4px 7px;min-height:30px;font-size:13px;color:var(--muted)}
+ dialog.qf-window>header .qf-header-action:hover{color:var(--ink);background:var(--soft)}
+ .qf-line,.qf-setting,.qf-settings .qf-select,.qf-setting>span,.qf-tools,.qf-choice,.qf-target,.qf-diff,.qf-follow-receipt,.qf-summary,.qf-follow-state,.qf-finished{
    display:flex;align-items:center;gap:8px;min-width:0
  }
  .qf-line,.qf-tools,.qf-diff{flex-wrap:wrap}
- .qf-line.qf-actions,.qf-end{justify-content:flex-end}
+ .qf-line.qf-actions{justify-content:flex-end}
  :is(button,select,input,textarea,summary):focus-visible{outline:2px solid var(--brand);outline-offset:2px}
  .qf-form{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
  .qf-modes{
@@ -65,7 +67,7 @@
    button[aria-pressed=true]{font-weight:650}
    button[aria-pressed=true] svg{color:var(--brand)}
  }
- .qf-trigger>p,.qf-trigger small,.qf-follow-detail,.qf-scope,.qf-entry small,.qf-history,.qf-target{color:var(--muted);font-size:13px;line-height:1.65;font-weight:430}
+ .qf-trigger>p,.qf-trigger small,.qf-extra p,.qf-scope,.qf-entry small,.qf-history,.qf-target{color:var(--muted);font-size:13px;line-height:1.65;font-weight:430}
  .qf-trigger>p{margin:-4px 1px 1px}
  .qf-field{display:grid;gap:7px;font-size:14px;font-weight:610;grid-template-columns:minmax(0,1fr)}
  .qf-field :is(textarea,input),.qf-time :is(input,select),.qds-add-source form :is(input,textarea){
@@ -103,18 +105,33 @@
    &::before{content:"";width:9px;height:5px;border:solid white;border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg) scale(0)}
    &:checked::before{transform:translateY(-1px) rotate(-45deg) scale(1)}
  }
- .qf-entry{overflow-wrap:anywhere;color:var(--ink);--qf-state:var(--green)}
- .qf-entry[data-phase=off]{--qf-state:var(--muted)}
- .qf-entry[data-phase=review],.qf-entry[data-phase=error]{--qf-state:var(--brand)}
+ .qf-follow-state{
+   color:var(--green);gap:9px;font-size:14px;line-height:1.5;letter-spacing:0;
+   strong{flex:none;font-weight:620}
+   small{font-size:13px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-variant-numeric:tabular-nums}
+   small::before{content:"";display:inline-block;height:10px;width:1px;background:var(--line);margin-right:9px}
+   &[data-phase=paused]{color:var(--muted)}
+   &[data-phase=attention]{color:var(--brand)}
+   &[data-phase=done] .qf-dial{background:var(--green);color:var(--sheet)}
+ }
+ .qf-dial{
+   position:relative;display:grid;place-items:center;flex:none;width:28px;height:28px;
+   background:color-mix(in srgb,currentColor 9%,var(--sheet));border-radius:50%;
+   i{position:relative;display:grid;place-items:center;width:18px;height:18px;
+     border:1.5px solid color-mix(in srgb,currentColor 44%,transparent);border-radius:50%}
+   i::before,i::after{content:"";background:currentColor;border-radius:50%;width:6px;height:6px}
+   i::after{position:absolute;top:0;right:0;width:5px;height:5px;box-shadow:0 0 0 1.5px var(--sheet)}
+ }
+ .qf-entry{overflow-wrap:anywhere;color:var(--ink)}
  .qf-entry+.qf-entry,.qf-entry+.qf-history{padding-top:19px;margin-top:20px;border-top:1px solid var(--line)}
- .qf-meta{gap:8px;line-height:1.5}
- .qf-meta strong{color:var(--qf-state);font-size:12.5px;font-weight:600;gap:6px}
- .qf-meta i{width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 0 3px color-mix(in srgb,currentColor 10%,transparent);margin:0 3px}
- .qf-meta small{margin-left:auto;font-variant-numeric:tabular-nums}
- .qf-meta .qf-link{min-width:0;max-width:54%;display:block;color:var(--muted);text-overflow:ellipsis;white-space:nowrap;overflow:hidden;min-height:24px;padding:2px 5px;font-size:13px}
- .qf-link svg{display:inline-block}
- .qf-entry h3{margin:9px 0 4px;line-height:1.6;font-size:17px;font-weight:640;white-space:pre-wrap}
- .qf-follow-detail{margin-bottom:11px}
+ .qf-entry>.qf-follow-state{margin-bottom:9px}
+ .qf-entry h3{line-height:1.42;font-size:21px;letter-spacing:-.025em;font-weight:660}
+ .qf-entry h3 .qf-link{display:flex;max-width:100%;padding:0;min-height:0;white-space:normal;line-height:inherit;text-align:left;font-weight:inherit;letter-spacing:inherit}
+ .qf-entry h3 .qf-link:enabled:hover{background:none;color:var(--brand)}
+ .qf-link svg{color:var(--muted)}
+ .qf-entry h3 span,.qf-goal,.qf-follow-receipt span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+ .qf-entry .qf-goal{margin-top:6px;font-size:14px;line-height:1.65;color:var(--qr-muted);white-space:pre-line}
+ .qf-entry[data-expanded=true] :is(h3 span,.qf-goal,.qf-follow-receipt span),.qf-history .qf-entry .qf-goal{-webkit-line-clamp:unset}
  .qf-summary{justify-content:space-between;margin:14px 0 8px;padding-top:11px;border-top:1px solid var(--line);font-weight:540;white-space:pre-line}
  .qf-summary button{min-height:26px;padding:3px 5px;font-size:13px;color:var(--green)}
  .qf-edit{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;padding:15px 17px;margin-block:10px;border:1px solid var(--line);border-radius:15px;transition:background .2s,border-color .2s}
@@ -128,20 +145,26 @@
  .qf-edit[data-picked=false] ins{color:var(--muted)}
  .qf-edit blockquote{margin:1px 0 0 28px;line-height:1.7;border:0;padding:0}
  .qf-edit blockquote small{display:inline-flex;align-items:center;vertical-align:middle;gap:4px;margin-right:5px;font-size:12px}
- .qf-unsure,.qf-end,.qf-follow-receipt{font-size:13px;line-height:1.6;margin:13px 0 4px;background:var(--blush);border-radius:12px;padding:11px 15px}
+ .qf-unsure{font-size:13px;line-height:1.6;margin:13px 0 4px;background:var(--blush);border-radius:12px;padding:11px 15px}
  .qf-unsure strong{display:flex;gap:6px;align-items:center;color:var(--brand)}
  .qf-unsure p{padding-left:21px;margin-top:3px}
- .qf-follow-receipt{background:var(--qf-wash);color:var(--green);margin-bottom:11px}
- .qf-follow-receipt small{margin-left:auto}
- .qf-tools{border:0;min-inline-size:0;margin:12px 0 0;padding:0;gap:4px}
- .qf-tools button,.qf-end button{padding:6px 8px;min-height:32px;font-size:13px;color:var(--muted);border-radius:9px}
- .qf-tools button.qf-add,.qf-tools button.qf-add:hover{background:var(--blush);color:var(--brand)}
- .qf-tools button.qf-stop{margin-left:auto}
- .qf-tools button.qf-stop:hover,.qf-end button:last-child{color:var(--qr-danger)}
+ .qf-entry .qf-follow-receipt{gap:6px;color:var(--green);font-size:13px;line-height:1.55;margin-top:12px}
+ .qf-follow-receipt small{font-size:12px;flex:none;font-variant-numeric:tabular-nums;margin-left:3px}
+ .qf-tools{border:0;min-inline-size:0;padding:0;margin:23px 0 0;gap:8px}
+ .qf-tools button{min-height:36px;font-size:14px}
+ .qf-tools button.qf-stop{color:var(--qr-muted);margin-left:-8px;padding-inline:8px;font-size:13px;gap:7px}
+ .qf-stop i{display:grid;place-items:center;width:15px;height:15px;border:1.4px solid currentColor;border-radius:50%}
+ .qf-stop i::after{content:"";width:6px;height:6px;border-radius:1.5px;background:currentColor}
+ .qf-tools button.qf-stop:enabled:hover,.qf-tools button.qf-stop:focus-visible{color:var(--qr-danger);background:color-mix(in srgb,var(--qr-danger) 7%,var(--sheet))}
+ .qf-tools button.qf-more{border-radius:50%;width:36px;padding:0;background:var(--soft)}
+ .qf-tools button.qf-more:enabled:hover,.qf-tools button.qf-more[aria-expanded=true]{background:var(--line)}
+ .qf-tools .qf-extra:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:4px;width:100%;margin-top:6px;padding-top:12px;border-top:1px solid var(--line)}
+ .qf-extra p{flex-basis:100%;margin-bottom:4px}
+ .qf-extra button,.qf-finished button{font-size:13px;padding-inline:7px;min-height:32px}
+ .qf-finished{margin-top:15px;color:var(--muted);justify-content:flex-end;font-size:13px}
  .qf-review .qf-tools{margin:7px 0 -9px}
- .qf-review .qf-tools button.qf-stop{margin-left:0}
- .qf-end{color:var(--brand)}
- .qf-end span{flex:1 1 170px}
+ .qf-review .qf-tools button.qf-more{background:none}
+ .qf-review .qf-entry h3,.qf-history .qf-entry h3{font-size:17px}
  .qf-history summary{cursor:pointer;color:var(--muted);font-size:13px}
  .qf-history .qf-entry{margin-top:16px}
  .qf-empty{display:grid;justify-items:center;gap:11px;padding:21px 4px 29px;color:var(--muted)}
@@ -167,12 +190,13 @@
    .qf-field textarea{font-size:14px}
    .qf-edit{padding:12px;gap:7px}
    .qf-diff,.qf-edit blockquote{margin-left:0}
-   .qf-meta .qf-link{max-width:48%}
-   .qf-tools button.qf-stop{margin-left:0}
-   .qf-tools{gap:2px}
-   .qf-tools button{padding:5px 6px}
+   .qf-entry h3{font-size:19px}
+   .qf-tools{gap:5px;margin-top:17px}
+   .qf-tools button.primary{padding-inline:13px}
+   dialog.qf-window>header{gap:4px}
+   dialog.qf-window>header .qf-header-action{padding-inline:5px}
+   .qf-follow-state{gap:6px}
    .qf-time small{width:100%}
-   .qf-follow-receipt{flex-wrap:wrap}
  }
  @media(max-width:399px){.qf-modes svg{display:none}.qf-modes button{font-size:12.5px}.qf-setting{gap:7px}}
 }
@@ -181,6 +205,9 @@
 @keyframes qf-shade{from{opacity:0}to{opacity:1}}
 @keyframes qf-rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @keyframes qf-draw{from{stroke-dashoffset:13}to{stroke-dashoffset:0}}
+@keyframes qf-orbit{from{transform:rotate(-1turn)}to{transform:rotate(0)}}
+@keyframes qf-check{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}
+@keyframes qf-settle{from{opacity:.46;transform:scale(.8)}to{opacity:0;transform:scale(1.55)}}
 @keyframes qf-pop{0%{transform:scale(.8)}60%{transform:scale(1.08)}100%{transform:scale(1)}}
 @media(prefers-reduced-motion:no-preference){
  .qf-badge:hover .qf-tick,.qf-emblem .qf-tick{stroke-dasharray:13;animation:qf-draw .38s .09s var(--qr-in) both}
@@ -191,9 +218,17 @@
   dialog.qf-window.qf-leaving[open]{animation:qf-out .14s ease-in both;pointer-events:none}
   dialog.qf-window.qf-leaving::backdrop{animation:qf-shade .14s ease-in reverse both}
   .qf-modes::before{transition:transform .29s cubic-bezier(.23,.82,.28,1)}
-  .qf-modes [aria-pressed=true] svg,.qf-actions .primary span,.qf-follow-receipt svg,.qf-meta strong i{animation:qf-pop .31s var(--ease)}
+  .qf-modes [aria-pressed=true] svg,.qf-actions .primary span,.qf-follow-receipt svg,.qf-dial{animation:qf-pop .31s var(--ease)}
+  .qf-dial i{animation:qf-orbit 1.15s var(--ease)}
+  .qf-follow-state[data-phase=working] .qf-dial i{animation:qf-orbit 1.05s linear infinite}
+  .qf-follow-state[data-phase=done] path{stroke-width:2.4;stroke-dasharray:24;animation:qf-check .36s .09s var(--ease) both}
+  h2 .qf-follow-state[data-phase=done] .qf-dial::after{content:"";position:absolute;inset:0;border:1.5px solid var(--green);border-radius:50%;animation:qf-settle .55s .1s var(--ease) both}
+  .qf-more svg{transition:transform .22s var(--ease)}
+  .qf-more[aria-expanded=true] svg{transform:rotate(90deg)}
+  .qf-link svg{transition:transform .2s var(--ease)}
+  .qf-link:hover svg{transform:translate(1px,-1px)}
   .qf-window .modalBody{animation:qf-rise .22s var(--ease)}
-  .qf-window :is(.qf-trigger,.qf-target,.qf-follow-receipt,.qf-edit,.qf-end,.qf-emblem,.qf-meta strong,h2){animation-name:qf-rise;animation-duration:.24s;animation-fill-mode:backwards;animation-timing-function:var(--ease)}
+  .qf-window :is(.qf-trigger,.qf-target,.qf-follow-receipt,.qf-edit,.qf-extra,.qf-finished,.qf-emblem,.qf-follow-state strong,h2){animation-name:qf-rise;animation-duration:.24s;animation-fill-mode:backwards;animation-timing-function:var(--ease)}
   .qf-choice input::before{transition:transform .2s var(--ease)}
   .qf-window>footer button{transition:transform .18s,background .18s,box-shadow .18s}
  }

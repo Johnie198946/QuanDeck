@@ -5,7 +5,7 @@ import {createEmptySnapshot} from '../src/data/projectStorage';
 import {makeSelection,parseKnowledge,updateNote,type KnowledgeNote} from '../src/data/knowledgeNotes';
 import {newBlock} from '../src/data/workNote';
 import {readPaper,markdown,stampPaper} from '../src/data/workPaper';
-import {followScope,followLimit,nextWeekly,latestWeekly,locateTarget,type FollowSetup,type NoteFollow,type FollowCommand} from '../src/data/noteFollow';
+import {followScope,followLimit,nextWeekly,latestWeekly,locateTarget,visibleFollows,type FollowSetup,type NoteFollow,type FollowCommand} from '../src/data/noteFollow';
 import * as commands from '../src/data/noteFollowCommands';
 import {noteMaterials,weeklyMaterials} from '../src/data/projections/noteFollow';
 import {followPlan,readFollowReview} from '../src/data/noteFollowPlan';
@@ -257,6 +257,28 @@ async function native(){
  db=interrupted;assistHold=undefined;await app.tick();
  assert.match(rule().error!,/中断/);assert.equal(calls,4);
  await command('end');await app.tick();assert(rule().ended);
+
+ // An end during a live check must outlast both the late answer and a stale editor.
+ await app.command({...context(read()),action:'create',setup:base});
+ write(n=>clip(n,'最新正式纪要'));
+ const response=new Promise<void>(r=>{release=r});
+ const started=new Promise<void>(r=>{entered=r});
+ cancelled=false;
+ assistHold=async signal=>{entered();await response;cancelled=signal.aborted};
+ const checking=app.tick();await started;
+ const editor=read(),beforeEnd=rule();
+ await command('end');
+ release();await checking;
+ assert(cancelled);assert(rule().ended);
+ assert(!rule().running&&!rule().review&&!rule().error&&!rule().manual);
+ assert.equal(visibleFollows(read()).length,0);
+ assert.equal(rule().version,beforeEnd.version+1);
+ await assert.rejects(()=>app.command({...context(read()),action:'end',id:beforeEnd.id,version:beforeEnd.version}),/变化/);
+ assert(preserveFollows([read()],[editor],commands.syncFollowScope,start));
+ clip(editor,'结束后收到的材料');db=raw(editor);
+ await app.tick();
+ assert.equal(visibleFollows(read()).length,0);assert.equal(calls,5);assert.equal(notifications,1);
+ assert.equal(read().body,note().body);
  app.stop();assert.equal(timers.size,0);
  console.log('PASS note follow · scoped evidence, selective accept, undo, weekly/condition, native CAS, provider receipt and interrupted run');
 }

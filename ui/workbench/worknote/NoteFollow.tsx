@@ -1,4 +1,5 @@
-import {useRef,useState} from 'react';
+import {useId,useLayoutEffect,useRef,useState} from 'react';
+import {ConfirmDialog} from '../../../src/components/ui/ConfirmDialog';
 import {createPortal} from 'react-dom';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
@@ -68,43 +69,77 @@ function Review({note,f,r,run,busy,issue,footer}:{footer:HTMLElement|null;note:K
    </div>,footer)}
  </>;
 }
-function Entry({row,open,busy,issue,run,add,visit,footer,edit}:{edit:()=>void;footer:HTMLElement|null;
+function FollowSignal({f,ending}:{f:NoteFollow;ending:boolean}){
+ const state=useRef<HTMLSpanElement>(null);
+ const done=!!f.ended&&!f.review;
+ useLayoutEffect(()=>{
+   if(ending&&done)state.current?.closest('h2')?.focus({preventScroll:true});
+ },[ending,done]);
+ const label=done?(ending?'跟进已结束':f.reason||'已结束'):ending?'正在结束…':followState(f);
+ const phase=done?'done':ending?'working':f.review?'attention':f.paused?'paused':
+   f.error?'attention':f.running||f.manual?'working':'active';
+ const hint=done?dateLabel(f.ended!):ending?'':f.review?dateLabel(f.review.at):
+   f.paused||f.error||f.running||f.manual?'':f.trigger.kind==='weekly'&&f.next?'下次 '+dateLabel(f.next):
+   f.trigger.kind==='condition'?f.trigger.keywords:'等待新材料';
+ return <span className="qf-follow-state" role="status" data-phase={phase} ref={state}>
+   <span className="qf-dial" key={phase} aria-hidden="true">
+     {done?<I n="check" size={18}/>:phase==='paused'?<I n="pause" size={15}/>:phase==='attention'?<I n={f.error?'alert':'check-square'} size={16}/>:<i/>}
+   </span>
+   <strong key={label}>{label}</strong>
+   {hint&&<small title={hint}>{hint}</small>}
+ </span>;
+}
+
+function Entry({row,open,busy,issue,run,add,visit,footer,edit,inlineStatus,ending,stop}:{
  row:Row;open?:()=>void;busy:boolean;issue:string;run:Act;add:()=>void;visit?:()=>void;
+ edit:()=>void;footer:HTMLElement|null;inlineStatus:boolean;ending:boolean;stop:()=>void;
 }){
- const {f,note}=row;
- const [ending,confirm]=useState(false);
- const t=f.trigger;
- const when=f.paused?'已暂停执行':f.ended?f.reason:f.running?'正在核对材料':t.kind==='weekly'&&f.next?'下次 '+dateLabel(f.next):
-   f.review?'等待你确认':t.kind==='condition'?'等新的匹配材料':'等待新材料';
- return <article className="qf-entry" data-review={!!f.review} data-phase={f.error?'error':f.paused||f.ended?'off':f.review?'review':'active'}>
-  <div className="qf-line qf-meta">
-    <strong key={followState(f)}><i/>{followState(f)}</strong>
-    {visit&&<button type="button" className="qf-link" onClick={visit} title={note.title}>{note.title||'打开笔记'} <I n="arrow-right" size={13}/></button>}
-    <small>{f.review?dateLabel(f.review.at):when}</small>
-  </div>
-  <h3>{f.review&&f.target.kind==='matrix'?f.label:f.goal}</h3>
-  <p className="qf-follow-detail">{!(f.review&&f.target.kind==='matrix')&&f.label+' · '} {followSummary(t)}{t.kind==='weekly'&&t.project?'（含所属项目进展）':''} · {f.agent.name}{f.until&&' · 截至 '+f.until}</p>
+ const {f,note}=row,t=f.trigger;
+ const [more,expand]=useState(false);
+ const toggle=useRef<HTMLButtonElement>(null),details=useId();
+ const done=!!f.ended&&!f.review;
+ const canUndo=f.applied&&!f.running&&!f.review&&f.applied.revision===note.revision;
+ const ready=!f.paused&&!f.running&&!f.review&&!f.error&&!f.manual;
+ const title=note.title.trim()||'未命名笔记';
+ const subject=f.target.kind==='note'?title:f.target.kind==='quote'?'「'+f.label+'」':f.label;
+ const summary=[visit&&subject!==title&&subject,f.goal!==subject&&(!visit||f.goal!==title)&&f.goal].filter(Boolean).join(' · ');
+ return <article className="qf-entry" data-expanded={more}
+   onKeyDown={event=>{
+     if(event.key==='Escape'&&more&&!event.nativeEvent.isComposing){
+       event.preventDefault();expand(false);toggle.current?.focus();
+     }
+   }}>
+  {inlineStatus&&<FollowSignal f={f} ending={ending}/>}
+  <h3>{visit?<button type="button" className="qf-link" disabled={busy} onClick={visit} title={title}>
+    <span>{title}</span><I n="diagonal-arrow" size={16}/></button>:<span title={subject}>{subject}</span>}</h3>
+  {summary&&<p className="qf-goal" title={summary}>{summary}</p>}
   {!!f.error&&<p role="alert">{f.error}</p>}
-  {f.review&&(open?<button type="button" className="primary" onClick={open}>查看建议{f.review.edits.length?' · '+f.review.edits.length+' 处':''}</button>:
-    <Review footer={footer} note={note} f={f} r={f.review} key={f.review.id} run={run} busy={busy} issue={issue}/>)}
-  {!f.review&&f.last&&<p className="qf-follow-receipt" key={f.last.at}><I n="check-circle" size={16}/><span>{f.last.text}</span><small>{dateLabel(f.last.at)}</small></p>}
+  {f.review&&!open&&<Review footer={footer} note={note} f={f} r={f.review} key={f.review.id} run={run} busy={busy} issue={issue}/>}
+  {!f.review&&f.last&&<p className="qf-follow-receipt" key={f.last.at}>
+    <I n={f.error?'alert':'check-circle'} size={15}/><span>{f.last.text}</span><small>{dateLabel(f.last.at)}</small>
+  </p>}
   {issue&&<p role="alert">{issue}</p>}
-  {ending?<div className="qf-line qf-end"><span>结束后将停止跟进{f.review?'并放弃待确认的建议':''}。</span>
-    <button type="button" onClick={()=>confirm(false)}>取消</button><button type="button" disabled={busy} onClick={()=>{confirm(false);run('end')}}>确认结束</button>
-   </div>:
-   <fieldset disabled={busy} className="qf-line qf-tools">
-    {f.applied&&!f.running&&!f.review&&f.applied.revision===note.revision&&<button type="button" onClick={()=>run('undo')}><I n="undo2" size={14}/>撤销采纳</button>}
-    {!f.ended&&<>
-     {!f.paused&&!f.running&&!f.review&&!f.error&&!f.manual&&<>
-      <button type="button" className="qf-add" onClick={add}><I n="plus" size={14}/>补充材料</button>
-      {t.kind!=='condition'&&<button type="button" onClick={()=>run('check')}>{t.kind==='weekly'?'现在起草':'核对现有材料'}</button>}
-     </>}
-     {!f.running&&!f.review&&<button type="button" onClick={edit}><I n="pencil" size={14}/>修改跟进</button>}
-     {!f.paused&&f.error&&<button type="button" onClick={()=>run('retry')}>重试</button>}
-     <button type="button" onClick={()=>run(f.paused?'resume':'pause')}><I n={f.paused?'play':'pause'} size={14}/>{f.paused?'继续跟进':'暂停'}</button>
-     <button type="button" className="qf-stop" onClick={()=>confirm(true)}>结束跟进</button>
-    </>}
-   </fieldset>}
+  {done?canUndo&&<div className="qf-finished">
+    <button type="button" disabled={busy} onClick={()=>run('undo')}><I n="undo2" size={14}/>撤销采纳</button>
+  </div>:<fieldset disabled={busy||ending} className="qf-tools">
+    {!f.ended&&<button type="button" className="qf-stop" onClick={stop}><i aria-hidden="true"/>{ending?'正在结束…':'结束跟进'}</button>}
+    <span className="grow"/>
+    <button type="button" className="qf-more" ref={toggle} aria-label="更多操作" title={more?'收起操作':'更多操作'} aria-expanded={more}
+      aria-controls={details} onClick={()=>expand(!more)}><I n="options" size={18}/></button>
+    {f.review?open&&<button type="button" className="primary" onClick={open}>查看建议{f.review.edits.length?' · '+f.review.edits.length+' 处':''}</button>:
+     f.paused?<button type="button" className="primary" onClick={()=>run('resume')}><I n="play" size={15}/>继续跟进</button>:
+     f.error?<button type="button" className="primary" onClick={()=>run('retry')}><I n="refresh" size={15}/>重试</button>:
+     ready?<button type="button" className="primary" onClick={add}><I n="plus" size={16}/>补充材料</button>:null}
+    <div id={details} className="qf-extra" hidden={!more}>
+      <p>{f.label} · {followSummary(t)}{t.kind==='weekly'&&t.project?'（含所属项目进展）':''} · {f.agent.name}{f.until&&' · 截至 '+f.until}</p>
+      {canUndo&&<button type="button" onClick={()=>run('undo')}><I n="undo2" size={14}/>撤销采纳</button>}
+      {!f.ended&&<>
+        {ready&&t.kind!=='condition'&&<button type="button" onClick={()=>{expand(false);run('check')}}><I n="refresh" size={14}/>{t.kind==='weekly'?'现在起草':'核对现有材料'}</button>}
+        {!f.running&&!f.review&&<button type="button" onClick={edit}><I n="pencil" size={14}/>修改跟进</button>}
+        {(!f.paused||f.review)&&<button type="button" onClick={()=>{expand(false);run(f.paused?'resume':'pause')}}><I n={f.paused?'play':'pause'} size={14}/>{f.paused?'继续跟进':'暂停'}</button>}
+      </>}
+    </div>
+  </fieldset>}
  </article>;
 }
 
@@ -114,13 +149,17 @@ function FollowList({notes,close,create,visit,focus,flush}:{
  const {toast}=useWorkdeck();
  const [selected,show]=useState(focus),[error,warn]=useState<{id:string;text:string}>();
  const [editing,edit]=useState<Row>();
+ const [discard,confirm]=useState<Row>(),[ending,end]=useState<string>();
  const [adding,add]=useState<KnowledgeNote>(),[busy,wait]=useState(false),lock=useRef(false);
  const entries=sorted(notes),active=entries.filter(({f})=>!f.ended||f.review);
  const history=entries.filter(({f})=>f.ended&&!f.review);
- const current=entries.find(({f})=>f.id===selected);
+ // Keep the affected rule on screen through the write and the library refresh,
+ // even when the next active rule belongs to a different note.
+ const current=entries.find(({f})=>f.id===(ending??selected));
  async function run({note,f}:Row,action:Parameters<Act>[0],rows?:number[]){
    if(lock.current)return;
    lock.current=true;wait(true);warn(undefined);
+   if(action==='end')end(f.id);
    try{
      if(flush&&(action==='accept'||action==='undo')){
        const written=await flush();
@@ -128,12 +167,15 @@ function FollowList({notes,close,create,visit,focus,flush}:{
      }
      await followHost()({action,rows,noteId:note.id,id:f.id,version:f.version,revision:note.revision,scope:followScope(note)});
      if(action==='accept')toast('已采纳 '+rows?.length+' 处，可在跟进中撤销');
-     if(action==='end')show(undefined);
-   }catch(e){warn({id:f.id,text:followMessage(e)})}
+   }catch(e){
+     if(action==='end')end(undefined);
+     warn({id:f.id,text:followMessage(e)});
+   }
    finally{wait(false);lock.current=false}
  }
  const [footer,place]=useState<HTMLDivElement|null>(null);
- const reviewing=!!(current??(active.length===1?active[0]:undefined))?.f.review;
+ const single=current??(active.length===1?active[0]:undefined);
+ const reviewing=!!single?.f.review;
  if(editing){
    const {note,f}=editing;
    return <FollowSetupDialog note={note} start={{target:f.target,intent:{goal:f.goal,trigger:f.trigger}}} editing={f}
@@ -143,22 +185,28 @@ function FollowList({notes,close,create,visit,focus,flush}:{
      }}/>;
  }
  const item=(r:Row)=><Entry footer={footer} edit={()=>edit(r)} key={r.f.id} row={r} busy={busy} issue={error?.id===r.f.id?error.text:''}
+   inlineStatus={single!==r||reviewing} ending={ending===r.f.id}
+   stop={()=>r.f.review?confirm(r):void run(r,'end')}
    add={()=>add(r.note)} run={(a,rows)=>void run(r,a,rows)}
    open={!current&&active.length>1?()=>show(r.f.id):undefined}
    visit={visit?()=>{close();visit(r.note.id)}:undefined}/>;
  return createPortal(<div className="qd-writing qfollow">
-  <FollowDialog kind={reviewing?'review':'manage'} title={current?.f.review?'核对修改建议':'笔记跟进'} busy={busy} close={()=>{if(!lock.current)close()}}
-    foot={<>{current&&entries.length>1&&<button type="button" onClick={()=>show(undefined)}>全部跟进</button>}
-     <span className="grow"/>
-     {reviewing?<div ref={place}/>:<>
-      {create&&<button type="button" onClick={create} disabled={busy}><I n="plus" size={15}/>新建跟进</button>}
-     </>}</>}>
-    {current?item(current):<>
-     {!active.length&&<div className="qf-empty"><FollowMark size={30}/><p>目前没有正在跟进的事项。</p></div>}
-     {active.map(item)}
-     {!!history.length&&<details className="qf-history"><summary>已结束 · {history.length}</summary>{history.map(item)}</details>}
+  <FollowDialog kind={reviewing?'review':'manage'} title={reviewing?'核对修改建议':'笔记跟进'} busy={busy} close={()=>{if(!lock.current)close()}}
+    fallbackFocus={visit?'.qhp-projects .qh-home-add':'.qf-badge'}
+    heading={!reviewing&&single&&<FollowSignal f={single.f} ending={ending===single.f.id}/>}
+    tools={<>
+      {current&&entries.length>1&&<button type="button" className="qf-header-action" disabled={busy}
+        onClick={()=>{end(undefined);show(undefined)}}><I n="list-bullets" size={16}/>全部跟进</button>}
+      {!reviewing&&create&&<button type="button" className="qf-header-action" aria-label="新建跟进" title="新建跟进" disabled={busy} onClick={create}><I n="plus" size={18}/></button>}
     </>}
+    foot={reviewing&&<div ref={place}/>}>
+    {!current&&!active.length&&<div className="qf-empty"><FollowMark size={30}/><p>目前没有正在跟进的事项。</p></div>}
+    {(current?[current]:active).map(item)}
+    {!current&&!!history.length&&<details className="qf-history"><summary>已结束 · {history.length}</summary>{history.map(item)}</details>}
   </FollowDialog>
+  {discard&&createPortal(<ConfirmDialog title="结束这条跟进？" text="待确认的建议将被丢弃，笔记正文保持不变。"
+    destructive="discard" confirmLabel="确认结束" onClose={()=>confirm(undefined)}
+    onConfirm={()=>{confirm(undefined);void run(discard,'end')}}/>,document.body)}
   {adding&&<div className="qds-work"><AddMaterial follow existing={adding.studio?.clips??[]} close={()=>add(undefined)} save={clip=>{
    add(undefined);
    void editStudio(adding.id,(n,s)=>{
@@ -215,9 +263,9 @@ export function FollowCenter({notes,project,visit}:{notes:KnowledgeNote[];projec
  if(!active.length&&!opened)return null;
  const {label,attention}=badge(active);
  return <>
-   <button type="button" className="qf-center" data-attention={attention} onClick={()=>show(true)} aria-haspopup="dialog">
+   {!!active.length&&<button type="button" className="qf-center" data-attention={attention} onClick={()=>show(true)} aria-haspopup="dialog">
     <I n={attention?'check-square':'clock'} size={16}/>笔记跟进 <strong>{label}</strong><I n="chevron-right" size={14}/>
-   </button>
+   </button>}
    {opened&&<FollowList notes={scope} close={()=>show(false)} visit={visit}/>}
  </>;
 }

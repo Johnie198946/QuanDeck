@@ -30,7 +30,13 @@ try{
    const button=(name,root=page)=>root.getByRole('button',{name,exact:typeof name==='string'});
    const dialog=name=>page.getByRole('dialog',{name,exact:true});
    const menu=()=>button('任务与日程').click();
-   const setup=dialog('设置跟进'),list=dialog('笔记跟进');
+   const setup=dialog('设置跟进'),list=dialog('笔记跟进'),review=dialog('核对修改建议');
+   const more=button('更多操作',list);
+   const ended=list.getByText('跟进已结束',{exact:true});
+   const checkDial=async root=>assert(await root.locator('.qf-dial').first().evaluate(el=>{
+     const bounds=el.closest('dialog').getBoundingClientRect(),dial=el.getBoundingClientRect();
+     return dial.left>=bounds.left+12&&dial.top>=bounds.top&&dial.width>=24&&el.parentElement.clientWidth>=100;
+   }),'State indicator and text fit inside the dialog');
    const home=()=>button('首页',page.getByRole('navigation',{name:'主导航'})).click();
    const shot=name=>page.screenshot({path:join(out,name+'.png'),animations:'disabled'});
    const summary=()=>JSON.parse(db).notes;
@@ -141,9 +147,11 @@ try{
      await button('段落操作 2').click();
      await button('跟进这张表').click();await setup.waitFor();
      await button('确认跟进',setup).click();
-     await shot('manage');await button('暂停',list).click();await button('继续跟进',list).waitFor();
+     await more.waitFor();await checkDial(list);await shot('manage');
+     await more.press('Enter');await button('暂停',list).click();await button('继续跟进',list).waitFor();
      assert.equal(calls.length,0);assert.equal(paper().agentFollows.length,1);assert(paper().agentFollows[0].paused);
      const ruleId=paper().agentFollows[0].id;
+     await more.click();
      await button('修改跟进',list).click();
      const edit=dialog('修改跟进');
      await edit.getByLabel('跟进要求').fill('按评审纪要逐行核对变化。');
@@ -166,14 +174,27 @@ try{
      await button(/笔记跟进.*待确认/).first().waitFor();
      await shot('center');
      await button(/笔记跟进.*待确认/).first().click();await accept.waitFor();await shot('home');
-     await button('取消全选',list).click();assert(await button('采纳 0 处').isDisabled());
-     await button('全选',list).click();await button('采纳 2 处').waitFor();
-     await list.getByRole('checkbox',{name:/采纳第 1 行/}).uncheck();
-     await button('采纳 1 处').click();await button('撤销采纳').waitFor();await shot('accepted');
+     await button('取消全选',review).click();assert(await button('采纳 0 处').isDisabled());
+     await button('全选',review).click();await button('采纳 2 处').waitFor();
+     await review.getByRole('checkbox',{name:/采纳第 1 行/}).uncheck();
+     await button('结束跟进',review).click();
+     const discard=dialog('结束这条跟进？');
+     await button('取消',discard).waitFor();await shot('discard');
+     await page.keyboard.press('Escape');await discard.waitFor({state:'detached'});
+     assert(await button('结束跟进',review).evaluate(el=>el===document.activeElement));
+     assert(paper().agentFollows[0].review);
+     await button('采纳 1 处').click();await list.getByText('已采纳 1 处').waitFor();await shot('accepted');
+     assert.equal(await button('完成',list).count(),0);
+     assert.equal(await button('撤销采纳',list).count(),0);
+     await more.click();await button('撤销采纳',list).waitFor();await shot('more');
+     await page.keyboard.press('Escape');assert(await more.evaluate(el=>el===document.activeElement));
      const receipt=list.locator('.qf-follow-receipt');
      for(const width of [320,390,768,1400]){
        await setWidth(width,list);
+       await checkDial(list);
+       await shot('accepted-'+width);
        assert(await receipt.evaluate(el=>el.clientWidth>200&&el.scrollHeight<=el.clientHeight+1&&el.scrollWidth<=el.clientWidth+1),'Receipt must wrap without overlap');
+       assert(await list.locator('.qf-tools').evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.clientHeight<48),'Actions stay in one row');
      }
      console.log('PASS review receipt at 320, 390, 768 and 1400');
      const latest=await page.evaluate(async key=>{
@@ -182,11 +203,24 @@ try{
        return readPaper(n).blocks.find(b=>b.id==='budget').cells;
      },key);
      assert.equal(latest[1][2],'待核对');assert.equal(latest[2][2],'改为每日');
+     await page.emulateMedia({reducedMotion:'no-preference'});
+     await button('结束跟进',list).click();await ended.waitFor();
+     await page.waitForFunction(()=>window.followAnimations.includes('qf-check'));
+     await checkDial(list);await shot('ended');
+     assert(await list.locator('h2').evaluate(el=>el===document.activeElement));
+     assert(paper().agentFollows[0].ended);assert(paper().agentFollows[0].applied);
+     assert.equal(await page.locator('.qf-center').count(),0);
+     assert.equal(await button('结束跟进',list).count(),0);
+     await page.keyboard.press('Escape');await list.waitFor({state:'detached'});
+     assert(await page.evaluate(()=>document.activeElement.matches('.qh-home-add')));
+     await page.emulateMedia({reducedMotion:'reduce'});
      await openWorkspace(page);await bind();await openNote();
-     await button('跟进中 1').click();await button('撤销采纳').click();
+     assert.equal(await button('跟进中 1').count(),0);
+     await menu();await button('管理跟进').click();
+     await list.locator('summary').click();await button('撤销采纳').click();
      await list.getByText(/已撤销采纳/).waitFor();
      assert.equal(paper().body,original);assert.equal(calls.length,1);
-     await button('结束跟进',list).click();await button('确认结束',list).click();
+     assert(paper().agentFollows[0].ended);
      await list.getByText(/没有正在跟进/).waitFor();await page.keyboard.press('Escape');
      assert.equal(await button('跟进中 1').count(),0);
      console.log('PASS table · contextual setup, pause/resume, automatic check, home review, partial adoption, reload, undo, end');
@@ -253,13 +287,67 @@ try{
      await button('跟进选段').waitFor();await shot('ordinary-selection');
      await button('跟进选段').click();await setup.waitFor();
      assert.match(await setup.innerText(),/周五确认场地/);
+     const longGoal='核对场地、预订日期、参会人数与最新评审记录的差异，列出需要复核的项目。收到新报价后，标明与上一次核算不同的金额和对应依据。';
+     await setup.getByLabel('跟进要求').fill(longGoal);
      await button('确认跟进',setup).click();await button('补充材料',list).waitFor();
+     await setWidth(320,list);
+     const goal=list.getByText(longGoal,{exact:true});
+     assert(await goal.evaluate(el=>el.scrollHeight>el.clientHeight),'Long goal is compact by default');
+     await more.click();
+     assert(await goal.evaluate(el=>el.scrollHeight<=el.clientHeight+1),'Details reveal the complete goal');
+     await page.keyboard.press('Escape');assert(await more.evaluate(el=>el===document.activeElement));
+     await setWidth(1400,list);
      await page.keyboard.press('Escape');await button('跟进中 1').waitFor();
      for(const width of [320,390,768,1400]){
        await setWidth(width,page.locator('header.qds-header'));
        await shot('ordinary-'+width);
      }
      assert.equal(summary().find(n=>n.id==='standard').body,plain.body);
+     await home();
+     await button(/笔记跟进.*待确认/).first().click();
+     assert.equal(await list.getByRole('article').count(),2);
+     await shot('multiple');
+     await button(/查看建议/,list).click();await button('结束跟进',review).click();
+     await button('确认结束',discard).click();await ended.waitFor();
+     const scheduled=()=>summary().find(n=>n.id===weekly.id);
+     assert(scheduled().agentFollows[0].ended&&!scheduled().agentFollows[0].review);
+     assert.equal(scheduled().body,weekly.body);
+     assert.equal(await page.locator('.qf-center').first().innerText().then(t=>t.includes('跟进中 1')),true);
+     await button('全部跟进',list).click();
+     await button('活动场地',list).waitFor();await checkDial(list);
+     const standard=()=>summary().find(n=>n.id===plain.id);
+     // A rejected write must not fake success. A slow write must lock repeated
+     // activation until the persisted rule has actually left the active list.
+     await page.evaluate(()=>{
+       const host=window.quandeckDesktop,send=host.changeNoteFollow;
+       window.endWrites=0;
+       host.changeNoteFollow=async input=>{
+         if(input.action==='end'){
+           if(++window.endWrites===1)throw Error('跟进未保存，请重试。');
+           await new Promise(resolve=>window.allowEnd=resolve);
+         }
+         return send(input);
+       };
+     });
+     const stop=button('结束跟进',list);
+     await stop.press('Enter');await list.getByRole('alert').waitFor();
+     assert.equal(standard().agentFollows[0].ended,undefined);
+     assert.equal(await ended.count(),0);await shot('retry');
+     await stop.press('Enter');await page.waitForFunction(()=>!!window.allowEnd);
+     assert(await button('正在结束…',list).isDisabled());
+     await page.keyboard.press('Escape');assert(await list.isVisible());
+     await button('正在结束…',list).evaluate(el=>el.click());
+     assert.equal(await page.evaluate(()=>window.endWrites),2);
+     await page.evaluate(()=>window.allowEnd());await ended.waitFor();
+     assert(standard().agentFollows[0].ended);assert.equal(standard().body,plain.body);
+     assert.equal(await page.locator('.qf-center').count(),0);
+     assert.equal(await list.locator('.qf-dial').evaluate(el=>getComputedStyle(el).animationName),'none');
+     await page.keyboard.press('Escape');
+     clock+=8*86400000;
+     await follower.tick();assert.equal(calls.length,3);
+     await openWorkspace(page);await bind();await home();
+     assert.equal(await page.locator('.qf-center').count(),0);
+     console.log('PASS confirm only on discard, multiple notes, failed and delayed end, keyboard, weekly deadline and reopen');
      assert.deepEqual(errors,[]);
      console.log('PASS ordinary formatted note · explicit selected passage, narrow toolbar and persistence');
    }catch(error){
