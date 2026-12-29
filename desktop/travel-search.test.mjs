@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {queryPlaces,placeReader} from './app/travel-search.mjs';
+import {visitNotes} from './app/travel-catalog.mjs';
 import {fixtureCatalog} from '../tests/fixtures/atlas/catalog.mjs';
 import {buildTopics} from '../scripts/build-travel-topics.mjs';
 import {browseQuery,areaOf,destinationArea,matchesCity,publicQuery,routeQuery} from './app/travel-query.mjs';
@@ -135,6 +136,34 @@ test('reviewed guides bind name, area and source, without accepting visitor text
   assert.deepEqual(await queryPlaces({search(){throw Error('closed')}},input),{rows:[],unavailable:true});
 });
 
+test('reviewed map references retain their datum without trusting arbitrary links or copied fields',()=>{
+  const source='https://m.ctrip.com/webapp/you/sight/example/123.html';
+  const location={label:'示例公园',scope:'context',system:'GCJ02',xy:[111.25,30.25],source};
+  const gallery=['查看营地实景',source];
+  const notes={checked:Math.floor(Date.now()/1000),references:[['场地资料','https://example.org/park']],
+    food:'车站附近补给饮水。',activity:'先看园内导览图。',stay:'可在镇上住宿。',
+    transit:'搭车前核准落客点。',caution:'点位仅供辨认方向。'};
+  assert.deepEqual(visitNotes({...notes,location:{...location,point:[0,0]},gallery,photo:source}),{...notes,location,gallery});
+  const osm={...location,source:'https://www.openstreetmap.org/way/123',system:'WGS84'};
+  assert.deepEqual(visitNotes({...notes,location:osm}).location,osm);
+  const park='https://www.necoast-nsa.gov.tw/Attraction-Content.aspx?a=191&l=1';
+  const photos=['管理处照片',park];
+  const official={...notes,references:[['管理处',park]],gallery:photos};
+  assert.deepEqual(visitNotes(official),official);
+  assert.deepEqual(visitNotes({...notes,gallery:photos}),notes);
+  for(const link of [park+'&user=1',park.replace('gov.tw','gov.tw.example.org'),park.replace('191','NaN')]){
+    assert.equal(visitNotes({...notes,references:[['管理处',link]]}),undefined);
+  }
+  for(const changes of [{scope:'auto'},{system:'BD09'},{system:'GCJ02',source:osm.source},
+    {xy:[NaN,22]},{xy:[31,111]},{xy:[111,31,3]},{xy:['111',31]},{xy:[0,0]},
+    {source:'https://m.ctrip.com.evil.org/webapp/you/sight/demo/123.html'},{label:'私人地址'}]){
+    assert.deepEqual(visitNotes({...notes,location:{...location,...changes}}),notes);
+  }
+  for(const link of ['file:///demo','https://example.org/unverified','https://m.ctrip.com/account/',source+'?token=test']){
+    assert.deepEqual(visitNotes({...notes,gallery:['图库',link]}),notes);
+  }
+});
+
 test('a shared reference is not a unique venue, a mention of a ban is not a camp',()=>{
   const source='https://www.mct.gov.cn/sample';
   const common={source,region:'中国·浙江·杭州',local:'',play:'这里不能露营。',guide:true,reason:'看水面和倒影。'};
@@ -155,9 +184,23 @@ test('a shared reference is not a unique venue, a mention of a ban is not a camp
   }
 });
 
-test('four public searches in each Chinese region keep administrative scope and reject private qualifiers',()=>{
+test('natural scenery is a reviewed theme, including quiet requests, independent of descriptions',()=>{
+  const common={region:'中国·贵州·黔南',local:'',guide:true,kind:'公园',play:'看自然风光主题展。',reason:'观察地貌模型。'};
+  const rows=['演示展馆','演示湿地','演示石林'].map((name,i)=>({...common,id:String(i),name,
+    source:'https://example.org/'+i,tags:i===0?['quiet']:i===1?['nature','quiet']:['nature']}));
+  const {entries}=buildTopics(rows);
+  const result=q=>entries.filter(row=>row[0]===filterKey(browseQuery(q))).map(row=>row[1]);
+  assert.deepEqual(result('贵州自然风景区'),['1','2']);
+  assert.deepEqual(result('黔南小众自然景点'),['1']);
+  assert.deepEqual(result('贵州自然风光'),['1','2']);
+  for(const q of ['我的自然景点收藏','不要自然景点','自然风光照片','研究自然景观保护','贵州自然景区开放吗']){
+    assert.equal(browseQuery(q),undefined);
+  }
+});
+
+test('public searches in each Chinese region keep administrative scope and reject private qualifiers',()=>{
   const areas='北京 天津 河北 山西 内蒙古 辽宁 吉林 黑龙江 上海 江苏 浙江 安徽 福建 江西 山东 河南 湖北 湖南 广东 广西 海南 重庆 四川 贵州 云南 西藏 陕西 甘肃 青海 宁夏 新疆 香港 澳门 台湾'.split(' ');
-  for(const city of areas)for(const [label,tag] of [['景区','scenic'],['露营点','camp'],['网红打卡地','hotspot'],['小众秘境','']]){
+  for(const city of areas)for(const [label,tag] of [['景区','scenic'],['露营点','camp'],['网红打卡地','hotspot'],['小众秘境',''],['自然地点','nature']]){
     const q=browseQuery(city+label);
     assert.equal(q?.city,city);
     assert.deepEqual(q.labels,tag?[tag]:[]);

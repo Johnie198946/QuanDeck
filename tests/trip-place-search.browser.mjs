@@ -83,6 +83,9 @@ await withBrowser(async newPage=>{
           name:request.question,source:request.center,region:request.area,key,atlas:1,
           recorded:Math.floor(Date.now()/1000),
           guide:{checked:Math.floor(Date.now()/1000),references:[['示例来源',request.center]],
+            location:{system:'GCJ02',xy:[111.5,32.4],scope:'area',label:'测试区域',
+              source:'https://m.ctrip.com/webapp/you/sight/demo/123.html'},
+            gallery:['查看示例实景',request.center],
             food:'示例山菜汤与焙茶。',activity:'沿开放村道看老屋。',transit:'先核实回程巴士班次。',
             stay:'选择靠近车站的旅馆。',caution:'下雪后不要走未开放的支路。'},
         }]})},request);
@@ -188,8 +191,18 @@ await withBrowser(async newPage=>{
         const supplement=dialog.getByRole('region',{name:'吃住与出行攻略'});
         await supplement.getByText('示例山菜汤与焙茶。',{exact:true}).waitFor();
         for(const label of ['怎么去','住哪里','注意事项'])await supplement.getByText(label,{exact:true}).waitFor();
+        await supplement.getByText('测试区域，仅供辨认方位，请另查入口。',{exact:true}).waitFor();
+        const marker=supplement.getByRole('link',{name:/在地图查看区域参考/});
+        await marker.focus();
+        const map=new URL(await marker.getAttribute('href'));
+        assert.equal(map.origin+map.pathname,'https://uri.amap.com/marker');
+        assert.equal(map.searchParams.get('position'),'111.5,32.4');
+        assert.equal(map.searchParams.get('coordinate'),'gaode');
+        assert.equal(map.searchParams.get('name'),'测试区域');
+        assert.equal(await supplement.getByRole('link',{name:/查看示例实景/}).getAttribute('rel'),'noreferrer');
         await supplement.locator('summary').click();
         assert.match(await supplement.getByRole('link',{name:/示例来源/}).getAttribute('href'),/^https:/);
+        await supplement.getByRole('link',{name:/位置出处 · GCJ02/}).waitFor();
         await page.keyboard.press('Escape');
         await dialog.waitFor({state:'hidden'});
         assert.equal(await open.evaluate(el=>el===document.activeElement),true);
@@ -199,7 +212,7 @@ await withBrowser(async newPage=>{
         assert.equal(guideReads,2);
         assert.equal(await supplement.count(),0);
         await b('关闭详情',dialog).click();
-        assert(!JSON.stringify(await data()).includes('示例山菜汤'));
+        assert(!/示例山菜汤|测试区域|查看示例实景|sight\/demo/.test(JSON.stringify(await data())));
         console.log('PASS refreshed guide, sources, focus restoration, offline fallback and no persistence');
       }
       await b('想去 · 福地温泉',explore).click();

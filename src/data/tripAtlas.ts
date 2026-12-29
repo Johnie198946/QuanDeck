@@ -13,9 +13,15 @@ export type VenueTiming={
   notice?:{from:string;to:string;text:string;source:string};
 };
 export type GateHours={from:string;to:string;open:string;close:string;last?:string;cutoff?:'entry'|'ticket'};
+export type VisitLocation={
+  scope:'site'|'gate'|'area'|'access'|'context';
+  label:string;xy:[number,number];system:'WGS84'|'GCJ02';source:string;
+};
 export type VisitNotes={
   checked:number;food:string;activity:string;transit:string;stay:string;caution:string;
   references:[string,string][];
+  location?:VisitLocation;
+  gallery?:[string,string];
 };
 export type AtlasRow={
   timing?:VenueTiming;

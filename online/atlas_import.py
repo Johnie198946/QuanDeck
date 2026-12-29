@@ -107,6 +107,49 @@ OPEN = {
         for version in ("1.0", "2.0", "2.5", "3.0", "4.0")
     },
 }
+SIGHT_PAGE = re.compile(
+    r"https://m\.ctrip\.com/webapp/you/sight/[a-zA-Z0-9_-]+/[0-9]+\.html"
+)
+MAP_SOURCE = re.compile(
+    r"https://(?:www\.wikidata\.org/wiki/Q[1-9][0-9]*"
+    r"|(?:en|zh)\.wiki(?:pedia|voyage)\.org/wiki/[^?#]+"
+    r"|www\.openstreetmap\.org/(?:way|node|relation)/[1-9][0-9]*)"
+)
+
+
+def guide_page(value):
+    # These public attraction pages require an article number and language.
+    # This exception is only for reviewed guide citations, never submissions.
+    if isinstance(value, str) and re.fullmatch(
+        r"https://www\.necoast-nsa\.gov\.tw/Attraction-Content\.aspx\?a=[1-9][0-9]{0,5}&l=1",
+        value,
+    ):
+        return value
+    return link(value)
+
+
+def reference_location(value):
+    # A public map reference can describe a park or access point. It never
+    # supplies a routing coordinate, even when its datum happens to be WGS84.
+    require(
+        isinstance(value, dict)
+        and set(value) == {"scope", "label", "system", "xy", "source"}
+    )
+    require(value["scope"] in ("site", "gate", "area", "access", "context"))
+    source = link(value["source"])
+    require(value["system"] in ("GCJ02", "WGS84"))
+    require(
+        SIGHT_PAGE.fullmatch(source)
+        or value["system"] == "WGS84"
+        and MAP_SOURCE.fullmatch(source)
+    )
+    xy = value["xy"]
+    require(isinstance(xy, list) and len(xy) == 2)
+    require(all(type(v) in (float, int) and math.isfinite(v) for v in xy))
+    require(abs(xy[0]) <= 180 and abs(xy[1]) <= 90 and any(xy))
+    if value["system"] == "GCJ02":
+        require(72 < xy[0] < 136 and 16 < xy[1] < 55)
+    return {**value, "label": text(value["label"], 64)}
 
 
 def verified_photo(photo, root):
@@ -145,7 +188,8 @@ def verified_photo(photo, root):
 def visit_notes(value, now):
     fields = {"food", "activity", "transit", "stay", "caution"}
     require(
-        isinstance(value, dict) and set(value) == fields | {"checked", "references"}
+        isinstance(value, dict)
+        and set(value) - {"location", "gallery"} == fields | {"checked", "references"}
     )
     checked = value["checked"]
     require(type(checked) is int and now - MAX_AGE < checked <= now + 300)
@@ -156,8 +200,16 @@ def visit_notes(value, now):
     clean = []
     for pair in refs:
         require(isinstance(pair, list) and len(pair) == 2)
-        clean.append([text(pair[0], 52), link(pair[1])])
+        clean.append([text(pair[0], 52), guide_page(pair[1])])
     require(len({r[1] for r in clean}) == len(clean))
+    if "location" in value:
+        guide["location"] = reference_location(value["location"])
+    if "gallery" in value:
+        gallery = value["gallery"]
+        require(isinstance(gallery, list) and len(gallery) == 2)
+        page = guide_page(gallery[1])
+        require(SIGHT_PAGE.fullmatch(page) or page in {r[1] for r in clean})
+        guide["gallery"] = [text(gallery[0], 52), page]
     return {**guide, "checked": checked, "references": clean}
 
 
@@ -195,16 +247,21 @@ def checked_item(item, root, now):
     )
     uid = item["id"]
     require(
-        isinstance(uid, str) and re.fullmatch(r"Q[1-9]\d{0,12}|[CR][a-f0-9]{64}", uid)
+        isinstance(uid, str) and re.fullmatch(r"Q[1-9]\d{0,12}|[CNR][a-f0-9]{64}", uid)
     )
     guide = visit_notes(item["guide"], now) if "guide" in item else None
     article = uid.startswith("Q")
+    camp = uid.startswith("C")
     supplement = uid.startswith("R")
     located = item["lat"] is not None or item["lon"] is not None
     require(article or (guide and not located))
     require(located or guide)
     cc = item["country"]
     require(cc in COUNTRIES)
+    if guide and ("location" in guide or "gallery" in guide):
+        require(not supplement)
+        require(cc == "CN" or guide.get("location", {}).get("system") != "GCJ02")
+        require(not located or "location" not in guide)
     require(type(item["revision"]) is int and item["revision"] > 0)
     require(
         type(item["checked"]) is int and now - MAX_AGE < item["checked"] <= now + 300
@@ -255,8 +312,8 @@ def checked_item(item, root, now):
             location_payload(row, None, None),
             None,
         ), None
-    if not article:
-        require(value.get("kind") == "露营地" and cc == "CN" and not value.get("photo"))
+    if camp:
+        require(value.get("kind") == "露营地" and cc == "CN")
         # Do not expand the public submission allowlist.
         value = {**value, "kind": "自然"}
     _, identity, row = card({**value, "key": next(iter(topics))})
@@ -282,9 +339,14 @@ def checked_item(item, root, now):
             }
         )
         require(source.path.startswith("/wiki/") and len(source.path) > 6)
-    else:
+    elif camp:
         require(source.hostname in CAMP_SOURCES and uid == "C" + guide_key(row))
         row["kind"] = "露营地"
+    else:
+        require(cc == "CN" and uid == "N" + guide_key(row))
+        require(SIGHT_PAGE.fullmatch(row["source"]))
+        require(guide.get("location", {}).get("source") == row["source"])
+        require(guide_key(row) in topics)
     require(bool(value["photo"]) == bool(row["photo"]))
     filename, data = verified_photo(row["photo"], root)
     # Only the reviewed index can supply coordinates. The public submission

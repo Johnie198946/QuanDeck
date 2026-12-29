@@ -218,6 +218,7 @@ const aliases=names.flatMap(([name,...rest])=>[name,...rest].map(label=>[label,n
 const themes=[
   ['camp',/(?:房车|帐篷|自驾)?(?:露营(?:地点|场地|地|区|点|基地)?|露營(?:地|點|區)?|营地|camping|campsites?)/giu],
   ['hotspot',/网红(?:打卡)?(?:地点|地|景点|景区|点)?|打卡(?:地点|地|点)|熱門打卡地|網紅打卡地/gu],
+  ['nature',/自然(?:风景区|风光|风景|景观|景色|景点|景区|地点|地點|景區|景觀)/gu],
   ['scenic',/旅游景区|风景名胜区|景区|景區|风景区/gu],
   ['lunar',/农历新年|農曆新年|春节(?:期间|假期)?|春節|过年|過年|lunar new year|chinese new year/giu],
   ['khmer',/(?:高棉|吴哥(?:窟)?|柬埔寨(?=式|风))(?:风格?|式|风情|时期|风格特色)?(?:的)?(?:(?:古代|古典|古)?(?:建筑群?|建築群?|寺庙|神庙|佛塔)|历史遗迹|遗址|遗迹|古迹|风格|文化)?|(?:khmer|angkor)(?:[- ]style)?(?: architecture| temples?| ruins?| sites?)?/giu],
@@ -238,7 +239,7 @@ const themes=[
 const interests={camp:'露营地',hotspot:'网红打卡地',scenic:'景区',khmer:'高棉风格建筑',temple:'寺庙',heritage:'历史遗迹',modern:'现代建筑',
   architecture:'建筑',market:'夜市',food:'当地美食',museum:'博物馆',art:'艺术',sakura:'樱花',
   autumn:'红叶',snow:'雪景',onsen:'温泉',sea:'海滩',hiking:'徒步',night:'夜景',sunset:'日落',
-  rail:'铁路摄影',photo:'摄影',garden:'园林',lunar:'春节出游'};
+  rail:'铁路摄影',photo:'摄影',garden:'园林',nature:'自然风光',lunar:'春节出游'};
 const broad=new Map(atlasAreas.flatMap(([name,aliases])=>[name,...aliases].map(a=>[a,name])));
 const atlasCities=new Set(atlasAreas.flatMap(([, ,areas])=>areas.map(([city])=>city)));
 const atlasLabels=new Set(aliases.filter(([,city])=>atlasCities.has(city)).map(([name])=>name));

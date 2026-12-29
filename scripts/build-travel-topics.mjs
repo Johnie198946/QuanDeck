@@ -18,7 +18,7 @@ const nounHints={
 function fitsTheme(row,label,text){
   // A mention such as “禁止露营” or “离开景区” is not a designation.
   if(row.tags?.includes(label))return true;
-  if(['camp','hotspot','scenic'].includes(label))return false;
+  if(['camp','hotspot','scenic','nature'].includes(label))return false;
   if(label==='onsen')return row.kind==='温泉'&&!/瀑布|地狱|喷气口|长廊|观赏泉/.test(row.name+row.play);
   const re=nounHints[label]??themes.find(([name])=>name===label)?.[1];
   return !!re&&text.search(re)!==-1;

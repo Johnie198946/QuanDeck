@@ -51,6 +51,20 @@ export function publicVenuePage(value){
   if(href.startsWith('https://')&&!/\.(?:pdf|jpe?g|png|webp|gif|svg)(?:[?#]|$)/i.test(href))return href;
 }
 
+const sightPage=/^https:\/\/m\.ctrip\.com\/webapp\/you\/sight\/[a-zA-Z0-9_-]+\/[0-9]+\.html$/;
+const guidePage=s=>typeof s==='string'&&/^https:\/\/www\.necoast-nsa\.gov\.tw\/Attraction-Content\.aspx\?a=[1-9][0-9]{0,5}&l=1$/.test(s)?s:publicVenuePage(s);
+const mapSource=/^https:\/\/(?:www\.wikidata\.org\/wiki\/Q[1-9][0-9]*|(?:en|zh)\.wiki(?:pedia|voyage)\.org\/wiki\/[^?#]+|www\.openstreetmap\.org\/(?:node|way|relation)\/[1-9][0-9]*)$/;
+function referenceLocation(value){
+  if(!value)return;
+  const {scope,xy,system}=value,source=publicVenuePage(value.source),label=plain(value.label,64);
+  if(!label||!source||!['site','gate','area','access','context'].includes(scope)||
+    !['WGS84','GCJ02'].includes(system)||!(sightPage.test(source)||system==='WGS84'&&mapSource.test(source))||
+    !Array.isArray(xy)||xy.length!==2||!xy.every(Number.isFinite)||
+    Math.abs(xy[0])>180||Math.abs(xy[1])>90||!xy.some(Boolean)||
+    system==='GCJ02'&&(xy[0]<=72||xy[0]>=136||xy[1]<=16||xy[1]>=55))return;
+  return {scope,label,xy:[xy[0],xy[1]],system,source};
+}
+
 // These supplements are exclusive to the operator-reviewed snapshot.
 // No visitor text, link markup, executable instructions or arbitrary fields
 // can cross the bridge. They are not copied to receipts or publications.
@@ -66,9 +80,17 @@ export function visitNotes(value,now=Date.now()/1000){
   const references=[];
   for(const ref of value.references){
     if(!Array.isArray(ref)||ref.length!==2)return;
-    const name=plain(ref[0],52),href=publicVenuePage(ref[1]);
+    const name=plain(ref[0],52),href=guidePage(ref[1]);
     if(!name||!href)return;
     if(!references.some(r=>r[1]===href))references.push([name,href]);
+  }
+  // Keep map references out of point, proximity searches and itinerary data.
+  // An external photo page is never a cover or an automatic image request.
+  const location=referenceLocation(value.location);
+  if(location)guide.location=location;
+  if(Array.isArray(value.gallery)&&value.gallery.length===2){
+    const label=plain(value.gallery[0],52),page=guidePage(value.gallery[1]);
+    if(label&&page&&(sightPage.test(page)||references.some(ref=>ref[1]===page)))guide.gallery=[label,page];
   }
   return {...guide,references};
 }

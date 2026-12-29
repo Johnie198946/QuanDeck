@@ -1,6 +1,7 @@
 import type {GoogleNotePoint, GoogleNoteMode} from '../noteMap';
 import { noteLinks } from '../knowledgeNotes';
 import type {TravelPhotoRef} from '../travelStudio';
+import type {VisitLocation} from '../tripAtlas';
 import {stopRoles,type StopRole} from './tripWhere';
 import {publicSource} from './placeMedia';
 
@@ -33,6 +34,23 @@ const fragment = '#qd-itinerary-v1=';
 export function mapQuery(place: ReadingPlace) {
   return providerMapUrl('google',place);
 }
+
+// A reference can describe an entire scenic area and use another datum.
+// Build a marker link only. Never convert this object to a saved stop.
+export function visitMapUrl({label,xy:[lon,lat],system}:VisitLocation,region:string){
+  if(system==='WGS84'&&!region.startsWith('中国·'))return providerMapUrl('google',{label,lon,lat});
+  return amapMarker(label,lon,lat,system==='GCJ02'?'gaode':'wgs84');
+}
+
+function amapMarker(label:string,lon:number,lat:number,coordinate:'wgs84'|'gaode'){
+  const url=new URL('https://uri.amap.com/marker');
+  url.searchParams.set('position',lon+','+lat);
+  url.searchParams.set('coordinate',coordinate);
+  url.searchParams.set('name',label);
+  url.searchParams.set('src','QuanDeck');
+  return url.href;
+}
+
 export function providerMapUrl(provider: 'google'|'amap', place: ReadingPlace): string {
   const placeId = place.placeId && /^[\w-]{1,256}$/.test(place.placeId) ? place.placeId : undefined;
   if (place.url) {
@@ -54,13 +72,9 @@ export function providerMapUrl(provider: 'google'|'amap', place: ReadingPlace): 
     if (placeId) url.searchParams.set('query_place_id',placeId);
     return url.href;
   }
-  const hasPoint = place.lat !== undefined && place.lon !== undefined;
-  const url = new URL(hasPoint ? 'https://uri.amap.com/marker' : 'https://uri.amap.com/search');
-  if (hasPoint) {
-    url.searchParams.set('position',place.lon + ',' + place.lat);
-    url.searchParams.set('coordinate','wgs84');
-    url.searchParams.set('name',place.label);
-  } else url.searchParams.set('keyword',term);
+  if(place.lat!==undefined&&place.lon!==undefined)return amapMarker(place.label,place.lon,place.lat,'wgs84');
+  const url = new URL('https://uri.amap.com/search');
+  url.searchParams.set('keyword',term);
   url.searchParams.set('src','QuanDeck');
   return url.href;
 }

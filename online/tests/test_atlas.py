@@ -14,7 +14,7 @@ from pathlib import Path
 import httpx
 
 from online.atlas import MAX_AGE, MEDIA_BASE, Atlas
-from online.atlas_import import build, guide_key
+from online.atlas_import import build, guide_key, visit_notes
 from online.materials import Problem
 from online.service import PREFIX, create_app
 from online.travel import TravelCatalog
@@ -323,6 +323,112 @@ class AtlasTest(unittest.IsolatedAsyncioTestCase):
                     self.root / "bad-site.sqlite",
                 )
         self.assertEqual(Atlas(target).picture(self.filename, self.now)[0], self.pic)
+
+    def test_site_reference_not_a_stop_or_a_submission(self):
+        sight = "https://m.ctrip.com/webapp/you/sight/example/123.html"
+        location = {
+            "system": "GCJ02",
+            "scope": "area",
+            "source": sight,
+            "label": "示例景区",
+            "xy": [111.5, 32.4],
+        }
+        item = self.place(8)
+        item.update(
+            country="CN",
+            lat=None,
+            lon=None,
+            guide={
+                **self.notes(),
+                "location": location,
+                "gallery": ["查看实景", sight],
+            },
+        )
+        item["card"].update(source=sight, region="中国·湖北", name="示例景区")
+        key = guide_key(item["card"])
+        item.update(id="N" + key, topics={key: 25})
+        self.publish([item])
+        (row,) = Atlas(self.file).search([key], self.now)[key]
+        self.assertNotIn("point", row)
+        self.assertEqual(row["guide"], item["guide"])
+        self.assertEqual(Atlas(self.file).picture(self.filename, self.now)[0], self.pic)
+        for change in (
+            {"system": "CGCS"},
+            {"xy": [111.5, False]},
+            {"xy": [32.4, 111.5]},
+            {"xy": [111.5, float("nan")]},
+            {"scope": "route"},
+            {"lat": 32.4},
+            {"label": "私人住址"},
+            {"source": sight.replace("123", "124")},
+            {"source": "https://m.ctrip.com.evil.org/webapp/you/sight/abc/123.html"},
+        ):
+            with self.subTest(change=change), self.assertRaises(Problem):
+                self.publish(
+                    [
+                        dict(
+                            item,
+                            guide=dict(item["guide"], location={**location, **change}),
+                        )
+                    ],
+                    self.root / "bad.sqlite",
+                )
+        for change in (
+            {"lat": 32.4, "lon": 111.5},
+            {"id": "N" + "1" * 64},
+            {"topics": {self.key: 1}},
+            {"guide": self.notes()},
+            {
+                "guide": dict(
+                    item["guide"], gallery=["实景", "https://example.org/unlisted"]
+                )
+            },
+        ):
+            with self.assertRaises(Problem):
+                self.publish([{**item, **change}], self.root / "bad.sqlite")
+        travel = TravelCatalog(self.root / "travel.sqlite")
+        travel.initialize()
+        with self.assertRaises(Problem):
+            travel.publish(
+                {"items": [dict(item["card"], key=key, guide=item["guide"])]}
+            )
+
+    def test_official_photo_article_parameters_only_in_guide_citations(self):
+        from online.travel import link
+
+        park = "https://www.necoast-nsa.gov.tw/Attraction-Content.aspx?a=191&l=1"
+        notes = dict(
+            self.notes(), references=[["管理处", park]], gallery=["配图", park]
+        )
+        self.assertEqual(visit_notes(notes, self.now), notes)
+        with self.assertRaises(Problem):
+            link(park)
+        for other in (
+            park + "&user=1",
+            park.replace("191", "NaN"),
+            park.replace("gov.tw", "gov.tw.example.org"),
+            park.replace("l=1", "l=2"),
+        ):
+            with self.subTest(url=other), self.assertRaises(Problem):
+                visit_notes(
+                    dict(self.notes(), references=[["管理处", other]]), self.now
+                )
+        with self.assertRaises(Problem):
+            visit_notes(dict(self.notes(), gallery=["配图", park]), self.now)
+
+    def test_camp_cover_requires_the_same_license_and_bytes_as_an_article(self):
+        row = self.place(5)
+        row.update(country="CN", lat=None, lon=None, guide=self.notes())
+        row["card"].update(
+            kind="露营地", region="中国·浙江", source="https://www.mct.gov.cn/sample"
+        )
+        key = guide_key(row["card"])
+        row.update(id="C" + key, topics={key: 1})
+        self.publish([row])
+        self.assertEqual(Atlas(self.file).picture(self.filename, self.now)[0], self.pic)
+        row["card"]["photo"]["lic"] = "unknown"
+        with self.assertRaises(Problem):
+            self.publish([row], self.root / "unlicensed.sqlite")
 
     def test_source_only_guide_has_one_identity_key_and_cannot_be_published(self):
         value = {

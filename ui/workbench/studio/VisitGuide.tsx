@@ -2,6 +2,7 @@ import {useEffect,useState,type ReactNode} from 'react';
 import {atlasGuideKey,guideForPlace,type AtlasGuide,type GuidePage} from '../../../src/data/atlasGuide';
 import {useTripPlaces} from '../useTripPlaces';
 import type {StudioPlace} from '../../../src/data/travelStudio';
+import {visitMapUrl} from '../../../src/data/maps/readingPlace';
 import {Icon} from '../../../src/components/ui/Icon';
 import './visit-guide.css';
 
@@ -26,6 +27,8 @@ export function useVisitGuide(place:StudioPlace){
   return bucket?guideForPlace(place,opened.get(bucket)):undefined;
 }
 
+const mapLabels={site:'地点位置',gate:'入口位置',area:'区域参考',access:'接驳参考',context:'周边地标'};
+
 // No lookup for a personal pin, a manually changed address or an ordinary
 // note. The native reader requires a reviewed name/region/source digest.
 export function VisitSupplement({place}:{place:StudioPlace}){
@@ -34,16 +37,29 @@ export function VisitSupplement({place}:{place:StudioPlace}){
   const source=publicCard?(place.point.openSource||place.sources[0]?.[2]):undefined;
   const {guide}=useTripPlaces(source?place.name:'',source?place.region:'','guide',source);
   if(!guide)return null;
+  const {location,gallery}=guide;
+  const osm=location?.source.startsWith('https://www.openstreetmap.org/');
   const wiki=guide.references.some(([,url])=>/\.wiki(?:pedia|voyage)\.org\//.test(url));
   return <section className="qds-atlas-guide" aria-label="吃住与出行攻略">
     <h3>{place.kind==='露营地'?'营地补给与活动':'当地吃喝与游玩'}</h3>
     <p>{guide.food}</p><p>{guide.activity}</p>
     <dl className="qds-atlas-guide-facts">
       <div><dt>怎么去</dt><dd>{guide.transit}</dd></div>
+      {location&&<div><dt>{mapLabels[location.scope]}</dt><dd>{location.label}
+        {location.scope==='area'&&'，仅供辨认方位，请另查入口。'}
+        {location.scope==='context'&&'，营地位置需另向营方确认。'}
+        {location.scope==='access'&&'，到达后再确认入口。'}
+      </dd></div>}
       <div><dt>住哪里</dt><dd>{guide.stay}</dd></div>
       <div><dt>注意事项</dt><dd>{guide.caution}</dd></div>
     </dl>
+    {(location||gallery)&&<div className="qds-atlas-guide-refs">
+      {location&&<a href={visitMapUrl(location,place.region)} target="_blank" rel="noreferrer">在地图查看{mapLabels[location.scope]} <Icon name="external" size={11}/></a>}
+      {gallery&&<a href={gallery[1]} target="_blank" rel="noreferrer">{gallery[0]} <Icon name="external" size={11}/></a>}
+      {osm&&<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors · ODbL</a>}
+    </div>}
     <details className="qds-sources"><summary>攻略来源 · {new Date(guide.checked*1000).toLocaleDateString('zh-CN')} 核对</summary>
+      {location&&<a href={location.source} target="_blank" rel="noreferrer">位置出处 · {location.system} · 经度 {location.xy[0]}，纬度 {location.xy[1]} ↗</a>}
       {guide.references.map(([label,url])=><a key={url} href={url} target="_blank" rel="noreferrer">{label} ↗</a>)}
       {wiki&&<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">维基百科与维基导游贡献者 · 摘编自公开资料 · CC BY-SA 4.0 ↗</a>}
     </details>
