@@ -6,7 +6,7 @@ declare module '*/trip-map-link.mjs' {
   export function mapLineStyle(mode:string,raw?:Partial<LineStyle>):LineStyle;
   export function mapLineSymbol(style:LineStyle,symbols:Record<string,string>):HTMLDivElement;
   export type MapLink={provider:'google'|'amap';url:string}&(
-    {kind:'place';place:MapStop}|{kind:'route';mode?:MapMode;stops:MapStop[]}|{kind:'short'});
+    {kind:'place';place:MapStop;search?:boolean}|{kind:'route';mode?:MapMode;stops:MapStop[]}|{kind:'short'});
   export function mapLink(raw?:string):MapLink|undefined;
   export function amapPoint(raw:string,wgs?:boolean):{lat:number;lon:number;approximate?:boolean}|undefined;
 }

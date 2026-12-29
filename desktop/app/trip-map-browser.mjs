@@ -93,7 +93,7 @@ export function mapBrowserScript(name,input,existing=false) {
     String.raw`
     async function run(){
       await page.goto(input.url,{timeout:20000,waitUntil:'domcontentloaded'});
-      await page.waitForFunction(()=>document.querySelector('[role=main] [data-trip-index],[role=main] [data-item-id=address],[role=main] button[jsaction*="heroHeaderImage"],.poi-detail,.poidetail,.poi-info,.bus-plan,.route-plan')||
+      await page.waitForFunction(()=>document.querySelector('[role=main] [data-trip-index],[role=main] [role=feed] a[href*="/maps/place/"],[role=main] [data-item-id=address],[role=main] button[jsaction*="heroHeaderImage"],.poi-detail,.poidetail,.poi-info,.bus-plan,.route-plan')||
         /扫码登录|找不到路线|无法计算从|登录后继续|can.t find a way/i.test(document.body?.innerText||''),undefined,{timeout:9200}).catch(()=>{});
       await page.snapshot({scope:'full_page'});
       const final=await page.url();
@@ -118,13 +118,48 @@ export function mapBrowserScript(name,input,existing=false) {
 // other businesses often remain mounted under a different main region.
 async function readVenue(page) {
   await page.waitForFunction(()=>[...document.querySelectorAll('[role=main] button[jsaction*="heroHeaderImage"] img')].some(x=>x.src),undefined,{timeout:2300}).catch(()=>{});
+  const feed=await page.evaluate(()=>!!document.querySelector('[role=main] [role=feed] a[href*="/maps/place/"]'));
+  if(feed){
+    const candidates=new Map();
+    for(let i=0;i<4;i++){
+      const rows=await page.evaluate(()=>{
+        const list=document.querySelector('[role=main] [role=feed]');
+        if(!list)return [];
+        const items=[...list.querySelectorAll('a[href*="/maps/place/"]')].map(a=>{
+          const item=a.closest('[role=article]')||a.parentElement;
+          const lines=item.innerText.split('\n').map(s=>s.trim()).filter(Boolean);
+          const name=a.ariaLabel||lines[0];
+          return {name,url:a.href,image:item.querySelector('img[src*="googleusercontent.com/"]')?.src,
+            rating:lines.find(x=>/^[1-5](?:[.,]\d)?$/.test(x))?.replace(',','.'),
+            category:lines.find(x=>/^[1-5]\s*星[级級]酒店$|^[1-5]-star hotel$/i.test(x)),
+            sponsored:lines.some(x=>/赞助商|廣告|^广告主|^sponsored$/i.test(x))};
+        });
+        list.scrollTop+=list.clientHeight*.92;
+        return items;
+      });
+      for(const row of rows)if(row.url&&row.name)candidates.set(row.url,row);
+      if(candidates.size>=16)break;
+      await page.waitForFunction(n=>document.querySelectorAll('[role=feed] a[href*="/maps/place/"]').length>n,rows.length,{timeout:650}).catch(()=>{});
+    }
+    return {candidates:[...candidates.values()].slice(0,24)};
+  }
   const result=await page.evaluate(()=>{
     const main=[...document.querySelectorAll('[role=main]')].find(m=>m.querySelector('h1')&&!m.querySelector('[role=feed]'));
     if(!main)return;
     const name=main.querySelector('h1').innerText.trim();
     const title=main.querySelector('h1').parentElement.parentElement;
     const rating=title.querySelector('[role=img][aria-label]')?.ariaLabel?.match(/\d+(?:[.,]\d+)?/)?.[0];
-    const category=main.querySelector('button[jsaction*=".category"]')?.innerText;
+    const lines=main.innerText.split('\n').map(x=>x.replace(/[\ue000-\uf8ff]/gu,'').trim()).filter(Boolean);
+    const position=lines.indexOf(name);
+    const top=position<0?[]:lines.slice(position,position+6);
+    const hotel=top.find(x=>/^[1-5]\s*星[级級]酒店$|^[1-5]-star hotel$/i.test(x));
+    const rail=lines.findIndex(x=>/^(火车|列車|鉄道|Train)$/iu.test(x));
+    const station=rail>=0&&top.some(x=>/[站駅]$/.test(x));
+    const category=hotel||(station?'火车站':main.querySelector('button[jsaction*=".category"]')?.innerText);
+    const about=lines.findIndex(x=>/^(概况|概況|概要|Overview)$/iu.test(x));
+    const summary=about>=0&&lines[about+1]?.length>=18?lines[about+1].replace(/(?:维基百科|Wikipedia)$/iu,'').split(/(?<=[。！？])/,1)[0]:undefined;
+    const trainLines=station?lines.slice(rail+1,rail+14).filter(t=>t.length<21&&/(?:线|線)$/.test(t)).slice(0,6):[];
+    const transport=trainLines.length?'途经线路包括'+trainLines.join('、')+'。':undefined;
     const address=main.querySelector('[data-item-id="address"]')?.innerText.replace(/[\ue000-\uf8ff]/gu,'').trim();
     const description=main.querySelector('[data-attrid*="description"],[data-item-id="description"],[jsaction*="description"]')?.innerText;
     const website=main.querySelector('a[data-item-id=authority]')?.href;
@@ -143,7 +178,7 @@ async function readVenue(page) {
     }
     const hours=main.querySelector('[jsaction*="openhours"][aria-expanded=false]');
     if(hours)hours.click();
-    return {name,rating,category,address,description,website,partial,images,hasHours:!!hours};
+    return {name,rating,category,address,description:description||summary,transport,website,partial,images,hasHours:!!hours};
   });
   if(!result)return;
   if(result.hasHours)await page.waitForFunction(()=>document.querySelectorAll('[role=main] tr').length>=7,undefined,{timeout:1800}).catch(()=>{});
@@ -270,7 +305,7 @@ function directionDetail(){
     const description=lines[0]||'';
     const vehicle=icons[0]?.alt||'';
     const mode=/步行|walk|徒歩/i.test(vehicle||description)?'walking':/公共汽车|公车|巴士|公交|bus|バス/i.test(vehicle)?'bus':
-      /渡轮|渡輪|ferry|フェリー/i.test(vehicle)?'ferry':/火车|火車|列车|地铁|地鐵|轨道|轻轨|电车|電車|train|rail|tram|metro|subway|鉄/i.test(vehicle)?'rail':
+      /渡轮|渡輪|ferry|フェリー/i.test(vehicle)?'ferry':/火车|火車|列车|新干线|新幹線|高铁|高鐵|shinkansen|地铁|地鐵|轨道|轻轨|电车|電車|train|rail|tram|metro|subway|鉄/i.test(vehicle)?'rail':
       /自行车|骑行|bike|bicycl/i.test(vehicle)?'bicycling':/汽车|驾车|driv|car/i.test(vehicle)?'driving':'transit';
     const stripe=[...row.querySelectorAll('div[style]')].find(x=>x.style.borderColor&&x.getBoundingClientRect().width);
     const chip=spans.find(x=>x.style.backgroundColor&&x.style.color);

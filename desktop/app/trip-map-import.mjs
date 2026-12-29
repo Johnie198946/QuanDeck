@@ -102,7 +102,7 @@ export function createMapImporter({browse,google,amap,fetcher,compress,profileDi
       if(result)return remember(result,undefined,undefined,input);
     }
     const [page,details]=await Promise.allSettled([browse(input),
-      input.provider==='google'&&input.kind==='place'?google?.(input.place):undefined]);
+      input.provider==='google'&&input.kind==='place'&&!input.search?google?.(input.place):undefined]);
     const data=page.status==='fulfilled'?page.value:{};
     const final=mapLink(data?.final);
     if(input.kind==='short'&&(!final||final.provider!==input.provider||final.kind==='short'))
@@ -114,6 +114,7 @@ export function createMapImporter({browse,google,amap,fetcher,compress,profileDi
     const guide=details.status==='fulfilled'&&details.value||
       (input.provider==='google'&&input.kind==='short'&&final?.kind==='place'?await google?.(final.place).catch(()=>undefined):undefined);
     const result=readMapResult(input,data,guide);
+    if(result.candidates)return result;
     if(result.kind==='route'&&result.options.length)await attachMapTracks(result,profileDir).catch(()=>{});
     if(page.status==='rejected'&&!guide)result.notice='未能通过 Ego Lite 打开地图，已保留链接内的信息。';
     if(input.provider==='amap'&&data?.partial&&!data.name&&!data.cards?.length)

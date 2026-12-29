@@ -101,7 +101,7 @@ function linesOf(text:string,web:boolean){
 }
 
 function unwrapLinks(input:string){
-  return input.trim().replace(/\[[^\]\r\n]*\]\((https?:\/\/[^\s]+?)\)(?=\s|【|$)/giu,(match,url:string)=>{const raw=url.replace(/\\&/gu,'&');return mapLink(raw)?raw:match});
+  return input.trim().replace(/\)\s*(?:和|与|以及)\s*(?=\[[^\]\r\n]+\]\(https?:\/\/)/giu,')\n').replace(/\[[^\]\r\n]*\]\((https?:\/\/[^\s]+?)\)(?=\s|【|$)/giu,(match,url:string)=>{const raw=url.replace(/\\&/gu,'&');return mapLink(raw)?raw:match});
 }
 export function mapBatch(input:string){
   if(input.length>32768||hasSecret(input)||isLocalOnly(input))return [];
@@ -129,7 +129,7 @@ export function placeClip(input:string):PlaceClip{
   fields.url=url;
   const link=mapLink(url);
   if(link){
-    if(link.kind!=='place')return {fields:{url},map:true,link};
+    if(link.kind!=='place'||link.search)return {fields:{url},map:true,link};
     const {label,address,placeId,lat,lon}=link.place;
     if(validName(label)&&(!fields.name||/高德地图|Google Maps|分享|^【/iu.test(fields.name)))fields.name=label;
     if(placeId)fields.placeId=placeId;
@@ -150,7 +150,7 @@ export function placeClip(input:string):PlaceClip{
   if(validName(name))fields.name??=name;
   if(map.placeId)fields.placeId=map.placeId;
   if(map.address&&safe(map.address))fields.address??=oneLine(map.address).slice(0,260);
-  const marker=path.match(/!3d(-?[\d.]+)!4d(-?[\d.]+)(?:!|$)/u);
+  const marker=[...path.matchAll(/!3d(-?[\d.]+)!4d(-?[\d.]+)(?=!|$)/gu)].at(-1);
   // A shared map may include both a camera centre and a marker. Only the
   // explicit marker or a literal coordinate query identifies the venue.
   const pin=marker?plainPoint(marker[1]+','+marker[2]):

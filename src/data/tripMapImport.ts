@@ -9,7 +9,7 @@ export type MapStation={name:string;time?:string;platform?:string;lat?:number;lo
 export type MapStep={
   style?:LineStyle;
   mode:MapMode|'bus'|'rail'|'ferry';from?:MapStation;to?:MapStation;service?:string;
-  duration?:string;distance?:string;number?:string;source?:string;count?:string;stops:MapStation[];
+  duration?:string;distance?:string;number?:string;serviceCode?:string;source?:string;count?:string;stops:MapStation[];
   coordinates?:[number,number][];railway?:RailwayTrack;railwayFrom?:MapStation;
 };
 export type MapOption={
@@ -21,7 +21,7 @@ export type MapRoutePreview=MapSource&{
   kind:'route';stops:MapStop[];mode:MapMode;options:MapOption[];nearby:NearbyPlace[];heading?:string;
 };
 export type MapPlacePreview=MapSource&{
-  kind:'place';fields:PlaceDetails&{category?:string};photoKey?:string;photoCount?:number;
+  kind:'place';candidates?:Array<NearbyPlace&{url:string;category?:string;sponsored?:boolean}>;fields:PlaceDetails&{category?:string};photoKey?:string;photoCount?:number;
 };
 export type MapPreview=MapRoutePreview|MapPlacePreview;
 export type SavedMapRoute=MapRoutePreview&{selected:number;version:string};

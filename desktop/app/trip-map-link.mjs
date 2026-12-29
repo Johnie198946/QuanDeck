@@ -45,8 +45,8 @@ function stop(raw='',point,placeId){
   const pair=raw.match(locationText);
   const position=point||(pair&&pin(pair[1],pair[2]));
   const full=label(raw);
-  const name=full.match(/^(.{1,60}?[站駅])\s+(?:日本|Japan|中国|China|[A-Z][a-z]+,)/u)?.[1]||full;
-  return {label:name||(position?position.lat+', '+position.lon:''),...name!==full&&{address:full.slice(name.length).trim()},
+  const name=full.match(/^(.{1,100}?)[、\s]+〒\d{3}-\d{4}(?:\s|$)/u)?.[1]||full.match(/^(.{1,60}?[站駅])\s+(?:日本|Japan|中国|China|[A-Z][a-z]+,)/u)?.[1]||full;
+  return {label:name||(position?position.lat+', '+position.lon:''),...name!==full&&{address:full.slice(name.length).replace(/^[、\s]+/,'')},
     ...position,...validId(placeId)&&{placeId}};
 }
 
@@ -90,6 +90,11 @@ function amapInput(q,path){
     ...point&&!wgs&&{gcj:xy},...id&&{poi:id},...q.get('address')&&{address:label(q.get('address'))}}};
 }
 
+export function googleFeature(path){
+  const last=[...path.matchAll(/!1s0x[\da-f]{1,16}:0x[\da-f]{1,16}(?=!|$)/gi)].at(-1);
+  return last?path.slice(last.index):path;
+}
+
 export function mapLink(raw){
   if(typeof raw!=='string'||raw.length>8192||/[\s<>\\\u0000-\u001f]/u.test(raw))return;
   try{
@@ -114,11 +119,15 @@ export function mapLink(raw){
     if(/^\/maps\/dir(?:\/|$)/i.test(path)||q.has('destination')||q.has('daddr')){
       return {...base,...(googleTrip(url,path)||{kind:'route',stops:[]})};
     }
-    const marker=path.match(/!3d(-?[\d.]+)!4d(-?[\d.]+)(?=!|$)/);
+    // A selected place may carry a previously viewed POI as a nested
+    // search context. Only the selected feature may provide coordinates.
+    const selected=googleFeature(path);
+    const marker=[...selected.matchAll(/!3d(-?[\d.]+)!4d(-?[\d.]+)(?=!|$)/g)].at(-1);
     const slug=url.pathname.match(/^\/maps\/(?:place|search)\/(?!@|data=)([^/]+)/)?.[1];
     const name=slug?decodeURIComponent(slug.replace(/\+/g,' ')):q.get('query')||q.get('q')||'';
-    const id=q.get('query_place_id')||path.match(/!19s([\w-]+)/)?.[1];
-    return {...base,kind:'place',place:{...stop(name,marker&&pin(marker[1],marker[2]),id),...q.get('address')&&{address:label(q.get('address'))}}};
+    const id=q.get('query_place_id')||selected.match(/!19s([\w-]+)/)?.[1];
+    const search=/^\/maps\/search(?:\/|$)/i.test(path)&&!marker&&!id;
+    return {...base,kind:'place',...search&&{search:true},place:{...stop(name,marker&&pin(marker[1],marker[2]),id),...q.get('address')&&{address:label(q.get('address'))}}};
   }catch{return}
 }
 
@@ -154,7 +163,7 @@ export function mapLineSymbol(style,symbols){
   node.setAttribute('aria-label',label);
   node.dataset.vehicle=vehicle;
   Object.assign(node.style,{display:'grid',placeItems:'center',width:'26px',height:'26px',boxSizing:'border-box',
-    border:'2px solid '+color,background:'#fff',borderRadius:'50%',boxShadow:'0 1px 6px #1e304a42',pointerEvents:'none'});
+    overflow:'hidden',border:'2px solid '+color,background:'#fff',borderRadius:'50%',boxShadow:'0 1px 6px #1e304a42',pointerEvents:'none'});
   const fallback=()=>{
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
     const path=document.createElementNS(svg.namespaceURI,'path');
@@ -172,6 +181,8 @@ export function mapLineSymbol(style,symbols){
   if(icon){
     const img=document.createElement('img');
     img.alt='';img.width=16;img.height=16;img.referrerPolicy='no-referrer';
+    // Leaflet overrides the HTML size attributes on images inside a pane.
+    Object.assign(img.style,{width:'16px',height:'16px',maxWidth:'16px',maxHeight:'16px',objectFit:'contain',display:'block'});
     img.onload=()=>node.replaceChildren(img);
     img.src=icon;
   }

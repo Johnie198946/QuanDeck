@@ -13,7 +13,7 @@ import {message,useStudio} from './context';
 import './place-capture.css';
 
 export type PlaceEditor={place?:StudioPlace;text?:string;files?:File[];saved?:(place:StudioPlace)=>void};
-type Props=PlaceEditor&{mapReading?:MapReading;onMapPaste?:(text:string)=>void;inline?:boolean;full?:boolean;formRef?:RefObject<HTMLFormElement|null>;done:(place:StudioPlace)=>void};
+type Props=PlaceEditor&{mapReading?:MapReading;onMapPaste?:(text:string)=>void;onMapPick?:(url:string)=>void;inline?:boolean;full?:boolean;formRef?:RefObject<HTMLFormElement|null>;done:(place:StudioPlace)=>void};
 const editable=[...detailFields,'coordinates'] as const;
 const failed:PlaceClip={warning:'没读到公开资料，可以先填名字或粘贴原文。',fields:{}};
 
@@ -65,7 +65,7 @@ function usePage(url?:string){
     retry:()=>setAttempt(n=>n+1),read:()=>read()?.complete};
 }
 
-export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapReading,onMapPaste}:Props){
+export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapReading,onMapPaste,onMapPick}:Props){
   const {studio,note,places,notify,jobs}=useStudio();
   const [scope]=useState(()=>({brief:studio.briefRevision,membership:studio.membershipRevision,
     transient:!!place?.added&&!places.some(p=>p.key===place.key)}));
@@ -90,6 +90,8 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
   const map=useOuter?mapReading:inside;
   const web=usePage(clip.map||!clip.fields.url&&original.map?undefined:url);
   const page=link?map:web;
+  const candidates=map.preview?.kind==='place'?map.preview.candidates:undefined;
+  const collection=candidates!==undefined||link?.kind==='place'&&link.search&&!map.preview;
   const route=!!link&&(link.kind==='route'||map.preview?.kind==='route'||link.kind==='short'&&!map.preview);
   const fromWeb=page.current?.fields;
   const candidate={...fromWeb,...input};
@@ -142,7 +144,7 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
     update(patch);
   }
   async function submitPlace(values=picked){
-    if(lock.current||route)return;
+    if(lock.current||route||collection)return;
     if(!values.name?.trim()){fail('填个地点名就能先保存。');return}
     lock.current=true;save(true);fail('');
     try{
@@ -152,6 +154,22 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
       done(saved);
     }catch(e){lock.current=false;save(false);fail(message(e))}
   }
+  if(collection)return <form className="qds-place-capture" aria-label="选择地图搜索结果" ref={formRef} onSubmit={e=>e.preventDefault()}>
+    <div className="qds-map-results">
+      {!inline&&<input aria-label="更换地图链接" value={extra} onChange={e=>changeText(e.target.value)}/>}
+      <header><strong>{link?.kind==='place'?link.place.label:'搜索结果'}</strong>
+        <button type="button" className="qds-text" disabled={map.loading} onClick={map.retry}>重新读取</button></header>
+      <p role="status">{map.loading?'正在读取地图搜索结果…':candidates?.length?
+        '找到 '+candidates.length+' 个地点，选择一处查看资料和照片。':'暂时没有读到可核对的候选地点，请打开原图复制具体地点链接。'}</p>
+      {candidates?.map(item=><button type="button" key={item.url} className="qds-map-result"
+        onClick={()=>onMapPick?onMapPick(item.url):changeText(item.url)}>
+        {item.image?<img src={item.image} loading="lazy" referrerPolicy="no-referrer" alt="" onError={e=>{e.currentTarget.hidden=true}}/>:<Icon name="map-pin" size={18}/>}
+        <span><b>{item.name}</b><small>{[item.rating&&'★ '+item.rating,item.category,item.sponsored&&'赞助商'].filter(Boolean).join(' · ')}</small></span>
+        <Icon name="chevron-right" size={15}/>
+      </button>)}
+      <a href={link?.url} target="_blank" rel="noreferrer">打开原图 ↗</a>
+    </div>
+  </form>;
   return <form className="qds-place-capture" data-card={card||undefined} aria-label="地点资料" ref={formRef}
     onClickCapture={e=>{if(e.target instanceof Element&&e.target.closest('button'))focusField(undefined)}}
     onPaste={e=>{

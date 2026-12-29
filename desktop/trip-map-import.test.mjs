@@ -206,3 +206,39 @@ test('the isolated Google map frame accepts per-leg styles and rejects arbitrary
   assert.deepEqual(map.legs[0].style,{vehicle:'subway',color:'#10abff',sourceColor:true,icon});
   assert.deepEqual(map.legs[1].style,mapLineStyle('walking'));
 });
+
+test('use the selected feature for both pin and shared ID, never a prior ATM or viewport',async()=>{
+  const {mapVenue}=await import('./app/trip-map-venue.mjs');
+  const final='https://www.google.com/maps/place/Bay+Inn/@22,113,12z/data=!1s0xabc:0x12!8m2!3d22.5!4d114.0!3m8!1s0xabd:0x13!5m2!4m1!1i2!8m2!3d22.731236!4d114.01857';
+  const raw={final,name:'Bay Inn',category:'3 星级酒店'};
+  const selected=readMapResult(mapLink(final),raw);
+  assert.equal(selected.fields.coordinates,'22.731236, 114.01857');
+  assert.equal(mapVenue(selected,raw)?.id,'cid:19');
+  assert.equal(mapLink(final.split('!5m2')[0]).place.lat,undefined);
+});
+
+test('map search feeds only offer individual, pinned Maps results',()=>{
+  const search=mapLink('https://www.google.com/maps/search/hotel/@35,134,8z');
+  const pinned={url:place,name:'Bay Inn',sponsored:true,image:'https://example.org/no.jpg'};
+  const feed=readMapResult(search,{candidates:[pinned,pinned,{...pinned,url:directions},{...pinned,url:search.url},
+    {...pinned,url:'https://www.google.com/maps/place/test/@35,134,8z'},{...pinned,url:'https://example.org/'}]});
+  assert.equal(feed.candidates.length,1);
+  assert.equal(feed.candidates[0].url,place);
+  assert.equal(feed.candidates[0].sponsored,true);
+  assert.equal(feed.candidates[0].image,undefined);
+  assert.equal(feed.fields.coordinates,undefined);
+  assert.deepEqual(readMapResult(search).candidates,[]);
+  const sheet=readMapResult(mapLink('https://www.google.com/maps/search/Bay+Inn/@35,134,8z'),
+    {name:'Bay Inn',final:place,description:'near the bay'});
+  assert.equal(sheet.fields.coordinates,'35.01, 134.03');
+  assert.equal(sheet.fields.intro,'near the bay');
+  assert.equal(sheet.candidates,undefined);
+});
+
+test('retain public service labels separately from operator train numbers',()=>{
+  const sample=structuredClone(card);
+  sample.expanded.steps=[{style:{vehicle:'新干线'},info:['北海道新干线','隼-HAYABUSA 17','新函馆北斗']},
+    {mode:'bus',info:['J24 Naka Tsutsui']},{mode:'walking',description:'步行'}];
+  const [rail,bus,walk]=readMapResult(mapLink(directions),{cards:[sample]}).options[0].steps;
+  assert.deepEqual([rail.mode,rail.serviceCode,rail.number,bus.serviceCode,walk.serviceCode],['rail','隼-HAYABUSA 17',undefined,'J24',undefined]);
+});

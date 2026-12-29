@@ -83,3 +83,17 @@ assert.throws(()=>changeMapRoute(s,s,preview,null,saved.version),/更新/);
 changeMapRoute(s,s,preview,null,s.mapRoutes![0].version);
 assert.equal(JSON.stringify(s),original);
 console.log('Map links, true pins, route alternatives, station transfers, railway shapes, line styles, selection and stale guards passed');
+
+const hotels='https://www.google.com/maps/search/hotel/@39.747406,141.0964464,11z/data=!3m1!4b1';
+assert.deepEqual(placeClip(hotels).fields,{url:hotels});
+assert.deepEqual(mapBatch(markdown(place)+' 和'+markdown(hotels)+'和'+markdown(route)),[clip.fields.url,hotels,link.url]);
+const postal=mapLink('https://www.google.com/maps/dir/'+encodeURIComponent('新青森 〒038-0003 Aomori')+'/'+
+  encodeURIComponent('函馆站前、〒040-0063 Hokkaido')+'/data=!1d140.69!2d40.82!1d140.72!2d41.77!3e3');
+assert.ok(postal?.kind==='route');
+assert.deepEqual(postal.stops.map(s=>s.label),['新青森','函馆站前']);
+const stationOnly=structuredClone(preview);
+delete stationOnly.options[0].steps[0].railway;
+const schematic=publicTripLayers(importedRoute(stationOnly,0)).paths[0];
+assert.equal(schematic.schematic,true);
+assert.equal(schematic.mode,'rail');
+assert.deepEqual(schematic.style,line);

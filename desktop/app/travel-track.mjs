@@ -240,11 +240,14 @@ export async function publicStationPosition(root,label){
   try{return await job}finally{pendingStation=undefined}
 }
 
-export async function railTracks(shape,ground,root,normalize,signal){
+export async function railTracks(shape,ground,root,normalize,signal,hints=[]){
   if(!root||!(/日本/.test(shape.area||'')||shape.sources?.some(r=>/\.jp\//.test(r[2]))))return [];
   const stop=AbortSignal.any([signal,AbortSignal.timeout(24000)]);
   const clean=s=>name(normalize(s,shape.places||[])).replace(/干線/g,'幹線').replaceAll('户','戸');
-  const location=s=>ground.points?.find(p=>[p.name,...p.labels||[]].some(t=>clean(t)===s))?.xy;
+  // Pasted route endpoints can disambiguate a platform. They are not
+  // independent station evidence and must not displace the survey result.
+  const hintFor=s=>hints.find(p=>clean(p.name)===s)?.xy;
+  const location=s=>ground.points?.find(p=>[p.name,...p.labels||[]].some(t=>clean(t)===s))?.xy||hintFor(s);
   const requests=[];
   for(const [i,d] of shape.days.entries())for(const [k,e] of d.events.entries()){
     if(e[2]!=='train'||!e[4]||!e[5])continue;
@@ -259,6 +262,7 @@ export async function railTracks(shape,ground,root,normalize,signal){
   // A uniquely identified station is useful even when several track paths
   // or services remain possible. Do not substitute it for tickets or POIs.
   for(const point of found.points||[]){
+    if(!near(point.xy,hintFor(clean(point.name))))continue;
     if(ground.points?.some(p=>p.name===point.name||p.labels?.includes(point.name)))continue;
     (ground.points??=[]).push(point);
   }

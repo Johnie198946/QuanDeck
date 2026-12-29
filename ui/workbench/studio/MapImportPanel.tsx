@@ -21,7 +21,7 @@ function Step({step:s}:{step:MapStep}){
     <LineIcon line={line}/>
     <strong>{s.service||modeName[s.mode]}</strong>
     {s.number&&(s.source?<a href={s.source} target="_blank" rel="noreferrer" title="查看列车时刻表">{s.number} ↗</a>:<b>{s.number}</b>)}
-    <small>{join(s.duration,s.distance,s.count?.replace(/^[（(]|[)）]$/g,''),s.mode==='rail'&&!s.number?'车次号未提供':undefined)}</small>
+    <small>{join(s.duration,s.distance,s.count?.replace(/^[（(]|[)）]$/g,''),s.mode==='rail'&&!s.number&&!s.serviceCode?'车次号未提供':undefined)}</small>
     {names.length>0&&<span>{join(s.from?.time,s.from?.name,s.from?.platform)}</span>}
     {!!s.stops.length&&<details><summary>途经 {s.stops.length} 站</summary>
       {s.stops.map((p,i)=><span key={i}>{join(p.time,p.name,p.platform)}</span>)}</details>}
@@ -29,7 +29,7 @@ function Step({step:s}:{step:MapStep}){
   </li>;
 }
 function OptionRow({option:o,active,choose,index}:{option:MapOption;active:boolean;choose:()=>void;index:number}){
-  const numbers=o.steps.flatMap(s=>s.number?[s.number]:[]);
+  const numbers=o.steps.flatMap(s=>[s.number||s.serviceCode].filter((n):n is string=>!!n));
   const service=o.via||modeName[o.mode];
   return <article data-selected={active||undefined}>
     <button type="button" aria-pressed={active} aria-label={join('方案 '+(index+1),service,timeRange(o),o.eta,price(o))} onClick={choose}>

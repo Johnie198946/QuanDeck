@@ -22,11 +22,14 @@ function station(row){
 function stepInfo(row){
   const info=list(row.info).map(s=>safe(s)).filter(Boolean);
   if(info[1]?.startsWith(info[0]+' '))info.shift();
-  const service=info.join(' · ')||safe(row.description);
-  const mode=['walking','bus','rail','ferry','driving','bicycling'].includes(row.mode)?row.mode:'transit';
+  const service=info.filter((s,i)=>!i||!info[i-1].startsWith(s+' ')).join(' · ')||safe(row.description);
+  const mode=/新干线|新幹線|高铁|高鐵|shinkansen/i.test(row.style?.vehicle||'')?'rail':
+    ['walking','bus','rail','ferry','driving','bicycling'].includes(row.mode)?row.mode:'transit';
   const number=typeof row.number==='string'&&/^\d{1,6}[A-Z]{0,3}$/i.test(row.number)&&
     /^https:\/\/timetable\.jr-odekake\.net\/train-timetable\/\d+\?date=\d{8}$/.test(row.source)?row.number:undefined;
-  return {mode,style:mapLineStyle(mode,row.style),service,from:station(row.from),to:station(row.to),duration:safe(row.duration,75),count:safe(row.count,32),
+  const serviceCode=mode==='rail'?info.find(s=>/^(?:[\p{L}ー-]+(?:\s+[\p{L}ー-]+){0,2})\s+\d{1,4}\s*号?$/u.test(s)):
+    mode==='bus'?info[0]?.match(/^([A-Z]?\d{1,4}[A-Z]?)(?=\s|路|$)/i)?.[1]:undefined;
+  return {mode,style:mapLineStyle(mode,row.style),service,...serviceCode&&{serviceCode},from:station(row.from),to:station(row.to),duration:safe(row.duration,75),count:safe(row.count,32),
     stops:list(row.stops).slice(0,100).map(station).filter(Boolean),...number&&{number,source:row.source}};
 }
 
@@ -48,7 +51,7 @@ function routeCard(card,mode){
     lines.find(l=>/^(?:途经|via|经由)/i.test(l))||lines.find(l=>!duration.test(l)&&!dateTime.test(l)&&!cost.test(l)&&!/^详细信息/.test(l)&&/\p{L}/u.test(l));
   const date=details.match(/(\d{1,2}月\d{1,2}日(?:周.)?)/)?.[1];
   const frequency=safe(text.match(/每\s*\d+\s*分钟|every \d+ min(?:utes?)?/i)?.[0]);
-  return {mode,eta,departure:summary?.[1],arrival:summary?.[2],date,via,frequency,fare,
+  return {mode,eta,departure:summary?.[1]||times?.[1],arrival:summary?.[2]||times?.[2],date,via,frequency,fare,
     fareBasis:priceLine&&/成人/.test(priceLine)?'成人单程':undefined,
     distance:safe(text.match(/[\d.]+\s*(?:公里|千米|km|mi|米)\b/i)?.[0]),steps};
 }
@@ -114,6 +117,27 @@ export function readMapResult(input,raw={},guide){
     return {...base,kind:'route',stops,mode,options,nearby:nearbyPlaces(raw.nearby,provider),
       heading:safe(raw.heading),notice:options.length?undefined:raw.partial?'地图需要登录，暂时只显示链接中的站点。':'地图未返回具体方案，可重试或打开原路线。'};
   }
+  // A nearby suggestion can land directly on the exact place sheet.
+  // Only a real sheet matching the requested name may skip the chooser.
+  const single=raw.name&&fold(raw.name)===fold(stopName(link.place));
+  if(provider==='google'&&(Array.isArray(raw.candidates)||!single&&(link.search||final?.search))){
+    // A feed is a set of alternatives. Its viewport is never a POI.
+    const seen=new Set();
+    const rows=Array.isArray(raw.candidates)?raw.candidates:final?.kind==='place'&&!final.search&&raw.name?
+      [{name:raw.name,url:final.url,category:raw.category,rating:raw.rating,image:raw.images?.[0]?.url}]:[];
+    const candidates=rows.slice(0,24).flatMap(row=>{
+      const candidate=mapLink(row?.url);
+      const name=safe(row?.name,96);
+      if(!name||candidate?.kind!=='place'||candidate.search||candidate.provider!==provider||
+          !new URL(candidate.url).pathname.startsWith('/maps/place/')||candidate.place.lat==null)return [];
+      const key=JSON.stringify([candidate.place.lat,candidate.place.lon,fold(name)]);
+      if(seen.has(key))return [];
+      seen.add(key);
+      return [{name,url:candidate.url,category:safe(row.category,46),rating:rating(row.rating),
+        sponsored:row.sponsored===true,image:photoAddress(row.image,provider)}];
+    });
+    return {...base,kind:'place',fields:{name:stopName(link.place)},candidates,photos:[]};
+  }
   const point=link.place;
   const match=final?.kind==='place'?final.place:undefined;
   const same=(a,b)=>!a||!b||fold(a)===fold(b);
@@ -121,7 +145,8 @@ export function readMapResult(input,raw={},guide){
   const original=stopName(point);
   if(!near(match)||!same(original,raw.name)&&!point.placeId&&!(point.lat!=null&&match?.lat!=null&&near(match)))raw={};
   if(!near(guide)||!same(original,guide?.title)&&!point.placeId&&!(point.lat!=null&&guide?.lat!=null&&near(guide)))guide=undefined;
-  const name=safe(raw.name)||safe(guide?.title)||original;
+  const sheetName=safe(raw.name)||safe(guide?.title);
+  const name=sheetName&&original.endsWith(sheetName)&&/[省县市区都道府県]$/u.test(original.slice(0,-sheetName.length))?original:sheetName||original;
   const category=safe(raw.category||guide?.category,54);
   const score=rating(raw.rating||guide?.rating);
   const address=safe(raw.address||guide?.address||point.address,255);
@@ -133,7 +158,7 @@ export function readMapResult(input,raw={},guide){
   const pin=point.lat!=null?point:raw.name&&match?.lat!=null?match:guide;
   const hours=safe(guide?.hours?.join(' · ')||raw.hours,260);
   const photos=photoCandidates([...list(raw.images),...list(guide?.photos)],provider,name,url);
-  const fields={name,category,address,intro,hours,fee:safe(raw.fee),placeId:point.placeId||match?.placeId,
+  const fields={name,category,address,intro,hours,transport:safe(raw.transport,260),fee:safe(raw.fee),placeId:point.placeId||match?.placeId,
     ...Number.isFinite(pin?.lat)&&Number.isFinite(pin.lon)&&{coordinates:pin.lat+', '+pin.lon}};
   const notice=raw.partial?(provider==='google'?'地图仅显示部分内容，照片以本次可读取的为准。':'高德网页需要登录，已保留链接里的地点信息。'):
     !raw.name&&!guide?'地图暂未返回详情，已保留链接中的信息。':undefined;

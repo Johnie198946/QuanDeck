@@ -36,7 +36,7 @@ export function MapRouteCards(){
     <div>{rows.map(row=>{
       const option=row.options[row.selected];
       const time=[option.departure,option.arrival].filter(Boolean).join(' – ');
-      const numbers=option.steps.filter(s=>s.number&&!option.via?.includes(s.number)).map(s=>s.number);
+      const numbers=option.steps.map(s=>s.number||s.serviceCode).filter(n=>n&&!option.via?.includes(n));
       return <article key={row.version}>
         <button type="button" onClick={()=>showMapRoute(row.version)} title={'在地图上打开'+routeTitle(row)}>
           <span><strong>{routeTitle(row)}</strong><Icon name="map" size={15}/></span>

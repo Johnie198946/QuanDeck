@@ -476,7 +476,11 @@ export function MapPage({located,origin,single,keys,subset,routeVersion}:{routeV
             {!reading.loading&&<button type="button" className="qds-text" onClick={reading.retry}>重试</button>}
             <br/><a href={link} target="_blank" rel="noreferrer">打开原链接 ↗</a>
           </section>:newPlace?<PlaceCapture key={activeText} text={activeText} inline full={creating} formRef={creation} done={saved}
-            mapReading={reading} onMapPaste={change}/>:matches.map((p,i)=>
+            mapReading={reading} onMapPaste={change} onMapPick={url=>{
+              if(batch.length<2){change(url);return}
+              const next=batch.map((v,i)=>i===part?url:v);
+              change(next.join('\n'));setPart([...new Set(next)].indexOf(url));
+            }}/>:matches.map((p,i)=>
           <div key={p.key} data-active={current===i||undefined} id={'qds-map-option-'+i}>
             <button className="qds-map-option" type="button" aria-pressed={current===i} onClick={()=>pickHit(i)}>
               <TripPlaceThumb place={p} point={p.point} thumbnail={details.get(p.key)?.thumbnail}/><span><b>{p.name}</b><small>{p.kind}{ratingLine(details.get(p.key))&&' · '+ratingLine(details.get(p.key))} · {distance(p)}</small></span>

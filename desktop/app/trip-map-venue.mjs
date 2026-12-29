@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {mapLink} from './trip-map-link.mjs';
+import {mapLink,googleFeature} from './trip-map-link.mjs';
 
 const googleId=/^ChI[\w-]{12,190}$/;
 const amapId=/^[A-Z][A-Z0-9]{7,19}$/;
@@ -14,7 +14,7 @@ function reference(input){
   const {provider,place}=input;
   if(provider==='amap')return amapId.test(place.poi)?place.poi:undefined;
   const url=new URL(input.url);
-  const match=decodeURIComponent(url.pathname).match(/!1s0x[\da-f]{1,16}:(0x[\da-f]{1,16})(?=!|$)/i);
+  const match=googleFeature(decodeURIComponent(url.pathname)).match(/!1s0x[\da-f]{1,16}:(0x[\da-f]{1,16})(?=!|$)/i);
   const cid=match?String(BigInt(match[1])):url.searchParams.get('cid');
   if(cid&&/^[1-9]\d{0,19}$/.test(cid)&&BigInt(cid)<2n**64n)return 'cid:'+cid;
   if(googleId.test(place.placeId))return place.placeId;
