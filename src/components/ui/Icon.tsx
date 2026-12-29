@@ -17,6 +17,7 @@ export type IconName =
   | "bell"
   | "map"
   | "map-pin"
+  | "map-pin-plus"
   | "marquee"
   | "copy"
   | "expand"
@@ -108,6 +109,7 @@ const PATHS: Record<IconName, ReactNode> = {
   coffee: <path d={symbols["coffee"]}/>,
   train: <path d={symbols["train"]}/>,
   "map-pin": <path d={symbols["map-pin"]}/>,
+  "map-pin-plus": <path d="M20 10c0 5.2-8 12-8 12s-8-6.8-8-12a8 8 0 1 1 16 0ZM9 10h6m-3-3v6"/>,
   map: <path d="M3 5l6-2 6 3 6-2v15l-6 2-6-3-6 2zM9 3v15m6-12v15" />,
   bookmark: <path d="M6 4h12v16l-6-4-6 4z" />,
   "thumb-up": <path d="M7 10v10H3V10Zm0 1 5-8c2.4 0 3 1.1 2.5 3.1l-.8 3.4H20a1.5 1.5 0 0 1 1.5 1.8l-1.3 6.9A2 2 0 0 1 18.2 20H10L7 19"/>,

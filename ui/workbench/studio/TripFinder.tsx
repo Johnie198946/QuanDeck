@@ -10,6 +10,7 @@ import {placeItem} from '../../../src/data/travelStudio';
 import {guideLink} from '../../../src/data/tripMaterials';
 import {TripCollector} from './TripOriginals';
 import {PlaceCover} from './Pictures';
+import {CreatePlaceButton} from './PlaceCapture';
 import {Favorite} from './PlaceFavorite';
 import {useStudio,useTripSearch} from './context';
 
@@ -84,7 +85,7 @@ export function TripFinder(){
         </div>;
       })}
       {!composing&&!route&&!results.length&&(link||!lookup.loading&&text.length<=180&&!/^https?:/i.test(text))&&<div className="qds-actions">
-        <button type="button" className="qds-action" onClick={()=>{window.clearTimeout(autoImport.current);capturePlace({text,saved:()=>update('')})}}><Icon name="map-pin" size={14}/>创建地点</button>
+        <CreatePlaceButton label="创建地点" onClick={()=>{window.clearTimeout(autoImport.current);capturePlace({text,saved:()=>update('')})}}/>
         {!link&&<button type="button" className="qds-action" onClick={()=>arrange(newTripItem(text),day)}><Icon name="plus" size={14}/>作为自定义安排加入行程</button>}
       </div>}
     </div>}

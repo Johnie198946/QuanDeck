@@ -43,7 +43,7 @@ import {mapBatch,placeClip,placePin,placeTitle} from '../../../src/data/tripPlac
 import {importedRoute,mapProvider,routeTitle,type SavedMapRoute} from '../../../src/data/tripMapImport';
 import {MapImportPanel,MapRouteShelf} from './MapImportPanel';
 import {useMapImport} from './useMapImport';
-import {PlaceCapture,dropText} from './PlaceCapture';
+import {CreatePlaceButton,PlaceCapture,dropText} from './PlaceCapture';
 import {droppedPictures} from './CapturePhotos';
 import './map-query.css';
 
@@ -425,8 +425,10 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
         {!search&&!creating&&!!entries.length&&<button type="button" className="qds-icon qds-map-list" title={'地点列表 · '+entries.length+' 处'} aria-label="地点列表" aria-expanded={panel&&!pendingList}
           onClick={()=>browsePlaces(false)}><Icon name="list-bullets" size={17}/><span>{entries.length}</span></button>}
         {search||creating?<button type="button" className="qds-icon" aria-label="清除地图搜索" onClick={()=>{if(travelPrompt)collapseSearch();else{reset();input.current?.focus()}}}><Icon name="close" size={15}/></button>:
-          <button type="button" className="qds-action qds-create-place" title="粘贴链接、拖入照片或手动填写" onClick={()=>{browseList(false);create(true);expand(true);requestAnimationFrame(()=>creation.current?.querySelector<HTMLTextAreaElement>('textarea')?.focus())}}>
-            <Icon name="plus" size={15}/>建地点</button>}
+          <CreatePlaceButton inline onClick={()=>{
+            browseList(false);create(true);expand(true);
+            requestAnimationFrame(()=>creation.current?.querySelector<HTMLTextAreaElement>('textarea')?.focus());
+          }}/>}
         {!travelPrompt&&<button type="button" className="qds-text" onClick={()=>collectText(query.trim())}>随手记</button>}
         {travelPrompt&&editingQuery&&!search&&!creating&&<button type="button" className="qds-icon" aria-label="收起地图搜索" onClick={collapseSearch}><Icon name="close" size={15}/></button>}
       </form>

@@ -17,6 +17,13 @@ type Props=PlaceEditor&{mapReading?:MapReading;onMapPaste?:(text:string)=>void;i
 const editable=[...detailFields,'coordinates'] as const;
 const failed:PlaceClip={warning:'没读到公开资料，可以先填名字或粘贴原文。',fields:{}};
 
+export function CreatePlaceButton({onClick,inline=false,label='建地点'}:{onClick:()=>void;inline?:boolean;label?:string}){
+  return <button type="button" className="qds-action qds-create-place" onClick={onClick}
+    aria-haspopup={inline?undefined:'dialog'} title="粘贴链接、拖入照片或手动填写">
+    <Icon name="map-pin-plus" size={17}/>{label}
+  </button>;
+}
+
 function readPage(url:string){
   const open=desktopHost()?.readTripGuide;
   const text=Promise.resolve().then(async()=>{

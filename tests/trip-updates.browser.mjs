@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import {readIdeas} from '../desktop/app/travel-ideas.mjs';
 import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const key='quandeck.personal-knowledge.v1';
-const page=await browser.newPage({viewport:{width:1440,height:852},locale:'zh-CN'});
+await withIsolatedPage({viewport:{width:1440,height:852},locale:'zh-CN'},async page=>{
 page.setDefaultTimeout(10500);
 page.setDefaultNavigationTimeout(60000);
 const problems=[],requests=[];
@@ -290,4 +289,5 @@ try{
 }catch(e){
   if(finish)release();
   await shot('failure');console.error(problems,requests.map(r=>r.operation?.focus?.scope||r.operation?.kind||r.mode),(await page.locator('body').innerText()).slice(-1150));throw e;
-}finally{await browser.close()}
+}
+});

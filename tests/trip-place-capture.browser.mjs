@@ -56,6 +56,27 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
     }
   };
   const button=(name,scope=page)=>scope.getByRole('button',{name,exact:true}).first();
+  const createStyle=async action=>{
+    await page.mouse.move(0,0);
+    const colors=()=>action.evaluate(async el=>{
+      const css=getComputedStyle(el);
+      await Promise.all(el.getAnimations().map(a=>a.finished));
+      return [css.color,css.backgroundColor,getComputedStyle(el.querySelector('svg')).stroke];
+    });
+    const normal=await colors();
+    assert.deepEqual(await action.evaluate(el=>{
+      const css=getComputedStyle(el);
+      return [css.borderTopWidth,css.outlineStyle,css.boxShadow];
+    }),['0px','none','none']);
+    await action.hover();
+    const hover=await colors();
+    assert.notEqual(hover[1],normal[1]);
+    for(const color of [...normal,...hover]){
+      const [r,g,b]=color.match(/\d+/g).map(Number);
+      assert.ok(r===g&&g===b,'建地点 uses neutral workbench colors, got '+color);
+    }
+    return {normal,hover};
+  };
   const field=name=>page.getByLabel(name,{exact:true});
   const form=page.getByRole('form',{name:'地点资料'});
   const search=page.getByRole('searchbox',{name:'搜索地图地点'});
@@ -303,6 +324,7 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
     assert.equal(late.studio.userPlaces[6].profile.address,'海湾市 北岸路 8 号');
     assert.equal(late.studio.userPlaces[6].capture.album.photos.length,2);
     assert.deepEqual(late.studio.turns,base);
+    const mapStyle=await createStyle(button('建地点'));
     await button('建地点').click();
     await transfer(field('地点名称'),'南山小屋\n营业时间：11:00–20:00');
     await button('更换地点 · 南山小屋',form).waitFor();
@@ -321,6 +343,7 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
     const board=page.locator('.qds-ideas');
     await button('建地点',board).waitFor();
     await snap('ideas');
+    assert.deepEqual(await createStyle(button('建地点',board)),mapStyle);
     await button('建地点',board).click();
     const source=field('粘贴地点资料');
     await source.fill('https://reserve.example.org/garden');

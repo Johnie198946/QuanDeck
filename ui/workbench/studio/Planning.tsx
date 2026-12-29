@@ -12,7 +12,7 @@ import {orderedIdeas} from '../../../src/data/placePreview';
 import {useStudio,message} from './context';
 import {PlaceTile} from './Explore';
 import {centerNewRow,MoreIdeas,IdeaText} from './IdeaBatch';
-import {dropText} from './PlaceCapture';
+import {CreatePlaceButton,dropText} from './PlaceCapture';
 import {droppedPictures} from './CapturePhotos';
 import type {StudioPlace} from '../../../src/data/travelStudio';
 import {Mark} from './StudioTools';
@@ -109,9 +109,7 @@ export function Ideas(){
       </div>
       <div className="qds-actions qds-idea-actions">
         <div className="qds-idea-collect">
-          <button type="button" className="qds-action qds-create-place" aria-haspopup="dialog"
-            title="粘贴链接、拖入照片或手动填写" onClick={()=>capturePlace({saved:reveal})}>
-            <Icon name="plus" size={16}/>建地点</button>
+          <CreatePlaceButton onClick={()=>capturePlace({saved:reveal})}/>
           {!!places.length&&!outline&&<MoreIdeas inHeader/>}
         </div>
         {outline?null:scheduled?<button type="button" className="qr-primary-action" onClick={()=>go('schedule')}>查看行程<Icon name="arrow-right" size={14}/></button>:

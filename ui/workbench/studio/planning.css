@@ -39,12 +39,12 @@ dialog.qds-modal.qds-trip-setup[open] {width:min(508px,calc(100vw - 28px));borde
 .qds-trip-start .qds-pref{margin:7px 0 0}
 .qds-trip-start .qds-pref svg{flex:none}
 .qds-work .qds-trip-start>.qds-idea-actions{gap:10px;align-items:center}
-.qds-idea-collect{display:inline-flex;align-items:center;background:var(--qr-subtle);border-radius:999px;padding:3px;gap:2px}
-.qds-work .qds-trip-start .qds-idea-collect button{min-height:32px;font-size:13px;padding-inline:12px;gap:6px;font-weight:550;line-height:1.4}
-.qds-work .qds-trip-start .qds-idea-collect .qds-create-place{color:var(--qr-copper);background:var(--qr-surface);box-shadow:0 1px 4px #39200e16,0 0 0 1px #39200e08}
-.qds-work .qds-trip-start .qds-idea-collect .qds-create-place:hover{background:var(--qr-apricot)}
-.qds-work .qds-trip-start .qds-idea-collect .qds-more-ideas{color:var(--qr-note);background:none}
-.qds-work .qds-trip-start .qds-idea-collect .qds-more-ideas:hover:enabled{background:var(--qr-line);color:var(--qr-copy)}
+.qds-idea-collect{display:inline-flex;align-items:center;border-radius:999px;background:var(--qr-hover)}
+.qds-work .qds-trip-start .qds-idea-collect button{min-height:38px;padding-inline:14px}
+.qds-idea-collect .qds-create-place:not(:only-child){border-start-end-radius:0;border-end-end-radius:0}
+.qds-work .qds-idea-collect .qds-more-ideas{position:relative;border-start-start-radius:0;border-end-start-radius:0;color:var(--qr-muted)}
+.qds-idea-collect .qds-more-ideas::before{content:'';position:absolute;left:0;width:1px;height:14px;background:color-mix(in srgb,var(--qr-ink) 14%,transparent)}
+.qds-idea-collect .qds-more-ideas:hover:enabled{color:var(--qr-ink)}
 .qds-ideas .qds-trip-start .qr-primary-action{padding-inline:16px;min-height:38px;font-size:13px;gap:7px;white-space:nowrap}
 @container(max-width:575px){
  .qds-work .qds-ideas .qds-trip-start{gap:10px}
@@ -85,7 +85,6 @@ dialog.qds-modal.qds-trip-setup[open] {width:min(508px,calc(100vw - 28px));borde
   display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;
 }
 .qds-work .qds-suggestions>.qds-more-ideas {grid-column:1/-1;margin:4px auto;min-width:112px}
-.qds-work .qds-trip-start .qds-more-ideas{min-height:34px}
 .qds-booking,.qds-media-link,.qds-media-item,.qds-finish-row {justify-content:space-between;padding:16px 0;border-bottom:1px solid var(--qr-hairline);font-size:14px}
 .qds-booking>button:first-child,.qds-media-link span {text-align:left;flex:1;overflow-wrap:anywhere;min-width:0}
 .qds-media-link svg,.qds-booking svg,.qds-booking .qds-action {flex:none}
