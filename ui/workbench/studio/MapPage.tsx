@@ -107,7 +107,7 @@ export function MapPage({located,origin,single,keys,subset,routeVersion}:{routeV
   const batch=useMemo(()=>mapBatch(query),[query]);
   const activeText=batch[part]||query;
   const search=!!query.trim()||!!center||shelf;
-  const clip=useMemo(()=>placeClip(activeText),[activeText]);
+  const clip=useMemo(()=>placeClip(activeText,batch),[activeText,batch]);
   const reading=useMapImport(replay||shelf?undefined:clip.link);
   const journey=replay||(reading.preview?.kind==='route'?reading.preview:undefined);
   const linkLabel=clip.link&&(batch.length>1?batch.length+' 条地图链接':journey?routeTitle(journey):
@@ -117,7 +117,9 @@ export function MapPage({located,origin,single,keys,subset,routeVersion}:{routeV
     if(journey)return importedRoute(journey,option);
     const data=reading.preview?.kind==='place'?reading.preview.fields:undefined;
     if(!clip.link)return;
-    const pin=placePin(clip.fields.coordinates||data?.coordinates),label=clip.fields.name||data?.name;
+    const verified=reading.preview?.kind==='place'&&reading.preview.verifiedPoi;
+    const pin=placePin(verified?data?.coordinates:clip.fields.coordinates||data?.coordinates);
+    const label=verified?data?.name:clip.fields.name||data?.name;
     if(!pin||!label)return;
     const point={label,...pin,placeId:clip.fields.placeId||data?.placeId};
     return {from:point,stops:[point],mode:'walking',legs:[]};
@@ -348,7 +350,7 @@ export function MapPage({located,origin,single,keys,subset,routeVersion}:{routeV
   return <section className="qds-atlas" aria-label="旅行地图" data-rail={rail||undefined}
     data-pending-stops={!preview&&!showRaw&&pending.length?unresolved.join(','):undefined}>
     {preview?<div className="qds-map" data-import={journey?'route':'place'} data-compare={expanded||undefined}>
-      <TripMap key={option} scopeRoute={preview} items={[]} camera={{revision:option+1}} onFocus={()=>expand(false)}/>
+      <TripMap key={option} scopeRoute={preview} amapPreview={(journey?.provider||clip.link?.provider)==='amap'} items={[]} camera={{revision:option+1}} onFocus={()=>expand(false)}/>
     </div>:target&&route?<div className="qds-map"><TripMap owner={layer?undefined:note.id} scopeRoute={route} items={!layer&&typeof scope==='number'?plan?.days[scope]?.items||[]:[]}
       camera={{point:index==null&&selected<0?undefined:target.point,revision:index==null?0:index+1}}
       onFocus={(p,point)=>{const n=entries.findIndex(e=>e.point===p);if(n!==-1){if(point)hit({key:pinKey(entries[n]),point});focus(n);expand(false)}}}/></div>:
@@ -463,20 +465,21 @@ export function MapPage({located,origin,single,keys,subset,routeVersion}:{routeV
         {!chatLayer&&<div className="qds-near-label"><span role="status">{shelf?'已存路线':journey?mapProvider(journey)+' · 路线':clip.link?(clip.link.provider==='amap'?'高德地图':'Google Maps')+(routePending?' · 解析链接':' · 地点'):round?summary:along?heading:link?new URL(link).hostname:creating?'创建地点':composing?'正在输入…':loading?(localCount?'地点库 · '+localCount+' 处，查找更多…':'正在查找地点…'):remoteCount?'Google Maps · '+remoteCount+' 处'+(localCount?'，本地 '+localCount+' 处':''):lookup.status|| (matches.length?(lookup.rows.length?'在线地点库':'本次旅行')+' · '+matches.length+' 处':failed?'地图服务暂不可用，可先记下地点':center?'附近暂无匹配，试试扩大范围':'本次旅行 · 可先存名字')}</span>
           <button type="button" className="qds-text" onClick={()=>expand(false)}>收起</button></div>}
         {batch.length>1&&<nav className="qds-map-batch" aria-label="选择地图链接">{batch.map((url,i)=>{
-          const item=placeClip(url).link;
+          const entry=placeClip(url,batch),item=entry.link;
+          const mode=item?.kind==='route'&&item.provider==='amap'&&item.mode?{driving:'驾车',transit:'公交',walking:'步行',bicycling:'骑行'}[item.mode]:'';
           return <button key={url} type="button" aria-pressed={i===part} onClick={()=>{setPart(i);selectOption(0)}}>
-            {i+1} · {item?.kind==='route'?'路线':item?.kind==='place'?item.place.label.slice(0,12)||'地点':'链接'}</button>;
+            {i+1} · {item?.kind==='route'?mode||'路线':item?.kind==='place'?(entry.fields.name||item.place.label).slice(0,16)||'子地点':'链接'}</button>;
         })}</nav>}
         {shelf?<MapRouteShelf rows={studio.mapRoutes||[]} choose={row=>{
           change(row.url);openSaved(row);selectOption(row.selected);
         }}/>:journey?<MapImportPanel key={journey.url+journey.checkedAt} route={journey} selected={option} select={selectOption}
-          refresh={()=>{openSaved(undefined);selectOption(0);reading.retry()}} close={reset}/>:
+          refresh={()=>{openSaved(undefined);selectOption(0);reading.retry()}} verify={reading.verify} close={reset}/>:
           routePending?<section className="qds-import-wait" role="status">
             {reading.loading?(clip.link?.kind==='short'?'正在展开地图链接…':'正在读取路线、票价和周边地点…'):reading.error}
             {!reading.loading&&<button type="button" className="qds-text" onClick={reading.retry}>重试</button>}
             <br/><a href={link} target="_blank" rel="noreferrer">打开原链接 ↗</a>
           </section>:newPlace?<PlaceCapture key={activeText} text={activeText} inline full={creating} formRef={creation} done={saved}
-            mapReading={reading} onMapPaste={change} onMapPick={url=>{
+            mapReading={reading} batch={batch} onMapPaste={change} onMapPick={url=>{
               if(batch.length<2){change(url);return}
               const next=batch.map((v,i)=>i===part?url:v);
               change(next.join('\n'));setPart([...new Set(next)].indexOf(url));

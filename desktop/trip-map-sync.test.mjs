@@ -28,7 +28,8 @@ function fixture(options={}){
     })},
     travelCatalog:()=>({saveVenue:async raw=>{
       sent.push(raw);
-      return {status:sent.length>1?'duplicate':'accepted',key:publicKey};
+      const key=createHash('sha256').update(JSON.stringify(['qd.map.1',raw.provider,raw.id])).digest('hex');
+      return {status:sent.length>1?'duplicate':'accepted',key};
     }}),
   };
   const sync=createTripMapSync({online,readKnowledge:()=>structuredClone(library),
@@ -60,6 +61,34 @@ test('only evidence from the matching public POI can go to the catalogue',async(
   assert.deepEqual(await sharedVenue(mapLink(url),catalog),facts);
   assert.equal(await sharedVenue(mapLink(url.replace('34.5','35.5')),catalog),undefined);
   assert.equal(await sharedVenue(mapLink(url.replace('Ocean','Forest')),catalog),undefined);
+});
+
+test('AMap child evidence is public, while pins, fares, links and personal edits stay with their account',async()=>{
+  const {readAmap}=await import('./app/trip-amap.mjs');
+  const {shares,service,pois}=await import('../tests/fixtures/amap-service.mjs');
+  const info=await readAmap(mapLink(shares[5]),'example-only',service);
+  const plan=await readAmap(mapLink(shares[7]),'example-only',service);
+  const f=fixture({subject:'one'});
+  try{
+    assert.equal(info.venue.id,pois[5].id);
+    f.sync.rememberVenue(info.venue,[info.url]);
+    f.edit(s=>{
+      s.userPlaces.push({...place,capture:{url:info.url,version:'a'}});
+      s.mapRoutes.push({...plan,version:'b',selected:1});
+    });
+    await nextTurn();
+    assert.deepEqual(f.sent,[info.venue]);
+    assert.doesNotMatch(JSON.stringify(f.sent),/personal|我的位置|https:|BEXAMPLE00|照片|showpic|fare|origin/);
+    assert.equal(f.privateSaves.length,2);
+    assert.ok(f.privateSaves.every(item=>item.subject==='one'));
+    const cards=f.privateSaves.map(s=>s.card);
+    assert.equal(cards.find(c=>c.type==='route').data.options[1].fare,'¥7');
+    assert.equal(cards.find(c=>c.type==='place').data.intro,'personal notes');
+    f.edit(s=>{s.userPlaces[0].profile.intro='private revision'});
+    await nextTurn();
+    assert.deepEqual(f.sent,[info.venue,info.venue]);
+    assert.equal(f.info().state,'done');
+  }finally{f.sync.close()}
 });
 
 test('late provider proof is tied to a still-saved card, never published on failed CAS or archived note',async()=>{

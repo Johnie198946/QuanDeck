@@ -4,13 +4,14 @@ import {publicTripLayers,publicPath,associationRecord,lodgingRecord,venueSource,
 import {areaZoom} from '../../../src/data/maps/areaReference';
 import {placeIcon} from '../../../src/data/maps/placeSymbol';
 import {PlaceMap} from './PlaceMap';
+import {amapLayers} from '../../../src/data/tripMapImport';
 
-// Only independently sourced points from the original request. Never overlay
-// Places details, recovered provider pins or Google directions on this layer.
-export function PublicTripMap({request,selected,onSelect,cameraMode,cameraRevision}:{request:string;selected:number;onSelect?:(i:number)=>void;cameraMode?:'overview'|'stop';cameraRevision?:number}){
+// Google fallback uses only independently sourced points. AMap imports
+// supply a separate, attributed overlay with no directions lookups.
+export function PublicTripMap({request,selected,onSelect,cameraMode,cameraRevision,amapPreview}:{request:string;selected:number;onSelect?:(i:number)=>void;cameraMode?:'overview'|'stop';cameraRevision?:number;amapPreview?:boolean}){
   const {pins,missing,paths,usesRail,association,lodging,venues,glyphs,zooms}=useMemo(()=>{
     const route=JSON.parse(request) as GoogleNoteRoute;
-    const layers=publicTripLayers(route);
+    const layers=amapPreview?amapLayers(route):publicTripLayers(route);
     const venues=[...new Set(route.stops?.flatMap(p=>venueSource(p)||[]))];
     const glyphs=route.legs?.length?undefined:layers.pins.map(pin=>{
       const stop=route.stops?.[pin.visits[0]];
@@ -18,13 +19,13 @@ export function PublicTripMap({request,selected,onSelect,cameraMode,cameraRevisi
     });
     const zooms=layers.pins.map(pin=>areaZoom(route.stops?.[pin.visits[0]]??route.from));
     return {...layers,glyphs,zooms,venues,lodging:route.stops?.some(p=>lodgingRecord(p.openSource)),association:route.stops?.some(p=>associationRecord(p.openSource)),usesRail:layers.paths.some(p=>p.railway)||route.stops?.some(p=>p.openSource===railSource)};
-  },[request]);
+  },[request,amapPreview]);
   const [lines,draw]=useState(paths);
   const [vector,usesVector]=useState(false);
   useEffect(()=>{
     let alive=true;
     draw(paths);
-    const queue=paths.length>18?[]:paths.filter(p=>p.schematic);
+    const queue=paths.length>18?[]:paths.filter(p=>p.schematic&&!p.localOnly);
     async function next(){
       while(alive&&queue.length){
         const entry=await publicPath(queue.shift()!);
@@ -44,7 +45,7 @@ export function PublicTripMap({request,selected,onSelect,cameraMode,cameraRevisi
         const options=pins[k].visits,position=options.indexOf(selected);
         onSelect?.(options[(position+1)%options.length]);
       }}/>
-    <span className="qr-map-source">{hasPreview&&'虚线为顺序示意　'}
+    <span className="qr-map-source">{amapPreview&&'高德地图 · 坐标近似转换 · '}{hasPreview&&'虚线为顺序示意　'}
       {usesRail&&<><a href={railSource} title={railCredit} target="_blank" rel="noreferrer">国土交通省 N02-25 加工</a>{' '}<a href={railLicence} target="_blank" rel="noreferrer">CC BY 4.0</a> · </>}
       {venues.slice(0,3).map((src,i)=><span key={src}><a href={src} target="_blank" rel="noreferrer">店铺地址{venues.length>1?i+1:''}</a> · </span>)}
       {lodging&&<><a href="https://travel.rakuten.co.jp/" target="_blank" rel="noreferrer">楽天トラベル</a> · </>}

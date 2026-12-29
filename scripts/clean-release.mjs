@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 export const POLICY_VERSION = 1;
 export const APP_FILES = new Set([
   'trip-map-link.mjs', 'trip-map-browser.mjs', 'trip-map-import.mjs', 'trip-map-results.mjs', 'trip-amap.mjs', 'trip-map-rail.mjs', 'trip-map-merchant.mjs',
-  'trip-map-venue.mjs', 'trip-map-sync.mjs',
+  'trip-map-venue.mjs', 'trip-map-sync.mjs', 'trip-amap-web.mjs',
   'agent-tool-library.mjs', 'agent-toolkit.mjs', 'ego-browser-rules.mjs', 'trip-mcp.mjs',
   'online-client.mjs', 'online-materials.mjs', 'material-index.mjs', 'travel-catalog.mjs', 'travel-timing.mjs', 'travel-topics.mjs', 'travel-query.mjs',
   'travel-outline.mjs', 'travel-place-keys.mjs', 'travel-search.mjs', 'travel-search-allow.json',

@@ -33,9 +33,12 @@ function checked(provider,id,row){
 export function mapVenue(result,raw,guide){
   if(result?.kind!=='place')return;
   const {fields,provider}=result;
+  // AMap web marker URLs can carry arbitrary names and pins. Only the
+  // verified POI service response goes through amapVenue.
+  if(provider==='amap')return;
   const final=mapLink(raw?.final);
   if(final?.kind==='place'&&provider===final.provider&&raw.name&&fold(raw.name)===fold(fields.name)&&
-      (provider==='amap'||new URL(final.url).pathname.startsWith('/maps/place/'))){
+      new URL(final.url).pathname.startsWith('/maps/place/')){
     const point=final.place;
     if(point.lat!=null&&(!point.label||fold(point.label)===fold(raw.name))){
       const venue=checked(provider,reference(final),{name:raw.name,category:raw.category,lat:point.lat,lon:point.lon});

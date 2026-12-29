@@ -3,6 +3,8 @@
 .qds-ride h3{font-size:16px;color:var(--qr-ink)}
 .qds-ride :is(p,small),.qds-ride-shelf small{font-size:12px;color:var(--qr-muted)}
 .qds-ride p{margin:8px 0}
+.qds-work .qds-amap-verify{display:inline-flex;width:fit-content;align-items:center;gap:5px;border-radius:14px;padding:6px 10px;background:var(--qr-subtle);color:var(--qr-sienna);font-size:13px;font-weight:600}
+.qds-work .qds-amap-verify:hover{background:var(--qr-hover)}
 .qds-ride a{font-size:12px;color:var(--qr-sienna);text-decoration:none}
 .qds-ride a:hover{text-decoration:underline}
 .qds-ride-options,.qds-ride-shelf{display:grid;gap:6px;margin:10px 0}
@@ -28,6 +30,9 @@
 .qds-ride-detail details span{padding-left:10px;color:var(--qr-muted)}
 .qds-ride-near{margin:12px 0 4px}
 .qds-ride-near h4{font-size:14px;margin-bottom:6px}
+.qds-amap-topics{display:flex;flex-wrap:wrap;gap:6px;margin-block:6px}
+.qds-amap-topics a{display:inline-flex;align-items:center;font-weight:600;background:var(--qr-subtle);color:var(--qr-copy);padding:6px 10px;border-radius:12px}
+.qds-amap-topics a:hover{background:var(--qr-hover)}
 .qds-ride-near>div,.qds-map-batch{display:flex;gap:6px;overflow:auto;scrollbar-width:thin}
 .qds-ride-near button{flex:none;width:122px;padding:5px;background:var(--qr-subtle);align-content:start}
 .qds-ride-near img{width:100%;height:75px;object-fit:cover;border-radius:8px}

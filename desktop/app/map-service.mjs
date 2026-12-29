@@ -7,7 +7,7 @@ import { createGoogleMapsPilot } from './google-maps-pilot.mjs';
 import { createPlaceGuide } from './note-place-guide.mjs';
 import { createNotePlaceSearch } from './note-place-search.mjs';
 import {createMerchantReader} from './trip-map-merchant.mjs';
-import {createMapImporter,googleDetails,openMapLink} from './trip-map-import.mjs';
+import {createMapImporter,googleDetails,mapBrowser} from './trip-map-import.mjs';
 
 /** Register via the main process's trusted-sender dispatcher. Passive map reads never request Mac authorization. */
 export function registerMapService(handle, {
@@ -92,7 +92,7 @@ export function registerMapService(handle, {
   });
   handle('note-place-ego-search', query => lookupNoteMapPlaces(query, {findBrowser}));
   const importer=createMapImporter({
-    browse:input=>openMapLink(input,findBrowser),
+    browse:mapBrowser(findBrowser),
     google:place=>googleDetails(place,readNoteMapKey,fetchGuide),
     amap:input=>notePlaces.readAmapLink(input,fetchGuide),
     fetcher:fetchGuide,compress:compressMapPhoto,profileDir,merchant:createMerchantReader(),rememberVenue,catalog,

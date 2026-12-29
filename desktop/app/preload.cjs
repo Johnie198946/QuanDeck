@@ -147,7 +147,7 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   readGoogleAtlasSummary: input => ipcRenderer.invoke('note-atlas-web-directions',input),
   googleNoteMapFrame: input => ipcRenderer.invoke('google-note-map-frame', input),
   searchEgoNotePlaces: query => ipcRenderer.invoke('note-place-ego-search',query),
-  readTripMap: url => ipcRenderer.invoke('trip-map-link',url),
+  readTripMap: (url,action) => ipcRenderer.invoke('trip-map-link',url,action),
   readTripMapPhotos: key => ipcRenderer.invoke('trip-map-photos',key),
   atlasArtGuides: query => ipcRenderer.invoke('route-art-guides',query),
   atlasArtTile: bounds => ipcRenderer.invoke('route-art-tile',bounds),

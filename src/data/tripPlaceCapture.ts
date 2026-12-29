@@ -32,6 +32,7 @@ export function checkedPlaceUrl(value:string){
   const url=supported?.url||publicImageLink(secure);
   if(!url)return;
   const parsed=new URL(url);
+  if(!supported&&/(^|\.)amap\.com$/iu.test(parsed.hostname)&&/^\/(?:ssr\/|dir\/?$|place\/.*\/poi_detail)/iu.test(parsed.pathname))return;
   try{
     if(/(?:^|\/)(?:account|login|checkout|payment|orders?|auth|session|password|private)(?:\/|$)/iu.test(decodeURIComponent(parsed.pathname))||
        [...parsed.searchParams.keys()].some(k=>/(?:^|[_-])(?:token|pass(?:word)?|secret|session(?:id)?|auth|key|signature|email|tel|phone|guest|confirmation|order|reservationid|bookingid|user)(?:$|[_-])/iu.test(k)))return;
@@ -110,7 +111,20 @@ export function mapBatch(input:string){
   const links=urls.map(s=>mapLink(s.replace(/[.,;!]+$/u,'')));
   return links.every(Boolean)?[...new Set(links.map(l=>l!.url))]:[];
 }
-export function placeClip(input:string):PlaceClip{
+// The parent page title in a sub-POI share cannot identify its child.
+// Match only an unambiguous, named *destination* from the same paste.
+// Keep this local hint separate from both the source URL and shared facts.
+function destinationHint(link:MapLink,urls?:string[]){
+  if(link.provider!=='amap'||link.kind!=='place'||!link.place.parentPoi||!urls)return;
+  const destinations=urls.flatMap(url=>{
+    const route=mapLink(url);
+    const dest=route?.provider==='amap'&&route.kind==='route'?route.stops.at(-1):undefined;
+    return dest?.poi===link.place.poi&&dest?.gcj&&validName(dest.label)&&!/^我的位置|当前位置|我家$/u.test(dest.label)?[dest]:[];
+  });
+  const first=destinations[0];
+  if(first&&destinations.every(d=>d.lat===first.lat&&d.lon===first.lon&&d.label===first.label))return first;
+}
+export function placeClip(input:string,batch?:string[]):PlaceClip{
   const text=unwrapLinks(input);
   if(!text)return {fields:{}};
   if(text.length>8192||hasSecret(text))return {fields:{},warning:'请粘贴较短的公开资料，移除口令或凭据。'};
@@ -130,7 +144,7 @@ export function placeClip(input:string):PlaceClip{
   const link=mapLink(url);
   if(link){
     if(link.kind!=='place'||link.search)return {fields:{url},map:true,link};
-    const {label,address,placeId,lat,lon}=link.place;
+    const {label,address,placeId,lat,lon}=destinationHint(link,batch)||link.place;
     if(validName(label)&&(!fields.name||/高德地图|Google Maps|分享|^【/iu.test(fields.name)))fields.name=label;
     if(placeId)fields.placeId=placeId;
     if(address&&safe(address))fields.address??=address;

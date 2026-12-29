@@ -129,12 +129,13 @@ test('AMap uses the original GCJ points and v5 route/nearby fields with distinct
   const photo='https://store.is.autonavi.com/showpic/a.jpg';
   const fetcher=async(url,options)=>{
     assert.equal(url.hostname,'restapi.amap.com');assert.equal(options.credentials,'omit');
-    if(url.pathname.includes('/regeo'))return Response.json({status:'1',regeocode:{addressComponent:{adcode:'110101'}}});
+    if(url.pathname.includes('/regeo'))return Response.json({status:'1',regeocode:{addressComponent:{adcode:'110101',citycode:'010'}}});
     if(url.pathname.includes('/place/'))return Response.json({status:'1',pois:[{name:'北岸公园',type:'风景名胜;公园',location:'116.42,39.91',
       photos:[{url:photo,title:'北岸'}],business:{rating:'4.3',opentime_today:'8-18'}}]});
     assert.equal(url.pathname,'/v5/direction/transit/integrated');
     assert.equal(url.searchParams.get('origin'),'116.42,39.91');
-    assert.equal(url.searchParams.get('city1'),'110101');
+    assert.equal(url.searchParams.get('city1'),'010');
+    assert.equal(url.searchParams.get('ad1'),'110101');
     return Response.json({status:'1',route});
   };
   const result=await readAmap(source,'test-only',fetcher);

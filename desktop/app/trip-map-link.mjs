@@ -5,6 +5,9 @@ const amap=/^(?:(?:www|uri|ditu|m|surl|s)\.)?amap\.com$/i;
 const validId=value=>value&&/^[\w-]{1,256}$/.test(value)?value:undefined;
 const googleModes=['driving','bicycling','walking','transit'];
 const amapModes={car:'driving',driving:'driving',drive:'driving',bus:'transit',subway:'transit',transit:'transit',walk:'walking',walking:'walking',ride:'bicycling',bike:'bicycling',bicycling:'bicycling'};
+const amapId=value=>/^[A-Z][A-Z0-9]{7,19}$/.test(value)?value:undefined;
+const webPlace=/^\/(?:ssr\/)?place\/([A-Z][A-Z0-9]{7,19})(\/poi_detail)?\/?$/;
+const webDir=/^\/(?:ssr\/)?dir\/?$/;
 const locationText=/^\s*(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/;
 const secret=/^(?:(?:.*[_-])?(?:key|apikey|token|access_token|session(?:id)?|password|sign(?:ature)?|auth|email|phone|user|secret)|x-(?:amz|goog)-.*)$/i;
 
@@ -65,7 +68,44 @@ function googleTrip(url,path){
     i===0?ids[0]:i===names.length-1?ids.at(-1):ids.length===names.length?ids[i]:undefined));
   return {kind:'route',mode:googleModes.includes(mode)?mode:undefined,stops};
 }
+// A web share uses separate longitude and latitude fields, and *different*
+// mode and strategy numbers than the Web Service. Retain the original GCJ
+// pair for routing. A position like “我的位置” is never a new public POI.
+function webRoute(q){
+  for(const key of ['flat','flon','fname','fid','dlat','dlon','dname','did','type','dateTime','policy']){
+    if(q.getAll(key).length>1)return;
+  }
+  if(!/^[0-3]$/.test(q.get('type'))||q.has('coordinate')&&!/^(?:gaode|gcj02)$/i.test(q.get('coordinate')))return;
+  const mode=['driving','transit','walking','bicycling'][Number(q.get('type'))];
+  const stops=[];
+  for(const side of ['f','d']){
+    const gcj=q.get(side+'lon')+','+q.get(side+'lat');
+    const point=amapPoint(gcj);
+    if(!point)return;
+    const poi=amapId(q.get(side+'id'));
+    const name=label(q.get(side+'name')||'');
+    stops.push({...stop(name||(!poi&&side==='f'?'我的位置':''),point),gcj,...poi&&{poi}});
+  }
+  const policy=q.get('policy'),when=q.get('dateTime');
+  return {kind:'route',stops,mode,.../^[0-3]$/.test(policy)&&{policy},...when==='now'&&{when}};
+}
 function amapInput(q,path){
+  if(webDir.test(path)&&(path.startsWith('/ssr/')||['flat','flon','dlat','dlon','fname','dname'].some(k=>q.has(k))))
+    return webRoute(q);
+  const web=path.match(webPlace);
+  if(web){
+    if(q.getAll('id').length>1||q.getAll('name').length>1)return;
+    const parent=web[1],name=label(q.get('name')||'');
+    if(web[2]){
+      // The path and name belong to the parent. The selected POI is ?id=.
+      const poi=amapId(q.get('id'));
+      if(!poi||poi===parent)return;
+      return {kind:'place',place:{label:'',poi,parentPoi:parent,parentLabel:name}};
+    }
+    if(q.has('id')&&q.get('id')!==parent)return;
+    if(path.startsWith('/ssr/'))return {kind:'place',place:{label:name,poi:parent}};
+  }
+  if(path.startsWith('/ssr/')||path.includes('/poi_detail'))return;
   const wgs=q.get('coordinate')?.toLowerCase()==='wgs84';
   const read=(key)=>{
     const raw=q.get(key)||'';
@@ -81,7 +121,9 @@ function amapInput(q,path){
       const parts=x.split(','),pair=parts.slice(0,2).join(','),pos=amapPoint(pair,wgs);
       return {...stop(pos?parts.slice(2).join(','):x,pos),...pos&&!wgs&&{gcj:pair}};
     });
-    return {kind:'route',mode:Object.hasOwn(amapModes,mode)?amapModes[mode]:undefined,stops:[read('from'),...mid,read('to')]};
+    const policy=q.get('policy');
+    return {kind:'route',mode:Object.hasOwn(amapModes,mode)?amapModes[mode]:undefined,stops:[read('from'),...mid,read('to')],
+      .../^[0-3]$/.test(policy)&&{policy}};
   }
   const xy=q.get('position')||q.get('location')||(q.get('lon')||q.get('lng')||'')+','+(q.get('lat')||'');
   const point=amapPoint(xy,wgs);
@@ -106,7 +148,8 @@ export function mapLink(raw){
     const china=amap.test(h);
     if(!short&&!china&&!(google.test(h)&&(/^\/maps(?:\/(?:place|dir|search|preview|@[^/]*)(?:\/.*)?)?\/?$/i.test(path)||
       h.startsWith('maps.')&&path==='/')))return;
-    if(china&&!(/^\/(?:marker|navigation|search|detail|place|poi|regeo|dir|route|view|map)(?:\/[\w/-]*)?$/i.test(path)||
+    if(china&&!(/^(?:www\.|ditu\.)?amap\.com$/.test(h)&&(webPlace.test(path)||webDir.test(path))||
+      /^\/(?:marker|navigation|search|detail|place|poi|regeo|dir|route|view|map)(?:\/[\w/-]*)?$/i.test(path)||
       /^(?:surl|s)\./.test(h)&&/^\/[\w/-]+$/.test(path)||path==='/'))return;
     for(const [key,value] of [...q]){
       if(secret.test(key)||/[\u0000-\u001f\\<>]|(?:https?|javascript|file|data):/i.test(value))return;
@@ -115,7 +158,11 @@ export function mapLink(raw){
     url.hash='';
     const base={provider:china?'amap':'google',url:url.href};
     if(short||china&&/^(?:surl|s)\./.test(h))return {...base,kind:'short'};
-    if(china)return {...base,...amapInput(q,path)};
+    if(china){
+      const parsed=amapInput(q,path);
+      if(parsed)return {...base,...parsed};
+      return;
+    }
     if(/^\/maps\/dir(?:\/|$)/i.test(path)||q.has('destination')||q.has('daddr')){
       return {...base,...(googleTrip(url,path)||{kind:'route',stops:[]})};
     }
@@ -148,7 +195,8 @@ export function mapLineStyle(mode,raw){
     ferry:'#036f89',driving:'#3f63bc',cycling:'#247553',transit:'#326d82'};
   const color=normalize(raw?.color);
   const icon=raw?.icon;
-  const allowed=typeof icon==='string'&&/^https:\/\/maps\.gstatic\.com\/mapfiles\/transit\/iw2\/svg\/(?:[\w-]{1,60}\/){0,5}[\w-]{1,80}\.svg$/.test(icon);
+  const allowed=typeof icon==='string'&&(/^https:\/\/maps\.gstatic\.com\/mapfiles\/transit\/iw2\/svg\/(?:[\w-]{1,60}\/){0,5}[\w-]{1,80}\.svg$/.test(icon)||
+    /^https:\/\/ssr-next\.amap\.com\/static\/amap-pc-ssr\/production\/[a-f0-9]{6,32}\/_next\/static\/media\/ic-(?:subway|walk|bus|train|car|bike|ferry)(?:-[a-z]{1,10})?\.[a-f0-9]{6,32}\.svg$/.test(icon));
   return {vehicle,color:color||fallback[vehicle],sourceColor:!!color&&raw?.sourceColor!==false,
     ...allowed&&{icon}};
 }

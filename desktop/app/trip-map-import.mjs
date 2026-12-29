@@ -20,19 +20,42 @@ function command(binary,args,script,timeout){
   });
 }
 
-export async function openMapLink(input,findBrowser,run=command){
+// Only the native process knows its own task spaces. Resume is explicit,
+// scoped to the original URL and never grants access to other browser tabs.
+export function mapBrowser(findBrowser,run=command){
+  const waiting=new Map();
+  return async(input,action)=>{
+    if(input.provider!=='amap'||!action)return openMapLink(input,findBrowser,run);
+    const id=createHash('sha256').update(input.url).digest('hex');
+    for(const [key,row] of waiting)if(row.until<Date.now())waiting.delete(key);
+    const prior=waiting.get(id);
+    if(action==='verify'&&prior)return {partial:true,verification:'waiting'};
+    if(action==='resume'&&!prior)return {partial:true};
+    if(!prior&&waiting.size>=8)throw Error('请先完成已打开的高德验证。');
+    const name=prior?.name||'QuanDeck AMap '+randomUUID();
+    const result=await openMapLink(input,findBrowser,run,{name,action});
+    if(result?.verification==='waiting')waiting.set(id,{name,until:Date.now()+15*60000});
+    else waiting.delete(id);
+    return result;
+  };
+}
+
+export async function openMapLink(input,findBrowser,run=command,handoff){
   const binary=await findBrowser();
   if(!binary)throw Error('未找到 Ego Lite，可打开原链接或稍后重试。');
   await run(binary,['skill'],'',6000);
-  const name='QuanDeck Maps '+randomUUID();
+  const name=handoff?.name||'QuanDeck Maps '+randomUUID();
+  let handedOff=false;
   try{
-    const output=await run(binary,['nodejs'],mapBrowserScript(name,input),58000);
+    const output=await run(binary,['nodejs'],mapBrowserScript(name,input,false,handoff?.action),58000);
     const line=output.split(/\r?\n/).map(s=>s.trim()).find(l=>l.startsWith('QD_MAP_DATA '));
     if(!line)throw Error('地图没有返回可识别的内容。');
-    return JSON.parse(line.slice('QD_MAP_DATA '.length));
+    const data=JSON.parse(line.slice('QD_MAP_DATA '.length));
+    handedOff=handoff?.action==='verify'&&data.verification==='waiting';
+    return data;
   }finally{
     // A separate round closes only the pages owned by this exact request.
-    await run(binary,['nodejs'],'const task=await useTaskSpace('+JSON.stringify(name)+');await task.finish({keep:[]});',8000).catch(()=>{});
+    if(!handedOff)await run(binary,['nodejs'],'const task=await useTaskSpace('+JSON.stringify(name)+');await task.finish({keep:[]});',8000).catch(()=>{});
   }
 }
 
@@ -96,15 +119,25 @@ export function createMapImporter({browse,google,amap,fetcher,compress,profileDi
     galleries.set(photoKey,{photos,site,name:result.fields.name,provider:result.provider,until:Date.now()+120000});
     return {...preview,photoKey,photoCount:photos.length};
   }
-  async function read(input){
-    if(input.provider==='amap'&&input.kind!=='short'){
+  async function read(input,action){
+    if(!action&&input.provider==='amap'&&input.kind!=='short'){
       const result=await amap?.(input).catch(()=>undefined);
       if(result)return remember(result,undefined,undefined,input);
     }
-    const [page,details]=await Promise.allSettled([browse(input),
+    const [page,details]=await Promise.allSettled([browse(input,action),
       input.provider==='google'&&input.kind==='place'&&!input.search?google?.(input.place):undefined]);
-    const data=page.status==='fulfilled'?page.value:{};
+    let data=page.status==='fulfilled'?page.value:{};
     const final=mapLink(data?.final);
+    if(input.provider==='amap'&&input.kind!=='short'&&data?.final&&
+       (!final||final.provider!=='amap'||final.kind!==input.kind||data.partial))
+      data={partial:!!data.partial};
+    if(input.provider==='amap'&&input.kind==='route'&&final?.kind==='route'&&input.stops.some(s=>s.gcj)){
+      const moved=final.mode!==input.mode||input.stops.length!==final.stops.length||input.stops.some((s,i)=>{
+        const other=final.stops[i];
+        return s.gcj&&(!other?.gcj||Math.hypot(s.lat-other.lat,s.lon-other.lon)>.0001);
+      });
+      if(moved)data={moved:true};
+    }
     if(input.kind==='short'&&(!final||final.provider!==input.provider||final.kind==='short'))
       throw Error('未能展开地图短链接。请在 Ego Lite 中打开后复制完整链接。');
     if(input.kind==='short'&&input.provider==='amap'){
@@ -117,12 +150,18 @@ export function createMapImporter({browse,google,amap,fetcher,compress,profileDi
     if(result.candidates)return result;
     if(result.kind==='route'&&result.options.length)await attachMapTracks(result,profileDir).catch(()=>{});
     if(page.status==='rejected'&&!guide)result.notice='未能通过 Ego Lite 打开地图，已保留链接内的信息。';
-    if(input.provider==='amap'&&data?.partial&&!data.name&&!data.cards?.length)
-      result.notice='高德网页要求登录，仅保留链接信息。可在设置中配置高德地图 Web 服务后重试。';
-    if(catalog&&result.kind==='place'&&!data?.name&&!guide){
+    if(input.provider==='amap'&&!data?.name&&!data?.cards?.length){
+      result.verification=data?.verification==='waiting'?'waiting':'available';
+      result.notice=(data?.partial?'高德网页需要登录或验证。':'高德暂未返回详情。')+'已保留链接信息，可在设置中配置高德地图 Web 服务后重试。';
+      if(result.verification==='waiting')result.notice='请在 Ego Lite 中用高德地图扫码，完成验证后点「我已验证，继续读取」。';
+      if(action&&page.status==='rejected')result.notice='无法连接本次验证页面。请确认 Ego Lite 已启动并重试。';
+      if(data?.moved)result.notice='高德网页改变了路线或起终点，未采用这批方案。已保留分享链接中的位置。';
+    }
+    if(catalog&&result.kind==='place'&&!data?.name&&!guide&&result.verification!=='waiting'){
       const old=await sharedVenue(input.kind==='short'?final:input,catalog()).catch(()=>undefined);
       if(old){
         result.fields={name:old.name,category:old.category,intro:old.category,coordinates:old.lat+', '+old.lon};
+        if(old.provider==='amap')result.verifiedPoi=old.id;
         result.notice='暂时无法读取原页面，已使用共享地点库中的公开位置和类别。';
       }
     }
@@ -175,10 +214,12 @@ export function createMapImporter({browse,google,amap,fetcher,compress,profileDi
     active.set(id,promise);return promise;
   }
   return {
-    read:raw=>{
+    read:(raw,action)=>{
       const input=mapLink(raw);
       if(!input)throw Error('请粘贴公开的 Google 地图或高德链接。');
-      return run(input.url,()=>read(input));
+      if(action!==undefined&&(input.provider!=='amap'||input.kind==='short'||!['verify','resume'].includes(action)))
+        throw Error('请重新打开需要验证的高德分享链接。');
+      return run((action||'read')+':'+input.url,()=>read(input,action));
     },
     gallery:key=>run('photos:'+key,()=>gallery(key)),
   };

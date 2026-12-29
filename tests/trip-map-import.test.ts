@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {mapLink,amapPoint,mapLineStyle} from '../desktop/app/trip-map-link.mjs';
 import {mapBatch,placeClip,checkedPlaceUrl,validatePlace} from '../src/data/tripPlaceCapture';
-import {changeMapRoute,importedRoute,nearbyLink,type MapRoutePreview} from '../src/data/tripMapImport';
+import {amapLayers,changeMapRoute,endpointsOnly,importedRoute,nearbyLink,type MapRoutePreview} from '../src/data/tripMapImport';
 import {railSource,publicTripLayers} from '../src/data/maps/publicTrip';
 import {newStudio} from '../src/data/travelStudio';
 
@@ -38,6 +38,58 @@ const china=mapLink('https://uri.amap.com/navigation?from=116.42,39.91,A&to=116.
 assert.ok(china?.kind==='route'&&china.mode==='transit');
 assert.deepEqual(china.stops.map(p=>p.label),['A','B']);
 assert.equal(china.stops[0].gcj,'116.42,39.91');
+const web='https://www.amap.com/ssr/';
+const toAirport=web+'dir?dname=海湾机场T2航站楼&dlat=39.92&dlon=116.42&did=BEXAMPLE06&fname=我的位置&flat=39.870000012345&flon=116.390000012345';
+const driving=toAirport+'&type=0&policy=1',transit=toAirport+'&type=1&policy=0&dateTime=now';
+const sub=web+'place/BEXAMPLE00/poi_detail?source=sub_poi_navi&name=海湾机场&id=BEXAMPLE06';
+const examples=['Bay+Plaza购物中心','北岸自然保护区','滨海乐园','Sand+Bakery%28海湾店%29','湾前%28地铁站%29'].map((name,i)=>
+  web+'place/'+(i===4?'BV99900001':'BEXAMPLE0'+(i+1))+'?source=map&name='+name);
+const pasted=[...examples,sub,driving,transit].map(markdown).join('\u00a0和');
+const batch=mapBatch(pasted);
+assert.equal(batch.length,8);
+assert.deepEqual(batch.slice(0,6).map(url=>placeClip(url,batch).fields.name),
+  ['Bay Plaza购物中心','北岸自然保护区','滨海乐园','Sand Bakery(海湾店)','湾前(地铁站)','海湾机场T2航站楼']);
+const child=placeClip(batch[5],batch);
+assert.ok(child.link?.kind==='place'&&child.link.place.poi==='BEXAMPLE06'&&child.link.place.parentPoi==='BEXAMPLE00');
+assert.ok(child.fields.coordinates);
+assert.doesNotMatch(child.fields.url!,/flon|flat|39\.87|116\.39/);
+assert.equal(placeClip(sub).fields.name,undefined);
+assert.equal(placeClip(sub,[transit,driving.replace('T2','T9')]).fields.name,undefined);
+assert.equal(placeClip(sub,[driving.replace('did','fid')]).fields.name,undefined);
+assert.equal(mapLink(batch[6])?.kind,'route');
+const trip=mapLink(batch[7]);
+assert.ok(trip?.kind==='route'&&trip.mode==='transit'&&trip.when==='now'&&trip.policy==='0');
+assert.equal(trip.stops[0].gcj,'116.390000012345,39.870000012345');
+assert.equal(trip.stops[1].poi,'BEXAMPLE06');
+assert.deepEqual(trip.stops.map(s=>s.label),['我的位置','海湾机场T2航站楼']);
+assert.equal(mapLink(transit.replace('/ssr',''))?.kind,'route');
+for(const invalid of [web+'place/XYZ',sub.replace('&id=','&other='),sub+'&id=BEXAMPLE04',
+  transit+'&flat=7',transit.replace('type=1','type=9'),driving.replace('39.92','139.92'),driving.replace('dlon=','bad='),
+  transit+'&coordinate=wgs84',transit+'&token=leak',web+'admin/console']){
+  assert.equal(mapLink(invalid),undefined);
+  assert.equal(placeClip(invalid).link,undefined);
+}
+const empty:MapRoutePreview={kind:'route',url:trip.url,mode:'transit',stops:trip.stops,provider:'amap',nearby:[],options:[],checkedAt:new Date().toISOString()};
+const owner=newStudio('海湾',true);
+assert.equal(endpointsOnly(empty),true);
+assert.equal(endpointsOnly({...empty,stops:[trip.stops[1],trip.stops[0]]}),false);
+changeMapRoute(owner,owner,empty,0);
+const mark=owner.mapRoutes![0];
+assert.equal(endpointsOnly(mark),true);
+assert.equal(amapLayers(importedRoute(mark,0)).pins.length,2);
+assert.equal(amapLayers(importedRoute(mark,0)).paths.length,0);
+const [a,b]=trip.stops;
+const data:MapRoutePreview={...empty,options:[{mode:'transit',eta:'13 分钟',fare:'¥6',steps:[{mode:'rail',stops:[],
+  style:mapLineStyle('rail',{vehicle:'subway',color:'00876e'}),coordinates:[[a.lon!,a.lat!],[116.4,39.9],[b.lon!,b.lat!]]}]}]};
+changeMapRoute(owner,owner,data,0,mark.version);
+assert.throws(()=>changeMapRoute(owner,owner,empty,0,owner.mapRoutes![0].version),/已保留/);
+const plan=importedRoute(owner.mapRoutes![0],0),layers=amapLayers(plan);
+assert.equal(publicTripLayers(plan).pins.length,0);
+assert.equal(layers.paths[0].points.length,3);
+assert.equal(layers.paths[0].localOnly,true);
+assert.equal(layers.paths[0].style?.color,'#00876e');
+plan.legs![0].coordinates=[[0,1],[2,3]];
+assert.ok(amapLayers(plan).paths[0].schematic);
 assert.equal(placeClip('https://uri.amap.com/marker?position=116.397026,39.918058&name=北岸公园').fields.name,'北岸公园');
 for(const url of ['https://surl.amap.com/xyz','https://maps.app.goo.gl/AbCde','https://goo.gl/maps/abc'])assert.equal(mapLink(url)?.kind,'short');
 for(const url of ['https://maps.google.com.example.com/maps/place/A','file:///tmp/abc','https://www.google.com/url?q=x',

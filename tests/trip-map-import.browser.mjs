@@ -4,6 +4,9 @@ import {mapLink} from '../desktop/app/trip-map-link.mjs';
 import {readMapResult} from '../desktop/app/trip-map-results.mjs';
 import {createTripMapSync} from '../desktop/app/trip-map-sync.mjs';
 import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+import {readAmap} from '../desktop/app/trip-amap.mjs';
+import {amapPanel} from '../desktop/app/trip-map-browser.mjs';
+import {pasteShares,pois,service,shares} from './fixtures/amap-service.mjs';
 
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const key='quandeck.personal-knowledge.v1';
@@ -35,6 +38,7 @@ const photoData=undefined;
 
 await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedMotion:'reduce'},async page=>{
   page.setDefaultTimeout(10500);
+  page.setDefaultNavigationTimeout(90000);
   const errors=[],calls=[],frames=[];
   // Drive the same CAS -> map outbox that the desktop bridge uses. No
   // account, network or data from the user's normal profile is involved.
@@ -50,13 +54,21 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
   page.on('requestfailed',r=>{if(r.url().startsWith(origin)&&/script|document/.test(r.resourceType()))console.error('load',r.url().slice(0,110),r.failure()?.errorText)});
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
-  await page.exposeFunction('readTestMap',async url=>{
+  const verification=[];
+  await page.exposeFunction('readTestMap',async (url,action)=>{
     calls.push(url);
     const input=mapLink(url);
+    if(action)verification.push([input.kind,action]);
     if(url===mapLink(routeURL).url)return route;
     if(url===mapLink(placeURL).url){
       const {photos,...preview}=place;
       return {...preview,photoCount:photos.length,photoKey:'sample-gallery'};
+    }
+    if(input?.provider==='amap'&&url.includes('/ssr/')){
+      if(url.includes('policy=2')||input.place?.poi===pois[0].id&&action!=='resume')
+        return {...readMapResult(input,{partial:true}),verification:action==='verify'?'waiting':'available'};
+      const {photos,venue,...preview}=await readAmap(input,'example-only',service);
+      return photos?.length?{...preview,photoKey:'example-'+input.place.poi}:preview;
     }
     if(input?.provider==='amap')return readMapResult(input,{name:input.place.label,description:'滨水绿地'});
     return readMapResult(input,{name:input.place.label,address:'北岸 3 号',description:'在站外散步'});
@@ -85,6 +97,14 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
       window.quandeckDesktop={
         readTripMap:window.readTestMap,
         readTripMapPhotos:async ticket=>{
+          if(ticket.startsWith('example-')){
+            picture.getContext('2d').fillStyle='#286479';
+            picture.getContext('2d').fillRect(0,0,120,80);
+            const first=picture.toDataURL('image/png');
+            picture.getContext('2d').fillStyle='#e06322';
+            picture.getContext('2d').fillRect(10,20,85,30);
+            return {images:[first,picture.toDataURL('image/png')],origins:[{credit:'高德地图 · 商家'},{credit:'高德地图 · 访客实拍'}]};
+          }
           if(ticket!=='sample-gallery')throw Error('bad ticket');
           return {images:[photoData||picture.toDataURL('image/png')],origins:[{credit,source}]};
         },
@@ -254,6 +274,89 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
     await cards('想法',false);
     await cards('探索',false);
     assert.equal(await page.locator('[data-idea-key="'+note.studio.userPlaces[2].key+'"]').count(),1);
+    await page.setViewportSize({width:1440,height:900});
+    await open();
+    await button('建地点').click();
+    await paste(inner,pasteShares(shares));
+    const links=page.locator('.qds-map-batch button');
+    await links.first().waitFor();
+    assert.equal(await links.count(),8);
+    const places=[];
+    for(const [i,poi] of pois.entries()){
+      if(i===0){
+        await button('去高德验证',form).click();
+        await button('我已验证，继续读取',form).press('Enter');
+        assert.equal((await readNote()).studio.userPlaces.length,3);
+      }
+      await page.waitForFunction(name=>document.querySelector('[aria-label="卡片标题"]')?.value===name,poi.name);
+      await form.locator('.qds-capture-photo img').first().evaluate(el=>el.decode());
+      assert.ok((await field('地点简介').inputValue()).includes('高德地图'));
+      if(i===5)await snap('amap-terminal');
+      await button('存到想去',form).click();
+      await page.waitForFunction(n=>document.querySelectorAll('.qds-map-batch button').length===n,7-i);
+      const p=(await readNote()).studio.userPlaces.at(-1);
+      assert.equal(p.name,poi.name);
+      assert.equal(p.capture.album.photos.length,2);
+      places.push(p);
+    }
+    const rides=page.locator('.qds-ride-options article>button');
+    await rides.first().waitFor();
+    assert.equal(await rides.count(),2);
+    assert.match(await rides.first().innerText(),/过路费 ¥8/);
+    assert.equal(await page.locator('.qds-ride-near button').count(),2);
+    await page.locator('.qds-ride-detail summary').first().click();
+    assert.match(await detail.innerText(),/右转进入机场路/);
+    await onMap.first().waitFor({state:'attached'});
+    assert.equal(await onMap.first().getAttribute('data-vehicle'),'driving');
+    await snap('amap-drive');
+    await button('保存路线').click();await button('已保存').waitFor();
+    await links.nth(1).click();
+    await page.locator('.qds-ride-detail [data-vehicle=subway]').waitFor();
+    assert.match(await rides.first().innerText(),/¥6/);
+    assert.match(await detail.innerText(),/本站首班 06:05 · 末班 22:50/);
+    assert.match(await detail.innerText(),/打车参考 ¥52/);
+    assert.equal(await onMap.count(),3);
+    assert.equal(await page.locator('.qds-map[data-import=route] path[stroke="#00876e"]').count(),1);
+    await snap('amap-subway');
+    await rides.nth(1).press('Enter');
+    await page.locator('.qds-map[data-import=route] path[stroke="#e06322"]').waitFor({state:'attached'});
+    await button('保存路线').click();await button('已保存').waitFor();
+    await button('清除地图搜索').click();await showSearch();
+    await paste(search,shares[6].replace('policy=1','policy=2'));
+    await button('去高德验证').press('Enter');
+    await button('我已验证，继续读取').click();
+    await button('去高德验证').waitFor();
+    assert.deepEqual(verification,[['place','verify'],['place','resume'],['route','verify'],['route','resume']]);
+    assert.equal((await readNote()).studio.mapRoutes.length,2);
+    await button('仅存起终点').waitFor();
+    assert.equal(await rides.count(),0);
+    assert.equal(await onMap.count(),0);
+    await button('仅存起终点').click();await button('已保存').waitFor();
+    assert.equal((await readNote()).studio.mapRoutes.length,3);
+    assert.ok(!frames.some(x=>x.stops?.some(s=>s.label===pois[5].name)&&x.stops.some(s=>s.label==='我的位置')));
+    await open();
+    const before=calls.length;
+    for(const tab of ['想法','探索']){
+      await page.getByRole('tab',{name:tab,exact:true}).click();
+      const rows=page.locator('.qds-route-cards article button');
+      await rows.first().waitFor();
+      assert.equal(await rows.count(),3);
+      for(const p of places)assert.equal(await page.locator('[data-idea-key="'+p.key+'"]').count(),1);
+      assert.match(await rows.first().innerText(),/仅起终点/);
+      assert.match(await rows.nth(1).innerText(),/¥7/);
+      assert.match(await rows.nth(2).innerText(),/过路费 ¥8/);
+      if(tab==='想法'){
+        await rows.first().press('Enter');
+        await page.getByText(/只保存了起终点和高德原链接/).waitFor();
+        assert.equal(await rides.count(),0);
+      }else{
+        await rows.nth(1).click();
+        await page.locator('.qds-ride-detail [data-vehicle=bus]').waitFor();
+        assert.equal(await rides.nth(1).getAttribute('aria-pressed'),'true');
+      }
+    }
+    assert.equal(calls.length,before);
+    console.log('PASS AMap web shares · 6 POIs · 12 photos · driving/transit alternatives · fares and tolls · real overlay strokes · endpoint-only private card · 想法/探索 replay');
     assert.deepEqual(errors,[]);
     sync.close();
     console.log('PASS 想法 + 探索 place/nearby/route cards, keyboard + pointer replay, colors, icons, map paste, batch, credited attachment, overview, '+route.options.length+' options, '+route.nearby.length+' nearby, switch, save, reopen, remove, AMap, frames '+frames.length);
@@ -262,4 +365,19 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
     console.error('last page',await page.locator('.qds-atlas').innerText({timeout:500}).catch(()=>''),errors);
     throw e;
   }
+});
+
+await withIsolatedPage({viewport:{width:900,height:720}},async page=>{
+  await page.route('**/*',r=>r.abort());
+  await page.setContent('<section class="poi-detail"><h1>滨海乐园</h1><p class="address">海湾路</p><p class="merchant"></p><p class="review"></p><p class="avatar"></p></section>');
+  await page.evaluate(()=>document.querySelectorAll('p:not(.address)').forEach(p=>{
+    p.style.cssText='width:110px;height:86px;background-image:url(https://store.is.autonavi.com/showpic/'+p.className+'.jpg)';
+  }));
+  const info=await page.evaluate(amapPanel);
+  assert.equal(info.name,'滨海乐园');
+  assert.equal(info.images.length,2);
+  assert.equal(info.images[0].business,true);
+  assert.equal(info.images[1].credit,'用户评价');
+  await page.evaluate(()=>document.body.append('打开高德APP扫码登录'));
+  assert.deepEqual(await page.evaluate(amapPanel),{partial:true});
 });

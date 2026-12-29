@@ -1,4 +1,4 @@
-import {useContext,useState} from 'react';
+import {lazy,Suspense,useContext,useState} from 'react';
 import './trip-overview-map.css';
 import {ReceiptNote} from '../../src/components/results/receiptMarkdownSections';
 import type {TripItem} from '../../src/data/tripPlan';
@@ -10,7 +10,9 @@ import {GoogleNoteMap} from './map/GoogleNoteMap';
 import {PlaceMapLinks} from './PlaceMapLinks';
 import {Icon} from '../../src/components/ui/Icon';
 
-export function TripMap({items,days,scopeRoute,camera,onFocus,onCloseOverview,owner,defer}:{
+const PublicTripMap=lazy(()=>import('./map/PublicTripMap').then(m=>({default:m.PublicTripMap})));
+export function TripMap({items,days,scopeRoute,camera,onFocus,onCloseOverview,owner,defer,amapPreview}:{
+  amapPreview?:boolean;
   owner?:string;defer?:boolean;items:TripItem[];days?:TripItem[][];scopeRoute?:GoogleNoteRoute;camera?:{point?:GoogleNotePoint;revision:number};
   onFocus?:(point:GoogleNotePoint,resolved?:GoogleNotePoint)=>void;onCloseOverview?:()=>void;
 }) {
@@ -33,8 +35,10 @@ export function TripMap({items,days,scopeRoute,camera,onFocus,onCloseOverview,ow
   return <section className="qtrip-map qr-place-view" aria-label="行程地图">
     {close}
     <div className="qr-place-panel">
-      <GoogleNoteMap defer={defer} view={{noteId:owner&&note?.id===owner?owner:'trip:'+JSON.stringify(items.map(item=>item.id)),inline:defer,routeKey:mapRequest(route)}} route={route} selected={index} onSelect={select}
-        orderedDay={!!scopeRoute&&items.length>0&&!!camera&&(!!owner||route.mode!=='driving')} cameraMode={camera && (focusIndex>=0?'stop':'overview')} cameraRevision={camera?.revision}/>
+      {amapPreview?<Suspense fallback={null}>
+        <PublicTripMap request={mapRequest(route)} amapPreview selected={index} onSelect={select} cameraMode="overview" cameraRevision={camera?.revision}/>
+      </Suspense>:<GoogleNoteMap defer={defer} view={{noteId:owner&&note?.id===owner?owner:'trip:'+JSON.stringify(items.map(item=>item.id)),inline:defer,routeKey:mapRequest(route)}} route={route} selected={index} onSelect={select}
+        orderedDay={!!scopeRoute&&items.length>0&&!!camera&&(!!owner||route.mode!=='driving')} cameraMode={camera && (focusIndex>=0?'stop':'overview')} cameraRevision={camera?.revision}/>}
     </div>
     <div className="qtrip-map-select"><label><Icon name="pin" size={16}/><select aria-label="地图地点" value={keys[index]} onChange={e=>select(e.currentTarget.selectedIndex)}>{stops.map((point,i)=><option key={keys[i]} value={keys[i]}>{i+1}. {point.label}</option>)}</select></label><PlaceMapLinks place={selected}/></div>
   </section>;

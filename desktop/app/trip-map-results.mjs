@@ -1,4 +1,4 @@
-import {mapLink,mapLineStyle} from './trip-map-link.mjs';
+import {amapPoint,mapLink,mapLineStyle} from './trip-map-link.mjs';
 
 const safe=(value,n=130)=>{
   if(typeof value!=='string')return;
@@ -33,6 +33,57 @@ function stepInfo(row){
     stops:list(row.stops).slice(0,100).map(station).filter(Boolean),...number&&{number,source:row.source}};
 }
 
+// The AMap website shows a road fee inside the driving summary and a
+// ticket inside the transit summary. Neither number is a taxi quote.
+function amapCard(card,mode,stops){
+  const destination=stops.at(-1)?.label;
+  const eta=safe(card.text?.normalize('NFKC').match(duration)?.[0],48);
+  if(!eta)return;
+  const details=card.sheet;
+  const same=!details?.destination||!destination||fold(details.destination)===fold(destination);
+  const sheet=same?details:undefined;
+  const raw=list(sheet?.steps);
+  const lines=list(card.lines);
+  const rides=raw.filter(step=>step.mode!=='walking');
+  const matching=rides.length===lines.length&&rides.every((step,i)=>fold(step.info?.[0])===fold(lines[i].info?.[0]));
+  const transit=mode==='transit';
+  const summary=safe(card.length,160)||'';
+  const price=safe(summary.match(cost)?.[0],35);
+  const distance=summary.match(/[\d.]+\s*(?:公里|千米|米)/)?.[0];
+  const steps=(matching&&raw.length?raw:lines).slice(0,30).map(step=>{
+    const normalized=stepInfo(step);
+    const driving=normalized.mode==='driving';
+    const serviceCode=normalized.mode==='rail'?safe(step.info?.[0]?.match(/^\d+号线/)?.[0]):
+      normalized.mode==='bus'?safe(step.info?.[0]?.match(/^[A-Z]?\d+[A-Z]?路/i)?.[0]):undefined;
+    return {...normalized,...serviceCode&&{serviceCode},distance:safe(step.distance,30),first:serviceTime(step.first),last:serviceTime(step.last),
+      interval:driving?undefined:safe(step.interval,44)};
+  });
+  const via=transit?lines.map(s=>safe(s.info?.[0])).filter(Boolean).join(' → '):safe(card.via,165)?.replace(/^途经[：:]\s*/u,'');
+  const geometry=card.shape;
+  if(!transit)steps.push({mode,style:mapLineStyle(mode),service:mode==='driving'?'驾车':mode==='walking'?'步行':'骑行',duration:eta,distance,stops:[],
+    instructions:list(geometry?.instructions?.length?geometry.instructions:sheet?.instructions).slice(0,100).map(s=>safe(s)).filter(Boolean)});
+  const parts=transit?list(geometry?.parts):[{mode,points:geometry?.drive}];
+  if(parts.length===steps.length&&parts.every((part,i)=>part?.mode===steps[i].mode)){
+    const paths=parts.map(part=>list(part.points).slice(0,501).flatMap(pair=>{
+      if(!Array.isArray(pair)||pair.length!==2||!pair.every(Number.isFinite))return [];
+      const p=amapPoint(pair.join(','));
+      return p&&p.approximate?[[p.lon,p.lat]]:[];
+    }));
+    const near=(p,s)=>p&&s&&Math.hypot(p[0]-s.lon,p[1]-s.lat)<.015;
+    const first=paths.find(path=>path.length)?.[0],last=paths.findLast(path=>path.length)?.at(-1);
+    // A site may substitute device location while leaving the URL intact.
+    if(first&&last&&stops[0]?.gcj&&stops.at(-1)?.gcj&&(!near(first,stops[0])||!near(last,stops.at(-1))))return;
+    for(const [i,path] of paths.entries()){
+      if(path.length<2)continue;
+      const step=steps[i];
+      step.coordinates=path;
+      if(step.from)Object.assign(step.from,{lon:path[0][0],lat:path[0][1]});
+      if(step.to)Object.assign(step.to,{lon:path.at(-1)[0],lat:path.at(-1)[1]});
+    }
+  }
+  return {mode,eta,via,distance,steps,walking:safe(card.walking,40),tag:safe(card.tag,20),
+    ...transit&&price&&{fare:price},...mode==='driving'&&price&&{tolls:price}};
+}
 function routeCard(card,mode){
   const text=String(card.selected||card.text||'').normalize('NFKC');
   const summary=text.match(dateTime)?.groups;
@@ -75,7 +126,7 @@ export function photoCandidates(rows,provider,name,source){
   for(const row of list(rows)){
     const url=photoAddress(row?.url,provider);
     if(!url)continue;
-    const key=url.replace(/=(?:w|s|h)\d+[^?]*$/u,'');
+    const key=provider==='amap'?url.replace(/[?&](?:w|h|width|height|size|quality)=[\dx]+/gi,''):url.replace(/=(?:w|s|h)\d+[^?]*$/u,'');
     if(seen.has(key)&&(!row.credit||seen.get(key).credit!==label))continue;
     const credit=safe(row.credit,95);
     const title=credit===label?'':credit;
@@ -113,9 +164,11 @@ export function readMapResult(input,raw={},guide){
       return {...match,...stop,label:stopName(stop)||safe(raw.inputs?.[i])||''};
     });
     const mode=route.mode||fallback?.mode||'driving';
-    const options=list(raw.cards).slice(0,8).map(card=>routeCard(card,mode)).filter(Boolean);
+    const options=list(raw.cards).slice(0,8).map(card=>provider==='amap'&&card.web?
+      amapCard(card,mode,stops):routeCard(card,mode)).filter(Boolean);
+    const themes=provider==='amap'?[...new Set(list(raw.themes).filter(v=>['停车','充电','加油','美食','景点','酒店','购物','地铁','公交'].includes(v)))]:[];
     if(stops.length<2||stops.some(s=>!s.label))throw Error('链接缺少起点或终点，请复制一条完整路线。');
-    return {...base,kind:'route',stops,mode,options,nearby:nearbyPlaces(raw.nearby,provider),
+    return {...base,kind:'route',stops,mode,options,nearby:nearbyPlaces(raw.nearby,provider),...themes.length&&{themes},
       heading:safe(raw.heading),notice:options.length?undefined:raw.partial?'地图需要登录，暂时只显示链接中的站点。':'地图未返回具体方案，可重试或打开原路线。'};
   }
   // A nearby suggestion can land directly on the exact place sheet.
@@ -144,7 +197,8 @@ export function readMapResult(input,raw={},guide){
   const same=(a,b)=>!a||!b||fold(a)===fold(b);
   const near=p=>p?.lat==null||point.lat==null||Math.hypot(point.lat-p.lat,point.lon-p.lon)<.0018;
   const original=stopName(point);
-  if(!near(match)||!same(original,raw.name)&&!point.placeId&&!(point.lat!=null&&match?.lat!=null&&near(match)))raw={};
+  if(provider==='amap'&&point.poi&&raw.final&&raw.name&&point.poi!==match?.poi||
+    !near(match)||!same(original,raw.name)&&!point.placeId&&!(point.lat!=null&&match?.lat!=null&&near(match)))raw={};
   if(!near(guide)||!same(original,guide?.title)&&!point.placeId&&!(point.lat!=null&&guide?.lat!=null&&near(guide)))guide=undefined;
   const sheetName=safe(raw.name)||safe(guide?.title);
   const name=sheetName&&original.endsWith(sheetName)&&/[省县市区都道府県]$/u.test(original.slice(0,-sheetName.length))?original:sheetName||original;

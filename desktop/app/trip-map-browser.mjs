@@ -1,4 +1,6 @@
 
+import {amapList,amapDetail,readAmapPlans} from './trip-amap-web.mjs';
+
 // Public JR West station boards, not train numbers or schedules. Never
 // infer a train number from the station ID, platform or timetable URL.
 async function verifyWest(task,result) {
@@ -65,42 +67,104 @@ async function verifyWest(task,result) {
   }
 }
 
-function amapPanel(){
+export function amapPanel(){
   const text=document.body.innerText;
-  const restricted=/打开高德\s*APP\s*扫码登录|打开\s*高德\s*APP\s*扫码登录|验证后继续/i.test(text);
-  const panel=document.querySelector('.poi-detail, .poidetail, .poi-info, .poi-detail-panel, [class*=poiDetail], [class*=PoiDetail]');
-  const name=panel?.querySelector('h1,h2,h3,.name,.title,[class*=poiName]')?.innerText;
-  const address=panel?.querySelector('[class*=address]')?.innerText;
-  const category=panel?.querySelector('[class*=category],[class*=poi-type]')?.innerText;
-  const description=panel?.querySelector('[class*=desc],[class*=intro]')?.innerText;
-  const images=[...panel?.querySelectorAll('img')||[]].filter(x=>x.naturalWidth>100&&x.naturalHeight>60).map(x=>({url:x.src,credit:x.alt}));
-  const cards=[...document.querySelectorAll('.route-plan,.bus-plan,.route-list-item,.plan-item,.route-item,[class*="routePlanItem"],[class*="planItem"]')].filter(x=>/\d+\s*(?:分钟|小时)/.test(x.innerText)).map(x=>({text:x.innerText.slice(0,1000)}));
-  const nearby=[...document.querySelectorAll('[class*="nearby"] .poi-name,[class*="around"] .poi-name')].map(x=>({name:x.innerText}));
-  return {name,address,category,description,images,cards,nearby,partial:restricted};
+  if(/扫码登录|验证后继续|登录后继续|拖动到最右边|验证码拦截|滑动下方滑块|验证失败，点击框体重试/i.test(text))return {partial:true};
+  const visible=el=>el.getClientRects().length>0;
+  const select=(root,selector)=>[...root?.querySelectorAll(selector)||[]].filter(visible);
+  const value=(root,selector)=>select(root,selector)[0]?.innerText?.trim();
+  const ignore='[class*="avatar" i],[class*="logo" i],[class*="qrcode" i],[class*="nearby" i],[class*="around" i],[class*="recommend" i],[class*="advert" i]';
+  const container='.poi-detail,.poi-detail-panel,[class*="poidetail" i],[class*="placedetail" i],[class*="poipage" i],.poi-info';
+  const title='h1,.name,.poi-name,[class*="poiname" i],[class*="placename" i]';
+  const panels=select(document,container).filter(el=>!el.closest(ignore));
+  const panel=panels.find(el=>value(el,title))||panels.find(el=>value(el,'h2,h3,.title'));
+  const name=value(panel,title)||value(panel,'h2,h3,.title');
+  const address=value(panel,'[class*="address" i]'),category=value(panel,'[class*="category" i],[class*="poi-type" i],[class*="poitype" i]');
+  const description=value(panel,'[class*="desc" i],[class*="intro" i]'),hours=value(panel,'.open-time,.business-hours,[class*="opentime" i],[class*="businesshour" i]');
+  const rating=value(panel,'[class*="rating" i],[class*="score" i]')?.match(/\d(?:\.\d)?/)?.[0];
+  const images=[];
+  if(name)for(const img of select(panel,'img,[style*="background-image"]')){
+    if(img.closest(ignore))continue;
+    const url=img.dataset.src||img.currentSrc||img.src||img.style.backgroundImage.match(/url\(["']?([^'")]+)["']?\)/)?.[1];
+    if(!url||url.length>2048||/^(data|blob):/.test(url)||(img.naturalWidth||img.offsetWidth)<80||(img.naturalHeight||img.offsetHeight)<60)continue;
+    const group=img.closest('[class*="comment" i],[class*="review" i],[class*="merchant" i],[class*="business" i]');
+    const business=!!group&&/merchant|business/i.test(group.className);
+    images.push({url:url.replace(/^http:/,'https:'),business,credit:group&&!business?'用户评价':img.alt?.slice(0,95)});
+    if(images.length>=120)break;
+  }
+  const selector='.route-plan,.bus-plan,.route-list-item,.plan-item,.route-item,.planlist_wrap .plan,.planlist_wrap .plan_item,[class*="routePlanItem"],[class*="planItem"]';
+  const cards=select(document,selector).filter(x=>!x.querySelector(selector)&&/\d+\s*(?:分钟|小时)/.test(x.innerText)).slice(0,8).map(x=>{
+    const steps=select(x,'.route-step,.bus-step,.plan-step,.line-item,[class*=routeStep]').slice(0,30).map(s=>{
+      const service=value(s,'.line-name,.bus-name,.step-name,[class*=lineName]')||s.innerText.split('\n')[0];
+      const badge=select(s,'.line-name,.line-color,[class*=lineColor]')[0];
+      const mode=/步行/.test(service)?'walking':/地铁|轨道|列车|火车|城际|高铁/.test(service)?'rail':
+        /轮渡|渡轮/.test(service)?'ferry':/驾车|开车|自驾|打车/.test(service)?'driving':/公交|巴士|路/.test(service)?'bus':'transit';
+      return {mode,info:[service],from:{name:value(s,'.start-stop,.departure-stop')},to:{name:value(s,'.end-stop,.arrival-stop')},
+        style:{vehicle:service,color:badge&&getComputedStyle(badge).backgroundColor},duration:s.innerText.match(/(?:\d+\s*(?:分钟|小时)\s*)+/)?.[0]};
+    });
+    const summary=x.innerText.slice(0,1200);
+    return {text:summary,expanded:{heading:summary,detail:summary,steps}};
+  });
+  const nearby=select(document,'[class*="nearby"] .poi-name,[class*="around"] .poi-name').slice(0,16).map(x=>({name:x.innerText,url:x.closest('a')?.href}));
+  return {name,address,category,description,hours,rating,images,cards,nearby};
 }
 
 // Code is constant. The sole user-controlled value is passed as a JSON
 // string, never interpreted as a selector, a command, or browser script.
-export function mapBrowserScript(name,input,existing=false) {
+export function mapBrowserScript(name,input,existing=false,action) {
   const url=new URL(input.url);
+  if(input.provider==='amap'&&input.kind==='place'&&input.place.parentPoi){
+    url.pathname='/place/'+input.place.poi;
+    url.search='';
+  }
+  // “我的位置” is a live geolocation instruction on the AMap web UI. Keep
+  // the user's source unchanged and query its explicit, fixed start pin.
+  if(input.provider==='amap'&&input.kind==='route'&&input.stops[0]?.gcj&&
+    /^(?:我的位置|当前位置|我的当前位置)$/.test(url.searchParams.get('fname')))
+    url.searchParams.set('fname','分享起点');
   if(input.provider==='amap'&&url.hostname==='uri.amap.com')url.searchParams.set('callnative','0');
   if(input.provider==='google'&&input.kind!=='short')url.searchParams.set('hl','zh-CN');
+  const key=JSON.stringify(name);
+  if(action==='verify'&&input.provider==='amap')return [
+    'const task=await createTaskSpace('+key+');',
+    'const page=task.page("p1");',
+    'await page.goto('+JSON.stringify(url.href)+',{waitUntil:"domcontentloaded",timeout:20000});',
+    'await task.handOff();',
+    'console.log("QD_MAP_DATA "+JSON.stringify({partial:true,verification:"waiting"}));',
+  ].join('\n');
+  const resume=action==='resume'&&input.provider==='amap';
   return [
-    'const task = await '+(existing?'useTaskSpace':'createTaskSpace')+'('+JSON.stringify(name)+');',
-    'const page = '+(existing?'await task.newPage()':'task.page("p1")')+';',
-    'const input='+JSON.stringify({url:url.href,provider:input.provider,kind:input.kind})+';',
-    readVenue,directionList,directionDetail,readDirections,verifyWest,amapPanel,
+    resume?'const entry=(await listTaskSpaces()).find(item=>item.name==='+key+');'+
+      'const task=entry?.ownership==="agentDelegatedToUser"?await takeOverTaskSpace('+key+'):await useTaskSpace('+key+');':
+      'const task = await '+(existing?'useTaskSpace':'createTaskSpace')+'('+key+');',
+    'const page = '+(resume?'entry?.ownership==="agentDelegatedToUser"?task.userPage():task.page("p1")':existing?'await task.newPage()':'task.page("p1")')+';',
+    'const input='+JSON.stringify({url:url.href,provider:input.provider,kind:input.kind,resume,poi:input.place?.poi})+';',
+    readVenue,directionList,directionDetail,readDirections,verifyWest,amapPanel,amapList,amapDetail,readAmapPlans,
     String.raw`
     async function run(){
-      await page.goto(input.url,{timeout:20000,waitUntil:'domcontentloaded'});
+      if(input.resume){
+        // Do not reload a challenge the user just completed, or read a
+        // different tab they navigated to while the space was handed off.
+        const current=new URL(await page.url());
+        const expected=new URL(input.url);
+        if(current.origin!==expected.origin||current.username||current.password)return {partial:true};
+        const id=current.pathname.match(/^\/(?:ssr\/)?place\/([A-Z0-9]+)\/?$/)?.[1];
+        if(input.poi&&id?input.poi!==id:current.href!==expected.href)return {partial:true};
+      }else await page.goto(input.url,{timeout:20000,waitUntil:'domcontentloaded'});
       await page.waitForFunction(()=>document.querySelector('[role=main] [data-trip-index],[role=main] [role=feed] a[href*="/maps/place/"],[role=main] [data-item-id=address],[role=main] button[jsaction*="heroHeaderImage"],.poi-detail,.poidetail,.poi-info,.bus-plan,.route-plan')||
-        /扫码登录|找不到路线|无法计算从|登录后继续|can.t find a way/i.test(document.body?.innerText||''),undefined,{timeout:9200}).catch(()=>{});
-      await page.snapshot({scope:'full_page'});
+        document.querySelector('.planlist_wrap .plan,.planlist_wrap .plan_item,.poi-detail-panel,[class*="poidetail" i] h1,[class*="placedetail" i] h1,.planlist_wrap.noresult,[class*="RoutePlanItem_detailLink"]')||
+        /扫码登录|验证后继续|拖动到最右边|找不到路线|无法计算从|登录后继续|can.t find a way/i.test(document.body?.innerText||''),undefined,{timeout:9200}).catch(()=>{});
+      const snapshot=await page.snapshot({scope:'full_page'});
       const final=await page.url();
       const u=new URL(final);
       if(u.protocol!=='https:'||u.username||u.password||u.port)return {};
       if(input.provider==='amap'){
         if(!/^(?:(?:www|ditu|uri|m)\.)?amap\.com$/.test(u.hostname))return {};
+        if(/验证码拦截|滑动下方滑块|验证失败，点击框体重试|扫码登录/.test(String(snapshot)))return {final,partial:true};
+        if(input.kind==='route'||/^\/(?:ssr\/)?dir\/?$/.test(u.pathname)){
+          const plans=await readAmapPlans(page,amapList,amapDetail);
+          if(plans)return {final,...plans};
+        }
         return {final,...await page.evaluate(amapPanel)};
       }
       if(!/^(?:(?:www|maps)\.)?google\.(?:com|co\.jp|co\.uk|com\.hk|com\.tw|com\.sg|com\.au|ca|de|fr|it|es|co\.kr|co\.in|cn)$/.test(u.hostname))return {};

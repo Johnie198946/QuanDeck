@@ -13,7 +13,7 @@ import {message,useStudio} from './context';
 import './place-capture.css';
 
 export type PlaceEditor={place?:StudioPlace;text?:string;files?:File[];saved?:(place:StudioPlace)=>void};
-type Props=PlaceEditor&{mapReading?:MapReading;onMapPaste?:(text:string)=>void;onMapPick?:(url:string)=>void;inline?:boolean;full?:boolean;formRef?:RefObject<HTMLFormElement|null>;done:(place:StudioPlace)=>void};
+type Props=PlaceEditor&{mapReading?:MapReading;batch?:string[];onMapPaste?:(text:string)=>void;onMapPick?:(url:string)=>void;inline?:boolean;full?:boolean;formRef?:RefObject<HTMLFormElement|null>;done:(place:StudioPlace)=>void};
 const editable=[...detailFields,'coordinates'] as const;
 const failed:PlaceClip={warning:'没读到公开资料，可以先填名字或粘贴原文。',fields:{}};
 
@@ -65,7 +65,7 @@ function usePage(url?:string){
     retry:()=>setAttempt(n=>n+1),read:()=>read()?.complete};
 }
 
-export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapReading,onMapPaste,onMapPick}:Props){
+export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapReading,batch,onMapPaste,onMapPick}:Props){
   const {studio,note,places,notify,jobs}=useStudio();
   const [scope]=useState(()=>({brief:studio.briefRevision,membership:studio.membershipRevision,
     transient:!!place?.added&&!places.some(p=>p.key===place.key)}));
@@ -80,7 +80,7 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
   const [error,fail]=useState('');
   const [saving,save]=useState(false);
   const lock=useRef(false);
-  const original=useMemo(()=>placeClip(inline?text:''),[inline,text]);
+  const original=useMemo(()=>placeClip(inline?text:'',batch),[inline,text,batch]);
   const clip=useMemo(()=>placeClip(extra),[extra]);
   const input={...original.fields,...clip.fields};
   const url=input.url;
@@ -95,13 +95,19 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
   const route=!!link&&(link.kind==='route'||map.preview?.kind==='route'||link.kind==='short'&&!map.preview);
   const fromWeb=page.current?.fields;
   const candidate={...fromWeb,...input};
+  const verified=link?.provider==='amap'&&link.kind==='place'&&map.preview?.kind==='place'&&
+    !!link.place.poi&&map.preview.verifiedPoi===link.place.poi;
+  if(verified&&fromWeb?.name){
+    candidate.name=fromWeb.name;
+    candidate.coordinates=fromWeb.coordinates||input.coordinates;
+  }
   const name=edits.name??candidate.name??'';
   const available=places.filter(p=>!p.profile.catalogAt&&p.suggested);
   const match=matchingPlace({...candidate,...edits,name},places);
   const chosen=place||places.find(p=>p.key===selected)||match;
   const target=(chosen&&places.find(p=>p.key===chosen.key))??chosen;
   const different=!!(target&&candidate.name&&!samePlaceName(candidate.name,target.name,target.local)||
-    fromWeb?.name&&input.name&&!samePlaceName(fromWeb.name,input.name,target?.local));
+    !verified&&fromWeb?.name&&input.name&&!samePlaceName(fromWeb.name,input.name,target?.local));
   const conflict=!!target&&!!candidate.address&&!!target.profile.address&&placeFold(candidate.address)!==placeFold(target.profile.address);
   const replaced=!!(link&&edits.name!==undefined&&candidate.name&&!samePlaceName(edits.name,candidate.name));
   const held=replaced||(different||conflict)&&!confirmSource;
@@ -222,6 +228,11 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
         {held&&!replaced&&!warning&&<button type="button" className="qds-text" onClick={()=>confirm(true)}>仍用这份资料</button>}
       </div>}
       {!replaced&&page.current?.notice&&<small className="qds-meta">{page.current.notice}</small>}
+      {!replaced&&link&&!route&&map.verify&&<button type="button" className="qds-action qds-amap-verify" onClick={map.verify}>
+        <Icon name="external" size={14}/>{map.verifyLabel}</button>}
+      {!replaced&&link?.provider==='amap'&&link.kind==='place'&&link.place.parentPoi&&!verified&&
+        <small className="qds-meta">{original.fields.coordinates?'已按同批路线的终点编号定位，坐标为近似值。':
+          '链接指向「'+(link.place.parentLabel||'场所')+'」内的子地点，请核对具体名称后保存。'}</small>}
       {held&&!replaced&&candidate.name&&<small className="qds-meta">识别为「{candidate.name}」{conflict&&' · '+candidate.address}</small>}
       {!quick&&(card||expanded||target?.capture?.title||field('intro'))&&<div className="qds-card-copy">
         <input aria-label="卡片标题" placeholder={picked.name||'卡片标题，默认使用地点名称'} maxLength={130}
