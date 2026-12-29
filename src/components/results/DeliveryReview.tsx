@@ -262,7 +262,7 @@ function ReviewForm({ artifactId, receiptSnapshot, actionHost, headingTitle, sha
         <ul>{remaining.map((item,i)=><li key={i}>{plainDeliveryIssue(item)}</li>)}</ul></details>}
       {reason}
     </>,monitor.infoHost)}
-    {!monitor.agentComposer && <div className="qmr-reply-composer" title={monitor.hint}>
+    {!monitor.agentComposer && <div className="qmr-reply-composer" data-slot="prompt-box" title={monitor.hint}>
       {feedbackFields}
       <div className="qmr-submit-reply">
         <label className="qmr-add-image" title="添加截图"><Icon name="plus" size={18}/>

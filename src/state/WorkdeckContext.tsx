@@ -157,6 +157,7 @@ export function WorkdeckProvider({
   const [loadError, setLoadError] = useState("");
   const [reload, setReload] = useState(0);
   const [notices, setToasts] = useState<ToastItem[]>([]);
+  const nextToastId = useRef(0);
   const [toastNote, setToastNote] = useState<string>();
   const toasts = useMemo(() => notices.some(t => t.noteId && t.noteId !== toastNote)
     ? notices.filter(t => !t.noteId || t.noteId === toastNote) : notices, [notices, toastNote]);
@@ -192,7 +193,7 @@ export function WorkdeckProvider({
   const locateTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const toast = useCallback((message: string, options: ToastOptions = "info", ms = 3600) => {
-    const id = Date.now() + Math.random();
+    const id = ++nextToastId.current;
     const item: ToastItem = typeof options === "string"
       ? { id, message, tone: options } : { id, message, tone: "info", noteId: options.noteId };
     setToasts((list) => [...list.slice(-2), item]);

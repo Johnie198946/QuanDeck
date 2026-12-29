@@ -50,7 +50,7 @@ export function BlockFeedback({ block, optionId, title, context }: { block: Disc
     </div>
     {!context && <p className="qd-visual-feedback-reason">同步到项目后即可直接反馈。</p>}
     {context?.unavailableReason && <p className="qd-visual-feedback-reason">{context.unavailableReason}</p>}
-    {editing && !uncertain && <form className="qd-visual-feedback" onSubmit={event => { event.preventDefault(); if (text.trim()) void submit(editing); }}>
+    {editing && !uncertain && <form className="qd-visual-feedback" data-slot="prompt-box" onSubmit={event => { event.preventDefault(); if (text.trim()) void submit(editing); }}>
       <header><div><strong>{actions[editing]} · {title}</strong><span>只针对这一项，不会确认整套方案。</span></div><button data-qd-dismiss type="button" aria-label="取消本条反馈" disabled={busy} onClick={() => setEditing(null)}><Icon name="close" size={16} /></button></header>
       <label htmlFor={fieldId}>{editing === 'reject' ? '希望换成什么？' : '你希望怎么调整？'}</label>
       <textarea ref={field} id={fieldId} value={text} disabled={busy} onChange={event => { setText(event.target.value); setPending(null); }} placeholder="例如：更安静一些，保留河边散步…" onKeyDown={event => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !event.nativeEvent.isComposing && text.trim()) { event.preventDefault(); void submit(editing); } }} />

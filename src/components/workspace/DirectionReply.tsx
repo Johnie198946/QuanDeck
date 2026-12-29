@@ -142,7 +142,7 @@ export function DirectionReply({ plan, scope, onScope }: { plan: IdeaPlan; scope
       {scoped?.runtime?.submissionIssue && <p className="qd-direction-sent" role="status">这次回复未同步到当前方案。{scoped.source && <button type="button" className="qd-link" onClick={() => openSourceSession(scoped.id)}>查看原回复</button>}</p>}
       <DiscussionMemory session={displayedSession} planId={plan.id} scope={scope} />
       {waiting && <p className="qd-direction-sent" role="status">{snap.agents.find(item => item.id === active?.agentId)?.name || 'AI'} 正在回复…</p>}
-      <form className="qd-direction-reply-line" onSubmit={event => { event.preventDefault(); void send(); }}><textarea id={id} data-direction-input rows={1} maxLength={10000} disabled={busy || !!pendingRequest}
+      <form className="qd-direction-reply-line" data-slot="prompt-box" onSubmit={event => { event.preventDefault(); void send(); }}><textarea id={id} data-direction-input rows={1} maxLength={10000} disabled={busy || !!pendingRequest}
         placeholder={pendingRequest ? '请先处理上方的请求…' : latest ? '继续追问或补充意见…' : '写下你想讨论的问题…'} value={draft.text}
         onChange={e => { remember({ text:e.target.value, messageId:crypto.randomUUID() }); setSent(''); setError(''); if (!uncertain) { setRecovery(undefined); setSource(''); } }}
         onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} />

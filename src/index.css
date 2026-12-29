@@ -1263,6 +1263,8 @@
 }
 .qd-toasts {
   position: fixed;
+  width: max-content;
+  max-width: calc(100vw - 32px);
   left: 50%;
   bottom: 96px;
   transform: translateX(-50%);
@@ -1273,7 +1275,16 @@
   gap: 8px;
   pointer-events: none;
 }
+.qd-toasts[data-scrollable] {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  pointer-events: auto;
+}
 .qd-toast {
+  flex: none;
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: inline-flex;
   align-items: center;
   gap: 8px;

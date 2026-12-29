@@ -209,7 +209,7 @@ function ReplyForm({ snapshot, taskId, entry, draftKey, compact, quietReceipt, o
     {priorComment}
     <HtmlAnnotationChips disabled={sending || !!frozenWire}/>
     {!monitor&&<label htmlFor={inputId}><Icon name="reply" size={16} />回复 {agent}</label>}
-    <div className="qd-result-reply-field">
+    <div className="qd-result-reply-field" data-slot="prompt-box">
       <textarea id={inputId} aria-label={monitor?'回复成果':undefined} rows={monitor ? 1 : 2} maxLength={5000} placeholder="提问、写修改意见，或粘贴截图…" value={draft.text}
         onPaste={event=>{
           if(!monitor || !recipient?.artifactId || draft.messageId)return;

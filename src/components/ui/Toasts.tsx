@@ -1,8 +1,9 @@
-import {useEffect, useState} from 'react';
+import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {AnimatePresence, motion, useIsPresent} from 'motion/react';
 import {useWorkdeck} from '../../state/WorkdeckContext';
 import {Icon} from './Icon';
 import {useReducedEffects} from './useReducedEffects';
+import {keepPromptsClear} from './toastPlacement';
 
 type Notice = {id: number; tone: 'error' | 'info'; message: string};
 
@@ -24,7 +25,12 @@ function ToastStack({items, corner}: {items: Notice[]; corner: boolean}) {
   const reduced = useReducedEffects();
   const [dismissed, setDismissed] = useState<number[]>([]);
   const visible = items.filter(item => !dismissed.includes(item.id));
-  return <div className={'qd-toasts'+(corner?' is-project-space':'')} role="status" aria-live="polite">
+  const stack = useRef<HTMLDivElement>(null);
+  const active = visible.length > 0;
+  useLayoutEffect(() => {
+    if (active && stack.current) return keepPromptsClear(stack.current);
+  }, [active, corner]);
+  return <div ref={stack} className={'qd-toasts'+(corner?' is-project-space':'')} role="status" aria-live="polite">
     <AnimatePresence>
       {visible.map(item => <ToastLine key={item.id} item={item} reduced={reduced}
         close={corner ? () => setDismissed(ids => [...ids.filter(id => items.some(t => t.id === id)), item.id]) : undefined}/>)}
