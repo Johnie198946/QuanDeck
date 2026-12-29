@@ -9,7 +9,7 @@
 .qn-logic-proof ol { padding-inline-start:18px; line-height:1.65; }
 .qn-logic-proof li { margin:5px 0; overflow-wrap:anywhere; }
 .qn-return { margin-block:12px 2px; border-top:1px solid var(--qr-hairline); padding-top:12px; }
-.qn-return>div { color:#2f705a; }
+.qn-return>div { color:var(--qd-blue); }
 .qn-return small { font-size:11px; font-weight:400; color:var(--qr-note); }
 .qn-return-title { display:block; font-size:14px; overflow-wrap:anywhere; }
 .qn-return details button { display:flex; }

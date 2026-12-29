@@ -13,7 +13,7 @@
 .qr-project-books .qr-book-copy>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--qr-copy);overflow-wrap:anywhere}
 .qr-project-books .qr-book-source{position:absolute;bottom:19px;left:calc(var(--w) + 24px);max-width:calc(100% - var(--w) - 45px);color:var(--qr-muted);font-size:12px}
 .qr-book-source span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.qr-project-books button:hover{color:var(--qr-accent,#b74a23)}
+.qr-project-books button:hover{color:var(--qr-accent,var(--qd-blue))}
 @media (prefers-reduced-motion:no-preference){.qr-book-open:hover .qr-book-art img{transform:scale(1.035)}}
 @container (max-width:600px){
  .qr-project-books article{--w:76px}

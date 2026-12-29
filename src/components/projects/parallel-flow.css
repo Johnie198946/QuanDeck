@@ -63,7 +63,7 @@
 .qf-amount {font-variant-numeric:tabular-nums;font-size:12px;color:var(--qr-muted);}
 .qf-stage:not([data-editable]) .qf-caption {grid-area:state;}
 .qf-caption {justify-content:center;gap:6px;font-size:13px;line-height:1.5;white-space:nowrap;color:var(--qr-muted);}
-.qf-stage button.qf-agent[data-state=ready] .qf-caption {color:var(--qr-success);}
+.qf-stage button.qf-agent[data-state=ready] .qf-caption {color:var(--qr-info);}
 .qf-stage button.qf-agent[data-state=blocked] .qf-caption {color:var(--qr-warning);}
 .qf-stage button.qf-agent[data-state=running] .qf-caption {color:var(--qr-info);}
 .qf-open {grid-area:arrow;color:var(--qr-note);transform:rotate(-90deg);transition:transform .16s var(--qr-in);}

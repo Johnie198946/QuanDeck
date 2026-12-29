@@ -28,7 +28,7 @@
 .qd-daily-track { height:20px;position:relative;background:repeating-linear-gradient(90deg,transparent,transparent calc(25% - 1px),var(--line) calc(25% - 1px),var(--line) 25%);border-top:1px solid var(--line);border-bottom:1px solid var(--line); }
 .qd-daily-track > span { position:absolute;height:5px;border-radius:2px; }
 .qd-daily-track .is-planned { top:3px;background:#c7cdd4; }
-.qd-daily-track .is-actual { bottom:3px;background:#5d8974; }
+.qd-daily-track .is-actual { bottom:3px;background:var(--qd-blue-light); }
 .qd-daily-row-footer { margin-top:9px;font-size:11px;color:var(--muted); }
 .qd-daily-row-footer button { font-size:11px; }
 .qd-daily-empty { text-align:center;padding:44px 12px;color:var(--muted); }
@@ -36,16 +36,16 @@
 .qd-daily-legend { display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:20px;font-size:11px;color:var(--muted); }
 .qd-daily-legend > span { display:inline-flex;align-items:center;gap:5px; }
 .qd-daily-legend i { width:12px;height:4px;background:#c7cdd4;border-radius:1px; }
-.qd-daily-legend i.is-actual { background:#5d8974; }
+.qd-daily-legend i.is-actual { background:var(--qd-blue-light); }
 .qd-daily-legend small { flex-basis:100%;font-size:11px;line-height:1.7; }
 @media(max-width:520px) { .qd-daily-sheet { padding:20px;width:calc(100vw - 20px); }.qd-daily-controls { gap:8px; }.qd-daily-controls select { flex:1;max-width:none;width:100px; }.qd-daily-totals { gap:10px; }.qd-daily-totals dd { font-size:20px; }.qd-daily-row-footer { align-items:flex-start; }.qd-daily-row-footer button { white-space:nowrap; } }
 .qd-capacity{margin:0 0 24px;padding:18px 0;border-bottom:1px solid var(--line,#e2e6ea);font-size:13px}
 .qd-capacity-head,.qd-capacity-summary,.qd-capacity-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .qd-capacity-head input{width:98px;border:1px solid var(--line,#e2e6ea);border-radius:6px;padding:5px;background:transparent;color:inherit}
 .qd-capacity-head small,.qd-capacity-actions small,.qd-capacity-preview small{color:var(--muted,#74808b)}
-.qd-capacity-summary{margin:16px 0 10px;gap:22px}.qd-capacity-summary strong{margin-left:5px}.qd-capacity .is-warning{color:#9a650c}
-.qd-capacity-meter{height:5px;background:#edf0f2;border-radius:3px;overflow:hidden}.qd-capacity-meter span{display:block;height:100%;background:#6d9285}.qd-capacity-meter span.is-warning{background:#c69a46}
-.qd-capacity-actions{justify-content:space-between;margin-top:12px}.qd-capacity-conflicts{margin-top:12px}.qd-capacity-conflicts summary{cursor:pointer;color:#9a650c}.qd-capacity-conflicts ul,.qd-capacity-preview ul{list-style:none;padding:0}.qd-capacity-conflicts li,.qd-capacity-preview li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #eef0f2}.qd-capacity-conflicts li small,.qd-capacity-preview li small{flex-shrink:0}.qd-capacity-preview{padding:14px 0 0}.qd-capacity-preview p{color:var(--muted,#74808b);line-height:1.6}
+.qd-capacity-summary{margin:16px 0 10px;gap:22px}.qd-capacity-summary strong{margin-left:5px}.qd-capacity .is-warning{color:var(--qd-violet)}
+.qd-capacity-meter{height:5px;background:#edf0f2;border-radius:3px;overflow:hidden}.qd-capacity-meter span{display:block;height:100%;background:var(--qd-blue-light)}.qd-capacity-meter span.is-warning{background:var(--qd-violet-light)}
+.qd-capacity-actions{justify-content:space-between;margin-top:12px}.qd-capacity-conflicts{margin-top:12px}.qd-capacity-conflicts summary{cursor:pointer;color:var(--qd-violet)}.qd-capacity-conflicts ul,.qd-capacity-preview ul{list-style:none;padding:0}.qd-capacity-conflicts li,.qd-capacity-preview li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #eef0f2}.qd-capacity-conflicts li small,.qd-capacity-preview li small{flex-shrink:0}.qd-capacity-preview{padding:14px 0 0}.qd-capacity-preview p{color:var(--muted,#74808b);line-height:1.6}
 .qd-capacity-conflicts summary{text-align:left}
 @media(max-width:480px){.qd-capacity-head{gap:8px}.qd-capacity-head small{flex-basis:100%}.qd-capacity-conflicts li,.qd-capacity-preview li{flex-wrap:wrap}}
 
@@ -74,7 +74,7 @@ dialog.qd-schedule-dialog {box-sizing:border-box;position:fixed;inset:0;width:mi
 dialog.qd-schedule-dialog::backdrop {background:rgb(0 0 0 / 47%)}
 .qd-when-page {min-width:0;min-height:0;background:white}
 .qd-when-page .qd-when {height:100%}
-.qd-when {--qd-brand:var(--qr-ink,#111);--qd-focus:#222;--qd-line:var(--qr-line,#e6e6e6);--qd-muted:var(--qr-muted,#666);--qd-faint:#bbb;--qd-hover:#f3f3f3;--qd-body:#111;--qd-bg:#fff;--qd-input:#fff;
+.qd-when {--qd-brand:var(--qr-ink,#111);--qd-focus:var(--qd-blue);--qd-line:var(--qr-line,#e6e6e6);--qd-muted:var(--qr-muted,#666);--qd-faint:#bbb;--qd-hover:#f3f3f3;--qd-body:#111;--qd-bg:#fff;--qd-input:#fff;
   box-sizing:border-box;max-height:calc(100dvh - 40px);display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0;overflow:hidden;font:inherit;font-size:14px;color:var(--qd-brand)}
 .qd-when :where(button,input,select) {font:inherit;border:0;color:inherit;background:none;min-width:0;padding:0}
 .qd-when :is(button,select) {cursor:pointer}
@@ -122,11 +122,11 @@ dialog.qd-schedule-dialog::backdrop {background:rgb(0 0 0 / 47%)}
 .qd-when p.qd-when-help {font-size:12px;color:#666;line-height:1.5;margin:10px 0 0}
 .qd-when .qd-time-picker {background:white;color:#111;border-radius:15px;border-color:var(--qd-line);box-shadow:0 6px 24px #0002}
 .qd-when .qd-time-picker>div>button[aria-pressed=true] {color:white;background:#111}
-.qd-when [role=alert] {color:#98381e;font-size:13px;margin-top:6px}
+.qd-when [role=alert] {color:var(--qd-danger);font-size:13px;margin-top:6px}
 .qd-when>footer {border-top:1px solid var(--qd-line);padding:13px 23px;display:flex;align-items:center;gap:6px;justify-content:flex-end}
 .qd-when>footer>button {border-radius:22px;min-height:38px;padding:8px 15px;font-size:13px;font-weight:570}
 .qd-when>footer>button:hover {background:#f5f5f5}
-.qd-when>footer>button.qd-when-remove {margin-right:auto;font-weight:490;color:#6c4641;padding-inline:6px}
+.qd-when>footer>button.qd-when-remove {margin-right:auto;font-weight:490;color:var(--qd-danger);padding-inline:6px}
 .qd-when>footer>button[type=submit] {background:var(--qd-brand);color:white;padding-inline:20px}
 .qd-when>footer>button[type=submit]:hover {background:#303030}
 .qd-when-page .qd-when>header {min-height:52px}

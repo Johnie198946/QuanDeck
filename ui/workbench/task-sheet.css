@@ -112,7 +112,7 @@ html[data-workbench=desktop] .qps-task-options-panel[data-qr-menu] button.qd-del
 }
 .qps-memory-receipt summary::-webkit-details-marker {display:none}
 .qps-memory-receipt summary:hover,.qps-memory-receipt[open] summary {background:var(--qr-hover)}
-.qps-memory-receipt summary:focus-visible {outline:2px solid var(--qr-ink);outline-offset:2px}
+.qps-memory-receipt summary:focus-visible {outline:2px solid var(--qd-blue);outline-offset:2px}
 .qps-memory-receipt summary span {color:var(--qr-muted);font-weight:400}
 .qps-memory-receipt summary svg:last-child {margin-left:auto}
 .qps-memory-receipt[open] summary svg:last-child {transform:rotate(180deg)}

@@ -24,8 +24,8 @@ dialog.qo-dialog.qo-small {width:min(516px,calc(100vw - 24px))}
 .qo-dialog .qo-crumb button:hover {text-decoration:underline}
 .qo-dialog .qo-crumb small {margin-left:auto;font-size:12px;color:var(--qo-secondary)}
 dialog.qo-dialog.qo-review[open] {
-  --qo-accent:var(--qr-success,#24704d);
-  --qo-paper:color-mix(in srgb,#ffc06b 13%,var(--qd-bg));
+  --qo-accent:var(--qd-violet);
+  --qo-paper:color-mix(in srgb,var(--qd-violet-mist) 13%,var(--qd-bg));
   width:min(778px,calc(100vw - 24px));max-height:min(1040px,calc(100dvh - 40px));
 }
 dialog.qo-dialog.qo-review.qo-clarify[open]{width:min(620px,calc(100vw - 24px))}
@@ -87,9 +87,9 @@ dialog.qo-dialog.qo-review.qo-clarify[open]{width:min(620px,calc(100vw - 24px))}
 .qo-dialog > footer .qd-btn {border-radius:24px;font-size:14px;min-height:40px;padding:0 17px}
 .qo-dialog > footer .qd-btn.primary {background:var(--qo-fg);color:var(--qd-bg);margin-left:auto}
 .qo-dialog > footer .qd-btn:disabled {opacity:.4}
-.qo-dialog p[role=alert] {padding:5px 24px;color:var(--qr-danger,#b23830);max-height:68px;overflow:auto}
+.qo-dialog p[role=alert] {padding:5px 24px;color:var(--qr-danger,var(--qd-danger));max-height:68px;overflow:auto}
 .qo-dialog .qo-done {text-align:center;padding:30px 20px}
-.qo-dialog .qo-done svg {margin:0 auto 12px;color:var(--qr-success,#24704d)}
+.qo-dialog .qo-done svg {margin:0 auto 12px;color:var(--qr-success,var(--qd-success))}
 .qo-dialog .qo-done strong {font-size:18px}
 .qo-dialog .qo-done p {margin:8px 0 0;color:var(--qo-secondary)}
 .qo-inbox {display:grid;min-width:0;gap:5px;flex:none;margin:8px 0}

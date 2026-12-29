@@ -1,5 +1,5 @@
 .qd-writing.qd-writing .outlineView{
-  --editorial-ink:#1a3451;--editorial-accent:#3159a0;--editorial-tint:#eff4fc;
+  --editorial-ink:var(--qd-blue-ink);--editorial-accent:var(--qd-blue);--editorial-tint:#eff4fc;
   display:flex;flex-direction:column;min-height:0;flex:1;overflow-wrap:anywhere;font-size:14px;line-height:1.68;
   .outlineScroll{display:block;width:100%;flex:1;overflow:auto;min-height:0;background:var(--sheet);scroll-padding:18px}
   article{width:100%;max-width:852px;margin-inline:auto;padding:clamp(25px,4.8cqw,48px) clamp(23px,6.4cqw,60px) 38px;user-select:text}
@@ -8,16 +8,16 @@
   .outlineLine strong{color:var(--editorial-accent);font-weight:650;display:flex;align-items:center;gap:8px}
   .outlineLine strong:before{content:"";width:24px;height:2px;background:currentColor}
   h1{color:var(--editorial-ink);font-size:clamp(24px,4.4cqw,35px);line-height:1.32;letter-spacing:-.02em;font-weight:680;margin:15px 0 10px;text-wrap:balance}
-  article>header p{font-size:16px;line-height:1.8;color:#455569}
+  article>header p{font-size:16px;line-height:1.8;color:var(--qd-blue-deep)}
   ol{list-style:none;margin:0;padding:0}
   li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(12px,3cqw,28px);border-top:1px solid var(--line);padding:23px 0 21px}
   li>span{font:italic 24px/1.2 Georgia,serif;color:var(--editorial-accent);font-variant-numeric:tabular-nums}
   h2{font-size:18px;font-weight:660;line-height:1.5;letter-spacing:-.01em;color:var(--editorial-ink);margin:0 0 6px}
-  h2 small{display:inline-block;vertical-align:middle;margin-left:9px;font-size:12px;font-weight:550;color:var(--green)}
+  h2 small{display:inline-block;vertical-align:middle;margin-left:9px;font-size:12px;font-weight:550;color:var(--qd-success)}
   li p{font-size:15px;color:var(--ink)}
-  dl{display:grid;gap:4px;margin:11px 0 0;font-size:13px;color:#596778}
+  dl{display:grid;gap:4px;margin:11px 0 0;font-size:13px;color:var(--qd-blue)}
   dl div{display:grid;grid-template-columns:38px minmax(0,1fr)}
-  dt{color:#566679;font-weight:580}dd{margin:0}
+  dt{color:var(--qd-blue);font-weight:580}dd{margin:0}
   .commentLink{margin:8px 0 0 -6px;font-size:13px;gap:5px;padding:3px 6px;min-height:28px;color:var(--editorial-accent)}
   .commentLink:not(:disabled):hover{background:var(--editorial-tint)}
   .outlineField{display:flex;flex-direction:column;align-items:flex-end;margin-top:12px;gap:2px}

@@ -1,3 +1,4 @@
+import {LoadingDots} from '../ui/LoadingDots';
 import {useEffect, useRef, useState} from 'react';
 import {desktopHost} from '../../integration/desktop';
 import type {MaterialRow,MaterialContent} from '../../integration/online';
@@ -87,7 +88,7 @@ function Library({initial,close}:{initial:string;close:()=>void}){
         onClick={()=>setKind(k)}>{k}</button>)}
         <button type="button" disabled={busy} onClick={()=>reload(x=>x+1)}>刷新</button></div>
       <p>只在本机筛选加密索引。打开一项时解密原件，关键词不会发送给 Agent 或共享地点库。</p>
-      <div role="status">{error||(busy?(files.length?'正在解密资料…':'正在读取索引…'):!files.length?'暂无资料，可在「数据管理」中上传。':rows.length?'找到 '+rows.length+' 份资料':'没有匹配的资料。')}</div>
+      <div role="status">{error||(busy?<><LoadingDots/>{files.length?'正在解密资料':'正在读取索引'}</>:!files.length?'暂无资料，可在「数据管理」中上传。':rows.length?'找到 '+rows.length+' 份资料':'没有匹配的资料。')}</div>
       <div className="qd-private-rows">
         {rows.map(file=><button type="button" key={file.id} disabled={busy||!canRead(file.name)}
           onClick={e=>void read(file,e.currentTarget)}>

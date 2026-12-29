@@ -2,7 +2,7 @@
 .qr-agenda button.qr-open-week:hover{background:var(--qr-subtle)}
 dialog.qtimeboard[open]{
   --edge:oklch(.922 0 0);--line:oklch(.946 0 0);--lane:192px;--fg:var(--qr-ink);--dim:var(--qr-muted);
-  --aqua:oklch(.965 .04 195);--blue:oklch(.945 .02 250);--rose:oklch(.945 .027 26);--signal:oklch(.6 .236 26);
+  --aqua:var(--qd-blue-soft);--blue:var(--qd-violet-soft);--rose:var(--qd-danger-soft);--signal:var(--qd-danger);
   padding:0;margin:auto;isolation:isolate;display:flex;flex-direction:column;background:var(--qr-surface,#fff);
   width:min(1620px,calc(100vw - 32px));height:min(640px,max(326px,var(--rows-height)),calc(100dvh - 32px));max-width:none;max-height:none;
   border:none;box-shadow:0 22px 80px #0003;border-radius:16px;overflow:hidden;color:var(--fg);font:400 14px/1.42 var(--font-sans,system-ui)
@@ -33,8 +33,8 @@ dialog.qtimeboard[open]{
 .qtimeboard .qs-switch button{font-size:14px;line-height:16px;padding:0 12px;min-height:24px;border-radius:4px;min-width:38px}
 .qtimeboard .qs-switch button[aria-pressed=true]{background:var(--qr-surface);box-shadow:0 1px 3px #0002}
 .qtimeboard .qs-legend{gap:6px;color:var(--fg);font-size:12px}
-.qtimeboard .qs-legend span{border-radius:4px;padding:2px 6px;line-height:16px;font-weight:450;background:oklch(.89 .05 195)}
-.qtimeboard .qs-legend span+span{background:oklch(.887 .06 250)}
+.qtimeboard .qs-legend span{border-radius:4px;padding:2px 6px;line-height:16px;font-weight:450;background:var(--qd-blue-line)}
+.qtimeboard .qs-legend span+span{background:var(--qd-violet-line)}
 .qtimeboard .qs-count{margin-left:auto;color:var(--fg)}
 .qtimeboard .qs-grid{flex:1;min-height:0;position:relative;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 .qtimeboard :is(.qs-axis,.qs-row){display:flex;width:calc(var(--lane) + var(--day-span));border-bottom:1px solid var(--line)}
@@ -70,12 +70,12 @@ dialog.qtimeboard[open]{
 .qtimeboard button.qs-bar[data-selected=true]{outline:1px solid var(--fg);outline-offset:-1px}
 .qtimeboard .qs-bar i{position:absolute;inset:0 0 0 auto;width:6px;cursor:ew-resize}
 .qtimeboard .qs-bar i:hover{background:#0002}
-.qtimeboard .qs-slots output{background:oklch(.86 .12 195);pointer-events:none;z-index:3}
-.qtimeboard .qs-slots output[data-project=true]{background:oklch(.865 .075 250)}
+.qtimeboard .qs-slots output{background:var(--qd-blue-mist);pointer-events:none;z-index:3}
+.qtimeboard .qs-slots output[data-project=true]{background:var(--qd-violet-mist)}
 .qtimeboard .qs-slots output[data-conflict=true]{background:var(--rose);border-color:var(--signal)}
 .qtimeboard >footer{min-height:60px;border-top:1px solid var(--edge);background:color-mix(in srgb,var(--qr-hover) 54%,var(--qr-surface));font-size:13px;gap:8px}
 .qtimeboard>footer>span{margin-right:auto;color:var(--dim)}
-.qtimeboard>footer strong,.qtimeboard .qs-error,.qtimeboard [data-alert=true]{font-weight:450;color:oklch(.53 .195 26)}
+.qtimeboard>footer strong,.qtimeboard .qs-error,.qtimeboard [data-alert=true]{font-weight:450;color:var(--qd-danger)}
 .qtimeboard>footer>input{height:32px;min-width:0;max-width:24%;padding:0 9px}
 .qtimeboard>footer>input{width:348px}
 .qtimeboard>footer>.qd-link-picker{max-width:25%}

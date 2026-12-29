@@ -26,7 +26,7 @@
 .qmr-feedback-meter {font-size:11px;color:var(--qr-muted,#656962);line-height:1.45;margin:4px 0}
 .qmr-feedback-meter summary {cursor:pointer;width:fit-content}
 .qmr-feedback-meter pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:14dvh;overflow:auto;padding:5px 8px;background:var(--qr-selected,#eeeeeb);font:inherit}
-.qmr-feedback-meter p {color:#91371d;margin:3px 0}
+.qmr-feedback-meter p {color:var(--qd-violet-deep);margin:3px 0}
 @media(max-width:640px){
   .qmr-dialog .qmr-decision {max-height:40dvh;gap:4px}
   .qmr-decision .qmr-source {margin:0}
@@ -42,7 +42,7 @@
 .qmr-decision .qd-result-reply-field .qmr-acceptance-host:empty {display:none}
 .qmr-reply-screenshots {display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:12px;}
 .qmr-reply-screenshots label {position:relative;display:inline-flex;align-items:center;gap:5px;padding:5px 8px;border-radius:99px;background:#f1f2ef;cursor:pointer;}
-.qmr-reply-screenshots label:focus-within {outline:2px solid #255cba;}
+.qmr-reply-screenshots label:focus-within {outline:2px solid var(--qd-blue);}
 .qmr-reply-screenshots input {position:absolute;inset:0;opacity:0;width:100%;cursor:pointer;}
 .qmr-reply-screenshots button,.qmr-reply-screenshots span {padding:3px 7px;border:1px solid #dddfd9;border-radius:99px;}
 

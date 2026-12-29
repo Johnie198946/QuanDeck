@@ -13,9 +13,9 @@ html[data-selection-toolbar] .qd-launch { display: none; }
   place-items: center;
   color: #f5faff;
   background:
-    radial-gradient(ellipse 48% 58% at 50% 42%, #115483 0, #09204b 32%, transparent 87%),
-    radial-gradient(ellipse at 4% 63%, #101e48, transparent 52%),
-    radial-gradient(ellipse at 93% 29%, #052744, transparent 51%),
+    radial-gradient(ellipse 48% 58% at 50% 42%, #1a2f55 0, #0f1831 32%, transparent 87%),
+    radial-gradient(ellipse at 4% 63%, #121229, transparent 52%),
+    radial-gradient(ellipse at 93% 29%, #08182c, transparent 51%),
     #040b1b;
   font: 400 14px/1.6 var(--font-sans, -apple-system, system-ui, "PingFang SC", "Microsoft YaHei", sans-serif);
   -webkit-font-smoothing: antialiased;
@@ -52,7 +52,7 @@ html[data-selection-toolbar] .qd-launch { display: none; }
   aspect-ratio: 1;
   --qd-brand: #f1fbff;
   border-radius: 50%;
-  background: radial-gradient(circle, #06182f 7%, #0b2344 20%, #0e3364c9 38%, #256cdc44 50%, transparent 66%);
+  background: radial-gradient(circle, #0b172e 7%, #152444 20%, #243a64c9 38%, #526da644 50%, transparent 66%);
 }
 
 .qd-signal-core::before,
@@ -63,6 +63,7 @@ html[data-selection-toolbar] .qd-launch { display: none; }
   inset: 0;
   mix-blend-mode: screen;
   background: center / contain no-repeat url('../../assets/launch/corona.webp');
+  filter: hue-rotate(14deg) saturate(.76);
 }
 
 .qd-signal-core::after {
@@ -81,7 +82,7 @@ html[data-selection-toolbar] .qd-launch { display: none; }
   position: absolute;
   inset: 8%;
   border-radius: 50%;
-  background: radial-gradient(closest-side, transparent 67%, #158fff38 87%, #53e5ff66 97%, #bcffff 99%, transparent);
+  background: radial-gradient(closest-side, transparent 67%, #819ed338 87%, #a9c6f066 97%, #e2efff 99%, transparent);
   opacity: 0;
 }
 
@@ -96,7 +97,7 @@ html[data-selection-toolbar] .qd-launch { display: none; }
 .qd-signal-orbit::before {
   content: "";
   border-radius: 50%;
-  background: conic-gradient(transparent 4%, #4d95ff35 27%, #80e7ff 49%, white 50%, transparent 51% 63%, #237bff80 82%, #93faff 97%, white);
+  background: conic-gradient(transparent 4%, #95aadb35 27%, #a8c8f4 49%, white 50%, transparent 51% 63%, #9187c380 82%, #d8cdf9 97%, white);
   mask-image: radial-gradient(closest-side, transparent calc(100% - 2px), black calc(100% - 1px));
 }
 
@@ -104,9 +105,9 @@ html[data-selection-toolbar] .qd-launch { display: none; }
   content: "";
   inset: -14%;
   background:
-    radial-gradient(ellipse 12% 1% at 50% 11%, white, #85f7ff99 26%, transparent),
-    radial-gradient(circle at 50% 11%, white .7%, #adffff 1.15%, #24dcffad 2.6%, #118afe44 6%, transparent 12%),
-    radial-gradient(circle at 50% 89%, white .45%, #7edfff 1%, #3883ff7a 3%, transparent 8%);
+    radial-gradient(ellipse 12% 1% at 50% 11%, white, #c9dffd99 26%, transparent),
+    radial-gradient(circle at 50% 11%, white .7%, #e3edff 1.15%, #a6c2f2ad 2.6%, #869ed144 6%, transparent 12%),
+    radial-gradient(circle at 50% 89%, white .45%, #cfbff5 1%, #9483c17a 3%, transparent 8%);
 }
 
 .qd-signal-core > .qd-mark {
@@ -114,35 +115,39 @@ html[data-selection-toolbar] .qd-launch { display: none; }
   width: 17%;
   height: auto;
   translate: 4% 3%;
-  filter: drop-shadow(0 0 10px #47cfff99) drop-shadow(0 0 24px #1487ff99);
+  filter: drop-shadow(0 0 10px #a0b9e999) drop-shadow(0 0 24px #8a8dca99);
 }
 
-/* The two sheets move in opposite directions behind the projected orbits.
-   Overscan keeps the edges covered while the wave banks in perspective. */
-.qd-signal-current, .qd-signal-field {
+/* Fixed points of light also work while the worker loads or when offscreen
+   rendering is unavailable. Only their brightness changes. */
+.qd-signal-sky, .qd-signal-field {
   pointer-events: none;
   position: absolute;
   top: 50%;
   left: 0;
   width: 100%;
+  height: 125dvh;
   translate: 0 -50%;
   mix-blend-mode: screen;
 }
-.qd-signal-current {
-  height: calc(var(--qd-signal-size) * 1.7);
-  mask-image: linear-gradient(90deg, #000c, black 23%, transparent 50%, black 77%, #000c);
-}
-.qd-signal-current::before, .qd-signal-current::after {
+.qd-signal-sky::before, .qd-signal-sky::after {
   content: "";
   position: absolute;
-  inset: 0 -18%;
-  background: url('../../assets/launch/currents.webp') center / 100% 100% no-repeat;
-  mix-blend-mode: screen;
+  inset: 0;
+  opacity: .42;
+  background:
+    radial-gradient(circle at 6% 37%, #e3faff 1px, #7998cb88 1.5px, transparent 7px),
+    radial-gradient(circle at 16% 64%, #acccff 1px, #617da866 2px, transparent 7px),
+    radial-gradient(circle at 24% 45%, #c4edff 1px, transparent 2px),
+    radial-gradient(circle at 31% 26%, #b6cff5 1px, #6b8bc780 1.5px, transparent 5px),
+    radial-gradient(circle at 37% 77%, #a4ceff 1px, transparent 2px),
+    radial-gradient(circle at 64% 38%, #c9ceff 1px, #9d89c655 2px, transparent 8px),
+    radial-gradient(circle at 78% 68%, #c8ecff 1px, transparent 2px),
+    radial-gradient(circle at 85% 24%, #83a7ff 1px, transparent 2px),
+    radial-gradient(circle at 92% 57%, #d1faff 1px, #9db3e266 1.5px, transparent 7px);
 }
-.qd-signal-current::before { transform: rotate(-11deg); opacity: .86; }
-.qd-signal-current::after { transform: rotate(8deg) scale(-1, .77); opacity: .5; }
+.qd-signal-sky::after { rotate: 180deg; opacity: .35; }
 .qd-signal-field {
-  height: 125dvh;
   mask-image: radial-gradient(ellipse calc(var(--qd-signal-size) * .62) calc(var(--qd-signal-size) * .5)
     at 50% calc(50% + var(--qd-signal-size) * .62), transparent 14%, #0001 43%, black);
 }
@@ -174,10 +179,10 @@ html[data-motion="reduced"] .qd-signal-field { display: none; }
   display: block;
   width: 138px;
   height: 2px;
-  background: linear-gradient(90deg, transparent, #377cf2 26%, #9dfaff 50%, #388dff 74%, transparent);
+  background: linear-gradient(90deg, transparent, #7998cf 26%, #d3dfff 50%, #9c8bc5 74%, transparent);
   margin: 16px auto 0;
   border-radius: 100%;
-  box-shadow: 0 0 11px #228efc66;
+  box-shadow: 0 0 11px #859fce66;
 }
 
 .qd-launch[data-failed] { --qd-signal-size: clamp(132px, 31dvh, 260px); }
@@ -202,7 +207,7 @@ html[data-motion="reduced"] .qd-signal-field { display: none; }
   cursor: pointer;
 }
 .qd-launch .qd-launch-copy button:hover { background: white; }
-.qd-launch-copy button:focus-visible { outline: 2px solid #8beaff; outline-offset: 4px; }
+.qd-launch-copy button:focus-visible { outline: 2px solid #b6c7e4; outline-offset: 4px; }
 
 @media (prefers-reduced-motion: no-preference) {
   html[data-motion="system"] .qd-launch:not([data-failed]) {
@@ -210,25 +215,17 @@ html[data-motion="reduced"] .qd-signal-field { display: none; }
     .qd-signal-core::after { animation: qd-signal-drift 6s linear 3; }
     .qd-signal-orbit { animation: qd-signal-orbit 2.25s linear 8; }
     .qd-signal-pulse { animation: qd-signal-pulse 2.25s ease-out 6; }
-    .qd-signal-current::before { animation: qd-wave-near 6s linear 3; }
-    .qd-signal-current::after { animation: qd-wave-far 9s linear 2; }
+    .qd-signal-sky::before { animation: qd-starlight 3s ease-in-out 6; }
+    .qd-signal-sky::after { animation: qd-starlight 4.5s ease-in-out 4 reverse; }
     [role="status"]::after { animation: qd-signal-sweep 1.65s ease-in-out 6; }
   }
 }
 @keyframes qd-signal-turn { to { transform: rotate(1turn); } }
 @keyframes qd-signal-drift { to { transform: scale(.91) rotate(-418deg); } }
 @keyframes qd-signal-orbit { to { transform: rotate(397deg); } }
-@keyframes qd-wave-near {
-  0%, 100% { transform: translate(0, 0) rotate(-11deg) scale(1); }
-  25% { transform: translate(-8%, -4%) rotate(-6deg) scale(1.08, .91); opacity: .7; }
-  50% { transform: translate(0, 0) rotate(3deg) scale(1.12, 1.08); }
-  75% { transform: translate(8%, 6%) rotate(-5deg) scale(1.04, 1.22); opacity: 1; }
-}
-@keyframes qd-wave-far {
-  0%, 100% { transform: translate(0, 0) rotate(8deg) scale(-1, .77); }
-  25% { transform: translate(10%, 8%) rotate(-3deg) scale(-1.1, 1.06); opacity: .68; }
-  50% { transform: translate(0, 0) rotate(-16deg) scale(-1.04, .94); }
-  75% { transform: translate(-9%, -9%) rotate(-2deg) scale(-1.15, 1.23); opacity: .32; }
+@keyframes qd-starlight {
+  25% { opacity: .18; }
+  72% { opacity: .7; }
 }
 @keyframes qd-signal-pulse {
   0%,10% { opacity: 0; transform: scale(.27); }

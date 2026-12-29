@@ -56,12 +56,12 @@
 
 .qds-start-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:20px}
 .qds-start-options>button{
-  --mid:#ab6c1a;display:flex;align-items:center;text-align:left;position:relative;gap:12px;border-radius:16px;
-  min-height:87px;padding:17px 14px;color:var(--qr-copy);background:#fff7e8;line-height:1.35;justify-content:start;overflow:hidden;
+  --mid:var(--qd-violet);display:flex;align-items:center;text-align:left;position:relative;gap:12px;border-radius:16px;
+  min-height:87px;padding:17px 14px;color:var(--qr-copy);background:var(--qd-violet-wash);line-height:1.35;justify-content:start;overflow:hidden;
 }
-.qds-start-options>button:nth-child(2){background:#eff4ff;--mid:#46649b}
-.qds-start-options>button:nth-child(3){background:#fff1e7;--mid:#b4552a}
-.qds-start-options>button:nth-child(4){background:#f6f1fc;--mid:#8651aa}
+.qds-start-options>button:nth-child(2){background:#eff4ff;--mid:var(--qd-blue)}
+.qds-start-options>button:nth-child(3){background:var(--qd-violet-soft);--mid:var(--qd-violet)}
+.qds-start-options>button:nth-child(4){background:var(--qd-soft-gradient);--mid:var(--qd-blue-deep)}
 .qds-start-options>button>svg:first-child{width:clamp(36px,3.25vw,50px);height:auto}
 .qds-start-options>button>svg:last-child{position:absolute;top:12px;right:11px;color:var(--mid);opacity:.76}
 .qds-start-options>button:is(:hover,:focus-visible,[aria-pressed=true]){box-shadow:0 0 0 1px color-mix(in srgb,var(--mid) 35%,transparent) inset}
@@ -149,13 +149,13 @@ dialog.qds-add-source[open]{width:min(430px,93vw);padding:22px}
 
 .qds-capture-tools .qds-inline-owner{display:inline-flex;align-items:center;flex:none;gap:6px;max-width:108px;color:var(--qr-secondary,#68635f);background:#f6f5f4;border:none;border-radius:20px;padding:8px;cursor:pointer}
 .qds-capture-tools .qds-inline-owner span{font-size:12px;line-height:1.35;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.qds-capture-tools .qds-inline-owner:hover{background:#eee9e3;color:#a34820}
+.qds-capture-tools .qds-inline-owner:hover{background:var(--qd-blue-soft);color:var(--qd-blue)}
 .qds-capture-action{display:inline-flex;align-items:stretch;flex:none;background:var(--qr-copy);color:white;border-radius:22px}
 .qds-start .qds-prompt .qds-capture-action .qr-primary-action{min-width:90px;padding-inline:15px 10px;white-space:nowrap;border-radius:22px 0 0 22px;background:transparent}
 .qds-capture-switch{position:relative;display:grid;place-items:center;width:32px;border-radius:0 22px 22px 0}
 .qds-capture-switch::before{content:'';height:15px;width:1px;background:currentColor;opacity:.32;position:absolute;left:0}
 .qds-capture-switch select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-.qds-capture-switch:focus-within{outline:2px solid var(--qr-copper);outline-offset:2px}
+.qds-capture-switch:focus-within{outline:2px solid var(--qd-blue);outline-offset:2px}
 .qds-capture-switch:hover,.qds-start .qds-prompt .qds-capture-action .qr-primary-action:hover:enabled{background:color-mix(in srgb,var(--qr-copy) 88%,white)}
 .qds-start.compact .qds-prompt textarea{min-width:140px}
 @container (max-width:1040px){

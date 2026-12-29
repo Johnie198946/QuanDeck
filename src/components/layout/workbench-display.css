@@ -2,7 +2,7 @@
 .qd-window-toggle { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; color: var(--qd-muted); border-radius: 6px; flex: none; }
 .qd-window-toggle:hover, .qd-window-toggle[aria-pressed="true"] { color: var(--qd-brand); background: var(--qd-brand-soft); }
 .qd-window-toggle:disabled { opacity: .5; }
-.qd-window-toggle:focus-visible { outline: 2px solid var(--qd-brand); outline-offset: 3px; }
+.qd-window-toggle:focus-visible { outline: 2px solid var(--qd-blue); outline-offset: 3px; }
 @media (max-width: 959px) { .qd-window-toggle { display: none; } }
 @media (min-width: 960px) and (max-width: 1279px) {
   .qd-app .qd-grid:not(.has-ws) { grid-template-columns: minmax(0, 1fr) 300px; }

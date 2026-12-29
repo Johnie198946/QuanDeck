@@ -5,6 +5,6 @@
 .qd-subtask:focus-within > .qd-delete-work,
 .qd-delete-work:focus-visible { opacity: 1; pointer-events: auto; }
 .qd-delete-work:hover { color: var(--qd-error); background: var(--qd-bg-soft, #f8f3f1); }
-.qd-delete-work:focus-visible { outline: 2px solid var(--qd-brand); outline-offset: 2px; }
+.qd-delete-work:focus-visible { outline: 2px solid var(--qd-blue); outline-offset: 2px; }
 @media (hover: none), (pointer: coarse) { .qd-delete-work { opacity: 1; pointer-events: auto; min-width: 36px; min-height: 36px; } }
 @media (prefers-reduced-motion: reduce) { .qd-delete-work { transition: none; } }

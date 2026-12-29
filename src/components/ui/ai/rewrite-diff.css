@@ -8,14 +8,14 @@
 }
 .qd-rewrite-copy[data-compact] {display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding-block:8px}
 .qd-rewrite-copy .qd-rewrite-change {
-  padding:2px 1px;border-radius:4px;box-decoration-break:clone;font:inherit;color:var(--qr-success);
-  background:color-mix(in srgb,var(--qr-success) 10%,var(--qr-surface));
+  padding:2px 1px;border-radius:4px;box-decoration-break:clone;font:inherit;color:var(--qd-blue);
+  background:color-mix(in srgb,var(--qd-blue) 10%,var(--qr-surface));
 }
 .qd-rewrite-copy button.qd-rewrite-change {
   min-width:28px;max-width:100%;padding:3px 9px;border-radius:7px;white-space:pre-wrap;text-align:start;cursor:pointer;
 }
 .qd-rewrite-copy .qd-rewrite-change[data-current=true] {
-  background:color-mix(in srgb,var(--qr-success) 14%,var(--qr-surface));
+  background:color-mix(in srgb,var(--qd-blue) 14%,var(--qr-surface));
   text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1.5px;
 }
 .qd-rewrite-change:empty {

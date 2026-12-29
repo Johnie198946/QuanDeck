@@ -68,7 +68,7 @@
 .qs-stay-lines {display:grid;gap:6px;color:var(--stay-sub);font-size:13px;}
 .qs-stay-lines>span {display:flex;align-items:flex-start;gap:7px;min-width:0;}
 .qs-stay-lines svg {margin-block-start:2px;}
-.qs-stay-lines [data-natural=true] {color:#196348;font-weight:600;}
+.qs-stay-lines [data-natural=true] {color:var(--qd-blue-deep);font-weight:600;}
 .qs-stay-price {font-size:14px;}
 .qs-stay-actions {flex-wrap:wrap;padding-top:3px;margin-block-start:auto;}
 .qs-stay-actions :is(a,button) {font-size:12px;min-height:32px;padding-inline:10px;white-space:nowrap;}

@@ -1,20 +1,11 @@
 import { useId, useState } from "react";
 import { isDiscussionChart, type DiscussionChart } from "../../data/discussionPresentation";
+import { chartColors as palette } from "../ui/chartColors";
 import "./note-answer-chart.css";
 
 const styles = { bar: "柱状图", line: "折线图", area: "面积图", donut: "环形图", dot: "点图" };
 type ChartStyle = keyof typeof styles;
 export type NoteChartData = Omit<DiscussionChart, "type"> & { type: ChartStyle };
-const palette = [
-  "#3166ad",
-  "#b15b3a",
-  "#40816e",
-  "#8564a4",
-  "#ad781d",
-  "#496665",
-  "#a44c73",
-  "#5f733b",
-];
 const color = (index: number) => palette[index % palette.length];
 
 export function readNoteChart(source: string): NoteChartData | undefined {

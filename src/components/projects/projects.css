@@ -102,7 +102,7 @@
 .qd-memory-feedback { font-size:12px; color:var(--qd-muted); }
 .qd-memory-views { display:flex; flex-wrap:wrap; gap:8px; margin-top:20px; }
 .qd-memory-views button { padding:8px 12px; border:1px solid var(--qd-line-soft); border-radius:8px; font-size:14px; }
-.qd-memory-views button[aria-pressed="true"] { color:var(--qd-accent); border-color:currentColor; font-weight:600; }
+.qd-memory-views button[aria-pressed="true"] { color:var(--qd-brand); border-color:currentColor; font-weight:600; }
 .qd-memory-search { margin-top:20px; }
 .qd-memory-search label { display:grid; gap:8px; font-size:14px; }
 .qd-memory-search input { width:100%; min-width:0; padding:12px; border:1px solid var(--qd-line-soft); border-radius:8px; }
@@ -112,7 +112,7 @@
 .qd-memory-search li button { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; padding:12px 0; width:100%; text-align:left; }
 .qd-memory-search li strong { font-weight:500; overflow-wrap:anywhere; }
 .qd-memory-search li span { color:var(--qd-muted); font-size:12px; }
-.qd-memory-search li button[aria-pressed="true"] strong { color:var(--qd-accent); text-decoration:underline; }
+.qd-memory-search li button[aria-pressed="true"] strong { color:var(--qd-brand); text-decoration:underline; }
 .qd-memory-pages { display:flex; justify-content:space-between; gap:12px; margin-top:12px; }
 .qd-memory-reflection { margin-top:20px; font-size:14px; line-height:1.7; overflow-wrap:anywhere; }
 .qd-memory-reflection > p { color:var(--qd-muted); margin:12px 0; }
@@ -134,6 +134,6 @@
 .qd-lesson-effects p { color:var(--qd-muted); }
 .qd-lesson-effects > [role=group] { display:grid; gap:6px; }
 .qd-lesson-effects-actions,.qd-lesson-effects form { display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px; }
-.qd-lesson-effects-actions [aria-pressed=true] { border-color:currentColor; color:var(--qd-accent); }
+.qd-lesson-effects-actions [aria-pressed=true] { border-color:currentColor; color:var(--qd-brand); }
 .qd-lesson-effects label { display:grid; gap:4px; flex:1 1 12rem; min-width:0; }
 .qd-lesson-effects input { min-width:0; width:100%; padding:8px; border:1px solid var(--qd-line-soft); border-radius:6px; }

@@ -43,18 +43,18 @@ export function explorerFootfalls(marker: SVGGElement) {
 
 function WalkingLeg({near}: {near?: boolean}) {
   return <g>
-    <path data-explorer-leg="" fill="none" stroke={near ? '#584535' : '#44372e'} strokeWidth="8.5" strokeLinecap="round"/>
+    <path data-explorer-leg="" fill="none" stroke={near ? 'var(--qd-blue-deep)' : 'var(--qd-violet-ink)'} strokeWidth="8.5" strokeLinecap="round"/>
     <g data-explorer-foot="">
       <path d="M-3 -5.5 Q-.3 -6.7 2.8 -4.9 L5.6 -3.9 Q7 -3.2 6.1 -1.2 Q3.9 .5 -3 -.3 Q-4.6 -.6 -4.1 -2.1Z"
-        fill={near ? '#966a47' : '#79553d'} stroke="#4d3629" strokeWidth="1.2"/>
-      <path d="M-3 -.9 Q1.5 .1 5.3 -1.1" fill="none" stroke="#47342b" strokeWidth=".85"/>
+        fill={near ? 'var(--qd-violet-light)' : 'var(--qd-violet)'} stroke="var(--qd-violet-ink)" strokeWidth="1.2"/>
+      <path d="M-3 -.9 Q1.5 .1 5.3 -1.1" fill="none" stroke="var(--qd-violet-ink)" strokeWidth=".85"/>
     </g>
   </g>;
 }
 
 export function ResearchExplorer() {
   return <g aria-hidden="true" pointerEvents="none">
-    <ellipse cy="1" rx="11.5" ry="3.1" fill="#493f2f" opacity=".24"/>
+    <ellipse cy="1" rx="11.5" ry="3.1" fill="var(--qd-violet-ink)" opacity=".24"/>
     <g className="qs-story-idle">
       <svg x="-20.5" y="-55.5" width="41" height="57" viewBox="0 0 164 228" overflow="hidden">
         <image className="qs-researcher-sheet" href={sheet} width="656" height="228"/>

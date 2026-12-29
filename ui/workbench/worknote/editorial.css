@@ -1,8 +1,8 @@
 /* Keep chapter numbers and the jacket out of the selectable manuscript. */
 .qd-writing.qd-writing .paperArea{
- [data-edition=study]{--edition-ink:#1a3451;--edition-tint:#eff4fc;--edition-accent:#3159a0;--edition-rule:#d8e2f1}
- [data-edition=briefing]{--edition-ink:#372340;--edition-tint:#f7f1f7;--edition-accent:#784b74;--edition-rule:#e4dae6}
- [data-edition=management]{--edition-ink:#163b33;--edition-tint:#edf6f2;--edition-accent:#256656;--edition-rule:#d5e3dc}
+ [data-edition=study]{--edition-ink:var(--qd-blue-ink);--edition-tint:#eff4fc;--edition-accent:var(--qd-blue);--edition-rule:#d8e2f1}
+ [data-edition=briefing]{--edition-ink:var(--qd-violet-ink);--edition-tint:#f7f1f7;--edition-accent:var(--qd-violet);--edition-rule:#e4dae6}
+ [data-edition=management]{--edition-ink:var(--qd-blue-ink);--edition-tint:var(--qd-blue-soft);--edition-accent:var(--qd-blue);--edition-rule:var(--qd-blue-line)}
  .editionPlate{width:clamp(96px,16cqw,173px);aspect-ratio:1.62;object-fit:cover;border-radius:5px;user-select:none;pointer-events:none;flex:none}
  .paper[data-edition]{
    .pageLead{padding:clamp(21px,3.1cqw,36px) 0;gap:22px;border-bottom:1.5px solid var(--edition-ink)}

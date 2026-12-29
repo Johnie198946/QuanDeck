@@ -27,7 +27,7 @@
 .qbc-attachment{min-width:0}
 .qbc-card :is(button,input,textarea,select,a):focus-visible{outline:2px solid #545b52;outline-offset:2px}
 .qbc-card button:disabled{cursor:default;opacity:.55}
-.qbc-card [role=alert]{color:#942d23;overflow-wrap:anywhere;font-size:13px}
+.qbc-card [role=alert]{color:var(--qd-danger);overflow-wrap:anywhere;font-size:13px}
 .qat-detail .qbc-acceptance .qbc-criteria{height:auto;overflow:visible;border:0;box-shadow:none;background:transparent;border-radius:0;list-style:disc;padding:0 0 0 1.25em;margin:0}
 .qat-detail .qbc-criteria>li{position:static;border:0;margin:4px 0}
 .qbc-acceptance .qbc-empty{margin:0}
@@ -66,8 +66,8 @@
 .qbg-actions{padding:8px var(--qdc-inset);display:flex;justify-content:flex-end;gap:7px;background:#fafaf9;border-top:1px solid #e9e9e6}
 .qbg-card .qbg-actions button{padding:5px 10px;cursor:pointer;background:transparent;border:1px solid transparent;border-radius:5px;font:520 12px/1.4 var(--font-sans,sans-serif);color:#555653}
 .qbg-card .qbg-actions button:hover{background:#ececea}
-.qbg-card .qbg-actions .qbg-save{background:#3076ba;color:white}
-.qbg-card .qbg-actions .qbg-save:hover{background:#245b90}
+.qbg-card .qbg-actions .qbg-save{background:var(--qd-blue);color:white}
+.qbg-card .qbg-actions .qbg-save:hover{background:var(--qd-blue-deep)}
 .qbg-editor p[role=alert]{padding:0 var(--qdc-inset)}
 .qbg-picker{position:fixed;z-index:1200;display:flex;flex-direction:column;box-sizing:border-box;overflow:hidden;background:#fff;border:1px solid #dbdbd8;border-radius:7px;box-shadow:0 5px 18px #20202024;font:400 13px/1.4 var(--font-sans,sans-serif);color:#2e302c}
 .qbg-picker input{width:100%;flex:none;padding:9px;border:0;border-bottom:1px solid #e8e9e6;outline:0;background:#fafaf9;color:inherit;box-sizing:border-box}
@@ -90,7 +90,7 @@
 .qbc-image-tile {display:grid;place-content:center;justify-items:center;gap:4px;position:relative;min-width:0;min-height:0;overflow:hidden;background:#eef0ec;color:#5e655e;font-size:11px}
 .qbc-image-tile img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .qbc-image-tile span {padding:0 5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
-.qbc-image-tile:focus-visible {z-index:1;outline:3px solid #2665ac;outline-offset:-3px}
+.qbc-image-tile:focus-visible {z-index:1;outline:3px solid var(--qd-blue);outline-offset:-3px}
 @container (max-width:380px) {.qbc-image-gallery {grid-template-columns:minmax(0,1fr)}}
 .qd-discussion-dialog.qbc-image-dialog {padding:0;width:min(980px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto}
 .qbc-image-dialog::backdrop {background:#1b211d99}
@@ -101,7 +101,7 @@
 .qbc-criteria-editor {display:grid;gap:8px}
 .qbc-criteria-editor label {color:#646b64;font-size:12px}
 .qbc-criteria-editor textarea {width:100%;resize:vertical;min-height:100px;padding:10px;border:1px solid #d8ded8;border-radius:8px;line-height:1.6}
-.qbc-criteria-editor textarea:focus-visible {outline:2px solid #2665ac;outline-offset:1px}
+.qbc-criteria-editor textarea:focus-visible {outline:2px solid var(--qd-blue);outline-offset:1px}
 .qbc-criteria-actions {display:flex;justify-content:flex-end;gap:8px}
 .qbc-criteria-editor {padding:4px var(--qdc-inset) 16px}
 .qbc-criteria .qbg-copy {margin:0}

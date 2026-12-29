@@ -28,7 +28,7 @@ dialog.qm-context::backdrop {background:#0006}
 .qm-ctx-row {display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}
 .qm-ctx-row h3 {font-size:16px;font-weight:660;line-height:1.45;display:flex;align-items:center;gap:9px}
 .qm-ctx-goal .qm-ctx-row h3 {font-size:22px;letter-spacing:-.45px;gap:10px}
-.qm-ctx-goal .qm-ctx-row h3 svg {padding:9px;box-sizing:content-box;border-radius:50%;background:#ffefce;flex:none}
+.qm-ctx-goal .qm-ctx-row h3 svg {padding:9px;box-sizing:content-box;border-radius:50%;background:var(--qd-violet-soft);flex:none}
 .qm-ctx-goal>p {font-size:15px;line-height:1.65;white-space:pre-wrap;margin-top:13px}
 .qm-ctx-goal>small {display:block;margin-top:12px}
 .qm-context .qm-ctx-row button.qm-ctx-action,.qm-context .qm-ctx-ledger .qm-ctx-back {display:inline-flex;align-items:center;gap:5px;border-radius:22px;padding:5px 10px;font-weight:530;font-size:12px;background:#f5f5f5}
@@ -50,11 +50,11 @@ dialog.qm-context::backdrop {background:#0006}
 .qm-ctx-section details>.qm-ctx-muted {overflow-wrap:anywhere;margin:3px 0 8px}
 .qm-ctx-kicker {font-size:12px;color:var(--muted)}
 .qm-ctx-summary,.qm-ctx-next {font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;color:#474747}
-.qm-ctx-next {color:#325c48}
+.qm-ctx-next {color:var(--qd-blue-deep)}
 .qm-ctx-badge {font-size:12px;font-weight:535;background:#f2f2f2;color:#333;border-radius:22px;padding:4px 10px;white-space:nowrap}
-.qm-ctx-badge:is([data-state=reply_pending],[data-state=in_review],[data-state=waiting_input],[data-state=waiting_permission]) {background:#fff0d4;color:#755013}
-.qm-ctx-badge:is([data-state=done],[data-state=accepted],[data-state=query_complete],[data-state=updated],[data-state=reply_confirmed]) {background:#e6f3e8;color:#25563d}
-.qm-ctx-badge:is([data-state=blocked],[data-state=changes_requested],[data-state=needs_revalidation],[data-state=failed]) {background:#ffebe6;color:#953722}
+.qm-ctx-badge:is([data-state=reply_pending],[data-state=in_review],[data-state=waiting_input],[data-state=waiting_permission]) {background:var(--qd-violet-soft);color:var(--qd-violet-deep)}
+.qm-ctx-badge:is([data-state=done],[data-state=accepted],[data-state=query_complete],[data-state=updated],[data-state=reply_confirmed]) {background:var(--qd-success-soft);color:var(--qd-success)}
+.qm-ctx-badge:is([data-state=blocked],[data-state=changes_requested],[data-state=needs_revalidation],[data-state=failed]) {background:var(--qd-danger-soft);color:var(--qd-danger)}
 .qm-context .qm-ctx-board button.qm-ctx-jump {display:inline-flex;gap:8px;align-items:center;background:var(--ink);border-radius:24px;color:white;padding:10px 18px;font-size:13px;font-weight:590;margin:18px 0 10px}
 .qm-ctx-ledger {height:100%}
 .qm-ctx-pager {display:flex;justify-content:space-between;gap:7px;padding:12px;font-size:12px}
@@ -64,7 +64,7 @@ dialog.qm-context::backdrop {background:#0006}
 .qm-ctx-detail>section {border-top:1px solid var(--line);padding-top:16px;margin-top:18px}
 .qm-ctx-detail>section>:is(h4,.qm-ctx-row) {margin-bottom:8px}
 .qm-ctx-detail h4 {font-weight:630;font-size:14px}
-.qm-ctx-detail p.qm-ctx-next {margin-top:16px;display:block;padding:10px 14px;background:#ecf4ee;border-radius:10px}
+.qm-ctx-detail p.qm-ctx-next {margin-top:16px;display:block;padding:10px 14px;background:var(--qd-blue-soft);border-radius:10px}
 .qm-ctx-detail .qm-ctx-point {margin-top:12px}
 .qm-ctx-point[data-old=true] {color:#747474}
 .qm-ctx-point>small {display:block;margin-bottom:4px}
@@ -85,9 +85,9 @@ dialog.qm-context::backdrop {background:#0006}
 .qm-ctx-edit>div,.qm-ctx-alert {display:flex;gap:9px;justify-content:flex-end;align-items:center;flex-wrap:wrap;font-size:13px;margin-top:11px}
 .qm-context .qm-ctx-edit button,.qm-context .qm-ctx-alert button {border-radius:20px;padding:7px 13px;font-weight:550}
 .qm-context .qm-ctx-edit button.qm-ctx-save,.qm-context .qm-ctx-alert button:first-child {color:#fff;background:var(--ink)}
-.qm-context .qm-ctx-edit button.qm-ctx-revoke {color:#a63d2c;margin-right:auto}
-.qm-ctx-edit [role=alert] {font-size:13px;color:#98301e}
-.qm-context .qm-ctx-alert {position:absolute;inset:auto 0 0;z-index:3;background:#fff8ec;padding:12px 20px;box-shadow:0 -5px 20px #0001}
+.qm-context .qm-ctx-edit button.qm-ctx-revoke {color:var(--qd-blue-deep);margin-right:auto}
+.qm-ctx-edit [role=alert] {font-size:13px;color:var(--qd-danger)}
+.qm-context .qm-ctx-alert {position:absolute;inset:auto 0 0;z-index:3;background:var(--qd-danger-soft);padding:12px 20px;box-shadow:0 -5px 20px #0001}
 .qm-ctx-foot {position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 26px;min-height:50px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}
 .qm-ctx-foot summary {white-space:nowrap;color:var(--ink);font-weight:550}
 .qm-ctx-foot details>div {position:absolute;bottom:92%;right:18px;padding:16px 20px;border-radius:15px;width:min(380px,90%);max-height:40dvh;overflow:auto;background:white;box-shadow:0 6px 30px #0002;border:1px solid #eaeaea;z-index:5;overscroll-behavior:contain}
@@ -133,7 +133,7 @@ dialog.qm-context::backdrop {background:#0006}
 .qm-context .qm-inline-tools {display:flex;align-items:center;flex-wrap:wrap;gap:4px 16px;margin-top:7px}
 .qm-context .qm-inline-tools :is(span,button) {display:inline-flex;gap:5px;align-items:center;font-size:12px;line-height:1.55;padding-block:3px;color:var(--muted);font-weight:490}
 .qm-context .qm-inline-tools button:hover {text-decoration:underline;text-underline-offset:3px;color:var(--ink)}
-.qm-context .qm-inline-tools button[data-alert=true] {color:#855800}
+.qm-context .qm-inline-tools button[data-alert=true] {color:var(--qd-danger)}
 .qm-ledger-meter {flex:none;display:grid;gap:6px;text-align:right;min-width:132px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
 .qm-ledger-meter strong {color:var(--ink);font-size:19px;font-weight:640}
 .qm-ledger-meter progress {width:100%;height:5px;appearance:none;border:none;border-radius:8px;overflow:hidden;accent-color:var(--ink)}

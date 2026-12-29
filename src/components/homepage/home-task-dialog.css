@@ -13,13 +13,13 @@
 .qh-task-dialog header button.qh-task-target {background:var(--qr-canvas);color:var(--qr-ink);}
 .qh-task-fields { display: grid; gap: 12px; overflow: auto; padding: 4px 24px 14px; }
 .qh-task-fields label { display: grid; gap: 5px; font-weight: 600; }
-.qh-task-fields :is(input,select,textarea) { width: 100%; min-width: 0; padding: 8px 10px; background: #fff; color: #212322; border: 1px solid #d9dbd2; border-radius: 9px; font-weight: 400; }
+.qh-task-fields :is(input,select,textarea) { width: 100%; min-width: 0; padding: 8px 10px; background: #fff; color: #212322; border: 1px solid var(--qd-blue-line); border-radius: 9px; font-weight: 400; }
 .qh-task-fields textarea { resize: vertical; }
 .qh-task-dialog footer { justify-content: flex-end; gap: 8px; border-top: 1px solid #eeefe9; padding-block: 14px; }
 .qh-task-dialog footer button, .qh-task-close { min-height: 34px; padding: 6px 13px; border: 1px solid #dedfd8; border-radius: 999px; background: #fff; }
 .qh-task-dialog button[type=submit] { color: #fff; background: #212322; border-color: #212322; }
 .qh-task-dialog button:disabled { opacity: .5; cursor: default; }
-.qh-task-error { color: #a42e23; padding: 0 24px 8px; margin: 0; }
+.qh-task-error { color: var(--qd-danger); padding: 0 24px 8px; margin: 0; }
 
 .qh-task-originals {display:grid;gap:6px;background:var(--qr-canvas);padding:12px;border-radius:12px}
 .qh-task-originals :is(div,label) {display:flex;gap:8px;align-items:center;min-width:0}

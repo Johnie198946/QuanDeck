@@ -9,7 +9,34 @@
 /* Shared palette and type scale, including dialogs rendered outside the shell. */
 :root {
   color-scheme: light;
-  --qs-blue: #0969c7;
+  /* Blue for navigation / work in progress, violet for secondary emphasis
+     and review. Only completed or failed actions use green or red. */
+  --qd-blue-ink: #2d3e5f;
+  --qd-blue-deep: #3b517e;
+  --qd-blue: #4b6494;
+  --qd-blue-light: #728dbd;
+  --qd-blue-mist: #b6c7e4;
+  --qd-blue-line: #d6e0f0;
+  --qd-blue-soft: #edf2fa;
+  --qd-blue-wash: #f6f8fc;
+  --qd-violet-ink: #423854;
+  --qd-violet-deep: #574674;
+  --qd-violet: #705d92;
+  --qd-violet-light: #9583b8;
+  --qd-violet-mist: #c8bcde;
+  --qd-violet-line: #e1daee;
+  --qd-violet-soft: #f2eff8;
+  --qd-violet-wash: #f9f7fc;
+  --qd-accent-gradient: linear-gradient(115deg, var(--qd-blue), var(--qd-violet));
+  --qd-light-gradient: linear-gradient(115deg, var(--qd-blue-light), var(--qd-violet-light));
+  --qd-soft-gradient: linear-gradient(115deg, var(--qd-blue-soft), var(--qd-violet-soft));
+  --qd-success: #24704d;
+  --qd-success-soft: #ebf5ef;
+  --qd-success-line: #c2dfce;
+  --qd-danger: #b23830;
+  --qd-danger-soft: #fcefed;
+  --qd-danger-line: #edc9c5;
+  --qs-blue: var(--qd-blue);
   --qs-on-blue: #fff;
   --qs-ink: #191a1c;
   --qs-muted: #62666b;
@@ -22,18 +49,18 @@
   --qd-bg: #ffffff;
   --qd-canvas: #f5f6f8;
   --qd-inset: #f1f3f7;
-  --qd-hover: #e8edf4;
-  --qd-text: #172235;
-  --qd-body: #384659;
-  --qd-muted: #58677a;
-  --qd-faint: #707e90;
-  --qd-line: #d7dee7;
-  --qd-line-soft: #e6eaf0;
-  --qd-brand: #2458ce;
-  --qd-brand-hover: #1742a8;
-  --qd-brand-soft: #eaf0ff;
-  --qd-ink: #192738;
-  --qd-rail-text: #d2dbe8;
+  --qd-hover: #eff1f6;
+  --qd-text: #1d1d1f;
+  --qd-body: #34363e;
+  --qd-muted: #606572;
+  --qd-faint: #6b7180;
+  --qd-line: #dfe2e9;
+  --qd-line-soft: #e9ebf0;
+  --qd-brand: var(--qd-blue);
+  --qd-brand-hover: var(--qd-blue-deep);
+  --qd-brand-soft: var(--qd-blue-soft);
+  --qd-ink: #191a1e;
+  --qd-rail-text: #d9dce5;
   --qd-type-display: 1.875rem;
   --qd-type-section: 1.25rem;
   --qd-type-body: .9375rem;
@@ -42,16 +69,16 @@
   --qd-type-caption: .75rem;
   --qd-reading-width: 700px;
   --qd-reading-leading: 1.65;
-  --qd-run: #276447;
-  --qd-run-bg: #eaf3ed;
-  --qd-wait: #785500;
-  --qd-wait-bg: #fff3d6;
-  --qd-wait-soft: #fffaf0;
-  --qd-error: #b42318;
-  --qd-error-bg: #fdecea;
-  --qd-done: #5f8f76;
-  --qd-done-bg: #edf4ef;
-  --qd-focus: var(--qd-brand);
+  --qd-run: var(--qd-blue);
+  --qd-run-bg: var(--qd-blue-soft);
+  --qd-wait: var(--qd-violet);
+  --qd-wait-bg: var(--qd-violet-soft);
+  --qd-wait-soft: var(--qd-violet-wash);
+  --qd-error: var(--qd-danger);
+  --qd-error-bg: var(--qd-danger-soft);
+  --qd-done: var(--qd-success);
+  --qd-done-bg: var(--qd-success-soft);
+  --qd-focus: var(--qd-blue);
 
   --qd-s1: 4px;
   --qd-s2: 8px;
@@ -185,7 +212,7 @@
   background: var(--qd-brand-hover);
 }
 .qd-btn.primary:active {
-  background: #7f3226;
+  background: var(--qd-blue-ink);
 }
 .qd-btn.ghost {
   border: 1px solid var(--qd-line);
@@ -336,6 +363,7 @@
   color: var(--qd-error);
 }
 .qd-pill.tone-done {
+  background: var(--qd-done-bg);
   color: var(--qd-done);
 }
 .qd-pill.is-quiet {
@@ -1305,7 +1333,7 @@
   @keyframes qd-toast-check { from { stroke-dashoffset: 22; } to { stroke-dashoffset: 0; } }
 }
 .qd-toast.tone-error svg {
-  color: #f4a69d;
+  color: var(--qd-danger-line);
 }
 
 /* ============ 任务三层：运行层 / 回复层 / 来源行 ============ */
@@ -1387,7 +1415,7 @@
 }
 .qd-sub.status-done > .qd-sub-row .qd-sub-check {
   background: var(--qd-done-bg);
-  border-color: #a9c7b5;
+  border-color: var(--qd-success-line);
   color: var(--qd-done);
 }
 .qd-sub.status-done > .qd-sub-row .qd-sub-title {
@@ -1401,7 +1429,7 @@
   padding: 8px 10px;
   border-radius: var(--qd-r);
   background: var(--qd-wait-soft);
-  box-shadow: inset 2px 0 0 #e0b44c;
+  box-shadow: inset 2px 0 0 var(--qd-violet-mist);
   font-size: var(--qd-fs-aux);
   color: var(--qd-body);
 }
@@ -1943,12 +1971,12 @@
   padding: 8px 10px;
   border-radius: var(--qd-r);
   background: var(--qd-wait-soft);
-  box-shadow: inset 2px 0 0 #e7cf96;
+  box-shadow: inset 2px 0 0 var(--qd-violet-mist);
   text-align: left;
   transition: background var(--qd-t-press) var(--qd-ease);
 }
 .qd-orch-pending button:hover {
-  background: #fff5df;
+  background: var(--qd-blue-wash);
 }
 .qd-orch-pending-kind {
   display: inline-flex;
@@ -2219,7 +2247,7 @@
   padding: 10px;
   border-radius: var(--qd-r);
   background: var(--qd-wait-soft);
-  box-shadow: inset 0 0 0 1px #f2e3bf;
+  box-shadow: inset 0 0 0 1px var(--qd-violet-line);
 }
 .qd-detail-ask-kind {
   display: inline-flex;
@@ -2409,7 +2437,7 @@
   gap: 6px 10px;
   padding: 8px 20px;
   background: var(--qd-wait-soft);
-  border-bottom: 1px solid #f2e3bf;
+  border-bottom: 1px solid var(--qd-violet-line);
   font-size: var(--qd-fs-aux);
   color: var(--qd-wait);
 }

@@ -18,7 +18,7 @@ html[data-workbench=desktop] :is(
   --qd-brand:var(--qr-accent);
   --qd-brand-hover:color-mix(in srgb,var(--qr-ink) 84%,white);
   --qd-brand-soft:var(--qr-selected);
-  --qd-focus:var(--qr-accent);
+  --qd-focus:var(--qd-blue);
   --qd-error:var(--qr-danger);
 }
 
@@ -72,7 +72,7 @@ html[data-workbench=desktop] dialog:is(.qd-confirm-dialog,.qd-task-attachments-d
 }
 html[data-workbench=desktop] dialog button[data-qd-dismiss]:enabled:hover { color:var(--qr-ink); }
 html[data-workbench=desktop] dialog :where(.qd-btn,[data-qd-dismiss]):focus-visible {
-  outline:2px solid var(--qr-accent);
+  outline:2px solid var(--qd-blue);
   outline-offset:2px;
 }
 html[data-workbench=desktop] .qd-confirm-short {

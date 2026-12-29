@@ -5,7 +5,7 @@ import { KNOWLEDGE_FILES, type KnowledgeNote } from '../../src/data/knowledgeNot
 import type { OutputAttachment } from '../../src/data/types';
 import { acquireNotePicture, isPreviewableNotePicture } from '../../src/components/knowledge/NoteThumbnail';
 import { Icon } from '../../src/components/ui/Icon';
-import { LoadingDots } from '../../src/components/ui/LoadingDots';
+import { ImageLoading } from '../../src/components/ui/LoadingState';
 import {defaultPictureInfo,type PictureInfo} from '../../src/data/notePictureGallery';
 import {pictureAnalysisForFile} from '../../src/data/pictureAI';
 import {NotePictureEditor,PictureCanvas} from './NotePictureEditor';
@@ -53,22 +53,26 @@ function Tile({ picture,noteId,info,selected,choose,navigate,onShape }: {
     observer.observe(node);return()=>observer.disconnect();
   },[near]);
   useEffect(()=>{
+    if(picture.url)return;
     setImg(undefined);setFailed(false);setSrc(undefined);
-    if(!selected&&!near || !picture.file||picture.url)return;
+    if(!selected&&!near || !picture.file)return;
     let active=true;const handle=acquireNotePicture(noteId,picture.file,selected?'enlarged':'thumbnail');
     void handle.url.then(url=>{if(active)setSrc(url);},()=>{if(active)setFailed(true);});return()=>{active=false;handle.release();};
   },[noteId,picture.id,picture.file?.size,picture.url,near,selected]);
   useEffect(()=>{if(selected)ref.current?.focus({preventScroll:true});},[selected]);
   const title=info?.title??defaultPictureInfo(picture.name).title, url=picture.url??src;
+  const loading=!failed&&(near||selected)&&!!(picture.file||url)&&(!url||img?.getAttribute('src')!==url);
   const paints=!!info&&(info.pins.length>0||info.layers.length>0||info.titlePosition==='inside');
   return <button type="button" ref={ref} className="qr-picture-tile" data-picture-id={picture.id}
     aria-label={(selected?'收起图片，':'放大图片，')+(info?.title??picture.name)}
     aria-pressed={selected} onClick={choose} onKeyDown={navigate}>
-    <span className="qr-picture-frame">{url&&!failed?<><img src={url} alt={title} draggable={false} loading={selected?'eager':'lazy'}
-      style={{display:paints&&img?'none':undefined}} onLoad={e=>{const image=e.currentTarget;setImg(image);onShape?.(image.naturalHeight>image.naturalWidth);}} onError={()=>setFailed(true)}/>
-      {paints&&img&&<PictureCanvas img={img} info={info}/>}</>:<span className="qr-picture-fallback">
-        {failed ? <><Icon name="picture" size={18}/>无法读取图片</> : (near || selected) && <span role="status" aria-label="正在读取图片"><LoadingDots/></span>}
-      </span>}</span>
+    <span className="qr-picture-frame" aria-busy={loading||undefined}>
+      {loading&&<ImageLoading/>}
+      {url&&!failed?<><img key={url} src={url} alt={title} draggable={false} loading={selected?'eager':'lazy'}
+      style={{display:paints&&img&&!loading?'none':undefined}} onLoad={e=>{const image=e.currentTarget;setImg(image);onShape?.(image.naturalHeight>image.naturalWidth);}} onError={()=>setFailed(true)}/>
+      {paints&&img&&!loading&&<PictureCanvas img={img} info={info}/>}</>:failed&&
+        <span className="qr-picture-fallback"><Icon name="picture" size={18}/>无法读取图片</span>}
+    </span>
     {info?.titlePosition!=='inside'&&<span className="qpg-tile-title">{title}</span>}
   </button>;
 }
@@ -127,7 +131,7 @@ export function ReadingPictures({note,body,files,urls,selectedId,select,onUpload
           <button type="button" aria-label="下载原件" title="下载原件" disabled={busy} onClick={()=>void work(()=>downloadOutputFile(KNOWLEDGE_FILES,selected.file!))}><Icon name="external" size={16}/></button></div>}
         {status&&<p role="status" className="qpg-status">{status}</p>}{error&&<p role="alert" className="qpg-error">{error}</p>}
       </div></section></PictureDetail>}{<>{!all.length&&<div className="qpg-empty"><Icon name="picture" size={28}/><p>上传这篇笔记的第一张图片</p></div>}
-        <div className="qr-pictures" aria-label="笔记图片"><div className="qr-picture-group" data-count={all.length}>{all.map(p=><Tile key={p.id}
+        <div className="qr-pictures" aria-label="笔记图片"><div className="qr-picture-group" data-count={all.length}>{all.map(p=><Tile key={JSON.stringify([p.id,p.url])}
           noteId={note.id} picture={p} selected={false} info={meta?.pictures[p.id]} choose={()=>select(p.id)} navigate={e=>navigate(e,p)}/>)}
         </div></div></>}
     {editing&&selected?.file&&<NotePictureEditor file={selected.file} noteId={note.id} current={info} groups={[]} onClose={()=>setEditing(false)}/>}

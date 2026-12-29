@@ -73,7 +73,7 @@ try{
    assert.deepEqual(await calls(),[]);
    await button('发送').click();
    await prepare.waitFor();
-   assert.equal(await page.locator('.noteChatIntro,.noteParticleOrb').count(),0);
+   assert.equal(await page.locator('.noteChatIntro,.noteHalo').count(),0);
    const sent=await calls();
    assert.equal(sent.length,1);
    assert.equal(sent[0].work.noteAction,'questions');

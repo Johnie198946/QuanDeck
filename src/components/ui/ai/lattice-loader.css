@@ -1,8 +1,10 @@
 .qd-lattice {
   display:grid;grid-template:repeat(3, 4.5px) / repeat(3, 4.5px);gap:2px;
-  color:var(--qr-sienna,#ac4a20);flex:none;
+  color:var(--qd-blue);flex:none;
 }
 .qd-lattice>i {width:4.5px;height:4.5px;border-radius:50%;background:currentColor}
+.qd-lattice>i:nth-child(3n) {background:var(--qd-blue-light)}
+.qd-lattice>i:nth-child(3n+1) {background:var(--qd-violet)}
 .qd-lattice>i:nth-child(5) {opacity:.18;transform:scale(.78)}
 .qd-ai-status:has(.qd-lattice) {gap:9px;min-height:24px}
 .qd-lattice-clock {

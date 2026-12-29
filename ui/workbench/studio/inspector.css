@@ -121,7 +121,7 @@ html[data-workbench=desktop] .qds-work .qds-format-pane .qr-reading-main .qd-wri
 .qds-work .qds-citation button.qds-cite-remove {flex:0 0 25px;justify-content:center;border-radius:7px}
 .qds-citation button:hover {background:var(--qr-apricot)}
 .qds-work :is(.qds-me,.bubble) .qds-citation {background:var(--qr-surface);margin-bottom:6px}
-.qds-work :is(.qds-turn,.answer)[tabindex="-1"]:focus-visible{outline:2px solid var(--qr-copper);outline-offset:4px;border-radius:6px}
+.qds-work :is(.qds-turn,.answer)[tabindex="-1"]:focus-visible{outline:2px solid var(--qd-blue);outline-offset:4px;border-radius:6px}
 .qds-work :is(.qds-reply-tools,.workActions) button.qds-save-reply {
   width:auto;height:29px;gap:5px;display:inline-flex;align-items:center;color:var(--qr-copper);
   font:530 13px/1.4 var(--font-sans);padding-inline:7px;border-radius:8px;white-space:nowrap

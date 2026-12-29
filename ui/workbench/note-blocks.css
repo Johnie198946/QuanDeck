@@ -19,7 +19,7 @@
 .qnb-upload input {position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;}
 .qnb-card form {margin-top:10px;}
 .qnb-card form button,.qnb-options button[aria-pressed=true],.qnb-month button[aria-pressed=true] {background:#181915;color:white;}
-.qnb-card [role=alert] {color:#903b22;}
+.qnb-card [role=alert] {color:var(--qd-danger);}
 .qnb-step {position:relative;padding-bottom:20px;}
 .qnb-step:not(:last-child)::after {content:"";position:absolute;left:50%;bottom:0;height:20px;border-left:1px solid #a3ada3;}
 .qnb-step-face {display:grid;grid-template-columns:64px 1fr;align-items:center;gap:10px;width:100%;text-align:left;}
@@ -104,8 +104,8 @@
 .qnb-path .qnb-step-face:focus {outline:none}
 
 .qnb-card .qnb-send-status {display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:8px 0 0;color:var(--qd-muted,#62665d);font-size:12px;}
-.qnb-card .qnb-send-status[role=alert] {color:#8b3924;}
+.qnb-card .qnb-send-status[role=alert] {color:var(--qd-danger);}
 .qnb-card form button:disabled {opacity:.45;cursor:default;}
-.qnb-sending {width:12px;height:12px;border-radius:50%;border:2px solid #cbd5d0;border-top-color:#326959;animation:qnb-send-turn .8s linear 5;}
+.qnb-sending {width:12px;height:12px;border-radius:50%;border:2px solid var(--qd-blue-line);border-top-color:var(--qd-blue);animation:qnb-send-turn .8s linear 5;}
 @keyframes qnb-send-turn {to {transform:rotate(1turn);}}
 @media(prefers-reduced-motion:reduce){.qnb-sending {animation:none;}}

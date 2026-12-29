@@ -76,7 +76,7 @@ function PhotoSearch({project,places,close}:{project:Snapshot['project'];places:
   }
   return <ModalDialog className="qgp-picker" aria-label="为攻略配图" busy={busy==='save'} onDismiss={close}>
     <header><DialogCloseButton label="关闭配图" onClick={close} disabled={busy==='save'}/><strong>为攻略配图</strong>
-      {tool&&<AgentLogo agent={{id:tool.tool,name,color:'#39634c'}} label={name} size={20}/>}</header>
+      {tool&&<AgentLogo agent={{id:tool.tool,name,color:'var(--qd-blue)'}} label={name} size={20}/>}</header>
     <div className="qgp-choices">
       {!results?<>
         <h2>为哪些地点找实景照片？</h2>

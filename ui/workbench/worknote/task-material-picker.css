@@ -14,7 +14,7 @@
 .qtm-row[data-needed=notes] .qtm-actions button:first-child,.qtm-row button:enabled:hover{
   background:var(--qr-hover);color:var(--qr-ink);
 }
-.qtm-row[data-needed=notes] .qtm-actions button:first-child{color:var(--qr-accent,#9a4727);background:var(--qr-accent-soft,#fcf2e9);border-color:transparent}
+.qtm-row[data-needed=notes] .qtm-actions button:first-child{color:var(--qr-accent,var(--qd-violet));background:var(--qr-accent-soft,var(--qd-violet-soft));border-color:transparent}
 .qtm-row button:disabled {opacity:.5;cursor:default}
 .qtm-row :is(button,summary):focus-visible{outline:2px solid var(--qr-muted);outline-offset:2px}
 .qtm-row .qtm-pinned {align-items:baseline}

@@ -59,7 +59,7 @@
 .qi-workflow-page [data-workflow-method] :is(.qd-method-inputs,.qd-hotel-check details,.qd-node-origin){color:var(--wm-ink)}
 .qi-workflow-page [data-workflow-method] summary{cursor:pointer;color:var(--wm-ink);font-size:13px}
 .qi-workflow-page [data-workflow-method] .qd-method-inputs p{margin:6px 0;color:var(--wm-muted)}
-.qi-workflow-page [data-workflow-method] :is(.qd-method-error,[role=alert]){color:#962e27}
+.qi-workflow-page [data-workflow-method] :is(.qd-method-error,[role=alert]){color:var(--qd-danger)}
 .qi-workflow-page [data-workflow-method] .qd-step-list{gap:8px}
 .qi-workflow-page [data-workflow-method] .qd-method-step{padding:4px 8px 6px;background:#fff;border:1px solid var(--wm-line);border-radius:12px}
 .qi-workflow-page [data-workflow-method] .qd-method-step label{display:contents}
@@ -78,7 +78,7 @@
 .qi-workflow-page [data-workflow-method] .qd-node-connections button{background:white;border:1px solid var(--wm-line);border-radius:9px;color:var(--wm-ink);min-height:34px}
 .qi-workflow-page [data-workflow-method] .qd-node-connections button:is(:focus-visible,:hover){background:var(--wm-soft)}
 .qi-workflow-page [data-workflow-method] .qd-logic-actions{justify-content:flex-start}
-.qi-workflow-page [data-workflow-method] .qd-logic-actions button:last-child{color:#8c3832}
+.qi-workflow-page [data-workflow-method] .qd-logic-actions button:last-child{color:var(--qd-violet-deep)}
 @container (max-width:330px){
   .qi-workflow-page [data-workflow-method] .qd-node-expanded-content{--wm-pad:13px;gap:13px}
   .qi-workflow-page [data-workflow-method] .qd-method-stations{grid-template-columns:minmax(0,1fr)}

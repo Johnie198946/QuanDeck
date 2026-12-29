@@ -29,11 +29,11 @@
 .qd-home-progress-segments { display: flex; gap: 3px; height: 14px; align-items: center; }
 .qd-home-progress-segments button { position: relative; height: 4px; flex: 1; min-width: 6px; border-radius: 2px; background: #e7ebee; }
 .qd-home-progress-segments button::after { content: ""; position: absolute; inset: -6px 0; }
-.qd-home-progress-segments button.state-done { background: #739b89; }
-.qd-home-progress-segments button.state-running { background: var(--agent, #6f8f82); opacity: .7; }
+.qd-home-progress-segments button.state-done { background: var(--qd-success); }
+.qd-home-progress-segments button.state-running { background: var(--agent, var(--qd-blue)); opacity: .7; }
 .qd-home-progress-segments button.state-waiting_reply,
-.qd-home-progress-segments button.state-waiting_permission { background: #d4ad65; }
-.qd-home-progress-segments button.state-failed { background: #b85b51; }
+.qd-home-progress-segments button.state-waiting_permission { background: var(--qd-blue-mist); }
+.qd-home-progress-segments button.state-failed { background: var(--qd-danger); }
 .qd-home-progress-now { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-top: 3px; }
 .qd-home-progress-now button { display: grid; grid-template-columns: 5px minmax(0, 1fr); align-items: center; gap: 3px 6px; min-width: 0; max-width: 100%; text-align: left; font-size: 12px; color: var(--qd-muted); }
 .qd-home-progress-now .qd-task-name { width: 100%; }

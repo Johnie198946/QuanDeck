@@ -49,7 +49,7 @@
 .ql-metrics {display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));margin:12px 0}
 .ql-metrics article {background:#f7f7f7;border-radius:14px;padding:14px}
 .ql-metrics article div {display:flex;align-items:center;gap:8px;font-size:17px;margin-top:5px}
-.ql-page .ql-warn {color:#875710;font-size:13px}
+.ql-page .ql-warn {color:var(--qd-violet);font-size:13px}
 @media(max-width:650px){
  .ql-page .ql-metric-editor {grid-template-columns:repeat(2,minmax(0,1fr))}
  .ql-field-grid {grid-template-columns:1fr}

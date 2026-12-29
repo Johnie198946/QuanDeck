@@ -135,17 +135,18 @@ dialog.qds-modal.qds-trip-setup[open] {width:min(508px,calc(100vw - 28px));borde
 .qds-impact label.qds-shift-choice input[type=checkbox]{accent-color:var(--qr-sienna);width:14px;min-width:14px;height:14px;margin-top:4px;padding:0}
 .qds-impact small{color:var(--qr-note);font-size:12px}
 
+.qds-ideas>.qd-load-state[data-size=panel]{min-height:min(44dvh,390px)}
+.qds-grid>.qds-tile:nth-child(3n+2){--qd-wait-phase:.57s}
+.qds-grid>.qds-tile:nth-child(3n){--qd-wait-phase:.92s}
+.qds-suggestions .qd-image-loading:has(>svg)::before{display:none}
 .qds-gather{margin:14px 0;display:flex;gap:9px;align-items:center;font-size:13px;color:var(--muted,#62625e)}
-.qds-gather span{width:12px;height:12px;border:2px solid #dbd8d3;border-top-color:var(--accent,#ac4820);border-radius:50%}
-@media(prefers-reduced-motion:no-preference){.qds-gather span{animation:qds-gathering .9s linear 4}}
-@keyframes qds-gathering{to{transform:rotate(1turn)}}
 
 .qds-plan-editor .qds-impact{margin-top:14px;gap:5px;padding:12px 14px}
 .qds-plan-editor .qds-impact>div{padding-block:6px;border-top:1px solid var(--qr-line);flex-wrap:wrap;gap:2px 10px}
 .qds-plan-editor .qds-impact>div span{flex:1 1 110px;overflow-wrap:anywhere}
 .qds-plan-editor .qds-impact>div time{font-size:12px}
 .qds-plan-editor .qds-review-jump{font-size:13px;color:var(--qr-sienna);gap:4px}
-.qds-plan-editor .qds-impact:focus{outline:2px solid #c965342e;outline-offset:2px}
+.qds-plan-editor .qds-impact:focus{outline:2px solid color-mix(in srgb,var(--qd-blue) 18%,transparent);outline-offset:2px}
 .qds-plan-editor .qds-impact{scroll-margin-top:12px}
 .qds-plan-editor>footer{flex-wrap:wrap}
 @media(max-width:620px){.qds-plan-editor .qds-review-jump{order:-1;width:100%;justify-content:center}.qds-plan-editor .qds-schedule-grid>div:first-child{display:contents}.qds-plan-editor .qds-impact{order:2}}
@@ -153,7 +154,7 @@ dialog.qds-modal.qds-trip-setup[open] {width:min(508px,calc(100vw - 28px));borde
 .qds-proposed-day summary{display:flex;align-items:center;gap:14px;cursor:pointer;list-style:none}
 .qds-proposed-day summary::-webkit-details-marker{display:none}
 .qds-proposed-day summary>span:nth-child(2){flex:1}
-.qds-proposed-day summary>b{display:grid;place-items:center;border-radius:50%;width:34px;height:34px;background:#f5eee8;color:var(--qr-sienna)}
+.qds-proposed-day summary>b{display:grid;place-items:center;border-radius:50%;width:34px;height:34px;background:var(--qd-violet-soft);color:var(--qr-sienna)}
 .qds-proposed-day summary .qds-visual{width:80px;height:56px;border-radius:9px;overflow:hidden}
 .qds-proposed-day[open] summary>svg{transform:rotate(180deg)}
 .qds-proposed-day summary strong{font-size:15px}
@@ -168,7 +169,7 @@ dialog.qds-modal.qds-trip-setup[open] {width:min(508px,calc(100vw - 28px));borde
 .qds-fields .qds-clock{display:grid;gap:5px;min-width:0}
 .qds-clock>div{display:flex;align-items:center;position:relative}
 .qds-plan-editor .qds-fields .qds-clock input{padding-inline-end:36px;width:100%;font-variant-numeric:tabular-nums}
-.qds-plan-editor .qds-fields .qds-clock input[aria-invalid=true]{border-color:#c37a54}
+.qds-plan-editor .qds-fields .qds-clock input[aria-invalid=true]{border-color:var(--qd-danger)}
 .qds-clock>div button{position:absolute;right:4px;display:grid;place-items:center;width:30px;height:30px;border-radius:9px;color:var(--qr-copy)}
 .qds-clock>div button:hover,.qds-offset button:hover{background:var(--qr-hover)}
 .qds-plan-editor .qds-offset{display:flex;gap:5px;align-items:center;flex-wrap:wrap;color:var(--qr-muted);font-size:12px}
@@ -205,7 +206,7 @@ dialog.qds-modal.qds-trip-setup[open] {width:min(508px,calc(100vw - 28px));borde
 .qr-board-calendar .qds-range-fields button[aria-pressed=true]{background:var(--qr-hover);border-color:var(--qr-ink)}
 .qds-range-fields label{display:flex;align-items:center;gap:6px}
 .qds-range-fields input{min-width:0;flex:1;border:1px solid var(--qr-line);border-radius:10px;padding:8px 10px;font:inherit;color:inherit}
-.qds-range-fields input:focus{outline:1px solid var(--qr-ink)}
+.qds-range-fields input:focus{outline:1px solid var(--qd-blue)}
 .qds-range-fields input[type=number]{width:72px}
 @media(max-width:520px){
  .qr-board-calendar .qds-range-fields{flex-wrap:wrap;justify-content:space-between}
@@ -217,8 +218,8 @@ dialog.qds-modal.qds-trip-setup[open] {width:min(508px,calc(100vw - 28px));borde
 .qds-intent-revision strong{color:var(--qr-accent);font-weight:620}
 
 .qds-no-image>span{display:none}
-.qds-tile-open .qds-visual:not(.qds-wave) .qds-no-image{align-content:center;gap:7px}
-.qds-tile-open .qds-visual:not(.qds-wave) .qds-no-image>span{display:inline;font-size:12px;line-height:1.4}
+.qds-tile-open .qds-visual .qds-no-image{align-content:center;gap:7px}
+.qds-tile-open .qds-visual .qds-no-image>span{display:inline;font-size:12px;line-height:1.4}
 .qds-modal .qds-empty-gallery{flex-wrap:wrap;padding:18px}
 
 .qds-plan-draft {margin-block:16px;min-width:0;overflow-wrap:anywhere;color:var(--qr-copy)}

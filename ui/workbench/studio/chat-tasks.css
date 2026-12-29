@@ -78,7 +78,7 @@
 .qd-chat-other:not([hidden]) {display:grid;gap:10px;margin-bottom:10px}
 .qd-chat-other[hidden] {display:none}
 .qds-work .qd-chat-task.qd-chat-ack {display:flex;align-items:center;flex-wrap:wrap;font-size:var(--qr-task-caption)}
-.qds-work :is(.qd-chat-task,.qd-chat-tasks) button:focus-visible {outline:2px solid var(--qr-ink);outline-offset:3px}
+.qds-work :is(.qd-chat-task,.qd-chat-tasks) button:focus-visible {outline:2px solid var(--qd-blue);outline-offset:3px}
 @container task-updates (max-width:300px) {
   .qds-work .qd-chat-task {padding:11px 12px 9px;gap:5px}
   .qd-chat-task-meta {gap:6px}

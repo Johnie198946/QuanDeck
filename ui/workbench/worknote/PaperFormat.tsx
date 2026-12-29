@@ -12,7 +12,7 @@ const names={strong:'加粗',em:'斜体',mark:'高亮',heading:'小标题',quote
 const glyphs={
  strong:<b>B</b>,em:<i>I</i>,
  mark:<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-  <path d="m13 2-9 9 5 5 9-9M5 12l-3 5 5-3"/><path d="M11 17h7" stroke="#e8a015" strokeWidth="2"/>
+  <path d="m13 2-9 9 5 5 9-9M5 12l-3 5 5-3"/><path d="M11 17h7" stroke="var(--qd-violet)" strokeWidth="2"/>
  </svg>,
  heading:<b>H₂</b>,quote:<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinejoin="round">
    <path d="M2 4h4v6l-2 2M2 4v4h4M10 4h4v6l-2 2M10 4v4h4"/>

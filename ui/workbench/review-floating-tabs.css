@@ -12,4 +12,4 @@
 .qr-floating-tabs > [role=tab][aria-selected=true] {
   color: var(--qr-ink); border-bottom-color: var(--qr-ink); font-weight: 650;
 }
-.qr-floating-tabs > [role=tab]:focus-visible { outline: 2px solid var(--qr-accent); outline-offset: -3px; }
+.qr-floating-tabs > [role=tab]:focus-visible { outline: 2px solid var(--qd-blue); outline-offset: -3px; }

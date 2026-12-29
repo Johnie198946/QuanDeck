@@ -13,15 +13,15 @@
 .qd-toolkit-logo[data-tool="jq"] img { width: 34px; height: 34px; }
 .qd-toolkit-logo i {
   display: grid; place-items: center; width: 32px; height: 32px; max-width: 100%; border-radius: 9px;
-  background: #1854dc; color: white; font: 800 21px/1 system-ui,sans-serif; letter-spacing: -.04em;
+  background: var(--qd-blue-deep); color: white; font: 800 21px/1 system-ui,sans-serif; letter-spacing: -.04em;
 }
-.qd-toolkit-logo[data-tool="booking-mcp"] i { background: #003580; }
-.qd-toolkit-logo[data-tool="ctrip-business-mcp"] i { background: #096dbb; font-size: 18px; }
-.qd-toolkit-logo[data-tool="agoda-partner"] i { background: #693fa2; font-size: 24px; padding-bottom: 3px; }
-.qd-toolkit-logo[data-tool="tabelog-restaurant"] i { background: #944211; font-size: 18px; }
+.qd-toolkit-logo[data-tool="booking-mcp"] i { background: var(--qd-blue-ink); }
+.qd-toolkit-logo[data-tool="ctrip-business-mcp"] i { background: var(--qd-blue); font-size: 18px; }
+.qd-toolkit-logo[data-tool="agoda-partner"] i { background: var(--qd-violet-deep); font-size: 24px; padding-bottom: 3px; }
+.qd-toolkit-logo[data-tool="tabelog-restaurant"] i { background: var(--qd-violet-deep); font-size: 18px; }
 .qd-toolkit-logo b {
   font: 750 28px/.95 var(--font-mono,ui-monospace,monospace);
-  letter-spacing: -.11em; padding: 0 .1em .18em 0; color: #bf502b;
+  letter-spacing: -.11em; padding: 0 .1em .18em 0; color: var(--qd-violet);
 }
 .qd-tool-name, .qd-tool-links, .qd-tool-agent, .qd-tool-scope > span, .qd-toolkit-preview { display: flex; gap: 10px; align-items: center; }
 .qd-tool-name { flex-wrap: wrap; row-gap: 3px; }
@@ -31,7 +31,7 @@
   line-height: 1.5; color: var(--qd-muted); font-variant-numeric: tabular-nums;
 }
 .qd-tool-state::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .55; }
-.qd-tool-state[data-stage=ready] { color: var(--qr-success,var(--qd-run)); }
+.qd-tool-state[data-stage=ready] { color: var(--qr-info,var(--qd-blue)); }
 .qd-tool-state[data-stage=ready]::before { opacity: 1; }
 .qd-tool-state[data-stage=failed] { color: var(--qd-error); }
 .qd-tool-state:is([data-stage=permission],[data-stage=checking],[data-stage=running],[data-stage=user]) { color: var(--qd-brand); font-weight: 600; }

@@ -1,13 +1,13 @@
 .qsentence-trigger,.qd-notes-shell .qd-writer-tools>button.qsentence-trigger{
   display:inline-flex;justify-content:center;align-items:center;gap:6px;min-height:31px;padding:4px 10px;
-  color:var(--qr-sienna,#ac4824);background:color-mix(in srgb,var(--qr-sienna,#ac4824) 7%,var(--qr-surface,#fff));
+  color:var(--qr-sienna,var(--qd-blue));background:color-mix(in srgb,var(--qr-sienna,var(--qd-blue)) 7%,var(--qr-surface,#fff));
   border-radius:9px;font-size:13px;font-weight:550;line-height:1.4;white-space:nowrap;cursor:pointer
 }
 .qd-notes-shell .qd-writer-tools>button.qsentence-trigger{gap:4px;min-height:27px;font-size:12px;padding:3px 6px}
 button.qsentence-trigger:hover,.qd-notes-shell .qd-writer-tools>button.qsentence-trigger:hover{
-  background:color-mix(in srgb,var(--qr-sienna,#ac4824) 12%,var(--qr-surface,#fff))}
+  background:color-mix(in srgb,var(--qr-sienna,var(--qd-blue)) 12%,var(--qr-surface,#fff))}
 dialog.qsentence-maker,dialog.qsentence-add {
-  --qc-paper:var(--qr-surface,#fff);--qc-ink:var(--qr-ink,#1c1b19);--qc-muted:var(--qr-note,#706e6b);--qc-tint:var(--qr-sienna,#ac4824);
+  --qc-paper:var(--qr-surface,#fff);--qc-ink:var(--qr-ink,#1c1b19);--qc-muted:var(--qr-note,#706e6b);--qc-tint:var(--qr-sienna,var(--qd-blue));
   --qc-edge:var(--qr-line,#e8e7e5);--qc-soft:var(--qr-hover,#f6f5f3);
   width:min(622px,calc(100vw - 30px));max-width:none;max-height:calc(100dvh - 38px);padding:0;margin:auto;
   color:var(--qc-ink);background:var(--qc-paper);border:1px solid var(--qc-edge);border-radius:24px;
@@ -36,7 +36,7 @@ dialog.qsentence-maker .qsentence-input button {font-size:12px;padding:3px 8px;b
 .qsentence-match>span b{color:var(--qc-ink);margin-left:9px;font-weight:590}
 dialog.qsentence-maker .qsentence-try{color:var(--qc-tint);margin:6px 0 -8px auto;display:flex}
 .qsentence-body>small{display:block;margin-top:13px}
-.qsentence-body>[role=alert]{color:#b54d27}
+.qsentence-body>[role=alert]{color:var(--qd-danger)}
 dialog.qsentence-maker .qsentence-groups{display:flex;align-items:center;background:var(--qc-soft);border-radius:10px;padding:3px;gap:1px;flex:none}
 dialog.qsentence-maker .qsentence-groups>button{padding:5px 10px;flex:1;white-space:nowrap;border-radius:8px;font-size:13px}
 dialog.qsentence-maker .qsentence-groups>button[aria-pressed=true]{background:var(--qc-paper);color:var(--qc-ink);box-shadow:0 1px 5px #18121214}
@@ -50,7 +50,7 @@ dialog:is(.qsentence-maker,.qsentence-add)>footer{padding:15px 21px;gap:6px;bord
 dialog:is(.qsentence-maker,.qsentence-add)>footer>:nth-last-child(2){margin-left:auto}
 dialog:is(.qsentence-maker,.qsentence-add)>footer .qsentence-submit{color:var(--qc-paper);background:var(--qc-ink);border-radius:999px;padding:10px 17px;font-size:14px;font-weight:560;gap:9px}
 dialog:is(.qsentence-maker,.qsentence-add)>footer button.qsentence-submit:enabled:hover{color:var(--qc-paper);background:color-mix(in srgb,var(--qc-ink) 85%,var(--qc-paper))}
-dialog.qsentence-maker>footer button.qsentence-danger{color:#fff;background:#b4362e}
+dialog.qsentence-maker>footer button.qsentence-danger{color:#fff;background:var(--qd-danger)}
 dialog.qsentence-maker .qsentence-tasks>button{font:inherit;justify-content:flex-start;padding:7px 0;color:inherit;gap:10px;border-radius:0;opacity:1}
 dialog.qsentence-maker .qsentence-tasks>button:enabled:hover{background:none;color:var(--card-ink)}
 @media(max-width:520px){

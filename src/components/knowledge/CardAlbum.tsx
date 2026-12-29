@@ -7,7 +7,7 @@ import { LoadingDots } from '../ui/LoadingDots';
 
 export function Thumb({photo}:{photo:CardPicture}){
  const queue=usePictureQueue();
- return queue?<PaperThumb key={photo.url} photo={photo} queue={queue}/>:<ImmediateThumb photo={photo}/>;
+ return queue?<PaperThumb key={JSON.stringify([photo.url,photo.display])} photo={photo} queue={queue}/>:<ImmediateThumb photo={photo}/>;
 }
 function ImmediateThumb({photo}:{photo:CardPicture}){
  const [data,show]=useState<string>();

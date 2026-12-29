@@ -1,63 +1,100 @@
 .qd-load-state {
-  --signal: var(--qs-blue, #0969c7);
   display: flex;
-  flex-direction: column;
   flex: 1 1 auto;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  min-width: 0;
   min-height: min(22dvh, 156px);
   padding: 14px;
   gap: 3px;
   color: var(--qd-muted, #58677a);
   font: 450 13px/1.6 var(--font-sans);
   text-align: center;
+  overflow: clip;
+  isolation: isolate;
 }
-
+.qd-load-label { position: relative; overflow-wrap: anywhere; }
 .qd-load-state[data-size="page"] {
   min-height: min(86dvh, 940px);
   padding-bottom: 3dvh;
-  overflow: clip;
+  color: var(--qd-blue);
   font-size: 14px;
   letter-spacing: .04em;
+  background: var(--qr-surface, white);
 }
-
 .qd-load-orbit {
-  --qd-brand: var(--signal);
+  --qd-brand: var(--qd-blue);
   display: grid;
   place-items: center;
-  width: 74px;
-  aspect-ratio: 1;
   position: relative;
-  background: radial-gradient(closest-side, #fff 20%, #e1f1ff 58%, transparent);
+  flex: none;
+  width: min(35%, 84px);
+  aspect-ratio: 1;
+  background: radial-gradient(closest-side, #fff 22%, var(--qd-blue-soft) 54%, transparent);
+  pointer-events: none;
 }
-
-.qd-load-orbit::before {
+.qd-load-orbit::before, .qd-load-orbit::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(120deg, var(--signal), #395af1, #03adf3);
+  background: var(--qd-accent-gradient);
   mask: center / contain no-repeat url('../../assets/launch/corona.webp');
   mask-mode: luminance;
 }
-
-.qd-load-orbit .qd-mark { width: 20%; height: auto; }
-[data-size="page"] > .qd-load-orbit { width: clamp(96px, 16vmin, 144px); }
-
-/* Only a full page has room for the light version of the launch artwork. */
-[data-size="page"] > .qd-load-orbit::after {
+.qd-load-orbit::after { transform: rotate(-42deg) scale(.91); opacity: .65; }
+.qd-load-orbit > .qd-mark { position: relative; width: 20%; height: auto; }
+.qd-load-state[data-size="page"] .qd-load-orbit { width: min(42%, clamp(138px, 25vmin, 222px)); }
+.qd-load-field {
+  position: absolute;
+  width: min(540%, 95vw);
+  max-width: none;
+  height: 220%;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  mask-image: radial-gradient(ellipse closest-side, transparent 6%, black 30%, #000d 62%, transparent),
+    radial-gradient(ellipse 13% 13% at 50% 77%, transparent 24%, black);
+  mask-composite: intersect;
+  mix-blend-mode: multiply;
+}
+.qd-load-path {
+  position: absolute;
+  width: 206%;
+  aspect-ratio: 1;
+  transform: rotate(-14deg) scaleY(.41);
+  pointer-events: none;
+}
+.qd-load-path > i {
+  position: absolute;
+  inset: 0;
+  color: var(--qd-blue-light);
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, currentColor 19%, transparent);
+  --phase: 150deg;
+  transform: rotate(var(--phase));
+}
+.qd-load-path > i + i { inset: 15%; color: var(--qd-violet-light); --phase: -43deg; }
+.qd-load-path > i::before {
   content: "";
   position: absolute;
-  pointer-events: none;
-  width: min(78vw, 870px);
-  height: 178%;
-  background: linear-gradient(100deg, #4157ee, var(--signal), #07a6c7);
-  mask-image: url('../../assets/launch/currents.webp'),
-    linear-gradient(90deg, transparent, black 25%, transparent 49%, transparent 51%, black 75%, transparent);
-  mask-size: 100% 100%;
-  mask-mode: luminance, alpha;
-  mask-composite: intersect;
+  inset: -1px;
+  border-radius: 50%;
+  background: conic-gradient(currentColor, transparent 28%);
+  mask-image: radial-gradient(closest-side,transparent calc(100% - 2px), black calc(100% - 1px));
 }
-
+.qd-load-path > i::after {
+  content: "";
+  position: absolute;
+  width: 2.8%;
+  height: 6%;
+  top: -3%;
+  left: 48.6%;
+  transform: rotate(calc(-1 * var(--phase)));
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 5px currentColor;
+}
 .qd-load-state[data-size="inline"] {
   display: inline-flex;
   flex: 0 1 auto;
@@ -65,16 +102,76 @@
   min-height: 0;
   padding: 0;
   gap: 7px;
+  overflow: visible;
   vertical-align: middle;
   font: inherit;
   color: inherit;
   text-align: inherit;
 }
-.qd-load-state .qd-loading-dots { color: var(--signal); margin: 0; }
+.qd-load-state .qd-loading-dots { margin: 0; }
 
+/* The slot already has dimensions. A slow image must not move its caption,
+   attribution or save action. A fast cache hit never flashes an animation. */
+.qd-image-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  overflow: clip;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 48%, white 5%, var(--qd-blue-wash) 68%, var(--qd-violet-soft));
+  color: var(--qd-blue);
+}
+/* Repeated covers keep a quiet category mark. A single soft pass crosses
+   the row, rather than running a separate spinner over every place. */
+.qd-image-loading:has(>svg) {
+  background: radial-gradient(ellipse at 38% 40%, var(--qd-blue-soft), transparent 67%),
+    linear-gradient(125deg, var(--qd-blue-wash), var(--qd-violet-wash));
+}
+.qd-image-loading > svg {
+  position: relative;
+  color: var(--qd-blue-light);
+  width: clamp(17px, 12cqw, 28px);
+  height: auto;
+}
+.qd-image-loading[data-corner] {
+  inset: auto 5px 5px auto;
+  width: min(47%, 40px);
+  aspect-ratio: 1;
+  max-height: 64%;
+  border-radius: 50%;
+  background: #fffe;
+}
+.qd-image-loading .qd-load-orbit { width: min(38cqw, 70cqh, 66px); }
+.qd-image-loading[data-corner] .qd-load-orbit { width: min(44cqw, 67cqh); }
+.qd-image-loading .qd-load-orbit::before { mask-image: radial-gradient(circle, black 9%, #0004 22%, transparent 55%); }
+.qd-image-loading .qd-load-orbit::after { display: none; }
+.qd-image-loading .qd-load-path > i::after { min-width: 3px; min-height: 5px; }
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-motion="reduced"]) .qd-load-orbit::before {
-    animation: qd-load-turn 5s cubic-bezier(.2,.42,.48,.9) 2;
+  html:not([data-motion="reduced"]) {
+    & .qd-load-orbit::before { animation: qd-load-turn 8s linear 2; }
+    & .qd-load-orbit::after { animation: qd-load-drift 5.5s linear 3; }
+    & .qd-load-path > i { animation: qd-load-turn 3.6s linear reverse 5; }
+    & .qd-load-path > i::after { animation: qd-load-turn 3.6s linear 5; }
+    & .qd-load-path > i + i, & .qd-load-path > i + i::after { animation-duration: 2.25s; animation-iteration-count: 8; }
+    & :is(.qd-image-loading[data-corner],.qd-image-loading:not([data-corner]) .qd-load-orbit) {
+      animation: qd-image-in .18s .14s ease-out backwards;
+    }
+    & .qd-image-loading .qd-load-orbit::before { animation: none; }
+    & .qd-image-loading:has(>svg)::before {
+      content:"";
+      position:absolute;
+      inset:0;
+      background:radial-gradient(ellipse at center,#fff 4%,#ffffffce 24%,transparent 68%);
+      transform:translateX(-100%);
+      animation:qd-image-sweep 3.6s var(--qd-wait-phase, .22s) ease-in-out 5;
+    }
   }
 }
-@keyframes qd-load-turn { to { transform: rotate(1turn); } }
+html[data-motion="reduced"] .qd-load-field { display: none; }
+@media (prefers-reduced-motion: reduce) { .qd-load-field { display: none; } }
+@keyframes qd-load-turn { from { rotate: 0turn; } to { rotate: 1turn; } }
+@keyframes qd-load-drift { from { rotate: 0turn; } to { rotate: -1turn; } }
+@keyframes qd-image-sweep { 65%,100% { transform:translateX(100%); } }
+@keyframes qd-image-in { from { opacity: 0; } }

@@ -75,7 +75,7 @@ dialog.qds-modal.qds-day-diff[open]{width:min(94vw,640px)}
 .qds-day-diff :is(th,td):nth-child(2) {width:36px;padding-inline:8px;color:var(--qr-muted)}
 .qds-day-diff td {font-size:14px;line-height:1.5;border-bottom:1px solid var(--qr-hairline)}
 .qds-day-diff td:first-child {color:var(--qr-muted)}
-.qds-day-diff td:first-child>span {color:var(--qr-success);font-weight:550}
+.qds-day-diff td:first-child>span {color:var(--qd-blue);font-weight:550}
 .qds-day-diff td time {display:block}
 .qds-day-diff td:last-child time {font-weight:650;font-size:16px}
 .qds-day-diff th:last-child,.qds-day-diff td:last-child {color:var(--qr-copy)}

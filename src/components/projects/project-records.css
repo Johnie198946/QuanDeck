@@ -11,7 +11,7 @@
   --qd-line: var(--qr-line);
   --qd-line-soft: var(--qr-hairline);
   --qd-bg: var(--qr-surface);
-  --qd-focus: var(--qr-ink);
+  --qd-focus: var(--qd-blue);
   min-width: 0;
   color: var(--qr-ink);
   background: var(--qr-surface);

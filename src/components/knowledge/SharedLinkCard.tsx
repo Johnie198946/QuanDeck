@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {desktopHost} from '../../integration/desktop';
 import {Icon} from '../ui/Icon';
+import {LoadingDots} from '../ui/LoadingDots';
 import {LoadingState} from '../ui/LoadingState';
 import {hasSharePreview,platformOf,readShare,watchShare,type LinkPreview} from './sharedLinks';
 import './shared-links.css';
@@ -61,7 +62,7 @@ export function SharedLinkCard({href,label,select,analyze,compact=false}:{
         : <span className="qn-share-cover" data-site={platform}><Icon name="link" size={24}/></span>}
       <span className="qn-share-text">
         <strong>{title}</strong>
-        {opening?<LoadingState size="inline">正在打开原文</LoadingState>:<span><Icon name="link" size={14}/><span>{source}</span></span>}
+        {opening?<LoadingState size="inline">正在打开原文</LoadingState>:<span>{info?<Icon name="link" size={14}/>:<LoadingDots/>}<span>{source}</span></span>}
       </span>
     </button>
     <button type="button" className="qn-share-copy" title="复制链接" aria-label="复制链接" onClick={async()=>{

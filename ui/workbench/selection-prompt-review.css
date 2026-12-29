@@ -44,7 +44,7 @@
 .qd-notes-shell [data-review-prompt] .qd-passage-trigger > svg { width: 14px; height: 14px; }
 .qd-notes-shell [data-review-prompt] .qd-passage-trigger:first-child:hover { background: #41433d; }
 .qd-notes-shell [data-review-prompt] .qd-passage-trigger + .qd-passage-trigger:hover { background: #f1f2ee; }
-.qd-notes-shell [data-review-prompt] .qd-passage-trigger:focus-visible { outline: 2px solid var(--qd-brand); outline-offset: 1px; }
+.qd-notes-shell [data-review-prompt] .qd-passage-trigger:focus-visible { outline: 2px solid var(--qd-blue); outline-offset: 1px; }
 .qd-notes-shell [data-review-prompt] .qd-passage-trigger:disabled { opacity: .55; }
 
 .qd-notes-shell [data-review-prompt] .qd-passage-actions .qr-selection-todo { width: auto; padding-inline: 8px; }

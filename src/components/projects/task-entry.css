@@ -23,9 +23,11 @@ button.qd-task-entry .qd-entry-text strong {font-size:14px;font-weight:560;color
 .qd-task-entry .qd-entry-state,.qd-task-entry .qd-entry-action {font-size:12px;font-weight:500;white-space:nowrap}
 .qd-task-entry .qd-entry-state {display:flex;align-items:center;gap:6px;color:var(--qr-secondary,#686561)}
 .qd-task-entry .qd-entry-state::before {content:"";width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.52}
-.qd-task-entry[data-tone=running] .qd-entry-state,.qd-task-entry[data-tone=done] .qd-entry-state {color:var(--qr-green,#32664c)}
+.qd-task-entry[data-tone=running] .qd-entry-state {color:var(--qd-run)}
+.qd-task-entry[data-tone=done] .qd-entry-state {color:var(--qd-done)}
 .qd-task-entry[data-tone] .qd-entry-state::before {opacity:1}
-.qd-task-entry .qd-entry-text .qd-entry-change,.qd-task-entry .qd-entry-action,.qd-task-entry[data-tone=attention] .qd-entry-state {color:var(--brand,#ad4f25)}
+.qd-task-entry .qd-entry-text .qd-entry-change,.qd-task-entry .qd-entry-action {color:var(--brand,var(--qd-blue))}
+.qd-task-entry[data-tone=attention] .qd-entry-state {color:var(--qd-wait)}
 :is(.qd-writing,.qh-task-dialog,.qd-note-send) .qd-existing-tasks button.qd-task-entry[type="button"] {background:var(--qr-canvas,#f8f7f5)}
 @container (max-width:450px){
   :is(.qd-writing,.qh-task-dialog,.qd-note-send) button.qd-task-entry[type="button"] {column-gap:6px;row-gap:3px;padding:9px 5px}

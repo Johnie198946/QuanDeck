@@ -3,6 +3,7 @@ import { desktopHost, type GoogleNotePoint } from '../../integration/desktop';
 import { readJourneyPlans, readPublishedPlan, type JourneyPlan, type JourneyQuery, type Ride } from '../../data/noteTimetable';
 import { getEizanDepartures } from '../../data/eizanTimetable';
 import { travelMapsUrl, type PublishedRide, type TravelPhoto } from '../../data/travelRoute';
+import { LoadingDots } from '../ui/LoadingDots';
 import { legIcon, type ModeIcon } from '../../data/maps/transportShapes';
 import { placeIcon } from '../../data/maps/placeSymbol';
 import { Icon } from '../ui/Icon';
@@ -206,7 +207,8 @@ function RouteCard({legs,title,subtitle,tips,photo,onMap,onStop,map}: CardProps)
   const photoSrc = destinationPhoto?.url;
   const hasPhoto = !!photoSrc && failedPhoto !== photoSrc;
   const external = travelMapsUrl(start,end,mode,legs.slice(1).map(leg=>leg.from));
-  const status = legs.some((leg,i)=>!leg.timetable?.length && !results[i]) ? '正在查询路线…'
+  const querying = legs.some((leg,i)=>!leg.timetable?.length && !results[i]);
+  const status = querying ? '正在查询路线…'
     : plans.every(plan=>!plan) ? '暂无可核对的班次或用时' : undefined;
   const summary = [journeyMinutes !== undefined && '全程约 '+duration(journeyMinutes),mode === 'transit' && '换乘 '+Math.max(0,rows.length-2)+' 次'].filter(Boolean).join('，');
   const notes = [...(summary?[summary]:[]),...(tips ?? [])];
@@ -248,7 +250,7 @@ function RouteCard({legs,title,subtitle,tips,photo,onMap,onStop,map}: CardProps)
         </ol>
         {!long && notes.length>0 && <aside className="qd-route-card-tips"><strong><Icon name="mountain" size={21}/>小贴士</strong>
           <ul>{notes.map((tip,i)=><li key={i}>{tip}</li>)}</ul></aside>}
-        {status && <small className="qd-route-card-status" role="status">{status}</small>}
+        {status && <small className="qd-route-card-status" role="status">{querying && <LoadingDots/>}{status}</small>}
       </div>
       {long && hasPhoto && <figure className="qd-route-card-photo">{photoImage}</figure>}
     </div>

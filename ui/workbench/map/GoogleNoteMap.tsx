@@ -1,3 +1,4 @@
+import {LoadingState} from '../../../src/components/ui/LoadingState';
 import {areaZoom} from '../../../src/data/maps/areaReference';
 import {placeIcon} from '../../../src/components/ui/TravelStopLabel';
 import { LoadingDots } from '../../../src/components/ui/LoadingDots';
@@ -76,6 +77,10 @@ function withSavedPins(route:GoogleNoteRoute,saved?:SavedMap) {
   return {...route,stops};
 }
 
+function MapOpening(){
+  return <div className="qr-place-prompt" data-map-opening><LoadingState>正在打开行程地图</LoadingState></div>;
+}
+
 function Viewport({view,defer,orderedDay,route,selected=0,onSelect,publicDirections,cameraMode,cameraRevision,saved,request,snapshotOwner,retentionKey}:
   Props & {saved?:SavedMap;request:string;snapshotOwner?:string;retentionKey?:string}) {
   // A snapshot supplies the drawing, never the decision to open the base map.
@@ -118,7 +123,7 @@ function Viewport({view,defer,orderedDay,route,selected=0,onSelect,publicDirecti
         notice={saved?'离线地图':'当前离线，可以查看已保存的地点和路线顺序。'}/>
       : visible && documentVisible && view && retentionKey ? <NoteMapSurface orderedDay={orderedDay} saved={saved} view={view} snapshotOwner={snapshotOwner} key={retentionKey} retentionKey={retentionKey} cameraMode={cameraMode} cameraRevision={cameraRevision} request={request} selected={selected} onSelect={onSelect} publicDirections={publicDirections}/>
       : visible && documentVisible ? <MapContents orderedDay={orderedDay} saved={saved} snapshotOwner={snapshotOwner} cameraMode={cameraMode} cameraRevision={cameraRevision} request={request} selected={selected} onSelect={onSelect} publicDirections={publicDirections}/>
-      : <div className="qr-place-prompt" role="status"><LoadingDots/>正在打开行程地图…</div>}
+      : <MapOpening/>}
   </div>;
 }
 
@@ -378,7 +383,7 @@ function MapContents({orderedDay,saved,snapshotOwner,request,selected,onSelect,p
   if(state.fallback) {
     const original=JSON.parse(request) as GoogleNoteRoute;
     if(!publicDirections&&!initial&&!journeyData?.some(j=>j?.routes?.length)&&routeStops(original).some(usableTripPoint))
-      return <Suspense fallback={<div className="qr-place-prompt" role="status"><LoadingDots/>正在打开行程地图…</div>}>
+      return <Suspense fallback={<MapOpening/>}>
         <PublicTripMap key={request} request={request} selected={selected} onSelect={onSelect} cameraMode={cameraMode} cameraRevision={cameraRevision}/>
       </Suspense>;
     const route=withSavedPins(original,initial);
@@ -399,10 +404,11 @@ function MapContents({orderedDay,saved,snapshotOwner,request,selected,onSelect,p
     {warning}
     {state.url && <iframe ref={frame} data-note-map-frame className="qd-google-note-frame" title="Google 地图" src={state.url}
       sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer"/>}
+    {!initial && !state.ready && <MapOpening/>}
     {initial && !state.ready && <div data-map-opening className="qd-map-restoring">
       <RouteOutline orderedDay={orderedDay} centerSelected={cameraMode==='stop'} route={withSavedPins(JSON.parse(request),initial)}
         selected={selected} onSelect={onSelect} journeys={initial.journeys} showPhotos={false} notice="正在恢复 Google 地图…"/>
     </div>}
   </div>;
-  return <div className="qr-place-prompt" data-map-opening role="status"><LoadingDots/>正在打开行程地图…</div>;
+  return <MapOpening/>;
 }

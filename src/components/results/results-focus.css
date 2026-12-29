@@ -4,7 +4,7 @@
 .qd-delivery-meta { display: flex; gap: 14px; align-items: center; font-size: 11px; color: var(--qd-muted); }
 .qd-delivery-status { font-size: 11px; font-weight: 550; color: var(--qd-body); background: var(--qd-inset); border-radius: 4px; padding: 4px 8px; }
 .qd-delivery-status.is-confirmed { color: var(--qd-run); background: var(--qd-run-bg); }
-.qd-delivery-status.is-pending { color: var(--qd-wait); background: var(--qd-wait-bg, #f8f3e6); }
+.qd-delivery-status.is-pending { color: var(--qd-wait); background: var(--qd-wait-bg, var(--qd-violet-soft)); }
 .qd-delivery-head h2 { font-size: clamp(23px, 2.6vw, 32px); font-weight: 600; line-height: 1.4; letter-spacing: -.025em; color: var(--qd-text); margin: 18px 0; overflow-wrap: anywhere; }
 .qd-delivery-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 22px; }
 .qd-delivery-actions button { min-height: 28px; font-size: 12px; }
@@ -59,7 +59,7 @@
 .qd-result-method-section small { color: var(--qd-muted); }
 .qd-integration-prose .qd-result-prose { font-size: var(--qd-type-body); }
 .qd-integration-prose .qd-result-prose :is(p, .qd-markdown-paragraph) { white-space: normal; }
-.qd-results-library :is(button, summary, a, select):focus-visible, .qd-focused-results :is(button, summary, a, select):focus-visible { outline: 2px solid var(--qd-brand); outline-offset: 3px; }
+.qd-results-library :is(button, summary, a, select):focus-visible, .qd-focused-results :is(button, summary, a, select):focus-visible { outline: 2px solid var(--qd-blue); outline-offset: 3px; }
 @media (max-width: 720px) {
   .qd-focused-head { padding: 18px; gap: 12px; flex-wrap: wrap; }
   .qd-focused-head > div { flex-basis: calc(100% - 90px); }

@@ -36,7 +36,7 @@ export function DeviceLocationMap({fix,refresh}:{fix:MapPosition;refresh:()=>voi
         <circle r="2.2" fill="currentColor"/><text x="6" y="4">{city.name}</text>
       </g>)}
       <g transform={`translate(${x} ${y})`}>
-        <circle r="13" fill="#2371d8" opacity=".18"/><circle r="6" fill="#2371d8" stroke="white" strokeWidth="2"/>
+        <circle r="13" fill="var(--qd-blue)" opacity=".18"/><circle r="6" fill="var(--qd-blue)" stroke="white" strokeWidth="2"/>
         <text textAnchor="middle" y="-21">当前位置</text>
       </g>
     </svg>

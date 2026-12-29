@@ -4,15 +4,16 @@ import { getTaskIdentity, type TaskFamilyColor } from '../../data/taskIdentity';
 import { taskShape, taskSignature, type TaskShapePart } from './task-icon-shapes';
 import './task-icon.css';
 
+// Family keys are persisted identities. Only the rendered pigment changes.
 export const TASK_ICON_PALETTES: Readonly<Record<TaskFamilyColor, { name: string; stops: readonly [string, string] }>> = {
-  red: { name: '红', stops: ['#bd4943', '#bd4943'] },
-  yellow: { name: '黄', stops: ['#a97812', '#a97812'] },
-  green: { name: '绿', stops: ['#318366', '#318366'] },
-  blue: { name: '蓝', stops: ['#3976b8', '#3976b8'] },
-  purple: { name: '紫', stops: ['#8053ae', '#8053ae'] },
-  'red-purple': { name: '红紫渐变', stops: ['#c3454b', '#7950b5'] },
-  'blue-yellow': { name: '蓝黄渐变', stops: ['#3477bf', '#b58a17'] },
-  'yellow-green': { name: '黄绿渐变', stops: ['#b08a13', '#2b8c69'] },
+  red: { name: '深紫', stops: ['var(--qd-violet-deep)', 'var(--qd-violet-deep)'] },
+  yellow: { name: '鸢尾紫', stops: ['var(--qd-violet)', 'var(--qd-violet-light)'] },
+  green: { name: '深蓝', stops: ['var(--qd-blue-deep)', 'var(--qd-blue-deep)'] },
+  blue: { name: '暮蓝', stops: ['var(--qd-blue)', 'var(--qd-blue)'] },
+  purple: { name: '烟紫', stops: ['var(--qd-violet)', 'var(--qd-violet)'] },
+  'red-purple': { name: '蓝紫渐变', stops: ['var(--qd-blue)', 'var(--qd-violet)'] },
+  'blue-yellow': { name: '雾蓝渐变', stops: ['var(--qd-blue-light)', 'var(--qd-blue-deep)'] },
+  'yellow-green': { name: '紫蓝渐变', stops: ['var(--qd-violet-light)', 'var(--qd-blue-deep)'] },
 };
 
 function Part({ part, paint }: { part: TaskShapePart; paint: string }) {

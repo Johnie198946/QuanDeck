@@ -1,3 +1,4 @@
+import {LoadingState} from '../../../src/components/ui/LoadingState';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,type RefObject} from 'react';
 import {createPortal} from 'react-dom';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
@@ -185,7 +186,7 @@ export function TaskMaterialPicker({goal,fields,task,project,value,view,locked=[
         </div>}
         <div hidden={preview}>
           <PreparationFields value={content} change={change} invalid={invalid} busy={busy} defaultKind="data" extra={extra}
-            source={kind=>loadError?<p role="alert">{loadError}</p>:!ready?<p className="helper">正在读取笔记…</p>:
+            source={kind=>loadError?<p role="alert">{loadError}</p>:!ready?<LoadingState>正在读取笔记</LoadingState>:
               <TaskMaterialSources project={project} kind={kind} library={library} value={content} change={change} initialCollection={view==='project'}
                 noteFiles={draft.noteFiles} onNoteFile={(note,file)=>{
                   const remaining=draft.noteFiles.filter(row=>row.noteId!==note.id||row.file.id!==file.id);

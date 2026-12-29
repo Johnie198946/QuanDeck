@@ -3,4 +3,4 @@
 .qd-slot-select>span{overflow-wrap:anywhere}
 .qd-link-summary{display:flex;align-items:flex-start;gap:7px;color:var(--qr-secondary,#656361);font:450 12.5px/1.55 var(--font-sans);overflow-wrap:anywhere;min-width:0}
 .qd-link-summary svg{flex:none;margin-top:2px}
-.qd-link-summary[data-warning=true]{color:var(--brand,#a04d24)}
+.qd-link-summary[data-warning=true]{color:var(--brand,var(--qd-blue))}

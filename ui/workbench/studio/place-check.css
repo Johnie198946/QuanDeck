@@ -68,7 +68,7 @@
 }
 .qds-report-fold>summary::-webkit-details-marker{display:none}
 .qds-work .qds-report-fold>summary:focus-visible{outline:0}
-.qds-work .qds-report-fold>summary:focus-visible>span:first-child{outline:2px solid var(--qr-ink);outline-offset:3px;border-radius:3px}
+.qds-work .qds-report-fold>summary:focus-visible>span:first-child{outline:2px solid var(--qd-blue);outline-offset:3px;border-radius:3px}
 .qds-report-fold>summary>span:first-child{color:var(--qr-copy);font-weight:530}
 .qds-report-fold>summary:is(:hover,:focus-visible)>span:first-child{color:var(--result-accent)}
 .qds-report-fold>summary>svg{flex:none}

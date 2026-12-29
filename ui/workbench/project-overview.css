@@ -70,7 +70,7 @@
 .qdesk-approved+.qdesk-layout{margin-top:24px}
 .qdesk-approved .qdesk-read{width:100%;gap:10px;padding:12px 14px;border-radius:10px}
 .qdesk-approved .qdesk-read:is(:hover,:focus-visible){background:var(--qr-hover)}
-.qdesk-approved .qdesk-read>svg:first-child,.qdesk-approved small{color:var(--qr-forest)}
+.qdesk-approved .qdesk-read>svg:first-child,.qdesk-approved small{color:var(--qr-success)}
 .qdesk-approved .qdesk-read>span:first-of-type{display:flex;align-items:baseline;gap:14px}
 .qdesk-approved small{flex:none;font-size:13px;font-weight:550}
 .qdesk-approved strong{display:block;font-size:15px;font-weight:550;line-height:1.5;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
@@ -126,7 +126,7 @@
 .qpf-groups li button:hover span{text-decoration:underline;text-underline-offset:4px}
 .qpf-groups li button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
 .qpf-groups li svg,.qpf-groups small,.qpf-keydates small{font-size:13px;font-weight:460;color:var(--qr-muted);font-variant-numeric:tabular-nums;flex:none}
-.qpf-keydates li button[data-done] svg,.qpf-keydates li button[data-done] small{color:var(--qr-forest)}
+.qpf-keydates li button[data-done] svg,.qpf-keydates li button[data-done] small{color:var(--qr-success)}
 .qpf-keydates li small[data-late]{color:var(--qr-note)}
 .qpf-keydates p,.qpf-watch p{font-size:14px;margin:0;color:var(--qr-muted);line-height:1.7}
 .qpf-watch .qdesk-subhead,.qpf-watch .qdesk-subhead>div{display:flex;gap:8px 16px;align-items:center;flex-wrap:wrap}

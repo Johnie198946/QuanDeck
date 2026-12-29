@@ -24,5 +24,5 @@
 .qmr-next-goal p,.qmr-next-title {overflow-wrap:anywhere}
 .qmr-next-title {margin:3px 0 6px;font-weight:600}
 .qmr-next-muted {margin:0}
-.qmr-next-dialog .qmr-next-error {color:#924734}
-.qmr-next-dialog :is(button,summary,textarea):focus-visible,.qmr-next-trigger:focus-visible {outline:2px solid #4f594b;outline-offset:2px}
+.qmr-next-dialog .qmr-next-error {color:var(--qd-danger)}
+.qmr-next-dialog :is(button,summary,textarea):focus-visible,.qmr-next-trigger:focus-visible {outline:2px solid var(--qd-focus);outline-offset:2px}

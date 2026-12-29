@@ -18,6 +18,6 @@ export function TaskOwnerMark({snapshot,task,id,withName=false,size=16,agent=tru
   const latest=task?.sessionIds.map(key=>snapshot?.sessions[key]).filter(row=>row?.origin==='dispatch').at(-1);
   const assigned=id || latest?.agentId || task?.noteWork?.agentId || task?.plannedAgentId || task?.scheduleDispatch?.agentId;
   if(!agent||!assigned)return <><Icon name={agent?'ask-ai':'user'} size={size}/>{withName&&(agent?'Agent':personalOwnerLabel(task,'我负责'))}</>;
-  const identity=snapshot?.agents.find(row=>row.id===assigned)??{id:assigned,name:assigned,color:'#426d5b'};
+  const identity=snapshot?.agents.find(row=>row.id===assigned)??{id:assigned,name:assigned,color:'var(--qd-blue)'};
   return <><AgentLogo agent={identity} size={size} label={withName?undefined:identity.name}/>{withName&&identity.name}</>;
 }

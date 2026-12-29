@@ -22,7 +22,7 @@
   .qnc-main strong {font-size:14px;font-weight:560}
   .qnc-main small,.qnc-main>svg {color:var(--muted);font-weight:440}
   .qnc-main span small {line-height:1.5;margin-top:3px}
-  .qnc-main small[data-done=true] {color:var(--green)}
+  .qnc-main small[data-done=true] {color:var(--qd-success)}
   .qnc-main>small {max-width:6.5em}
   .qnc-row .icon {padding:4px}
 }

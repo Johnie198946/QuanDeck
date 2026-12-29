@@ -3,7 +3,7 @@ dialog.qds-modal.qds-personal-pin[open]{width:min(450px,calc(100vw - 32px));font
 .qds-personal-pin .qds-dialog-scroll h3{font-weight:600;font-size:16px;margin:4px 0 18px;overflow-wrap:anywhere}
 .qds-personal-pin label{display:grid;gap:6px;font-size:13px}
 .qds-personal-pin input{display:block;width:100%;box-sizing:border-box;font:inherit;font-size:15px;letter-spacing:.01em;padding:12px 14px;border-radius:11px;border:1px solid var(--qr-line);color:inherit;background:var(--qr-hover);font-variant-numeric:tabular-nums}
-.qds-personal-pin input:focus{outline:2px solid color-mix(in srgb,var(--qr-accent) 30%,transparent);outline-offset:1px}
+.qds-personal-pin input:focus{outline:2px solid color-mix(in srgb,var(--qd-blue) 30%,transparent);outline-offset:1px}
 .qds-personal-pin .qds-dialog-scroll p{margin:14px 0 10px}
 .qds-personal-pin .qds-dialog-scroll [role=alert]{color:var(--qr-accent)}
 .qds-pin-distance{display:flex;justify-content:space-between;flex-wrap:wrap;gap:5px;margin-top:12px;font-size:13px}

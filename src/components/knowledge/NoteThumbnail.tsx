@@ -7,6 +7,7 @@ import { Icon, type IconName } from '../ui/Icon';
 import { viewportObserver } from '../ui/viewport';
 import { useNoteCover } from '../../../ui/workbench/coverStore';
 import { isNotePicture } from './noteDraft';
+import { ImageLoading } from '../ui/LoadingState';
 import { usePictureQueue } from './PaperPictures';
 
 // The list, editor and reader can display the same image. Keep one source URL
@@ -102,7 +103,7 @@ type ImageProps = { noteId: string; file: OutputAttachment; alt: string; classNa
 
 export function DeferredNoteImage(props: ImageProps) {
   const queue = usePictureQueue();
-  return queue ? <PaperImage {...props} queue={queue}/> : <VisibleImage {...props}/>;
+  return queue ? <PaperImage key={JSON.stringify([props.noteId,props.file.id,props.file.size,props.thumbnail])} {...props} queue={queue}/> : <VisibleImage {...props}/>;
 }
 
 // The paper shares its viewport and decode budget with travel albums. A
@@ -112,18 +113,20 @@ function PaperImage({ noteId, file, alt, className, thumbnail, queue }: ImagePro
 }) {
   const ref = useRef<HTMLImageElement>(null);
   const [failed, fail] = useState(false);
+  const [reading, setReading] = useState(false);
   useEffect(() => {
     const el = ref.current!;
     let live = true, picture: ReturnType<typeof acquireNotePicture> | undefined;
     el.setAttribute('aria-busy', 'true');
     const cancel = queue(el, async () => {
+      setReading(true);
       try {
         picture = acquireNotePicture(noteId, file, thumbnail ? 'enlarged' : undefined);
         const src = await picture.url;
         if (!live) return;
         el.src = src;
         await el.decode();
-        if (live) el.removeAttribute('aria-busy');
+        if (live) { el.removeAttribute('aria-busy'); setReading(false); }
       } catch {
         if (live) fail(true);
       }
@@ -131,7 +134,10 @@ function PaperImage({ noteId, file, alt, className, thumbnail, queue }: ImagePro
     return () => { live = false; cancel(); picture?.release(); };
   }, [queue, noteId, file.id, file.type, file.size, thumbnail]);
   if (failed) return <span>{alt} · 图片暂不可用</span>;
-  return <span><img ref={ref} decoding="async" alt={alt} className={className} data-note-image={file.id}/></span>;
+  return <span className="qd-paper-picture">
+    <img ref={ref} decoding="async" alt={alt} className={className} data-note-image={file.id}/>
+    {reading&&<ImageLoading/>}
+  </span>;
 }
 
 function VisibleImage({ noteId, file, alt, className, thumbnail }: ImageProps) {

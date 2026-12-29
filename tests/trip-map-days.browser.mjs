@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
-await withIsolatedPage({viewport:{width:1440,height:760}},async page=>{
+await withIsolatedPage({viewport:{width:1440,height:760},serviceWorkers:'block'},async page=>{
   page.setDefaultTimeout(7000);
+  const origin=new URL(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173').origin;
+  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
   let frameLoads=0;
   await page.route('**/trip-map-reopen-frame/*',route=>{
     frameLoads++;
-    return route.fulfill({contentType:'text/html',body:'<!doctype html><script>parent.postMessage({mapReady:true},location.origin)</script><p>地图已加载</p>'});
+    return route.fulfill({contentType:'text/html',body:'<!doctype html><p>地图已加载</p>'});
   });
-  await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173');
+  await page.goto(origin);
   const nav=page.getByRole('navigation',{name:'主导航'});
   await nav.waitFor();
   const name='海岸行程联动测试';
@@ -113,6 +115,9 @@ await withIsolatedPage({viewport:{width:1440,height:760}},async page=>{
   await toggle.click();
   const map=editor.locator('iframe[data-note-map-frame]');
   await page.waitForFunction(()=>window.tripMapRequests>=1);
+  const opening=editor.locator('[data-map-opening] .qd-load-state[role=status]');
+  await opening.waitFor();
+  assert.match(await opening.innerText(),/打开行程地图/);
   await toggle.click();
   await toggle.click();
   assert.deepEqual(await page.evaluate(()=>window.tripFrameCalls),[
@@ -129,7 +134,13 @@ await withIsolatedPage({viewport:{width:1440,height:760}},async page=>{
   assert.equal(await page.evaluate(()=>window.tripMapRequests),1,'reopening the trip reader preserves the pending request');
   await page.evaluate(()=>window.finishTripMap());
   await map.contentFrame().getByText('地图已加载').waitFor();
-  await map.contentFrame().locator('body').evaluate(el=>{el.dataset.viewport='manual-zoom';});
+  // A delivered iframe is still empty until the map renderer signals readiness.
+  assert.equal(await opening.isVisible(),true);
+  await map.contentFrame().locator('body').evaluate(el=>{
+    el.dataset.viewport='manual-zoom';
+    parent.postMessage({mapReady:true},location.origin);
+  });
+  await opening.waitFor({state:'detached'});
   const selectedDay=await strip.getByRole('button',{pressed:true}).textContent();
   const requestsBefore=await page.evaluate(()=>window.tripMapRequests);
   const loadsBefore=frameLoads;

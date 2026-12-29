@@ -43,7 +43,7 @@
   .qprep-cut .qprep-mask,.qprep-issue button {font-size:13px;color:var(--brand);text-decoration:underline;text-underline-offset:3px}
   .qprep-issue button {margin-inline-start:6px}
   .qprep-issue.qprep-masked {color:var(--muted)}
-  .qprep-issue {width:100%;font-size:13px;color:var(--qr-danger,#9d3428)}
+  .qprep-issue {width:100%;font-size:13px;color:var(--qr-danger,var(--qd-danger))}
 }
 @media(max-width:700px){
  .qd-writing.qd-writing.qprep {

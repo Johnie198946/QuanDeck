@@ -75,7 +75,7 @@
     color:var(--qr-surface);background:var(--brand);font-weight:600;font-size:11px;line-height:1;font-variant-numeric:tabular-nums}
   .qprep-attachments button {border:1px solid var(--line);border-radius:9px;max-width:100%;font-size:13px}
   .qprep-slip {position:absolute;pointer-events:none;inset:0 auto auto 0;z-index:2;width:30px;height:34px;
-    color:var(--brand);opacity:0;filter:drop-shadow(0 3px 5px #41200824)}
+    color:var(--brand);opacity:0;filter:drop-shadow(0 3px 5px color-mix(in srgb,var(--qd-violet-ink) 14.1%,transparent))}
   .qprep-attachments span {min-width:0;text-overflow:ellipsis;overflow:hidden}
   .qprep-columns {grid-template-columns:minmax(0,1fr);border-top:1px solid var(--line);margin-top:15px;padding-top:17px}
   .qprep-columns .seg {width:fit-content;background:none;padding:0;gap:4px}

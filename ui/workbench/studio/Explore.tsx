@@ -1,3 +1,4 @@
+import {LoadingState} from '../../../src/components/ui/LoadingState';
 import {placeIcon} from '../../../src/data/maps/placeSymbol';
 import {PlaceTime,SavedTime} from './TimeRail';
 import {PrivateMaterials} from '../../../src/components/settings/PrivateMaterials';
@@ -184,8 +185,8 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
       </div>}
     </TripRecheck>
     <div className="qds-grid" ref={grid} data-rows={rows||undefined}>{list.map(place=><PlaceTile key={place.key} place={place}/>)}
-      {searching&&!saved&&!list.length&&Array.from({length:6},(_,i)=><div key={i} className="qds-skeleton"><div className="qds-wave"/><b/><span/></div>)}
     </div>
+    {searching&&!saved&&!list.length&&<LoadingState>正在查找旅行地点</LoadingState>}
     {visible.length>limit&&<button type="button" className="qds-more qds-action" onClick={()=>{firstNew.current=limit;more(limit+6)}}>再看 {Math.min(visible.length-limit,6)} 处<Icon name="chevron-down" size={14}/></button>}
     {!list.length&&(saved||!searching)&&<div className="qds-empty">
       {saved?<Mark name="saved" size={23}/>:<Icon name="map" size={26}/>}
@@ -422,6 +423,6 @@ export function Inspiration({memory}:{memory:{key?:string;term?:string;suggestio
       <button className="qds-action" disabled={busy||finding} type="button" onClick={()=>ask('explore',request.question)}>{finding?'正在查找实景':request.label} <Icon name="arrow-right" size={13}/></button>
     </div>
     {shots.length>0&&<div className="qds-grid qds-inspiration">{shots.map(({p,photo})=>
-      <button type="button" key={p.key+photo.url} onClick={()=>open(p,photo.url)}><span className="qds-visual"><Picture photos={[photo]} alt={photo.caption}/></span><b>{p.name}</b>{sceneHint(photo,studio.seed)&&<span className="qds-meta">{sceneHint(photo,studio.seed)}</span>}</button>)}</div>}
+      <button type="button" key={p.key+photo.url} onClick={()=>open(p,photo.url)}><span className="qds-visual"><Picture wait photos={[photo]} alt={photo.caption}/></span><b>{p.name}</b>{sceneHint(photo,studio.seed)&&<span className="qds-meta">{sceneHint(photo,studio.seed)}</span>}</button>)}</div>}
   </section>;
 }

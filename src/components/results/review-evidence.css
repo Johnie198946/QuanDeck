@@ -18,7 +18,7 @@
 .qr-decide { justify-content: space-between; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--qd-line-soft); }
 .qd-delivery-review .qr-decide label { margin: 0; }
 .qr-verified, .qd-delivery-review .qr-preflight { color: var(--qd-run); font-weight: 600; }
-.qr-current .qr-gap, .qd-delivery-review .qr-preflight.needs-evidence { color: var(--qd-warn, #96520d); }
+.qr-current .qr-gap, .qd-delivery-review .qr-preflight.needs-evidence { color: var(--qd-warn, var(--qd-violet)); }
 .qr-decide .qd-link { min-height: 32px; color: var(--qd-brand); }
 .qr-focus-tools { position: relative; color: var(--qd-muted); font-size: 13px; }
 .qr-focus-tools > summary { padding: 6px; cursor: pointer; }

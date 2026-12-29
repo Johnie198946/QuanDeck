@@ -36,7 +36,7 @@
 :is(.qh-reading-disclosure, .qnr-inline-original) > summary svg {flex: none}
 :is(.qh-reading-disclosure, .qnr-inline-original) > summary:hover {color: var(--qr-ink)}
 :is(.qh-reading-disclosure, .qnr-inline-original)[open] > summary svg:last-child {transform: rotate(180deg)}
-:is(.qh-reading-disclosure, .qnr-inline-original) > summary:focus-visible {outline: 2px solid var(--qr-ink); outline-offset: 2px; border-radius: 4px}
+:is(.qh-reading-disclosure, .qnr-inline-original) > summary:focus-visible {outline: 2px solid var(--qd-blue); outline-offset: 2px; border-radius: 4px}
 .qh-agenda-dialog :is(.qh-reading-disclosure, .qnr-inline-original) > blockquote {margin: 4px 0 12px; padding: 4px 12px; line-height: 1.55; color: var(--qr-ink)}
 .qh-reading-past {margin: 8px 0 16px}
 .qh-agenda-dialog .qh-reading-tools {padding: 12px 24px; border-top: 1px solid var(--qr-line); background: var(--qr-surface); min-width: 0}

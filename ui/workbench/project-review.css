@@ -65,10 +65,10 @@
   grid-template-columns:minmax(0,1fr); border:1px solid var(--review-rule); border-radius:16px;
   background:var(--review-base); padding:19px 23px; gap:9px; isolation:isolate;
 }
-.qr-report[data-period=day] .q-review-row[data-cover=true] {background:color-mix(in srgb,var(--qr-success) 6%,white); padding-right:42%}
+.qr-report[data-period=day] .q-review-row[data-cover=true] {background:color-mix(in srgb,var(--qd-blue) 6%,white); padding-right:42%}
 .q-review-art {position:absolute; inset:0 0 0 auto; width:50%; height:100%; border-radius:0 15px 15px 0; object-fit:cover;
   z-index:-1; mask-image:linear-gradient(to right,transparent,#000 55%)}
-.qr-report[data-period=day] .q-review-symbol:is(.q-review-identity span) {height:19px; width:17px; color:var(--qr-success); background:transparent}
+.qr-report[data-period=day] .q-review-symbol:is(.q-review-identity span) {height:19px; width:17px; color:var(--qd-blue); background:transparent}
 .qr-report[data-period=day] .q-review-identity summary > span:nth-child(2) {display:flex; align-items:center; flex-wrap:wrap; gap:4px 12px}
 .qr-report[data-period=day] .q-review-identity small {font-size:12px}
 .qr-report[data-period=day] .q-work-progress-review .q-review-row button.q-review-conclusion {font-size:18px; font-weight:640; width:fit-content; max-width:100%}
@@ -91,14 +91,14 @@
 .q-review-library label {display:flex; align-items:center; gap:7px; border:1px solid var(--report-line); border-radius:10px; padding:6px 10px; max-width:380px; color:var(--review-muted)}
 .q-review-library input {min-width:0; width:100%; color:var(--qr-ink); font-size:13px}
 .q-review-library section {margin:15px 0 10px 5px; padding-left:15px; border-left:2px solid var(--review-rule)}
-.q-review-library h4 {color:var(--qr-success)}
+.q-review-library h4 {color:var(--qd-blue)}
 .q-review-library h4 small {margin-left:6px}
 .q-review-library section > div {font-size:13px; margin:10px 0}
 .q-review-library ol {margin:3px 0 7px; padding:0; list-style:none}
 .qr-report .q-work-progress-review .q-review-library li button {width:100%; padding:6px; font-weight:420; gap:12px}
 .q-review-library li button > span {flex:1; min-width:0; white-space:pre-line}
 .q-review-library time {font-size:12px; font-variant-numeric:tabular-nums; color:var(--review-muted)}
-.q-project-review-next {display:block; color:var(--qr-success); font-size:12px; margin-top:3px}
+.q-project-review-next {display:block; color:var(--qd-violet); font-size:12px; margin-top:3px}
 .qr-report .q-review-entry[data-compact=true] .q-review-row {grid-template-columns:minmax(0,1fr); padding:12px 16px; background:var(--review-base)}
 .q-review-entry[data-compact=true] summary {width:100%}
 .q-review-entry[data-compact=true] summary > svg {margin-left:auto}

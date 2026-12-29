@@ -36,7 +36,7 @@
 .qps-task-drawer .qps-activity>li:is([data-kind=reply],[data-kind=submission]) header time {opacity:1;font-size:12px}
 .qps-task-drawer .qps-activity>li[data-kind=submission] .qps-event-main p {font-size:14px;line-height:1.65}
 .qps-task-drawer .qps-activity>li[data-kind=submission] .qps-event-avatar {background:var(--qr-apricot);color:var(--qr-copper)}
-.qps-task-drawer .qps-activity>li:focus-visible {outline:2px solid var(--qr-sienna);outline-offset:4px;border-radius:8px}
+.qps-task-drawer .qps-activity>li:focus-visible {outline:2px solid var(--qd-blue);outline-offset:4px;border-radius:8px}
 .qps-links {margin-bottom:12px}
 .qps-links button {
   display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:10px 8px;
@@ -62,7 +62,7 @@
 .qps-editions button[aria-pressed=true] {background:var(--qr-subtle);color:var(--qr-copy);font-weight:600}
 .qps-editions strong {font-size:14px;font-weight:600}
 .qps-editions label {position:relative;color:var(--qr-copy);font-weight:600}
-.qps-editions label:focus-within {outline:2px solid var(--qr-ink);outline-offset:1px}
+.qps-editions label:focus-within {outline:2px solid var(--qd-blue);outline-offset:1px}
 .qps-editions select {position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
 .qps-edition-step {gap:0}
 .qps-edition-step button {width:32px;justify-content:center;padding:0}

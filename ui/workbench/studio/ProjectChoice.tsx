@@ -17,11 +17,11 @@ const arc='M14 51C43 25 86 51 86 31C86 18 62 26 77 36S135 29 170 16';
 function TripHorizon(){
   return <div className="qds-choice-horizon" aria-hidden="true">
     <svg viewBox="0 0 208 74" fill="none">
-      <circle cx="136" cy="39" r="21" fill="var(--qr-sienna)" opacity=".23"/>
+      <circle cx="136" cy="39" r="21" fill="var(--qd-violet)" opacity=".23"/>
       <path d="M0 74 61 54 75 57 104 42 113 45 131 33 158 49 183 42 208 51V74Z" fill="var(--qr-sienna)" opacity=".19"/>
       <path d="m119 41 12-8 14 8-8-2-3 3-4-4-5 3-1-2Z" fill="var(--qr-paper)"/>
-      <path d="M22 74 70 63 91 65 127 54 144 57 174 43 184 45 208 31V74Z" fill="var(--qr-forest)" opacity=".25"/>
-      <path d="M76 74Q145 71 165 64T208 52V74Z" fill="var(--qr-forest)" opacity=".46"/>
+      <path d="M22 74 70 63 91 65 127 54 144 57 174 43 184 45 208 31V74Z" fill="var(--qd-violet)" opacity=".25"/>
+      <path d="M76 74Q145 71 165 64T208 52V74Z" fill="var(--qd-blue-deep)" opacity=".46"/>
       <path d="M108 74Q165 65 152 63T164 56Q146 60 158 63T139 74" fill="var(--qr-paper)"/>
       <path className="qds-choice-trail" d={arc}
         stroke="var(--qr-copper)" strokeWidth="1.25" strokeLinecap="round" strokeDasharray="2 4"/>

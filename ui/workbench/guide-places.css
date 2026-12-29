@@ -24,7 +24,7 @@
 .qgp-name{font-size:17px;line-height:1.5;text-align:left;margin-block:6px;padding:0}
 .qgp-name span{min-width:22px;height:22px;display:grid;place-items:center;font-size:12px;border-radius:18px;background:var(--qs-soft);color:var(--qs-ink)}
 .qgp-name:hover strong{text-decoration:underline;text-underline-offset:4px}
-.qgp-name[aria-pressed=true] span{color:#fff;background:var(--qr-success,#227052)}
+.qgp-name[aria-pressed=true] span{color:#fff;background:var(--qr-info,var(--qd-blue))}
 .qgp-section article p,.qgp-section aside p{font-size:14px;line-height:1.65;margin:5px 0;color:var(--qs-muted)}
 .qgp-links,.qgp-list details{margin-top:8px;font-size:12.5px;gap:12px;flex-wrap:wrap;line-height:1.6}
 .qgp-links :is(a,button),.qgp-list summary{padding:0;color:var(--qs-ink);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
@@ -41,7 +41,7 @@
 .qgp-picker footer{justify-content:flex-end;border-top:1px solid var(--qr-line,#eee);font-size:13px}
 .qgp-picker header strong{flex:1;font-weight:630;font-size:17px}
 .qgp-picker button[data-qd-dismiss]{width:34px;padding:0;display:grid;place-items:center;border:0}
-.qgp-picker footer button:last-child{background:#183f31;color:white;border-color:transparent}
+.qgp-picker footer button:last-child{background:var(--qd-blue-ink);color:white;border-color:transparent}
 .qgp-picker footer button:disabled{opacity:.5}
 .qgp-choices{padding:22px 30px;overflow-y:auto}
 .qgp-choices h2{font-weight:660;margin:0;font-size:23px}
@@ -49,7 +49,7 @@
 .qgp-choices>label{padding:14px 0;cursor:pointer;border-bottom:1px solid var(--qr-line,#eee)}
 .qgp-choices label strong{font-size:15px;font-weight:560;flex:1}
 .qgp-choices small{margin:0}
-.qgp-choices input{width:17px;height:17px;accent-color:#225840;flex:none}
+.qgp-choices input{width:17px;height:17px;accent-color:var(--qd-violet-deep);flex:none}
 .qgp-results{display:grid;grid-template-columns:1fr 1fr;gap:20px}
 .qgp-results label{position:relative}
 .qgp-results img{background:var(--qr-canvas,#f4f5f1);display:block;width:100%;border-radius:15px;aspect-ratio:1.5;object-fit:cover}
@@ -57,7 +57,7 @@
 .qgp-results strong{display:block;font-size:15px;margin-top:8px}
 .qgp-results p{margin-block:3px}
 .qgp-results a{font-size:12px;text-decoration:underline}
-.qgp-picker [role=alert]{color:var(--qr-danger,#9b3f37);margin:14px 0 0}
+.qgp-picker [role=alert]{color:var(--qr-danger,var(--qd-danger));margin:14px 0 0}
 @container (max-width:700px){
   .qgp-layout{grid-template-columns:1fr}
   .qgp-layout aside{grid-row:1}

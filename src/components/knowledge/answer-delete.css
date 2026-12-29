@@ -9,8 +9,8 @@
   }
 }
 .qn-comment-tool.qn-answer-delete:is(:hover,:focus-visible) {
-  background: #fff1ee;
-  color: #b93827;
+  background: var(--qd-danger-soft);
+  color: var(--qd-danger);
 }
 @media (prefers-reduced-motion: reduce) {
   .qn-comment-tool.qn-answer-delete { transition: none; }

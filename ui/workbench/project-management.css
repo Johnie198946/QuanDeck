@@ -78,7 +78,7 @@
 .qpm-rail-header h2 {margin:0;font-size:18px;font-weight:660;letter-spacing:-.02em}
 .qpm-rail-header button.qd-link {font-size:12px;display:inline-flex;align-items:center;gap:4px;color:var(--qr-muted);padding:4px 0}
 .qpm-rail-header .q-progress-count {color:var(--qr-muted)}
-.qpm-rail-header .q-progress-count [data-done=true] {background:var(--qr-coral)}
+.qpm-rail-header .q-progress-count [data-done=true] {background:var(--qr-success)}
 .qpm-rail-header .qo-choice {width:100%;margin-top:4px}
 .qpm-rail-header .qo-choice button {flex:1;padding:6px 7px}
 .qpm-stats {font-size:12px;color:var(--qr-muted);gap:6px 13px}

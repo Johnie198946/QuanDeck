@@ -144,7 +144,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
        return;
      }
      el.scrollIntoView({behavior:effectsReduced()?'instant':'smooth',block:id==='pending'?'start':'center'});
-     if(!effectsReduced())el.animate([{backgroundColor:'#fbebdc'},{backgroundColor:'transparent'}],{duration:850});
+     if(!effectsReduced())el.animate([{backgroundColor:'var(--qd-violet-soft)'},{backgroundColor:'transparent'}],{duration:850});
    });
  };
  const go=(id:string)=>{

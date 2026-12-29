@@ -25,7 +25,7 @@
 .qd-permission-group .qd-runtime-actions button {padding:6px 12px;border:1px solid var(--qr-line);border-radius:999px}
 .qd-permission-group .qd-runtime-request {overflow-wrap:anywhere}
 .qd-permission-group .qd-runtime-request pre {white-space:pre-wrap;max-height:28vh;overflow:auto}
-.qd-agent-approval footer button:focus-visible,.qd-permission-group button:focus-visible {outline:2px solid var(--qr-copy);outline-offset:-2px}
+.qd-agent-approval footer button:focus-visible,.qd-permission-group button:focus-visible {outline:2px solid var(--qd-blue);outline-offset:-2px}
 @media (prefers-reduced-motion:no-preference) {
   html:not([data-motion=reduced]) :is(.qd-agent-gate,.qd-gate-paper,.qd-gate-cover) {
     transition:transform 260ms var(--qr-in);

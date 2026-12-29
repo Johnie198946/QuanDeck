@@ -36,7 +36,7 @@ html[data-workbench="desktop"] dialog.qh-outcome-dialog.qr-outcome-modal {
   .qr-project-options li:is(:hover,.is-active) { background: var(--qr-selected,#eeeeeb); color: var(--qr-ink,#212322); }
   .qr-project-options p { margin: 0; padding: 9px; color: #676b62; font-size: 12px; }
   .qr-outcome-files { margin-top: 12px; color: #565b51; font-size: 12px; }
-  .qh-file-picker { padding: 8px 10px; border: 1px dashed #d4d7cf; border-radius: 9px; background: #fafaf8; }
+  .qh-file-picker { padding: 8px 10px; border: 1px dashed var(--qd-blue-line); border-radius: 9px; background: #fafaf8; }
   .qh-file-picker[data-dragging] { border-color: #53594d; background: #f0f2ee; }
   .qh-file-picker button { border: 1px solid var(--outcome-line); border-radius: 999px; background: white; color: #2c3028; }
   > footer { margin: 17px 0 0; padding: 0; border: 0; background: white; }

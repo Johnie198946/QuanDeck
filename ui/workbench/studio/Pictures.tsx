@@ -5,8 +5,8 @@ import {currentPlacePhoto} from '../../../src/integration/placeLookup';
 import {desktopHost} from '../../../src/integration/desktop';
 import {atlasPreview} from '../../../src/data/atlasGuide';
 import {rememberDialogueCover} from '../../../src/data/studioStore';
-import {atlasCover,canFindCover,publicCover} from '../../../src/data/placePreview';
-import {LoadingState} from '../../../src/components/ui/LoadingState';
+import {atlasCover,canFindCover,coverList,publicCover} from '../../../src/data/placePreview';
+import {ImageLoading,LoadingState} from '../../../src/components/ui/LoadingState';
 import {PlaceIllustration} from './PlaceIllustration';
 import {guidePhotos,placeAlbum,usePlaceCover,viewPhotoId,type ViewPhoto} from './placeCovers';
 import {acquireNotePicture} from '../../../src/components/knowledge/NoteThumbnail';
@@ -78,9 +78,8 @@ export function useGuide(place:StudioPlace,enabled=true,first?:string){
 function CategoryCover({place,loading}:{place:StudioPlace;loading:boolean}){
   const symbol=placeIcon(place.point.kind||place.kind,place.name);
   return <span className="qds-no-image" data-symbol={symbol} data-category={symbolGroup[symbol]}
-    role={loading?'status':'img'} aria-label={loading?'正在加载实景':'还没有可用的实景'}>
-    <Icon name={symbol} size={24}/>
-    {!loading&&<span aria-hidden="true">暂无实景</span>}
+    role="img" aria-label={loading?'正在加载实景':'还没有可用的实景'}>
+    {loading?<ImageLoading><Icon name={symbol} size={24}/></ImageLoading>:<><Icon name={symbol} size={24}/><span aria-hidden="true">暂无实景</span></>}
   </span>;
 }
 
@@ -115,6 +114,7 @@ export function PlaceCover({place,children,count,compact,preview,placeArt}:{plac
   const {key,cover,online,fail,repair}=usePlaceCover(note.id,place,enabled,!visible);
   const [broken,skip]=useState<string[]>([]);
   const [ready,showMap]=useState('');
+  const [displayed,showBackup]=useState('');
   useEffect(()=>{if(online)skip([])},[place.key,online]);
   const album=place.capture?.album;
   const hit=eligible&&(enabled||!place.capture)&&searchPhoto(place,enabled?preview:undefined);
@@ -138,12 +138,25 @@ export function PlaceCover({place,children,count,compact,preview,placeArt}:{plac
     return ()=>clearTimeout(timer);
   },[note.id,place.turn,key,place.profile.id,missing,!!cover,cover?.recheck,delay]);
   const active=!!google&&ready===google.url;
+  // A text receipt and its photo pass may arrive separately. Only the job
+  // for this turn can keep its tiles pending. A decoded fallback always wins.
+  const awaitingCover=lookup&&!lookup.cancelled&&!lookup.progress.coversReady&&
+    !turn?.result&&!turn?.error&&!turn?.candidates?.catalog?.ready&&
+    (coverList(turn?.candidates)||coverList(lookup.progress.preview)||lookup.progress.stage==='photos');
+  const waiting=!active&&!(backup&&displayed===backup.url)&&!turn?.stopped&&!turn?.dismissed&&
+    !lookup?.cancelled&&!!(backup||google||online&&!album?.hidden.length&&!place.point.personalPin&&
+      (awaitingCover||enabled&&(cover?.searching||cover?.repairing)));
+  const category=turn?.dialogue&&!placeArt;
   const credit=active&&<span className="qds-photo-credit"><span translate="no">Google Maps</span>
     {google.authors?.filter(a=>a.name!=='Google Maps').map(a=><span key={a.name+a.url}>{a.name}</span>)}</span>;
-  const visual=<span ref={node} className="qds-visual" data-place-cover="" data-map-photo={active||undefined}>
-    {turn?.dialogue&&!placeArt?<CategoryCover place={place} loading={!!(backup||google)}/>:<PlaceIllustration place={place}/>}
+  const visual=<span ref={node} className="qds-visual" data-place-cover="" data-map-photo={active||undefined} aria-busy={waiting||undefined}>
+    {category?<CategoryCover place={place} loading={waiting}/>:<PlaceIllustration place={place}/>}
+    {!category&&visible&&waiting&&<ImageLoading corner/>}
     {!active&&backup&&<SourceImage key={backup.url} photo={backup} alt={place.name} cover={visible} shared={!!place.profile.catalogAt||atlasCover(backup.url)}
-      dialogue={turn?.dialogue} onReady={turn?.dialogue&&!local.length&&backup!==area?()=>rememberDialogueCover(note.id,place,backup):undefined}
+      dialogue={turn?.dialogue} onReady={()=>{
+        showBackup(backup.url);
+        if(turn?.dialogue&&!local.length&&backup!==area)rememberDialogueCover(note.id,place,backup);
+      }}
       fail={()=>{if(enabled&&backup!==extra)fail(backup.url);skip(old=>old.includes(backup.url)?old:[...old,backup.url])}}/>}
     {google&&<SourceImage key={google.url} photo={google} alt={place.name} cover searchThumb={google===recent} onReady={()=>showMap(google.url)}
       fail={()=>{showMap('');if(google===recent)skip(old=>[...old,google.url]);else fail(google.url)}}/>}
@@ -172,7 +185,7 @@ function SavedImage({photo,alt,full,fail,onReady}:ImageProps){
     void image.url.then(src=>{if(live)show(src)},()=>{if(live)failed.current()});
     return ()=>{live=false;image.release()};
   },[file?.id,note.id,full]);
-  return url?<img src={url} alt={alt} data-ready onLoad={onReady} onError={fail}/>:null;
+  return url?<img src={url} alt={alt} onLoad={e=>{e.currentTarget.dataset.ready='true';onReady?.()}} onError={fail}/>:null;
 }
 function PublishedImage(props:ImageProps){
   const {photo,zoom,alt,cover,full,onReady}=props;
@@ -203,11 +216,14 @@ function PublishedImage(props:ImageProps){
     src={expanded||import.meta.env.BASE_URL+'travel/'+id+'.webp'}
     onLoad={()=>{show(true);onReady?.()}} onError={()=>expanded?expand(''):skip(true)}/>;
 }
-export function Picture({photos,alt,full,zoom,onFail}:{photos:ViewPhoto[];alt:string;full?:boolean;zoom?:boolean;onFail?:(url:string)=>void}){
+export function Picture({photos,alt,full,zoom,onFail,wait}:{photos:ViewPhoto[];alt:string;full?:boolean;zoom?:boolean;onFail?:(url:string)=>void;wait?:boolean}){
   const [bad,skip]=useState<string[]>([]);
+  const [ready,loaded]=useState('');
   const photo=photos.find(p=>!bad.includes(p.url));
-  return photo?<SourceImage key={photo.url} photo={photo} alt={alt} full={full} zoom={zoom} shared={!full&&atlasCover(photo.url)} cover={!full&&atlasCover(photo.url)}
-    fail={()=>{skip(old=>[...old,photo.url]);onFail?.(photo.url)}}/>:
+  return photo?<>{wait&&photo.url!==ready&&<ImageLoading/>}
+    <SourceImage key={photo.url} photo={photo} alt={alt} full={full} zoom={zoom} onReady={wait?()=>loaded(photo.url):undefined}
+      shared={!full&&atlasCover(photo.url)} cover={!full&&atlasCover(photo.url)}
+      fail={()=>{skip(old=>[...old,photo.url]);onFail?.(photo.url)}}/></>:
     <span className="qds-no-image" role="img" aria-label={photos.length?'照片加载失败':'还没有可用的实景'}>
       <Icon name="picture" size={27}/><span aria-hidden="true">{photos.length?'照片加载失败':'暂无实景'}</span>
     </span>;
@@ -271,7 +287,7 @@ export function Gallery({place,photos,loading,first,intent="",issue,retry}:{inte
     enlarge(true);
   }
   if(!active)return <div className="qds-empty-gallery">
-    <span className="qds-visual"><Picture photos={[]} alt={place.name}/></span>
+    <span className="qds-visual">{loading?<ImageLoading/>:<Picture photos={[]} alt={place.name}/>}</span>
     {loading?<LoadingState size="inline">正在找现场照片</LoadingState>:photos.length||recent?'照片加载失败':issue||'暂未找到可核实的实景照片'}
     {!loading&&(retry||photos.length>0||recent)&&<button type="button" className="qds-action" onClick={()=>{drop([]);show(undefined);pick(0);retry?.()}}>重试</button>}
     {!loading&&place.sources[0]&&<a className="qds-action" rel="noreferrer" target="_blank" href={place.sources[0][2]}>查看来源<Icon name="external" size={12}/></a>}
@@ -284,6 +300,7 @@ export function Gallery({place,photos,loading,first,intent="",issue,retry}:{inte
     <div className="qds-stage" data-mosaic={mosaic||undefined} data-direction={frame?.direction}>
       <button type="button" ref={shot} className="qds-shot" aria-busy={current!==target} aria-label={large?'缩小照片':'放大照片'} onClick={()=>enlarge(!large)}>
         <PlaceIllustration place={place}/>
+        {!current&&<ImageLoading corner/>}
         {layers.map(p=>p&&<GalleryLayer key={p.url} photo={p} zoom={large&&p===target} alt={p.caption||place.name}
           phase={p===outgoing?'outgoing':p===current?'current':'pending'}
           show={()=>show({url:p.url,previous:reduced?undefined:current?.url,direction:selected.url===p.url?selected.direction:0})}
@@ -294,7 +311,7 @@ export function Gallery({place,photos,loading,first,intent="",issue,retry}:{inte
         const i=(n+offset)%list.length;
         const photo=list[i];
         return <button type="button" key={photo.url} className="qds-facet" aria-label={'放大第 '+(i+1)+' 张照片'} onClick={()=>{pick(i);zoomIn()}}>
-          <Picture full photos={[photo]} alt={photo.caption||place.name} onFail={s=>drop(prev=>[...prev,s])}/>
+          <Picture wait full photos={[photo]} alt={photo.caption||place.name} onFail={s=>drop(prev=>[...prev,s])}/>
         </button>;
       })}
       {list.length>1&&!mosaic&&<><button type="button" className="qds-round prev" aria-label="上一张照片" onClick={()=>step(-1)}><Icon name="chevron-left" size={16}/></button>

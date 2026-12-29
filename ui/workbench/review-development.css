@@ -7,6 +7,6 @@
 .qmr-source-line {display:flex;align-items:baseline;min-height:1.75em;padding-right:12px}
 .qmr-source-line::before {content:attr(data-line);flex:0 0 4ch;margin-right:1.5ch;padding-left:.5ch;text-align:right;color:#6c716b;user-select:none}
 .qmr-source-line code {white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2;font:inherit}
-.qmr-source-line[data-change=added] {background:#e7f3e9}
-.qmr-source-line[data-change=removed] {background:#fae9e6}
-.qmr-source-line[data-change=range] {color:#374d70;background:#edf1f7}
+.qmr-source-line[data-change=added] {background:var(--qd-blue-soft)}
+.qmr-source-line[data-change=removed] {background:var(--qd-violet-soft)}
+.qmr-source-line[data-change=range] {color:var(--qd-blue-deep);background:#edf1f7}

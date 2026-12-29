@@ -1,14 +1,14 @@
 .qhg {
-  --bar-ink:#375878;
-  --bar-fill:#c1d5e8;
-  --bar-edge:#678ba9;
+  --bar-ink:var(--qd-blue-deep);
+  --bar-fill:var(--qd-blue-line);
+  --bar-edge:var(--qd-blue-light);
 }
-.qhg-task[data-kind=agent] { --bar-ink:#52406c; --bar-fill:#d3c7e6; --bar-edge:#9278ae; }
-.qhg-task[data-kind=agenda] { --bar-ink:#235846; --bar-fill:#bbdace; --bar-edge:#6a9c88; }
-.qhg-task[data-kind=follow] { --bar-ink:#694b23; --bar-fill:#e4d1aa; --bar-edge:#ac8c57; }
+.qhg-task[data-kind=agent] { --bar-ink:var(--qd-violet-deep); --bar-fill:var(--qd-violet-mist); --bar-edge:var(--qd-violet-light); }
+.qhg-task[data-kind=agenda] { --bar-ink:var(--qd-blue-deep); --bar-fill:var(--qd-blue-line); --bar-edge:var(--qd-blue-light); }
+.qhg-task[data-kind=follow] { --bar-ink:var(--qd-violet-deep); --bar-fill:var(--qd-violet-line); --bar-edge:var(--qd-violet-light); }
 .qgt-key { display:flex; gap:16px; justify-content:flex-end; flex-wrap:wrap; align-items:center; margin:2px 0 8px; }
-.qgt-key span { display:inline-flex; align-items:center; gap:6px; color:#526378; font-size:11px; }
-.qgt-key i { display:inline-block; width:20px; height:8px; border-radius:2px; background:#afc1d4; border-inline-end:2px solid #6e8298; }
+.qgt-key span { display:inline-flex; align-items:center; gap:6px; color:var(--qd-blue); font-size:11px; }
+.qgt-key i { display:inline-block; width:20px; height:8px; border-radius:2px; background:var(--qd-blue-mist); border-inline-end:2px solid var(--qd-blue-light); }
 .qgt-key span+span i { background:repeating-linear-gradient(120deg,#e8edf3 0 3px,#c4d0dc 3px 4px); }
 .qhg .qgt-period { flex-flow:column; align-items:stretch; justify-content:center; overflow:hidden; }
 .qgt-period > small { align-self:flex-start; }
@@ -37,7 +37,7 @@
 .qhg .qgt-band[data-cut-right] { border-right:0; border-start-end-radius:0; border-end-end-radius:0; }
 .qhg .qgt-band[data-state=done] { filter:saturate(.68); }
 .qhg .qgt-band:is(button):hover { outline:1px solid var(--bar-edge); outline-offset:1px; }
-.qhg .qgt-band:is(button):focus-visible { outline:2px solid #255bb4; outline-offset:2px; z-index:2; }
+.qhg .qgt-band:is(button):focus-visible { outline:2px solid var(--qd-blue); outline-offset:2px; z-index:2; }
 @media (max-width:640px) {
   .qhg .qhg-grid .qhg-line { grid-template-columns:142px minmax(0,1fr); }
   .qhg .qhg-grid .qhg-line>:first-child { position:sticky; left:0; z-index:2; background:#fff; }

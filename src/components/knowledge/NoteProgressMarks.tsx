@@ -74,10 +74,10 @@ export function NoteProgressMarks({content,seed,body,rows}:{content:RefObject<HT
 }
 
 const cardStyle=`
-:host{display:block;color:#28483f;font:normal 14px/1.55 system-ui,sans-serif;white-space:normal;text-decoration:none;}
-aside{position:relative;margin:10px 0 8px 1.35em;padding:9px 13px;max-width:640px;border-left:2px solid #649a87;border-radius:0 5px 5px 0;background:#f0f6f2;text-align:left}
-aside::before{content:'';position:absolute;right:100%;top:-10px;width:12px;height:25px;border-left:1px solid #78a58e;border-bottom:1px solid #78a58e;border-bottom-left-radius:6px}
-header{display:flex;gap:10px;align-items:baseline}strong{font-size:12px;font-weight:650}time,summary{font-size:12px;color:#4e695f}
+:host{display:block;color:var(--qd-blue-ink);font:normal 14px/1.55 system-ui,sans-serif;white-space:normal;text-decoration:none;}
+aside{position:relative;margin:10px 0 8px 1.35em;padding:9px 13px;max-width:640px;border-left:2px solid var(--qd-blue-light);border-radius:0 5px 5px 0;background:var(--qd-blue-wash);text-align:left}
+aside::before{content:'';position:absolute;right:100%;top:-10px;width:12px;height:25px;border-left:1px solid var(--qd-blue-mist);border-bottom:1px solid var(--qd-blue-mist);border-bottom-left-radius:6px}
+header{display:flex;gap:10px;align-items:baseline}strong{font-size:12px;font-weight:650}time,summary{font-size:12px;color:var(--qd-blue-deep)}
 p{margin:2px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}details{margin-top:4px}summary{cursor:pointer;width:fit-content}
-ul{padding:0;margin:3px 0;list-style:none}li{padding:5px 0;border-top:1px solid #dae6df}
+ul{padding:0;margin:3px 0;list-style:none}li{padding:5px 0;border-top:1px solid var(--qd-blue-line)}
 `;

@@ -61,5 +61,5 @@ html[data-workbench=desktop] .qr-library-page .qr-library-date-filter {
   border: 1px solid var(--qr-line); border-radius: 8px; color: var(--qr-muted); background: var(--qr-surface); cursor: pointer;
 }
 .qr-library-page .qr-open-search:hover { color: var(--qr-ink); background: var(--qr-hover); }
-.qr-library-page :is(button,select):focus-visible { outline: 2px solid var(--qr-accent); outline-offset: 3px; }
+.qr-library-page :is(button,select):focus-visible { outline: 2px solid var(--qd-blue); outline-offset: 3px; }
 .qd-notes-shell .qd-knowledge-split.qd-notebook.qr-library-editor { display: block; width: 100%; max-width: none; margin: 0; }

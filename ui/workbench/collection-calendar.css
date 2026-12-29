@@ -9,22 +9,22 @@
   background: #fff;
   color: #111;
 }
-.qpa-collection-calendar [data-kind=task] { --event-fill:#bcece0; }
-.qpa-collection-calendar [data-kind=place] { --event-fill:#cfe3af; }
-.qpa-collection-calendar [data-kind=event] { --event-fill:#ffeec4; }
-.qpa-collection-calendar [data-kind=all-day] { --event-fill:#e7d2f2; }
-.qpa-collection-calendar [data-kind=transport] { --event-fill:#cfe5fb; }
-.qpa-collection-calendar [data-kind=activity] { --event-fill:#cfeaca; }
-.qpa-collection-calendar [data-kind=food] { --event-fill:#ffd9bc; }
-.qpa-collection-calendar [data-kind=stay] { --event-fill:#ddd7ff; }
-.qpa-collection-calendar [data-kind=other] { --event-fill:#ffeec4; }
+.qpa-collection-calendar [data-kind=task] { --event-fill:var(--qd-blue-line); }
+.qpa-collection-calendar [data-kind=place] { --event-fill:var(--qd-blue-soft); }
+.qpa-collection-calendar [data-kind=event] { --event-fill:var(--qd-violet-soft); }
+.qpa-collection-calendar [data-kind=all-day] { --event-fill:color-mix(in srgb,var(--qd-blue-line),var(--qd-violet-line)); }
+.qpa-collection-calendar [data-kind=transport] { --event-fill:var(--qd-blue-mist); }
+.qpa-collection-calendar [data-kind=activity] { --event-fill:var(--qd-blue-line); }
+.qpa-collection-calendar [data-kind=food] { --event-fill:var(--qd-violet-mist); }
+.qpa-collection-calendar [data-kind=stay] { --event-fill:var(--qd-violet-line); }
+.qpa-collection-calendar [data-kind=other] { --event-fill:var(--qd-violet-soft); }
 .qpa-cal-legend { display:flex; gap:12px; margin-right:auto; margin-left:12px; font-size:11px; color:#515653; }
 .qpa-cal-legend span { display:inline-flex; align-items:center; gap:4px; white-space:nowrap; }
 .qpa-cal-legend span::before { content:""; width:9px; height:9px; border-radius:3px; background:var(--event-fill); }
 @container collection-calendar (max-width:570px) {
   .qpa-cal-legend { display:none; }
 }
-.qpa-collection-calendar [data-kind=followup] { --event-fill:#fee0d6; }
+.qpa-collection-calendar [data-kind=followup] { --event-fill:var(--qd-violet-line); }
 
 .qpa-collection-calendar .qpa-cal-toolbar { display:flex; justify-content:space-between; align-items:center; flex-wrap:nowrap; gap:8px; margin:0 0 10px; }
 .qpa-collection-calendar .qpa-cal-toolbar h3 { display:flex; align-items:center; gap:7px; margin:0; font-size:15px; font-weight:650; }
@@ -66,12 +66,12 @@
 }
 .qpa-cal-slots button > * {opacity:0;}
 .qpa-cal-slots button:is(:hover,:focus-visible) > * {opacity:1;}
-.qpa-cal-dates button strong[data-selected] {outline:1px solid #648275;outline-offset:1px;}
+.qpa-cal-dates button strong[data-selected] {outline:1px solid var(--qd-blue);outline-offset:1px;}
 .qpa-cal-day .qpa-cal-event { position:absolute; max-width:calc(100% - 2px); margin-inline:1px; }
 .qpa-cal-event a { text-decoration:underline; text-underline-offset:2px; }
-.qpa-collection-calendar .qpa-cal-slots button:is(:hover,:focus-visible) { background:#e9f3ee; color:#294e40; }
+.qpa-collection-calendar .qpa-cal-slots button:is(:hover,:focus-visible) { background:var(--qd-blue-soft); color:var(--qd-blue-deep); }
 .qpa-collection-calendar .qpa-cal-event[data-kind] {
-  border:0; border-inline-start:2px solid #294e4044; border-radius:5px; padding:3px 4px; background:var(--event-fill); color:#171717;
+  border:0; border-inline-start:2px solid color-mix(in srgb,var(--qd-blue-deep) 26.7%,transparent); border-radius:5px; padding:3px 4px; background:var(--event-fill); color:#171717;
   overflow:hidden; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:6;
   font-size:10px; line-height:1.25;
 }
@@ -166,8 +166,8 @@ html[data-workbench=desktop] dialog.qpa-calendar-dialog [hidden] { display:none;
 
 .qpa-cal-slots[data-select-range] {user-select:none;touch-action:pan-y;}
 .qpa-cal-selection {
-  position:absolute;inset-inline:1px;pointer-events:none;background:#dceee5;
-  border:1px solid #769a88;border-radius:5px;
+  position:absolute;inset-inline:1px;pointer-events:none;background:var(--qd-blue-soft);
+  border:1px solid var(--qd-blue-light);border-radius:5px;
 }
 html[data-workbench=desktop] dialog.qpa-new-collection.qpa-calendar-dialog[data-trip-picker] {
   width:min(488px,calc(100vw - 24px));padding-inline:22px;

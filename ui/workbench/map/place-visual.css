@@ -1,6 +1,6 @@
 .qr-place-visual {
   position:relative; display:grid; place-items:center; overflow:hidden; flex:none;
-  width:108px; height:69px; border-radius:8px; background:#eeefeb; color:#516451;
+  width:108px; height:69px; border-radius:8px; background:#eeefeb; color:var(--qd-blue-deep);
 }
 .qr-place-visual[data-visual-kind=icon]:not(.qr-place-visual-large):not(:has(iframe)) {width:39px;height:39px}
 .qr-place-visual iframe {position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}

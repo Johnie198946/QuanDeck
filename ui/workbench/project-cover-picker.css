@@ -18,7 +18,7 @@
 }
 .qpc-edit .qpc-panel { inset-inline-start:0; inset-inline-end:auto; }
 .qpc-panel>strong { display:block; margin:0 3px 8px; font-size:12px; font-weight:600; }
-.qpc-colors { display:flex; gap:3px; }
+.qpc-colors { display:flex; flex-wrap:wrap; gap:3px; }
 .qpc-colors button {
   display:grid; justify-items:center; gap:5px; padding:4px; min-width:35px; border:0;
   border-radius:7px; background:transparent; color:var(--qr-muted); font:inherit; font-size:11px;
@@ -26,7 +26,7 @@
 .qpc-colors button:hover,.qpc-colors button[aria-pressed=true] { background:var(--qr-hover); color:var(--qr-ink); }
 .qpc-colors .qm-project-cover { display:block; width:28px; height:28px; border-radius:5px; }
 .qpc-colors button[aria-pressed=true] .qm-project-cover { outline:1.5px solid var(--qr-ink); outline-offset:2px; }
-.qpc-picker button:focus-visible { outline:2px solid var(--qr-accent); outline-offset:2px; }
+.qpc-picker button:focus-visible { outline:2px solid var(--qd-blue); outline-offset:2px; }
 @container analysis (max-width:390px) {
   .qpc-edit .qpc-toggle { width:24px; height:28px; }
   .qpc-edit .qpc-toggle .qm-project-cover { width:19px; height:19px; border-radius:4px; }

@@ -330,7 +330,7 @@ function EntryForm({item,initialDay,close,applied,children,base,filling,prefill,
             {swapped&&editing&&!!memo&&<small className="qds-meta">将替换地点资料，保留你的备注。</small>}
             {searching&&!replacing&&!activity&&!!title.trim()&&<small className="qds-meta qds-unselected">选择地点后可查看路线和介绍</small>}
           </div>}
-          {ride&&place&&album.length>0&&<div className="qds-visual"><Picture photos={album} alt={album[0].caption||place.name}/>
+          {ride&&place&&album.length>0&&<div className="qds-visual"><Picture wait photos={album} alt={album[0].caption||place.name}/>
             {ride&&<span className="qds-arrival-caption">到达处 · {place.name}</span>}</div>}
           {arrival&&<span className="qds-meta">{arrival} 途经这里。添加停留会保留后面的安排。</span>}
           {ride&&<>

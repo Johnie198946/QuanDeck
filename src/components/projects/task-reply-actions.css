@@ -28,7 +28,7 @@
 .qr-reply-actions > .qd-btn.ghost:active:enabled { border-color:var(--qr-muted,var(--qd-muted)); }
 .qr-reply-actions > .qd-btn:focus-visible { outline:2px solid var(--qr-accent,var(--qd-focus)); outline-offset:2px; }
 .qr-reply-actions > .qd-btn.ghost:disabled { cursor:default; color:var(--qr-muted,var(--qd-muted)); }
-.qr-reply-error { flex-basis:100%; color:var(--qr-danger,var(--qd-error)); font-size:var(--qd-type-meta); }
+.qr-reply-error { flex-basis:100%; color:var(--qr-danger,var(--qd-danger)); font-size:var(--qd-type-meta); }
 .qps-task-title-line .qr-reply-actions { margin-inline-start:auto; }
 .qh-reading-caption:has(.qr-reply-actions) { align-items:center; }
 .qh-reading-caption .qr-reply-actions { margin-inline-start:auto; }

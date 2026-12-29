@@ -1,3 +1,4 @@
+import {LoadingDots} from '../../../src/components/ui/LoadingDots';
 import {Icon} from '../../../src/components/ui/Icon';
 import type {StudioProgress,StudioResult} from '../../../src/data/travelStudio';
 import type {PlanningProgress} from '../../../src/data/itineraryDraft';
@@ -35,7 +36,7 @@ export function PlanProgress({progress,saved,compact=false,paused=false,filled=0
   const details=[p.area,p.total+' 天',p.companions,p.selected?'想去 '+p.selected+' 处':'按目的地建议',
     p.sourced&&'已有资料 '+p.sourced+' 处',p.scheduled&&'已安排 '+p.scheduled+' 项',p.fixed&&'需保留 '+p.fixed+' 项'];
   return <section aria-label="逐日行程草稿" className="qds-plan-draft">
-    <div className="qds-gather" role="status">{!paused&&<span aria-hidden="true"/>}
+    <div className="qds-gather" role="status">{!paused&&<LoadingDots/>}
       <strong>{heading}</strong>{!paused&&!full&&!!confirmed.length&&' · '+(filled?'已填入 '+filled:'已排好 '+confirmed.length)+' / '+p.total+' 天'}
     </div>
     <p className="qds-meta">{details.filter(Boolean).join(' · ')}</p>

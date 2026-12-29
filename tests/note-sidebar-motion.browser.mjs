@@ -26,8 +26,8 @@ await withIsolatedPage({viewport:{width:1440,height:840},locale:'zh-CN',timezone
   const rows=list.locator('.qn-work-slot');
   const row=rows.filter({has:button(lines[0])});
   const check=row.getByRole('checkbox');
-  const orb=page.locator('.noteParticleOrb');
-  const frame=()=>orb.evaluate(c=>c.toDataURL());
+  const halo=page.locator('.noteHalo');
+  const frame=()=>halo.evaluate(c=>c.toDataURL());
   const settle=()=>page.waitForFunction(()=>!document.querySelector('.qn-agenda [data-check-motion]'));
   const open=async()=>{
     await page.reload();
@@ -63,18 +63,22 @@ await withIsolatedPage({viewport:{width:1440,height:840},locale:'zh-CN',timezone
     const resize=page.getByRole('separator',{name:'调整对话宽度'});
     await shot('agenda');
     await tab('对话').click();
-    await orb.waitFor();
+    await halo.waitFor();
     const panel=page.getByRole('tabpanel',{name:'对话'});
     assert.equal(await panel.getByRole('button').count(),0);
-    assert.equal(await orb.getAttribute('aria-hidden'),'true');
+    assert.equal(await halo.getAttribute('aria-hidden'),'true');
+    assert.equal(await panel.getByRole('status').count(),0);
+    assert.equal(await panel.getByText('想从哪一段聊起？').count(),1);
     await page.waitForFunction(()=>{
-      const c=document.querySelector('.noteParticleOrb');
+      const c=document.querySelector('.noteHalo');
       const pixels=c?.getContext('2d').getImageData(0,0,c.width,c.height).data;
-      return pixels?.some((a,i)=>i%4===3&&a>64&&pixels[i-3]>pixels[i-1]);
+      // Both sides of the desaturated blue-to-violet gradient must be drawn.
+      return pixels?.some((a,i)=>i%4===3&&a>85&&pixels[i-1]>pixels[i-3]+42&&pixels[i-2]>pixels[i-3]+10)
+        &&pixels.some((a,i)=>i%4===3&&a>85&&pixels[i-1]>pixels[i-2]+35&&pixels[i-3]>pixels[i-2]+7);
     });
     const first=await frame();
     await page.waitForFunction(data=>{
-      const canvas=document.querySelector('.noteParticleOrb');
+      const canvas=document.querySelector('.noteHalo');
       return canvas&&canvas.toDataURL()!==data;
     },first);
     await shot('chat');
@@ -91,7 +95,7 @@ await withIsolatedPage({viewport:{width:1440,height:840},locale:'zh-CN',timezone
     await still();
     await page.evaluate(()=>delete document.documentElement.dataset.motion);
     await tab('批注与任务').click();
-    await orb.waitFor({state:'detached'});
+    await halo.waitFor({state:'detached'});
     assert.deepEqual((await read()).todos,initial.todos);
     await check.press('Space');
     await row.and(page.locator('[data-check-motion=complete]')).waitFor();
@@ -126,7 +130,7 @@ await withIsolatedPage({viewport:{width:1440,height:840},locale:'zh-CN',timezone
     assert.equal((await read()).body,initial.body);
     assert.deepEqual((await read()).todos[0].progress,initial.todos[0].progress);
     assert.deepEqual(errors,[]);
-    console.log('PASS rotating and still particles, tabs, narrow layout, day end, completion and reopen, filtering and persistence');
+    console.log('PASS moving and still halo, tabs, narrow layout, day end, completion and reopen, filtering and persistence');
   }catch(error){
     await shot('failure');
     console.error(errors);

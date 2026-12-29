@@ -10,8 +10,8 @@
 .qd-link-conditions ul { display: grid; list-style: none; margin: 0; padding: 0; gap: 4px; }
 .qd-link-conditions li { display: flex; align-items: center; justify-content: space-between; background: #f2f7f8; border-radius: 5px; }
 .qd-link-conditions li button { display: flex; gap: 6px; align-items: center; padding: 5px 7px; text-align: start; min-width: 0; overflow-wrap: anywhere; }
-.qd-link-conditions li button:first-child { flex: 1; color: #215959; }
-.qd-link-conditions li svg { color: #637e82; flex-shrink: 0; }
+.qd-link-conditions li button:first-child { flex: 1; color: var(--qd-blue-deep); }
+.qd-link-conditions li svg { color: var(--qd-blue); flex-shrink: 0; }
 .qd-link-condition-form { display: grid; gap: 7px; }
 .qd-link-condition-form label { display: grid; gap: 3px; font-size: 12px; color: var(--logic-muted); }
 .qd-link-condition-form :is(input,select) { width: 100%; min-width: 0; border: 1px solid #c8d4df; border-radius: 5px; padding: 5px 7px; color: var(--logic-ink); background: white; }

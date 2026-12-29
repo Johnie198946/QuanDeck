@@ -17,7 +17,7 @@
 .qds-rail-track{height:8px;flex:1;min-width:22px;position:relative;border-radius:6px;background:var(--qr-line);isolation:isolate}
 .qds-rail-track i{position:absolute;top:0;height:100%;min-width:2px;background:var(--segment);border-radius:5px;box-shadow:0 0 0 1px var(--qr-surface)}
 .qds-rail-track i[data-current]{top:-2px;height:12px;z-index:1}
-.qds-rail-track i[data-issue]{background:repeating-linear-gradient(115deg,var(--qr-coral) 0 4px,color-mix(in srgb,var(--qr-coral) 68%,var(--qr-cream)) 4px 6px)}
+.qds-rail-track i[data-issue]{background:repeating-linear-gradient(115deg,var(--qr-danger) 0 4px,color-mix(in srgb,var(--qr-danger) 68%,var(--qr-cream)) 4px 6px)}
 .qds-rail-note{overflow-wrap:anywhere;align-items:baseline}
 .qds-rail-note svg,.qds-place-time svg,.qds-saved-time svg{flex:none;align-self:flex-start;margin-top:.22em}
 .qds-rail-note[data-level="late"]{color:var(--qr-danger);font-weight:550}

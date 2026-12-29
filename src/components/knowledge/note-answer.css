@@ -1,9 +1,9 @@
 .qd-notes-shell .qd-note-expansion[data-answer-id] {
-  --note-accent: #356799;
+  --note-accent: var(--qd-blue);
   background: #fcfcfb;
   color: #2d3033;
   border: 1px solid #e4e5e2;
-  border-inline-start: 3px solid #aec8da;
+  border-inline-start: 3px solid var(--qd-blue-mist);
   padding: 15px clamp(14px, 2vw, 26px);
   border-radius: 6px;
   display: grid;
@@ -78,7 +78,7 @@
 .qd-answer-table th {
   background: #eff1ef;
   font-weight: 650;
-  color: #323c40;
+  color: var(--qd-body);
 }
 .qd-answer-table :is(th, td) + :is(th, td) {
   border-inline-start: 1px solid #e5e6e4;
@@ -92,7 +92,7 @@
 }
 .qd-note-expansion .qd-note-question-status {
   display: block;
-  color: #536372;
+  color: var(--qd-blue);
 }
 
 .qd-answer-reading .qd-answer-content a {
@@ -102,10 +102,10 @@
 .qd-note-expansion .qd-web-evidence {
   margin-top: .45rem;
   padding-inline-start: .65rem;
-  border-inline-start: 2px solid #88afa6;
+  border-inline-start: 2px solid var(--qd-blue-mist);
   font-size: .88em;
 }
-.qd-note-expansion .qd-web-evidence.is-unread { border-inline-start-color: #c1aa81; }
+.qd-note-expansion .qd-web-evidence.is-unread { border-inline-start-color: var(--qd-violet-mist); }
 .qd-note-expansion .qd-web-evidence summary { cursor: pointer; color: var(--qd-muted); }
 .qd-note-expansion .qd-web-evidence li { margin-block: .4rem; overflow-wrap: anywhere; }
 .qd-note-expansion .qd-web-evidence p { margin: .2em 0; white-space: pre-line; }
@@ -118,15 +118,15 @@
 .qd-answer-content strong[data-answer-highlight] {
   padding: .06em .42em;
   border-radius: .7em;
-  background: #e2f1e9;
-  color: #20533d;
+  background: var(--qd-violet-soft);
+  color: var(--qd-violet-deep);
   font-weight: 650;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
-.qd-answer-content strong[data-answer-highlight="blue"] { background: #e6eef9; color: #224d78; }
-.qd-answer-content strong[data-answer-highlight="amber"] { background: #faf0d5; color: #694b16; }
-.qd-answer-reading .qd-answer-content blockquote { margin-inline: 0; padding-inline-start: .8em; border-inline-start: 3px solid #cddbd3; }
+.qd-answer-content strong[data-answer-highlight="blue"] { background: var(--qd-blue-soft); color: var(--qd-blue-deep); }
+.qd-answer-content strong[data-answer-highlight="amber"] { background: var(--qd-violet-line); color: var(--qd-violet-ink); }
+.qd-answer-reading .qd-answer-content blockquote { margin-inline: 0; padding-inline-start: .8em; border-inline-start: 3px solid var(--qd-blue-line); }
 .qd-answer-reading .qd-answer-content :not(pre) > code { padding: .09em .3em; border-radius: .25em; background: #f1f2f0; }
 
 .qd-answer-reading > .qd-answer-content > .qd-answer-table > table { margin: 0; table-layout: auto; }

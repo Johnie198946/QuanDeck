@@ -2,13 +2,13 @@
 /* Workbench palette. Media, map tiles and user-picked project covers keep their own colours. */
 html[data-workbench="desktop"] {
   --qr-surface: #ffffff;
-  --qr-paper: #faf9f7;
-  --qr-hairline: #e9e8e6;
+  --qr-paper: #fafbfc;
+  --qr-hairline: #e7e8ed;
   --qr-copy: #1d1d1d;
-  --qr-note: #706f6d;
-  --qr-subtle: #f6f5f3;
-  --qr-sienna: #aa5028;
-  --qr-forest: #3e7862;
+  --qr-note: #696d78;
+  --qr-subtle: #f5f6f9;
+  --qr-sienna: var(--qd-blue);
+  --qr-forest: var(--qd-blue);
   --qr-studio-font: var(--font-sans);
   --qr-task-title: 16px;
   --qr-task-body: 14px;
@@ -16,23 +16,23 @@ html[data-workbench="desktop"] {
   --qd-document-size: 16px;
   --qd-document-title: clamp(24px,3.4cqw,32px);
   --qr-in: cubic-bezier(.22,.75,.3,1);
-  --qr-canvas: #fafafa;
-  --qr-hover: #f2f2f2;
-  --qr-line: #e5e5e5;
-  --qr-muted: #666666;
+  --qr-canvas: #fafbfc;
+  --qr-hover: #f1f3f7;
+  --qr-line: #e4e6ec;
+  --qr-muted: #636673;
   --qr-ink: #000000;
   --qr-accent: #000000;
-  --qr-selected: #f2f2f2;
-  --qr-info: #22599c;
-  --qr-warning: #805214;
-  --qr-review: #704897;
-  --qr-success: #24704d;
-  --qr-danger: #b23830;
-  --qr-apricot: #fff0e2;
-  --qr-cream: #fbf4e8;
-  --qr-peach: #fdf1ec;
-  --qr-copper: #984421;
-  --qr-coral: #b34534;
+  --qr-selected: var(--qd-blue-soft);
+  --qr-info: var(--qd-blue);
+  --qr-warning: var(--qd-violet-deep);
+  --qr-review: var(--qd-violet);
+  --qr-success: var(--qd-success);
+  --qr-danger: var(--qd-danger);
+  --qr-apricot: var(--qd-violet-soft);
+  --qr-cream: var(--qd-blue-wash);
+  --qr-peach: var(--qd-blue-soft);
+  --qr-copper: var(--qd-blue-deep);
+  --qr-coral: var(--qd-violet);
   --qr-panel-inset: clamp(17px, 2.1vw, 32px);
 }
 .qr-primary-action {
@@ -43,7 +43,7 @@ html[data-workbench="desktop"] {
 }
 .qr-primary-action:hover:enabled { background: color-mix(in srgb, var(--qr-ink) 86%, white); }
 .qr-primary-action:active:enabled { background: var(--qr-ink); }
-.qr-primary-action:focus-visible { outline: 2px solid var(--qr-accent); outline-offset: 3px; }
+.qr-primary-action:focus-visible { outline: 2px solid var(--qd-blue); outline-offset: 3px; }
 .qr-primary-action:disabled { color: var(--qr-muted); background: var(--qr-hover); cursor: default; }
 @media (max-width: 640px) {
   html[data-workbench="desktop"] { --qr-panel-inset: 12px; }
@@ -92,7 +92,7 @@ html[data-workbench="desktop"] :is(.qd-home-shell,.qd-notes-shell:has(.qr-librar
   --note-ink: var(--qr-ink);
   --note-secondary: var(--qr-muted);
   --note-hover: var(--qr-hover);
-  --qd-focus: var(--qr-ink);
+  --qd-focus: var(--qd-blue);
   --qd-brand-soft: var(--qr-selected);
   --qd-brand: var(--qr-ink);
   --note-selected: var(--qr-selected);
@@ -214,7 +214,7 @@ html[data-workbench="desktop"] :is(.qd-home-shell,.qd-notes-shell:has(.qr-librar
 /* Six original, square watercolours in a three-by-two sheet. Never use
    them as sourced destination photos. */
 :is(.qr-still-life,.qr-ink-cards li[data-art] .qd-note-thumbnail:not(.has-picture)){
-  overflow:hidden;pointer-events:none;background:#faf6ef;
+  overflow:hidden;pointer-events:none;background:var(--qd-violet-wash);
 }
 /* Library covers are always landscape. Only the free-form project artwork
    needs a size container to fit the longer of its two dimensions. */

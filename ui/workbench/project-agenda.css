@@ -12,7 +12,7 @@
 .qpa-day .qpa-name{font-size:16px;color:var(--qr-ink);padding:3px 0;gap:12px;flex-wrap:wrap}
 .qpa-name strong,.qpa-preview strong{font-weight:580}
 .qpa-name small,.qpa-preview li small{font-size:12px;color:var(--qr-muted);flex:none}
-.qpa-name small[data-done],.qpa-preview small[data-done]{color:var(--qr-forest)}
+.qpa-name small[data-done],.qpa-preview small[data-done]{color:var(--qr-success)}
 .qpa-tools{flex:none;gap:12px}
 .qpa-tools button{padding:8px 4px;font-size:13px;color:var(--qr-copy)}
 .qpa-content svg{flex:none}

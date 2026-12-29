@@ -76,7 +76,6 @@
   display: flex; align-items: flex-end; gap: 8px; flex: none; margin: 5px clamp(14px,1.8vw,28px) max(16px,env(safe-area-inset-bottom));
   padding: 8px 8px 8px 14px; min-height: 50px; border:1px solid #d9dcd5; border-radius:22px; background:#fff; box-shadow:0 1px 3px #1821160a;
 }
-.qpc-composer:focus-within { border-color:#8d9588; }
 .qpc-composer textarea {
   flex:1; align-self:center; min-width:0; padding: 3px 0; border:0; outline:0; background:transparent; resize:none;
   font:inherit; font-size:14px; line-height:1.5; min-height:26px; max-height:120px; field-sizing:content;
@@ -90,7 +89,7 @@
 .qpc-send:disabled { background:#e3e6df; color:#83887e; cursor:default; }
 .qpc-chat button:focus-visible,.qpc-chat summary:focus-visible {outline:2px solid #434a40; outline-offset:2px;}
 .qpc-chat button:disabled:not(.qpc-send) {opacity:.55;cursor:default;}
-.qpc-error { margin:0 20px 5px; color:#963e37; font-size:12px; overflow-wrap:anywhere; }
+.qpc-error { margin:0 20px 5px; color:var(--qd-danger); font-size:12px; overflow-wrap:anywhere; }
 @media(max-width:650px){
   .qpc-thread {padding-inline:12px;padding-bottom:14px;scrollbar-gutter:auto;}
   .qpc-user,.qpc-assistant {gap:7px;}
@@ -121,7 +120,7 @@
 .qpc-process-detail p {margin:6px 2px; font-size:12px;}
 .qpc-analysis-info .qpc-process-detail {margin:0;}
 .qpa-workspace .qpc-chat .qpc-composer textarea:is(:focus,:focus-visible) { outline:0; box-shadow:none; }
-.qpc-composer:focus-within { border-color:#697460; box-shadow:0 0 0 1px #697460,0 2px 7px #1d281519; }
+.qpc-composer:focus-within { border-color:var(--qd-focus); box-shadow:0 0 0 1px var(--qd-focus),0 2px 7px #23293719; }
 
 /* Each answer ends at the same full thread width, including streamed, stopped and failed replies. */
 .qpc-thread .qpc-assistant,.qpc-thread > .qpa-output {
@@ -216,7 +215,7 @@ html[data-workbench=desktop] .qpa-chat-desk .qpc-chat {
   color:#000; font-size:16px; font-weight:560; line-height:1.55;
 }
 .qpa-chat-desk .qpc-thread .qpc-user-icon {
-  display:grid; place-items:center; width:32px; height:32px; border-radius:50%; background:#e1e8ff; color:#203054;
+  display:grid; place-items:center; width:32px; height:32px; border-radius:50%; background:var(--qd-blue-soft); color:var(--qd-blue-ink);
   font-size:13px; font-weight:600;
 }
 .qpa-chat-desk .qpc-thread .qpc-assistant { gap:14px; padding-block:16px 0; border:0; }

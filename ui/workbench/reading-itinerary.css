@@ -16,6 +16,6 @@
 .qr-reading-main .qd-writer-content [data-reading-stop] span { display:inline; white-space:normal; overflow-wrap:anywhere; }
 .qr-reading-main [data-edit-itinerary] { display:none !important; }
 .qr-itinerary-inline button:is(:hover,:focus-visible) { background: var(--qr-selected); }
-.qr-itinerary-inline button:focus-visible,.qr-place-insert:focus-visible { outline: 2px solid var(--qr-ink); outline-offset: 1px; }
+.qr-itinerary-inline button:focus-visible,.qr-place-insert:focus-visible { outline: 2px solid var(--qd-blue); outline-offset: 1px; }
 .qr-itinerary-separator { color: var(--qr-muted); margin-inline: 3px; }
 .qr-place-error { font-size: 12px; color: var(--qr-ink); }

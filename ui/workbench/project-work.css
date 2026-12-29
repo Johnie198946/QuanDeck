@@ -77,7 +77,7 @@
 .qpw-indicator[data-status=review]{border-color:var(--qr-review);color:var(--qr-review)}
 .qpw-indicator[data-status=review]:after{content:'';width:7px;height:7px;border-radius:50%;background:currentColor}
 .qpw-indicator[data-status=blocked]{border-color:var(--qr-sienna);color:var(--qr-sienna)}
-.qpw-indicator[data-status=done]{border-color:var(--qr-forest);background:var(--qr-forest);color:white}
+.qpw-indicator[data-status=done]{border-color:var(--qr-success);background:var(--qr-success);color:white}
 .qpw-status{color:var(--qr-copy)}
 .qpw-status>svg{opacity:0;color:var(--qr-note)}
 .qpw-status:hover>svg,.qpw-status:focus-visible>svg{opacity:1}

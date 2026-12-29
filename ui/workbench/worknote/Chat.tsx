@@ -22,7 +22,7 @@ import {editionNames} from '../../../src/data/workEditions';
 import type {WorkAction,WorkRemark,StudyLens,NotePoint,NoteAction} from '../../../src/data/workNote';
 import {noteActions,notePrompts} from '../../../src/data/noteReading';
 import {requiresLocalHandling} from '../../../src/data/chat/commands';
-import {NoteParticleOrb} from './NoteParticleOrb';
+import {NoteChatIntro} from './NoteChatIntro';
 import {NoteReading,ReadingResult} from './NoteReading';
 import type {WorkInput} from '../../../src/data/workRequest';
 import type {StudioTurn} from '../../../src/data/travelStudio';
@@ -186,13 +186,12 @@ function ChatPanel({p,children}:{p:Inputs;children:React.ReactNode}){
   <NoteSidebarHead busy={!!job} close={<Btn i="panel" label="收起侧栏" run={p.hide} cls="fold-chat"/>}
    extra={<button className="slim" onClick={()=>open('references')}><I n="attachment" size={15}/>参考项目{!!scope.length&&<b className="num">{scope.length}</b>}</button>}/>
   <div ref={thread} className="chatHistory scroll" role="tabpanel" id={side.id+'-chat'} aria-labelledby={side.id+'-tab-chat'} hidden={side.selected} tabIndex={-1}><div>
-   {!n.chat.length&&!side.hasTasks&&<div className="noteChatIntro">
-    {!p.hidden&&!side.selected&&<NoteParticleOrb/>}
-    {needs?<><strong>{needs.goal||'先准备材料，再一起改文案'}</strong>
+   {!n.chat.length&&!side.hasTasks&&!job&&!p.hidden&&!side.selected&&<NoteChatIntro>
+    {needs&&<><strong>{needs.goal||'先准备材料，再一起改文案'}</strong>
       <p>{[needs.audience&&'面向'+needs.audience,needs.format==='html'?'HTML 网页':'Markdown 文档'].filter(Boolean).join(' · ')}</p>
       <p>{n.info.intake?'从上方任务逐项补进展或起草小节。':''}也可以在这里补充事实，等材料齐了再起草整篇。</p>
-    </>:<><strong>和 AI 聊聊这篇笔记</strong><p>直接提问，或选中一段正文展开讨论</p></>}
-   </div>}
+    </>}
+   </NoteChatIntro>}
    {children}
    {side.hasTasks&&<ChatTasks latest={latest}/>}
   </div></div>

@@ -1,19 +1,19 @@
-/* Task pages retain their own status, warning, due-date and priority colors. */
+/* Status glyphs, cards and work rows share a tone even outside the board. */
 html[data-workbench="desktop"] {
   :is(.qhb-lane.pending,.qhb-dot.pending,[data-state=pending],.qhb-review-state:has(.pending)) {
     --qr-state-fg: #515963; --qr-state-bg: #eceef0;
   }
   :is(.qhb-lane.running,.qhb-dot.running,[data-state=running],.qi-status.is-running,.qhb-review-state:has(.running)) {
-    --qr-state-fg: #285889; --qr-state-bg: #e8f0f9;
+    --qr-state-fg: var(--qd-blue-deep); --qr-state-bg: #e8f0f9;
   }
   :is(.qhb-lane.blocked,.qhb-dot.blocked,[data-state=blocked],.qi-status.is-attention,.qhb-review-state:has(.blocked)) {
-    --qr-state-fg: #8a5018; --qr-state-bg: #faecd8;
+    --qr-state-fg: var(--qd-violet); --qr-state-bg: var(--qd-violet-soft);
   }
   :is(.qhb-lane.review,.qhb-dot.review,[data-state=review],.qi-status.is-review,.qhb-review-state:has(.review)) {
-    --qr-state-fg: #704883; --qr-state-bg: #f2eaf7;
+    --qr-state-fg: var(--qd-violet-deep); --qr-state-bg: #f2eaf7;
   }
   :is(.qhb-lane.done,.qhb-dot.done,[data-state=done],.qhb-review-state:has(.done)) {
-    --qr-state-fg: #2e6747; --qr-state-bg: #e6f2e9;
+    --qr-state-fg: var(--qd-success); --qr-state-bg: var(--qd-success-soft);
   }
 
   :is(.qhb-dialog,.qps-task-drawer .qi-detail,.qd-project-dialog,.qd-product-dispatch-dialog,.qd-task-attachments-dialog,.qd-note-send,.qh-outcome-dialog) {

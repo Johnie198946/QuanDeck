@@ -25,14 +25,14 @@
 }
 .qr-report .q-work-progress-review .q-review-metrics .q-review-number {display:inline-flex; align-items:baseline; line-height:1.2; gap:8px; margin-block:9px 13px}
 .q-review-number b {font-size:33px; font-weight:640; color:var(--qr-info); font-variant-numeric:tabular-nums}
-.q-review-metrics section:nth-child(2) .q-review-number b {color:var(--qr-success)}
+.q-review-metrics section:nth-child(2) .q-review-number b {color:var(--qd-violet)}
 .q-review-bars,.q-review-legend {display:flex; gap:3px}
 .q-review-legend {gap:4px 18px; flex-wrap:wrap; margin-top:7px; align-items:center}
 .q-review-metrics button {--bar:color-mix(in srgb,var(--qr-info) 80%,white)}
-.q-review-metrics button:nth-child(2) {--bar:color-mix(in srgb,var(--qr-success) 60%,white)}
+.q-review-metrics button:nth-child(2) {--bar:color-mix(in srgb,var(--qd-violet) 60%,white)}
 .q-review-metrics button:nth-child(3) {--bar:color-mix(in srgb,var(--qr-info) 28%,white)}
-.q-review-metrics button[data-tone=jade] {--bar:color-mix(in srgb,var(--qr-success) 83%,white)}
-.q-review-metrics button[data-tone=amber] {--bar:color-mix(in srgb,var(--qr-warning) 42%,#ffcb60)}
+.q-review-metrics button[data-tone=jade] {--bar:color-mix(in srgb,var(--qr-info) 83%,white)}
+.q-review-metrics button[data-tone=amber] {--bar:color-mix(in srgb,var(--qr-warning) 42%,var(--qd-violet-mist))}
 .qr-report .q-work-progress-review .q-review-metrics .q-review-bars button {
   position:relative; flex:1; min-height:22px; border-radius:3px; background:transparent;
 }

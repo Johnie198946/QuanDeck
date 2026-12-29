@@ -21,7 +21,7 @@
 .qps-stream .mode-steps .qd-progress-track {gap:4px;background:transparent;}
 .qps-stream .qd-seg-cell {border-radius:5px;background:var(--qr-hover);}
 .qps-stream .qd-seg-cell.is-done,.qps-stream .qd-progress-fill {
-  background:linear-gradient(100deg,oklch(from var(--qr-info) .63 .16 h),oklch(from var(--qr-forest) .72 .127 calc(h + 35)));
+  background:var(--qd-light-gradient);
 }
 .qps-stream .qd-seg-cell.is-current::after {background:var(--qr-info);}
 .qps-stream .mode-unknown {position:absolute;clip-path:inset(50%);width:1px;height:1px;margin:0;overflow:hidden;}

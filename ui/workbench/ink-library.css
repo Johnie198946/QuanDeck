@@ -6,7 +6,7 @@ html[data-workbench=desktop] .qd-product-shell.qd-notes-shell .qd-knowledge-page
 .qr-ink-entries button,.qr-ink-main>header button,.qr-back-start,.qr-filter-note{display:flex;align-items:center;justify-content:center;gap:9px;border-radius:10px;font-size:13px;padding:8px 11px;line-height:1.45}
 .qr-ink-entries button{border:1px solid var(--qr-hairline)}
 .qr-ink-entries strong{font-weight:615}
-.qr-ink-entries button svg:first-child{color:#86553c}
+.qr-ink-entries button svg:first-child{color:var(--qd-violet)}
 .qr-ink-entries small,.qr-ink-entries svg:last-child{font-size:12px;color:var(--qr-note)}
 .qr-ink-main>header{margin:clamp(35px,6.2vh,74px) 0 15px;display:flex;align-items:center;justify-content:space-between;gap:15px}
 .qr-ink-main>header h2{font-size:19px;letter-spacing:-.3px;font-weight:630;margin:0;line-height:1.55}
@@ -74,10 +74,10 @@ html[data-workbench=desktop] .qd-product-shell .qr-library-page .qr-ink-cards .q
 @media(min-width:1750px){.qr-ink-main{width:min(1240px,calc(100% - 15vw));padding-top:clamp(95px,13vh,200px)}}
 
 /* The same real card on the writing desk and in the searchable library. */
-.qr-ink-cards .qr-library-row{--mark-bg:#fff5de;--mark-ink:#98621b}
-.qr-ink-cards .qr-library-row[data-art=trip]{--mark-bg:#ffefe7;--mark-ink:#b55727}
-.qr-ink-cards .qr-library-row[data-art=study]{--mark-bg:#edf3ff;--mark-ink:#476bad}
-.qr-ink-cards .qr-library-row[data-art=office]{--mark-bg:#f3edfd;--mark-ink:#8750a6}
+.qr-ink-cards .qr-library-row{--mark-bg:var(--qd-violet-wash);--mark-ink:var(--qd-violet)}
+.qr-ink-cards .qr-library-row[data-art=trip]{--mark-bg:var(--qd-violet-soft);--mark-ink:var(--qd-violet)}
+.qr-ink-cards .qr-library-row[data-art=study]{--mark-bg:#edf3ff;--mark-ink:var(--qd-blue)}
+.qr-ink-cards .qr-library-row[data-art=office]{--mark-bg:#f3edfd;--mark-ink:var(--qd-violet)}
 .qr-ink-cards .qr-library-row[data-art=trip] .qdir-picture:has(.qr-ink-pass)::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(165deg,#0003,transparent 55%)}
 .qr-ink-cards .qr-library-row .qr-mark{position:absolute;z-index:2;right:10px;top:10px;display:grid;place-items:center;width:30px;height:30px;background:#ffffffe9;border-radius:50%;color:#343331;backdrop-filter:blur(6px)}
 .qr-ink-cards .qr-mark[aria-pressed=true] svg{fill:currentColor}

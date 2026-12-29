@@ -1,7 +1,7 @@
 .qdl-panel {padding-block:24px 26px;border-bottom:1px solid var(--qr-hairline);container-type:inline-size}
 .qdl-panel :is(button,summary) {cursor:pointer}
 .qdl-panel button {color:inherit;text-align:start}
-.qdl-panel button:focus-visible,.qdl-picker button:focus-visible {outline:2px solid var(--qr-ink);outline-offset:3px}
+.qdl-panel button:focus-visible,.qdl-picker button:focus-visible {outline:2px solid var(--qd-blue);outline-offset:3px}
 .qdl-panel button:disabled {cursor:default}
 .qdl-bar,.qdl-stats,.qdl-stat,.qdl-submit,.qdl-open,.qdl-byline,.qdl-start button,.qdl-alert {display:flex;align-items:center}
 .qdl-bar {gap:10px 22px;flex-wrap:wrap}

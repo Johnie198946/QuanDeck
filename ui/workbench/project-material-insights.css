@@ -34,7 +34,7 @@
 .qmi-feature-image>.qcf-format {
   display:grid;place-items:center;
   width:48%;height:69%;
-  border:1px solid #dadbd3;border-radius:4px;
+  border:1px solid var(--qd-blue-line);border-radius:4px;
   background:#fff;color:#5b6155;
   box-shadow:2px 3px 0 #e0e2d9;
 }
@@ -46,7 +46,7 @@
 .qmi-feature-meta,.qmi-feature-meta span,.qmi-section-title,.qmi-section-title small,.qmi h5,.qmi-usage h4 {display:flex;align-items:center;gap:6px;}
 .qmi-feature-meta {flex-wrap:wrap;gap:4px 10px;color:var(--qs-muted,#62645f);font-size:12px;}
 .qmi-feature-meta time {border-inline-start:1px solid var(--qs-line);padding-inline-start:10px;}
-.qmi-tag {display:inline-flex;align-items:center;max-width:100%;padding:3px 9px;border-radius:999px;background:#e6f0e8;color:#335b46;font-size:12px;font-weight:550;line-height:1.45;overflow-wrap:anywhere;}
+.qmi-tag {display:inline-flex;align-items:center;max-width:100%;padding:3px 9px;border-radius:999px;background:var(--qd-blue-soft);color:var(--qd-blue-deep);font-size:12px;font-weight:550;line-height:1.45;overflow-wrap:anywhere;}
 .qmi-sections {display:grid;gap:17px;margin:0 20px;padding:17px 0 20px;border-top:1px solid var(--qs-line);}
 .qmi h5,.qmi-usage h4 {font-size:15px;font-weight:650;line-height:1.45;}
 .qmi h5 svg {flex:none;}
@@ -58,14 +58,14 @@
 .qmi-point-label {
   padding:2px 8px;
   border-radius:999px;
-  background:#faedc9;
-  color:#664c15;
+  background:var(--qd-violet-soft);
+  color:var(--qd-violet-deep);
   font-weight:590;
   -webkit-box-decoration-break:clone;box-decoration-break:clone;
 }
 .qmi details {margin-top:4px;font-size:12px;color:var(--qs-muted,#62645f);}
 .qmi summary {width:fit-content;cursor:pointer;}
-.qmi blockquote {margin:8px 0 0;padding-inline-start:12px;border-inline-start:2px solid #d8ded1;white-space:pre-wrap;}
+.qmi blockquote {margin:8px 0 0;padding-inline-start:12px;border-inline-start:2px solid var(--qd-blue-line);white-space:pre-wrap;}
 .qmi cite {display:block;margin-top:4px;font-style:normal;}
 .qmi-applications {padding:13px 15px;border-radius:10px;background:#f6f5f1;}
 .qmi-applications ul {display:grid;gap:5px;margin-top:7px;font-size:13px;}

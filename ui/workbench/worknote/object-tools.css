@@ -1,13 +1,15 @@
 .qd-writing.qd-writing .paperArea {
  .bodyContent img[aria-busy=true]{opacity:0}
+ .bodyContent .qd-paper-picture:has(>.qd-image-loading){position:relative;display:inline-block;max-width:100%}
+ .bodyContent :is(.workMedia figure,.imageChoices button,.qn-media-open,.gly):has(>.qd-image-loading){position:relative}
  .bodyContent .qn-media-open img[aria-busy=true]{width:min(64vw,560px);aspect-ratio:1.65}
  .matrix>header,.listBlock>header{min-height:28px}
  .matrixTools,.photoTools{display:inline-flex;align-items:center;gap:2px;font-size:13px;color:var(--qr-ink,#222);line-height:1.5}
  .matrixTools button,.photoTools button{gap:3px;padding:4px 9px;font:inherit;min-height:26px;color:inherit;border-radius:7px}
  .matrixTools,.photoTools button[aria-pressed=true]{
-   background:var(--edition-tint,var(--blush,#fdf2ea));color:var(--edition-accent,var(--qr-sienna,#a34a25));border-radius:9px}
+   background:var(--edition-tint,var(--blush,var(--qd-blue-soft)));color:var(--edition-accent,var(--qr-sienna,var(--qd-blue)));border-radius:9px}
  .matrixTools button:hover,.photoTools button:hover{background:var(--qr-hover,#0000000a)}
- .matrix[data-active] :is(td,th):focus-within{background:var(--edition-tint,var(--blush,#fdf2ea));box-shadow:inset 0 -2px var(--edition-accent,var(--qr-sienna,#a34a25))}
+ .matrix[data-active] :is(td,th):focus-within{background:var(--edition-tint,var(--blush,var(--qd-blue-soft)));box-shadow:inset 0 -2px var(--edition-accent,var(--qr-sienna,var(--qd-blue)))}
  .matrix .editTable{padding:5px 0}
  .listBlock .step{min-width:0}
  .listBlock .step .editable{min-width:0}
@@ -19,7 +21,7 @@
  }
  .workMedia{position:relative}
  .workMedia figure[role=button]{cursor:pointer;scroll-margin:58px 0}
- .workMedia figure[role=button]:focus-visible,.workMedia[data-selected] figure{outline:2px solid var(--edition-accent,var(--qr-sienna,#a34a25));outline-offset:2px}
+ .workMedia figure[role=button]:focus-visible,.workMedia[data-selected] figure{outline:2px solid var(--edition-accent,var(--qr-sienna,var(--qd-blue)));outline-offset:2px}
  .workMedia[data-photo-frame] figure{margin-inline:auto;width:100%;height:auto}
  .workMedia[data-photo-frame=square] figure{width:min(100%,490px);aspect-ratio:1}
  .workMedia[data-photo-frame=wide] figure{aspect-ratio:2.1}

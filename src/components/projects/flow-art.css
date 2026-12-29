@@ -1,8 +1,8 @@
 .qf-routes,.qf-pearl,.qf-strand {
-  --qf-sky:oklch(from var(--qr-info) .65 .17 h);
-  --qf-sea:oklch(from var(--qr-forest) .68 .127 calc(h + 25));
-  --qf-melon:oklch(from var(--qr-sienna) .74 .152 h);
-  --qf-lilac:oklch(from var(--qr-review) .7 .145 h);
+  --qf-sky:var(--qd-blue-light);
+  --qf-sea:var(--qd-blue);
+  --qf-melon:var(--qd-violet-mist);
+  --qf-lilac:var(--qd-violet-light);
   --qf-glass:color-mix(in srgb,var(--qf-sky) 15%,var(--qr-surface));
 }
 .qf-pearl {

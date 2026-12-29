@@ -8,12 +8,12 @@
 .qh-agenda-records .qh-record-mark {
   display: grid; place-items: center; width: 32px; height: 32px; flex: none; color: var(--qr-note);
 }
-.qh-agenda-records [data-done] .qh-record-mark { color: var(--qr-forest); }
+.qh-agenda-records [data-done] .qh-record-mark { color: var(--qr-success); }
 .qh-agenda-records > li + li { border-top: 1px solid var(--qr-line); }
 .qh-agenda-records .qh-record-row time { width: 3.7em; flex-shrink: 0; }
 .qh-agenda-records .qh-entry-status { align-self: center; }
 .qh-agenda-records > li[data-located] > .qh-record-row { outline: 2px solid var(--qr-accent); outline-offset: -2px; }
-.qh-agenda-records > li[data-delay=red] { --delay-color: var(--qr-danger); }
+.qh-agenda-records > li[data-delay=red] { --delay-color: var(--qd-violet-deep); }
 .qh-agenda-records > li[data-delay=orange] { --delay-color: var(--qr-warning); }
 .qh-agenda-records > li[data-delay] .q-work-progress-path > span {color:var(--delay-color)}
 .qh-agenda-records > li[data-delay]:not([data-linked]) .qh-record-status[data-tone=neutral] { --state-color: var(--delay-color); }

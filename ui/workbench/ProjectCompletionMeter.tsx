@@ -76,24 +76,24 @@ export function ProjectCompletionMeter({ completed, total }: { completed: number
     <svg className="qbr-hourglass" viewBox="0 0 120 132" aria-hidden="true" focusable="false">
       <defs>
         <linearGradient id={id + '-glass'} x1="0" y1=".2" x2="1" y2=".7" gradientUnits="objectBoundingBox">
-          <stop stopColor="#659fc2" stopOpacity=".52"/><stop offset=".17" stopColor="#eafaff" stopOpacity=".74"/>
-          <stop offset=".42" stopColor="#b7e0f6" stopOpacity=".3"/><stop offset=".71" stopColor="#e3f5ff" stopOpacity=".62"/>
-          <stop offset="1" stopColor="#699abf" stopOpacity=".57"/>
+          <stop stopColor="var(--qd-blue-light)" stopOpacity=".52"/><stop offset=".17" stopColor="var(--qd-blue-wash)" stopOpacity=".74"/>
+          <stop offset=".42" stopColor="var(--qd-blue-line)" stopOpacity=".3"/><stop offset=".71" stopColor="var(--qd-blue-soft)" stopOpacity=".62"/>
+          <stop offset="1" stopColor="var(--qd-blue-light)" stopOpacity=".57"/>
         </linearGradient>
         <linearGradient id={id + '-edge'}>
-          <stop stopColor="#5f8ca7"/><stop offset=".27" stopColor="#bbdceb"/>
-          <stop offset=".52" stopColor="#eaf9ff"/><stop offset=".8" stopColor="#8ab3ca"/><stop offset="1" stopColor="#557f9b"/>
+          <stop stopColor="var(--qd-blue-light)"/><stop offset=".27" stopColor="var(--qd-blue-line)"/>
+          <stop offset=".52" stopColor="var(--qd-blue-wash)"/><stop offset=".8" stopColor="var(--qd-blue-mist)"/><stop offset="1" stopColor="var(--qd-blue)"/>
         </linearGradient>
         <linearGradient id={id + '-cap'} x2="0" y2="1">
-          <stop stopColor="#f4fcff"/><stop offset=".36" stopColor="#c7deeb"/>
-          <stop offset=".64" stopColor="#9abccf"/><stop offset="1" stopColor="#7397ae"/>
+          <stop stopColor="#f4fcff"/><stop offset=".36" stopColor="var(--qd-blue-line)"/>
+          <stop offset=".64" stopColor="var(--qd-blue-mist)"/><stop offset="1" stopColor="var(--qd-blue-light)"/>
         </linearGradient>
         <linearGradient id={id + '-water'} x1="26" y1="23" x2="85" y2="118" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#92dcf8"/><stop offset=".48" stopColor="#52b4e5"/>
-          <stop offset="1" stopColor="#2787c1"/>
+          <stop stopColor="var(--qd-blue-mist)"/><stop offset=".48" stopColor="var(--qd-blue-light)"/>
+          <stop offset="1" stopColor="var(--qd-violet)"/>
         </linearGradient>
         <radialGradient id={id + '-shadow'}>
-          <stop stopColor="#5a8ca6" stopOpacity=".25"/><stop offset="1" stopColor="#5a8ca6" stopOpacity="0"/>
+          <stop stopColor="var(--qd-blue-light)" stopOpacity=".25"/><stop offset="1" stopColor="var(--qd-blue-light)" stopOpacity="0"/>
         </radialGradient>
         <clipPath id={id + '-chamber'}><path d={chamber}/></clipPath>
         <clipPath id={id + '-liquid'}>
@@ -105,16 +105,16 @@ export function ProjectCompletionMeter({ completed, total }: { completed: number
       <g clipPath={ref('chamber')}>
         {level > 0 && <g opacity=".94">
           <g clipPath={ref('liquid')}><rect x="18" y="14" width="84" height="108" fill={ref('water')}/></g>
-          {level < 1 && <path d={surface} fill="none" stroke="#dbf8ff" strokeWidth="1.35"/>}
+          {level < 1 && <path d={surface} fill="none" stroke="var(--qd-blue-soft)" strokeWidth="1.35"/>}
         </g>}
         <path d="M30 25 C31 39 37 46 49 54 M33 106 C35 95 40 89 46 84" fill="none"
           stroke="white" strokeOpacity=".85" strokeWidth="2.4" strokeLinecap="round"/>
         <path d="M90 30 Q88 44 76 53 M77 84 Q88 94 90 107" fill="none"
-          stroke="#547f9b" strokeOpacity=".4" strokeWidth="1.2" strokeLinecap="round"/>
-        <path d="M28 111 Q59 116 92 111" fill="none" stroke="#e7f8ff" strokeOpacity=".72" strokeWidth="1.3"/>
+          stroke="var(--qd-blue)" strokeOpacity=".4" strokeWidth="1.2" strokeLinecap="round"/>
+        <path d="M28 111 Q59 116 92 111" fill="none" stroke="var(--qd-blue-wash)" strokeOpacity=".72" strokeWidth="1.3"/>
       </g>
       <path d="M21 13 Q60 9 99 13 V17 Q60 22 21 17 Z M21 115 Q60 119 99 115 V119 Q60 124 21 119 Z"
-        fill={ref('cap')} stroke="#7fa2b8" strokeWidth=".9" strokeLinejoin="round"/>
+        fill={ref('cap')} stroke="var(--qd-blue-light)" strokeWidth=".9" strokeLinejoin="round"/>
       <path d="M22 13 Q60 9.5 98 13 M23 115 Q60 118.5 97 115" fill="none" stroke="#f7fdff" strokeWidth="1.5" strokeLinecap="round"/>
     </svg>
     <span className="qbr-meter-count">已完成 <b>{completed} / {total}</b> 项主任务</span>

@@ -1,5 +1,5 @@
 .qr-week-view {
-  --week-accent: var(--qr-info, #22599c);
+  --week-accent: var(--qr-info,var(--qd-blue));
   --week-soft: color-mix(in srgb, var(--week-accent) 7%, white);
   --week-surface: var(--qr-surface, #fff);
   --week-border: var(--report-line, #e6e6e6);
@@ -185,8 +185,8 @@
 .qr-week-chart-line polyline { fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linejoin: round; }
 .qr-week-chart-line circle { fill: var(--week-surface); stroke: currentColor; stroke-width: 1.8; }
 .qr-week-chart-line[data-line="1"], .qr-week-legend-mark[data-line="1"] { color: #666; }
-.qr-week-chart-line[data-line="2"], .qr-week-legend-mark[data-line="2"] { color: #805214; }
-.qr-week-chart-line[data-line="3"], .qr-week-legend-mark[data-line="3"] { color: #427456; }
+.qr-week-chart-line[data-line="2"], .qr-week-legend-mark[data-line="2"] { color: var(--qd-violet); }
+.qr-week-chart-line[data-line="3"], .qr-week-legend-mark[data-line="3"] { color: var(--qd-blue-ink); }
 .qr-week-chart-line:not([data-line="0"]) polyline { stroke-dasharray: 4 3; }
 .qr-week-trend-legend {
   display: flex;

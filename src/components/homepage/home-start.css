@@ -82,7 +82,7 @@
   padding: 6px 12px;
 }
 .qh-welcome button:hover { background: var(--qr-subtle); }
-.qh-welcome button:focus-visible { outline: 2px solid var(--qr-copy); outline-offset: 3px; }
+.qh-welcome button:focus-visible { outline: 2px solid var(--qd-blue); outline-offset: 3px; }
 
 @container (min-width: 620px) {
   [data-welcome] .qh-start .qds-start.compact .qds-prompt .qds-actions { flex-basis: auto; }

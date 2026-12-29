@@ -35,6 +35,7 @@ import {remainingReview} from '../../../src/data/tripReview';
 import {directionReading,isLocalOnly,requiresLocalHandling,routesToWorkspace} from '../../../src/data/chat/commands';
 import {Favorite} from './PlaceFavorite';
 import {placeDrop} from './PlaceCapture';
+import {NoteChatIntro} from '../worknote/NoteChatIntro';
 import {ChatOutline,RecentTripMaterial} from './TripOutline';
 import {findVenue} from '../../../src/data/placeContinuity';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
@@ -714,7 +715,8 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
       {studio.turns.at(-1)?.projectProposal&&<ProjectChoice key={studio.turns.at(-1)?.id} ref={decision}
         note={note} busy={busy} composing={!!(text.trim()||reference||quote||pasted.has)} flush={flush} openNote={openNote} focus={()=>field.current?.focus()}/>}
       {side?.hasTasks&&<ChatTasks latest={latest}/>}
-      {!studio.turns.length&&!side?.hasTasks&&<div className="qds-empty"><p>继续说说想法，或选中正文里的一段来提问。</p></div>}
+      {!studio.turns.length&&!side?.hasTasks&&!hidden&&!side?.selected&&!busy&&
+        <NoteChatIntro travel={studio.kind==='travel'}/>}
     </div></div>
     <div className="qds-quick-tools" data-idle={studio.kind==='travel'&&!text&&!channel&&!direct&&!reference&&!quote&&!side?.selected||undefined}>
       {side?.selected&&<button type="button" className="qds-open-chat" onClick={side.chat}>

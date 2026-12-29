@@ -4,9 +4,9 @@
   touch-action: manipulation;
 }
 .qh-delete-layer {
-  --qh-tile: color-mix(in srgb, var(--qr-surface, white) 95%, #25203d);
-  --qh-recess: color-mix(in srgb, var(--qr-surface, white) 89%, #31285e);
-  --qh-confirm: #ff5f2e;
+  --qh-tile: color-mix(in srgb, var(--qr-surface, white) 95%, var(--qd-violet-ink));
+  --qh-recess: color-mix(in srgb, var(--qr-surface, white) 89%, var(--qd-violet-ink));
+  --qh-confirm: var(--qd-danger);
   --qh-size: 48px;
   position: fixed;
   z-index: 200;
@@ -123,7 +123,7 @@
   text-overflow: ellipsis;
 }
 .qh-delete-layer[data-below=true] .qh-delete-tip { top:calc(100% + 9px); bottom:auto }
-.qh-delete-tip[role=alert] { color:var(--qr-danger,#b23830) }
+.qh-delete-tip[role=alert] { color:var(--qr-danger,var(--qd-danger)) }
 @container (height < 54px) {
   .qh-delete-tools { --qh-size: 40px; margin-inline-end:4px }
 }

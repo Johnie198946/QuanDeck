@@ -57,9 +57,9 @@
 }
 
 .qr-note-context {
-  --context-accent: #6644e8;
+  --context-accent: var(--qd-violet);
   --context-active: #f5f1ff;
-  --context-border: #b39aff;
+  --context-border: var(--qd-violet-mist);
   --context-control: rgb(255 255 255 / 96%);
   --context-shadow: 0 2px 8px rgb(20 22 26 / 12%);
 }
@@ -158,13 +158,13 @@
   .qr-comment-controls > :is(label,button) { padding:0 5px; min-height:30px; font-size:12px; }
 }
 .qr-annotation-form { margin-bottom:12px; border:1px solid var(--qr-line); padding:10px; border-radius:12px; }
-.qr-annotation-form blockquote { margin-bottom:7px; overflow-wrap:anywhere; background:#fff2c9; }
+.qr-annotation-form blockquote { margin-bottom:7px; overflow-wrap:anywhere; background:var(--qd-violet-soft); }
 .qr-annotation-form textarea { display:block; min-height:60px; width:100%; resize:vertical; }
 .qr-annotation-form > div { display:flex; justify-content:flex-end; gap:8px; }
 .qr-annotation-form button { border:1px solid var(--qr-line); border-radius:999px; padding:4px 10px; }
 
 .qr-location-status button {margin-inline-start: 8px; text-decoration: underline; text-underline-offset: 3px;}
-.qr-device-map {position: relative; flex: 1; min-height: 180px; overflow: hidden; background: #dcecf1; color: #525b56;}
+.qr-device-map {position: relative; flex: 1; min-height: 180px; overflow: hidden; background: var(--qd-blue-soft); color: #525b56;}
 .qr-device-map > svg {position: absolute; inset: 0;}
 .qr-device-map .qr-device-land {fill: #f4f4ed; stroke: #acbab3; stroke-width: 1px; fill-rule: evenodd;}
 .qr-device-map svg text {fill: #353e3a; font: 12px system-ui,sans-serif; paint-order: stroke; stroke: #fafbf8; stroke-width: 3px;}

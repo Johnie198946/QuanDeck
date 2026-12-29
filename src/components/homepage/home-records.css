@@ -17,7 +17,7 @@ html[data-workbench=desktop] :is(.qd-product-home,.qh-panel-projects) .qh-record
 html[data-workbench=desktop] :is(.qd-product-home,.qh-panel-projects) .qh-record-row:hover { background: var(--qr-hover); }
 html[data-workbench=desktop] .qh-panel-projects .qh-task-record + .qh-task-record { box-shadow: inset 0 1px var(--qr-line); }
 html[data-workbench=desktop] :is(.qd-product-home,.qh-panel-projects) .qh-record-row:focus-visible {
-  outline: 2px solid var(--qr-accent);
+  outline: 2px solid var(--qd-blue);
   outline-offset: -2px;
 }
 .qh-record-row .qh-record-title {

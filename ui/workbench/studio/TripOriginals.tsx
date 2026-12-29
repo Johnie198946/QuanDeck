@@ -1,5 +1,6 @@
 import {placeIcon} from '../../../src/data/maps/placeSymbol';
 import {useTripPlaces} from '../useTripPlaces';
+import {LoadingDots} from '../../../src/components/ui/LoadingDots';
 import { LoadingState } from '../../../src/components/ui/LoadingState';
 import {lazy,Suspense,useEffect,useMemo,useRef,useState} from 'react';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
@@ -149,7 +150,7 @@ export function TripCollector({close,initial='',saved,guide=false}:{close:()=>vo
       {auto&&<>
         {!url.trim()&&<span className="qds-meta">粘贴公开链接后，自动读取标题、正文和图片。</span>}
         {!!url.trim()&&!href&&<span role="alert">请粘贴一条可公开访问的网页链接。</span>}
-        {loading&&<span role="status" className="qds-meta">正在读取标题、正文和图片…</span>}
+        {loading&&<span role="status" className="qds-meta"><LoadingDots/>正在读取标题、正文和图片…</span>}
         {quick&&!error&&!preview&&<button type="button" className="qds-text" onClick={()=>write(true)}>先存链接或手动摘录</button>}
         {error&&<div className="qds-guide-error"><p role="alert">{error}</p>
           <button type="button" className="qds-text" onClick={retry}>重新读取</button>
@@ -171,7 +172,7 @@ export function TripCollector({close,initial='',saved,guide=false}:{close:()=>vo
         <button type="button" className="qds-icon" aria-label="取消附件" onClick={()=>choose(undefined)}><Icon name="close" size={15}/></button></div>:
         <button type="button" className="qds-drop-original" disabled={saving} onClick={()=>picker.current?.click()}><Icon name="attachment" size={16}/>拖放或选择 PDF、图片、TXT、Markdown</button>}
       </>}
-      {reading&&<span className="qds-meta" role="status">正在本机识别文字，也可以先保存原件…</span>}
+      {reading&&<span className="qds-meta" role="status"><LoadingDots/>正在本机识别文字，也可以先保存原件…</span>}
       {extracted?.partial&&extracted.text&&<span className="qds-meta">已识别部分文字，请核对地点。</span>}
       {lookup.status&&<span className="qds-meta" role="status">{lookup.status}，可先保存原件</span>}
       {(!auto||preview)&&matches.length>0?<div className="qds-import-choices">

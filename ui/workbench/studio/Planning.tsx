@@ -1,3 +1,5 @@
+import {LoadingState} from '../../../src/components/ui/LoadingState';
+import {LoadingDots} from '../../../src/components/ui/LoadingDots';
 import {routeQuery} from '../../../desktop/app/travel-query.mjs';
 import {SavedTime} from './TimeRail';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
@@ -71,6 +73,8 @@ export function Ideas(){
   const original=change||idea!==title&&idea!==title+'玩';
   const latest=studio.turns.at(-1);
   const ideas=latest?.mode==='ideas'&&latest.id===job?.id;
+  const firstIdeas=ideas&&!places.length&&!scheduled&&!latest.outline&&!latest.updateView&&!latest.candidates&&
+    !latest.stopped&&!latest.error&&!latest.result&&job&&!job.cancelled&&!job.progress.ideas?.length;
   const supplements=jobs?.filter(j=>j.background&&!j.cancelled&&!j.progress.planning&&
     !studio.turns.some(t=>t.id===j.id&&t.dialogue));
   return <section className="qds-pad qds-ideas" ref={panel}
@@ -112,7 +116,7 @@ export function Ideas(){
       {studio.seed.length>140?<details><summary>最初想法</summary><p>{studio.seed}</p></details>:<p>{studio.seed}</p>}
     </div>}
     <TripFeedback view="ideas"/>
-    {busy&&!ideas&&!latest?.dialogue&&!latest?.updateView&&!job?.progress.planning&&<div className="qds-gather" role="status"><span aria-hidden="true"/>
+    {busy&&!ideas&&!latest?.dialogue&&!latest?.updateView&&!job?.progress.planning&&<div className="qds-gather" role="status"><LoadingDots/>
       {latest?.mode==='plan'?'正在核对已选地点和旅行条件…':
         latest?.candidates?'可以先选想去的地点，实景图会陆续补齐。':'正在核对资料与地点…'}</div>}
     <TripOriginals compact/>
@@ -138,10 +142,10 @@ export function Ideas(){
       </div>
       <div className="qds-grid">{more.map(p=><PlaceTile key={p.key} place={p}/>)}</div>
     </>}
-    {ideas&&!latest?.dialogue&&<>{!latest?.updateView&&<div className="qds-gather" role="status"><span aria-hidden="true"/>
+    {firstIdeas?<LoadingState>正在寻找适合这趟旅行的地点</LoadingState>:ideas&&!latest?.dialogue&&<>{!latest?.updateView&&<div className="qds-gather" role="status"><LoadingDots/>
       {job?.progress.text||'正在推荐地点和玩法…'}</div>}<IdeaText/></>}
     {!busy&&!!supplements?.length&&<div className="qds-gather" role="status">
-      <span aria-hidden="true"/>{supplements.some(j=>!j.progress.coversReady)?
+      <LoadingDots/>{supplements.some(j=>!j.progress.coversReady)?
         '正在找封面和资料，可以先收藏或排行程。':'正在核对地点资料。点开卡片可查看更多照片。'}
     </div>}
     {studio.pendingCards?.map((card,i)=><ResultMarkdown documentBody text={card} key={i}/>)}

@@ -73,7 +73,7 @@
   display:flex; align-items:center; gap:8px; font-size:14px; padding:12px 16px; margin:0 0 12px;
   color:var(--qr-warning); border-radius:12px; background:var(--qr-cream)
 }
-.qr-report .qr-report-pinned {background:color-mix(in srgb,var(--qr-forest) 7%,white); color:var(--qr-success)}
+.qr-report .qr-report-pinned {background:color-mix(in srgb,var(--qr-forest) 7%,white); color:var(--qd-violet)}
 .qr-report :is(.qr-report-locked,.qr-report-pinned) svg {flex:none}
 @container report-reading (max-width:1080px) {
   .qr-landscape {grid-template-columns:minmax(164px,.86fr) minmax(256px,1.16fr) minmax(0,1.1fr)}

@@ -46,6 +46,6 @@
 }
 @media (prefers-reduced-motion:reduce) {
   .qd-active-progress[data-known=false] .qd-active-track {
-    background: repeating-linear-gradient(120deg, var(--qs-soft, #edf0f3) 0 4px, #d1dfec 4px 6px);
+    background: repeating-linear-gradient(120deg, var(--qs-soft, #edf0f3) 0 4px, var(--qd-blue-line) 4px 6px);
   }
 }

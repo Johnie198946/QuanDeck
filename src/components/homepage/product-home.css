@@ -62,8 +62,8 @@
 
 .qh-entry-time .qh-delay { width:fit-content; margin-top:3px; }
 .qh-entry-time .qh-delay-orange,.qh-entry-time .qh-delay-red { padding:1px 5px; border-radius:4px; font-weight:600; }
-.qh-entry-time .qh-delay-orange { color:#8a4907; background:#fff1dc; }
-.qh-entry-time .qh-delay-red { color:#a12832; background:#fdebed; }
+.qh-entry-time .qh-delay-orange { color:var(--qd-violet-deep); background:var(--qd-violet-soft); }
+.qh-entry-time .qh-delay-red { color:var(--qd-violet-deep); background:var(--qd-violet-deep-soft); }
 .qh-log { margin-top:3px; }
 .qh-log-actions { display:flex; align-items:center; gap:12px; }
 .qh-log-actions button { display:inline-flex; align-items:center; gap:4px; min-height:24px; color:var(--qh-muted); font-size:12px; }

@@ -18,7 +18,7 @@
 .qd-result-tree ul { list-style: none; margin: 4px 0 8px 23px; padding: 0 0 0 10px; border-left: 1px solid var(--qd-line-soft); }
 .qd-result-tree-row { display: flex; align-items: flex-start; border-radius: 6px; min-width: 0; }
 .qd-result-tree-row:hover { background: var(--qd-hover); }
-.qd-result-tree-row.is-selected { background: var(--qd-brand-soft, #faf1ef); }
+.qd-result-tree-row.is-selected { background: var(--qd-brand-soft, var(--qd-blue-soft)); }
 .qd-result-fold { flex: none; width: 22px; height: 40px; display: inline-flex; align-items: center; justify-content: center; color: var(--qd-muted); }
 .qd-result-tree-select { display: flex; flex: 1; align-items: flex-start; gap: 8px; min-width: 0; padding: 12px 8px 12px 0; text-align: left; }
 .qd-result-tree-select > svg { flex: none; margin-top: 1px; }

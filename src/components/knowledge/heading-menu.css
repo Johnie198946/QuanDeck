@@ -21,7 +21,7 @@ button.qdh-level:is(:hover,[aria-expanded=true]){background:var(--qr-hover,#f4f4
 .qdh-menu[popover]>button>span{font-size:12px;font-weight:550;color:var(--qr-note,#767472);text-align:center}
 .qdh-menu[popover]>button>b{font-size:14px;font-weight:500}
 .qdh-menu[popover]>button:is(:focus-visible,:hover){background:var(--qr-hover,#f5f4f2)}
-.qdh-menu[popover]>button[aria-checked=true]>:is(span,svg){color:var(--qr-sienna,#aa4c25)}
+.qdh-menu[popover]>button[aria-checked=true]>:is(span,svg){color:var(--qr-sienna,var(--qd-blue))}
 .qdh-menu[popover]>[data-style=h1]>b{font-size:19px;font-weight:650}
 .qdh-menu[popover]>[data-style=h2]>b{font-size:18px;font-weight:630}
 .qdh-menu[popover]>[data-style=h3]>b{font-size:17px;font-weight:620}

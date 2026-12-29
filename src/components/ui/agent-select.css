@@ -22,7 +22,7 @@
 }
 
 .qd-agent-select-control:focus-visible {
-  outline: 2px solid var(--qd-focus, var(--qd-brand));
+  outline: 2px solid var(--qd-focus, var(--qd-blue));
   outline-offset: 2px;
 }
 

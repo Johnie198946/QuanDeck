@@ -115,9 +115,9 @@ async function noteTools(kind){
       if(compact)for(let i=0;i<5;i++)await size.press('ArrowLeft');
       await intro.waitFor();
       assert.equal(await intro.getByRole('button').count(),0);
-      const orb=intro.locator('canvas[aria-hidden=true]');
-      const box=await orb.boundingBox(),bounds=await intro.boundingBox();
-      assert.ok(box.width>=100&&Math.abs(box.width-box.height)<1);
+      const halo=intro.locator('canvas[aria-hidden=true]');
+      const box=await halo.boundingBox(),bounds=await intro.boundingBox();
+      assert.ok(box.width>=100&&Math.abs(box.height-box.width)<1);
       assert.ok(Math.abs(box.x+box.width/2-bounds.x-bounds.width/2)<1);
       assert.ok(await intro.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
       await shot(compact?'chat-compact':'chat-empty');

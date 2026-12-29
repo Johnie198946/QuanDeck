@@ -145,17 +145,30 @@ function CodeDiff({ text, truncated }: { text: string; truncated?: boolean }) {
 }
 
 export function PreviewBody({ data, runId, artifactId, onMarked }: { data: RuntimeAttachmentPreview; runId?: string; artifactId?: string; onMarked?: () => void }) {
-  const [url, setUrl] = useState('');
+  const [source, setSource] = useState<{owner: RuntimeAttachmentPreview; url: string}>();
+  const url = source?.owner === data ? source.url : '';
+  const [decoded, setDecoded] = useState('');
   const [sheet, setSheet] = useState(0), [mediaError, setMediaError] = useState('');
   useEffect(() => {
     setMediaError('');
     if (!('bytes' in data) || data.kind === 'pdf') return;
     const local = URL.createObjectURL(new Blob([Uint8Array.from(data.bytes)], { type: data.mime }));
-    setUrl(local); return () => { URL.revokeObjectURL(local); };
+    setSource({owner:data,url:local}); return () => { URL.revokeObjectURL(local); };
   }, [data]);
   if (mediaError) return <p className="qd-attachment-error" role="alert">{mediaError}</p>;
-  if (data.kind === 'image') return url ? <img className="qd-attachment-image" src={url} alt={data.name} onError={() => setMediaError('图片无法读取，请查看原文件。')} /> : <LoadingState>正在加载图片</LoadingState>;
-  if (data.kind === 'video') return url ? <video className="qd-attachment-video" src={url} controls preload="metadata" playsInline onError={() => setMediaError('此视频格式无法播放，请在本地播放器中打开。')}><track kind="captions" />此视频格式暂不支持播放，请在本地播放器中打开。</video> : <LoadingState>正在加载视频</LoadingState>;
+  if (data.kind === 'image' || data.kind === 'video') {
+    const pending = !url || decoded !== url;
+    return <>
+      {pending && <LoadingState>{data.kind === 'image' ? '正在加载图片' : '正在加载视频'}</LoadingState>}
+      {url && (data.kind === 'image'
+        ? <img key={url} className="qd-attachment-image" src={url} alt={data.name} style={pending ? {display:'none'} : undefined}
+            onLoad={() => setDecoded(url)} onError={() => setMediaError('图片无法读取，请查看原文件。')} />
+        : <video key={url} className="qd-attachment-video" src={url} controls preload="metadata" playsInline
+            onLoadedMetadata={() => setDecoded(url)} onError={() => setMediaError('此视频格式无法播放，请在本地播放器中打开。')}>
+            <track kind="captions" />此视频格式暂不支持播放，请在本地播放器中打开。
+          </video>)}
+    </>;
+  }
   if (data.kind === 'pdf') return <Suspense fallback={<LoadingState>正在加载 PDF 阅读器</LoadingState>}><PdfPreview bytes={data.bytes} name={data.name} /></Suspense>;
   if (data.kind === 'html') return <HtmlPreview html={data.html} name={data.name} path={data.path || undefined} runId={runId} artifactId={artifactId} onMarked={onMarked} />;
   if (data.kind === 'text') return /\.(diff|patch)$/i.test(data.name) && /^@@ /m.test(data.text)

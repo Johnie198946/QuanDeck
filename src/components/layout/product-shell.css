@@ -30,7 +30,7 @@
   padding: 0 14px 14px;
   background: var(--qd-ink);
   color: var(--qd-rail-text);
-  --qd-focus: #a9c7ff;
+  --qd-focus: var(--qd-blue);
 }
 .qd-product-brand {
   display: flex;
@@ -39,7 +39,7 @@
   padding-inline: 10px;
   align-self: flex-start;
 }
-.qd-product-brand .qd-logo { gap: 10px; --qd-brand: #91b1ff; }
+.qd-product-brand .qd-logo { gap: 10px; --qd-brand: var(--qd-blue-mist); }
 .qd-product-brand .qd-wordmark { color: #fff; font-size: 21px; letter-spacing: -.045em; }
 .qd-product-navigation nav { display: grid; gap: 3px; margin-block-start: 23px; }
 .qd-product-navigation nav button,
@@ -59,13 +59,13 @@
 .qd-product-navigation nav button:nth-child(3),
 .qd-product-navigation nav button:nth-child(5) { margin-bottom: 10px; }
 .qd-product-navigation nav button:hover,
-.qd-product-settings:hover { background: #29394d; color: white; }
+.qd-product-settings:hover { background: var(--qd-blue-ink); color: white; }
 .qd-product-navigation nav button[aria-current] { color: white; background: var(--qd-brand); font-weight: 680; }
 .qd-rail-footer { margin-top: auto; padding-top: 24px; }
-.qd-product-settings { width: 100%; padding: 13px 6px 2px; border-top: 1px solid #334254; border-radius: 0; gap: 9px; }
+.qd-product-settings { width: 100%; padding: 13px 6px 2px; border-top: 1px solid var(--qd-blue-ink); border-radius: 0; gap: 9px; }
 .qd-profile-label { flex: 1; min-width: 0; display: grid; line-height: 1.4; }
 .qd-profile-label strong { color: white; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.qd-profile-label small { font-size: var(--qd-type-caption); color: #b8c4d2; }
+.qd-profile-label small { font-size: var(--qd-type-caption); color: var(--qd-blue-mist); }
 .qd-rail-activity { display:flex; flex-direction:column; align-items:stretch; gap:9px; width:100%; min-width:0; padding:10px; margin-bottom:10px; border:1px solid var(--qs-line,#dee0e3); border-radius:var(--qs-radius,12px); background:#fff; color:var(--qs-ink,#202328); font-size:12px; line-height:1.4; text-align:left; }
 .qd-rail-activity > button {border:0;border-radius:6px;cursor:pointer;background:transparent;text-align:inherit;padding:0;}
 .qd-rail-activity > button:hover {background:var(--qs-soft,#f4f5f6);box-shadow:0 0 0 4px var(--qs-soft,#f4f5f6);}
@@ -97,7 +97,7 @@
   overflow: hidden;
   flex: none;
   background: #e4ebf9;
-  color: #223851;
+  color: var(--qd-blue-ink);
   font-size: var(--qd-type-label);
   font-weight: 650;
 }
@@ -161,9 +161,9 @@
 
 /* Navigation shared by the notebook and project workspace. */
 .qd-product-shell:is(.qd-notes-shell, .qd-projects-shell) {
-  --qd-brand: #115ae6;
+  --qd-brand: var(--qd-blue-deep);
   --qd-brand-soft: #edf3ff;
-  --qd-focus: #195fda;
+  --qd-focus: var(--qd-blue);
   background: #f8faff;
 }
 

@@ -9,7 +9,7 @@
 .qnf-body {padding:0 20px}
 .qnf-body blockquote {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;margin:2px 0 16px;border-left:2px solid var(--qr-line);padding-left:10px;color:var(--qr-muted);font-size:13px;line-height:1.5}
 .qnf-field label {display:flex;align-items:center;gap:8px;padding:9px 11px;border:1px solid var(--qr-line);border-radius:8px;color:var(--qr-muted)}
-.qnf-field label:focus-within {outline:2px solid var(--qr-ink);outline-offset:1px}
+.qnf-field label:focus-within {outline:2px solid var(--qd-blue);outline-offset:1px}
 .qnf-field input {width:100%;min-width:0;border:0;outline:0;background:transparent;color:var(--qr-ink);font:inherit}
 .qnf-dropdown {border:1px solid var(--qr-line);border-radius:8px;margin-top:5px;padding:4px;background:var(--qr-surface)}
 .qnf-dropdown ul {max-height:min(30dvh,230px);overflow:auto;list-style:none;padding:0;margin:0}

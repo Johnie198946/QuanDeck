@@ -35,7 +35,7 @@ export function PublicTripMap({request,selected,onSelect,cameraMode,cameraRevisi
     return ()=>{alive=false};
   },[paths]);
   const index=pins.findIndex(p=>p.visits.includes(selected));
-  if(!pins.length)return null;
+  if(!pins.length)return <div className="qr-place-prompt" role="status">暂时没有可在地图上标注的地点。</div>;
   const point=pins[Math.max(index,0)];
   const hasPreview=lines.some((v:PublicPath)=>v.schematic);
   return <div className="qd-public-trip" data-base={base} data-night={amapPreview||undefined}>

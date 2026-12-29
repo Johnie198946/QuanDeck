@@ -14,7 +14,7 @@
 .qr-search-panel::backdrop { background: rgb(24 26 25 / .46); animation: qr-search-dim 180ms ease-out both; }
 .qr-search-panel[data-closing]::backdrop { animation: qr-search-undim 280ms ease-in both; }
 .qr-search-panel button:focus-visible, .qr-open-search:focus-visible {
-  outline: 2px solid var(--qd-focus,#3f6054); outline-offset: -2px;
+  outline: 2px solid var(--qd-focus,var(--qd-blue)); outline-offset: -2px;
 }
 .qr-search-panel .qr-search-heading {
   display: grid; grid-template-columns: 30px 1fr 30px; align-items: center;

@@ -27,25 +27,45 @@ const motion = page => page.locator('.qd-launch').evaluate(node =>
 const button = (page, name) => page.getByRole('button',{name, exact:true}).first();
 
 // The launch screen has its own palette. A fresh and a returning workspace
-// must both keep the original controls and the three distinct section icons.
+// share neutral actions, the same status colors and three distinct section icons.
 async function checkHomePalette(page, welcome) {
   await page.locator('.qh-week button[aria-pressed=true]').waitFor();
   assert.equal(await page.locator('.qh-start-art').count(), welcome ? 1 : 0);
   assert.equal(await page.locator('.qh-start .qd-signal-core').count(), 0);
+  const tones = await page.evaluate(()=>{
+    const probe=document.createElement('div');
+    probe.hidden=true;
+    document.body.append(probe);
+    try {
+      return ['running','waiting','done','error'].map(tone=>{
+        const pill=document.createElement('span');
+        pill.className='qd-pill tone-'+tone;
+        probe.append(pill);
+        const style=getComputedStyle(pill);
+        return [style.color,style.backgroundColor];
+      });
+    } finally {probe.remove();}
+  });
+  assert.deepEqual(tones,[
+    ['rgb(75, 100, 148)','rgb(237, 242, 250)'],
+    ['rgb(112, 93, 146)','rgb(242, 239, 248)'],
+    ['rgb(36, 112, 77)','rgb(235, 245, 239)'],
+    ['rgb(178, 56, 48)','rgb(252, 239, 237)'],
+  ],'blue in progress, violet waiting, green complete, red error');
   const ink = 'rgb(29, 29, 29)';
   for (const [selector, property, expected] of [
     ['.qd-product-brand .qd-mark path', 'fill', ink],
-    ['.qd-product-home', 'backgroundColor', 'rgb(250, 249, 248)'],
-    ['.qr-agenda .qh-home-heading-row h2 svg', 'color', 'rgb(71, 103, 138)'],
-    ['.qh-panel-projects h2 button svg', 'color', 'rgb(122, 98, 135)'],
-    ['.qh-project-notes h2 svg', 'color', 'rgb(151, 110, 81)'],
-    ['.qh-create-project svg', 'color', 'rgb(152, 68, 33)'],
-    ['.qhb-first-task > svg', 'color', 'rgb(102, 102, 102)'],
+    ['.qd-product-home', 'backgroundColor', 'rgb(250, 251, 252)'],
+    ['.qr-agenda .qh-home-heading-row h2 svg', 'color', 'rgb(75, 100, 148)'],
+    ['.qh-panel-projects h2 button svg', 'color', 'rgb(112, 93, 146)'],
+    ['.qh-project-notes h2 svg', 'color', 'rgb(59, 81, 126)'],
+    ['.qh-create-project svg', 'color', 'rgb(59, 81, 126)'],
+    ['.qhb-first-task > svg', 'color', 'rgb(99, 102, 115)'],
     ['.qh-week button[aria-pressed=true]', 'backgroundColor', 'rgb(0, 0, 0)'],
     ['.qh-home-add', 'backgroundColor', ink],
     ['.qr-schedule-add', 'backgroundColor', ink],
     ['.qds-capture-action', 'backgroundColor', ink],
-    ['.qds-prompt', 'borderTopColor', 'rgb(233, 232, 230)'],
+    ['.qds-prompt', 'borderTopColor', 'rgb(231, 232, 237)'],
   ]) {
     const value = await page.locator(selector).evaluate((node, key) => getComputedStyle(node)[key], property);
     assert.equal(value, expected, selector + ' ' + property);
@@ -79,8 +99,13 @@ await withBrowser(async newPage => {
     Object.defineProperty(HTMLCanvasElement.prototype,'transferControlToOffscreen',{value:undefined});
   });
   await fallback.goto(origin);
-  await fallback.waitForFunction(() => document.getAnimations().some(a => a.animationName === 'qd-wave-near'));
-  assert.ok((await motion(fallback)).some(([name]) => name === 'qd-wave-far'));
+  await fallback.waitForFunction(() => document.getAnimations().some(a => a.animationName === 'qd-starlight'));
+  assert.equal(fallback.workers().some(w=>w.url().includes('launchField.worker')), false);
+  assert.equal(await fallback.locator('.qd-signal-sky').evaluate(sky =>
+    ['::before','::after'].every(p => {
+      const style = getComputedStyle(sky,p);
+      return !style.backgroundImage.includes('url(') && style.transform === 'none';
+    })),true, 'fallback lights must not slide a bitmap across the window');
   assert.equal(await fallback.locator('.qd-launch').evaluate(n => n.scrollWidth === n.clientWidth),true);
   await fallback.close();
 
@@ -128,21 +153,17 @@ await withBrowser(async newPage => {
   await desktop.evaluate(() => {
     const canvas = document.querySelector('.qd-signal-field');
     const sample = document.createElement('canvas');
-    sample.width = 160; sample.height = 96;
+    sample.width = 48; sample.height = 96;
     const ctx = sample.getContext('2d',{willReadFrequently:true});
-    window.fieldFrame = () => {
-      ctx.clearRect(0,0,160,96);
-      ctx.drawImage(canvas,0,0,160,96);
-      const bytes = ctx.getImageData(0,0,160,96).data;
+    window.fieldFrame = () => [0, .35, .7].map(fraction => {
+      ctx.clearRect(0,0,48,96);
+      ctx.drawImage(canvas,fraction*canvas.width,0,.3*canvas.width,canvas.height,0,0,48,96);
+      const bytes = ctx.getImageData(0,0,48,96).data;
       return bytes.some(x=>x) ? sample.toDataURL() : '';
-    };
-    const waves = document.querySelector('.qd-signal-current');
-    window.waveFrame = () => ['::before','::after'].map(p=>getComputedStyle(waves,p).transform);
-    window.initialWaves = window.waveFrame();
+    });
   });
-  await desktop.waitForFunction(() => (window.startField = window.fieldFrame()) !== '');
-  await desktop.waitForFunction(() => window.waveFrame().every((t,i)=>t!==window.initialWaves[i]) &&
-    window.fieldFrame() !== window.startField);
+  await desktop.waitForFunction(() => (window.startField = window.fieldFrame()).every(Boolean));
+  await desktop.waitForFunction(() => window.fieldFrame().every((frame,i) => frame && frame !== window.startField[i]));
   await desktop.setViewportSize({width:980,height:650});
   await desktop.waitForFunction(() => document.querySelector('.qd-signal-field').width === 980);
   await desktop.setViewportSize({width:1200,height:730});
@@ -162,8 +183,7 @@ await withBrowser(async newPage => {
   const animations = await motion(desktop);
   assert.ok(animations.some(([name]) => name === 'qd-signal-turn'));
   assert.ok(animations.some(([name]) => name === 'qd-signal-orbit'));
-  assert.ok(animations.some(([name]) => name === 'qd-wave-near'));
-  assert.ok(animations.some(([name]) => name === 'qd-wave-far'));
+  assert.equal(animations.filter(([name]) => name === 'qd-starlight').length,2);
   assert.ok(animations.every(([,iterations]) => Number.isFinite(iterations)));
   await shot(desktop, 'workbench');
   await desktop.evaluate(() => window.ready());
@@ -189,12 +209,26 @@ await withBrowser(async newPage => {
   assert.equal(await desktop.evaluate(() => window.exitReady), true);
   assert.ok(!desktop.workers().some(w=>w.url().includes('launchField.worker')));
   assert.equal(await desktop.locator('[data-welcome]').count(),0);
+  const agenda = desktop.locator('.qh-schedule .qd-load-state');
+  assert.equal(await agenda.locator('canvas').count(),0);
+  assert.equal(await agenda.locator('.qd-load-path > i').count(),2);
   await shot(desktop, 'schedule');
   await button(desktop, '帮你记').click();
   await desktop.locator('.qd-load-state[data-size=page]').filter({hasText:'正在读取笔记'}).waitFor();
+  const field = desktop.locator('.qd-load-state[data-size=page] canvas.qd-load-field');
+  await desktop.waitForFunction(() => document.querySelector('.qd-load-field')?.width>300);
+  assert.equal(desktop.workers().filter(w=>w.url().includes('launchField.worker')).length,1);
+  assert.equal(await field.evaluate(c=>c.width*c.height<=1203000),true);
+  await desktop.emulateMedia({reducedMotion:'reduce'});
+  await field.waitFor({state:'hidden'});
+  assert.equal(await desktop.locator('.qd-load-state[data-size=page] .qd-mark').isVisible(),true);
+  await desktop.emulateMedia({reducedMotion:'no-preference'});
+  await field.waitFor();
   await shot(desktop, 'notes');
   await desktop.evaluate(() => window.openLibrary());
   await desktop.locator('.qd-notes-shell').first().waitFor();
+  await field.waitFor({state:'detached'});
+  assert.ok(!desktop.workers().some(w=>w.url().includes('launchField.worker')));
   await button(desktop,'首页').click();
   const owner = desktop.locator('.qh-start').getByRole('button',{name:'所属项目',exact:true});
   await owner.waitFor();
@@ -241,7 +275,7 @@ await withBrowser(async newPage => {
         getRun:async () => {
           await data;
           if (!window.retryRead) throw Error('会话读取失败');
-          return {runId:'test',title:'本地会话',tool:'codex',status:'waiting_reply',events:[],controls:{canReply:true}};
+          return {runId:'test',title:'本地会话',tool:'codex',status:window.runState || 'waiting_reply',events:[],controls:{canReply:true}};
         },
       };
     }, reduced === 'preference');
@@ -260,6 +294,16 @@ await withBrowser(async newPage => {
     assert.equal(await run.locator('.qd-launch').count(),0);
     assert.equal(await run.locator('.qd-runtime-error').count(),0);
     assert.equal(await run.evaluate(() => localStorage.getItem('quandeck.reply-draft.v1:test')), '未发送的本地草稿');
+    for (const [state, color] of [
+      ['waiting_reply','rgb(149, 131, 184)'],
+      ['running','rgb(75, 100, 148)'],
+      ['failed','rgb(178, 56, 48)'],
+      ['done','rgb(36, 112, 77)'],
+    ]) {
+      await run.evaluate(status => { window.runState = status; window.notify({runId:'test'}); }, state);
+      const marker = run.locator('.qd-runtime-status.state-' + state + ' > i');
+      assert.equal(await marker.evaluate(node => getComputedStyle(node).backgroundColor),color,state);
+    }
     await run.close();
   }
 

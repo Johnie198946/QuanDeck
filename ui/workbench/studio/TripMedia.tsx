@@ -76,7 +76,7 @@ export function TripMedia(){
     {!links.length&&!note.attachments.length&&<p className="qds-meta">保存想看的游记、视频链接，或上传这次旅行的照片与录音。</p>}
     <div className="qds-heading"><h3>地点相册</h3><button type="button" className="qds-text" onClick={()=>go('inspire')}>找灵感<Icon name="chevron-right" size={14}/></button></div>
     <div className="qds-grid qds-inspiration">{photos.map(p=>
-      <button key={p.key} type="button" onClick={()=>open(p,p.profile.photos[0].url)}><div className="qds-visual"><Picture alt={p.name} photos={p.profile.photos}/></div>
+      <button key={p.key} type="button" onClick={()=>open(p,p.profile.photos[0].url)}><div className="qds-visual"><Picture wait alt={p.name} photos={p.profile.photos}/></div>
         <b>{p.name}</b><small>{[p.profile.photos.length+' 张',sceneHint(p.profile.photos[0],studio.seed)].filter(Boolean).join(' · ')}</small></button>)}</div>
     {!photos.length&&<button className="qds-action" type="button" onClick={()=>go('explore')}>探索有照片的地点</button>}
   </section>;

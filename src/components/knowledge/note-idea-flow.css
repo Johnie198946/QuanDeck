@@ -18,7 +18,7 @@
 .qn-idea-dialog { position:fixed; inset:0; margin:auto; width:min(460px,90vw); overflow:auto; padding:22px; }
 .qn-idea-dialog label { display:grid; gap:12px; color:var(--qr-ink); font-size:17px; font-weight:650; }
 .qn-idea-dialog textarea { width:100%; min-width:0; min-height:120px; padding:12px; border:1px solid var(--qr-line); border-radius:10px; font-size:14px; font-weight:400; line-height:1.65; resize:vertical; }
-.qn-idea-dialog textarea:focus { outline:2px solid var(--qr-ink); outline-offset:1px; }
+.qn-idea-dialog textarea:focus { outline:2px solid var(--qd-blue); outline-offset:1px; }
 .qn-idea-dialog footer { display:flex; justify-content:flex-end; gap:10px; margin-top:18px; }
 .qn-idea-dialog [role=alert] { margin-top:10px; color:var(--qr-danger); font-size:13px; }
 .qn-idea-board { overflow:auto; padding:24px; }
@@ -31,9 +31,9 @@
 .qn-idea-sidebar { margin:0 0 10px; padding:12px 15px; }
 .qn-idea-sidebar summary { cursor:pointer; }
 .qn-idea-sidebar > .qn-idea-actions,.qn-idea-sidebar > .qn-idea-inputs { margin-top:8px; }
-.qn-idea-port[data-magnetic] { opacity:1; border:2px solid var(--qd-run,#407662); background:var(--qd-run-bg,#e7f3ed); box-shadow:0 0 0 4px color-mix(in srgb,var(--qd-run,#407662) 24%,transparent); }
-.qn-idea-drag-line[data-snapped] line { stroke:var(--qd-run,#407662); stroke-width:2; stroke-dasharray:none; }
-.qn-idea-snap-ring { fill:none; stroke:var(--qd-run,#407662); stroke-width:1.5px; transform-box:fill-box; transform-origin:center; animation: qn-idea-magnet 170ms ease-out both; }
+.qn-idea-port[data-magnetic] { opacity:1; border:2px solid var(--qd-run,var(--qd-violet)); background:var(--qd-run-bg,var(--qd-violet-soft)); box-shadow:0 0 0 4px color-mix(in srgb,var(--qd-run,var(--qd-violet)) 24%,transparent); }
+.qn-idea-drag-line[data-snapped] line { stroke:var(--qd-run,var(--qd-violet)); stroke-width:2; stroke-dasharray:none; }
+.qn-idea-snap-ring { fill:none; stroke:var(--qd-run,var(--qd-violet)); stroke-width:1.5px; transform-box:fill-box; transform-origin:center; animation: qn-idea-magnet 170ms ease-out both; }
 @keyframes qn-idea-magnet { from {transform:scale(1.6);opacity:.3;} to {transform:scale(1);opacity:1;} }
 @media (prefers-reduced-motion:reduce) { .qn-idea-snap-ring { animation:none; } }
-.qn-idea-wires path { stroke:var(--qd-run,#407662); stroke-width:2; }
+.qn-idea-wires path { stroke:var(--qd-run,var(--qd-violet)); stroke-width:2; }

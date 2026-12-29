@@ -106,7 +106,7 @@ export function LandmarkPortrait({seed, ...props}: LandmarkProps & {seed:number}
   const x = (seed >>> 0) % 2 === 0 ? 148 : 172;
   return <svg viewBox="0 0 320 150" className="qs-story-portrait" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <image href={postcard} width="320" height="150" preserveAspectRatio={x < 160 ? 'xMinYMid slice' : 'xMaxYMid slice'}/>
-    <ellipse cx={x + 4} cy="132" rx="53" ry="7" fill="#504a31" opacity=".18"/>
+    <ellipse cx={x + 4} cy="132" rx="53" ry="7" fill="var(--qd-violet-deep)" opacity=".18"/>
     <Building kind={buildingFor(props)} x={x} floor={135} size={125}/>
   </svg>;
 }

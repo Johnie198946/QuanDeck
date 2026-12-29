@@ -1,8 +1,8 @@
-.qsentence-apricot{--card-ink:#ad4c24}
-.qsentence-blue{--card-ink:#355fb0}
-.qsentence-iris{--card-ink:#7155ac}
-.qsentence-rose{--card-ink:#aa4964}
-.qsentence-honey{--card-ink:#98601c}
+.qsentence-apricot{--card-ink:var(--qd-violet)}
+.qsentence-blue{--card-ink:var(--qd-blue)}
+.qsentence-iris{--card-ink:var(--qd-violet)}
+.qsentence-rose{--card-ink:var(--qd-violet)}
+.qsentence-honey{--card-ink:var(--qd-violet)}
 .qsentence-glyph {flex:none;overflow:visible}
 .qsentence-glyph g{transform-box:fill-box;transform-origin:center}
 .qsentence-card {
@@ -71,8 +71,8 @@
 .qsentence-card .qsentence-numbers{flex-wrap:wrap;gap:6px 17px;font-size:13px}
 .qsentence-card .qsentence-numbers span{gap:5px}
 .qsentence-card .qsentence-numbers i{height:8px;width:8px;border-radius:50%}
-.qsentence-card :is(.qsentence-stack,.qsentence-numbers)>:nth-child(3n+2){--card-ink:#d4893a}
-.qsentence-card :is(.qsentence-stack,.qsentence-numbers)>:nth-child(3n){--card-ink:#59a38b}
+.qsentence-card :is(.qsentence-stack,.qsentence-numbers)>:nth-child(3n+2){--card-ink:var(--qd-violet-light)}
+.qsentence-card :is(.qsentence-stack,.qsentence-numbers)>:nth-child(3n){--card-ink:var(--qd-blue-light)}
 .qsentence-card .qsentence-change{gap:15px;align-items:center}
 .qsentence-card .qsentence-change span{color:var(--card-secondary)}
 .qsentence-card .qsentence-change svg{flex:none;color:var(--card-ink)}

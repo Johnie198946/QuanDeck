@@ -1,4 +1,5 @@
 import {createContext,useContext,useEffect,useRef,useState,type ReactNode} from 'react';
+import {ImageLoading} from '../ui/LoadingState';
 import {desktopHost} from '../../integration/desktop';
 import type {CardPicture} from '../../data/agentCard';
 
@@ -47,10 +48,12 @@ export function PaperPictures({children}:{children:ReactNode}){
 export function PaperThumb({photo,queue}:{photo:CardPicture;queue:ReturnType<typeof pictureQueue>}){
  const img=useRef<HTMLImageElement>(null);
  const [failed,fail]=useState(false);
+ const [reading,setReading]=useState(false);
  useEffect(()=>{
    const el=img.current!;
    let live=true;
    const cancel=queue(el,async()=>{
+     setReading(true);
      try{
        const host=desktopHost();
        const src=photo.display||!host?.travelPicture?photo.url:await host.travelPicture(photo.url);
@@ -58,12 +61,12 @@ export function PaperThumb({photo,queue}:{photo:CardPicture;queue:ReturnType<typ
        if(!src){fail(true);return}
        el.src=src;
        await el.decode();
-       if(live)el.removeAttribute('aria-busy');
+       if(live)setReading(false)
      }catch{if(live)fail(true)}
    });
    return ()=>{live=false;cancel()};
  },[queue,photo.url,photo.display]);
  if(failed)return <span className="qac-album-failure">照片暂不可用</span>;
- return <img ref={img} aria-busy="true" decoding="async" referrerPolicy="no-referrer"
-   alt={photo.subject+(photo.caption&&photo.caption!==photo.subject?' · '+photo.caption:'')}/>;
+ return <><img ref={img} aria-busy={reading||undefined} decoding="async" referrerPolicy="no-referrer"
+   alt={photo.subject+(photo.caption&&photo.caption!==photo.subject?' · '+photo.caption:'')}/>{reading&&<ImageLoading/>}</>;
 }

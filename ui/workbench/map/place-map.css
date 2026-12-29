@@ -26,13 +26,13 @@
   text-align:center;font:650 10px/14px var(--font-sans);font-variant-numeric:tabular-nums;white-space:nowrap;
 }
 .qr-map-marker:is([data-current=true],:hover,:focus-visible) .qr-map-badge{background:#fff;border-color:#191919;color:#191919}
-.qr-map-marker .qr-map-badge[data-planned]{background:#288afa;border-color:#fff;color:#fff}
+.qr-map-marker .qr-map-badge[data-planned]{background:var(--qd-blue);border-color:#fff;color:#fff}
 .qr-map-marker[data-cluster]:not([data-cluster=""]) .qr-map-badge{display:none}
 .qr-map-marker[data-current=true] .qr-map-pin-face {
   background:var(--qr-accent); color:white; box-shadow:0 0 0 3px rgb(0 0 0 / 22%),0 2px 5px #20252333;
 }
 .qr-map-canvas .qr-map-marker:focus-visible {
-  outline:2px solid var(--qr-ink); outline-offset:3px;
+  outline:2px solid var(--qd-blue); outline-offset:3px;
 }
 .qr-map-canvas .qr-map-name {
   display:none; position:absolute; top:50%; left:calc(100% + 4px); transform:translateY(-50%);
@@ -87,7 +87,7 @@
   text-decoration:none; color:var(--qr-ink);
 }
 .qr-place-inspector .qr-place-map-links :is(a,.qr-map-edit):hover { background:var(--qr-hover); }
-.qr-place-view :is(a,button):focus-visible { outline:2px solid var(--qr-accent); outline-offset:-2px; }
+.qr-place-view :is(a,button):focus-visible { outline:2px solid var(--qd-blue); outline-offset:-2px; }
 .qr-place-prompt {
   display:grid; align-content:center; justify-items:center; gap:12px; padding:18px;
   background:var(--qr-canvas); color:var(--qr-muted); text-align:center;
@@ -163,6 +163,7 @@
 
 
 .qd-route-map-swap {position:relative;flex:1;min-height:0;height:100%;width:100%}
+.qd-route-map-swap > .qr-place-prompt {position:absolute;inset:0;pointer-events:none;background:var(--qr-surface)}
 .qd-map-restoring {position:absolute;inset:0;background:var(--qr-surface)}
 .qd-route-map-swap > iframe.qd-google-note-frame {position:absolute;inset:0;width:100%;height:100%}
 .qd-route-layer-status {position:absolute;left:8px;bottom:28px;z-index:2;padding:4px 8px;border-radius:6px;background:white;color:#353535;font-size:12px;pointer-events:none}

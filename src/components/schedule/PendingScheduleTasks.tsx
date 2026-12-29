@@ -29,7 +29,7 @@ export function PendingScheduleTasks({ rows, date, compact = false, onLocate, on
       const { project } = group[0];
       const open = expanded[project.id] ?? !compact;
       const contentId = `${headingId}-${encodeURIComponent(project.id)}`;
-      return <div className="qd-pending-project" key={project.id} style={{ '--project-color': project.color ?? '#a94435' } as CSSProperties}>
+      return <div className="qd-pending-project" key={project.id} style={{ '--project-color': project.color ?? 'var(--qd-blue)' } as CSSProperties}>
         <button type="button" className="qd-pending-project-toggle" aria-expanded={open} aria-controls={contentId} onClick={() => setExpanded(current => ({ ...current, [project.id]: !open }))}>
           <span className="qd-pending-project-mark"><Icon name="folder" size={16}/></span><span className="qd-pending-project-name">{project.name}</span><small>{group.length} 项</small><Icon name={open ? 'chevron-down' : 'chevron-right'} size={14}/>
         </button>

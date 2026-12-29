@@ -49,7 +49,7 @@ dialog.q-work-progress-dialog::backdrop {background:rgb(0 0 0 / 47%)}
 .q-progress-count>div:has(i:only-child) {background:#e3e3e3}
 .q-progress-count i {flex:auto;border-radius:3px;background:#e3e3e3}
 .q-progress-count i[style] {flex:none}
-.q-progress-count i[data-done=true] {background:var(--qr-forest,#3e7862)}
+.q-progress-count i[data-done=true] {background:var(--qr-success,var(--qd-success))}
 .q-progress-tree {margin:0 13px;padding:6px 0;border-top:1px solid var(--rule);min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 .q-progress-tree button {width:100%;display:flex;align-items:center;gap:9px;text-align:left;line-height:1.45;border-radius:10px;overflow-wrap:anywhere}
 .q-progress-tree .q-progress-branch {padding:12px 8px;font-size:14px;font-weight:600}
@@ -62,7 +62,7 @@ dialog.q-work-progress-dialog::backdrop {background:rgb(0 0 0 / 47%)}
 .q-work-progress-tasks button[aria-pressed=true] {background:#ebebeb;font-weight:610}
 .q-work-progress-tasks i {display:grid;place-items:center;flex:none;width:14px;height:14px;border-radius:50%;box-sizing:border-box;border:1.25px solid #aaa}
 .q-work-progress-tasks i[data-running=true] {background:linear-gradient(90deg,#111 50%,white 50%);border-color:#111}
-.q-work-progress-tasks button i[data-done=true] {background:var(--qr-forest,#3e7862);color:white;border-color:transparent}
+.q-work-progress-tasks button i[data-done=true] {background:var(--qr-success,var(--qd-success));color:white;border-color:transparent}
 .q-progress-project .q-work-progress-filter {flex:none;display:flex;align-items:center;gap:8px;text-align:left;font-size:13px;padding:12px 9px;margin:8px 14px 12px;border-top:1px solid var(--rule)}
 .q-work-progress-filter i {position:relative;background:#bdbdbd;border-radius:20px;width:30px;height:18px;margin-left:auto}
 .q-work-progress-filter i:after {content:"";border-radius:50%;width:14px;height:14px;background:white;position:absolute;top:2px;left:2px}
@@ -111,8 +111,8 @@ dialog.q-work-progress-dialog::backdrop {background:rgb(0 0 0 / 47%)}
 .q-work-progress-history>ol>li,.q-progress-empty {display:grid;grid-template-columns:32px minmax(0,1fr);gap:12px;position:relative}
 .q-work-progress-history>ol>li {padding:15px 0}
 .q-work-progress-history>ol>li+li {border-top:1px solid #f0f0f0}
-.q-work-progress-history>ol>li>i,.q-progress-empty svg {display:grid;place-items:center;border-radius:50%;width:32px;height:32px;color:#161616;background:#e4f0e4}
-.q-work-progress-history>ol>li[data-origin=home]>i {background:#ffedc7}
+.q-work-progress-history>ol>li>i,.q-progress-empty svg {display:grid;place-items:center;border-radius:50%;width:32px;height:32px;color:#161616;background:var(--qd-blue-soft)}
+.q-work-progress-history>ol>li[data-origin=home]>i {background:var(--qd-blue-soft)}
 .q-work-progress-history>ol>li:is([data-origin=schedule],[data-origin=todo])>i {background:#e7effb}
 .q-work-progress-history>ol>li[data-origin=agent]>i {background:#f1ebff}
 .q-progress-event {display:flex;align-items:center;gap:10px}
@@ -146,10 +146,10 @@ dialog.q-work-progress-dialog::backdrop {background:rgb(0 0 0 / 47%)}
 .q-progress-page .q-progress-editor .q-work-progress-submit:hover:enabled {background:#303030}
 .q-progress-page .q-progress-editor .q-work-progress-submit:disabled {opacity:1;background:#b4b4b4;color:white}
 .q-progress-page .q-progress-editor .q-progress-add:hover {background:#e9e9e9}
-.q-work-progress-dialog [role=alert] {margin:8px 0;color:#993b25;font-size:13px}
-.q-work-progress-dialog .q-work-progress-discard {position:sticky;bottom:0;display:flex;align-items:center;justify-content:flex-end;gap:8px;background:#fff8ec;padding:12px 20px;margin:0;color:#694719;border-top:1px solid #efe4cd}
-.q-work-progress-discard button {border-radius:23px;padding:7px 12px;background:white;border:1px solid #ddd8cc}
-.q-work-progress-discard button:last-child {color:#a43018}
+.q-work-progress-dialog [role=alert] {margin:8px 0;color:var(--qd-danger);font-size:13px}
+.q-work-progress-dialog .q-work-progress-discard {position:sticky;bottom:0;display:flex;align-items:center;justify-content:flex-end;gap:8px;background:var(--qd-danger-soft);padding:12px 20px;margin:0;color:var(--qd-danger);border-top:1px solid var(--qd-danger-soft)}
+.q-work-progress-discard button {border-radius:23px;padding:7px 12px;background:white;border:1px solid var(--qd-danger-line)}
+.q-work-progress-discard button:last-child {color:var(--qd-danger)}
 .q-progress-layout[data-empty] {grid-template-columns:minmax(0,1fr);height:min(510px,calc(100dvh - 40px))}
 .q-work-progress-dialog:has(.q-progress-layout[data-empty]){max-width:540px}
 .q-progress-project .q-by-slot{margin:0 13px 10px}

@@ -1,3 +1,4 @@
+import {LoadingState} from '../../src/components/ui/LoadingState';
 import {placeIcon} from '../../src/data/maps/placeSymbol';
 import {lazy,Suspense,useContext,useState} from 'react';
 import './trip-overview-map.css';
@@ -36,7 +37,7 @@ export function TripMap({items,days,scopeRoute,camera,onFocus,onCloseOverview,ow
   return <section className="qtrip-map qr-place-view" aria-label="行程地图">
     {close}
     <div className="qr-place-panel">
-      {amapPreview?<Suspense fallback={null}>
+      {amapPreview?<Suspense fallback={<div className="qr-place-prompt"><LoadingState>正在打开行程地图</LoadingState></div>}>
         <PublicTripMap request={mapRequest(route)} amapPreview selected={index} onSelect={select} cameraMode="overview" cameraRevision={camera?.revision}/>
       </Suspense>:<GoogleNoteMap defer={defer} view={{noteId:owner&&note?.id===owner?owner:'trip:'+JSON.stringify(items.map(item=>item.id)),inline:defer,routeKey:mapRequest(route)}} route={route} selected={index} onSelect={select}
         orderedDay={!!scopeRoute&&items.length>0&&!!camera&&(!!owner||route.mode!=='driving')} cameraMode={camera && (focusIndex>=0?'stop':'overview')} cameraRevision={camera?.revision}/>}

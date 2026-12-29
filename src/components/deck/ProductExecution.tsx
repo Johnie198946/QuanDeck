@@ -1,3 +1,4 @@
+import {LoadingState} from '../ui/LoadingState';
 import {SavedTaskMaterialRow,SavedTaskMaterialPicker,useTaskMaterialReview,type MaterialView} from '../../../ui/workbench/worknote/TaskMaterialPicker';
 import {canPrepareMaterials} from '../../data/taskPreparation';
 import type { BackAction } from '../ui/BackButton';
@@ -70,7 +71,8 @@ function DispatchMaterials({snap,target,showFiles}:{snap:Snapshot;target:Product
   const {taskId,projectId}=target,itemId=target.itemId??undefined;
   const task=snap.tasks[taskId],item=itemId?snap.orchestrations?.[taskId]?.items[itemId]:undefined;
   if(!task || projectId&&projectId!==snap.project.id || itemId&&!item)return null;
-  if(error || !ready)return <p>{error?'暂时无法读取最新任务资料。':'正在读取任务资料…'}</p>;
+  if(error)return <p role="alert">暂时无法读取最新任务资料。</p>;
+  if(!ready)return <LoadingState size="inline">正在读取任务资料</LoadingState>;
   const current=taskRequirementsReader(snap,retainedNotes(library))(taskId,itemId);
   if(!current)return null;
   const spec=cardSpec(snap,taskId,itemId),planning=planningTask(snap,taskId,itemId);
@@ -335,7 +337,7 @@ export function ProductMonitor({ selectedAttentionId, onOpenTask, onOpenSourceTa
             ? <button className="qd-product-agent-tag" type="button" aria-pressed={activeFilter===agent.id}
                 onClick={()=>setQueueFilter(value=>value===agent.id?undefined:agent.id)}>{identity}</button>
             : <span className="qd-product-agent-tag">{identity}</span>}
-          <button type="button" className="qd-product-run-progress" aria-expanded={sourceDetails === id} aria-label={`查看进度依据：${entry.title}`} onClick={() => setSourceDetails(value => value === id ? undefined : id)}><ProgressIndicator progress={progress} agentName={agent?.name ?? (entry.id.startsWith('me:') ? '我' : '执行者')} color={agent?.color ?? '#1e5bdb'} compact/></button>
+          <button type="button" className="qd-product-run-progress" aria-expanded={sourceDetails === id} aria-label={`查看进度依据：${entry.title}`} onClick={() => setSourceDetails(value => value === id ? undefined : id)}><ProgressIndicator progress={progress} agentName={agent?.name ?? (entry.id.startsWith('me:') ? '我' : '执行者')} color={agent?.color ?? 'var(--qd-blue)'} compact/></button>
         </div>{sourceDetails === id && <div className="qd-product-run-evidence"><span>{progress?.mode === 'percent' ? '执行者报告的进度' : progress?.mode === 'steps' ? '执行者报告的步骤' : '已开始，暂无可核对的完成量'}{progress?.amount ? ` · ${progress.amount}` : ''}</span>{entry.taskId && <button type="button" className="qd-link" onClick={() => showTask ? showTask(project.project.id,entry.taskId!,entry.itemId) : void inProject(project.project.id,() => openWorkspace(entry.taskId!,{view:'tasks',itemId:entry.itemId ?? null,selected:entry.itemId ?? null}))}>查看任务</button>}{entry.sessionId && <button type="button" className="qd-link" onClick={() => void inProject(project.project.id,()=>openSourceSession(entry.sessionId!))}>打开执行记录</button>}{!entry.agentId && entry.taskId && snap.project.id === project.project.id && <TaskOutputButton taskId={entry.taskId} itemId={entry.itemId}/>}</div>}</li>;
       })}</ul>
     </section>}

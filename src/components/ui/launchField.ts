@@ -1,12 +1,27 @@
+import {motionColors} from './motionColors';
 import {effectsReduced} from './useReducedEffects';
 
-// The canvas belongs to the prerendered screen, not the data source. The CSS
-// layers remain animated even when a worker or transferable canvas is unavailable.
+// The canvas belongs to the prerendered screen, not the data source. The core
+// and starlight still animate without a worker or a transferable canvas.
 export function startLaunchField() {
   const screen = document.querySelector<HTMLElement>('.qd-launch');
   const canvas = screen?.querySelector<HTMLCanvasElement>('.qd-signal-field');
   const core = screen?.querySelector<HTMLElement>('.qd-signal-core');
-  if (!screen?.parentElement || !canvas?.transferControlToOffscreen || !core || !window.Worker) return;
+  if (screen && canvas && core) return watchField(screen, canvas, core, false);
+}
+
+// A new canvas for each mounted view. React Activity can suspend a page
+// and restore its DOM, but a transferred canvas cannot be transferred twice.
+export function startPageField(core: HTMLElement) {
+  const canvas = document.createElement('canvas');
+  canvas.className = 'qd-load-field';
+  core.prepend(canvas);
+  const stop = watchField(core, canvas, core, true);
+  return () => { stop?.(); canvas.remove(); };
+}
+
+function watchField(screen: HTMLElement, canvas: HTMLCanvasElement, core: HTMLElement, paper: boolean) {
+  if (!screen.parentElement || !canvas.transferControlToOffscreen || !window.Worker) return;
   const media = matchMedia('(prefers-reduced-motion: reduce)');
   let worker: Worker | undefined;
   const observer = new MutationObserver(sync);
@@ -26,25 +41,27 @@ export function startLaunchField() {
   }
 
   function sync() {
-    if (!screen?.isConnected || screen.inert) return dispose();
+    if (!screen.isConnected || screen.inert) return dispose();
     const paused = document.hidden || screen.hasAttribute('data-failed') || effectsReduced();
     if (worker) {
       worker.postMessage({paused});
-    } else if (!paused && canvas && core) {
+    } else if (!paused) {
       try {
         worker = new Worker(new URL('./launchField.worker.ts', import.meta.url), {type:'module'});
         worker.onerror = event => { event.preventDefault(); dispose(); };
         worker.onmessage = dispose;
         const surface = canvas.transferControlToOffscreen();
-        worker.postMessage({surface}, [surface]);
+        worker.postMessage({surface, paper, palette: paper ? motionColors(screen) : undefined}, [surface]);
         size.observe(canvas);
         size.observe(core);
       } catch { dispose(); }
     }
   }
 
-  observer.observe(screen.parentElement, {childList:true});
-  observer.observe(screen, {attributes:true, attributeFilter:['inert', 'data-failed']});
+  if (!paper) {
+    observer.observe(screen.parentElement, {childList:true});
+    observer.observe(screen, {attributes:true, attributeFilter:['inert', 'data-failed']});
+  }
   observer.observe(document.documentElement, {attributes:true, attributeFilter:['data-motion']});
   media.addEventListener('change', sync);
   document.addEventListener('visibilitychange', sync);

@@ -1,7 +1,7 @@
 [data-slot="streaming-response"] {min-width:0;overflow-wrap:anywhere}
 [data-slot="streaming-response-caret"] {
   display:inline-block;width:.4em;height:.4em;margin-inline-start:.35em;vertical-align:.05em;
-  background:var(--qr-sienna,#aa5028);border-radius:50%;opacity:.7;pointer-events:none;
+  background:var(--qr-sienna,var(--qd-blue));border-radius:50%;opacity:.7;pointer-events:none;
 }
 @media (prefers-reduced-motion:no-preference) {
   html:not([data-motion=reduced]) [data-slot="streaming-response-caret"] {animation:qd-ai-pulse 1.4s ease-in-out 3}

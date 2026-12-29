@@ -129,7 +129,7 @@ export function Document({job,edit,quote,undo}:{job:Job;edit:(component?:string)
   }
   return <article className="qds-pad qds-doc" data-travel={travel||undefined} ref={content} onMouseUp={selected} onKeyUp={selected}>
     {ready&&hero&&scene&&<button type="button" className="qds-cover qds-visual" onClick={()=>open(hero,scene.url)} aria-label={'查看封面地点 '+hero.name}>
-      <Picture photos={[scene]} full alt={hero.name} onFail={url=>skip(old=>new Set(old).add(url))}/>{!guide&&<span><Icon name={placeIcon(hero.point.kind||hero.kind,hero.name)} size={13}/>{hero.name}</span>}
+      <Picture wait photos={[scene]} full alt={hero.name} onFail={url=>skip(old=>new Set(old).add(url))}/>{!guide&&<span><Icon name={placeIcon(hero.point.kind||hero.kind,hero.name)} size={13}/>{hero.name}</span>}
     </button>}
     {art&&<div className="qds-cover qds-journal-art"><img src={art} alt=""/><span>封面插画</span></div>}
     {docHead}

@@ -26,7 +26,7 @@
 .qds-choice-head:has(.qds-choice-horizon) {
   min-height: 75px;
   padding-right: 37%;
-  background: linear-gradient(110deg, var(--qr-paper), var(--qr-cream) 80%, var(--qr-apricot));
+  background: linear-gradient(110deg, var(--qr-paper), var(--qd-blue-soft) 65%, var(--qd-violet-soft));
 }
 .qds-choice-head strong { text-wrap: balance; font-size: 16px; font-weight: 650; line-height: 1.4; }
 .qds-choice-head > span, .qds-choice-detail small, .qds-choice-detail span {
@@ -111,7 +111,7 @@
   border-radius: 9px;
   background: var(--qr-canvas);
 }
-.qds-choice-end [role=alert] { color: var(--qr-warning); }
+.qds-choice-end [role=alert] { color: var(--qr-danger); }
 .qds-choice-limit { display: block; padding: 0 16px 12px; }
 @container project-choice (max-width: 395px) {
   .qds-match { grid-template-columns: 32px minmax(0,1fr); align-items: start; padding: 12px 14px; }

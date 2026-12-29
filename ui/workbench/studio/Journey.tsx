@@ -166,7 +166,7 @@ function Row({item,prev,i,day,onFocus,active,traffic=false}:{item:TripItem;prev?
         {traffic?<Evidence item={item}/>:!!(j?.backup||j?.sources.length)&&<details className="qds-sources"><summary>{j?.backup?'备选与来源':'资料来源'}</summary><Evidence item={item}/></details>}
       </div>
       {(cover||!!photos.length)&&!traffic&&p&&<button type="button" className="qds-visual qds-row-picture" aria-label={'看看'+p.name} onClick={()=>open(p)}>
-        {cover?<PlaceCover place={p}/>:<Picture photos={photos} alt={p.name}/>}
+        {cover?<PlaceCover place={p}/>:<Picture wait photos={photos} alt={p.name}/>}
       </button>}
     </div>
   </article>;

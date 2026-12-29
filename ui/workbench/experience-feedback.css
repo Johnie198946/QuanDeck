@@ -17,20 +17,20 @@
   cursor: pointer;
 }
 .qr-experience-saved button:focus-visible {
-  outline: 2px solid var(--qr-accent);
+  outline: 2px solid var(--qd-blue);
   outline-offset: 2px;
 }
 .qr-experience-paper {
-  --paper-ink: #3f6e59;
-  --paper-wash: #a5ceaa39;
+  --paper-ink: var(--qd-blue);
+  --paper-wash: color-mix(in srgb,var(--qd-blue-mist) 22.4%,transparent);
 }
 .qr-experience-paper[data-tone="reservation"] {
-  --paper-ink: #79618c;
-  --paper-wash: #c5a8e03d;
+  --paper-ink: var(--qd-violet);
+  --paper-wash: color-mix(in srgb,var(--qd-violet-mist) 23.9%,transparent);
 }
 .qr-experience-paper[data-tone="time"] {
-  --paper-ink: #866638;
-  --paper-wash: #dec39340;
+  --paper-ink: var(--qd-violet);
+  --paper-wash: color-mix(in srgb,var(--qd-violet-mist) 25.1%,transparent);
 }
 .qr-experience-ink,
 .qr-experience-sup,

@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({viewport:{width:1460,height:1040}});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+const origin=new URL(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173').origin;
 const noteTitle='海边工作室';
-try {
-  await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173');
+await withIsolatedPage({serviceWorkers:'block',viewport:{width:1460,height:1040}},async page=>{
+  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+  await page.goto(origin);
   const notes=page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你记',exact:true});
   await notes.waitFor();
   await page.evaluate(async title=>{
@@ -42,8 +42,8 @@ try {
   await page.reload();
   await notes.click();
   await page.getByRole('button',{name:noteTitle,exact:true}).click();
-  await page.getByRole('tab',{name:'工作',exact:true}).click();
-  const panel=page.getByRole('tabpanel',{name:'工作',exact:true});
+  await page.getByRole('tab',{name:'批注与任务',exact:true}).click();
+  const panel=page.getByRole('tabpanel',{name:'批注与任务',exact:true});
   const frames=panel.locator('.qn-work-row[data-comment-kind]');
   await frames.first().waitFor();
   const values=await frames.evaluateAll(rows=>rows.map(row=>{
@@ -69,6 +69,4 @@ try {
   }
   if(process.env.QUANDECK_COMMENT_KIND_SCREENSHOT)await panel.screenshot({path:process.env.QUANDECK_COMMENT_KIND_SCREENSHOT});
   console.log('PASS: one row per thread, shared layout and distinct task, idea and question icons.');
-} finally {
-  await browser.close();
-}
+});

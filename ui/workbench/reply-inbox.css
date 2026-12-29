@@ -1,5 +1,5 @@
 .qr-reply-trigger span[data-new=true]{
-  background:var(--qr-danger);color:var(--qr-surface);border-radius:20px;min-width:16px;height:16px;line-height:16px;font-size:11px;font-weight:650;
+  background:var(--qd-violet);color:var(--qr-surface);border-radius:20px;min-width:16px;height:16px;line-height:16px;font-size:11px;font-weight:650;
   text-align:center;padding-inline:4px;box-sizing:border-box;
 }
 dialog.qr-reply-inbox{
@@ -11,7 +11,7 @@ dialog.qr-reply-inbox{
 .qr-reply-inbox::backdrop{background:#00000008}
 .qr-reply-inbox button{border:0;background:none;color:inherit;cursor:pointer;font:inherit;text-align:left;border-radius:10px}
 .qr-reply-inbox button:hover{background:var(--qr-subtle)}
-.qr-reply-inbox button:focus-visible{outline:2px solid var(--qr-ink);outline-offset:-2px}
+.qr-reply-inbox button:focus-visible{outline:2px solid var(--qd-blue);outline-offset:-2px}
 .qr-reply-inbox header,.qr-reply-inbox footer button{display:flex;align-items:center;gap:8px}
 .qr-reply-inbox header{padding:10px 12px 6px 18px;font-size:16px}
 .qr-reply-inbox header span,.qr-reply-inbox footer span{color:var(--qr-muted);font-size:12px;font-weight:450}
@@ -31,21 +31,21 @@ dialog.qr-reply-inbox{
 .qr-reply-inbox li .qr-activity-icon{grid-column:1;position:relative;display:grid;place-items:center;border-radius:50%;background:var(--qr-hover);height:32px}
 .qr-reply-inbox [data-new=true] .qr-activity-icon{background:var(--qr-peach);color:var(--qr-copper)}
 .qr-reply-inbox [data-new=true] .qr-activity-icon::after,.qn-comment-pin[data-new=true]::after{
-  content:'';position:absolute;right:0;top:0;border-radius:50%;width:7px;height:7px;background:var(--qr-danger);box-shadow:0 0 0 2px var(--qr-surface);
+  content:'';position:absolute;right:0;top:0;border-radius:50%;width:7px;height:7px;background:var(--qd-violet);box-shadow:0 0 0 2px var(--qr-surface);
 }
 .qr-reply-inbox footer{border-top:1px solid var(--qr-hairline);padding:6px 8px;font-size:13px}
 .qr-reply-inbox footer button{padding:8px 10px;width:100%;min-height:34px;font-weight:550;border-radius:999px}
 .qr-reply-inbox footer svg{margin-left:auto}
 .qn-comment-pin[data-new=true]::after{right:-2px;top:-2px}
-.qn-comment-meta .qn-receipt-new {color:#bd302f;font-size:11px;white-space:nowrap;font-weight:600}
+.qn-comment-meta .qn-receipt-new {color:var(--qd-violet-deep);font-size:11px;white-space:nowrap;font-weight:600}
 .qnr-inline-receipt .qnr-plan-link {
-  display:flex;align-items:center;gap:8px;max-width:100%;font-size:12px;color:#365340;background:#f3f6f2;
+  display:flex;align-items:center;gap:8px;max-width:100%;font-size:12px;color:var(--qd-blue-deep);background:#f3f6f2;
   border:0;border-radius:10px;padding:9px 12px;cursor:pointer;
 }
-.qnr-inline-receipt .qnr-plan-link:hover {background:#e8efe7}
+.qnr-inline-receipt .qnr-plan-link:hover {background:var(--qd-blue-soft)}
 .qnr-plan-link strong {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .qnr-plan-link span,.qnr-plan-link svg {flex:none}
-.qr-reply-error {position:fixed;z-index:20;top:50px;left:50%;color:#aa2825;background:white;border:1px solid #eee;border-radius:10px;padding:8px}
+.qr-reply-error {position:fixed;z-index:20;top:50px;left:50%;color:var(--qd-danger);background:white;border:1px solid #eee;border-radius:10px;padding:8px}
 
 .qds-work .qds-header .qds-inbox{flex:none;white-space:nowrap;font-size:13px;min-height:30px;padding:0 7px}
 .qr-reply-inbox .qr-activity-empty{font-size:14px;line-height:1.6;color:var(--qr-muted);padding:8px 20px 26px;margin:0}

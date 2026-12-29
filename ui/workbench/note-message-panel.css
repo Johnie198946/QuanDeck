@@ -87,6 +87,6 @@
 .qr-message-list .qr-delivery-message .qd-result-prose :is(p,ul,ol):first-child { margin-block-start: 0; }
 .qr-message-list .qr-delivery-message-actions { display:flex; align-items:baseline; flex-wrap:wrap; gap:8px 15px; margin-top:14px; }
 .qr-message-list .qr-delivery-message-actions > details[open] { flex:1 0 100%; }
-.qr-message-list .qr-message-more { display:flex; align-items:center; gap:3px; margin-top:6px; padding:3px 0; border:0; background:none; color:#52674b; font-size:12px; }
+.qr-message-list .qr-message-more { display:flex; align-items:center; gap:3px; margin-top:6px; padding:3px 0; border:0; background:none; color:var(--qd-blue); font-size:12px; }
 
 .qr-message-more[aria-expanded=true] > svg { transform:rotate(180deg); }

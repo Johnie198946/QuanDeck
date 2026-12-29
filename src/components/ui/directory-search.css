@@ -17,4 +17,4 @@
   border:none;border-radius:50%;color:var(--qr-muted);background:transparent;cursor:pointer;
 }
 .qd-directory-field .qd-field-clear:hover {color:var(--qr-ink);background:var(--qr-hover)}
-.qd-directory-field button:focus-visible {outline:2px solid var(--qr-ink);outline-offset:1px}
+.qd-directory-field button:focus-visible {outline:2px solid var(--qd-blue);outline-offset:1px}

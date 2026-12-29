@@ -1,7 +1,7 @@
 .qr-project-back,.qr-project-origin-back { display: inline-flex; align-items: center; justify-content: center; color: var(--qr-ink); cursor: pointer; }
 .qr-project-back { flex: none; width: 32px; height: 32px; border-radius: 50%; background: white; border: 1px solid var(--qr-line); }
 .qr-project-back:hover,.qr-project-origin-back:hover { background: var(--qr-hover); }
-.qr-project-back:focus-visible,.qr-project-origin-back:focus-visible { outline: 2px solid var(--qr-ink); outline-offset: -2px; }
+.qr-project-back:focus-visible,.qr-project-origin-back:focus-visible { outline: 2px solid var(--qd-blue); outline-offset: -2px; }
 .qr-project-origin-back { order: 2; justify-content: flex-start; min-height: 34px; gap: 7px; margin-top: auto; padding: 4px 8px; border-radius: 7px; font-size: 12px; }
 .qd-product-shell .qr-library-rail:has(.qr-project-origin-back) .qd-rail-footer { margin-top: 0; padding-top: 6px; }
 @media (max-width: 600px) {

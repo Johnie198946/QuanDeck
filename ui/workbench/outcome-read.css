@@ -13,7 +13,7 @@ dialog.qor-review {width:min(584px,calc(100vw - 24px))}
 .qor-files details[open] summary>span>span:first-child,
 .qor-files details:not([open]) summary>span>span:last-child {display:none}
 .qor-files details>div {max-height:32dvh;overflow:auto;overscroll-behavior:contain;padding:14px 16px;margin:0 0 16px;background:var(--qr-paper);border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere;font:400 14px/1.75 var(--font-sans)}
-.qor-files :focus-visible {outline:2px solid var(--qr-ink);outline-offset:2px}
+.qor-files :focus-visible {outline:2px solid var(--qd-blue);outline-offset:2px}
 .qsc-preview-actions .qsg-organize {margin:0;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .qsc-preview-actions .qsg-organize>p {max-width:24ch}
 .qsc-document-bar {flex-wrap:wrap}

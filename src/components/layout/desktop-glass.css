@@ -2,19 +2,17 @@
 @media screen and (forced-colors: none) {
   html[data-workbench="desktop"] {
     --glass-backdrop:
-      radial-gradient(ellipse 61% 82% at 3% 39%, #f2cba6 0%, rgb(242 203 166 / 0) 100%),
-      radial-gradient(ellipse 57% 85% at 98% 51%, #cbdfc7 0%, rgb(203 223 199 / 0) 100%),
-      radial-gradient(ellipse 55% 80% at 44% 13%, #edccd7 0%, rgb(237 204 215 / 0) 100%),
-      radial-gradient(ellipse 67% 80% at 59% 94%, #bdcddc 0%, rgb(189 205 220 / 0) 100%),
-      #f3efec;
+      radial-gradient(ellipse 65% 85% at 4% 35%, var(--qd-blue-line), transparent),
+      radial-gradient(ellipse 59% 82% at 95% 58%, var(--qd-violet-line), transparent),
+      radial-gradient(ellipse 67% 80% at 53% 96%, var(--qd-blue-soft), transparent),
+      var(--qd-blue-wash);
     --glass-card: rgb(255 255 255 / 52%);
     --glass-sheet: rgb(255 255 255 / 58%);
-    --glass-sticky: rgb(251 249 248 / 94%);
+    --glass-sticky: rgb(249 250 252 / 94%);
     --glass-edge: rgb(255 255 255 / 87%);
     --glass-shadow: 0 2px 9px rgb(53 47 52 / 5%);
     --glass-blur: blur(15px);
-    --glass-schedule: linear-gradient(111deg, rgb(255 225 233 / 76%),
-      rgb(255 239 231 / 73%) 53%, rgb(255 222 193 / 74%));
+    --glass-schedule: var(--qd-soft-gradient);
   }
 
   html[data-workbench="desktop"] .qd-product-shell,
@@ -49,7 +47,7 @@
 
   html[data-workbench="desktop"] .qd-product-home .qh-modules > .qh-schedule {
     background: var(--glass-schedule);
-    --qa-line: rgb(119 90 84 / 19%);
+    --qa-line: rgb(66 69 96 / 19%);
     --qa-selected: rgb(255 255 255 / 72%);
     --qa-fill: rgb(255 250 245 / 63%);
     --qa-dim: #655c59;
@@ -95,7 +93,7 @@
     --glass-sheet: #fbfaf9;
     --glass-sticky: #fbfaf9;
     --glass-blur: none;
-    --glass-schedule: linear-gradient(111deg, #f9e5e9, #f9ecdf);
+    --glass-schedule: var(--qd-soft-gradient);
   }
 }
 

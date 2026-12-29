@@ -60,7 +60,7 @@ html[data-workbench] dialog .qd-dispatch-path .qd-path-part .qd-path-select sele
 }
 html[data-workbench] .qd-dispatch-path :is(select,input,button.qd-link-trigger):enabled:hover {border-color:var(--qr-note)}
 html[data-workbench] .qd-dispatch-path :is(select,input,button.qd-link-trigger):focus-visible {
-  outline:2px solid var(--qr-copper);outline-offset:1px;
+  outline:2px solid var(--qd-blue);outline-offset:1px;
 }
 html[data-workbench] .qd-dispatch-path :is(select,input,button.qd-link-trigger):disabled {
   cursor:default;color:var(--qr-muted);background-color:var(--qr-paper);
@@ -111,7 +111,7 @@ html[data-workbench] .qd-dispatch-compose .qh-task-tools :is(button:enabled,.qh-
   color:var(--qr-ink);background:var(--qr-hover);
 }
 html[data-workbench] .qd-dispatch-compose .qh-task-tools :is(button:focus-visible,.qh-task-route:focus-within) {
-  outline:2px solid var(--qr-copper);outline-offset:1px;
+  outline:2px solid var(--qd-blue);outline-offset:1px;
 }
 .qd-team-outcome {display:inline-flex;align-items:center;gap:4px;color:var(--qr-muted);font-size:12px;white-space:nowrap}
 .qd-dispatch-team {border-top:1px solid var(--qr-hairline);margin-inline:13px;padding:6px 0 8px;min-width:0}

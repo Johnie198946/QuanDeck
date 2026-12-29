@@ -182,19 +182,19 @@
 .qat-source{min-width:0;margin-top:8px;overflow-wrap:anywhere}
 .qat-source strong{display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:#383c34;font:550 13px/1.5 var(--font-sans,sans-serif)}
 .qat-source small{font:400 11px/1.5 var(--font-sans,sans-serif);color:#6d7268}
-.qat-source blockquote{margin:6px 0 0;padding:2px 0 2px 10px;border-left:2px solid #d5d8d0;color:#484c44;white-space:pre-line;font:400 13px/1.6 var(--font-sans,sans-serif)}
+.qat-source blockquote{margin:6px 0 0;padding:2px 0 2px 10px;border-left:2px solid var(--qd-blue-line);color:#484c44;white-space:pre-line;font:400 13px/1.6 var(--font-sans,sans-serif)}
 .qat-method-files{display:grid;gap:5px;margin-top:8px}.qat-method-files span{display:flex;align-items:center;gap:6px;font-size:12px}
 .qat-detail .qat-history{list-style:none;margin:0;padding:0;display:grid;gap:8px;border:0;box-shadow:none;background:white;border-radius:0;overflow:visible}
 .qat-detail .qat-history li,.qat-detail .qat-history li+li{position:relative;z-index:auto;display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:start;box-sizing:border-box;width:100%;min-width:0;margin:0;padding:11px;border:1px solid #e3e4df;border-radius:11px;background:white}
 .qat-event-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:7px;background:#f1f2ee;color:#555b51}
-.qat-event-icon[data-phase=completed]{background:#eff4ed;color:#42634a}
-.qat-event-icon[data-phase=blocked]{background:#f5f0e9;color:#875b37}
+.qat-event-icon[data-phase=completed]{background:#eff4ed;color:var(--qd-success)}
+.qat-event-icon[data-phase=blocked]{background:var(--qd-violet-soft);color:var(--qd-violet)}
 .qat-event-copy{min-width:0}
 .qat-detail .qat-history li strong{display:block;min-width:0;font:600 13px/1.45 var(--font-sans,sans-serif);color:#272a25;overflow-wrap:anywhere}
 .qat-event-copy time{display:block;margin-top:2px;font:400 11px/1.45 var(--font-sans,sans-serif);color:#74786f}
 .qat-event-copy p,.qat-event-copy details{margin:6px 0 0;color:#464b42;font:400 13px/1.55 var(--font-sans,sans-serif);white-space:pre-line;overflow-wrap:anywhere}
 .qat-event-copy summary{cursor:pointer;color:#4c5448;font-size:12px}
-.qat-event-percent{align-self:start;justify-self:end;border:1px solid #e0e2da;border-radius:99px;padding:1px 7px;color:#555c50;font:550 11px/1.6 var(--font-sans,sans-serif);font-variant-numeric:tabular-nums}
+.qat-event-percent{align-self:start;justify-self:end;border:1px solid var(--qd-blue-line);border-radius:99px;padding:1px 7px;color:#555c50;font:550 11px/1.6 var(--font-sans,sans-serif);font-variant-numeric:tabular-nums}
 .qat-no-history{margin:4px 0 8px}
 @container analysis (max-width:400px){
  .qat-detail .qat-history li,.qat-detail .qat-history li+li{grid-template-columns:26px minmax(0,1fr) auto;gap:5px;padding:8px}
@@ -207,7 +207,7 @@
 .qat-action-menu{position:absolute;z-index:8;top:calc(100% + 4px);right:0;box-sizing:border-box;min-width:108px;padding:3px;border:1px solid #e0e1da;border-radius:9px;background:white;box-shadow:0 5px 16px #2427201c}
 .qat-action-menu button{display:flex;align-items:center;gap:7px;width:100%;min-height:32px;padding:5px 8px;border:0;border-radius:6px;color:#272b24;background:white;cursor:pointer;font:500 13px/1.4 var(--font-sans,sans-serif);white-space:nowrap}
 .qat-action-menu button:is(:hover,:focus-visible){background:#eeefeb}
-.qat-action-error{font-size:13px;color:#8a3c2e}
+.qat-action-error{font-size:13px;color:var(--qd-danger)}
 
 .qat-info-cards {
   display: grid;

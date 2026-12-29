@@ -1,0 +1,36 @@
+.qds-thread>div:has(.noteChatIntro) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.noteChatIntro {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin: auto;
+  width: min(100%, 310px);
+  padding-block: 12px 26px;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.noteChatIntro strong {
+  font-size: clamp(16px,4.2cqi,18px);
+  font-weight: 610;
+  line-height: 1.45;
+  color: var(--qr-copy);
+  letter-spacing: .01em;
+}
+.noteChatIntro p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--qr-note);
+}
+.noteHalo {
+  display: block;
+  width: clamp(106px,min(41cqi,20dvh),166px);
+  max-width: 100%;
+  height: auto;
+  margin-bottom: 5px;
+}

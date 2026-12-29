@@ -54,7 +54,7 @@ html[data-workbench=desktop] .qd-settings-sidebar .qd-settings-tabs button.is-ac
   display: block; font-size: 13px; line-height: 1.6; color: var(--qd-muted); font-weight: 400; margin: 3px 0 0;
 }
 .qd-settings :is(p, span)[role=status]:empty { display: none; }
-.qd-settings .qd-setting-feedback { margin: 8px 0; color: var(--qr-success, var(--qd-run)); }
+.qd-settings .qd-setting-feedback { margin: 8px 0; color: var(--qr-success,var(--qd-success)); }
 .qd-settings [role=alert], .qd-settings .qd-setting-feedback[role=alert] { color: var(--qd-error); }
 .qd-settings .qd-settings-hint { padding-block: 10px; }
 .qd-settings .qd-btn { flex: none; height: auto; min-height: 34px; padding: 6px 14px; border-radius: 20px; font-size: 13px; font-weight: 550; max-width: 100%; }
@@ -99,7 +99,7 @@ label.qd-setting-row[data-clickable="true"],
 .qd-profile-preview { display: flex; align-items: center; gap: 18px; padding: 12px 0 24px; }
 .qd-profile-initial {
   position: relative; display: grid; place-items: center; cursor: pointer; width: 68px; height: 68px; flex: none; border-radius: 50%;
-  background: var(--qr-apricot, var(--qd-brand-soft)); color: var(--qr-copper, var(--qd-ink)); font-size: 25px; font-weight: 600;
+  background: var(--qr-apricot, var(--qd-brand-soft)); color: var(--qr-copper,var(--qd-blue-deep)); font-size: 25px; font-weight: 600;
 }
 .qd-profile-initial > span {
   position: absolute; display: grid; place-items: center; width: 24px; height: 24px; right: -2px; bottom: -1px;
@@ -198,7 +198,7 @@ label.qd-setting-row[data-clickable="true"],
 .qd-vault-stamp { display: grid; place-items: center; flex: none; }
 .qd-vault-state { display: flex; align-items: center; gap: 7px; margin-left: auto; white-space: nowrap; color: var(--qd-muted); font-size: 13px; }
 .qd-vault-state::before { content: ''; width: 7px; height: 7px; background: var(--qd-muted); border-radius: 50%; }
-.qd-vault-state[data-active=true] { color: var(--qr-success, var(--qd-run)); }
+.qd-vault-state[data-active=true] { color: var(--qr-info,var(--qd-blue)); }
 .qd-vault-state[data-active=true]::before { background: currentColor; }
 .qd-vault-info strong, .qd-vault-actions { display: flex; align-items: center; gap: 8px; }
 .qd-vault-info strong svg { flex: none; }

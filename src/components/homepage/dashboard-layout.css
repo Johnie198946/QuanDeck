@@ -51,7 +51,7 @@ html[data-workbench="desktop"] .qd-home-shell .qd-product-home .qh-modules {
   }
   .qr-schedule-add:hover { background: var(--qr-hover); border-color: var(--qr-muted); }
   :is(.qr-schedule-add, .qhb-new, .qhb-first-task button, .qh-week button):focus-visible {
-    outline: 2px solid var(--qr-accent);
+    outline: 2px solid var(--qd-blue);
     outline-offset: -2px;
   }
 
@@ -135,7 +135,7 @@ html[data-workbench="desktop"] .qd-home-shell .qd-product-home .qh-modules {
   }
   .qhb-tile:hover { border-color: var(--qr-muted); }
   .qhb-tile:has(.qr-tile-open:focus-visible) {
-    outline: 2px solid var(--qr-accent);
+    outline: 2px solid var(--qd-blue);
     outline-offset: -2px;
   }
   .qhb-tile > strong {
@@ -256,5 +256,5 @@ html[data-workbench=desktop] .qd-product-home .qh-recap-heading>svg,.qh-project-
 .qh-project-notes>div>button:nth-child(3n+1) {background:var(--qr-apricot)}
 .qh-project-notes>div>button:nth-child(3n+2) {background:var(--qr-cream)}
 .qh-project-notes>div>button:nth-child(3n) {background:var(--qr-peach)}
-.qh-project-notes>div>button:is(:hover,:focus-visible) {box-shadow:inset 0 0 0 1px #e0b89e}
+.qh-project-notes>div>button:is(:hover,:focus-visible) {box-shadow:inset 0 0 0 1px var(--qd-blue-mist)}
 .qh-project-notes>div>button svg:first-child {color:var(--qr-copper)}

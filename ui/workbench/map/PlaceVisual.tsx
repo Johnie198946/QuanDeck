@@ -5,6 +5,7 @@ import type {ReadingPlace} from '../../../src/data/maps/readingPlace';
 import {atlasCover} from '../../../src/data/maps/placeMedia';
 import {currentPlacePhoto} from '../../../src/integration/placeLookup';
 import {catalogVisual,areaLandmark,landmarkPhoto,cachedPlacePhoto,type PlacePhoto} from './placeSearchPhotos';
+import {ImageLoading} from '../../../src/components/ui/LoadingState';
 import {RemoteImage} from './RemoteImage';
 import './place-visual.css';
 
@@ -17,6 +18,7 @@ function Illustration({place}:{place:GoogleNotePoint&{locationType?:string}}){
 type ThumbProps={place:ReadingPlace;resolve?:boolean;photo?:PlacePhoto;option?:boolean;priority?:boolean;google?:boolean;onFailure?:(url:string)=>void};
 export function PlaceThumb({place,resolve=false,photo,option=false,priority=false,google,onFailure}:ThumbProps){
   const [failed,skip]=useState<string[]>([]);
+  const [ready,loaded]=useState('');
   const current=!photo&&currentPlacePhoto(desktopHost(),place);
   const view=[photo,catalogVisual(place),landmarkPhoto(place),current&&{...current,caption:place.label},
     cachedPlacePhoto(place),areaLandmark(place)].find((p):p is PlacePhoto=>!!p&&!failed.includes(p.url));
@@ -33,9 +35,10 @@ export function PlaceThumb({place,resolve=false,photo,option=false,priority=fals
   return <span className="qr-place-visual" data-visual-kind={view?'photo':'illustration'} data-photo-provider={provider}
     title={view?[view.caption,view.credit,view.license].filter(Boolean).join(' · '):place.label+' · 示意图'}>
     <Illustration place={place}/>
-    {view&&(atlas?<RemoteImage key={view.url} photo={{url:view.url,credit:view.credit,caption:view.caption,page:view.source}} alt={view.caption} shared cover fail={fail}/>:
+    {view&&view.url!==ready&&<ImageLoading corner/>}
+    {view&&(atlas?<RemoteImage key={view.url} photo={{url:view.url,credit:view.credit,caption:view.caption,page:view.source}} alt={view.caption} shared cover fail={fail} onReady={()=>loaded(view.url)}/>:
       <img key={view.url} src={view.url} alt={view.caption} crossOrigin={commons?'anonymous':undefined} decoding="async" fetchPriority={priority?'high':'auto'}
-        referrerPolicy="no-referrer" onLoad={e=>{e.currentTarget.dataset.ready='true'}} onError={fail}/>)}
+        referrerPolicy="no-referrer" onLoad={e=>{e.currentTarget.dataset.ready='true';loaded(view.url)}} onError={fail}/>)}
   </span>;
 }
 
@@ -111,6 +114,7 @@ function FrameVisual({place,large=false,resolve=false}:{place:GoogleNotePoint;la
   return <span ref={shell} className={'qr-place-visual'+(large?' qr-place-visual-large':'')}
     data-visual-kind={current?.kind ?? 'illustration'}>
     {!current?.kind && <Illustration place={place}/>}
+    {current?.url&&!current.kind&&<ImageLoading corner/>}
     {current?.url && <iframe ref={frame} title={(current.kind==='photo'?'地点实拍 · ':'地图预览 · ')+label}
       src={current.url} aria-hidden={!current.kind || undefined} data-loading={!current.kind || undefined}
       tabIndex={large && current.kind==='photo'?0:-1} sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer"/>}

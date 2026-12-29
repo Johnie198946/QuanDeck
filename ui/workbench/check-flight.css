@@ -29,7 +29,7 @@ body:has(.qfc-workspace[open]) {overflow:hidden}
 .qfc-icon {width:30px;height:30px;min-height:30px;padding:0;border:0;background:transparent}
 .qfc-icon:hover,.qfc-light:hover,.qfc-dialog-head .qfc-manual-toggle:hover {background:#f3f3f3}
 .qfc-primary,.qfc-ticket button.qfc-primary {background:#101010;color:white;border-color:#101010;min-height:38px;font-family:inherit;font-size:14px;font-weight:600;line-height:1.2;border-radius:999px}
-.qfc-dialog :is(button,a,summary,input,select):focus-visible,.qfc-ticket :is(button,summary):focus-visible {outline:2px solid #246dc9;outline-offset:2px}
+.qfc-dialog :is(button,a,summary,input,select):focus-visible,.qfc-ticket :is(button,summary):focus-visible {outline:2px solid var(--qd-blue);outline-offset:2px}
 .qfc-ticket {container-type:inline-size;box-sizing:border-box;background:#fff;min-width:0;font-size:14px}
 .qfc-ticket header {display:flex;align-items:center;gap:8px;padding:0;margin:0}
 .qfc-ticket header .qfc-icon {margin-left:auto}
@@ -54,7 +54,7 @@ body:has(.qfc-workspace[open]) {overflow:hidden}
 .qfc-manual-leg label {display:grid;gap:4px;font-size:12px;color:#5d5d60;min-width:0}
 .qfc-manual-leg input {width:100%;box-sizing:border-box;border:1px solid #d6d6d6;border-radius:7px;padding:7px 9px;font:inherit;font-size:14px;color:#171717;min-width:0}
 .qfc-manual footer {display:flex;align-items:center;justify-content:space-between}
-.qfc-error {color:#a02e19;padding:8px 16px}
+.qfc-error {color:var(--qd-danger);padding:8px 16px}
 .qfc-ticket .qd-itinerary-airport :is(small,span),.qfc-ticket .qd-itinerary-airline small,.qfc-ticket .qd-itinerary-stops small {display:block}
 .qfc-ticket .qd-itinerary-airport small,.qfc-ticket .qd-itinerary-airline small,.qfc-ticket .qd-itinerary-stops small,.qfc-ticket .qd-itinerary-leg-head small {color:var(--flight-muted);font-size:12px}
 .qfc-ticket .qd-flight-itinerary-row {padding:6px 0 14px;background:transparent}
@@ -88,9 +88,9 @@ body:has(.qfc-workspace[open]) {overflow:hidden}
 .qfc-travel-list .qfc-expand {justify-self:center;background:none;color:var(--qr-note,#656568);font-size:13px;padding:4px 10px;cursor:pointer}
 .qfc-travel-list .qfc-expand:hover {text-decoration:underline}
 .qfc-agent-list .qd-flight-row:has(>.qfc-tag) {margin-top:7px}
-.qfc-agent-list .qd-flight-row:has(>.qfc-tag:not([data-cheap])) {border-color:color-mix(in srgb,var(--qr-sienna,#aa5028) 48%,var(--flight-edge))}
-.qfc-agent-list .qfc-tag:not([data-cheap]) {background:var(--qr-sienna,#aa5028)}
-.qfc-agent-list .qfc-tag[data-cheap] {background:var(--qr-forest,#357756)}
+.qfc-agent-list .qd-flight-row:has(>.qfc-tag:not([data-cheap])) {border-color:color-mix(in srgb,var(--qr-sienna,var(--qd-blue)) 48%,var(--flight-edge))}
+.qfc-agent-list .qfc-tag:not([data-cheap]) {background:var(--qr-sienna,var(--qd-blue))}
+.qfc-agent-list .qfc-tag[data-cheap] {background:var(--qr-forest,var(--qd-blue))}
 .qfc-travel-list .qd-flight-row summary {font-variant-numeric:tabular-nums}
 .qfc-agent-detail {display:flex;gap:8px 14px;align-items:center;flex-wrap:wrap;padding:12px 0 0;font-size:12px;color:var(--flight-muted)}
 .qfc-agent-actions {display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-top:9px}

@@ -1,7 +1,7 @@
 /* The icon and title share a timeline. Their position in the list is released
    by the last keyframe, independently of storage and of other rows. */
 :is(.qd-product-home,.qn-agenda) [data-checked] {
-  --task-accent: #ff5f2e;
+  --task-accent: var(--qd-violet-light);
   --task-out: cubic-bezier(.22,1,.36,1);
   --task-sweep: cubic-bezier(.65,0,.35,1);
 }

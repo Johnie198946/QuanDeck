@@ -110,7 +110,7 @@
 }
 .qd-question-footer button.qd-question-submit:not(:disabled):hover {background:var(--qr-copy);color:var(--qr-surface)}
 .qd-question-footer button.qd-question-submit:disabled {color:var(--qr-note);background:var(--qr-hover);opacity:1}
-.qd-question-steps :is(input,button):focus-visible {outline:2px solid var(--qr-copper);outline-offset:3px}
+.qd-question-steps :is(input,button):focus-visible {outline:2px solid var(--qd-blue);outline-offset:3px}
 @container (max-width:318px) {
   .qd-question-head .qd-question-route {transform-origin:right center;transform:scale(.78);margin-left:-38px}
   .qd-question-footer, .qd-question-nav {gap:1px}

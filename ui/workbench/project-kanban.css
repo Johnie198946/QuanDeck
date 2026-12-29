@@ -11,7 +11,7 @@
 .qpw-lane[data-lane=running]{--lane:var(--qr-info)}
 .qpw-lane[data-lane=review]{--lane:var(--qr-review)}
 .qpw-lane[data-lane=blocked]{--lane:var(--qr-sienna)}
-.qpw-lane[data-lane=done]{--lane:var(--qr-forest)}
+.qpw-lane[data-lane=done]{--lane:var(--qr-success)}
 .qpw-lane[data-over]{background:color-mix(in srgb,var(--lane) 8%,var(--qr-surface));box-shadow:inset 0 0 0 1.6px var(--lane)}
 .qpw-lane[data-over=details]{--lane:var(--qr-muted);outline:1px dashed var(--lane);outline-offset:-1px;box-shadow:none}
 .qpw-lane>header,.qpw-lane>header button,.qpw-card-meta,.qpw-card-top,.qpw-request,.qpw-parts,.qpw-no-cards button{

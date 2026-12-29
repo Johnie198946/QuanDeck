@@ -18,7 +18,7 @@ dialog.qr-runtime-choice {box-sizing:border-box;position:fixed;inset:0;max-width
 .qr-runtime-choice footer button {border:0;border-radius:7px;padding:8px 16px;background:transparent;color:#444840;font:inherit;font-size:14px;font-weight:560;cursor:pointer}
 .qr-runtime-choice footer button[type=submit] {color:white;background:#21231f}
 .qr-runtime-choice footer button:disabled {color:#999d95;background:#f1f2ee;cursor:default}
-.qr-choice-error {color:#923c31}
+.qr-choice-error {color:var(--qd-danger)}
 .qr-choice-sr {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media(prefers-reduced-motion:no-preference){.qr-runtime-choice[open]{animation:qr-choice-enter .18s ease-out}@keyframes qr-choice-enter{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}}
 .qr-sample-choice {position:fixed;z-index:8;right:16px;bottom:16px;width:min(340px,calc(100vw - 32px));padding:12px 14px;border:1px solid #dbded7;border-radius:14px;background:white;box-shadow:0 5px 16px #161b120e;font-size:14px}

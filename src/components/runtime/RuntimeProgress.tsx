@@ -10,7 +10,7 @@ export function RuntimeProgress({ run, agentName, showIndicator = true }: { run:
   const activity = runtimeProgress(run, now);
   if (!activity.progress || !showIndicator && !activity.recent.length) return null;
   return <section className="qd-runtime-progress" aria-label="本轮进度">
-    {showIndicator && <ProgressIndicator progress={activity.progress} agentName={agentName} color="#547969" />}
+    {showIndicator && <ProgressIndicator progress={activity.progress} agentName={agentName} color="var(--qd-blue)" />}
     <div className="qd-runtime-progress-meta">
       {activity.elapsed !== null && <span>会话经过 {durationLabel(activity.elapsed)}（含等待时间）</span>}
       {activity.active && activity.silent !== null && <span>最近活动 {activity.silent < 5 ? '刚刚' : `${durationLabel(activity.silent)}前`}</span>}

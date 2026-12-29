@@ -87,10 +87,10 @@ export function SailingToc({entries,active,choose}:{
       <span ref={vessel}>
         <svg key={active} viewBox="0 0 40 40" width="40" height="40" fill="none" stroke="currentColor"
           strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M19 29V6l6 2-6 2" fill="var(--qr-sienna,#ae5127)"/>
+          <path d="M19 29V6l6 2-6 2" fill="var(--qd-blue)"/>
           <path d="M16 11C15 16 11 22 6 25q5-2 10-1z" fill="var(--qr-surface,#fff)"/>
-          <path d="M21 10q9 7 11 16-5-3-11-2z" fill="#ffd192"/>
-          <path d="M5 28q13 1 30-1l-5 5H10Z" fill="var(--qr-sienna,#ae5127)"/>
+          <path d="M21 10q9 7 11 16-5-3-11-2z" fill="var(--qd-violet-mist)"/>
+          <path d="M5 28q13 1 30-1l-5 5H10Z" fill="var(--qd-blue)"/>
           <path d="M4 34q4 2 8 0 4 2 8 0 4 2 8 0 4 2 8 0" strokeWidth="1.05"/>
         </svg>
       </span>

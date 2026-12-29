@@ -4,7 +4,7 @@ import {noteMapPage,noteMapRequest} from '../desktop/app/note-google-map.mjs';
 
 import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
-await withIsolatedPage({viewport:{width:1440,height:890},locale:'zh-CN'},async page=>{
+await withIsolatedPage({viewport:{width:1440,height:890},locale:'zh-CN',serviceWorkers:'block'},async page=>{
 page.setDefaultTimeout(12000);
 const key='quandeck.personal-knowledge.v1';
 const read=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)).notes[0],key);
@@ -122,12 +122,14 @@ try{
   await page.waitForFunction(()=>window.framesSeen.length>=3);
   assert.equal(await tiles.locator('svg[data-scene="stay"]:visible').count(),3);
   assert.equal(await page.locator('.qds-progress .qds-suggestion .qds-illustration:visible').count(),3);
+  await tiles.first().locator('.qd-image-loading[data-corner]').waitFor();
   await shot('hotel-first');
   pictures.resolve();
   await ready(0,'lead.jpg');
   // Maps is still blocked. The other cards must not wait for its timeout.
   await ready(1,'example.org');await ready(2,'example.org');
   assert.equal(await page.evaluate(()=>window.framesSeen.length),3);
+  assert.equal(await tiles.locator('.qd-image-loading').count(),0,'a decoded cover wins while Maps is pending');
   gate.resolve();
   await ready(0,'h0-real');await ready(1,'h1-real');await ready(2,'example.org');
   assert.deepEqual(await page.evaluate(()=>window.repaired.slice().sort()),['p2','p3']);

@@ -5,7 +5,7 @@
 .qd-integration { color: var(--qd-body); font-size: 13px; line-height: 1.7; }
 .qd-integration h2, .qd-integration h3, .qd-integration h4 { color: var(--qd-text); font-weight: 550; }
 .qd-integration button, .qd-integration a, .qd-integration summary { -webkit-tap-highlight-color: transparent; }
-.qd-integration :is(button, a, input, textarea, select, summary):focus-visible, .qd-intake-feedback summary:focus-visible { outline: 2px solid var(--qd-brand); outline-offset: 3px; }
+.qd-integration :is(button, a, input, textarea, select, summary):focus-visible, .qd-intake-feedback summary:focus-visible { outline: 2px solid var(--qd-blue); outline-offset: 3px; }
 .qd-integration button:disabled { opacity: .45; cursor: not-allowed; }
 .qd-integration-muted { color: var(--qd-muted); font-size: 12px; margin-top: 4px; }
 .qd-integration input:not([type="checkbox"]):not([type="radio"]), .qd-integration textarea, .qd-integration select { width: 100%; border: 1px solid var(--qd-line); background: var(--qd-bg); color: var(--qd-text); border-radius: var(--qd-r); padding: 9px 12px; min-width: 0; font: inherit; }

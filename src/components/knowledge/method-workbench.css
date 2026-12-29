@@ -5,37 +5,37 @@
 .qd-method-head{justify-content:space-between;padding:10px 14px;gap:12px;min-height:52px;position:relative;z-index:3;background:#fff}
 .qd-method-head-start,.qd-method-head-end{gap:4px;min-width:0}
 .qd-method-head button,.qd-board-switch{border-radius:6px;gap:6px;min-height:32px;padding:5px 8px}
-.qd-method-head button{font-size:13px;color:#445970;white-space:nowrap}
+.qd-method-head button{font-size:13px;color:var(--qd-blue);white-space:nowrap}
 .qd-method-head button:hover,.qd-board-menu > button[aria-expanded=true],.qd-board-switch:hover{background:#f1f5fa}
-.qd-board-switch{position:relative;color:#283c52;padding-right:5px;min-width:0}
+.qd-board-switch{position:relative;color:var(--qd-blue-ink);padding-right:5px;min-width:0}
 .qd-board-switch svg{flex:none;pointer-events:none}
 .qd-board-switch select{position:relative;appearance:none;border:0;background:transparent;padding:3px 19px 3px 0;margin-right:-21px;max-width:min(36vw,300px);font-weight:650;text-overflow:ellipsis;cursor:pointer;font-size:15px}
-.qd-method-head .qd-method-save,.qd-method-main-action{background:#2659ce;color:white}
-.qd-method-head .qd-method-save:hover{background:#204eb8}
-.qd-method-head .qd-method-save:disabled{background:#f0f3f8;color:#8997a9;cursor:default}
+.qd-method-head .qd-method-save,.qd-method-main-action{background:var(--qd-blue);color:white}
+.qd-method-head .qd-method-save:hover{background:var(--qd-blue-deep)}
+.qd-method-head .qd-method-save:disabled{background:#f0f3f8;color:var(--qd-blue);cursor:default}
 .qd-board-menu{position:relative}
 .qd-board-menu > div{position:absolute;top:calc(100% + 4px);left:0;background:#fff;box-shadow:0 5px 20px #1832491a;border:1px solid var(--logic-line);padding:4px;border-radius:8px;min-width:118px}
 .qd-board-menu > div > button{width:100%}
 .qd-inspiration .qd-logic-stage{flex:1;min-height:0;border-bottom:0;overflow:hidden;background-color:#f8fafc;background-image:radial-gradient(#ced6e0 .85px,transparent 1px);background-size:18px 18px}
 .qd-inspiration .qd-logic-stage-scroll{height:100%;padding-left:64px}
 .qd-method-rail{position:absolute;top:72px;left:14px;z-index:2;display:grid;gap:2px;padding:4px;border:1px solid #d1dbe5;background:white;border-radius:10px;box-shadow:0 3px 10px #18365310}
-.qd-method-rail button{position:relative;display:flex;align-items:center;gap:10px;padding:7px;border-radius:5px;font-size:12px;text-align:left;min-height:34px;color:#3f566c}
-.qd-method-rail button:hover,.qd-method-rail button:focus-visible{background:#eaf0fb;color:#2256bc}
+.qd-method-rail button{position:relative;display:flex;align-items:center;gap:10px;padding:7px;border-radius:5px;font-size:12px;text-align:left;min-height:34px;color:var(--qd-blue-deep)}
+.qd-method-rail button:hover,.qd-method-rail button:focus-visible{background:#eaf0fb;color:var(--qd-blue-deep)}
 .qd-method-rail button:first-child{border-bottom:1px solid #e8edf2;border-radius:4px 4px 0 0}
 .qd-method-rail button:last-child{border-top:1px solid #e8edf2;border-radius:0 0 4px 4px}
 .qd-method-rail[data-expanded=false] button span{display:none}
-.qd-method-rail[data-expanded=false] button:is(:hover,:focus-visible)::after{content:attr(aria-label);position:absolute;left:calc(100% + 9px);background:#293e55;color:white;border-radius:4px;padding:4px 8px;white-space:nowrap;pointer-events:none}
+.qd-method-rail[data-expanded=false] button:is(:hover,:focus-visible)::after{content:attr(aria-label);position:absolute;left:calc(100% + 9px);background:var(--qd-blue-ink);color:white;border-radius:4px;padding:4px 8px;white-space:nowrap;pointer-events:none}
 .qd-method-rail[data-expanded=true] button{padding-right:16px}
-.qd-method-count{position:absolute;bottom:12px;left:15px;padding:3px 8px;color:#587083;background:#f8fafce8;font-size:12px;line-height:20px;pointer-events:none}
+.qd-method-count{position:absolute;bottom:12px;left:15px;padding:3px 8px;color:var(--qd-blue);background:#f8fafce8;font-size:12px;line-height:20px;pointer-events:none}
 .qd-inspiration .qd-logic-zoom{bottom:12px;right:14px}
 .qd-inspiration .qd-logic-connect-tip{left:70px;z-index:2}
 .qd-inspiration .qd-logic-inspector{position:absolute;z-index:3;right:12px;top:65px;bottom:auto;max-height:calc(100% - 115px);overflow:auto;width:min(330px,calc(100% - 74px));box-shadow:0 8px 34px #1d37401a;border-radius:9px;background:#fff}
 .qd-inspiration .qd-logic-inspector>header{position:sticky;z-index:1;top:0;background:white}
-.qd-logic-inspector header button{margin-left:auto;border-radius:5px;padding:3px;color:#61748a}
+.qd-logic-inspector header button{margin-left:auto;border-radius:5px;padding:3px;color:var(--qd-blue)}
 .qd-logic-inspector header button:hover{background:#eef2f6}
 .qd-method-blank{height:100%;display:grid;align-content:center;justify-items:center;gap:18px;background:#f6f8fc}
 .qd-method-main-action{padding:7px 12px;border-radius:6px;font-size:14px}
-.qd-method-error{position:absolute;z-index:4;top:57px;left:75px;right:14px;color:#85332e;background:#fff3f0;border:1px solid #eac6c1;border-radius:6px;padding:8px 12px;font-size:13px;display:flex;align-items:center;justify-content:space-between}
+.qd-method-error{position:absolute;z-index:4;top:57px;left:75px;right:14px;color:var(--qd-danger);background:var(--qd-danger-soft);border:1px solid var(--qd-danger-line);border-radius:6px;padding:8px 12px;font-size:13px;display:flex;align-items:center;justify-content:space-between}
 .qd-method-dialog{margin:auto;width:min(430px,calc(100% - 32px));max-height:78dvh;overflow:auto;padding:20px}
 .qd-method-dialog header,.qd-method-dialog footer,.qd-method-summary-label,.qd-method-template-actions,.qd-method-shelf article>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .qd-method-dialog header h3{font-size:17px;font-weight:650}
@@ -44,7 +44,7 @@
 .qd-method-dialog form{gap:14px}
 .qd-method-dialog label,.qd-method-dialog p,.qd-method-template-actions{font-size:13px;line-height:1.65}
 .qd-method-dialog :is(input,textarea){width:100%;border:1px solid var(--qr-line);border-radius:9px;padding:9px 11px;color:var(--qr-copy)}
-.qd-method-dialog :is(input,textarea):focus-visible{outline:2px solid var(--qr-ink);outline-offset:1px}
+.qd-method-dialog :is(input,textarea):focus-visible{outline:2px solid var(--qd-blue);outline-offset:1px}
 .qd-method-dialog textarea{resize:vertical}
 .qd-method-summary-label button,.qd-method-template-actions .accent{display:inline-flex;align-items:center;gap:5px;color:var(--qr-ink)}
 .qd-method-dialog footer{border-top:1px solid var(--qr-hairline);padding-top:12px;justify-content:flex-end}
@@ -76,23 +76,23 @@
  .qd-board-switch{padding-inline:0}
  .qd-method-head-start .qd-method-new,.qd-board-menu>button{padding-inline:3px}
 }
-.qd-method-shelf article[data-target=true]{border-left:2px solid #3163c6;padding-inline:9px;background:#f3f7fd}
+.qd-method-shelf article[data-target=true]{border-left:2px solid var(--qd-blue);padding-inline:9px;background:#f3f7fd}
 @media(min-width:781px){
  .qd-inspiration:has(.qd-logic-inspector) .qd-logic-stage-scroll{width:calc(100% - 354px)}
 }
 .qd-method-summary textarea{margin-top:7px}
-.qd-card-edit{color:#2d5eb7;display:inline-flex;gap:5px;align-items:center;justify-self:start;font-size:13px}
+.qd-card-edit{color:var(--qd-blue);display:inline-flex;gap:5px;align-items:center;justify-self:start;font-size:13px}
 .qd-card-form,.qd-card-form label{display:grid;gap:5px}
-.qd-card-form{gap:9px;font-size:13px;color:#3e5269}
+.qd-card-form{gap:9px;font-size:13px;color:var(--qd-blue-deep)}
 .qd-card-form :is(input,textarea){border:1px solid #c8d4e0;padding:6px 8px;border-radius:6px}
 .qd-card-form textarea{resize:vertical}
 .qd-card-form>div{display:flex;gap:10px;justify-content:flex-end}
-.qd-card-form button{padding:3px 8px;color:#2d5eb7}
+.qd-card-form button{padding:3px 8px;color:var(--qd-blue)}
 
-.qd-workflow-summary { margin-inline: 6px; font-size: 12px; color: #52677d; }
-.qd-method-head .qd-workflow-run { background: #2459bc; color: white; padding-inline: 14px; }
-.qd-method-head .qd-workflow-run:disabled { background: #edf1f6; color: #687789; cursor: default; }
-.qd-method-head .qd-method-save { background: white; color: #38567c; }
+.qd-workflow-summary { margin-inline: 6px; font-size: 12px; color: var(--qd-blue); }
+.qd-method-head .qd-workflow-run { background: var(--qd-blue-deep); color: white; padding-inline: 14px; }
+.qd-method-head .qd-workflow-run:disabled { background: #edf1f6; color: var(--qd-blue); cursor: default; }
+.qd-method-head .qd-method-save { background: white; color: var(--qd-blue-deep); }
 @media(max-width:900px) {
   .qd-method-head-end { flex-wrap: wrap; justify-content: flex-end; }
   .qd-workflow-summary { font-size: 11px; }

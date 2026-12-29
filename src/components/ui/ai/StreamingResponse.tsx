@@ -71,7 +71,7 @@ export function StreamingResponse({text,active=true,className,children,animateIn
     if (!el || !live || document.hidden) {track.current=undefined;return;}
     const fresh=Array.from(el.querySelectorAll<HTMLElement>('[data-qd-token]'))
       .filter(item=>Number(item.dataset.qdToken)>from).slice(-50);
-    const ink=getComputedStyle(el).getPropertyValue('--qr-sienna').trim()||'#aa5028';
+    const ink=getComputedStyle(el).getPropertyValue('--qd-blue').trim()||'#4b6494';
     fresh.forEach((item,i)=>{
       const delay=Math.min(i*STAGGER_MS,MAX_STAGGER_MS);
       item.animate([{filter:'blur(5px)'},{filter:'blur(0px)'}],{

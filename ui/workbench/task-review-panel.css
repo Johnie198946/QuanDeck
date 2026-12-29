@@ -1,4 +1,4 @@
-.qr-task-review :is(button,select,summary):focus-visible {outline:2px solid var(--qr-ink);outline-offset:2px;}
+.qr-task-review :is(button,select,summary):focus-visible {outline:2px solid var(--qd-blue);outline-offset:2px;}
 .qr-project-outcomes .qr-outcome-index li:has(.qr-index-review) {position:relative;}
 .qr-project-outcomes .qr-outcome-index li:has(.qr-index-review) > button {padding-inline-end:47px;}
 .qr-project-outcomes .qr-index-review {position:absolute;inset:11px 8px auto auto;}

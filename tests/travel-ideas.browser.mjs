@@ -133,6 +133,10 @@ await withBrowser(async newPage=>{
       assert.equal(await page.getByRole('dialog',{name:'旅行条件'}).count(),0);
     }else assert.match(input.context,/海湾.*日期灵活.*两个人.*12 天/);
     assert.doesNotMatch(input.context,/转乘|当前日程/);
+    const firstIdeas=page.locator('.qds-ideas .qd-load-state[data-size=panel]');
+    await firstIdeas.waitFor();
+    assert.equal(await firstIdeas.locator('canvas').count(),0);
+    await shot('waiting-for-text');
     for(const count of [0,1,2,3]){
       await page.evaluate(n=>window.progress(n),count);
       for(const scope of ['.qds-ideas','.qds-progress']){
@@ -143,6 +147,7 @@ await withBrowser(async newPage=>{
       }
       assert.equal(await page.locator('.qds-ideas .qds-tile').count(),0);
       assert.equal((await read()).studio.turns[0].candidates,undefined);
+      assert.equal(await firstIdeas.count(),0);
       if(count===1)await shot('first-place');
     }
     assert.equal(await page.locator('[data-slot="web-search-source"]').count(),0);
@@ -152,7 +157,13 @@ await withBrowser(async newPage=>{
     await page.locator('.qds-ideas .qds-tile').nth(2).waitFor();
     assert.deepEqual(await page.evaluate(()=>[window.albums,window.guides,window.frames,window.preparations]),[[],[],[],[]]);
     assert.equal(await page.locator('.qds-illustration:visible').count(),0);
+    const waiting=page.locator('.qds-ideas .qds-tile .qds-visual[aria-busy=true] .qd-image-loading');
+    await waiting.nth(2).waitFor();
     assert.equal(await page.locator('.qds-ideas .qds-tile .qds-no-image').count(),3);
+    assert.equal(await page.locator('.qds-ideas .qds-tile').getByText('暂无实景').count(),0);
+    assert.equal(await page.locator('.qds-ideas .qds-tile [role=status]').count(),0);
+    assert.equal(await waiting.first().evaluate(e=>getComputedStyle(e).pointerEvents),'none');
+    await shot('waiting-for-pictures');
     assert.equal(await page.locator('.qds-ideas .qds-tile img').count(),0);
     assert.equal((await read()).studio.turns[0].candidates.shape.sources.length,0);
     await page.locator('.qds-ideas').getByRole('button',{name:'想去 · 海湾公园'}).click();
@@ -293,9 +304,15 @@ await withBrowser(async newPage=>{
       assert.equal(next.mode,'plan');
       assert.match(next.context,/用户想去.*海湾公园/);
     }else{
+      const tile=page.locator('.qds-ideas .qds-tile').filter({hasText:'山顶花园'});
+      const box=()=>tile.locator('.qds-visual').boundingBox();
+      const beforePhoto=await box();
       await page.evaluate(()=>window.progress('attached',0));
       await page.locator('.qds-ideas .qds-tile img[data-ready]').waitFor();
       await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].studio.turns[0].candidates.shape.profiles[1].photos.length===1,key);
+      assert.equal(await tile.locator('.qd-image-loading,[aria-busy=true]').count(),0);
+      const afterPhoto=await box();
+      assert.ok(['width','height','y','x'].every(k=>Math.abs(beforePhoto[k]-afterPhoto[k])<1),'photo preserves card geometry');
       await button('停止同步').click();
       await page.locator('.qds-interrupted').waitFor();
       assert.equal(await page.locator('.qds-interrupted .qds-idea-play').count(),3);
@@ -318,7 +335,12 @@ await withBrowser(async newPage=>{
         });
       });
       await page.getByRole('tab',{name:'想法',exact:true}).click();
+      const intro=page.locator('.qds-thread .noteChatIntro');
+      await intro.locator('canvas[aria-hidden=true]').waitFor();
+      assert.equal(await intro.getByRole('status').count(),0);
+      await shot('travel-chat');
       await button('找好玩的地方').click();
+      await intro.waitFor({state:'detached'});
       await page.waitForFunction(()=>window.requests.length===8);
       const manual=await page.evaluate(()=>window.requests.at(-1));
       assert.equal(manual.mode,'ideas');
@@ -329,6 +351,7 @@ await withBrowser(async newPage=>{
     if(!home){
       assert.deepEqual(await page.evaluate(()=>window.stopped),[input.requestId,batch.requestId]);
       assert.equal((await read()).studio.turns[0].candidates.shape.sources.length,0);
+      assert.equal(await waiting.count(),0);
       const stoppedPlace=(await read()).studio.turns[0].candidates.shape.profiles[1];
       assert.equal(stoppedPlace.photos[0].url,'https://example.org/verified.jpg');
       assert.equal(stoppedPlace.albumLoaded,undefined);

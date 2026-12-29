@@ -9,7 +9,7 @@
 .qpa-process-request>span,.qpa-process-mark {
   flex:none;display:grid;place-items:center;width:27px;height:27px;border-radius:50%;box-sizing:border-box;
 }
-.qpa-process-request>span {background:#dceaf8;color:#36536e}
+.qpa-process-request>span {background:var(--qd-blue-soft);color:var(--qd-blue-deep)}
 .qpa-process-request strong {align-self:center;font-size:clamp(14px,1.02vw,17px);font-weight:620;line-height:1.55;white-space:normal}
 .qpa-process-content {display:grid;grid-template-columns:27px minmax(0,1fr);column-gap:12px;align-items:start;padding:15px 0 18px}
 .qpa-process-mark {--qd-brand:currentColor;border:1px solid #d9dcd6;background:white;color:#272e27}
@@ -24,7 +24,7 @@
 .qpa-process-steps li {margin:0;padding:0;list-style:none;color:#696f68;font-size:clamp(13px,.98vw,16px);line-height:1.55}
 .qpa-process-steps li:last-child {color:#232823}
 .qpa-process-error {grid-column:1/-1;margin-top:10px;padding-top:9px;border-top:1px solid #e2e4e0}
-.qpa-process-error p {margin:0 0 6px;font-size:13px;line-height:1.55;color:#854236}
+.qpa-process-error p {margin:0 0 6px;font-size:13px;line-height:1.55;color:var(--qd-danger)}
 .qpa-process-error button {margin:0 6px 2px 0;padding:6px 10px;border:1px solid #d8dad5;border-radius:99px;background:white;color:#282c27;font:inherit;font-size:13px;cursor:pointer}
 .qpa-process-sr {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
 .qpa-workspace .qpa-writing .qpa-output-layer {padding:0;display:flex;align-items:stretch;justify-content:stretch;overflow:auto;background:white}

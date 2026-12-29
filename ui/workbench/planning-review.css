@@ -11,8 +11,8 @@ dialog.qd-change-review[open]{display:flex;flex-direction:column}
 .qd-change-review button:disabled{opacity:.56}
 .qd-change-body{min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 22px 16px;line-height:1.65;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .qd-change-body p{font-size:14px;margin:0 0 12px}
-.qd-change-body .qd-change-note{background:#fdf5ec;border-radius:10px;padding:10px 12px;color:#894825;font-size:13px;margin:10px 0 0}
+.qd-change-body .qd-change-note{background:var(--qd-violet-wash);border-radius:10px;padding:10px 12px;color:var(--qd-violet-deep);font-size:13px;margin:10px 0 0}
 .qd-change-row{display:grid;gap:3px;padding:11px 0;font-size:13px;border-top:1px solid #18181512;text-align:left}
 .qd-change-row strong{font-size:14px;font-weight:590}
 .qd-change-row span{color:#726f68}
-.qd-change-row b{color:#286454;font-weight:550}
+.qd-change-row b{color:var(--qd-blue);font-weight:550}

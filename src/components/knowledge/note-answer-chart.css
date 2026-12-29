@@ -6,7 +6,7 @@
   border: 1px solid var(--line, #d8dee6);
   border-radius: 8px;
   background: var(--surface, #fff);
-  color: var(--ink, #19293a);
+  color: var(--ink, var(--qd-blue-ink));
 }
 .qn-answer-chart figcaption {
   display: flex;
@@ -19,7 +19,7 @@
   font-weight: 650;
 }
 .qn-answer-chart select {
-  border: 1px solid #a9b7c5;
+  border: 1px solid var(--qd-blue-mist);
   background: transparent;
   border-radius: 5px;
   padding: 3px 6px;

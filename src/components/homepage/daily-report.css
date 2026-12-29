@@ -12,9 +12,9 @@
 .qr-day-section { margin-bottom: 30px; min-width: 0; }
 .qr-day-section h3 { align-items: center; gap: 9px; margin: 0 0 8px; font-size: 18px; }
 .qr-day-section h3 small { font-size: 13px; min-width: 22px; padding-inline: 6px; background: var(--qr-hover, #f2f2f2); color: var(--report-muted); font-weight: 550; border-radius: 30px; text-align: center; line-height: 22px; }
-.qr-day-section[data-kind=attention] { --day-color: var(--qr-warning, #805214); }
-.qr-day-section[data-kind=delivered] { --day-color: var(--qr-success, #24704d); }
-.qr-day-section[data-kind=progress] { --day-color: var(--qr-info, #22599c); }
+.qr-day-section[data-kind=attention] { --day-color: var(--qr-warning,var(--qd-violet-deep)); }
+.qr-day-section[data-kind=delivered] { --day-color: var(--qr-success,var(--qd-success)); }
+.qr-day-section[data-kind=progress] { --day-color: var(--qr-info,var(--qd-blue)); }
 .qr-day-section h3 svg { color: var(--day-color, currentColor); }
 .qr-report .qr-day-topic {
   position: relative; box-sizing: border-box; width: calc(100% + 24px); margin-inline: -12px;

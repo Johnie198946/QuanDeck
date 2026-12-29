@@ -8,11 +8,12 @@ import {markNoteReceiptsRead} from '../../../src/data/knowledgeStore';
 import {studioWaitLabel} from '../../../src/data/studioProgress';
 import {PlaceCheckResult,PlaceCheckWait,MatchingPlaces} from './PlaceCheckResult';
 import {useSidebar} from './StudioInspector';
+import {LoadingDots} from '../../../src/components/ui/LoadingDots';
 import {useStudio,message} from './context';
 import './trip-update.css';
 
 export function Refresh({active=false}:{active?:boolean}){
-  return <span className="qds-refresh" data-busy={active||undefined} aria-hidden="true"><Icon name="refresh" size={14}/></span>;
+  return <span className="qds-refresh" aria-hidden="true">{active?<LoadingDots/>:<Icon name="refresh" size={14}/>}</span>;
 }
 const shortDate=new Intl.DateTimeFormat('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
 function UpdatedAt({turn}:{turn:StudioTurn}){

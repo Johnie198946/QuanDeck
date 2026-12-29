@@ -11,7 +11,7 @@
   color:var(--rail-ink);font:400 14px/1.45 var(--qr-studio-font);overscroll-behavior:contain;
 }
 .qd-product-shell .qr-library-rail :is(.qd-product-navigation,nav){display:contents;color:inherit}
-.qr-library-rail .qd-product-navigation{--qd-focus:var(--qr-accent)}
+.qr-library-rail .qd-product-navigation{--qd-focus:var(--qd-blue)}
 .qd-product-shell .qr-library-rail :is(.qd-product-brand,nav button,.qd-product-settings,.qd-rail-report,.qr-rail-new,.qr-rail-conversation) {
   display:inline-flex;align-items:center;justify-content:center;position:relative;flex:none;
   width:38px;height:38px;min-height:0;border:0;border-radius:50%;margin:0;padding:0;
@@ -21,7 +21,7 @@
 .qd-product-shell .qr-library-rail .qd-mark{width:23px;height:22px}
 .qd-product-shell .qr-library-rail .qd-product-brand .qd-logo,.qr-desk-drawer .qd-logo{--qd-brand:var(--qr-copy)}
 .qr-library-rail .qd-nav-glyph>svg{width:19px;height:19px}
-.qd-product-shell .qr-library-rail :is(nav button,.qd-rail-report)[aria-current=page]{background:#f4f3f1;color:var(--qr-sienna)}
+.qd-product-shell .qr-library-rail :is(nav button,.qd-rail-report)[aria-current=page]{background:var(--qd-soft-gradient);color:var(--qr-sienna)}
 .qd-product-shell .qr-library-rail :is(.qd-product-brand,nav button,.qd-product-settings,.qd-rail-report,.qr-rail-new,.qr-rail-conversation):hover{background:var(--qr-subtle)}
 .qr-library-rail button:focus-visible{outline:2px solid var(--qr-info);outline-offset:1px}
 .qd-product-shell .qr-library-rail :is(.qd-profile-label,.qd-account-more,.qd-rail-report span,.qr-rail-new>span,.qr-rail-conversation>span,.qr-project-origin-back span,nav button>span:not(.qd-nav-glyph,.qd-nav-badge)){display:none}
@@ -30,7 +30,7 @@
 .qd-product-shell .qr-library-rail .qd-rail-footer{margin-top:auto;position:static;order:3;display:flex;flex-direction:column;align-items:center;padding:0;max-width:50px}
 .qr-library-rail .qr-project-origin-back{justify-content:center;height:34px}
 .qr-library-rail .qd-product-settings{anchor-name:--qd-account-trigger}
-.qd-product-shell .qr-library-rail .qd-product-avatar{width:33px;height:33px;border-radius:50%;background:#f6ebdb;color:#724c2b;font-size:13px;font-weight:600}
+.qd-product-shell .qr-library-rail .qd-product-avatar{width:33px;height:33px;border-radius:50%;background:var(--qd-violet-soft);color:var(--qd-violet-deep);font-size:13px;font-weight:600}
 .qr-library-rail .qd-rail-activity{display:flex;align-items:center;padding:4px;border:0;font-size:10px;gap:5px}
 .qr-library-rail .qd-rail-run{width:45px;max-width:100%;grid-template-columns:minmax(0,1fr)}
 .qr-library-rail .qd-rail-run .qd-active-amount{max-width:100%;overflow:hidden;text-overflow:ellipsis}
@@ -158,7 +158,7 @@
   .qd-product-shell .qr-library-rail button.qr-project-origin-back {width:38px;height:38px;border-radius:50%}
   .qr-library-rail :is(.qr-rail-line,.qd-rail-activity) {transition:var(--dock-transition,none)}
   .qd-product-shell .qr-library-rail button[data-dock]:is([aria-current=page],[aria-expanded=true],:has(+ :popover-open)) {
-    color:var(--qr-sienna);background:var(--qr-hover);
+    color:var(--qr-sienna);background:var(--qd-soft-gradient);
   }
   /* A 38px circle moves 11px and grows by 8.74px on each side. The
      extra 2px scale with it, preserving the left hit edge without layout. */

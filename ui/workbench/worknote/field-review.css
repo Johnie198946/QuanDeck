@@ -1,5 +1,5 @@
 .qd-writing.qd-writing .paperArea{
- .fieldActions{display:inline-flex;align-items:center;justify-content:flex-end;gap:4px;flex-wrap:wrap;font-size:13px;font-weight:510;line-height:1.5;color:var(--card-ink,#355fb0);margin-inline-start:auto}
+ .fieldActions{display:inline-flex;align-items:center;justify-content:flex-end;gap:4px;flex-wrap:wrap;font-size:13px;font-weight:510;line-height:1.5;color:var(--card-ink,var(--qd-blue));margin-inline-start:auto}
  .fieldActions>strong{font:inherit;font-weight:600;color:inherit;padding:2px 12px 2px 0;border-right:1px solid color-mix(in srgb,currentColor 16%,transparent)}
  .fieldActions>button,.expiredField>button{position:static;display:inline-flex;align-items:center;gap:4px;justify-content:center;white-space:nowrap;margin:0;min-height:30px;border:0;border-radius:16px;padding:4px 10px;font-size:13px;line-height:1.5;font-weight:530;cursor:pointer}
  .fieldActions>button.flat,.expiredField>button.flat{color:var(--muted,#656361);background:transparent}
@@ -7,15 +7,15 @@
  .fieldActions>button.primary{padding-inline:13px;background:var(--qr-ink,#191919);color:var(--qr-surface,#fff)}
  .fieldActions>button.primary:hover{opacity:.86}
  .fieldActions>button:disabled{opacity:.58;cursor:default}
- .fieldActions [role=status]{color:var(--qr-success,#29765e);padding-inline-end:10px}
- .fieldActions [role=status]:has(+button){border-inline-end:1px solid #27765132}
- .fieldValue{font:inherit;line-height:1.65;background:#eaf0ff;color:#254f97;box-decoration-break:clone;-webkit-box-decoration-break:clone}
- .fieldValue del{color:#65718a;font-weight:450}
+ .fieldActions [role=status]{color:var(--qr-success,var(--qd-success));padding-inline-end:10px}
+ .fieldActions [role=status]:has(+button){border-inline-end:1px solid color-mix(in srgb,var(--qd-blue) 19.6%,transparent)}
+ .fieldValue{font:inherit;line-height:1.65;background:#eaf0ff;color:var(--qd-blue-deep);box-decoration-break:clone;-webkit-box-decoration-break:clone}
+ .fieldValue del{color:var(--qd-blue);font-weight:450}
  .fieldValue strong{font:inherit;font-weight:640;color:inherit}
- .fieldValue[data-field-target=applied],[data-field-target=applied]>.fieldValue{color:#246a51;background:#e5f3eb}
+ .fieldValue[data-field-target=applied],[data-field-target=applied]>.fieldValue{color:var(--qd-success);background:var(--qd-success-soft)}
  [data-field-target]{scroll-margin:64px 25px}
- .matrix :is(th,td):has(.fieldValue){background:#eaf0ff;box-shadow:inset 0 -2px #7291d4}
- .matrix :is(th,td):has([data-field-target=applied]>.fieldValue){background:#e5f3eb;box-shadow:inset 0 -2px #79ad92}
+ .matrix :is(th,td):has(.fieldValue){background:#eaf0ff;box-shadow:inset 0 -2px var(--qd-blue-light)}
+ .matrix :is(th,td):has([data-field-target=applied]>.fieldValue){background:var(--qd-success-soft);box-shadow:inset 0 -2px var(--qd-success)}
  .matrix:has(.fieldValue)>header,.qsentence-card:has(.fieldValue) .qsentence-head{flex-wrap:wrap}
  .qsentence-head:has(.fieldActions)>button{margin-inline-start:0}
  .qsentence-trail>div[data-review]{
@@ -28,9 +28,9 @@
    &:has(>span:nth-child(5))>.fieldActions{grid-column:3/-1}
  }
  .qsentence-trail>div[data-review=applied]{
-   --card-ink:var(--qr-success,#25775c);
+   --card-ink:var(--qr-success,var(--qd-success));
    &>span:first-child{color:var(--card-ink);font-weight:590}
-   &:before{background:#e5f3eb}
+   &:before{background:var(--qd-success-soft)}
  }
  .expiredField{display:flex;align-items:center;gap:12px;justify-content:space-between;font-size:13px;line-height:1.6;padding:8px 13px;border-radius:10px;background:var(--qr-hover,#f7f5f2)}
  @container(max-width:585px){
