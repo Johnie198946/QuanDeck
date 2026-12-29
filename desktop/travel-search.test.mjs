@@ -282,3 +282,37 @@ test('only public location keys leave the client and a park name never adds a ga
   assert.equal(seen.length,4);
   assert(seen.flat().every(s=>/^[0-9a-f]{64}$/.test(s)));
 });
+
+test('Guangdong destinations use one public scope per place, including the Shunde district of Foshan',()=>{
+  for(const [city,roman] of Object.entries({广州:'Guangzhou',惠州:'Huizhou',顺德:'Shunde',中山:'Zhongshan',珠海:'Zhuhai',
+    潮州:'Chaozhou',汕头:'Shantou',揭阳:'Jieyang',清远:'Qingyuan',阳江:'Yangjiang'})){
+    const region='中国·广东·'+(city==='顺德'?'佛山·':'')+city;
+    for(const name of [city,roman,region,city+(city==='顺德'?'区':'市')]){
+      assert.deepEqual(destinationArea(name),{city,country:'中国'},name);
+      assert.equal(areaOf(name),city,name);
+      assert.equal(browseQuery(name+'景区')?.city,city,name);
+      assert.deepEqual(publicQuery(name+'旅行攻略')?.cities,[city],name);
+    }
+    for(const key of ['中国','广东',city])assert.equal(matchesCity(key,region),true);
+  }
+  for(const label of ['佛山市顺德区','佛山顺德','广东省佛山市顺德区','佛山·顺德'])
+    assert.equal(browseQuery(label+'园林')?.city,'顺德',label);
+  assert.deepEqual(routeQuery('广州到顺德到中山到珠海有哪些景点'),['广州','顺德','中山','珠海']);
+  assert.equal(matchesCity('佛山','中国·广东·佛山·顺德'),true);
+  assert.equal(matchesCity('顺德','中国·广东·佛山'),false);
+  assert.equal(matchesCity('顺德','中国·广东·佛山','顺德古园'),true);
+  assert.equal(matchesCity('顺德','中国·广东·佛山','佛山古园'),false);
+  for(const region of ['中国·广东·广州·顺德','中国·广东·佛山·珠海','中国·广西·佛山·顺德','中国·广东·佛山·顺德·大良']){
+    assert.equal(matchesCity('中国',region),false,region);
+    assert.equal(destinationArea(region),undefined,region);
+  }
+  assert.equal(destinationArea('顺德市'),undefined);
+  assert.equal(routeQuery('顺德市到广州有哪些景点'),undefined);
+  for(const label of ['孙中山故居','中山路','南京中山陵','武汉中山公园','广州中山纪念堂','厦门中山路']){
+    assert.notEqual(areaOf(label),'中山',label);
+    assert.notEqual(browseQuery(label)?.city,'中山',label);
+    assert(!publicQuery(label+'旅行攻略')?.cities.includes('中山'),label);
+  }
+  for(const phrase of ['我家附近的中山景区','惠州明天的门票','顺德餐馆预订','清远露营订单号12345678'])
+    assert.equal(browseQuery(phrase),undefined,phrase);
+});

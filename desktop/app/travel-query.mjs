@@ -21,7 +21,7 @@ const provinces={
   河南:'郑州 洛阳 开封 安阳 焦作 信阳',
   湖北:'武汉 宜昌 十堰 恩施 襄阳 神农架 荆州 孝感 黄冈',
   湖南:'长沙 张家界 湘西 岳阳 郴州',
-  广东:'广州 深圳 江门 潮州 汕头 佛山 梅州',
+  广东:'广州 深圳 江门 潮州 汕头 佛山 梅州 惠州 顺德 中山 珠海 揭阳 清远 阳江',
   广西:'南宁 桂林 北海 崇左 柳州 百色 贺州',
   海南:'海口 三亚 陵水 万宁 琼海',
   重庆:'',
@@ -39,7 +39,11 @@ const provinces={
   台湾:'台北 新北 台中 台南 南投 花莲 高雄 屏东',
 };
 const regionNames=new Map(Object.entries(provinces).flatMap(([p,areas])=>areas?areas.split(' ').map(city=>[city,p]):[]));
+const districts=new Map([['顺德','佛山']]);
 const chinaAliases={
+  惠州:['huizhou'],佛山:['foshan'],顺德:['shunde','佛山顺德','佛山顺德区','佛山市顺德','佛山市顺德区','佛山·顺德'],
+  中山:['zhongshan'],珠海:['zhuhai'],潮州:['chaozhou'],汕头:['shantou'],揭阳:['jieyang'],
+  清远:['qingyuan'],阳江:['yangjiang'],
   北京:['beijing'],上海:['shanghai'],天津:['tianjin'],重庆:['重慶','chongqing'],香港:['hong kong','香港特别行政区'],
   香港岛:['港岛'],澳门:['澳門','macau','macao','澳门特别行政区'],台北:['taipei'],台湾:['台灣','taiwan'],
   杭州:['hangzhou'],南京:['nanjing'],广州:['guangzhou'],深圳:['shenzhen'],西安:['xian',"xi'an"],
@@ -49,7 +53,7 @@ const chinaAliases={
   大兴安岭:['大兴安岭地区'],阿拉善:['阿拉善盟'],西双版纳:['西双版纳州','西双版纳傣族自治州'],
 };
 const chinaAreas=[...Object.keys(provinces),...regionNames.keys()].map(name=>{
-  const suffix=['北京','天津','上海','重庆'].includes(name)?'市':
+  const suffix=districts.has(name)?'区':['北京','天津','上海','重庆'].includes(name)?'市':
     Object.hasOwn(provinces,name)?/^(内蒙古|广西|西藏|宁夏|新疆|香港|澳门)$/.test(name)?'':'省':
     /^(吉林市|海南州|香港岛|兴安盟|武夷山|大兴安岭|神农架|阿拉善|延边|恩施|湘西|阿坝|甘孜|黔西南|黔南|黔东南|红河|西双版纳|阿里|甘南|海西|海北|黄南|昌吉|伊犁|博尔塔拉|巴音郭楞|喀什|阿克苏|阿勒泰)$/.test(name)?'':'市';
   return [name,...chinaAliases[name]??[],...suffix?[name+suffix]:[]];
@@ -233,7 +237,7 @@ const themes=[
   ['sea',/海滨|海滩|海边|沙滩|beaches|beach/giu],['hiking',/登山|爬山|徒步|远足|hiking/giu],
   ['night',/夜景|夜色|night views?/giu],['sunset',/夕阳|日落|落日|sunsets?/giu],
   ['rail',/铁路摄影|拍火车|铁道摄影|铁路风光|火车机位/gu],
-  ['photo',/摄影|拍照|拍摄|拍片|photography/giu],['garden',/园林|花园|公园|gardens?/giu],
+  ['photo',/摄影|拍照|拍摄|拍片|photography/giu],['garden',/园林|花园|(?<!中山)公园|gardens?/giu],
 ];
 // Only this fixed public vocabulary can be passed to the venue researcher.
 const interests={camp:'露营地',hotspot:'网红打卡地',scenic:'景区',khmer:'高棉风格建筑',temple:'寺庙',heritage:'历史遗迹',modern:'现代建筑',
@@ -243,7 +247,9 @@ const interests={camp:'露营地',hotspot:'网红打卡地',scenic:'景区',khme
 const broad=new Map(atlasAreas.flatMap(([name,aliases])=>[name,...aliases].map(a=>[a,name])));
 const atlasCities=new Set(atlasAreas.flatMap(([, ,areas])=>areas.map(([city])=>city)));
 const atlasLabels=new Set(aliases.filter(([,city])=>atlasCities.has(city)).map(([name])=>name));
-const word=label=>/[a-z]/.test(label)?'(?<![a-z])'+label+'(?![a-z])':label;
+// A person's name, a street and a monument are not city mentions.
+const word=label=>label==='中山'?'(?<![孙孫])中山(?!陵|路|街|大道|区|區|纪念|紀念|大学|大學|广场|廣場|公园|公園|[东西南北]路)':
+  districts.has(label)?label+'(?!市)':/[a-z]/.test(label)?'(?<![a-z])'+label+'(?![a-z])':label;
 // A public place name can contain an interest, e.g. 黄石国家公园 or 花园大道.
 // Keep its exact span for destination matching in both chat and discovery.
 function stripInterest(line,name,pattern){
@@ -274,7 +280,8 @@ export function catalogRegion(city,region){
   const value=clean(region).replace(/東京都/gu,'東京');
   const parts=value.split('·');
   if(parts[0]==='中国'&&Object.hasOwn(provinces,parts[1])){
-    if(city!=='中国'||parts.length>3||parts.length===3&&regionNames.get(parts[2])!==parts[1])return;
+    if(city!=='中国'||parts.length>4||parts.length>=3&&regionNames.get(parts[2])!==parts[1])return;
+    if(parts.length===4&&districts.get(parts[3])!==parts[2])return;
     return parts.slice(1).join('·');
   }
   const allowed=countries.find(([pattern])=>pattern.test(city))[1].split(' ');
@@ -351,7 +358,7 @@ export function routeQuery(value){
   const cities=[];
   for(const part of parts){
     const label=atlasLabels.has(part)?part:part.replace(/[县縣県市府]$/u,'');
-    if(!atlasLabels.has(label))return;
+    if(!atlasLabels.has(label)||districts.has(label)&&part!==label)return;
     const city=canonical(label);
     if(cities.at(-1)!==city)cities.push(city);
   }
@@ -395,12 +402,17 @@ export function publicQuery(value){
   return {cities,labels,interest:labels.map(name=>interests[name]).join('、')};
 }
 
-export function matchesCity(city,region){
+export function matchesCity(city,region,reviewedName){
   if(typeof region!=='string'||city==='大城'&&/大城市|大城区|大城县/.test(region))return false;
   if(broad.has(city))return !!catalogRegion(city,region);
   const value=clean(region);
-  if(value.startsWith('中国·')&&(regionNames.has(city)||Object.hasOwn(provinces,city)))
-    return !!catalogRegion('中国',region)&&value.split('·').includes(city);
+  if(value.startsWith('中国·')&&(regionNames.has(city)||Object.hasOwn(provinces,city))){
+    if(!catalogRegion('中国',region))return false;
+    const parts=value.split('·');
+    if(parts.includes(city))return true;
+    // Older reviewed venues retain the city-level identity of saved guide links.
+    return parts.length===3&&districts.get(city)===parts[2]&&typeof reviewedName==='string'&&reviewedName.startsWith(city);
+  }
   // An explicit country takes precedence over the same word inside
   // a foreign city name, e.g. 秘鲁·墨西哥城 cannot satisfy a Mexico City query.
   const first=value.split('·',1)[0];
@@ -463,6 +475,7 @@ export function destinationArea(value){
       name===country+alias||name===country+'·'+alias||name===alias+','+country||name===alias+', '+country));
   if(!entry){
     const [country,parent,city,...tail]=name.split('·');
+    if(country==='中国'&&tail.length===1&&catalogRegion(country,name))return {city:tail[0],country};
     if(!tail.length&&city&&localParents.get(city)===parent&&catalogRegion(country,name)&&broad.has(country))
       return {city,country:broad.get(country)};
     return;

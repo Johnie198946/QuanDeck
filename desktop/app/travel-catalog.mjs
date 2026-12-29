@@ -260,7 +260,7 @@ export function selection(items,topics,limit,seen){
     const group=[];
     for(const row of items){
       const reviewed=row?.atlas===1;
-      if(row?.key!==topic.key||!matchesCity(topic.city,row.region)||!Number.isSafeInteger(row.recorded)||
+      if(row?.key!==topic.key||!matchesCity(topic.city,row.region,reviewed?row.name:undefined)||!Number.isSafeInteger(row.recorded)||
         row.recorded<=0||row.recorded>Date.now()/1000+300||row.recorded<Date.now()/1000-(reviewed?180:30)*86400)continue;
       const clean=publicCard(row);
       if(!clean||row.photo&&!clean.photo||row.fee&&!clean.fee||row.hours&&!clean.hours||
