@@ -57,6 +57,12 @@ export type AgendaEntry = {
   taskUpdate?: {status:string; text:string; artifactId?:string};
 } & ({ noteId: string; todoId: string } | { projectId: string; planId: string; taskId?: string });
 
+type AgendaOrder = {done: boolean; at: number; finishedAt: number};
+
+export function compareAgendaRows(a: AgendaOrder, b: AgendaOrder) {
+  return Number(a.done) - Number(b.done) || (a.done ? a.finishedAt - b.finishedAt : a.at - b.at);
+}
+
 export function agendaStatus(entry:AgendaEntry) {
   return entry.splitStatus ?? entry.taskUpdate?.status ??
     (entry.cancelled?'已取消':entry.done?'已完成':entry.activity??'待办');

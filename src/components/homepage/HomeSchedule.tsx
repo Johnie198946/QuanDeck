@@ -45,7 +45,7 @@ import { agendaQuestionKey, liveAgendaQuestions, observeAgendaQuestions, project
 import { scheduleOutcomeGroups } from '../../data/scheduleOutcomeGroups';
 import { occurrences, scheduleDate } from '../../data/scheduleOccurrence';
 import { statusTone } from './statusTone';
-import { agendaStatus, overdueScheduleDays, scheduleEntries, type AgendaEntry } from '../../data/agendaSchedule';
+import { agendaStatus, compareAgendaRows, overdueScheduleDays, scheduleEntries, type AgendaEntry } from '../../data/agendaSchedule';
 import { ScheduleProgressLog, progressDraft } from './ScheduleProgressLog';
 import { ScheduleOutcomes } from './ScheduleOutcomes';
 import { ScheduleOutcomeDialog } from './ScheduleOutcomeDialog';
@@ -220,7 +220,7 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
     ...rows.map(row => ({kind:'entry' as const, key:row.entry.key, at:row.at, row, done:row.entry.done,
       action:agenda(row.entry), finishedAt:Date.parse(row.entry.completedAt ?? '') || row.at})),
     ...dayQuestions.map(row => ({...row, key:agendaQuestionKey(row.question), finishedAt:row.question.answeredAt ?? row.at})),
-  ].sort((a,b) => Number(a.done) - Number(b.done) || (a.done ? a.finishedAt - b.finishedAt : a.at - b.at));
+  ].sort(compareAgendaRows);
   const activeRow = detailKey ? rows.find(({entry}) => entry.key === detailKey) : undefined;
   const activeEntry = activeRow?.entry;
   const reading = useMemo(() => activeEntry ? agendaEntryResults(activeEntry, notes, projects) : undefined, [activeEntry, notes, projects]);

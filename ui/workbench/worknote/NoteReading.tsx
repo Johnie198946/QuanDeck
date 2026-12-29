@@ -6,16 +6,9 @@ import type {WorkInput} from '../../../src/data/workRequest';
 import {I} from './common';
 import type {Note} from './model';
 
-type Choose=(action:NoteAction)=>void;
-export function NoteActions({choose}:{choose:Choose}){
- return <div className="emptyActions noteActions">
-  <button type="button" onClick={()=>choose('organize')}><I n="table" size={15}/>梳理本篇</button>
-  <button type="button" onClick={()=>choose('questions')}><I n="message" size={15}/>找出疑问</button>
- </div>;
-}
-export function NoteReading({plan,project,choose,active,refs,quote,format,canChoose,tools,automatic}:{
- plan:()=>WorkInput;project?:string;choose:Choose;active?:NoteAction;refs:number;quote?:string;format:boolean;
- canChoose:boolean;tools:boolean;automatic:boolean;
+export function NoteReading({plan,project,choose,active,refs,quote,format,canChoose,automatic}:{
+ plan:()=>WorkInput;project?:string;choose:(action:NoteAction)=>void;active?:NoteAction;refs:number;quote?:string;format:boolean;
+ canChoose:boolean;automatic:boolean;
 }){
  const [expanded,toggle]=useState(false);
  const trigger=useRef<HTMLButtonElement>(null);
@@ -48,7 +41,10 @@ export function NoteReading({plan,project,choose,active,refs,quote,format,canCho
      {quote&&<p>选段是讨论重点，仍会参考正文背景。</p>}
      {reading?.excerpt&&!format&&<details><summary>查看预计带入的正文</summary><div>{reading.excerpt}</div></details>}
     </>}
-    {tools&&canChoose&&<NoteActions choose={a=>{toggle(false);choose(a)}}/>}
+    {canChoose&&<div className="noteActions">
+      <button type="button" onClick={()=>{toggle(false);choose('organize')}}><I n="table" size={15}/>{noteActions.organize}</button>
+      <button type="button" onClick={()=>{toggle(false);choose('questions')}}><I n="message" size={15}/>{noteActions.questions}</button>
+    </div>}
    </div>}
  </div>;
 }

@@ -131,7 +131,7 @@ try{
   await more.click();
   await page.waitForFunction(id=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes.find(n=>n.id===id).readReceiptIds?.length===1,seed.noteId);
   const todo='两点前准备春季活动提案',renamed='检查春季提案';
-  await work.getByLabel('完成日程 · '+todo).click();
+  await work.getByRole('checkbox',{name:'重新打开日程「'+todo+'」'}).click();
   await work.getByRole('heading',{name:/日程.*已完成 2\/3/}).waitFor();
   await button('写进展 · '+todo,work).click();
   const log=dialog('日程进展');
@@ -157,8 +157,8 @@ try{
   await home.click();
   await page.locator('.qh-schedule').getByText(renamed,{exact:true}).first().waitFor();
   await page.reload();await button('帮你记').waitFor({timeout:45000});await openNote();
-  assert.equal(await work.getByLabel('完成日程 · '+renamed).isChecked(),false);
-  await work.getByLabel('完成日程 · '+renamed).click();
+  assert.equal(await work.getByRole('checkbox',{name:'完成日程「'+renamed+'」'}).isChecked(),false);
+  await work.getByRole('checkbox',{name:'完成日程「'+renamed+'」'}).click();
   await work.getByRole('heading',{name:/日程.*已完成 3\/3/}).waitFor();
   assert.equal((await note()).body,original);
 

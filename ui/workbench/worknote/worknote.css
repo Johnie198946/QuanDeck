@@ -170,18 +170,11 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--ink)}
 .included span{overflow:hidden;text-overflow:ellipsis}
 .usedScope{display:block;margin:5px 0 7px}
 .offQuote{border-left:2px solid #bbb7b1;padding-left:8px;max-height:68px;overflow:auto;font-size:12.5px;color:#645e58;margin-bottom:7px}
-.zero{margin:auto;text-align:center;padding:28px 0;width:min(100%,255px)}
-.zero img{margin:0 auto 15px;border-radius:10px}
-.zero h2{font-size:19px}
-.zero p{font-size:13px;color:var(--muted);margin-top:5px}
-.emptyActions{display:flex;justify-content:center;align-items:center;gap:8px;margin-top:18px}
-.emptyActions button{border:1px solid var(--line);padding:7px 10px;min-height:36px;font-size:13px}
-.emptyActions button svg{color:var(--muted)}
-.noteActions{flex-wrap:wrap;margin-top:14px}
-.noteActions button{font-weight:600;background:var(--sheet)}
-.noteActions button svg{color:var(--brand)}
-.moreNoteActions{flex-wrap:wrap;margin-top:5px}
-.moreNoteActions button{font-size:12px;color:var(--muted);padding:4px 7px;border-color:transparent}
+.chatHistory>div:has(.noteChatIntro){margin:auto;width:100%}
+.noteChatIntro{display:grid;justify-items:center;gap:6px;text-align:center;text-wrap:balance;overflow-wrap:anywhere;margin:auto;width:min(100%,300px);padding-block:12px 26px}
+.noteChatIntro strong{font-size:clamp(16px,4.2cqi,18px);line-height:1.45;color:var(--qr-copy);letter-spacing:.01em}
+.noteChatIntro p{font-size:13px;line-height:1.65;color:var(--qr-note)}
+.noteParticleOrb{width:clamp(100px,min(38cqi,19dvh),160px);height:auto;pointer-events:none;color:hsl(from var(--qr-sienna) h calc(s + 13) calc(l + 10))}
 .noteReading{min-width:0}
 .readingButton,.readingLocal{color:var(--muted);font-size:12px;min-height:24px;padding:3px 5px;max-width:100%;gap:5px}
 .readingButton span:first-of-type,.readingButton svg{flex-shrink:0}
@@ -191,7 +184,9 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--ink)}
 .readingDetails p,.readingDetails details{margin-top:4px}
 .readingDetails summary{color:var(--ink);cursor:pointer}
 .readingDetails details div{white-space:pre-wrap;margin-top:5px}
-.readingDetails .noteActions{justify-content:flex-start;margin:8px 0 3px}
+.readingDetails .noteActions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 3px}
+.noteActions button{border:1px solid var(--line);padding:7px 10px;min-height:36px;font-size:13px;font-weight:600;background:var(--sheet)}
+.noteActions button svg{color:var(--brand)}
 .readingResult{display:flex;align-items:flex-start;flex-direction:column;gap:7px;margin:10px 0;font-size:13px;min-width:0;max-width:100%}
 .readingResult small{color:var(--muted);font-size:12px}
 .readingWarning,.readingPoints{padding:9px 12px;background:var(--soft);border-radius:10px;max-width:100%;overflow-wrap:anywhere}
@@ -200,8 +195,8 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--ink)}
 .readingPoints select{display:block;width:100%;max-width:100%;margin-bottom:5px;cursor:pointer;text-overflow:ellipsis}
 .readingTask{border:1px solid var(--line);font-size:13px}
 @container side (width < 286px){
- .emptyActions{gap:5px}
- .emptyActions button{gap:4px;padding-inline:6px}
+ .readingDetails .noteActions{gap:5px}
+ .noteActions button{gap:4px;padding-inline:6px}
 }
 .running{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px}
 .lattice{display:grid;grid-template-columns:repeat(3,4px);gap:2px}
@@ -741,9 +736,6 @@ dialog>footer button{font-size:12px;padding-inline:7px}
 
  .chatHistory{overflow-anchor:none;scroll-behavior:auto}
 .chatHistory>div{display:flex;flex-direction:column;gap:20px;min-width:0}
-.chatHistory>div:has(.zero){margin:auto}
-.zero b{display:block;margin-top:12px}
-.zero .emptyIcon{color:var(--brand);border-radius:50%;width:42px;height:42px;background:var(--blush);margin:auto;display:grid;place-items:center}
 .bubble small{display:block;padding:0 0 6px;margin-bottom:5px;border-bottom:1px solid #0001;color:var(--muted);font-size:12px;max-height:4.6em;overflow:auto}
 .authorRow{display:flex;align-items:center;gap:6px;margin-bottom:5px}
 .authorRow .qds-author{display:flex;align-items:center;gap:7px;font-size:13px;margin:0}

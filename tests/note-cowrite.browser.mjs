@@ -64,6 +64,8 @@ try{
    await open();
    assert.match(await scope.innerText(),/本篇 3 段.*温室展览 项目背景/s);
    await shot('01-start');
+   assert.equal(await button('找出疑问').count(),0);
+   await scope.click();
    await button('找出疑问').click();
    assert.match(await field.inputValue(),/追问/);
    await field.fill('这篇笔记有哪些问题？请做成表格');
@@ -71,6 +73,7 @@ try{
    assert.deepEqual(await calls(),[]);
    await button('发送').click();
    await prepare.waitFor();
+   assert.equal(await page.locator('.noteChatIntro,.noteParticleOrb').count(),0);
    const sent=await calls();
    assert.equal(sent.length,1);
    assert.equal(sent[0].work.noteAction,'questions');

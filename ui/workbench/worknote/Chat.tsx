@@ -1,6 +1,6 @@
 import {ChatAgent,useChatConnection} from '../../../src/components/chat/ChatAgent';
 import {useFollowing} from './FollowContext';
-import {useCallback,useLayoutEffect,useMemo,useRef,useSyncExternalStore} from 'react';
+import {useCallback,useLayoutEffect,useRef,useSyncExternalStore} from 'react';
 import {studioRoute} from '../../../src/data/studioIntents';
 import type {useChatDraft} from './useChatDraft';
 import {studioWaitLabel} from '../../../src/data/studioProgress';
@@ -20,9 +20,10 @@ import type {ChatChannel} from '../../../src/data/chat/channels';
 import {Comments} from './Remarks';
 import {editionNames} from '../../../src/data/workEditions';
 import type {WorkAction,WorkRemark,StudyLens,NotePoint,NoteAction} from '../../../src/data/workNote';
-import {noteActions,notePrompts,readingBlocks} from '../../../src/data/noteReading';
+import {noteActions,notePrompts} from '../../../src/data/noteReading';
 import {requiresLocalHandling} from '../../../src/data/chat/commands';
-import {NoteActions,NoteReading,ReadingResult} from './NoteReading';
+import {NoteParticleOrb} from './NoteParticleOrb';
+import {NoteReading,ReadingResult} from './NoteReading';
 import type {WorkInput} from '../../../src/data/workRequest';
 import type {StudioTurn} from '../../../src/data/travelStudio';
 import {stopStudio,type studioJob} from '../../../src/data/studioStore';
@@ -51,7 +52,7 @@ type Inputs={
  n:Note;go:(id:string)=>void;drafts:ReturnType<typeof useChatDraft>;hide:()=>void;pin:(id?:string)=>void;
  link:(l:WorkLink[])=>void;open:(m:DialogType)=>void;omit:(key:string)=>void;
  hidden:boolean;preview:(o:Offer)=>void;locate:(o:Offer)=>void;send:(draft:ChatDraft,reference?:NoteReference,paste?:NotePaste,clear?:()=>void)=>void;
- job:ReturnType<typeof studioJob>;pick:(a:'research'|'table'|'photo'|'illustration')=>void;
+ job:ReturnType<typeof studioJob>;pick:(a:'table'|'photo'|'illustration')=>void;
 };
 const brief:Record<WorkAction,string>={
  ...editionNames,review:'修改标记',research:'找资料',table:'做对比表',flow:'流程图',photo:'找照片',illustration:'生成插画',progress:'写进展',
@@ -170,8 +171,6 @@ function ChatPanel({p,children}:{p:Inputs;children:React.ReactNode}){
  const local=requiresLocalHandling(text);
  const command=/^\/(?:chat|工作台)\s/iu.test(text.trim());
  const canChoose=!hasMarks&&!direct&&!local&&!command&&(!action||!!draft.noteAction)&&!pasted.has;
- const hasBody=useMemo(()=>!n.chat.length&&!!readingBlocks(n.paper).length,[n.paper,n.chat.length]);
- const starters=canChoose&&!needs&&!side.hasTasks&&hasBody;
  function choose(noteAction:NoteAction){
    const custom=text.trim()&&(!draft.noteAction||text!==notePrompts[draft.noteAction]);
    update({text:custom?text:notePrompts[noteAction],quote,noteAction,action:noteAction==='organize'?'table':'talk'});
@@ -183,14 +182,13 @@ function ChatPanel({p,children}:{p:Inputs;children:React.ReactNode}){
   <NoteSidebarHead busy={!!job} close={<Btn i="panel" label="收起侧栏" run={p.hide} cls="fold-chat"/>}
    extra={<button className="slim" onClick={()=>open('references')}><I n="attachment" size={15}/>参考项目{!!scope.length&&<b className="num">{scope.length}</b>}</button>}/>
   <div ref={thread} className="chatHistory scroll" role="tabpanel" id={side.id+'-chat'} aria-labelledby={side.id+'-tab-chat'} hidden={side.selected} tabIndex={-1}><div>
-   {!n.chat.length&&!side.hasTasks&&<div className="zero"><span className="emptyIcon"><I n="message" size={20}/></span>
-    {needs?<><b>{needs.goal||'先准备材料，再一起改文案'}</b>
+   {!n.chat.length&&!side.hasTasks&&<div className="noteChatIntro">
+    {!p.hidden&&!side.selected&&<NoteParticleOrb/>}
+    {needs?<><strong>{needs.goal||'先准备材料，再一起改文案'}</strong>
       <p>{[needs.audience&&'面向'+needs.audience,needs.format==='html'?'HTML 网页':'Markdown 文档'].filter(Boolean).join(' · ')}</p>
       <p>{n.info.intake?'从上方任务逐项补进展或起草小节。':''}也可以在这里补充事实，等材料齐了再起草整篇。</p>
-    </>:<><b>接着这篇笔记，一起梳理</b><p>{starters?'从整篇开始，或选中正文里的一句话继续问。':'你可以先写正文。需要资料、配图或流程图时，随时在这里问。'}</p></>}
-    {starters&&<NoteActions choose={choose}/>}
-    <div className={'emptyActions'+(starters?' moreNoteActions':'')}><button onClick={()=>p.pick('research')}><I n="globe" size={15}/>查找资料</button>
-     <button onClick={()=>open('references')}><I n="attachment" size={15}/>引用其他项目</button></div></div>}
+    </>:<><strong>和 AI 聊聊这篇笔记</strong><p>直接提问，或选中一段正文展开讨论</p></>}
+   </div>}
    {children}
    {side.hasTasks&&<ChatTasks latest={latest}/>}
   </div></div>
@@ -199,7 +197,7 @@ function ChatPanel({p,children}:{p:Inputs;children:React.ReactNode}){
    <div className="composer" data-slot="prompt-box" {...pasted.drop}>
     {local?<small className="readingLocal">本机处理 · 不附加正文</small>:direct?<small className="readingLocal">{pasted.has?'直接对话 · 包含所选附件':'直接对话 · 只发原话'}</small>:command?<small className="readingLocal">工作台查询</small>:
      !hasMarks&&!side.selected&&<NoteReading plan={plan} project={p.project} choose={choose} active={draft.noteAction}
-       refs={scope.length} quote={quote?.range} format={p.format} canChoose={canChoose} tools={!starters} automatic={!action&&!quote&&!side.reference}/>}
+       refs={scope.length} quote={quote?.range} format={p.format} canChoose={canChoose} automatic={!action&&!quote&&!side.reference}/>}
     {side.reference&&<ReferencePreview value={side.reference} remove={()=>side.attach(undefined)}/>}
     {!direct&&(!!scope.length||quote||action)&&<div className="included">
       {action&&<button title="清除工具" aria-label={'清除工具 '+(draft.noteAction?noteActions[draft.noteAction]:brief[action])} onClick={()=>update({...draft,action:undefined,noteAction:undefined})}><span>{draft.noteAction?noteActions[draft.noteAction]:brief[action]}</span><I n="close" size={12}/></button>}

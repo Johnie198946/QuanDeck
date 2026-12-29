@@ -37,24 +37,54 @@
 .qn-work-heading h3 {display:inline-flex;align-items:baseline;gap:10px;font-size:18px;letter-spacing:-.02em;font-weight:680}
 .qn-work-heading small {font-size:13px;font-weight:430;color:var(--qr-muted);letter-spacing:0;font-variant-numeric:tabular-nums}
 .qn-work-heading button,.qn-work-project>header button,.qn-work-filter {color:var(--qr-muted);font-size:13px;padding:3px 0;min-height:28px;display:flex;align-items:center;gap:5px}
-.qn-work-heading button:hover,.qn-work-project>header button:hover,.qn-work-slot button:hover,.qn-work-filter:hover {text-decoration:underline;text-underline-offset:3px;color:var(--qr-ink)}
+.qn-work-heading button:hover,.qn-work-project>header button:hover,.qn-work-filter:hover {text-decoration:underline;text-underline-offset:3px;color:var(--qr-ink)}
 .qn-work-filter {position:relative}
 .qn-work-filter select {position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
 .qn-work-filter:focus-within {outline:2px solid var(--qr-info);outline-offset:2px}
-.qn-work-slot {display:grid;align-items:baseline;gap:10px;grid-template-columns:16px auto minmax(0,1fr) auto;padding:7px 3px;font-size:14px}
+.qn-agenda .qn-work-heading {min-height:28px;margin-bottom:5px}
+.qn-agenda .qn-work-heading h3 {align-items:center;gap:9px}
+.qn-agenda .qn-work-heading button {gap:3px;font-size:12px}
+.qn-agenda-progress {width:54px;height:4px;overflow:hidden;border-radius:4px;background:var(--qr-line)}
+.qn-agenda-progress span {display:block;height:100%;background:var(--qr-forest);transform-origin:left}
+.qn-work-slot {
+  position:relative;display:grid;align-items:start;grid-template-columns:32px 44px minmax(0,1fr) auto;
+  gap:2px 8px;padding:10px 0;min-width:0;scroll-margin-block:12px;border-top:1px solid var(--qr-hairline)
+}
+.qn-work-slot>.qh-task-check {align-self:start;margin-left:-4px}
+.qn-work-slot :is(.qn-agenda-title,.qn-agenda-time) {
+  min-width:0;padding:5px 0;line-height:22px;background:none;border:0;text-align:start;overflow-wrap:anywhere
+}
+.qn-work-slot .qn-agenda-title {grid-area:1/3;font-size:14px;font-weight:550;color:var(--qr-copy);white-space:normal;text-wrap:balance}
+.qn-work-slot .qn-agenda-title:enabled:hover {color:var(--qr-copper)}
+.qn-work-slot .qn-agenda-time {
+  grid-area:1/2/3/3;font-variant-numeric:tabular-nums;font-weight:500;font-size:13px;color:var(--qr-muted)
+}
+.qn-agenda-time small {display:block;margin-top:4px;line-height:18px;font-size:11px;color:var(--qr-note)}
+.qn-agenda-time:hover time {text-decoration:underline;text-underline-offset:3px}
+.qn-work-slot .qn-work-log-open {
+  grid-area:1/4;justify-content:center;gap:4px;min-height:28px;padding:4px 9px;
+  margin-top:2px;font-size:12px;font-weight:530;transition:background-color .18s
+}
+.qn-work-log-open.qh-entry-status::before {display:none}
+.qn-work-slot .qn-work-log-open:is(:hover,:focus-visible) {background:color-mix(in srgb,var(--state-color) 16%,var(--qr-surface))}
+.qn-work-slot .qn-work-log-line {grid-column:3/-1;text-wrap:pretty;color:var(--qr-note);font-size:13px;line-height:1.55}
+.qn-work-slot[data-located]::before {
+  content:"";position:absolute;top:15px;bottom:15px;left:-10px;width:3px;border-radius:3px;background:var(--qr-sienna)
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-motion=reduced]) .qn-work-log-open svg {transition:transform .2s var(--qr-in)}
+  html:not([data-motion=reduced]) .qn-work-log-open:is(:hover,:focus-visible) svg {transform:translateY(-1px) rotate(-9deg)}
+  html:not([data-motion=reduced]) .qn-agenda-progress span {transition:transform .42s var(--qr-in)}
+  html:not([data-motion=reduced]) .qn-work-slot[data-located]::before {animation:qn-agenda-locate .45s var(--qr-in)}
+}
+@keyframes qn-agenda-locate {from{opacity:0;transform:scaleY(.3)}}
 .qnb-idea[data-recalled=true]{outline:2px solid var(--qr-copper);outline-offset:3px}
-.qn-work-slot input {align-self:start;margin-top:3px!important}
-.qn-work-slot button {padding:2px 0;min-width:0;text-align:left}
-.qn-work-slot[data-done=true] button {color:var(--qr-muted)}
-.qn-work-slot .qn-work-log-open {color:var(--qr-muted);font-size:12px}
-.qn-work-slot .qn-work-log-line {grid-column:3/-1;margin-top:-6px;color:var(--qr-muted);font-size:12px}
 .qn-work-log {width:min(540px,94vw);border:1px solid var(--qr-line);padding:24px;max-height:88dvh;border-radius:18px;background:var(--qr-surface);color:var(--qr-ink);overflow:auto;overflow-wrap:anywhere}
 .qn-work-log::backdrop {background:rgb(0 0 0/.32)}
 .qn-work-log>header {display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:16px}
 .qn-work-log>header h2 {line-height:1.5;font-size:19px;font-weight:640;margin:4px 0}
 .qn-work-log>header small {font-size:12px;color:var(--qr-muted)}
 .qn-work-log>header button {display:grid;place-items:center;flex-shrink:0;border-radius:50%;width:30px;height:30px;cursor:pointer;background:var(--qr-canvas)}
-.qn-work-slot time {display:inline-block;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .qn-work-hint {color:var(--qr-muted);padding:10px 0}
 
 .qn-work-project {margin:14px 0 18px;min-width:0}
@@ -132,8 +162,9 @@
   .qn-work-open {display:grid;grid-template-columns:auto minmax(0,1fr);text-align:left;gap:2px 9px}
   .qn-work-line:has(input) .qn-work-open {display:flex}
   .qn-work-status {grid-column:2}
-  .qn-work-slot {gap:6px}
-  .qn-work-slot .qn-work-log-open{grid-column:3}
+  .qn-work-slot {grid-template-columns:28px 38px minmax(0,1fr) 28px;column-gap:5px}
+  .qn-work-slot .qn-work-log-open {padding:0;width:28px}
+  .qn-work-slot .qn-work-log-open span,.qn-agenda-progress {display:none}
 }
 .qr-agenda .qh-schedule-summary .qh-daily-note{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:550;color:var(--qr-copper);padding:3px 7px;border-radius:8px;white-space:nowrap;cursor:pointer}
 .qr-agenda .qh-daily-note:hover{background:var(--qr-cream)}
@@ -195,4 +226,3 @@ html[data-workbench=desktop] .qd-product-shell .qn-work-passages .qpc-chat .qpc-
 .qn-work-slot .qn-agenda-links button {display:inline-flex;gap:4px;align-items:center;color:var(--qr-ink);font-size:12px;min-height:26px;overflow-wrap:anywhere;text-align:left}
 .qn-work-slot .qn-agenda-links button:hover {text-decoration:underline}
 .qn-work-slot .qn-agenda-links p {width:100%;font-size:13px;line-height:1.55;overflow-wrap:anywhere;color:var(--qr-secondary)}
-.qn-work-slot[data-located] {border-radius:9px;background:var(--qr-hover);scroll-margin-block:12px}

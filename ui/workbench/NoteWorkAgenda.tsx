@@ -1,5 +1,9 @@
-import {useEffect,useMemo,useRef,useState} from 'react';
+import {useEffect,useId,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
+import {motion} from 'motion/react';
+import {HomeTaskCheck,useCompletionOrder} from '../../src/components/homepage/HomeTaskCheck';
+import {statusTone} from '../../src/components/homepage/statusTone';
+import '../../src/components/homepage/agenda-entry.css';
 import {ScheduleOutcomeDialog} from '../../src/components/homepage/ScheduleOutcomeDialog';
 import {ScheduleProgressLog} from '../../src/components/homepage/ScheduleProgressLog';
 import {DialogCloseButton,ModalDialog} from '../../src/components/ui/ModalDialog';
@@ -12,7 +16,7 @@ import {makeSelection,type KnowledgeNote,type NoteSelection} from '../../src/dat
 import {noteDueLabel,type NoteTodo} from '../../src/data/noteTodos';
 import {TaskParallelEntry} from '../../src/components/projects/TaskParallelEntry';
 import type {OpenNoteReceipt} from '../../src/components/knowledge/NoteReceiptMarks';
-import {agendaStatus} from '../../src/data/agendaSchedule';
+import {agendaStatus,compareAgendaRows} from '../../src/data/agendaSchedule';
 import {scheduleFollowUps} from '../../src/data/projections/taskSchedule';
 import {scheduleNoteDate,type NoteWorkGroup} from '../../src/data/projections/noteWork';
 import {resultExcerpt} from '../../src/data/resultExcerpt';
@@ -31,6 +35,7 @@ type Props=AgendaActions & {
 };
 
 export function NoteWorkAgenda({targetTodo,groups,onOpen,note,body,todos,projects,linked,onRecall,onEdit,onComplete,prepare,collapse}:Props){
+  const timeId=useId();
   const [hiding,toggleDone]=useState(collapse&&!targetTodo);
   const focused=useRef<HTMLDivElement>(null);
   useEffect(()=>{
@@ -49,8 +54,16 @@ export function NoteWorkAgenda({targetTodo,groups,onOpen,note,body,todos,project
   const completed=todos.filter(todo=>todo.completedAt).length;
   const day=scheduleNoteDate(note.id);
   const lines=body.split('\n');
-  const agenda=todos.filter(todo=>!hiding||!todo.completedAt||todo.id===justFinished)
-    .sort((a,b)=>Date.parse(a.dueAt)-Date.parse(b.dueAt));
+  const items=todos.map(todo=>({
+    key:todo.id,done:!!todo.completedAt,todo,
+    at:Date.parse(todo.dueAt),finishedAt:Date.parse(todo.completedAt||todo.dueAt),
+    action:{toggle:()=>{
+      keepVisible(todo.completedAt?'':todo.id);
+      onComplete(todo.id,!todo.completedAt);
+    }},
+  })).sort((a,b)=>compareAgendaRows(a,b)||a.at-b.at);
+  const {visible,rowMotion}=useCompletionOrder(items,note.id+':'+hiding,
+    item=>!hiding||!item.done||item.key===justFinished);
   // Project-backed schedules write through their tasks. A follow-up must
   // keep its own receipt flow, even when the original reminder is checked.
   const independent=(todo:NoteTodo)=>!linked(todo.id)&&!todo.follows&&(!todo.followup||!!todo.followup.receivedAt);
@@ -72,11 +85,15 @@ export function NoteWorkAgenda({targetTodo,groups,onOpen,note,body,todos,project
     }catch(reason){fail(reason instanceof Error?reason.message:'日程已变化，请重试。');}
     finally{wait(false);}
   }
-  return <section aria-label="本篇日程">
-      <div className="qn-work-heading"><h3>日程<small>已完成 {completed}/{todos.length}</small></h3>
+  return <section aria-label="本篇日程" className="qn-agenda">
+      <div className="qn-work-heading"><h3>日程
+        <small>已完成 {completed}/{todos.length}</small>
+        <span className="qn-agenda-progress" aria-hidden="true"><span style={{transform:'scaleX('+completed/todos.length+')'}}/></span>
+      </h3>
         {completed>0&&<button type="button" aria-pressed={hiding} onClick={()=>{keepVisible('');toggleDone(!hiding);}}>{hiding?'显示已完成':'隐藏已完成'}<Icon name={hiding?'chevron-right':'chevron-down'} size={13}/></button>}
       </div>
-      {agenda.map(todo=>{
+      {visible.map((item,index)=>{
+        const {todo,done}=item;
         const {time,date}=noteDueLabel(todo);
         const label=todo.scheduleTitle||todo.text;
         const line=lines[todo.lineIndex];
@@ -90,17 +107,20 @@ export function NoteWorkAgenda({targetTodo,groups,onOpen,note,body,todos,project
         const reply=row?.material?.text??occurrence?.entry.progress?.filter(p=>p.source==='reply').at(-1)?.text;
         const openTask=(taskId:string)=>owner&&onOpen({projectId:owner.project,taskId,originNoteId:note.id});
         const action=todo.completedAt&&independent(todo)?todo.outcome?'编辑结果':'记结果':'写进展';
-        return <div className="qn-work-slot" key={todo.id} ref={todo.id===targetTodo?focused:undefined} data-located={todo.id===targetTodo||undefined} data-done={!!todo.completedAt}>
-          <input type="checkbox" checked={!!todo.completedAt} aria-label={'完成日程 · '+label}
-            onChange={e=>{keepVisible(e.target.checked?todo.id:'');onComplete(todo.id,e.target.checked);}}/>
-          <button type="button" title="编辑日程" aria-label={'编辑日程 · '+label} onClick={()=>onEdit(todo.id)}>
-            <time dateTime={todo.dueAt}>{date!==day&&<small>{date.slice(5).replace('-','/')} </small>}{time}</time></button>
-          <button type="button" disabled={!line} title="定位原文" onClick={()=>{
+        return <motion.div className="qn-work-slot" key={todo.id} {...rowMotion(item)}
+          ref={todo.id===targetTodo?focused:undefined} data-located={todo.id===targetTodo||undefined}>
+          <HomeTaskCheck action={item.action} done={done} title={label} kind="日程"/>
+          <button type="button" className="qn-agenda-time" title="编辑日程" aria-label={'编辑日程 · '+label} aria-describedby={timeId+index} onClick={()=>onEdit(todo.id)}>
+            <time id={timeId+index} dateTime={todo.dueAt} aria-label={date+' '+time}>{time}{date!==day&&<small>{date.slice(5).replace('-','/')}</small>}</time>
+          </button>
+          <button type="button" className="qn-agenda-title" disabled={!line} title="定位原文" onClick={()=>{
             const start=lines.slice(0,todo.lineIndex).reduce((n,s)=>n+s.length+1,0);
             onRecall(makeSelection(body,start,start+line.length));
-          }}>{label}</button>
-          {occurrence&&(independent(todo)||linked(todo.id)&&occurrence.task)&&<button type="button" className="qn-work-log-open" disabled={busy}
-            aria-label={action+' · '+label} aria-haspopup="dialog" onClick={()=>void open(todo)}>{action}</button>}
+          }}><span className="qh-check-title">{label}</span></button>
+          {occurrence&&(independent(todo)||linked(todo.id)&&occurrence.task)&&<button type="button" className="qh-entry-status qn-work-log-open" disabled={busy}
+            data-tone={statusTone(agendaStatus(occurrence.entry))}
+            aria-label={action+' · '+label} title={agendaStatus(occurrence.entry)+' · '+action} aria-haspopup="dialog" onClick={()=>void open(todo)}>
+            <Icon name="pencil" size={13}/><span>{action}</span></button>}
           {occurrence?.slot.projectId&&<p className="qn-work-log-line">{occurrence.path}</p>}
           {project&&task&&occurrence&&<div className="qn-agenda-links">
             <button type="button" onClick={()=>openTask(task.id)}>{row?.status||agendaStatus(occurrence.entry)} · {reply?'查看回复':'打开任务'} <Icon name="arrow-right" size={13}/></button>
@@ -110,7 +130,7 @@ export function NoteWorkAgenda({targetTodo,groups,onOpen,note,body,todos,project
               onClick={()=>openTask(next.id)}>后续任务 · {next.title} {next.status}</button>)}
           </div>}
           {summary&&<p className="qn-work-log-line" title={summary}>{resultExcerpt(summary,110)}</p>}
-        </div>;
+        </motion.div>;
       })}
 
     {target&&slot&&createPortal(linked(target.id)&&slot.taskId&&slot.projectId?

@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser = await chromium.launch({channel: 'chrome', headless: true});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+
+const url=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
+assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/);
 const output = process.env.QUANDECK_UI_OUTPUT;
 const day = '2026-12-20';
 const personal = '核对参会人员名单';
@@ -11,15 +13,15 @@ const long = '整理工作坊资料，补充案例和现场讨论需要的图片
 const shared = '确认展厅布置和签到位置';
 const delegated = '整理各组的交流记录';
 const projectTask = '复核工作坊讲稿，补充设备清单和现场分工，标注每位讲者的时间';
-try {
-  const page = await browser.newPage({viewport:{width:1400, height:904}, locale:'zh-CN', timezoneId:'Asia/Shanghai'});
+await withIsolatedPage({viewport:{width:1400, height:904}, locale:'zh-CN', timezoneId:'Asia/Shanghai'}, async page => {
+  await page.route('**/*',r=>new URL(r.request().url()).origin===url?r.continue():r.abort());
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
   page.setDefaultTimeout(10000);
   page.setDefaultNavigationTimeout(30000);
   await page.clock.setFixedTime(new Date(day + 'T09:00:00+08:00'));
-  await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173');
+  await page.goto(url);
   const agenda = page.getByRole('region', {name:'日程', exact:true});
   const projects = page.getByRole('region', {name:'任务管理', exact:true});
   const entry = title => agenda.locator('[data-agenda-key]').filter({hasText:title});
@@ -221,4 +223,4 @@ try {
   assert(!await check(row).isChecked());
   assert.deepEqual(errors,[]);
   console.log('PASS both reduced motion settings, write failure and no console errors');
-} finally { await browser.close(); }
+});

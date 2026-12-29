@@ -96,7 +96,7 @@ async function noteTools(kind){
   const more=button(direct?'更多操作':'更多',page.locator(direct?'.qd-writing .top':'.qds-header'));
   if(direct){
     await chat.click();
-    const row=page.locator('.emptyActions').filter({has:button('查找资料')});
+    const intro=page.getByRole('tabpanel',{name:'对话'}).locator('.noteChatIntro');
     await field.waitFor();
     assert.equal(await page.locator('.promptArea [aria-label^="写作工具"]').count(),0);
     const channel=page.getByLabel('本轮频道');
@@ -113,20 +113,18 @@ async function noteTools(kind){
     const size=page.getByRole('separator',{name:'调整对话宽度'});
     for(const compact of [false,true]){
       if(compact)for(let i=0;i<5;i++)await size.press('ArrowLeft');
-      await row.waitFor();
-      const [one,two]=await row.locator('button').evaluateAll(buttons=>buttons.map(b=>{
-        const r=b.getBoundingClientRect();
-        return {y:r.top,h:r.height,x:r.left,right:r.right,clipped:b.scrollWidth>b.clientWidth+1};
-      }));
-      const bounds=await row.boundingBox();
-      assert.ok(one.y===two.y&&one.h===two.h&&one.right<two.x,'adjacent actions share one row');
-      assert.ok(!one.clipped&&!two.clipped&&one.x>=bounds.x-1&&two.right<=bounds.x+bounds.width+1);
+      await intro.waitFor();
+      assert.equal(await intro.getByRole('button').count(),0);
+      const orb=intro.locator('canvas[aria-hidden=true]');
+      const box=await orb.boundingBox(),bounds=await intro.boundingBox();
+      assert.ok(box.width>=100&&Math.abs(box.width-box.height)<1);
+      assert.ok(Math.abs(box.x+box.width/2-bounds.x-bounds.width/2)<1);
+      assert.ok(await intro.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
       await shot(compact?'chat-compact':'chat-empty');
     }
     await size.dblclick();
-    await button('查找资料',row).press('Enter');
-    await button('清除工具 找资料').click();
-    await button('引用其他项目',row).click();
+    assert.deepEqual(await requests(),[]);
+    await button('参考项目').press('Enter');
     await page.getByRole('dialog',{name:'项目与参考资料'}).waitFor();
     await page.keyboard.press('Escape');
     await more.click();
