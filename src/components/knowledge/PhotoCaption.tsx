@@ -42,7 +42,8 @@ export function PhotoCaption({caption,focusId,edit}:{caption:Caption;focusId?:st
     const el=body.current;
     if(!el||expanded)return;
     const measure=()=>setLong(el.scrollHeight>el.clientHeight+1);
-    measure();
+    // The initial resize delivery also covers a new caption with the same
+    // clamped height. Avoid a synchronous layout for each photo on mount.
     const observer=new ResizeObserver(measure);
     observer.observe(el);
     return ()=>observer.disconnect();

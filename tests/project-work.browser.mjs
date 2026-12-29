@@ -113,6 +113,15 @@ try{
   await folder.waitFor();
   assert.equal(await main.locator('.qpf-portfolio').getAttribute('data-layout'),'folders');
   assert.equal(await folder.locator('.qpf-sheet').count(),3);
+  const menus=main.locator('.qdesk-menu');
+  assert.equal(await menus.locator('button').count(),0,'closed projects should not mount every menu');
+  const more=button('更多操作：'+project,main);
+  await more.press('Enter');
+  const menu=main.locator('.qdesk-menu:popover-open');
+  await button('编辑项目',menu).waitFor();
+  assert.equal(await menus.locator('button').count(),await menu.locator('button').count());
+  await page.keyboard.press('Escape');
+  await menu.waitFor({state:'hidden'});
   const front=folder.locator('.qpf-front');
   const transform=()=>front.evaluate(el=>getComputedStyle(el).transform);
   await page.mouse.move(1,1);await settle();
@@ -228,6 +237,7 @@ try{
   await back();
   await button('项目总览',nav).press('End');
   await card('pending',first).waitFor();
+  assert.equal(await main.locator('.qpw-menu button').count(),0,'task actions mount on demand');
   await main.getByLabel('按项目筛选').selectOption(ids.id);
   assert.equal(await button('查看任务 确认首映场次',main).count(),0);
   await main.getByLabel('按执行人筛选').selectOption('agent');

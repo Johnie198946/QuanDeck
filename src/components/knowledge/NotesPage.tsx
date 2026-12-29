@@ -44,7 +44,7 @@ import { ExperienceDirectory, initialDirectory } from '../../../ui/workbench/Exp
 import { AnswerExperienceSelection, type IdeaExcerpt } from './AnswerExperienceSelection';
 import { captureExperience, type ExperienceSource } from '../../data/experienceStore';
 import { hashText } from '../../data/contentHash';
-import { LibraryReview } from "../../../ui/workbench/libraryReview";
+import { LibraryReview, type LibraryView } from "../../../ui/workbench/libraryReview";
 import { selectedTodoLine } from '../../../ui/workbench/selectedTodoLine';
 import { NoteAnswerCopyButton } from './NoteAnswerCopyButton';
 import type { NoteTableSizes } from '../../data/noteTableSizes';
@@ -1145,17 +1145,27 @@ function ReceiptBadge({count}:{count:number}) {
   return count > 0 ? <span className="qnr-badge" aria-label={count+'条未读回执'}>{count>99?'99+':count}</span> : null;
 }
 
-export function NotesWorkspace({ backAction, tripSources,onDesk,noteIndex, library, onOpenWorkspaceSource, target, progressId, answerId, todoId, lineIndex, quote, selection, initialDraft, error, projects, onOpenReceipt }: { backAction?: BackAction; tripSources?:boolean; onDesk?:(view:'projects'|'schedule')=>void; noteIndex?:boolean|'experience'; onOpenWorkspaceSource:(target:WorkspaceTarget)=>void; selection?: NoteSelection; projects: Snapshot[]; onOpenReceipt: OpenNoteReceipt; library: KnowledgeLibrary; target?: string | null; progressId?:string; answerId?: string; todoId?: string; lineIndex?: number; quote?: string; initialDraft?: NoteDraft; error?: string }) {
-  const [selected, setSelected] = useState<string | undefined>(target ?? undefined);
-  const [libraryMode, setLibraryMode] = useState<'notes'|'experience'>(noteIndex==='experience'?'experience':'notes');
-  useLayoutEffect(()=>{if(noteIndex==='experience')setLibraryMode('experience')},[noteIndex]);
+export type NoteDestination = {view: LibraryView};
+type NoteLocation = {
+  destination: NoteDestination;
+  view: LibraryView;
+  selected?: string;
+  returnId?: string;
+  sourceNote?: ExperienceSource;
+};
+
+export function NotesWorkspace({ backAction, tripSources,onDesk,destination, library, onOpenWorkspaceSource, target, progressId, answerId, todoId, lineIndex, quote, selection, initialDraft, error, projects, onOpenReceipt }: { backAction?: BackAction; tripSources?:boolean; onDesk?:(view:'projects'|'schedule')=>void; destination:NoteDestination; onOpenWorkspaceSource:(target:WorkspaceTarget)=>void; selection?: NoteSelection; projects: Snapshot[]; onOpenReceipt: OpenNoteReceipt; library: KnowledgeLibrary; target?: string | null; progressId?:string; answerId?: string; todoId?: string; lineIndex?: number; quote?: string; initialDraft?: NoteDraft; error?: string }) {
+  const [location, move] = useState<NoteLocation>({destination,view:destination.view,selected:target ?? undefined});
+  // A fresh navigation takes precedence on the first render, including when
+  // React reveals a hidden editor. A source-page return keeps the same request.
+  const here: NoteLocation = location.destination === destination ? location : {destination,view:destination.view};
+  const {selected, sourceNote, view:libraryMode, returnId} = here;
   const [directory, setDirectory] = useState(initialDirectory);
-  const [sourceNote, setSourceNote] = useState<ExperienceSource>();
   const answerPassage = useMemo(() => sourceNote?.answerId && sourceNote.selection ? {answerId:sourceNote.answerId, selection:sourceNote.selection} : undefined, [sourceNote]);
   const [staged, setStaged] = useState<{ note: KnowledgeNote; draft?: NoteDraft }>();
   const [latest, setLatest] = useState<KnowledgeNote>();
   const [firstSheet,setFirstSheet] = useState(blankNote);
-  const [,refreshDraftList]=useState(0);
+  const [draftRevision,refreshDraftList]=useState(0);
   useEffect(()=>{
     const changed=()=>refreshDraftList(value=>value+1);
     window.addEventListener('quandeck:note-draft-list',changed);
@@ -1180,16 +1190,14 @@ export function NotesWorkspace({ backAction, tripSources,onDesk,noteIndex, libra
   useEffect(()=>{if(cleanupKey!=='[]') cleanup();},[cleanupKey,cleanup]);
   const today = useHomeClock(projects);
   const {receipts, tasksByNote} = useMemo(() => projectNoteActivity(projects,library.notes,today.getTime()),[projects,library.notes,today]);
-  const yesterday = new Date(today);
-  yesterday.setDate(yesterday.getDate() - 1);
   const seenDraft = useRef<NoteDraft | undefined>(undefined);
   useLayoutEffect(() => {
     if (!initialDraft || seenDraft.current === initialDraft) return;
     seenDraft.current = initialDraft;
     const note = blankNote();
-    setSelected(note.id);
+    move({destination,view:'notes',selected:note.id});
     setStaged({ note, draft: initialDraft });
-  }, [initialDraft]);
+  }, [initialDraft,destination]);
   const saved = useMemo(() => {
     const notes = new Map(library.notes.map(note => [note.id, note]));
     if (latest && !deletionIds.has(latest.id) && !notes.has(latest.id)) notes.set(latest.id, latest);
@@ -1202,36 +1210,38 @@ export function NotesWorkspace({ backAction, tripSources,onDesk,noteIndex, libra
   const preview=useSyncExternalStore(watchDiscovery,()=>readDiscovery(previewId));
   useLayoutEffect(()=>previewId?visitDiscovery(previewId,()=>{void stopStudio(previewId).catch(()=>{})}):undefined,[previewId]);
   const opened = savedSelection??preview;
-  const visible = opened ? [] : [...saved.values(), ...unpublishedNotes(new Set([...saved.keys(),...deletionIds]))]
+  // Recheck scratch drafts on navigation too. A hidden page can miss draft
+  // events while its effects are disconnected.
+  const visible = useMemo(() => opened ? [] : [...saved.values(), ...unpublishedNotes(new Set([...saved.keys(),...deletionIds]))]
     .map(note => {
       const draftAt = unsavedEditTime(note.id);
       return { note, draftAt, at: draftAt ?? note.updatedAt };
     })
-    .sort((a, b) => b.at.localeCompare(a.at));
+    .sort((a, b) => b.at.localeCompare(a.at)), [opened,saved,deletionIds,draftRevision,destination,selected,libraryMode]);
   const chosen = opened ?? visible.find(row => row.note.id === selected)?.note ?? (staged && !deletionIds.has(staged.note.id) && selected === staged.note.id ? staged.note : visible[0]?.note) ?? firstSheet;
   const create = () => {
-    setLibraryMode('notes');
-    setSourceNote(undefined);
     const note = blankNote();
-    setSelected(note.id);
+    move({destination,view:'notes',selected:note.id});
     setStaged({ note });
   };
 
-  const allEntries = visible.filter(({note})=>!isProjectWorkingNote(note) && !isAnalysisNoteId(note.id))
-    .map(row=>({...row,...listDate(row.at,today,yesterday)}));
-  const returnId = useRef<string | undefined>(undefined);
   const inEditor = !!selected && chosen.id === selected;
-  const showDirectory = !inEditor && libraryMode === 'notes';
+  const showDirectory = !inEditor && libraryMode !== 'experience';
+  const entries = useMemo(() => {
+    if (!showDirectory) return [];
+    const yesterday = new Date(today);
+    yesterday.setDate(yesterday.getDate() - 1);
+    const rows = [];
+    for (const row of visible) {
+      if (isProjectWorkingNote(row.note) || isAnalysisNoteId(row.note.id)) continue;
+      rows.push({...row,...listDate(row.at,today,yesterday)});
+      if (libraryMode === 'start' && rows.length === 6) break;
+    }
+    return rows;
+  }, [showDirectory,visible,libraryMode,today]);
   const outlineCounts = useMemo(() => showDirectory ? pendingOutlineCounts(projects) : undefined, [projects, showDirectory]);
-  const showLibrary = useCallback((event?: Event) => {
-    if (event instanceof CustomEvent && typeof event.detail === 'string') returnId.current = event.detail;
-    else {returnId.current=undefined;setLibraryMode(event instanceof CustomEvent&&event.detail?.mode==='experience'?'experience':'notes')}
-    setSelected(undefined);
-  }, []);
-  useEffect(() => {
-    window.addEventListener('quandeck:workbench-open-library', showLibrary);
-    return () => window.removeEventListener('quandeck:workbench-open-library', showLibrary);
-  }, [showLibrary]);
+  const badge = useCallback((note:KnowledgeNote) => <ReceiptBadge count={unreadTripCount(note)+unreadReceiptCount(receipts.get(note.id), note.readReceiptIds)+(outlineCounts?.get(note.id)??0)}/>, [receipts,outlineCounts]);
+  const showLibrary = () => move({destination,view:libraryMode==='experience'?'experience':'notes',returnId:chosen.id});
   function sourceLink(source: ExperienceSource) {
     if (source.aggregated) return;
     const project = source.projectId && projects.find(s => s.project.id === source.projectId && !s.project.deletedAt);
@@ -1248,12 +1258,10 @@ export function NotesWorkspace({ backAction, tripSources,onDesk,noteIndex, libra
     if (source.noteId) openFromLibrary(source.noteId, source);
     else if (source.projectId && source.taskId) onOpenWorkspaceSource({page:'projects',id:source.projectId, taskId:source.taskId});
   }
-  function openFromLibrary(id: string, source?: ExperienceSource) {
-    setSourceNote(source);
-    returnId.current = id;
-    setSelected(id);
+  const openFromLibrary = useCallback((id: string, source?: ExperienceSource) => {
+    move({destination,view:libraryMode==='experience'?'experience':'notes',selected:id,returnId:id,sourceNote:source});
     window.scrollTo(0, 0);
-  }
+  }, [destination,libraryMode]);
   const unified=!isAnalysisNoteId(chosen.id)&&!isProjectWorkingNote(chosen);
   const StudioWorkspace = useNoteStudio(inEditor && unified);
   const chatActivity=useMemo(()=>{
@@ -1265,7 +1273,11 @@ export function NotesWorkspace({ backAction, tripSources,onDesk,noteIndex, libra
     appointments:chatActivity.rows.length?taskAppointments(projects,library.notes,minute):undefined},
   [chatActivity,projects,library.notes,minute]);
   const sourceBack=chosen.id===target?backAction:undefined;
-  const noteEditor=<NoteEditor backControl={sourceBack && <BackButton {...sourceBack}/>} embedded={unified} initialAnswerId={sourceNote?.noteId === chosen.id ? sourceNote.answerId : chosen.id === target ? answerId : undefined} answerPassage={sourceNote?.noteId === chosen.id ? answerPassage : undefined} library={library} onOpenWorkspaceSource={onOpenWorkspaceSource} projects={projects} key={chosen.id} linkedTasks={tasksByNote.get(chosen.id)} receiptAnchors={receipts.get(chosen.id)} onOpenReceipt={onOpenReceipt} selection={sourceNote?.noteId === chosen.id && !sourceNote.answerId ? sourceNote.selection : chosen.id === target ? selection : undefined} targetTodo={chosen.id === target ? todoId : undefined} targetLine={chosen.id === target ? lineIndex : undefined} quote={chosen.id === target ? quote : undefined} note={chosen} isSaved={saved.has(chosen.id)}
+  const backControl=sourceBack ? <BackButton {...sourceBack}/> :
+    <button type="button" className="qr-note-back" aria-label="返回笔记库" title="返回笔记库" onClick={showLibrary}>
+      <Icon name="chevron-left" size={15}/>
+    </button>;
+  const noteEditor=<NoteEditor backControl={backControl} embedded={unified} initialAnswerId={sourceNote?.noteId === chosen.id ? sourceNote.answerId : chosen.id === target ? answerId : undefined} answerPassage={sourceNote?.noteId === chosen.id ? answerPassage : undefined} library={library} onOpenWorkspaceSource={onOpenWorkspaceSource} projects={projects} key={chosen.id} linkedTasks={tasksByNote.get(chosen.id)} receiptAnchors={receipts.get(chosen.id)} onOpenReceipt={onOpenReceipt} selection={sourceNote?.noteId === chosen.id && !sourceNote.answerId ? sourceNote.selection : chosen.id === target ? selection : undefined} targetTodo={chosen.id === target ? todoId : undefined} targetLine={chosen.id === target ? lineIndex : undefined} quote={chosen.id === target ? quote : undefined} note={chosen} isSaved={saved.has(chosen.id)}
     initialDraft={staged?.note.id===chosen.id?staged.draft:undefined} onSaved={setLatest}/>;
   const preferred=!chosen.studio||!saved.has(chosen.id)||!!sourceNote||
     chosen.id===target&&!!(answerId||todoId||lineIndex!==undefined||selection||quote)||!!unsavedEditTime(chosen.id);
@@ -1277,19 +1289,18 @@ export function NotesWorkspace({ backAction, tripSources,onDesk,noteIndex, libra
     {deleting && <DeleteNoteDialog note={deleting} close={()=>setDeleting(undefined)} deleted={()=>{
       if(latest?.id===deleting.id)setLatest(undefined);
       if(staged?.note.id===deleting.id)setStaged(undefined);
-      if(selected===deleting.id)setSelected(undefined);
+      if(selected===deleting.id)showLibrary();
       setDeleting(undefined);
     }}/>}
-    {!inEditor ? <LibraryReview openGuide={id=>onOpenWorkspaceSource({page:'projects',id,guide:true})} indexRequested={!!noteIndex} projects={projects} notes={library.notes} onDesk={onDesk}
-      mode={libraryMode} onMode={setLibraryMode} experience={searchSlot => <ExperienceDirectory projects={projects} searchSlot={searchSlot} state={directory} onChange={setDirectory}
+    {!inEditor ? <LibraryReview openGuide={id=>onOpenWorkspaceSource({page:'projects',id,guide:true})} projects={projects} notes={library.notes} onDesk={onDesk}
+      mode={libraryMode} onMode={view=>move({destination,view})} experience={searchSlot => <ExperienceDirectory projects={projects} searchSlot={searchSlot} state={directory} onChange={setDirectory}
         openSource={openSource} linkFor={sourceLink}/>}
-      entries={allEntries} returnId={libraryMode === 'notes' ? returnId.current : undefined} onOpen={openFromLibrary}
-      onDelete={setDeleting}
-      badge={note => <ReceiptBadge count={unreadTripCount(note)+unreadReceiptCount(receipts.get(note.id), note.readReceiptIds)+(outlineCounts?.get(note.id)??0)}/>}
-      onCreate={() => { returnId.current = undefined; create(); window.scrollTo(0, 0); }}
+      entries={entries} returnId={libraryMode === 'notes' ? returnId : undefined} onOpen={openFromLibrary}
+      onDelete={setDeleting} badge={badge}
+      onCreate={() => { create(); window.scrollTo(0, 0); }}
     /> : unified ? (StudioWorkspace ?
       <StudioWorkspace discovery={!!preview} backLabel={sourceBack?.label} tripReceipts={receipts.get(chosen.id)} tripSources={chosen.id===target&&tripSources} key={chosen.id} openNote={openFromLibrary} progressId={chosen.id===target?progressId:undefined}
-        library={library} note={inStudio(chosen)} back={sourceBack?.onClick??(()=>showLibrary(new CustomEvent('return',{detail:chosen.id})))}
+        library={library} note={inStudio(chosen)} back={sourceBack?.onClick??showLibrary}
         formatting={{openDestination:onOpenWorkspaceSource,pane:noteEditor,preferred,hasWork,focusTodo:chosen.id===target?todoId:undefined,activity,openReceipt:onOpenReceipt,flush:()=>flushDraft(noteDraftSession(chosen,saved.has(chosen.id)),true)}}/>
       : <LoadingState size="page">正在读取笔记</LoadingState>) :
       <div className="qd-knowledge-split qd-notebook qr-library-editor">

@@ -8,7 +8,7 @@ import { useActivityUsage } from './integration/activityUsage';
 import { flushSync as flushPreviewNavigation } from 'react-dom';
 import { ReviewRail } from '../ui/workbench/DrawerReview';
 import { ExternalNoteCollect } from './components/knowledge/ExternalNoteCollect';
-import {ProjectWorkingEditor} from './components/knowledge/NotesPage';
+import {ProjectWorkingEditor, type NoteDestination} from './components/knowledge/NotesPage';
 import {ProjectInboxIndex} from '../ui/workbench/ProjectInboxReview';
 import {useProjectTransition} from '../ui/workbench/useProjectTransition';
 import {ProjectSpace} from '../ui/workbench/ProjectSpace';
@@ -88,7 +88,7 @@ function Workbench() {
 
   const [linkedTask,setLinkedTask]=useState<LinkedTask>();
   const [inboxRequest, setInboxRequest] = useState<object>();
-  const [noteIndex,showNoteIndex]=useState<boolean|'experience'>(false);
+  const [noteDestination,showNotes]=useState<NoteDestination>({view:'start'});
   const [agendaVisit,visitAgenda]=useState(0);
   const [reportOpen, setReportOpen] = useState(false);
   const [homeRequest,setHomeRequest]=useState<ToolCall>();
@@ -467,13 +467,10 @@ function Workbench() {
   } : undefined;
   function openLibraryDestination(next: MainPage,index=false,experience=false) {
     if (next === 'notes') {
-      showNoteIndex(experience?'experience':index);
-      flushPreviewNavigation(() => {
-        setSelectedNote(undefined);
-        setNoteDraft(undefined);
-        openPage('notes');
-      });
-      window.dispatchEvent(experience?new CustomEvent('quandeck:workbench-open-library',{detail:{mode:'experience'}}):new Event('quandeck:workbench-open-library'));
+      showNotes({view:experience?'experience':index?'notes':'start'});
+      setSelectedNote(undefined);
+      setNoteDraft(undefined);
+      openPage('notes');
     } else if(next==='ideas') {
       flushPreviewNavigation(()=>{setSelectedIdea(undefined);openPage('ideas');});
       window.dispatchEvent(new Event('quandeck:workbench-open-workflows'));
@@ -536,7 +533,7 @@ function Workbench() {
         data-project-surface={activePage==='projects'&&!workspace&&(projectView==='space'||projectView==='hub')?projectView:undefined}>
         {!online ? <div className="qd-product-offline" role="status">当前离线，仍可在本机编辑和保存笔记、灵感及任务。</div>
           : runtimeOffline && <div className="qd-product-offline" role="status">执行连接暂不可用。这里显示最近一次记录。</div>}
-        {(visitedNotes || activePage === 'notes') && <Activity mode={activePage === 'notes' ? 'visible' : 'hidden'}><PageRenderBoundary label="笔记" key={selectedNote?.arrival}><NotesPage backAction={activePage==='notes' ? sourceBack : undefined} tripSources={selectedNote?.tripSources} onDesk={view=>{if(view==='projects')openLibraryDestination('projects');else{navigate('home');visitAgenda(n=>n+1)}}} noteIndex={noteIndex} onOpenWorkspaceSource={openWorkspaceSource} noteId={selectedNote?.id} progressId={selectedNote?.progressId} answerId={selectedNote?.answerId} todoId={selectedNote?.todoId} lineIndex={selectedNote?.lineIndex} quote={selectedNote?.quote} selection={selectedNote?.selection} initialDraft={noteDraft} projects={projects} onOpenReceipt={openReceipt} /></PageRenderBoundary></Activity>}
+        {(visitedNotes || activePage === 'notes') && <Activity mode={activePage === 'notes' ? 'visible' : 'hidden'}><PageRenderBoundary label="笔记" key={selectedNote?.arrival}><NotesPage backAction={activePage==='notes' ? sourceBack : undefined} tripSources={selectedNote?.tripSources} onDesk={view=>{if(view==='projects')openLibraryDestination('projects');else{navigate('home');visitAgenda(n=>n+1)}}} destination={noteDestination} onOpenWorkspaceSource={openWorkspaceSource} noteId={selectedNote?.id} progressId={selectedNote?.progressId} answerId={selectedNote?.answerId} todoId={selectedNote?.todoId} lineIndex={selectedNote?.lineIndex} quote={selectedNote?.quote} selection={selectedNote?.selection} initialDraft={noteDraft} projects={projects} onOpenReceipt={openReceipt} /></PageRenderBoundary></Activity>}
         {keep('search') && <Activity mode={activePage === 'search' ? 'visible' : 'hidden'}>
           <SearchPage key={search.revision} initialQuery={search.query} inputRef={searchInput}
             onOpenTask={openMonitoredTask} onOpenNote={openSourceNote} onOpenProject={id => void openProject(id)}

@@ -146,8 +146,8 @@ html[data-workbench=desktop] .qps-task-drawer .qps-task-composer textarea:focus-
 .qps-task-drawer-body[data-team-progress]>.qps-links button {padding-inline:0}
 @media(max-width:460px) {
   .qps-route-summary {gap:4px 7px}
-  .qps-route-summary:has(nav)>span {display:none}
-  .qps-route-summary:has(nav) strong {font-size:13px}
+  .qps-route-summary>nav~span {display:none}
+  .qps-route-summary>nav~strong {font-size:13px}
   .qps-task-drawer .qps-round-index {gap:6px;margin-bottom:8px;align-items:center}
   .qps-round-index .qps-previous {gap:2px;padding-inline:0;font-size:12px}
   .qps-task-drawer .qps-round {padding-block:10px;margin-bottom:15px}

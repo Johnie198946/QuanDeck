@@ -24,13 +24,18 @@ html[data-workbench=desktop] .qd-product-shell .qr-library-page .qr-ink-cards .q
   display:grid;grid-template:auto auto auto / minmax(0,1fr);background:white;gap:0;padding:0;width:100%;height:auto;
   border:0;border-radius:0;overflow:hidden;text-align:left;outline-offset:-3px;
 }
-.qr-ink-cards>li.qr-library-row:has(.qr-library-link:hover){box-shadow:0 5px 14px #34241a0d;transform:translateY(-2px)}
+/* Keep pointer changes on the card. A relational hover selector here
+   invalidates the entire directory as cards scroll under a stationary mouse. */
+.qr-ink-cards>li.qr-library-row:hover{box-shadow:0 5px 14px #34241a0d;transform:translateY(-2px)}
 .qr-ink-cards .qr-library-link .qdir-picture{position:relative;width:100%;height:auto;aspect-ratio:2.25;min-height:110px;overflow:hidden;border-radius:0;margin:0}
 .qr-ink-cards .qr-library-link .qdir-summary{display:none}
-.qr-ink-cards .qr-library-link[data-deferred] .qr-project-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qr-ink-cards .qr-library-row[data-deferred] .qr-project-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .qr-ink-cards .qr-library-link .qr-project-name{position:relative;margin:15px 15px 0;padding:0 0 0 44px;font-size:15px;font-weight:610;line-height:1.35;letter-spacing:-.1px;overflow:visible;display:block}
 .qr-ink-cards .qr-library-link .qr-project-name svg{position:absolute;left:0;top:4px;color:var(--mark-ink);width:33px;height:33px;border-radius:9px;background:var(--mark-bg);padding:8px}
 .qr-ink-cards .qr-library-link .qdir-meta{font-size:12px;line-height:1.35;margin:4px 15px 17px 59px;min-height:0}
+/* Keep the unread count inside the date line. Its superscript baseline
+   would otherwise resize every grid row when a badge enters the viewport. */
+.qr-ink-cards .qdir-meta .qnr-badge{display:grid}
 .qr-ink-cards .qr-recent-title,.qr-ink-cards .qr-recent-dates,.qr-ink-cards .qdir-meta time{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .qr-ink-cards .qr-ink-pass{position:absolute;z-index:2;top:13px;left:13px;display:flex;align-items:center;gap:4px;padding:0 8px;height:25px;border-radius:19px;background:#fffefaeb;color:#323230;font-size:11px;font-weight:500}
 .qr-ink-cards li[data-art=trip]{--desk-y:100%;--desk-x:100%}
@@ -100,7 +105,12 @@ html[data-workbench=desktop] .qd-product-shell .qr-library-page .qr-ink-cards .q
 .qr-book-filter .qr-filter-note{width:min(210px,100%);max-width:100%;padding:8px 13px;background:#f5f5f4;border:1px solid transparent;gap:8px;color:#777}
 .qr-book-filter .qr-filter-note:focus-within{border-color:#aaa}
 .qr-book-filter input{height:21px;min-width:0;outline:none;box-shadow:none}
-.qr-book-index .qr-ink-cards.qr-library-list{grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:16px;align-items:start}
+.qr-book-index .qr-ink-cards.qr-library-list{grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));grid-auto-rows:1fr;gap:16px}
+/* The eager cards size every row at the current width. Deferred rows fill
+   that track without contributing a remembered height from before a resize. */
+@media screen{
+ .qr-library-list>.qr-library-row[data-deferred]{content-visibility:auto;height:0;min-height:100%}
+}
 .qr-book-index .qr-ink-cards .qr-library-link .qdir-picture{max-height:164px}
 @container record (max-width:875px){
  .qr-book-index .qr-ink-cards.qr-library-list{grid-template-columns:repeat(2,minmax(0,1fr))}

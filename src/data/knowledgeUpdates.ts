@@ -12,13 +12,16 @@ export function initialKnowledgeView(): View {
 export function createKnowledgeSubscription(
   read: () => Promise<KnowledgeLibrary>,
   watch: (changed: () => void) => () => void,
+  hasBroadcast: () => boolean,
 ) {
   const listeners = new Set<Listener>();
   let current: View | undefined;
   let unsubscribe: (() => void) | undefined;
   let retry: (() => void) | undefined;
+  let live = false;
 
   function connect() {
+    live = hasBroadcast();
     let active = true, pending = false, dirty = false;
     async function drain() {
       while (active && dirty) {
@@ -51,18 +54,30 @@ export function createKnowledgeSubscription(
     return () => { active = false; off(); };
   }
 
-  return (notify: Listener) => {
+  function disconnect() {
+    if (listeners.size) return;
+    unsubscribe?.();
+    unsubscribe = undefined;
+    retry = undefined;
+    current = undefined;
+  }
+
+  function subscribe(notify: Listener) {
     listeners.add(notify);
     if (!unsubscribe) unsubscribe = connect();
     if (current?.error) retry?.();
     else if (current) notify(current);
     return () => {
-      listeners.delete(notify);
-      if (listeners.size) return;
-      unsubscribe?.();
-      unsubscribe = undefined;
-      retry = undefined;
-      current = undefined;
+      if (!listeners.delete(notify) || listeners.size) return;
+      // React releases the outgoing page before subscribing the incoming one.
+      // Bridge just that handoff while the change listener is still live.
+      // In-flight reads and failures never transfer to a reopened view.
+      if (live && current && !current.error) queueMicrotask(disconnect);
+      else disconnect();
     };
-  };
+  }
+
+  return Object.assign(subscribe, {
+    snapshot: () => live && current && !current.error ? current : initialKnowledgeView(),
+  });
 }

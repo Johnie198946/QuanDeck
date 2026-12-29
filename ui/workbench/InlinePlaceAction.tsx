@@ -4,8 +4,9 @@ interface Anchor { range:Range; left:number; top:number }
 interface Props { components:(range:Range,source:HTMLElement)=>void; content:RefObject<HTMLDivElement|null>; disabled:boolean; insert:(range:Range)=>void }
 
 function activeCaret(editor:HTMLElement) {
+  if (document.activeElement!==editor) return;
   const selection=window.getSelection();
-  if (!selection?.isCollapsed || !selection.rangeCount || document.activeElement!==editor) return;
+  if (!selection?.isCollapsed || !selection.rangeCount) return;
   const range=selection.getRangeAt(0);
   return editor.contains(range.startContainer) ? range.cloneRange() : undefined;
 }

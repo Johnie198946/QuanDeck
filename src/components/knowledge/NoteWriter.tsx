@@ -321,6 +321,9 @@ export function NoteWriter({ unifiedToolbar, onCardSaved,onSendCard,revisionHist
   const doubleEnter = useDoubleEnter(!disabled, insertRule);
   const pinnedHeader = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
+    // The studio keeps the header in its own grid row. Only the standalone
+    // page needs a document scroll inset and a measured column height.
+    if (pinnedHeader.current?.closest('.qds-format-pane')) return;
     const header = pinnedHeader.current?.closest('.qr-reading-layout')?.querySelector<HTMLElement>('.qr-reading-page-head') ?? pinnedHeader.current;
     if (!header) return;
     // Keep caret and quote navigation clear of wrapped toolbar controls.

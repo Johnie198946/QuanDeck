@@ -1,4 +1,5 @@
-import {useEffect,useId,useMemo,useRef,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
+import {useProjectMenu} from './useProjectMenu';
 import {usePreferences} from '../../src/state/preferences';
 import {LoadingState} from '../../src/components/ui/LoadingState';
 import {subprojectOverview} from '../../src/data/projections/subprojects';
@@ -51,23 +52,22 @@ type Props={
 function ProjectActions({project,note,ready,pinned,toggle,edit,risk}:{
   project:Snapshot['project'];note?:KnowledgeNote;ready:boolean;pinned:boolean;toggle:()=>void;edit:()=>void;risk:()=>void;
 }){
-  const menu=useId(),tray=useRef<HTMLDivElement>(null);
+  const {panel,mounted,close}=useProjectMenu();
   const [editing,setEditing]=useState(false);
-  const coverUrl=useNoteCover(note?.coverId??projectCoverId(project.id));
-  const close=()=>tray.current?.hidePopover();
+  const coverUrl=useNoteCover(mounted ? note?.coverId??projectCoverId(project.id) : undefined);
   return <>
-    <button type="button" className="qdesk-more" aria-label={'更多操作：'+project.name} title="更多操作" popoverTarget={menu}>
+    <button type="button" className="qdesk-more" aria-label={'更多操作：'+project.name} title="更多操作" popoverTarget={panel.id}>
       <svg width="19" height="19" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
         <circle cx="4" cy="10" r="1.45"/><circle cx="10" cy="10" r="1.45"/><circle cx="16" cy="10" r="1.45"/>
       </svg>
     </button>
-    <div ref={tray} className="qdesk-menu" id={menu} popover="auto" aria-label="项目操作">
+    <div {...panel} className="qdesk-menu" aria-label="项目操作">{mounted&&<>
       <button type="button" aria-pressed={pinned} onClick={()=>{close();toggle()}}><Icon name="pin" size={16}/>{pinned?'取消固定':'固定项目'}</button>
       <button type="button" onClick={()=>{close();edit()}}><Icon name="pencil" size={16}/>编辑项目</button>
       <button type="button" onClick={()=>{close();risk()}}><Icon name="alert" size={16}/>登记风险</button>
       <button type="button" disabled={!ready} onClick={()=>{close();setEditing(true)}}><Icon name="picture" size={16}/>更换封面</button>
       <DeleteProjectButton label projectId={project.id} title={project.name}/>
-    </div>
+    </>}</div>
     {editing&&<ProjectGuideCoverDialog project={project} coverId={note?.coverId} coverUrl={coverUrl} settings={note?.projectGuideCover} onClose={()=>setEditing(false)}/>}
   </>;
 }

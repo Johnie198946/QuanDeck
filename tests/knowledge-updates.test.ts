@@ -130,9 +130,11 @@ async function main() {
   await deletedNotesStayDeleted();
   const reads: Array<{resolve: (value: KnowledgeLibrary) => void; reject: (reason: Error) => void}> = [];
   const watched = new Set<() => void>();
+  let broadcast = true;
   const subscribe = createKnowledgeSubscription(
     () => new Promise((resolve, reject) => { reads.push({resolve, reject}); }),
     change => { watched.add(change); return () => watched.delete(change); },
+    () => broadcast,
   );
   const signal = () => watched.forEach(notify => notify());
   const views: KnowledgeLibrary[] = [];
@@ -181,6 +183,34 @@ async function main() {
   assert.equal(views.at(-1), restored, 'late completion after unmount cannot overwrite a reopened view');
   assert.equal(views.length, 62);
   last();
+  assert.equal(subscribe.snapshot().library, restored);
+  const incoming = subscribe(view => views.push(view.library));
+  await Promise.resolve();
+  assert.equal(reads.length, 5, 'a same-commit page switch keeps the live view');
+  assert.equal(watched.size, 1);
+  assert.equal(views.at(-1), restored);
+  incoming();
+  signal();
+  assert.equal(subscribe.snapshot().ready, false, 'a change during handoff immediately invalidates the snapshot');
+  const next = subscribe(view => views.push(view.library));
+  await Promise.resolve();
+  assert.equal(reads.length, 6);
+  const changed = emptyKnowledge();
+  reads[5].resolve(changed);
+  await Promise.resolve();
+  assert.equal(views.at(-1), changed);
+  next();
+  await Promise.resolve();
+  assert.equal(watched.size, 0);
+  assert.equal(subscribe.snapshot().ready, false, 'no cached library after leaving the last reader');
+  broadcast = false;
+  const reopened = subscribe(() => {});
+  await Promise.resolve();
+  assert.equal(reads.length, 7);
+  reads[6].resolve(emptyKnowledge());
+  await Promise.resolve();
+  assert.equal(subscribe.snapshot().ready, false, 'without broadcasts a new page must revalidate');
+  reopened();
   assert.equal(watched.size, 0);
   await writerNotifications();
   console.log('Knowledge subscriptions passed · one read, coalescing, errors, reopen');

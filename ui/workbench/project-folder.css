@@ -13,6 +13,11 @@ i.qdesk-folder{
   position:absolute;display:block;margin:0;inset:0;width:100%;height:100%;
 }
 .qdesk-folder svg{overflow:visible}
+/* Skip compositing the glass and paper outside the list viewport. The icon's
+   size comes from its frame. Leave room for the sheets to fan out on press. */
+@media screen{
+  .qpf-portfolio[data-layout=list] .qdesk-folder{content-visibility:auto;overflow-clip-margin:64px}
+}
 .qdesk-folder>.qpf-back{
   background:var(--qpf-back);border-radius:7.8% / 9.3%;
   box-shadow:inset 0 0 3px 1px color-mix(in srgb,var(--qr-surface) 30%,transparent),0 3px 6px -3px var(--qpf-shadow);

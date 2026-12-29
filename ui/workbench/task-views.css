@@ -286,11 +286,9 @@ html[data-workbench="desktop"] .qspace .qh-panel-projects {
 }
 
 html[data-workbench="desktop"] .qh-panel-projects :is(
-  .qht-row-copy:has([data-state=done]) > strong,
+  .qht-row-copy[data-done] > strong,
   .qgt-lane[data-task-caption] .qgt-band[data-state=done] .qgt-band-text,
-  .qhb-lane.done .qhb-tile > strong,
-  .qr-work-row:has(.qr-work-chip[data-state=done]) > strong,
-  .qhw-steps button:has(small[data-state=done]) > span
+  .qhb-lane.done .qhb-tile > strong
 ) { text-decoration-line: line-through; text-decoration-thickness: 1px; }
 
 .qhb-scroll-hint { display: none; }

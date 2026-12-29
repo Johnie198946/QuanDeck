@@ -1,18 +1,19 @@
 import assert from "node:assert/strict";
 
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || "playwright");
-const browser = await chromium.launch({ channel: "chrome", headless: true });
+import { withBrowser } from "./fixtures/isolated-chromium.mjs";
 const url = process.env.QUANDECK_UI_URL || "http://127.0.0.1:4173";
 const phrase = "旅行拍照前，先确认当天日落时间。";
 const other = "订房前，核对免费取消的截止时间。";
-try {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+async function openExperiences(page) {
+  await page.locator('nav[aria-label="主导航"]').getByRole("button", {name:"帮你记",exact:true}).click();
+  await page.getByRole("button", {name:"笔记库",exact:true}).click();
+  await page.getByRole("button", {name:"经验",exact:true}).click();
+}
+async function seed(page, texts) {
   await page.goto(url);
-  const notes = page.getByRole("button", { name: "帮你记", exact: true });
-  const experiences = page.getByRole("button", { name: "经验", exact: true });
-  await notes.waitFor();
+  await page.getByRole("button", { name: "打开帮你记", exact: true }).first().waitFor();
   await page.evaluate(
-    async ({ phrase, other }) => {
+    async ({ phrase, texts }) => {
       const { captureExperience } = await import("/src/data/experienceStore.ts");
       const source = { kind: "note", title: "摄影准备", noteId: "photo-trip-source" };
       const at = new Date().toISOString();
@@ -29,7 +30,7 @@ try {
       };
       const { mutateKnowledge } = await import("/src/data/knowledgeStore.ts");
       await mutateKnowledge((library) => library.notes.push(note));
-      for (const [index, text] of [phrase, other].entries()) {
+      for (const [index, text] of texts.entries()) {
         await captureExperience({
           text,
           mode: "selection",
@@ -37,10 +38,13 @@ try {
         });
       }
     },
-    { phrase, other },
+    { phrase, texts },
   );
-  await notes.click();
-  await experiences.click();
+}
+await withBrowser(async newPage => {
+  const page = await newPage({ viewport: { width: 1280, height: 800 } });
+  await seed(page, [phrase, other]);
+  await openExperiences(page);
   const row = page.getByRole("button", { name: new RegExp("^" + phrase) }).first();
   const trash = page.getByRole("button", { name: "删除经验：" + phrase, includeHidden: true });
   const li = page.locator(".qdx-item").filter({ has: row });
@@ -84,8 +88,7 @@ try {
   await remaining.waitFor();
   assert.equal(await page.locator("[data-qdx-count]").innerText(), "1 条");
   await page.reload();
-  await notes.click();
-  await experiences.click();
+  await openExperiences(page);
   await remaining.waitFor();
   assert.equal(await row.count(), 0);
   assert.equal(await page.locator("[data-qdx-count]").innerText(), "1 条");
@@ -105,16 +108,13 @@ try {
   await confirm.waitFor();
   await page.keyboard.press("Escape");
   await confirm.waitFor({ state: "hidden" });
-  const touch = await browser.newContext({
+  const touched = await newPage({
     hasTouch: true,
     isMobile: true,
     viewport: { width: 390, height: 844 },
-    storageState: await page.context().storageState(),
   });
-  const touched = await touch.newPage();
-  await touched.goto(url);
-  await touched.getByRole("button", { name: "帮你记", exact: true }).click();
-  await touched.getByRole("button", { name: "经验", exact: true }).click();
+  await seed(touched, [other]);
+  await openExperiences(touched);
   await touched.getByRole("button", { name: "删除经验：" + other }).tap();
   await touched
     .getByRole("dialog", { name: "删除经验？" })
@@ -123,6 +123,4 @@ try {
   console.log(
     "PASS experience deletion: delayed hover, leave cancellation, confirmation, remaining row, source preservation, reload, keyboard, and touch.",
   );
-} finally {
-  await browser.close();
-}
+});

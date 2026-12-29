@@ -143,7 +143,7 @@ export function CheckFlightDialog({fields,sourceOnly,onSave,onClose,reference,so
     catch{setError('航班未能保存，请重试。');}finally{setSaving(false);}
   }
   return createPortal(<FlightWorkspace busy={saving} onClose={onClose}>
-    <header className="qfc-dialog-head"><DialogCloseButton label="关闭航班窗口" className="qfc-icon" onClick={onClose} disabled={saving}/><AtlasModeIcon mode="flight" size={20}/><strong>航班{sourceOnly==='trip-mcp'?' · Trip.com MCP':sourceOnly==='browser'?' · 网页':''}</strong>
+    <header className="qfc-dialog-head"><DialogCloseButton label="关闭航班窗口" className="qfc-icon" onClick={onClose} disabled={saving}/><AtlasModeIcon mode="flight" size={20}/><strong className="qfc-search-title">航班{sourceOnly==='trip-mcp'?' · Trip.com MCP':sourceOnly==='browser'?' · 网页':''}</strong>
       <div className="qfc-review-header" ref={setReviewHeader}/>
       {onSave&&<button type="button" className="qfc-manual-toggle" disabled={saving} onClick={()=>{setManualSeed(fields);setManual(!manual);setError('');}}>{manual?'返回找航班':'录入已确认航班'}</button>}</header>
     {manual&&<ManualFlight fields={manualSeed} busy={saving} save={save}/>}

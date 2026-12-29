@@ -1,4 +1,4 @@
-import {useId,useRef} from 'react';
+import {useProjectMenu} from './useProjectMenu';
 import {FlowTrace} from '../../src/components/projects/FlowArt';
 import {Icon} from '../../src/components/ui/Icon';
 import {TaskPriorityPill} from '../../src/components/ui/TaskPriorityPill';
@@ -55,23 +55,22 @@ export function WorkPriority({item,actions}:ItemProps){
 }
 
 export function WorkMenu({item,actions,status=false}:ItemProps&{status?:boolean}){
-  const menu=useId(),panel=useRef<HTMLDivElement>(null);
-  const close=()=>panel.current?.hidePopover();
+  const {panel,mounted,close}=useProjectMenu();
   const {card,task,snapshot,active}=item;
-  const moves=(['pending','running','blocked','done'] as Lane[]).filter(state=>{
+  const moves=mounted && (['pending','running','blocked','done'] as Lane[]).filter(state=>{
     const change=moveTo(item,state);
     return change.type!=='unchanged'&&change.type!=='details';
   });
   const label=item.step.status;
   return <>
-    <button type="button" popoverTarget={menu} aria-label={(status?'任务状态 '+label+' · ':'任务操作 · ')+card.title}
+    <button type="button" popoverTarget={panel.id} aria-label={(status?'任务状态 '+label+' · ':'任务操作 · ')+card.title}
       title={status?label:'任务操作'} className={status?'qpw-status':'qpw-more'} disabled={actions.busy===item.key}>
       {status?<><WorkIcon state={card.state}/><span>{label}</span><Icon name="chevron-down" size={12}/></>:
         <svg viewBox="0 0 20 20" aria-hidden="true" fill="currentColor" width="17" height="17">
           <circle cx="4" cy="10" r="1.4"/><circle cx="10" cy="10" r="1.4"/><circle cx="16" cy="10" r="1.4"/>
         </svg>}
     </button>
-    <div id={menu} ref={panel} popover="auto" className="qdesk-menu qpw-menu" aria-label="任务选项">
+    <div {...panel} className="qdesk-menu qpw-menu" aria-label="任务选项">{moves&&<>
       {!moves.length&&<button type="button" onClick={()=>{close();actions.open(item)}}><Icon name="arrow-right" size={15}/>{item.needsMe?'打开并处理':'打开详情'}</button>}
       {moves.map(state=><button key={state} type="button" onClick={()=>{close();void actions.move(item,state)}}>
         <WorkIcon state={state}/>{!active?'重新打开':state==='blocked'?'标记受阻':state==='done'?'完成任务':'移至'+laneLabels[state]}
@@ -82,7 +81,7 @@ export function WorkMenu({item,actions,status=false}:ItemProps&{status?:boolean}
         {!!snapshot.projectPlanning?.subprojects?.length&&<button type="button" onClick={()=>{close();actions.phase(item)}}><Icon name="folder" size={15}/>移动到子项目</button>}
       </>}
       {!!moves.length&&<button type="button" onClick={()=>{close();actions.open(item)}}><Icon name="arrow-right" size={15}/>打开详情</button>}
-    </div>
+    </>}</div>
   </>;
 }
 

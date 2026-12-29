@@ -92,7 +92,7 @@
 @container paper (max-width:576px){
   .qds-work .qds-run{grid-template-columns:minmax(0,1fr);gap:4px}
   .qds-saved-column{padding:8px 0 6px;border:0;border-bottom:1px solid var(--qds-line)}
-  .qds-saved-column:has(.qds-saved-list) p{display:none}
+  .qds-saved-column>p:not(:last-child){display:none}
   .qds-saved-column:not(:has(.qds-saved-list)){position:static}
   .qds-saved-list{display:flex;gap:8px;scroll-snap-type:x proximity}
   .qds-saved-place{flex:0 0 min(218px,88%);scroll-snap-align:start;padding:6px;background:var(--qr-hover)}

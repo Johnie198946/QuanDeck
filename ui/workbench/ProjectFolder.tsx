@@ -6,7 +6,7 @@ import './project-folder.css';
 // backing blur match even when a folder moves between grid, list and title.
 const flap="M0 25C0 11.1929 11.1929 0 25 0H136.084C143.044 0 149.689 2.90139 154.42 8.00608L178.08 33.5343C182.811 38.639 189.456 41.5404 196.416 41.5404H296C309.807 41.5404 321 52.7333 321 66.5404V216C321 229.807 309.807 241 296 241H25C11.1929 241 0 229.807 0 216V25Z";
 const sheets=[1,2,3] as const;
-const lines=[59,80,101,122,143,164] as const;
+const lines=[59,80,101,122,143,164].map(y=>'M18 '+y+'h55m18 0h55').join(' ');
 
 export const ProjectFolder=memo(function ProjectFolder({id,cover,color,complete=false}:{
   id:string;cover?:string;color?:string;complete?:boolean;
@@ -18,7 +18,7 @@ export const ProjectFolder=memo(function ProjectFolder({id,cover,color,complete=
     {sheets.map(index=><i key={index} data-page={index} className="qpf-sheet" data-slot="folder-card">
       {index===3&&cover?<img alt="" draggable={false} src={cover}/>:<svg viewBox="0 0 164 214" fill="currentColor">
         <rect x="15" y="27" width="132" height="12" rx="6"/>
-        {lines.map(line=><path key={line} stroke="currentColor" d={'M18 '+line+'h55m18 0h55'} strokeLinecap="round" strokeWidth="6"/>)}
+        <path stroke="currentColor" d={lines} strokeLinecap="round" strokeWidth="6"/>
       </svg>}
     </i>)}
     <i className="qpf-front">

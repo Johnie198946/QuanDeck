@@ -115,7 +115,7 @@ html dialog.qd-note-send.qd-send-sheet {
   position:absolute;inset:3px auto 3px 3px;width:calc(50% - 3px);content:'';z-index:-1;
   border-radius:22px;background:var(--qr-surface);box-shadow:0 1px 4px #321d0f16;
 }
-.qd-send-sheet .qd-delivery-choices:has(button:last-child[aria-pressed=true])::before {transform:translateX(100%)}
+.qd-send-sheet .qd-delivery-choices[data-planning]::before {transform:translateX(100%)}
 .qd-send-sheet .qd-delivery-choices button {
   display:flex;align-items:center;justify-content:center;gap:6px;min-height:32px;
   border:0;background:none;border-radius:20px;padding:3px 13px;color:var(--qr-muted);

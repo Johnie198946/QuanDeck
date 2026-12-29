@@ -44,6 +44,17 @@ function tripDates(plan:KnowledgeNote['projectTripPlan']) {
 }
 
 const observeRow=viewportObserver('800px',100);
+// Returning to the directory should not parse the same long Markdown again.
+// Keep only the short preview for the lifetime of the library's note object.
+const previews = new WeakMap<KnowledgeNote, {body:string; summary:string}>();
+function previewSummary(note:KnowledgeNote) {
+  const cached = previews.get(note);
+  if (cached?.body === note.body) return cached.summary;
+  const summary = cardText(readableNoteLines(note.body).join(' '), 100);
+  previews.set(note, {body:note.body,summary});
+  return summary;
+}
+
 function LibraryCard({entry,eager,badge,onOpen,onDelete,onError}:{
   entry:Row;eager:boolean;badge:(note:KnowledgeNote)=>ReactNode;onOpen:(id:string)=>void;onDelete:(note:KnowledgeNote)=>void;onError:(error:string)=>void;
 }) {
@@ -69,7 +80,7 @@ function LibraryCard({entry,eager,badge,onOpen,onDelete,onError}:{
   const description = useId();
   const photo=useMemo(()=>detailed&&!note.coverId&&note.studio?.kind==='travel'&&!note.body.includes('](attachment:')
     ?subjectCover(studioPlaces(note.studio),note.studio.seed)?.photo:undefined,[detailed,note.coverId,note.studio,note.body]);
-  const summary=useMemo(()=>detailed?cardText(readableNoteLines(note.body).join(' '),100):undefined,[detailed,note.body]);
+  const summary=detailed?previewSummary(note):undefined;
   const title=note.title.trim()||'未命名';
   const ink=note.studio?.kind==='travel'?'trip':note.studio?.format==='工作汇报'?'office':note.studio?.format==='研究报告'?'study':'note';
   const travel=detailed&&ink==='trip'?note.projectTripPlan:undefined;
@@ -77,13 +88,12 @@ function LibraryCard({entry,eager,badge,onOpen,onDelete,onError}:{
   const start=travelDay(travel?.schedule?.startDate,0);
   const glyph=ink==='trip'?'map':ink==='study'?'chart':ink==='office'?'list-bullets':'pencil';
   const kind=detailed&&(travelStage(note)||(isDraft(entry)?'梳理中':note.studio?.format||'笔记'));
-  return <li className="qr-library-row" data-art={ink} ref={row}
+  return <li className="qr-library-row" data-art={ink} ref={row} data-deferred={!detailed||undefined}
     onFocusCapture={()=>setFocused(true)} onBlurCapture={event=>{
       if(!event.currentTarget.contains(event.relatedTarget))setFocused(false);
     }}>
     <DirectoryCard className="qr-library-link" data-library-id={note.id} onClick={()=>onOpen(note.id)}
       aria-label={title} title={title} aria-describedby={detailed?description+' '+description+'-receipts':undefined}
-      data-deferred={!detailed||undefined}
       heading={detailed?<><Icon name={glyph} size={16}/><span className="qr-recent-title">{previewTitle(title)}</span></>:title}
       pictureClassName={detailed?'qr-card-media':'qr-card-media qr-still-life'} picture={detailed&&<>{photo?<span aria-hidden="true" className="qd-note-thumbnail has-picture">
         <Picture photos={[photo]} alt=""/></span>:<NoteThumbnail note={note}/>}
@@ -101,31 +111,26 @@ function LibraryCard({entry,eager,badge,onOpen,onDelete,onError}:{
   </li>;
 }
 
-export function LibraryReview({ openGuide,indexRequested,projects,notes,onDesk,entries, onCreate, onOpen, onDelete, badge, returnId, mode, onMode, experience }: {
+export type LibraryView = 'start'|'notes'|'experience';
+
+export function LibraryReview({ openGuide,projects,notes,onDesk,entries, onCreate, onOpen, onDelete, badge, returnId, mode, onMode, experience }: {
   notes:KnowledgeNote[];
-  indexRequested?:boolean;projects:Snapshot[];onDesk?:(view:'projects'|'schedule')=>void;
-  mode: 'notes'|'experience'; onMode: (mode: 'notes'|'experience') => void; experience: (searchSlot: HTMLElement | null) => ReactNode;
+  projects:Snapshot[];onDesk?:(view:'projects'|'schedule')=>void;
+  mode: LibraryView; onMode: (mode: LibraryView) => void; experience: (searchSlot: HTMLElement | null) => ReactNode;
   openGuide:(id:string)=>void; entries: Row[]; onCreate: () => void; onOpen: (id: string) => void;
   onDelete: (note: KnowledgeNote) => void; badge: (note: KnowledgeNote) => ReactNode; returnId?: string;
 }) {
-  const [all,openAll]=useState(!!indexRequested||!!returnId);
   const [query,search]=useState('');
   const [tab,select]=useState<typeof filters[number]>('全部');
   const [message,notify]=useState('');
   const clock=useScheduleClock(),zone=Intl.DateTimeFormat().resolvedOptions().timeZone,today=dateInZone(clock,zone);
-  const showStart=mode==='notes'&&!all;
+  const showStart=mode==='start';
   const index = useSurfaceChange<HTMLElement>(showStart ? 0 : mode === 'experience' ? 2 : 1, 'page');
   const matchesList = useSurfaceChange<HTMLUListElement>(filters.indexOf(tab), 'panel');
   const showDesk=showStart&&!!onDesk;
   const daily=useMemo(()=>showDesk?occurrences(scheduleEntries(notes,projects),today,today,zone):[],[showDesk,notes,projects,today,zone]);
-  useLayoutEffect(()=>{
-    openAll(!!indexRequested||!!returnId);
-    const back=(event:Event)=>{if(!(event instanceof CustomEvent))openAll(!!indexRequested)};
-    window.addEventListener('quandeck:workbench-open-library',back);
-    return ()=>window.removeEventListener('quandeck:workbench-open-library',back);
-  },[indexRequested,returnId]);
   function changeView(next:boolean){
-    openAll(next);search('');select('全部');notify('');onMode('notes');
+    search('');select('全部');notify('');onMode(next?'notes':'start');
     window.scrollTo(0,0);
     requestAnimationFrame(()=>index.current?.querySelector<HTMLElement>(next?'.qr-new-note':'.qds-prompt textarea')?.focus({preventScroll:true}));
   }
@@ -133,9 +138,9 @@ export function LibraryReview({ openGuide,indexRequested,projects,notes,onDesk,e
   const restoreId = useRef(returnId);
   const [searchSlot, setSearchSlot] = useState<HTMLSpanElement | null>(null);
   const tiles=useMemo(()=>{
-    if(mode!=='notes')return [];
+    if(mode==='experience')return [];
     // NotesPage already sorted by draft time or last edit, most recent first.
-    const rows=showStart?entries.slice(0,6):entries.filter(entry=>{
+    const rows=showStart?entries:entries.filter(entry=>{
       const n=entry.note;
       if(tab==='收藏'?!n.libraryStarred:tab!=='全部'&&isDraft(entry)!==(tab==='梳理中'))return false;
       return !filter||n.title.toLocaleLowerCase().includes(filter)||n.body.toLocaleLowerCase().includes(filter)||

@@ -383,10 +383,6 @@ export function NoteReading({embedded=false,work,workRequest,discussionProjectId
     setTab('map');
     requestAnimationFrame(()=>focusContext('map'));
   }
-  useLayoutEffect(()=>{
-    const el=root.current;if(!el)return;
-    const size=new ResizeObserver(()=>{el.style.setProperty('--qr-note-left',el.getBoundingClientRect().left+'px');});size.observe(el);return()=>size.disconnect();
-  },[]);
   const edits=useMemo(()=>updates.filter(update=>!update.receipt),[updates]);
   const inlineEdits=useMemo(()=>edits.filter(update=>!update.answer),[edits]);
   const displayed=edits.filter(u=>view.kind==='updates' && (view.updateIds ? view.updateIds.includes(u.id) : view.line===undefined||view.line===u.line));

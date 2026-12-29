@@ -661,7 +661,7 @@ export function NoteTaskDialog({ notes,source, onDispatched, onOpenTask, onClose
         {quote}
       </DispatchHeading>
       {sent ? <p role="status" className="qd-handoff-boundary">{sent.message}</p> : <>
-        {!continuing && !parallel && !existing.length && <div className="qd-delivery-choices" role="group" aria-label="任务安排">
+        {!continuing && !parallel && !existing.length && <div className="qd-delivery-choices" data-planning={planning||undefined} role="group" aria-label="任务安排">
           {(['assign','plan'] as const).map(choice=><button type="button" key={choice} disabled={busy}
               aria-label={choice==='plan'?'拆子项目':'派发任务'} aria-pressed={(choice==='plan')===planning}
               onClick={()=>{

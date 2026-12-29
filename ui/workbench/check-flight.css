@@ -186,7 +186,7 @@ details.qfc-fare-reference[open] .qfc-agent-detail {padding:0 0 10px}
 .qfc-workspace:has(>div:not([hidden]) .qd-flight[data-stage="confirm"]) {inset-inline-start:0}
 body:has(.qfc-workspace[open]>div:not([hidden]) .qd-flight[data-stage="confirm"]) :is(.qr-library-rail,.qd-product-shell>.qd-product-navigation) {visibility:hidden}
 .qfc-workspace:has(>div:not([hidden]) .qd-flight[data-stage="confirm"]) .qfc-dialog-head {justify-content:center}
-.qfc-workspace:has(>div:not([hidden]) .qd-flight[data-stage="confirm"]) .qfc-dialog-head>:is(svg,strong,.qfc-manual-toggle) {display:none}
+.qfc-workspace:has(>div:not([hidden]) .qd-flight[data-stage="confirm"]) .qfc-dialog-head>:is(svg,.qfc-search-title,.qfc-manual-toggle) {display:none}
 .qfc-workspace:has(>div:not([hidden]) .qd-flight[data-stage="confirm"]) .qfc-dialog-head .qfc-icon {position:absolute;right:12px}
 .qfc-workspace:has(>div:not([hidden]) .qd-flight[data-stage="confirm"]) .qfc-review-brand {display:block;color:#161616;font-size:18px;font-weight:750;letter-spacing:-.045em}
 .qfc-workspace .qd-flight[data-stage="confirm"] {width:min(1020px,100%);gap:18px}

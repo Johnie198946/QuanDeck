@@ -117,6 +117,44 @@ function Preparation({rows}:{rows:WorkTarget[]}){
    {visible.length<rows.length&&<p>另有 {rows.length-visible.length} 项，点页头「任务」查看全部</p>}
  </aside>;
 }
+// Only the visible outline follows scrolling. Read live positions because
+// photos and long, offscreen paragraphs may still change height.
+function PaperContents({headers,go}:{headers:Block[];go:Props['go']}){
+ const rail=useRef<HTMLElement>(null);
+ const [tracking,track]=useState('');
+ const locate=React.useEffectEvent((box:HTMLElement)=>{
+   if(box.scrollTop>10&&box.scrollTop+box.clientHeight>=box.scrollHeight-3){
+     track(headers.at(-1)?.id||'');
+     return;
+   }
+   const top=box.getBoundingClientRect().top+110;
+   let lo=0,hi=headers.length;
+   while(lo<hi){
+     const mid=Math.floor((lo+hi)/2);
+     const heading=document.getElementById('b'+headers[mid].id);
+     if(heading&&heading.getBoundingClientRect().top<top)lo=mid+1;
+     else hi=mid;
+   }
+   track(headers[lo-1]?.id||'');
+ });
+ useEffect(()=>{
+   const nav=rail.current,box=nav?.parentElement;
+   if(!nav||!box)return;
+   const update=()=>locate(box);
+   const resize=new ResizeObserver(([entry])=>{
+     if(!entry.contentRect.width){box.removeEventListener('scroll',update);return}
+     box.addEventListener('scroll',update,{passive:true});
+     update();
+   });
+   resize.observe(nav);
+   return ()=>{resize.disconnect();box.removeEventListener('scroll',update)};
+ },[]);
+ return <nav ref={rail} className="railToc" aria-label="小节导航">
+   <button className="tocTop" onClick={()=>go('title')}><I n="toc" size={16}/><span>文档目录</span></button>
+   {headers.map(h=><button key={h.id} className={h.id===tracking?'reading':''} onClick={()=>go(h.id)} title={h.text} style={{'--level':(h.level||2)-1} as React.CSSProperties}><i/><span>{h.text||'未命名小节'}</span></button>)}
+ </nav>;
+}
+
 export function Paper(props:Props){
  const following=useFollowing();
  const side=useSidebar()!;
@@ -136,13 +174,13 @@ export function Paper(props:Props){
  const last=blocks.at(-1);
  const blank=blocks.length===1&&last?.type==='p'&&!last.code&&!last.text.trim();
  const insert=useRef<HTMLButtonElement>(null);
- const [tracking,track]=useState(''),[menu,setMenu]=useState('');
+ const [menu,setMenu]=useState('');
  const scroller=useRef<HTMLDivElement>(null);
  const layout=usePaperFormat({blocks,cursor,locked:n.locked,scroller,edit,advanced:props.format,message:props.message});
  const {sel,selection,clear}=layout;
  useCloseOutside(()=>setMenu(''),!!menu);
  const active=blocks.find(b=>b.id===cursor);
- const headers=blocks.filter(b=>b.type==='h');
+ const headers=React.useMemo(()=>blocks.filter(b=>b.type==='h'),[blocks]);
  const tab=(v:WorkView)=>{if(activeView!==v)chooseView(v);setMenu('');layout.dismiss()};
  function paste(event:React.ClipboardEvent<HTMLElement>){
    const field=(event.target as Element).closest<HTMLElement>('.editable[data-focus]');
@@ -181,13 +219,6 @@ export function Paper(props:Props){
   edit({...node,prefix:undefined,type:num?'h':'p',level:num||undefined},'调整标题等级');
   requestAnimationFrame(()=>focusBlock(node.id,false));
  }
- function locate(){
-   const node=scroller.current;if(!node)return;
-   const top=node.getBoundingClientRect().top+110;
-   const here=headers.filter(x=>(document.getElementById('b'+x.id)?.getBoundingClientRect().top??Infinity)<top).at(-1);
-   track(node.scrollTop>10&&node.scrollTop+node.clientHeight>=node.scrollHeight-3?headers.at(-1)?.id||'':here?.id||'')
- }
- useEffect(()=>{locate()},[n.id,activeView]);
  const promptSelection=(s:string)=>{if(!sel)return;const q=sel;clear(); getSelection()?.removeAllRanges();props.suggest(s,s==='润色选段'?'rewrite':undefined,q)};
  const tools=activeView==='body'&&<div className="tools" role="toolbar" aria-label="文档工具栏">
     <span className="paperUndo" onMouseDown={e=>e.preventDefault()}>
@@ -317,7 +348,7 @@ export function Paper(props:Props){
  </div>}</header>
  <div className="workView" id="work-view" role="tabpanel" aria-labelledby={'work-tab-'+activeView} key={activeView}>
  {!panel&&!sourceTab&&layout.rail}
- {panel||<div className="pageScroll scroll" ref={scroller} onScroll={locate}>
+ {panel||<div className="pageScroll scroll" ref={scroller}>
  {sourceTab?<article className="paper sources"><h1>来源与参考</h1>
  {n.info.sourceNote&&<><h3>从这篇笔记整理</h3><button className="hintAct" disabled={!props.sourceNote} onClick={props.sourceNote}>
   <I n="document"/>{n.info.sourceNote.title} · {props.sourceNote?'打开原稿':'原稿不可用'}</button></>}
@@ -355,7 +386,7 @@ export function Paper(props:Props){
  </section></PaperPictures>
  {brief&&blank&&!n.pending&&!n.info.pending&&!!props.assignments.length&&<Preparation rows={props.assignments}/>}
  </article>
- {!!headers.length&&<nav className="railToc" aria-label="小节导航"><button className="tocTop" onClick={()=>go('title')}><I n="toc" size={16}/><span>文档目录</span></button>{headers.map(h=><button key={h.id} className={h.id===tracking?'reading':''} onClick={()=>go(h.id)} title={h.text} style={{'--level':(h.level||2)-1} as React.CSSProperties}><i/><span>{h.text||'未命名小节'}</span></button>)}</nav>}</>}
+ {!!headers.length&&<PaperContents key={n.id} headers={headers} go={go}/>}</>}
  </div>}
  </div></main>
 }

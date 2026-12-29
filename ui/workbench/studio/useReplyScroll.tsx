@@ -5,6 +5,7 @@ import {Icon} from '../../../src/components/ui/Icon';
 // Only upward navigation pauses following. Extra height is not user input.
 export function useReplyScroll(turn:string|undefined,hidden?:boolean){
   const thread=useRef<HTMLDivElement>(null);
+  const lastTurn=useRef(turn);
   const paused=useRef(false),previous=useRef(0);
   const pinned=useRef(false);
   const [away,setAway]=useState(false);
@@ -33,8 +34,11 @@ export function useReplyScroll(turn:string|undefined,hidden?:boolean){
     paused.current=false;
     follow();
   },[follow]);
-  useLayoutEffect(latest,[turn,latest]);
   useLayoutEffect(()=>{
+    if(lastTurn.current!==turn){
+      lastTurn.current=turn;
+      paused.current=false;
+    }
     const box=thread.current,body=box?.firstElementChild;
     if(!box||!body||hidden)return;
     function scroll(){
@@ -43,12 +47,14 @@ export function useReplyScroll(turn:string|undefined,hidden?:boolean){
       follow();
     }
     box.addEventListener('scroll',scroll,{passive:true});
-    follow();
+    // The first resize delivery runs after the adjacent editor has filled in
+    // its paragraphs. Reading clientHeight earlier lays out both panes twice.
     const resize=typeof ResizeObserver!=='undefined'?new ResizeObserver(follow):undefined;
+    if(!resize)follow();
     resize?.observe(body);
     resize?.observe(box);
     return ()=>{box.removeEventListener('scroll',scroll);resize?.disconnect()};
-  },[follow,hidden]);
+  },[follow,hidden,turn]);
   const jump=!hidden&&away&&<button type="button" className="qds-reply-end" onClick={()=>{
     const box=thread.current;
     if(box&&pinned.current){

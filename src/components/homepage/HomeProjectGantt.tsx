@@ -269,7 +269,7 @@ export function HomeProjectGantt({projects, notes, cards, today, planning, calen
               return <div key={row.key} data-work-key={item?.key} className={'qhg-line qhg-task'+(row.nested?' qht-step':'')} data-kind={source.kind}>
                 <div><button type="button" className="qht-row-action" data-open-work={!!item||undefined} onClick={openRow} title={item?row.title:appointment?'打开日程 '+stamp:row.title}>
                   <span className="qht-source" data-kind={source.kind}>{source.label}</span>
-                  <span className="qht-row-copy"><strong>{row.title}</strong>
+                  <span className="qht-row-copy" data-done={row.state==='done'||undefined}><strong>{row.title}</strong>
                     <small><span data-state={row.state}>{row.nested ? boardStates[row.state] : boardCardStatus(row.card)}</span><TaskPriorityPill priority={row.planned.priority}/>{stamp && (row.estimate ? ' · 创建 ' : executionStamp ? ' · 排期 ' : ' · ')+stamp}{executionStamp && ' · '+executionStamp}{appointment?.association?.taskId&&row.nested&&' · '+card.title}{card.subproject&&' · '+card.subproject}</small></span>
                 </button>
                 {item&&planning&&<button type="button" className="qpt-parent" data-warning={item.parents.some(p=>p.conflict||p.waiting)||undefined}
