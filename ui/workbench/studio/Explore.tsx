@@ -15,6 +15,8 @@ import {itineraryAlbums,findingAlbums} from '../../../src/data/inspirationReques
 import {sceneHint,relatedViewpoints} from '../../../src/data/placeContinuity';
 import {useEffect,useLayoutEffect,useRef,useState,useMemo} from 'react';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
+import {useSurfaceChange} from '../../../src/components/ui/surfaceMotion';
+import {effectsReduced} from '../../../src/components/ui/useReducedEffects';
 import {Icon} from '../../../src/components/ui/Icon';
 import {plannedVisits,routeArrival} from '../../../src/data/studioSchedule';
 import {publicHours,discoveryOrder,inspirationQuery,subjectCover,nearbyPlaces,placeItem,pointUrl,travelDay,type StudioPlace} from '../../../src/data/travelStudio';
@@ -35,6 +37,7 @@ import {DiningEvidence,usePlannedPlace,VisitIntro} from './PlannedPlace';
 import {GuideReferences,useVisitGuide,VisitGuide,VisitSupplement} from './VisitGuide';
 import {Gallery,Picture,PlaceCover,useGuide} from './Pictures';
 import {useStudio,message,useTripSearch} from './context';
+import './place-sheet.css';
 
 export function PlaceTile({place,choose}:{place:StudioPlace;choose?:{label:string;act:()=>void}}){
   const {open,arrange,plan,studio,places,capturePlace}=useStudio();
@@ -239,9 +242,31 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
   },[place.key,place.region,lat,lon,placeId,guide?.summary,p.intro,p.history,loading]);
   const excerpt=overview?.key===place.key?overview.text:undefined;
   const more=nearbyPlaces(place,places,stack.map(s=>s.place.key));
-  const box=useRef<HTMLDivElement>(null);
-  useLayoutEffect(()=>{if(box.current)box.current.scrollTop=current.top},[current]);
-  const back=()=>stack.length>1?set(prev=>prev.slice(0,-1)):close();
+  const dialog=useRef<HTMLDialogElement>(null);
+  const [leaving,leave]=useState(false);
+  const dismiss=()=>effectsReduced()?close():leave(true);
+  // ModalDialog releases focus immediately. Only the non-interactive visual
+  // remains in the top layer while the native overlay transition runs.
+  useLayoutEffect(()=>{
+    const el=dialog.current;
+    if(!el||!leaving)return;
+    const exit=el.getAnimations().find(a=>a instanceof CSSTransition&&a.transitionProperty==='opacity');
+    if(!exit){close();return}
+    const finish=()=>{if(dialog.current===el&&!el.open)close()};
+    void exit.finished.then(finish,finish);
+  },[leaving]);
+  const box=useSurfaceChange<HTMLDivElement>(stack.length,'step');
+  const previous=useRef(current);
+  useLayoutEffect(()=>{
+    const scroll=box.current;
+    if(!scroll||previous.current===current)return;
+    scroll.scrollTop=current.top;
+    const origin=Array.from(scroll.querySelectorAll<HTMLButtonElement>('.qds-near button'))
+      .find(button=>button.dataset.near===previous.current.place.key);
+    (origin||dialog.current?.querySelector<HTMLButtonElement>('.qds-back'))?.focus({preventScroll:true});
+    previous.current=current;
+  },[current]);
+  const back=()=>stack.length>1?set(prev=>prev.slice(0,-1)):dismiss();
   const service=placeService(place,plan),restaurant=service==='food'||!!supplement?.dining,hotel=service==='stay',station=/车站|站点|駅/.test(place.kind);
   const fit=placeFit(place,studio,plan);
   const address=p.address?.trim()||(!place.capture?.fields.includes('address')&&guide?.address);
@@ -267,9 +292,11 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
   const confirmVisit=visit&&!place.capture&&(!fee||!hours);
   const showAddress=!place.capture||personal||address||place.pinLabel||place.point.placeId||lat!=null&&lon!=null;
   const searchByName=p.catalogAt&&!personal&&!place.point.placeId&&lat==null&&lon==null&&!place.capture;
-  return <ModalDialog aria-label={placeTitle(place)+' · 地点详情'} className="qds-modal qds-place-sheet" onDismiss={back} dismissOnBackdrop>
-    <header>{stack.length>1&&<button type="button" className="qds-action" onClick={back}><Icon name="chevron-left" size={16}/>返回</button>}
-      <strong>{placeTitle(place)}</strong><Favorite place={place}/><DialogCloseButton label="关闭详情" onClick={close}/></header>
+  return <ModalDialog aria-label={placeTitle(place)+' · 地点详情'} dialogRef={dialog} open={!leaving}
+    fallbackFocus={'#qds-article [data-idea-key="'+CSS.escape(initial.key)+'"] .qds-tile-open'}
+    className={'qds-modal qds-place-sheet'+(leaving?' qds-place-leaving':'')} onDismiss={back} dismissOnBackdrop>
+    <header>{stack.length>1&&<button type="button" className="qds-action qds-back" onClick={back}><Icon name="chevron-left" size={16}/>返回</button>}
+      <strong key={place.key}>{placeTitle(place)}</strong><Favorite key={'favorite-'+place.key} place={place}/><DialogCloseButton label="关闭详情" onClick={dismiss}/></header>
     <div className="qds-dialog-scroll" ref={box} key={place.key}>
       <Gallery intent={studio.seed} key={place.key} first={first} place={place} photos={album} loading={fetching||loading} issue={issue} retry={retry}/>
       <div className="qds-desc">
@@ -322,7 +349,7 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
           {place.sources.map(([id,name,url])=><a key={url+id} target="_blank" rel="noreferrer" href={url}>{name||new URL(url).hostname} ↗</a>)}
         </details>}
         {more.length>0&&<><h3>可以顺路去</h3><div className="qds-near">
-          {more.map(({place:q,km})=><button type="button" key={q.key} onClick={()=>{
+          {more.map(({place:q,km})=><button type="button" key={q.key} data-near={q.key} onClick={()=>{
             const top=box.current?.scrollTop||0;
             set(prev=>[...prev.slice(0,-1),{place,top},{place:q,top:0}]);
           }}><PlaceCover place={q}/>

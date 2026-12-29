@@ -162,7 +162,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   },[note.id]);
   const [edit,editing]=useState<boolean|string>(false),[download,saveAs]=useState(false);
   const openEdit=()=>{if(!travel){go('body');formattingOpen(true)}else editing(true)};
-  const [sheet,view]=useState<{p:StudioPlace;photo?:string}>();
+  const [sheet,view]=useState<{p:StudioPlace;photo?:string;session:number}>();
   const [placeEditor,capturePlace]=useState<PlaceEditor>();
   const [located,locate]=useState<StudioPlace>();
   const [routeTarget,showRoute]=useState<MapRouteTarget>();
@@ -296,7 +296,8 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   };
   const undo=reversible?()=>void undoDraft(note).then(()=>{go('body');notice('已撤销成稿，回复仍在对话中')},e=>notice(message(e),true)):undefined;
   const adjust=(value:number)=>resize(Math.min(60,Math.max(25,value)));
-  const enter=(p:StudioPlace,photo?:string)=>view({p,photo});
+  // An opener can be used again during the previous sheet's exit.
+  const enter=(p:StudioPlace,photo?:string)=>view(prev=>({p,photo,session:(prev?.session??0)+1}));
   const showDay=(index:number)=>{
     selectDay(index);
     if(plan?.days[index])foldDay('schedule/'+plan.days[index].id,false);
@@ -469,7 +470,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
       {edit&&<TextEditor append={typeof edit==='string'?edit:undefined} close={()=>editing(false)}/>}
       {proposal&&<DayPreview {...proposal} close={()=>previewDay(undefined)}/>}
       {download&&<ExportDocument close={()=>saveAs(false)}/>}
-      {sheet&&<PlaceSheet initial={sheet.p} photo={sheet.photo} close={()=>view(undefined)}/>}
+      {sheet&&<PlaceSheet key={sheet.session} initial={sheet.p} photo={sheet.photo} close={()=>view(undefined)}/>}
       {placeEditor&&<PlaceCaptureDialog editor={placeEditor} close={()=>capturePlace(undefined)}/>}
       {picker&&<PlanEditor item={picker.item} initialDay={picker.day} slot={picker.slot} prefill={picker.prefill} initialPlace={picker.selection}
         close={()=>arrange(undefined)} applied={(previous,destination)=>{

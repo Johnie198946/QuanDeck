@@ -13,7 +13,8 @@ import {acquireNotePicture} from '../../../src/components/knowledge/NoteThumbnai
 import {useStudio} from './context';
 import {usePlannedPlace} from './PlannedPlace';
 import {sceneHint} from '../../../src/data/placeContinuity';
-import {useEffect,useRef,useState,useSyncExternalStore,type ReactNode} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState,useSyncExternalStore,type ReactNode} from 'react';
+import {useReducedEffects} from '../../../src/components/ui/useReducedEffects';
 import {Icon} from '../../../src/components/ui/Icon';
 import {RemoteImage,type ImageProps} from '../map/RemoteImage';
 import {publicImageLink} from '../../../src/data/outcomePictures';
@@ -211,44 +212,100 @@ export function Picture({photos,alt,full,zoom,onFail}:{photos:ViewPhoto[];alt:st
       <Icon name="picture" size={27}/><span aria-hidden="true">{photos.length?'照片加载失败':'暂无实景'}</span>
     </span>;
 }
+// Keep the decoded image mounted while its replacement loads. A quick reverse
+// can select the outgoing layer again without a second load event.
+function GalleryLayer({phase,photo,alt,zoom,fail,show,release}:ImageProps&{
+  phase:'pending'|'current'|'outgoing';show:()=>void;release:()=>void;
+}){
+  const [ready,loaded]=useState(false);
+  useLayoutEffect(()=>{if(ready&&phase==='pending')show()},[ready,phase,show]);
+  return <span className="qds-slide" data-layer={phase} aria-hidden={phase!=='current'}
+    onLoadCapture={e=>{
+      const img=e.target;
+      if(img instanceof HTMLImageElement&&img.naturalHeight)
+        e.currentTarget.style.setProperty('--qds-ratio',String(img.naturalWidth/img.naturalHeight));
+    }}
+    onAnimationEnd={e=>{if(e.target===e.currentTarget&&phase==='outgoing')release()}}>
+    <SourceImage photo={photo} full zoom={zoom} alt={alt} fail={fail} onReady={()=>loaded(true)}/>
+  </span>;
+}
+
 export function Gallery({place,photos,loading,first,intent="",issue,retry}:{intent?:string;place:StudioPlace;photos:ViewPhoto[];loading:boolean;first?:string;issue?:string;retry?:()=>void}){
-  const [selected,select]=useState(first),[failed,drop]=useState<string[]>([]),[large,enlarge]=useState(!!first);
+  const [selected,select]=useState({url:first,direction:0}),[failed,drop]=useState<string[]>([]),[large,enlarge]=useState(!!first);
+  const [frame,show]=useState<{url:string;previous?:string;direction:number}>();
+  const reduced=useReducedEffects();
+  const strip=useRef<HTMLDivElement>(null),shot=useRef<HTMLButtonElement>(null);
   const recent=!photos.length&&place.added&&!place.capture&&searchPhoto(place);
-  const list=(recent?[recent]:photos).filter(p=>!failed.includes(p.url)),n=Math.max(0,list.findIndex(p=>p.url===selected));
-  const pick=(index:number)=>select(list[index]?.url);
-  const active=list[n],step=(inc:number)=>pick((n+inc+list.length)%list.length);
+  const list=(recent?[recent]:photos).filter(p=>!failed.includes(p.url));
+  const requested=selected.url&&failed.includes(selected.url)?frame?.url:selected.url;
+  const n=Math.max(0,list.findIndex(p=>p.url===requested));
+  const target=list[n],current=list.find(p=>p.url===frame?.url);
+  const active=current||target;
+  const outgoing=!reduced&&current===target?list.find(p=>p.url===frame?.previous):undefined;
+  const pick=(index:number,direction=Math.sign(index-n))=>select({url:list[index]?.url,direction});
+  const step=(inc:number)=>pick((n+inc+list.length)%list.length,inc);
+  const mosaic=!large&&list.length>=5&&!list.some(p=>p.google);
+  const thumbs=list.length>1&&!mosaic&&!list.some(p=>p.google);
+  useLayoutEffect(()=>{
+    const row=strip.current,button=row?.children[n];
+    if(!row||!(button instanceof HTMLButtonElement))return;
+    if(row.contains(document.activeElement))button.focus({preventScroll:true});
+    const align=(behavior:ScrollBehavior)=>{
+      const left=button.offsetLeft,right=left+button.offsetWidth;
+      // Issuing a new scroll even when the button is still visible cancels
+      // a pending wrap in the opposite direction.
+      row.scrollTo({left:Math.min(left,Math.max(right-row.clientWidth,row.scrollLeft)),behavior});
+    };
+    align(reduced?'instant':'smooth');
+    let width=row.clientWidth;
+    const resize=new ResizeObserver(()=>{
+      if(width===row.clientWidth)return;
+      width=row.clientWidth;
+      align('instant');
+    });
+    resize.observe(row);
+    return ()=>resize.disconnect();
+  },[thumbs,n,reduced]);
+  function zoomIn(){
+    shot.current?.focus({preventScroll:true});
+    enlarge(true);
+  }
   if(!active)return <div className="qds-empty-gallery">
     <span className="qds-visual"><Picture photos={[]} alt={place.name}/></span>
     {loading?<LoadingState size="inline">正在找现场照片</LoadingState>:photos.length||recent?'照片加载失败':issue||'暂未找到可核实的实景照片'}
-    {!loading&&(retry||photos.length>0||recent)&&<button type="button" className="qds-action" onClick={()=>{drop([]);pick(0);retry?.()}}>重试</button>}
+    {!loading&&(retry||photos.length>0||recent)&&<button type="button" className="qds-action" onClick={()=>{drop([]);show(undefined);pick(0);retry?.()}}>重试</button>}
     {!loading&&place.sources[0]&&<a className="qds-action" rel="noreferrer" target="_blank" href={place.sources[0][2]}>查看来源<Icon name="external" size={12}/></a>}
   </div>;
-  const mosaic=!large&&list.length>=5&&!list.some(p=>p.google);
+  const layers=[outgoing,current,target!==current?target:undefined];
   return <figure className="qds-gallery" data-large={large||undefined} onKeyDown={e=>{
     if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();step(e.key==='ArrowRight'?1:-1)}
-    if(e.key==='Escape'&&large){e.preventDefault();e.stopPropagation();enlarge(false)}
+    if(e.key==='Escape'&&large){e.preventDefault();e.stopPropagation();shot.current?.focus({preventScroll:true});enlarge(false)}
   }}>
-    <div className="qds-stage" data-mosaic={mosaic||undefined}>
-      <button type="button" className="qds-shot" aria-label={large?'缩小照片':'放大照片'} onClick={()=>enlarge(!large)}>
+    <div className="qds-stage" data-mosaic={mosaic||undefined} data-direction={frame?.direction}>
+      <button type="button" ref={shot} className="qds-shot" aria-busy={current!==target} aria-label={large?'缩小照片':'放大照片'} onClick={()=>enlarge(!large)}>
         <PlaceIllustration place={place}/>
-        <Picture photos={[active]} full zoom={large} alt={active.caption||place.name} onFail={s=>drop(prev=>[...prev,s])}/>
+        {layers.map(p=>p&&<GalleryLayer key={p.url} photo={p} zoom={large&&p===target} alt={p.caption||place.name}
+          phase={p===outgoing?'outgoing':p===current?'current':'pending'}
+          show={()=>show({url:p.url,previous:reduced?undefined:current?.url,direction:selected.url===p.url?selected.direction:0})}
+          release={()=>show(old=>old?.previous===p.url?{...old,previous:undefined}:old)}
+          fail={()=>drop(prev=>prev.includes(p.url)?prev:[...prev,p.url])}/>)}
       </button>
       {mosaic&&[1,2,3,4].map(offset=>{
         const i=(n+offset)%list.length;
         const photo=list[i];
-        return <button type="button" key={photo.url} className="qds-facet" aria-label={'放大第 '+(i+1)+' 张照片'} onClick={()=>{pick(i);enlarge(true)}}>
+        return <button type="button" key={photo.url} className="qds-facet" aria-label={'放大第 '+(i+1)+' 张照片'} onClick={()=>{pick(i);zoomIn()}}>
           <Picture full photos={[photo]} alt={photo.caption||place.name} onFail={s=>drop(prev=>[...prev,s])}/>
         </button>;
       })}
       {list.length>1&&!mosaic&&<><button type="button" className="qds-round prev" aria-label="上一张照片" onClick={()=>step(-1)}><Icon name="chevron-left" size={16}/></button>
       <button type="button" className="qds-round next" aria-label="下一张照片" onClick={()=>step(1)}><Icon name="chevron-right" size={16}/></button></>}
-      <span>{mosaic?<><Icon name="picture" size={13}/>{list.length} 张照片</>:<>{n+1} / {list.length}</>}</span>
+      <span aria-live="polite" aria-atomic="true">{mosaic?<><Icon name="picture" size={13}/>{list.length} 张照片</>:<><b key={active.url}>{list.indexOf(active)+1}</b> / {list.length}</>}</span>
     </div>
-    {list.length>1&&!mosaic&&!list.some(p=>p.google)&&<div className="qds-strip">{list.map((p,i)=><button type="button" key={p.url} aria-label={'第 '+(i+1)+' 张 · '+p.caption}
+    {thumbs&&<div className="qds-strip" ref={strip} style={{'--qds-index':n} as React.CSSProperties}>{list.map((p,i)=><button type="button" key={p.url} aria-label={'第 '+(i+1)+' 张 · '+p.caption}
       aria-pressed={n===i} onClick={()=>pick(i)}><Picture photos={[p]} alt="" onFail={s=>drop(prev=>[...prev,s])}/></button>)}</div>}
-    <figcaption><span>{[sceneHint(active,intent),mosaic||active.caption===place.name?'':active.caption].filter(Boolean).join(' · ')}</span>
+    <figcaption><span key={active.url}>{[sceneHint(active,intent),mosaic||active.caption===place.name?'':active.caption].filter(Boolean).join(' · ')}</span>
       {loading&&list.length<8&&<LoadingState size="inline">正在加载更多照片</LoadingState>}
-      {mosaic?<button type="button" onClick={()=>enlarge(true)}>查看照片与出处 <Icon name="chevron-right" size={12}/></button>:null}
+      {mosaic?<button type="button" onClick={zoomIn}>查看照片与出处 <Icon name="chevron-right" size={12}/></button>:null}
       {active.authors?.length?active.authors.map(a=><a key={a.name+a.url} href={a.url||active.page} rel="noreferrer" target="_blank">{a.name}</a>):null}
       {!active.fileId&&(active.page?<a target="_blank" rel="noreferrer" translate={active.google?'no':undefined} href={active.page}>{active.google?'Google Maps':active.credit||'图片来源'} <Icon name="external" size={11}/></a>:<span>{active.credit}</span>)}
       {!atlasCover(active.url)&&atlasPreview(active)&&<small>预览图经缩放</small>}

@@ -1,0 +1,109 @@
+/* The photo and its source change together. Pending images are never painted
+   over a usable photo, and the two layers share the shot's clipping bounds. */
+.qds-slide { position:absolute; inset:0; overflow:hidden; pointer-events:none }
+.qds-slide[data-layer=pending] { visibility:hidden }
+.qds-gallery[data-large] .qds-slide { background:var(--qr-canvas) }
+.qds-place-sheet .qds-stage>span { font-variant-numeric:tabular-nums }
+.qds-stage>span>b { font-weight:inherit }
+.qds-place-sheet .qds-strip button:focus-visible,
+.qds-place-sheet .qds-stage :is(.qds-shot,.qds-facet):focus-visible {
+  outline:2px solid var(--qr-surface);
+  outline-offset:-4px;
+}
+.qds-place-sheet.qds-place-leaving,
+.qds-place-sheet.qds-place-leaving::backdrop { pointer-events:none; interactivity:inert }
+
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-motion=reduced]) dialog.qds-modal.qds-place-sheet {
+    /* Reverse the entrance from its current position even on a quick Escape. */
+    animation:none;
+    transform-origin:var(--qd-dialog-origin,center);
+    transition:opacity var(--qd-t-state) ease-out, scale var(--qd-t-panel) var(--qd-arrive),
+      translate var(--qd-t-panel) var(--qd-arrive), overlay var(--qd-t-state) allow-discrete;
+    &::backdrop {
+      transition:opacity var(--qd-t-state) ease-out, display var(--qd-t-state) allow-discrete,
+        overlay var(--qd-t-state) allow-discrete;
+    }
+    &.qds-place-leaving {
+      opacity:0;
+      scale:.965;
+      translate:0 9px;
+      transition-duration:var(--qd-t-state);
+      &::backdrop { opacity:0 }
+    }
+    @starting-style {
+      &[open] { opacity:0; scale:.947; translate:0 14px }
+      &[open]::backdrop { opacity:0 }
+    }
+
+    &>header strong, & .qds-desc, &>footer {
+      animation:qds-place-rise var(--qd-t-panel) var(--qd-arrive) backwards;
+    }
+    & .qds-desc { animation-delay:75ms }
+    &>footer { animation-delay:100ms }
+    &>header .qds-fave svg { transition:scale var(--qd-t-panel) var(--qd-arrive), rotate var(--qd-t-expand) var(--qd-arrive) }
+    &>header .qds-fave[aria-pressed=true] svg {
+      scale:1.1;
+      transition-timing-function:linear(0,2.6 38%,.7 72%,1),var(--qd-arrive);
+    }
+    & :is(.qds-round,.qds-edit-venue,footer button,figcaption a) svg {
+      transition:translate var(--qd-t-state) var(--qd-arrive), rotate var(--qd-t-expand) var(--qd-settle);
+    }
+    & .next:is(:hover,:focus-visible) svg { translate:2px 0 }
+    & .prev:is(:hover,:focus-visible) svg { translate:-2px 0 }
+    & figcaption a:is(:hover,:focus-visible) svg { translate:2px -2px }
+    & :is(.qds-edit-venue,footer .qds-action):is(:hover,:focus-visible) svg { rotate:-10deg; translate:0 -1px }
+    & footer .qr-primary-action:is(:hover,:focus-visible) svg { rotate:12deg }
+
+    & .qds-stage { transition:height var(--qd-t-panel) var(--qd-arrive) }
+    /* Interpolate the actual image width. Switching object-fit midway through
+       the height transition would shrink the photo before zooming it in. */
+    & .qds-slide img {
+      position:absolute;
+      left:50%;
+      top:50%;
+      translate:-50% -50%;
+      max-width:none;
+      width:max(100%,var(--qds-stage-height) * var(--qds-ratio));
+      height:auto;
+      transition:width var(--qd-t-panel) var(--qd-arrive), transform .55s var(--qds-ease);
+    }
+    & .qds-gallery[data-large] .qds-slide img { width:min(100%,var(--qds-stage-height) * var(--qds-ratio)) }
+    & .qds-shot[aria-busy=true]~span::after {
+      content:"";
+      position:absolute;
+      inset:auto 20% 2px;
+      height:2px;
+      background:currentColor;
+      animation:qds-photo-wait 1s ease-in-out .18s 3 both;
+    }
+    & .qds-stage[data-direction="1"] { --slide-shift:3% }
+    & .qds-stage[data-direction="-1"] { --slide-shift:-3% }
+    & .qds-slide[data-layer=current] { animation:qds-photo-enter 340ms var(--qd-arrive) }
+    & .qds-slide[data-layer=outgoing] { animation:qds-photo-leave 340ms var(--qd-arrive) both }
+    & .qds-facet, & .qds-gallery figcaption>span:first-child,
+    & .qds-strip, & .qds-stage>span>b { animation:qds-place-rise var(--qd-t-expand) var(--qd-arrive) }
+    & .qds-strip button {
+      transition:opacity var(--qd-t-state) ease, scale var(--qd-t-press) var(--qd-arrive);
+    }
+    & .qds-strip button:is(:hover,:focus-visible) { opacity:1 }
+    & .qds-strip button:is(:hover,:focus-visible) img { transform:scale(1.055) }
+    & .qds-strip button[aria-pressed=true]:not(:focus-visible) { outline:none }
+    & .qds-strip::after {
+      content:"";
+      pointer-events:none;
+      position:absolute;
+      inset:0 auto 0 0;
+      width:var(--thumb-width);
+      border-radius:10px;
+      box-shadow:inset 0 0 0 2px var(--qr-ink);
+      transform:translateX(calc(var(--qds-index) * (100% + var(--thumb-gap))));
+      transition:transform var(--qd-t-expand) var(--qd-arrive);
+    }
+  }
+}
+
+@keyframes qds-place-rise { from { opacity:0; translate:0 7px } }
+@keyframes qds-photo-wait { 0%,100% { opacity:0; scale:.3 1 } 50% { opacity:.9; scale:1 1 } }
+@keyframes qds-photo-enter { from { opacity:0; transform:translateX(var(--slide-shift,0%)) scale(1.07) } }
+@keyframes qds-photo-leave { to { transform:translateX(calc(-.6 * var(--slide-shift,0%))) scale(1.04) } }
