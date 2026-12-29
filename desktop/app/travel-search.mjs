@@ -3,6 +3,7 @@ import {readTravelPage} from './online-client.mjs';
 import {publicVenuePage,selection,visitNotes} from './travel-catalog.mjs';
 import {filterKey,permitSearch,venueIdentity} from './travel-place-keys.mjs';
 import {freshPlace,areaOf,atlasLabel,browseQuery,destinationArea,textKey,routeQuery} from './travel-query.mjs';
+import {stopLabels,visitCard} from './travel-visit.mjs';
 import {travelTopics} from './travel-topics.mjs';
 
 let gate;
@@ -95,7 +96,11 @@ async function alongRoute(catalog,{route,topics,keys},stop,seen){
 // additional pages. Distinguish a miss from loss of connectivity.
 export async function queryPlaces(catalog,request,signal,seen){
   signal?.throwIfAborted();
-  const spec=request&&plan(request);
+  const labels=request?.kind==='visit'&&stopLabels(request);
+  if(request?.kind==='visit'&&!labels)return {rows:[]};
+  if(labels)gate??=permitSearch(JSON.parse(readFileSync(new URL('./travel-search-allow.json',import.meta.url),'utf8')));
+  const approved=labels&&gate.approved('visit',labels);
+  const spec=approved?{keys:[approved]}:request&&plan(labels?{...request,kind:'suggest'}:request);
   if(!spec?.keys.length)return {rows:[]};
   const {keys,limit=6}=spec;
   const {nearPage}=request;
@@ -104,6 +109,13 @@ export async function queryPlaces(catalog,request,signal,seen){
   if(!catalog)return failure;
   try{
     return await readTravelPage(signal,async stop=>{
+      if(labels){
+        const batch=keys.slice(0,4);
+        const result=await catalog.search(batch,stop);
+        if(result?.local||!Array.isArray(result?.items)||result.items.length>batch.length*6)return failure;
+        const supplement=visitCard(result.items.filter(r=>batch.includes(r?.key)),request,approved);
+        return supplement?{rows:[],supplement}:{rows:[]};
+      }
       if(spec.identity){
         const result=await catalog.search(keys,stop);
         if(result?.local||!Array.isArray(result?.items)||result.items.length>6)return failure;

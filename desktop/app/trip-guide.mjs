@@ -129,7 +129,10 @@ function venueData(html){
         const pin=coordinates.every(v=>(typeof v==='number'||typeof v==='string')&&/^-?\d{1,3}(?:\.\d+)?$/.test(v))&&
           Math.abs(+coordinates[0])<=85&&Math.abs(+coordinates[1])<=180&&coordinates.some(v=>+v!==0);
         const description=typeof item.description==='string'?clean(item.description).slice(0,480):'';
+        const declaresMenu=list(item.hasMenu??item.menu).some(v=>
+          typeof v==='string'?/^(?:https:\/\/|\/[^/])\S{1,2048}$/i.test(v):v?.['@type']==='Menu');
         const venue={name,address:address.slice(0,260),hours:hours.join(' · ').slice(0,240),
+          ...declaresMenu&&{declaresMenu:true},
           ...description&&{description},
           ...pin&&{coordinates:coordinates.join(', ')}};
         venues.set(JSON.stringify([name,address,venue.coordinates]),venue);
@@ -167,7 +170,7 @@ export function createTripGuideReader(options={}){
       // Return text immediately. The renderer can ask for this exact set
       // of checked candidates without receiving or supplying any CDN URLs.
       if(!guide.body&&!data.venue&&!urls.length&&guide.title===page.url.hostname)throw Error('未读到公开地点。');
-      const preview={...guide,...data,body:guide.body.slice(0,16000),images:[]};
+      const preview={...guide,...data,pageHost:page.url.hostname,body:guide.body.slice(0,16000),images:[]};
       if(urls.length&&!data.multiple){
         for(const [key,entry] of galleries)if(entry.until<=Date.now())galleries.delete(key);
         if(galleries.size>=12)galleries.delete(galleries.keys().next().value);

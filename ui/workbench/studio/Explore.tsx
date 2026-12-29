@@ -29,6 +29,7 @@ import {placeFit,placeService} from '../../../src/data/tripBookings';
 import {Mark} from './StudioTools';
 import {compactDate} from './Schedule';
 import {guideAlbum} from '../../../src/data/atlasGuide';
+import {DiningEvidence,usePlannedPlace,VisitIntro} from './PlannedPlace';
 import {GuideReferences,useVisitGuide,VisitGuide,VisitSupplement} from './VisitGuide';
 import {Gallery,Picture,PlaceCover,useGuide} from './Pictures';
 import {useStudio,message,useTripSearch} from './context';
@@ -40,7 +41,7 @@ export function PlaceTile({place,choose}:{place:StudioPlace;choose?:{label:strin
   const info=place.profile;
   const dialogue=studio.turns.some(t=>t.id===place.turn&&t.dialogue);
   const fee=info.fee?.trim(),hours=publicHours(info)?.trim();
-  const showVisit=place.suggested&&!placeService(place)&&(fee||hours||!place.capture&&!dialogue&&info.ideaProof!==undefined);
+  const showVisit=place.suggested&&!placeService(place,plan)&&(fee||hours||!place.capture&&!dialogue&&info.ideaProof!==undefined);
   const title=placeTitle(place);
   const summary=place.capture?.fields.includes('intro')?info.intro:place.summary||info.play||info.intro;
   const pass=!visit?routeArrival(plan,place.key):undefined;
@@ -210,7 +211,9 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
     facts.current?.focus({preventScroll:true});
     facts.current?.scrollIntoView({block:'start'});
   };
-  const album=visit?guideAlbum(photos,visit.photos,first):photos;
+  const supplement=usePlannedPlace(place,scheduled);
+  const original=visit?guideAlbum(photos,visit.photos,first):photos;
+  const album=!original.length&&supplement?.photo?[supplement.photo]:original;
   const [overview,showOverview]=useState<{key:string;text:string}>();
   const {lat,lon,placeId}=place.point;
   useEffect(()=>{
@@ -226,7 +229,7 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
   const box=useRef<HTMLDivElement>(null);
   useLayoutEffect(()=>{if(box.current)box.current.scrollTop=current.top},[current]);
   const back=()=>stack.length>1?set(prev=>prev.slice(0,-1)):close();
-  const service=placeService(place),restaurant=service==='food',hotel=service==='stay',station=/车站|站点|駅/.test(place.kind);
+  const service=placeService(place,plan),restaurant=service==='food'||!!supplement?.dining,hotel=service==='stay',station=/车站|站点|駅/.test(place.kind);
   const fit=placeFit(place,studio,plan);
   const address=p.address?.trim()||(!place.capture?.fields.includes('address')&&guide?.address);
   const personal=visitPin(plan,place.point);
@@ -278,12 +281,14 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
         </button>)}
         {visit?<VisitGuide guide={visit} onFacts={showFacts}>{recommendation}</VisitGuide>:recommendation}
         <VisitSupplement place={place}/>
+        {restaurant&&<DiningEvidence key={place.key} place={place} entry={supplement?.dining}/>}
         {proof&&article&&<details className="qds-sources">
           <summary>{proof.matched?'玩法依据 · 已对照原文':'玩法依据 · 原文待复核'}</summary>
           <p>{proof.quote}</p>
           <a href={article[2]} target="_blank" rel="noreferrer">{article[1]} ↗</a>
         </details>}
         {p.season&&<p><b>最佳时节　</b>{p.season}</p>}
+        {!p.intro&&!p.history&&!guide?.summary&&!excerpt&&<VisitIntro intro={supplement?.intro}/>}
         {(p.intro||p.history||guide?.summary||excerpt)&&<><h3>{p.history?'简介与由来':'关于这里'}</h3>
           <p>{p.intro||guide?.summary||excerpt}</p>{p.history&&<p>{p.history}</p>}
           {!p.intro&&!p.history&&<a className="qds-meta" target="_blank" rel="noreferrer" href={guide?.summary&&guide.summarySource||pointUrl(place.point)}>

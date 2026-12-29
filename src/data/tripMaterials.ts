@@ -24,7 +24,7 @@ export interface TripOriginal {
 // Detected text is a transient input to local matching. newOriginal never
 // copies it into the note, an Agent prompt or the shared catalogue.
 export type GuidePreview={title:string;body:string;images:string[];summary:boolean;partial:boolean;photoKey?:string;description?:string;
-  venue?:{name:string;address:string;hours:string;coordinates?:string;description?:string};multiple?:boolean};
+  pageHost?:string;venue?:{name:string;address:string;hours:string;coordinates?:string;description?:string;declaresMenu?:boolean};multiple?:boolean};
 export function guideLink(value:string){
   const raw=pastedShare(value)?.url;
   if(raw)return publicImageLink(raw.replace(/^http:/iu,'https:'));

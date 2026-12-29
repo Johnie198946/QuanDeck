@@ -8,7 +8,7 @@ import {planChecks} from './travel-plan-checks.mjs';
 const line=(s,n=160)=>typeof s==='string'?s.replace(/\s+/g,' ').trim().slice(0,n):'';
 const clock=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const validEvent=e=>Array.isArray(e)&&clock.test(e[0])&&clock.test(e[1])&&e[0]<e[1]&&
-  ['visit','train','bus','walk','car','bike','flight','boat'].includes(e[2])&&!!line(e[3]);
+  ['visit','meal','train','bus','walk','car','bike','flight','boat'].includes(e[2])&&!!line(e[3]);
 const usable=d=>Array.isArray(d?.events)&&d.events.length>0&&d.events.length<=24&&d.events.every(validEvent);
 
 // The first closed title arrives before the directions, description and place
@@ -166,6 +166,7 @@ function guide({shape,planning,scheduled,info},first,last){
   return [
     '你只负责此段草稿。全程 '+planning.total+' 天，这次只排第 '+first+(last===first?'':' 至 '+last)+' 天，按天序直接写 JSON，逐日写完再写下一天。开头必须是',
     '{"days":[{"n":'+first+',"events":[["HH:MM","HH:MM","visit","活动","起点","目的地全名","一句玩法","想去的编号或空串"]],"name":"当日主题","base":"住宿区域或空串","food":"用餐建议","tip":"提醒"}],"answer":"简短说明"}',
+    '用餐也写 visit，活动写明早餐、午餐、晚餐或茶点。已知具体店铺时目的地用含分店的全名，未定时留空。',
     '想去名单是用户已收藏的本次地点。用原编号和原名，就近串联，按全程分配，优先用户明确指定的日期。除交通、用餐、住宿或用户要求外不另起推荐。' + (last===planning.total?'没排进的说明原因。':'后续天留给下一段。'),
     planning.total>2?'本段结束后还剩 '+(planning.total-last)+' 天。先按全程想做的事和返程倒推各地住几晚，接续上段终点，避免过早返城。收藏不等于旅行的全部需求。'+
       '用户指定的体验可在沿线分日完成，写明具体站点、时段和往返。天气备选要有启用条件。除非明确要求留白，不用整天自由活动、重复行程或整理行李填天数。':'',
@@ -186,14 +187,14 @@ function knownStop(shape,e){
   const marked=shape.places.find(p=>p[0]===e[7]);
   return marked&&(!name||same.includes(marked))?marked:same.length===1?same[0]:undefined;
 }
-function visitPlace(shape,e){
+function visitPlace(shape,e,meal=false){
   const known=knownStop(shape,e),name=line(e[5]);
   if(known||e[2]!=='visit'||!publicName(name)||shape.places.length>=36||
     shape.places.some(p=>sameDestination(p,name))||
     /酒店休息|待定|未定|住宿区|午餐|晚餐|机场手续|自宅|附近|周边|周辺|一带|一帯|^酒店$|^住宿$/.test(name))return known;
   const id='v'+(shape.places.length+1);
   if(shape.places.some(p=>p[0]===id))return;
-  const added=readTravelReceipt({places:[[id,name,shape.area,'',line(e[6])]]});
+  const added=readTravelReceipt({places:[[id,name,shape.area,meal?'餐饮':'',line(e[6])]]});
   if(!added.places[0]||!added.profiles[0])return;
   shape.places.push(added.places[0]);
   shape.profiles.push(added.profiles[0]);
@@ -211,7 +212,10 @@ function append(shape,days){
   for(const day of days){
     const events=day.events.map(e=>{
       const row=e.slice(0,8);
-      row[7]=visitPlace(shape,e)?.[0]||'';
+      // Only the explicit meal alias is accepted. Keep the stored schema and
+      // saved identities unchanged, including the generic, unbound lunch slot.
+      if(row[2]==='meal')row[2]='visit';
+      row[7]=visitPlace(shape,row,e[2]==='meal')?.[0]||'';
       return row;
     });
     const cleaned=readTravelReceipt({places:shape.places,days:[{...day,events}]}).days[0];

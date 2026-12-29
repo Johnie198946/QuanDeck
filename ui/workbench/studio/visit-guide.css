@@ -22,3 +22,7 @@
   .qds-atlas-guide li{gap:8px}
   .qds-atlas-guide li p{font-size:14px}
 }
+
+.qds-dining-check{display:flex;align-items:center;gap:8px;margin:12px 0 6px;flex-wrap:wrap}
+.qds-dining-check input{box-sizing:border-box;flex:1 1 200px;min-width:0;width:100%;font:inherit;padding:8px 10px;color:inherit;background:transparent;border:1px solid var(--qr-line);border-radius:8px}
+.qds-dining-check input:focus-visible{outline:2px solid var(--qr-info);outline-offset:2px}

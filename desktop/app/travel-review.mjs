@@ -308,8 +308,10 @@ export function mergeReview(before,result,expected=0){
  for(const pair of result.patches){
   if(!Array.isArray(pair))return null;
   const [day,newDay]=pair,id=+day-1;
-  if(!Number.isInteger(id)||seen.has(id)||id<0||id>=count||!newDay?.name||!Array.isArray(newDay.events)||!newDay.events.length||newDay.events.length>22||!newDay.events.every(itemOk))return null;
-  seen.add(id);plan.days[id]=newDay;
+  if(!Number.isInteger(id)||seen.has(id)||id<0||id>=count||!newDay?.name||!Array.isArray(newDay.events)||!newDay.events.length||newDay.events.length>22)return null;
+  const events=newDay.events.map(e=>Array.isArray(e)&&e[2]==='meal'?[e[0],e[1],'visit',...e.slice(3)]:e);
+  if(!events.every(itemOk))return null;
+  seen.add(id);plan.days[id]={...newDay,events};
  }
  if(count>before.days.length){
   for(let i=before.days.length;i<count;i++)if(!seen.has(i))return null;
@@ -327,7 +329,7 @@ export function mergeReview(before,result,expected=0){
   plan[k]=copy
  }
  const added=new Set(array(plan.places).map(p=>p[0]).filter(id=>!array(before.places).some(p=>p[0]===id)));
- const updated=new Set(result.patches.flatMap(([,d])=>d.events.filter(e=>e[2]==='visit').map(e=>e[7])));
+ const updated=new Set([...seen].flatMap(i=>plan.days[i].events.filter(e=>e[2]==='visit').map(e=>e[7])));
  for(const profile of array(result.profiles)){
   if(!profile?.id)continue;
   if(!added.delete(profile.id)){

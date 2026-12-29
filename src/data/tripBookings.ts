@@ -8,7 +8,7 @@ import {hashText} from './contentHash';
 
 export type Service='food'|'stay'|'transport';
 export const serviceNames={transport:'交通',stay:'住宿',food:'餐饮'};
-const dining=/餐|食堂|美食|小吃|料理|咖啡|甜品|甜点|面馆|面包店|茶室|茶馆|酒吧|用膳|午饭|晚饭|レストラン|喫茶|カフェ|restaurant|dining|food|bakery|dessert|caf[eé]|bistro/i;
+const dining=/餐|食堂|美食|小吃|料理|咖啡|甜品|甜点|面馆|面包店|茶室|茶馆|茶楼|面家|菜馆|食事処|酒吧|用膳|午饭|晚饭|レストラン|喫茶|カフェ|restaurant|dining|food|coffee|bakery|dessert|caf[eé]|bistro/i;
 const lodging=/酒店|住宿|宾馆|旅馆|旅店|旅舍|客栈|旅館|民宿|度假村|飯店|飯宿|ホテル|hotel|hostel|lodging|ryokan|resort|guest\s*house/i;
 const generic=/^(?:当地|附近|自由|自行|安排|享用|简单|解决|前往|预留|办理|回到|返回|到达|入住|酒店内|酒店|饭店|旅馆|周边|在|可选|待定|午间|晚间|含|第[一二三四五六七八九十\d]+天|[\s·:：])*(?:早午餐|早餐|早饭|午餐|午饭|用餐|餐饮|吃饭|晚餐|晚饭|下午茶|夜宵|午休|简餐|餐厅|餐馆|酒店|住宿|入住|旅馆|住宿区|住处|hotel|breakfast|lunch|dinner)(?:及休息|和休息|时间|自理|待选|待定|待确认|安排|附近|休息|区|[（(].*[)）])?$/i;
 
@@ -19,9 +19,18 @@ export function venueCategory(kind:string,title:string):'food'|'stay'|undefined{
   if(dining.test(title))return 'food';
   if(lodging.test(title))return 'stay';
 }
-export function placeService(p:StudioPlace){
+// Keep old trips usable even if the planner only classified the visit. Never
+// turn a transfer, a named attraction or an unbound meal into a merchant.
+export function diningActivity(title:string){
+  return /早茶|下午茶|茶点|夜宵|早午饭|(?:品尝|吃|喝|享用|选购|挑选).{0,20}(?:茶|面|点心|糕点|菓子|洋食|定食|小食|甜食|烤肉|寿司|火锅|披萨|汉堡|盖饭)/u.test(title);
+}
+function boundMeal(p:StudioPlace,item:TripItem){
+  return !p.kind.trim()&&item.journey?.mode==='visit'&&item.journey.placeKey===p.key&&
+    (item.category==='food'||item.category==='activity'&&diningActivity(item.title));
+}
+export function placeService(p:StudioPlace,plan?:TripPlan,item?:TripItem){
   if(generic.test(p.name.trim())||/^(?:待定|未定|待选|自选|附近|可选)[的\s]*(?:餐厅|住宿|酒店|餐馆|住处)/.test(p.name))return;
-  return venueCategory(p.kind,p.name);
+  return venueCategory(p.kind,p.name)??((item?boundMeal(p,item):plan?.days.some(d=>d.items.some(t=>boundMeal(p,t))))?'food':undefined);
 }
 export function currentRecommendation(studio:Studio,t:StudioTurn){
   return !t.dismissed&&!t.workspace&&!t.reference&&!t.work&&(!t.channel||t.channel==='travel')&&sameTripOwner(studio,t)&&
@@ -59,7 +68,7 @@ export function placeFit(p:StudioPlace,s:Studio,plan?:TripPlan){
   const fit=p.profile.fit;
   const t=s.turns.find(t=>t.id===(p.fitTurn??p.turn));
   if(!t||!currentRecommendation(s,t))return;
-  const category=placeService(p);
+  const category=placeService(p,plan);
   const target=t.bookingFor?.category===category?t.bookingFor:undefined;
   if(!fit&&!target?.item)return;
   const reason=fit?.reason??'按所选时段推荐';
@@ -102,7 +111,7 @@ export function bookingRow(item:TripItem,day:number,places:StudioPlace[]):Bookin
   const previous=item.confirmedBooking?{day,item,category:'other' as const,needsChoice:false}:undefined;
   if(movement||item.category==='transport'||/^(?:返回|回到|走回|回程|前往|离开|途经|退房|寄存|取行李|接送|步行至|抵达住宿区)/.test(item.title))return previous;
   const place=j?.placeKey?places.find(p=>p.key===j.placeKey):undefined;
-  const service=place&&placeService(place);
+  const service=place&&placeService(place,undefined,item);
   const slot=generic.test(item.title.trim())&&venueCategory('',item.title);
   const category=slot||(item.category==='food'||item.category==='stay'?item.category:service||
     (!item.category||item.category==='other'?venueCategory('',item.title):undefined));

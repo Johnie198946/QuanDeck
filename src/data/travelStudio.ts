@@ -6,7 +6,7 @@ import {outlineStage} from './requestRouting';
 import {editContext,withPlaceDetails} from './tripEdits';
 import {tripWindow} from './tripBrief';
 import {whereSummary} from './maps/tripWhere';
-import {venueCategory} from './tripBookings';
+import {diningActivity,venueCategory} from './tripBookings';
 import {priorEditorChange,tripMemory,tripStatements,sameTripOwner,ideaItinerary} from './tripContinuity';
 import {currentReminder} from './tripReminders';
 import {suspectWalkSources} from './maps/walkEvidence';
@@ -576,6 +576,7 @@ export function nearbyPlaces(place:StudioPlace,places:StudioPlace[],history:stri
 function activityType(kind:string,title:string):TripItem['category']{
   if(/早餐|晚餐|午餐|用餐|吃饭|午饭|晚饭|美食|小吃|料理/.test(title))return 'food';
   if(/取景|拍摄|摄影|购物|观景|打卡|逛街/.test(title))return 'activity';
+  if(!kind&&diningActivity(title))return 'food';
   return /车站|铁路|公交|机场|交通|駅/.test(kind)?'transport':
     venueCategory(kind,title)??(/入住/.test(title)?'stay':'activity');
 }

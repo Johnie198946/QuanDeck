@@ -11,6 +11,7 @@ import {PlaceIllustration} from './PlaceIllustration';
 import {guidePhotos,placeAlbum,usePlaceCover,viewPhotoId,type ViewPhoto} from './placeCovers';
 import {acquireNotePicture} from '../../../src/components/knowledge/NoteThumbnail';
 import {useStudio} from './context';
+import {usePlannedPlace} from './PlannedPlace';
 import {sceneHint} from '../../../src/data/placeContinuity';
 import {useEffect,useRef,useState,useSyncExternalStore,type ReactNode} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
@@ -124,8 +125,10 @@ export function PlaceCover({place,children,count,compact,preview,placeArt}:{plac
   const attached=turn?.dialogue&&!turn.stopped&&!turn.dismissed&&linked?.[0];
   const ref=areaImage(place);
   const area=ref&&!broken.includes(ref.url)&&ref;
-  const backup=selected||local[0]||attached||area||(!turn?.dialogue&&(cover?.wiki||cover?.preview));
-  const missing=visible&&enabled&&online&&!google&&!backup&&(place.added?.lookup||canFindCover(turn));
+  const original=selected||local[0]||attached||area||(!turn?.dialogue&&(cover?.wiki||cover?.preview));
+  const extra=usePlannedPlace(place,visible&&enabled&&!original&&!google)?.photo;
+  const backup=original||extra&&!broken.includes(extra.url)&&extra;
+  const missing=visible&&enabled&&online&&!google&&!original&&(place.added?.lookup||canFindCover(turn));
   const delay=cover?.searching&&!cover.issue?800:0;
   useEffect(()=>{
     if(!missing||!cover)return;
@@ -140,7 +143,7 @@ export function PlaceCover({place,children,count,compact,preview,placeArt}:{plac
     {turn?.dialogue&&!placeArt?<CategoryCover place={place} loading={!!(backup||google)}/>:<PlaceIllustration place={place}/>}
     {!active&&backup&&<SourceImage key={backup.url} photo={backup} alt={place.name} cover={visible} shared={!!place.profile.catalogAt||atlasCover(backup.url)}
       dialogue={turn?.dialogue} onReady={turn?.dialogue&&!local.length&&backup!==area?()=>rememberDialogueCover(note.id,place,backup):undefined}
-      fail={()=>{if(enabled)fail(backup.url);skip(old=>old.includes(backup.url)?old:[...old,backup.url])}}/>}
+      fail={()=>{if(enabled&&backup!==extra)fail(backup.url);skip(old=>old.includes(backup.url)?old:[...old,backup.url])}}/>}
     {google&&<SourceImage key={google.url} photo={google} alt={place.name} cover searchThumb={google===recent} onReady={()=>showMap(google.url)}
       fail={()=>{showMap('');if(google===recent)skip(old=>[...old,google.url]);else fail(google.url)}}/>}
     {count&&local.length>1&&!active&&<small><Icon name="picture" size={12}/>{local.length}</small>}

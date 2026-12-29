@@ -22,11 +22,21 @@ export type AtlasRow={
   name:string;local:string;kind:string;region:string;reason:string;play:string;source:string;
   point?:[number,number];photo?:TravelPhotoRef|null;recorded:number;
 };
-export type AtlasSearch={question:string;area?:string;kind:'chat'|'material'|'suggest'|'near'|'guide';center?:string;nearPage?:number};
-export type AtlasReply={rows:AtlasRow[];guide?:VisitNotes;city?:string;nextNearPage?:number;route?:string[];missing?:string[];unavailable?:boolean;secluded?:boolean;labels?:string[]};
+export type VisitCard={
+  catalog?:string;
+  intro?:{text:string;source:string;credit:string;license?:string;adapted?:boolean};
+  photo?:TravelPhotoRef;
+  dining?:{city:string;name:string;branch:string;site:string;menu:string;checked:string;
+    scope:'branch'|'shared'|'description';description:string};
+};
+export type AtlasSearch={food?:boolean;anchor?:[number,number];question:string;area?:string;kind:'chat'|'material'|'suggest'|'near'|'guide'|'visit';center?:string;nearPage?:number};
+export type AtlasReply={rows:AtlasRow[];supplement?:VisitCard;guide?:VisitNotes;city?:string;nextNearPage?:number;route?:string[];missing?:string[];unavailable?:boolean;secluded?:boolean;labels?:string[]};
 export type AtlasReader=(input:AtlasSearch)=>Promise<AtlasReply>;
 
-export function permittedLookup({kind,question,center}:AtlasSearch){
+export function permittedLookup({kind,question,center,area}:AtlasSearch){
+  if(kind==='visit')return !!area&&area.length<=64&&!hasSecret(area)&&!isLocalOnly(area)&&
+    question.length>=2&&question.length<=64&&!hasSecret(question)&&!isLocalOnly(question)&&
+    !/https?:|[\r\n@]/i.test(question+area);
   if(kind==='near')return !!center;
   if(kind==='guide')return !!center&&center.startsWith('https://')&&center.length<=1200&&
     question.length>=2&&question.length<=78&&!hasSecret(question)&&!isLocalOnly(question);

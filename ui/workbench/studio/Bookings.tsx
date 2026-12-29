@@ -124,7 +124,7 @@ export function Bookings({memory}:{memory:BookingView}){
   const last=[...studio.turns].reverse().find(t=>currentRecommendation(studio,t)&&t.result&&
     (hasStudioFlights(t.result.shape)||t.result.shape.places.length));
   const [service,setService]=useState<Service>(()=>memory.service??(last?.result&&hasStudioFlights(last.result.shape)?'transport':
-    batch.map(placeService).find(Boolean)??'transport'));
+    batch.map(p=>placeService(p,plan)).find(Boolean)??'transport'));
   const [slot,pick]=useState(memory.slot);
   const [working,save]=useState(false);
   const [limit,more]=useState(3);

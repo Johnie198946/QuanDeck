@@ -10,6 +10,7 @@ export const APP_FILES = new Set([
   'agent-tool-library.mjs', 'agent-toolkit.mjs', 'ego-browser-rules.mjs', 'trip-mcp.mjs',
   'online-client.mjs', 'online-materials.mjs', 'material-index.mjs', 'travel-catalog.mjs', 'travel-timing.mjs', 'travel-topics.mjs', 'travel-query.mjs',
   'travel-outline.mjs', 'travel-place-keys.mjs', 'travel-search.mjs', 'travel-search-allow.json',
+  'travel-visit.mjs',
   'device-keys.mjs', 'secure-envelope.mjs', 'protected-attachments.mjs', 'protected-backup.mjs',
   'workspace-protection.mjs', 'workspace-database.mjs', 'folder-identity.mjs',
   'chat-channels.mjs', 'travel-dialogue.mjs', 'travel-recommendations.mjs', 'travel-publications.json', 'window-updates.mjs',

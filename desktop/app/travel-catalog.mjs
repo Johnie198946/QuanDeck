@@ -42,6 +42,10 @@ function url(s){
   return href;
 }
 
+export function publicMenuPage(value){
+  const href=url(value);
+  if(href.startsWith('https://')&&!/\.(?:jpe?g|png|webp|gif|svg)(?:[?#]|$)/i.test(href))return href;
+}
 export function publicVenuePage(value){
   const href=url(value);
   if(href.startsWith('https://')&&!/\.(?:pdf|jpe?g|png|webp|gif|svg)(?:[?#]|$)/i.test(href))return href;
