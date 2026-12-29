@@ -23,8 +23,13 @@ export function LaunchScreen({ label = '正在启动', error, onRetry, ref, exit
 }) {
   return <main ref={ref} className="qd-launch" data-failed={error ? '' : undefined} inert={exiting}>
     <div className="qd-launch-scene">
-      <div className="qd-signal-current" aria-hidden="true"/>
-      <SignalCore/>
+      <div className="qd-launch-system">
+        <div className="qd-signal-current" aria-hidden="true"/>
+        <SignalCore/>
+        {/* Chromium mirrors the OffscreenCanvas pixel dimensions to this
+            placeholder before hydration. Only the worker owns its size. */}
+        <canvas aria-hidden="true" className="qd-signal-field" suppressHydrationWarning/>
+      </div>
       <div className="qd-launch-copy">
         <strong>QuanDeck</strong>
         {error ? <>

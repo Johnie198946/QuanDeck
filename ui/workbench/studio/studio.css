@@ -461,14 +461,6 @@ dialog.qds-export[open]{width:min(460px,95vw);padding-bottom:18px}
 .qds-export>button small{font-size:12px;line-height:1.55;text-align:right}
 .qds-export>button>svg{flex:none}
 
-.qds-project-choice{display:grid;min-width:0;gap:8px;margin:8px 0 14px;border:1px solid var(--qr-line);border-radius:16px;padding:14px 16px;background:var(--qr-surface);font-size:14px;line-height:1.5;overflow-wrap:anywhere}
-.qds-project-choice :is(.qds-match,form){display:grid;min-width:0;gap:6px}
-.qds-project-choice .qds-match+.qds-match{padding-top:10px;border-top:1px solid var(--qr-line)}
-.qds-project-choice .qds-match>span{color:var(--qr-copy)}
-.qds-project-choice .qds-match svg{display:inline-block;margin-right:6px;vertical-align:-2px}
-.qds-project-choice :is(.qds-actions,form){flex-wrap:wrap;gap:6px}
-.qds-project-choice small{font-size:12px;color:var(--qr-muted)}
-.qds-project-choice input{width:100%;min-width:0;background:var(--qr-canvas);border:1px solid var(--qr-line);padding:7px 10px;border-radius:9px;color:inherit}
 .qds-modal .qds-return{display:grid;gap:8px}
 .qds-modal .qds-return button{display:flex;align-items:center;gap:9px;min-width:0;padding:12px;text-align:left;color:inherit;background:var(--qr-subtle);border-radius:12px;overflow-wrap:anywhere}
 .qds-modal .qds-return button:hover{background:var(--qr-hover)}

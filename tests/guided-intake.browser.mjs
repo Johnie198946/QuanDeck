@@ -24,9 +24,9 @@ const waitSaved=(page,seed,count=1)=>page.waitForFunction(({key,seed,count})=>{
   const n=JSON.parse(localStorage.getItem(key))?.notes?.find(n=>n.studio?.seed===seed);
   return !!n?.studio?.turns[count-1]?.result;
 },{key,seed,count});
-async function check(id,run){
+async function check(id,run,reducedMotion='reduce'){
   if(process.env.QD_INTAKE_CASES&&!process.env.QD_INTAKE_CASES.split(',').includes(id))return;
-  const context=await browser.newContext({viewport:{width:1440,height:900},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:'reduce',serviceWorkers:'block'});
+  const context=await browser.newContext({viewport:{width:1440,height:900},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion,serviceWorkers:'block'});
   const page=await context.newPage();
   const errors=[],calls=[];
   page.setDefaultTimeout(9500);
@@ -491,6 +491,68 @@ try{
     assert.equal(s.projects.flatMap(p=>p.documents).length,0);
     assert.equal(calls.length,1);await fromNotes(n);
   });
+  await check('project-motion',async({page,seed,submit,choice,state,calls,shot,btn,fits})=>{
+    const [id]=await seed(['海湾行程','海湾旅行计划']);
+    await page.evaluate(async id=>{
+      const {analysisNoteId}=await import('/src/data/projectAnalysisIdentity.ts');
+      const {mutateKnowledge}=await import('/src/data/knowledgeStore.ts');
+      const {blankNote}=await import('/src/components/knowledge/noteDraft.ts');
+      const {emptyTripPlan,newTripDay}=await import('/src/data/tripPlan.ts');
+      const note=blankNote(analysisNoteId(id));
+      note.title='海湾行程';
+      note.projectTripPlan={...emptyTripPlan(note.title),days:Array.from({length:12},()=>newTripDay()),
+        schedule:{startDate:'2028-02-04',automaticIds:[],heldIdeaIds:[]}};
+      await mutateKnowledge(library=>library.notes.push(note));
+    },id);
+    const q='我过年想去海湾玩11天';
+    await submit(q);await choice.waitFor();
+    const rows=choice.locator('.qds-match');
+    assert.equal(await rows.count(),2);
+    assert.match(await choice.locator('.qds-choice-head').innerText(),/海湾.*11 天/);
+    const old=rows.filter({hasText:'海湾行程'});
+    assert.match(await old.innerText(),/请核对日期/);
+    assert.match(await old.innerText(),/2028-02-04 · 12 天/);
+    assert.equal(await rows.filter({hasText:'请核对日期'}).count(),1);
+    assert.deepEqual(await rows.evaluateAll(nodes=>nodes.map(n=>getComputedStyle(n).animationName)),['qds-choice-in','qds-choice-in']);
+    await choice.evaluate(n=>Promise.all(n.getAnimations({subtree:true}).map(a=>a.finished.catch(()=>{}))));
+    await shot('options');
+    const original=await state();
+    const resume=btn('继续原计划',old);
+    await resume.focus();await page.keyboard.press('Tab');
+    assert.equal(await btn('仅引用',old).evaluate(n=>n===document.activeElement),true);
+    const transform=()=>old.locator('.qpf-front').evaluate(n=>getComputedStyle(n).transform);
+    await choice.evaluate(n=>Promise.all(n.getAnimations({subtree:true}).map(a=>a.finished.catch(()=>{}))));
+    const open=await transform();
+    await btn('新建项目',choice).focus();
+    await choice.evaluate(n=>Promise.all(n.getAnimations({subtree:true}).map(a=>a.finished.catch(()=>{}))));
+    assert.notEqual(await transform(),open);
+    await resume.hover();
+    await choice.evaluate(n=>Promise.all(n.getAnimations({subtree:true}).map(a=>a.finished.catch(()=>{}))));
+    assert.equal(await transform(),open);
+    await shot('hover');
+    await btn('新建项目',choice).press('Enter');
+    await choice.getByLabel('新项目名称').press('Escape');
+    assert.equal(await choice.getByLabel('新项目名称').count(),0);
+    assert.deepEqual(await state(),original,'preview, hover, focus and cancel must not change project or note');
+    for(const width of [390,275,220]){
+      await choice.evaluate((n,width)=>{n.style.width=width+'px'},width);
+      await fits(choice);await fits(old);await shot('width-'+width);
+    }
+    await choice.evaluate(n=>n.style.removeProperty('width'));
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await resume.hover();
+    assert.equal(await choice.evaluate(n=>n.getAnimations({subtree:true}).length),0);
+    await page.evaluate(()=>{document.documentElement.dataset.motion='reduced'});
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await btn('关联项目',choice).hover();
+    assert.equal(await choice.evaluate(n=>n.getAnimations({subtree:true}).length),0);
+    await btn('暂不关联',choice).press('Enter');
+    await choice.waitFor({state:'hidden'});
+    const after=await state();
+    assert.equal(after.projects.length,2);
+    assert.equal(after.notes.find(n=>n.studio?.seed===q).studio.work,undefined);
+    assert.equal(calls.length,1);
+  },'no-preference');
   await check('numbers',async({page,seed,submit,choice,state,calls,send,shot})=>{
     await seed(['海湾行程','海湾旅行计划']);
     const q='我想去海湾玩四天';

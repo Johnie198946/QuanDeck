@@ -2,6 +2,7 @@ import {createRoot} from 'react-dom/client';
 import {readPreferences} from './state/preferences';
 import {installPressMotion} from './components/ui/pressMotion';
 import {LaunchScreen} from './components/ui/LaunchScreen';
+import {startLaunchField} from './components/ui/launchField';
 
 // Keep the selection panel independent of the project, agent and note UI.
 async function start() {
@@ -21,6 +22,9 @@ async function start() {
     createRoot(document.getElementById('root')!).render(<ExternalSelectionToolbar/>);
     return;
   }
+  // The HTML shell is already visible. Don't wait for the workbench or IPC.
+  const disposeField = startLaunchField();
+  import.meta.hot?.dispose(() => disposeField?.());
   const {startWorkbench} = await import('./startWorkbench');
   return startWorkbench(applyMotion);
 }

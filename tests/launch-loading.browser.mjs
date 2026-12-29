@@ -41,7 +41,7 @@ async function checkHomePalette(page, welcome) {
     ['.qh-project-notes h2 svg', 'color', 'rgb(151, 110, 81)'],
     ['.qh-create-project svg', 'color', 'rgb(152, 68, 33)'],
     ['.qhb-first-task > svg', 'color', 'rgb(102, 102, 102)'],
-    ['.qh-week button[aria-pressed=true]', 'backgroundColor', ink],
+    ['.qh-week button[aria-pressed=true]', 'backgroundColor', 'rgb(0, 0, 0)'],
     ['.qh-home-add', 'backgroundColor', ink],
     ['.qr-schedule-add', 'backgroundColor', ink],
     ['.qds-capture-action', 'backgroundColor', ink],
@@ -67,11 +67,22 @@ await withBrowser(async newPage => {
 
   const toolbar = await fixture({viewport:{width:146,height:44}});
   const assets = [];
-  toolbar.on('request', r => { if (/corona|currents|startWorkbench/.test(r.url())) assets.push(r.url()); });
+  toolbar.on('request', r => { if (/corona|currents|launchField\.worker|startWorkbench/.test(r.url())) assets.push(r.url()); });
   await toolbar.goto(origin + '/?selection-toolbar');
   await toolbar.getByRole('toolbar',{name:'端外选段操作'}).waitFor();
   assert.deepEqual(assets, [], 'transparent selection toolbar must skip the launch art and workbench');
   await toolbar.close();
+
+  const fallback = await fixture({viewport:{width:390,height:760}});
+  await fallback.addInitScript(() => {
+    window.quandeckDesktop = {platform:'darwin', bootstrap:()=>new Promise(()=>{})};
+    Object.defineProperty(HTMLCanvasElement.prototype,'transferControlToOffscreen',{value:undefined});
+  });
+  await fallback.goto(origin);
+  await fallback.waitForFunction(() => document.getAnimations().some(a => a.animationName === 'qd-wave-near'));
+  assert.ok((await motion(fallback)).some(([name]) => name === 'qd-wave-far'));
+  assert.equal(await fallback.locator('.qd-launch').evaluate(n => n.scrollWidth === n.clientWidth),true);
+  await fallback.close();
 
   const desktop = await fixture();
   await desktop.addInitScript(() => {
@@ -112,8 +123,33 @@ await withBrowser(async newPage => {
   // commits happen before the browser gets a chance to paint a frame.
   await desktop.waitForFunction(() => document.querySelector('.qd-launch [role=status]') &&
     document.getAnimations().some(a => a.animationName === 'qd-signal-turn' && a.currentTime > 0));
+  // Keep the desktop store blocked until the view actually moves. The mark
+  // turning alone is insufficient: both flanks and the orbit must change.
+  await desktop.evaluate(() => {
+    const canvas = document.querySelector('.qd-signal-field');
+    const sample = document.createElement('canvas');
+    sample.width = 160; sample.height = 96;
+    const ctx = sample.getContext('2d',{willReadFrequently:true});
+    window.fieldFrame = () => {
+      ctx.clearRect(0,0,160,96);
+      ctx.drawImage(canvas,0,0,160,96);
+      const bytes = ctx.getImageData(0,0,160,96).data;
+      return bytes.some(x=>x) ? sample.toDataURL() : '';
+    };
+    const waves = document.querySelector('.qd-signal-current');
+    window.waveFrame = () => ['::before','::after'].map(p=>getComputedStyle(waves,p).transform);
+    window.initialWaves = window.waveFrame();
+  });
+  await desktop.waitForFunction(() => (window.startField = window.fieldFrame()) !== '');
+  await desktop.waitForFunction(() => window.waveFrame().every((t,i)=>t!==window.initialWaves[i]) &&
+    window.fieldFrame() !== window.startField);
+  await desktop.setViewportSize({width:980,height:650});
+  await desktop.waitForFunction(() => document.querySelector('.qd-signal-field').width === 980);
+  await desktop.setViewportSize({width:1200,height:730});
+  await desktop.waitForFunction(() => document.querySelector('.qd-signal-field').width === 1200);
   await desktop.evaluate(() => {
     window.launchNode = document.querySelector('.qd-launch');
+    window.surface = document.querySelector('.qd-signal-field');
     window.turn = document.getAnimations().find(a => a.animationName === 'qd-signal-turn');
     window.elapsed = window.turn.currentTime;
     window.startReading();
@@ -121,15 +157,19 @@ await withBrowser(async newPage => {
   await desktop.locator('.qd-launch [role=status]').filter({hasText:'正在打开工作台'}).waitFor();
   assert.equal(await desktop.evaluate(() =>
     document.querySelector('.qd-launch') === window.launchNode &&
+    document.querySelector('.qd-signal-field') === window.surface &&
     document.getAnimations().includes(window.turn) && window.turn.currentTime >= window.elapsed), true);
   const animations = await motion(desktop);
   assert.ok(animations.some(([name]) => name === 'qd-signal-turn'));
   assert.ok(animations.some(([name]) => name === 'qd-signal-orbit'));
+  assert.ok(animations.some(([name]) => name === 'qd-wave-near'));
+  assert.ok(animations.some(([name]) => name === 'qd-wave-far'));
   assert.ok(animations.every(([,iterations]) => Number.isFinite(iterations)));
   await shot(desktop, 'workbench');
   await desktop.evaluate(() => window.ready());
   await desktop.getByRole('alert').filter({hasText:'工作台读取失败'}).waitFor();
   assert.deepEqual(await motion(desktop), []);
+  assert.equal(await desktop.locator('.qd-signal-field').isVisible(),false);
   await desktop.evaluate(() => {
     window.retryRead = true;
     const observer = new MutationObserver(() => {
@@ -147,6 +187,7 @@ await withBrowser(async newPage => {
   await desktop.locator('.qh-schedule .qd-load-state').waitFor();
   await desktop.locator('.qd-launch').waitFor({state:'detached'});
   assert.equal(await desktop.evaluate(() => window.exitReady), true);
+  assert.ok(!desktop.workers().some(w=>w.url().includes('launchField.worker')));
   assert.equal(await desktop.locator('[data-welcome]').count(),0);
   await shot(desktop, 'schedule');
   await button(desktop, '帮你记').click();
@@ -207,6 +248,8 @@ await withBrowser(async newPage => {
     await run.goto(origin + '/?run=test');
     await run.locator('.qd-launch [role=status]').filter({hasText:'正在打开 Agent 会话'}).waitFor();
     assert.deepEqual(await motion(run), []);
+    assert.equal(await run.locator('.qd-signal-field').isVisible(),false);
+    assert.ok(!run.workers().some(w=>w.url().includes('launchField.worker')));
     assert.equal(await run.locator('.qd-runtime').count(),0);
     await run.evaluate(() => window.showRun());
     await run.getByRole('alert').filter({hasText:'会话读取失败'}).waitFor();

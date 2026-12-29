@@ -43,10 +43,10 @@ i.qdesk-folder{
 @media(prefers-reduced-motion:no-preference){
   html:not([data-motion=reduced]) .qdesk-folder>.qpf-sheet{transition:transform .81s linear(0,0.047,0.164,0.317,0.481,0.638,0.776,0.89,0.977,1.037,1.075,1.094,1.099,1.093,1.081,1.065,1.049,1.034,1.021,1.01,1.001,0.996,0.992,0.991,0.99,0.991,0.992,1)}
   html:not([data-motion=reduced]) .qdesk-folder>.qpf-front{transition:transform .81s linear(0,0.047,0.161,0.309,0.467,0.617,0.749,0.858,0.942,1.002,1.042,1.064,1.073,1.072,1.066,1.056,1.044,1.033,1.022,1.014,1.007,1.002,0.998,0.996,0.995,0.995,0.995,1)}
-  html:not([data-motion=reduced]) :is(.qdesk-name,.qpf-trigger):is(:hover,:focus-visible) .qpf-sheet{
+  html:not([data-motion=reduced]) :is(.qdesk-name,.qpf-trigger,[data-folder-preview]):is(:hover,:focus-visible,:has(:focus-visible)) .qpf-sheet{
     transform:translate(var(--px),var(--py)) rotate(var(--pa));transition-delay:var(--wait)
   }
-  html:not([data-motion=reduced]) :is(.qdesk-name,.qpf-trigger):is(:hover,:focus-visible) .qpf-front{
+  html:not([data-motion=reduced]) :is(.qdesk-name,.qpf-trigger,[data-folder-preview]):is(:hover,:focus-visible,:has(:focus-visible)) .qpf-front{
     transform:perspective(var(--qpf-depth,170px)) rotateX(-45deg)
   }
   html:not([data-motion=reduced]) :is(.qdesk-name:active,.qdesk-name[data-moving],.qpf-trigger[aria-expanded=true]) .qpf-sheet{
