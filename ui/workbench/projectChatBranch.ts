@@ -1,3 +1,4 @@
+import {isDefaultAcceptanceCriterion} from '../../src/data/taskBriefFields';
 import type { Snapshot } from '../../src/data/types';
 import type { ProjectBranch } from '../../src/data/projections/projectBranches';
 import { methodEvidence, progressEvidence } from '../../src/data/projections/analysisTaskEvidence';
@@ -13,7 +14,7 @@ export function branchFacts(snapshot: Snapshot, branches: ProjectBranch[], branc
     名称:branch.title, 父任务:branch.parentTitle, 状态:branch.status, 进度:branch.percent, 说明:branch.detail,
     最近记录:reported.map(c=>[c.activity,c.detail].filter(Boolean).join(' · ')),
     目标:method.summary || branch.item?.expected || branch.title,
-    验收标准:method.criteria,
+    验收标准:method.criteria.filter(text=>!isDefaultAcceptanceCriterion(text)),
     预期成果:branch.item?.expected,
     资料:[...method.files,...method.inputs.map(i=>[i.title,i.line && '第 '+i.line+' 行',i.original].filter(Boolean).join(' · '))],
     交付:branch.row.results.filter(r=>(r.record.itemId ?? undefined)===branch.itemId)

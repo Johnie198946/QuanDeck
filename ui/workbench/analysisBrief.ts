@@ -29,12 +29,13 @@ function draft(brief: Brief, result?: ProjectAnalysis) {
 
 export function hasProjectAnalyst() { return !!desktopHost()?.analyzeProject; }
 
-export async function generateBrief(projectId: string, name: string, brief: Brief, request: ProjectAssistantRequest, localOnly = false) {
+export async function generateBrief(projectId: string, name: string, brief: Brief, request: ProjectAssistantRequest, localOnly = false, onProvider?:(tool:string)=>void) {
   const analyze = !localOnly && desktopHost()?.analyzeProject;
   if (!analyze) return draft(brief);
   const result = await request.invoke(requestId => analyze({requestId,projectId, name, goal:brief.goal.trim(),
     information:'项目背景\n'+brief.background.trim()+'\n\n验收标准\n'+brief.criteria.trim()+'\n请为每项任务写明预期交付物。'}));
   if (!result?.sourceId || !result.summary?.trim() || !Array.isArray(result.tasks)) throw Error('项目分析结果不完整，请重试。');
+  if(result.provider)onProvider?.(result.provider);
   return draft(brief,result);
 }
 

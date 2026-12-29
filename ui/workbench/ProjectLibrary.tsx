@@ -1,3 +1,5 @@
+import {useContext} from 'react';
+import {DiscussionContext} from './projectDiscussion';
 import type {KnowledgeNote} from '../../src/data/knowledgeNotes';
 import type {projectWriting} from '../../src/data/projections/projectWriting';
 import {publicationArt} from '../../src/data/publicationArt';
@@ -38,6 +40,7 @@ function description(note:KnowledgeNote){
 export function ProjectLibrary({documents,notes,open}:{
   documents:Documents;notes:KnowledgeNote[];open:(id:string)=>void;
 }){
+  const discussion=useContext(DiscussionContext);
   const records=new Map(notes.map(n=>[n.id,n]));
   return <section className="qr-project-books" aria-label="关联的项目文档">
     <h2>项目文档 <small>{documents.length}</small></h2>
@@ -53,6 +56,8 @@ export function ProjectLibrary({documents,notes,open}:{
             <strong>{doc.title}</strong><span>{description(note)}</span>
           </span><Icon name="chevron-right" size={17}/>
         </button>
+        {discussion&&<button type="button" className="qr-book-source" aria-label={'问这份资料 '+doc.title} onClick={()=>discussion.select({resourceKey:'n:'+doc.id})}>
+          <Icon name="message" size={14}/>问这篇笔记</button>}
         {source&&<button className="qr-book-source" type="button" onClick={()=>open(source.id)} title={source.title}>
           <Icon name="link" size={13}/><span>原稿 · {source.title}</span></button>}
       </article>;

@@ -55,6 +55,7 @@ import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { formatInboxTime, inboxPausedExecution } from '../../src/data/projections/agentInboxData';
 import { pendingHandoffSubmission } from '../../src/data/reviewEvidence';
+import { ReplyAgent,replyIdentity } from '../../src/components/ui/ReplyAgent';
 import { AgentLogo } from '../../src/components/ui/AgentLogo';
 import { Icon, type IconName } from '../../src/components/ui/Icon';
 import { TaskPriorityStatus } from '../../src/components/ui/TaskPriorityStatus';
@@ -306,7 +307,7 @@ function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark,str
     {compact && previous && <TaskRoundTrail branch={branch} previous={previous} open={openReply}/>}
     {events.length ? !!visible.length && <ol className="qps-activity" aria-label={part==='history'?'此前的任务记录':'任务操作与结果'}>{visible.map(event=>{
       const agent=snapshot.agents.find(item=>item.id===event.agentId);
-      const name=event.actor==='user'?'我':event.actor==='agent'?agent?.name || event.tool || event.agentId || 'AI':'系统';
+      const name=event.actor==='user'?'我':event.actor==='agent'?replyIdentity({agent,provider:event.tool})?.agent.name || event.tool || event.agentId || 'AI':'系统';
       const files=event.files??[];
       const {label,icon}=activityLabels[event.kind];
       const showDetail=['progress','receipt','failure'].includes(event.kind);
@@ -320,9 +321,9 @@ function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark,str
       const resultPictures=event.delivery?.artifact?.attachments || result?.attachments;
       const resultPicture=resultPictures?.find(file=>/\.(png|jpe?g|webp|gif)$/i.test(file.name));
       return <li key={event.id} id={prefix+event.id} data-kind={event.kind} tabIndex={-1}>
-        <span className="qps-event-avatar" aria-hidden="true" data-actor={event.actor}>{event.actor==='agent'&&agent
-          ? <AgentLogo agent={agent} tool={event.tool} size={26}/>
-          : event.actor==='user'?<Icon name={icon} size={14}/>:<Icon name={event.actor==='agent'?'flask':'clock'} size={14}/>}</span>
+        <span className="qps-event-avatar" aria-hidden="true" data-actor={event.actor}>{event.actor==='agent'
+          ? <ReplyAgent agent={agent} provider={event.tool} size={26}/>
+          : event.actor==='user'?<Icon name={icon} size={14}/>:<Icon name="clock" size={14}/>}</span>
         <div className="qps-event-main"><header><strong>{name}</strong>{part==='result' ?
           <span className="qps-result-label">汇总结果</span> :
           !edition && <span className="qps-event-tag" data-kind={event.kind} title={event.title}><Icon name={icon} size={12}/>{label}</span>}
@@ -540,13 +541,14 @@ function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,selectedArtifa
   </button>;
 }
 
-export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,notes,openNote,schedules=[],openSchedule,openGuide,decision,pendingReviewReply,initialTab=0,initialReportId,initialReplyId,openTask,back,recordActions,management,managementArtifact }: Pick<Props,'snapshot'> & {
+export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askProject,cover,notes,openNote,schedules=[],openSchedule,openGuide,decision,pendingReviewReply,initialTab=0,initialReportId,initialReplyId,openTask,back,recordActions,management,managementArtifact }: Pick<Props,'snapshot'> & {
   notes:Pick<import('../../src/data/knowledgeNotes').KnowledgeNote,'id'|'title'>[];openNote:(id:string,todoId?:string)=>void;
   schedules?:import('../../src/data/projections/taskSchedule').TaskSchedule[];openSchedule?:(key:string,at:number)=>void;
   openGuide?:(key:string)=>void;
   decision?:ReturnType<typeof taskReviewFollowUp>;
   pendingReviewReply?:boolean;
   initialReplyId?:string;openTask:(target:TaskLinkTarget,from:{tab:number;replyId?:string;resultId?:string})=>void;back?:()=>void;
+  ask?:()=>void;
   management?:ReactNode; managementArtifact?:string; recordActions?: ReactNode; initialTab?:number; initialReportId?:string; branch: ProjectBranch; run?: AnalysisTaskRun; onClose: () => void; cover?:string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -754,6 +756,9 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,no
         {back&&<button type="button" className="qps-go-back" aria-label="返回上一项任务" onClick={()=>edits.leave(back)}>
           <Icon name="chevron-left" size={14}/>返回</button>}
         <span className="qps-task-path" title={path}><Icon name="folder" size={15}/><span>{path}</span></span>
+        {askProject&&<button type="button" className="qdt-ask-task" aria-label="问这项任务" title="问这项任务" onClick={()=>edits.leave(askProject)}>
+          <Icon name="message" size={15}/><span>问这项任务</span>
+        </button>}
         {!team && utilities}
         {team && <div className="qd-team-meta">
           <TaskStatus branch={branch}/>

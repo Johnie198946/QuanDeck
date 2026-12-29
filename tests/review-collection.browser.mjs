@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
 const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
+const browser=await chromium.launch(process.platform==='darwin'?{executablePath:(await import('node:os')).homedir()+'/.codex/browser-tests/chromium'}:{});
 const out=process.env.QUANDECK_UI_OUTPUT || '/tmp/qd-review-collection';
 await mkdir(out,{recursive:true});
 try{
@@ -197,6 +197,10 @@ try{
   await page.getByRole('button',{name:'项目任务总览',exact:true}).click();
   await page.locator('.qbr-summary tbody button').filter({hasText:'核对使用流程'}).click();
   await page.getByRole('region',{name:'项目任务',exact:true}).getByRole('tab',{name:'任务简述'}).waitFor();
+  // The saved reply belongs to the project, not the task. A task scope
+  // should hide it without dropping the collection or the delivery.
+  assert.equal(await collected.count(),0);
+  await chat.getByRole('button',{name:'移除任务范围'}).click();
   assert.equal(await collected.getByRole('button',{name:'已收藏',exact:true}).getAttribute('aria-pressed'),'true');
   await chat.locator('.qpc-delivery').getByRole('button',{name:'查看成果'}).click();
   const review=page.getByRole('dialog',{name:'验收成果'});
@@ -335,4 +339,4 @@ try{
   assert.deepEqual(errors,[]);
   console.log('PASS · attachment gallery, inline list paragraphs, criteria edit, live project progress, shared delete dialog, calendar, collection and review regression.');
 
-}finally{await browser.close();}
+}finally{try{await Promise.all(browser.contexts().map(context=>context.close()))}finally{await browser.close()}}

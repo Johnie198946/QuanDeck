@@ -6,9 +6,9 @@ export type AnalysisEngine = 'desktop' | 'browser' | 'local';
 export const engineDescription: Record<AnalysisEngine,string> = {desktop:'桌面 Agent', browser:'设备端 AI', local:'本地整理'};
 export interface AnalysisResultSummary { sectionCount: number; taskCount: number; output: string; outputCount: number }
 export interface AnalysisRecord extends AnalysisResultSummary {
-  schema: 1; engine: AnalysisEngine; at: string; revision: number; inputs: string[]; request?: string;
+  schema: 1; engine: AnalysisEngine; provider?:string; at: string; revision: number; inputs: string[]; request?: string;
 }
-export interface GenerationEvidence { markdown: string; inputs: string[]; engine: AnalysisEngine; request?: string }
+export interface GenerationEvidence { provider?:string;markdown: string; inputs: string[]; engine: AnalysisEngine; request?: string }
 export interface AnalysisCardData { summary: AnalysisResultSummary; record?: AnalysisRecord }
 type ProjectNote = KnowledgeNote & { projectAnalysisRecord?: AnalysisRecord };
 
@@ -43,7 +43,7 @@ export function summarizeAnalysis(markdown:string): AnalysisResultSummary | unde
 export function attachAnalysisRecord(note: KnowledgeNote, evidence: GenerationEvidence, at: string): KnowledgeNote {
   const summary = summarizeAnalysis(evidence.markdown);
   if (!summary) throw Error('生成结果缺少所需章节，正文还未写入。');
-  const result: ProjectNote = {...note,projectAnalysisRecord:{...summary,schema:1,at,revision:note.revision,engine:evidence.engine,inputs:[...evidence.inputs],request:briefRequest(evidence.request)}};
+  const result: ProjectNote = {...note,projectAnalysisRecord:{...summary,schema:1,at,revision:note.revision,engine:evidence.engine,provider:evidence.provider,inputs:[...evidence.inputs],request:briefRequest(evidence.request)}};
   return result;
 }
 

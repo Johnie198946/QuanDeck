@@ -3,7 +3,7 @@ import type { ResultRecord } from '../../src/data/results';
 import { taskDeliveries, legacyDeliveryAgent, type TaskDelivery } from '../../src/data/projections/projectTaskDeliveries';
 
 export interface TaskReport {
-  delivery:TaskDelivery; record:ResultRecord; author:string; agentId?:string;
+  delivery:TaskDelivery; record:ResultRecord; author:string; agentId?:string; tool?:string;
   state:string; version?:number; sourceTitles:string[];
 }
 
@@ -38,7 +38,7 @@ export function projectSpaceTaskReports(snapshot:Snapshot,taskId:string,itemId?:
       const source=ledger?.artifacts.find(row=>row.id===id);
       if(source)sourceTitles.push(source.title);
     }
-    return [{delivery,record:{...record,links},author,agentId:human?undefined:agentId,sourceTitles:[...new Set(sourceTitles)],
+    return [{delivery,record:{...record,links},author,agentId:human?undefined:agentId,tool:!human&&sessionId?snapshot.sessions[sessionId]?.runtime?.connection?.tool:undefined,sourceTitles:[...new Set(sourceTitles)],
       state:delivery.status==='已确认'?'已验收':delivery.status,version:art?.version}];
   });
 }

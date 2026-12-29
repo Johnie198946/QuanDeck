@@ -1,4 +1,5 @@
-import {useState} from 'react';
+import {DiscussionContext} from './projectDiscussion';
+import {useContext,useState} from 'react';
 import {Icon} from '../../src/components/ui/Icon';
 import type {KnowledgeNote} from '../../src/data/knowledgeNotes';
 import type {Snapshot} from '../../src/data/types';
@@ -34,6 +35,7 @@ type Props={
   read:(id:string)=>void; show:(row:ProjectResult)=>void; guide:()=>void; collection:(id?:string)=>void;
 };
 export function ProjectResources({snapshot,notes,items,index,directory,trip,view,change,read,show,guide,collection}:Props){
+  const discussion=useContext(DiscussionContext);
   const [panel,organize]=useState<OrganizerPanel>();
   const [upload,add]=useState(false);
   const [receipt,report]=useState('');
@@ -85,6 +87,9 @@ export function ProjectResources({snapshot,notes,items,index,directory,trip,view
             <span><strong>{row.title}</strong><small>{byline(row).filter(Boolean).join(' · ')}</small></span>
             {Number.isFinite(when)&&<time dateTime={row.at}>{new Date(when).toLocaleDateString('zh-CN',{timeZone:snapshot.project.timeZone||'Asia/Shanghai'})}</time>}
           </button>
+          {discussion&&<button type="button" className="qdt-ask-source" aria-label={'问这份资料 '+row.title} title="问这份资料" onClick={()=>discussion.select({resourceKey:row.key})}>
+            <Icon name="message" size={16}/><span>问一问</span>
+          </button>}
           {item?<button type="button" aria-label={'整理资料 '+row.title} onClick={()=>organize(index.folders.length||index.tags.length?
             {mode:'file',item}:{mode:'folder',initialItem:item})}><Icon name="folder" size={15}/>整理</button>:
             <button type="button" onClick={()=>open(row)} aria-label={label+row.title+'详情'}>打开<Icon name="chevron-right" size={14}/></button>}

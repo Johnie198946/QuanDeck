@@ -1,7 +1,6 @@
 import { ModalDialog } from '../../../src/components/ui/ModalDialog';
 import React,{useEffect,useLayoutEffect,useRef} from 'react';
 import {Icon,type IconName} from '../../../src/components/ui/Icon';
-export {QuanDeckMark} from '../../../src/components/brand/QuanDeckLogo';
 export {default as codex} from '../../../src/assets/agents/codex.png';
 import art from '../../../src/assets/studio-covers.png';
 export function Cover({cls}:{cls:string}){return <div className={cls} aria-hidden="true" style={{backgroundImage:'url("'+art+'")'}}/>}

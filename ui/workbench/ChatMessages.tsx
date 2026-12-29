@@ -1,5 +1,5 @@
 import type {ReactNode} from 'react';
-import {QuanDeckMark} from '../../src/components/brand/QuanDeckLogo';
+import {ReplyAgent} from '../../src/components/ui/ReplyAgent';
 import {ChatQuoteBlock} from './ChatPassageAsk';
 import {resultExcerpt} from '../../src/data/resultExcerpt';
 import './project-analysis-chat.css';
@@ -26,6 +26,6 @@ export function ChatAssistantMessage({children,sourceId,revision,label='项目�
 }){
   return <article className="qpc-assistant" aria-label={label} data-quote-id={sourceId}
     data-quote-source={revision===undefined?'assistant':'analysis'} data-quote-revision={revision}>
-    <span className="qpc-agent-mark" data-agent={avatar?true:undefined} aria-hidden="true">{avatar??<QuanDeckMark size={15}/>}</span><div>{children}</div>
+    <span className="qpc-agent-mark" data-agent="true">{avatar??<ReplyAgent/>}</span><div>{children}</div>
   </article>;
 }

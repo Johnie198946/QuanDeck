@@ -7,7 +7,7 @@ import { TaskResultRouteMap } from './TaskResultRouteMap';
 import { FormatGlyph, attachmentFormat } from './collectionPresentation';
 import { taskOutputMarkdown } from './taskOutputMarkdown';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { AgentLogo } from '../../src/components/ui/AgentLogo';
+import { ReplyAgent,replyIdentity } from '../../src/components/ui/ReplyAgent';
 import { Icon } from '../../src/components/ui/Icon';
 import { formatInboxTime } from '../../src/data/projections/agentInboxData';
 import { OutputPictures, outputPicture, StoredPicture, type OutputPictureScope } from '../../src/components/outputs/ArtifactThumbnail';
@@ -48,10 +48,10 @@ export function ProjectSpaceTaskReport(props:Props) {
   const {branch,replies,reports,replyId,selectReply,running,showProgress,follow,openRecord,toggle,expanded}=props;
   const reply=replyId ? replies.find(row=>row.id===replyId) : !reports.length ? replies.at(-1) : undefined;
   const agent=reply && branch.row.snapshot.agents.find(a=>a.id===reply.agentId);
-  const who=(row:TaskReplyEdition)=>branch.row.snapshot.agents.find(a=>a.id===row.agentId)?.name||row.agentId;
+  const who=(row:TaskReplyEdition)=>replyIdentity({agent:branch.row.snapshot.agents.find(a=>a.id===row.agentId),provider:row.tool})?.agent.name||row.agentId;
   const body=reply && <article key={reply.id} className="qps-report qps-answer" aria-label="任务回复">
     <header>
-      {agent && <AgentLogo agent={agent} size={23}/>}
+      <ReplyAgent agent={agent} provider={reply.tool} size={23}/>
       <strong>{who(reply)}</strong>
       <span>{reply.confirmed?'已确认回复':reply.current?'回复待确认':'历史回复'}</span>
       <time dateTime={reply.at}>{formatInboxTime(reply.at)}</time>
@@ -133,7 +133,7 @@ function DeliveryReport({branch,reports,reportId,select,expanded,toggle,openReco
           {version!==undefined && <span>v{version}</span>}<time dateTime={delivery.at}>{formatInboxTime(delivery.at)}</time></div>
         <h3>{title}</h3>
         <p>{snapshot.project.name} <span aria-hidden="true"> / </span> {branch.title}</p>
-        <span className="qps-report-author">{agent && <AgentLogo agent={agent} tool={agentId} size={18}/>} {author}</span>
+        <span className="qps-report-author">{agentId&&<ReplyAgent agent={agent} provider={report.tool} size={18}/>} {replyIdentity({agent,provider:report.tool})?.agent.name||author}</span>
       </header>{displayPictures[0] && figure(displayPictures[0])}</div>
       {displayPictures.slice(1).map(figure)}
       <TaskResultRouteMap key={delivery.id} text={record.text} links={record.links}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
+const browser=await chromium.launch(process.platform==='darwin'?{executablePath:(await import('node:os')).homedir()+'/.codex/browser-tests/chromium'}:{});
 try{
   const page=await browser.newPage({viewport:{width:1330,height:920},timezoneId:'Asia/Shanghai'});
   page.setDefaultTimeout(8000);
@@ -70,8 +70,11 @@ try{
   await taskArea.getByRole('button',{name:'展开任务管理'}).click();
   await taskArea.getByRole('button',{name:'甘特图',exact:true}).click();
   const gantt=page.locator('.qhg-task').filter({hasText:'AI 核对报告'});
-  await gantt.getByText(/创建 12-01 08:00/).waitFor();
-  await gantt.getByTitle(/创建至预计结束/).waitFor();
+  // The fixture was manually completed above. Its real finish point now
+  // supersedes the estimated range and must not invent an Agent start.
+  await gantt.getByText(/已手动完成.*排期 12-01 08:00.*暂无执行开始记录/).waitFor();
+  await gantt.getByText('完成 08:00',{exact:true}).waitFor();
+  assert.equal(await gantt.getByTitle(/创建至预计结束/).count(),0);
   await taskArea.getByRole('button',{name:'收起任务管理'}).click();
   await schedule.getByRole('button',{name:'展开日程'}).click();
   await schedule.getByRole('button',{name:/^成果库/}).click();
@@ -98,5 +101,5 @@ try{
     const snapshot=await api.getProjectSnapshot(ids.projectId);
     return snapshot.tasks[ids.originalTaskId].brief.deliverable;
   },data),'HTML 文件与文字摘要');
-  console.log('PASS · linked project and task, AI schedule completion, creation-based Gantt, HTML and text preview, chat choice and saved brief.');
-}finally{await browser.close();}
+  console.log('PASS · linked project and task, AI schedule completion, actual-completion Gantt, HTML and text preview, chat choice and saved brief.');
+}finally{try{await Promise.all(browser.contexts().map(context=>context.close()))}finally{await browser.close()}}

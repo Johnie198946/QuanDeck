@@ -1,6 +1,6 @@
 import { StreamingResponse } from '../../src/components/ui/ai/StreamingResponse';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AgentLogo } from '../../src/components/ui/AgentLogo';
+import { ReplyAgent,replyIdentity } from '../../src/components/ui/ReplyAgent';
 import {FlowDrop,FlowStrand} from '../../src/components/projects/FlowArt';
 import { InlineAiStatus } from '../../src/components/ui/ai/InlineAiStatus';
 import { ProgressIndicator } from '../../src/components/journal/RunProgress';
@@ -36,8 +36,7 @@ export function ProjectSpaceTaskStream({branch,stream}:{branch:ProjectBranch;str
   const {session,snapshot}=branch.row;
   const agent=snapshot.agents.find(a=>a.id===(session?.agentId || branch.node.agentId));
   const tool=session?.runtime?.connection?.tool;
-  const name=agent?.name || (tool==='codex'?'Codex':branch.row.agent) || 'Agent';
-  const identity=agent ?? (tool==='codex' ? {id:'codex',name,color:'var(--qr-copy)'} : undefined);
+  const name=replyIdentity({agent,provider:tool})?.agent.name || branch.row.agent || 'Agent';
   const label=text?'正在回复':progress?.label || stream.label;
   const stage=progress?.stage || steps.at(-1)?.label;
   const earlier=steps.filter((step,i)=>i<steps.length-1 || !stage || !step.label.startsWith(stage));
@@ -49,7 +48,7 @@ export function ProjectSpaceTaskStream({branch,stream}:{branch:ProjectBranch;str
             state="running" eventKey={steps.at(-1)?.id}/>
         </svg>
         <span className="qps-stream-source"><FlowDrop/></span>
-        <span className="qps-stream-agent">{identity ? <AgentLogo agent={identity} tool={tool} size={23}/> : <Icon name="flask" size={19}/>}</span>
+        <span className="qps-stream-agent"><ReplyAgent agent={agent} provider={tool} size={23}/></span>
       </span>
       <div className="qps-stream-phase">
         <div><strong>{name}</strong>

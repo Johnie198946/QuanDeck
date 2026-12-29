@@ -25,6 +25,7 @@ export interface ChatReply {
   workspace?:boolean;
   source: 'local' | 'desktop' | 'browser';
   sourceConnectionId?: string;
+  provider?: string;
   restoredSession?: boolean;
   text: string;
   elapsed?: number;
@@ -35,7 +36,22 @@ export interface ChatReply {
   applied?: boolean;
 }
 
+/** A bounded, read-only excerpt from the project as it stood when the question was sent. */
+export type ProjectReference = {
+  kind:'goal'|'criteria'|'delivery'|'input'|'progress'|'resource'|'attachment'|'schedule'|'quote'|'project';
+  key:string;
+  title:string;
+  excerpt:string;
+  offset:number;
+  clipped?:boolean;
+};
+
 export interface ProjectChatTurn {
+  references?:ProjectReference[];
+  resourceKey?:string;
+  compareKey?:string;
+  passage?:ProjectReference;
+  projectView?:string;
   methodPlan?:import('./requestMethods').MethodPlan;
   workspace?:import('./chat/catalog').WorkspaceScope;
   channel?: import('./chat/channels').ChatChannel;
@@ -51,6 +67,7 @@ export interface ProjectChatTurn {
   error?: string;
   activity?: string[];
   partial?: string;
+  provider?: string;
   briefMode?: boolean;
   tripMode?: boolean;
   execution?: boolean;

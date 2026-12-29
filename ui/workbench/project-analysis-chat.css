@@ -27,13 +27,7 @@
   border-radius: 50%;
   line-height: 0;
 }
-.qpc-chat :is(.qpc-agent-mark,.qpa-process-mark) > .qd-mark {
-  width: auto;
-  height: 13px;
-  /* Center the visible Q, accounting for its open left edge and short tail. */
-  translate: .4px .35px;
-}
-.qpc-agent-mark { --qd-brand: currentColor; color: white; background: #222622; }
+.qpc-chat .qpc-agent-mark[data-agent],.qpc-chat .qpa-process-mark:has(.qd-reply-agent) {color:var(--qr-muted,#565c56);background:transparent;border:0}
 .qpc-assistant { display: grid; grid-template-columns: var(--qpc-assistant-diameter) minmax(0,1fr); align-items: start; gap: 12px; padding: 20px 0 14px; }
 .qpc-chat .qpa-process-content { grid-template-columns: var(--qpc-assistant-diameter) minmax(0,1fr); }
 .qpc-assistant > div { min-width: 0; }
@@ -182,7 +176,7 @@
 .qpc-thread .qpc-assistant {
   gap: 10px; line-height: 1.7; padding-block: 17px 4px; border: 0;
 }
-.qpc-thread .qpc-agent-mark { color: var(--qr-accent); background: var(--qr-selected); }
+
 .qpc-chat .qpc-markdown { line-height: 1.75; }
 .qpc-chat .qpc-byline { padding: 0; margin: 0 0 5px; background: transparent; color: var(--qr-muted); }
 .qpc-chat .qpc-text-action { border-color: var(--qr-line); }
@@ -226,8 +220,7 @@ html[data-workbench=desktop] .qpa-chat-desk .qpc-chat {
   font-size:13px; font-weight:600;
 }
 .qpa-chat-desk .qpc-thread .qpc-assistant { gap:14px; padding-block:16px 0; border:0; }
-.qpa-chat-desk .qpc-thread .qpc-agent-mark { background:#000; color:#fff; }
-.qpa-chat-desk .qpc-assistant:has(.qpc-thinking) .qpc-agent-mark { background:#fff; color:#000; border:1px solid #111; }
+
 .qpa-chat-desk .qpc-markdown { color:#000; font-size:16px; font-weight:400; line-height:1.68; }
 .qpa-chat-desk .qpc-markdown :is(p,ul,ol,blockquote) { margin-block:0 16px; }
 .qpa-chat-desk .qpc-markdown > :last-child { margin-bottom:0; }

@@ -7,7 +7,7 @@ import type { TripSource } from '../../src/data/tripPlan';
 import {CreateCollectionDialog} from './CreateCollectionDialog';
 import {saveReplyCollection} from './projectChatStore';
 import { ProjectAssistantRequest } from './projectAssistantRequest';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type FormEvent } from 'react';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { useWorkdeck } from '../../src/state/WorkdeckContext';
 import { Icon } from '../../src/components/ui/Icon';
 import { AnalysisOutput, AnalysisQuestions } from './AnalysisQuestions';
@@ -19,14 +19,14 @@ import { generateBrief, hasProjectAnalyst, readBrief, type Brief } from './analy
 import { ProjectAnalysisEditor, type ProjectAnalysisEditorHandle, type AnalysisCapture } from './ProjectAnalysisEditor';
 import { availableBrowserAnalysis, streamBrowserAnalysis } from './browserAnalysisStream';
 import { useAnalysisExecution } from './useAnalysisExecution';
-import { ProjectCoverPicker } from './ProjectCoverPicker';
+import {DiscussionContext,taskFor,type Panel} from './projectDiscussion';
+import {DiscussionPanel} from './DiscussionPanel';
 import { ProjectAnalysisTasks } from './ProjectAnalysisTasks';
 import './project-analysis.css';
 import './project-chat-workspace.css';
 
 interface Props {
   projectId: string;
-  onBack: () => void;
   onOpenWorkflow?: (boardId:string)=>void;
   renderEditor: ComponentProps<typeof ProjectAnalysisEditor>['renderEditor'];
 }
@@ -34,9 +34,11 @@ interface Props {
 function motionReduced(){return document.documentElement.dataset.motion==='reduced' || window.matchMedia('(prefers-reduced-motion: reduce)').matches;}
 function delay(ms:number){return new Promise<void>(done=>window.setTimeout(done,ms));}
 
-export function ProjectAnalysisWorkspace({projectId, onBack, renderEditor, onOpenWorkflow}: Props) {
-  const { snap, api, refreshProjects, toast }=useWorkdeck();
-  const [changingColor, setChangingColor] = useState(false);
+export function ProjectAnalysisWorkspace({projectId, renderEditor, onOpenWorkflow}: Props) {
+  const { snap, api, toast }=useWorkdeck();
+  const chat=useContext(DiscussionContext)!;
+  const [panel,inspect]=useState<Panel>();
+  const [historyOpen,setHistoryOpen]=useState(false);
   const editor=useRef<ProjectAnalysisEditorHandle>(null);
   const writing=useRef<HTMLElement>(null);
   const run=useRef(0), fast=useRef(false), full=useRef('');
@@ -75,6 +77,7 @@ export function ProjectAnalysisWorkspace({projectId, onBack, renderEditor, onOpe
     if(sequence!==swap.current || !panel?.isConnected)return;
     flushSync(()=>{
       setCollection(next);setPendingTripSource(source);
+      if(next!==undefined)inspect(undefined);
       if(next!==undefined && !source)setCollectionViewKey(value=>value+1);
       if(next===undefined)setTravelOpen(false);
       setMobileTasks(next!==undefined || openTasks);
@@ -85,21 +88,28 @@ export function ProjectAnalysisWorkspace({projectId, onBack, renderEditor, onOpe
     if(next!==undefined)panel.querySelector<HTMLButtonElement>('button[aria-label="关闭收藏抽屉"]')?.focus({preventScroll:true});
     else if(!openTasks)collectionTrigger.current?.focus({preventScroll:true});
   }
-  const [selection,setSelection]=useState<string|null>();
+  const [taskList,setTaskList]=useState(false);
   const [sourceIssue,setSourceIssue]=useState('');
   const evidence=useRef<GenerationEvidence | undefined>(undefined);
   const [phase,setPhase]=useState<'request'|'received'|'saving'>('request');
   const storageKey='quandeck.preview.analysis.brief.'+projectId;
   const [brief,setBrief]=useState(()=>readBrief(storageKey));
-  const [editingName,setEditingName]=useState(false),[newName,setNewName]=useState(''),[savingName,setSavingName]=useState(false);
-  const saving=useRef(false),right=useRef<HTMLElement>(null);
+  const right=useRef<HTMLElement>(null);
   const [arrival,setArrival]=useState<{taskIds:string[];origin:{x:number;y:number}}>();
   const [mobileTasks,setMobileTasks]=useState(false);
   const [ready,setReady]=useState(false);
   const {runs, execute, starting} = useAnalysisExecution(projectId, api);
   const branches=useMemo(()=>buildProjectBranches(snap,runs),[snap,runs]);
-  // Undefined opens the first task on arrival. Null explicitly returns to the list.
-  const selectedKey=selection === null ? undefined : branches.find(branch=>branch.key===selection)?.key ?? branches[0]?.key;
+  const selectedKey=taskFor(branches,chat.target.scope)?.key;
+  const resource=chat.resources.find(r=>r.key===chat.target.resourceKey);
+  useLayoutEffect(()=>{
+    swap.current++;
+    setCollection(undefined);setTravelOpen(false);setTaskList(false);setShowOverview(false);
+    setMobileTasks(false);inspect(undefined);setHistoryOpen(false);
+  },[chat.target]);
+  function showPanel(next:Panel){
+    swap.current++;setCollection(undefined);setTravelOpen(false);inspect(next);setMobileTasks(true);
+  }
   const abort=useRef<ProjectAssistantRequest | undefined>(undefined);
   const [engine,setEngine]=useState<AnalysisEngine>(()=>hasProjectAnalyst()?'desktop':'local');
   const [activeEngine,setActiveEngine]=useState<AnalysisEngine>('local');
@@ -149,12 +159,13 @@ export function ProjectAnalysisWorkspace({projectId, onBack, renderEditor, onOpe
     setStopping(false);setActiveEngine(mode);setPhase('request');evidence.current=undefined;
     full.current='';fast.current=motionReduced();setText('');setError('');setScreen('output');
     try {
+      let provider:string|undefined;
       const markdown=mode==='browser'
         ? await streamBrowserAnalysis(brief,chunk=>{if(ticket===run.current)setText(chunk);},controller.signal)
-        : await generateBrief(projectId,snap.project.name,brief,controller,mode==='local');
+        : await generateBrief(projectId,snap.project.name,brief,controller,mode==='local',tool=>{provider=tool});
       if(ticket!==run.current)return;
       full.current=markdown;setPhase('received');
-      evidence.current={markdown,inputs:providedInputs(brief),engine:mode,request:brief.goal};
+      evidence.current={markdown,provider,inputs:providedInputs(brief),engine:mode,request:brief.goal};
       const chars=Array.from(markdown),stride=Math.max(3,Math.ceil(chars.length/90));
       for(let n=stride;mode!=='browser'&&n<chars.length&&!fast.current;n+=stride){
         if(ticket!==run.current)return;
@@ -174,9 +185,8 @@ export function ProjectAnalysisWorkspace({projectId, onBack, renderEditor, onOpe
   }
 
   function selectBranch(key: string) {
-    setSelection(key);
-    if(collection!==undefined)void showDrawer(undefined,true);
-    else setMobileTasks(true);
+    const branch=branches.find(b=>b.key===key);
+    if(branch)chat.select({scope:{taskId:branch.taskId,itemId:branch.itemId}});
   }
 
   async function returnToChat() {
@@ -195,32 +205,6 @@ export function ProjectAnalysisWorkspace({projectId, onBack, renderEditor, onOpe
     if (!handle || !saved || saved.body!==expectedBody) throw Error('项目分析已变化，请重新核对修改。');
     const result=await handle.applyGenerated(saved,nextBody);
     if (!result.ok) throw Error(result.error || '项目分析未保存');
-  }
-
-  async function changeCover(color?: string) {
-    if (!color || color === snap.project.color || changingColor) return;
-    setChangingColor(true);
-    try {
-      const result=await api.updateProject(projectId,{color});
-      if (!result.ok) throw Error(result.message || '项目图标未保存');
-      await refreshProjects();
-    } catch (cause) {
-      toast(cause instanceof Error ? cause.message : '项目图标未保存', 'error');
-    } finally {
-      setChangingColor(false);
-    }
-  }
-
-  async function rename(e:FormEvent) {
-    e.preventDefault();
-    const name=newName.trim();
-    if(!name||saving.current)return;
-    if(name===snap.project.name){setEditingName(false);return;}
-    saving.current=true;setSavingName(true);setError('');
-    try {const receipt=await api.updateProject(projectId,{name});if(!receipt.ok)throw Error(receipt.message||'项目名称未保存。');
-      await refreshProjects();setEditingName(false);
-    }catch(cause){setError(cause instanceof Error?cause.message:'项目名称未保存。');}
-    finally{saving.current=false;setSavingName(false);}
   }
 
   useLayoutEffect(()=>{
@@ -255,18 +239,9 @@ export function ProjectAnalysisWorkspace({projectId, onBack, renderEditor, onOpe
   },[arrival]);
 
   if(snap.project.id!==projectId)return <main aria-label="项目分析"><LoadingState size="page">正在打开项目</LoadingState></main>;
-  return <main className="qpa-workspace" aria-label="项目分析" data-mobile-tasks={mobileTasks||undefined}>
+  const showRight=!!panel||!!resource||!!selectedKey||taskList||collection!==undefined;
+  return <div className="qpa-workspace" role="region" aria-label="项目分析" data-mobile-tasks={mobileTasks||undefined}>
     <div className="qpa-columns qpa-chat-desk">
-    <header className="qpa-bar qd-detail-titlebar">
-      <button type="button" className="qpa-icon" aria-label="返回上一页" title="返回上一页" onClick={onBack}><Icon name="chevron-left" size={18}/></button>
-      {editingName?<form className="qpa-name-form" onSubmit={rename}><input autoFocus aria-label="项目名称" value={newName} maxLength={80}
-        onFocus={e=>e.target.select()} onChange={e=>setNewName(e.target.value)} onKeyDown={e=>{if(e.key==='Escape')setEditingName(false);}}/>
-        <button type="submit" aria-label="保存项目名称" disabled={!newName.trim()||savingName}><Icon name="check" size={16}/></button></form>:
-        <button type="button" className="qpa-name" aria-label="编辑项目名称" aria-description={snap.project.name} title={snap.project.name} onClick={()=>{setNewName(snap.project.name);setEditingName(true);}}><strong>{snap.project.name}</strong></button>}
-      <ProjectCoverPicker project={snap.project} onChoose={changeCover} disabled={changingColor}/>
-      {editingNote && <button type="button" className="qpa-return-chat" onClick={()=>void returnToChat()}>返回聊天</button>}
-      <button type="button" className="qpa-secondary qpa-mobile-switch" aria-pressed={mobileTasks} onClick={()=>collection!==undefined?void showDrawer():setMobileTasks(!mobileTasks)}>{mobileTasks?'项目聊天':'项目任务'}</button>
-    </header>
     <section ref={writing} className="qpa-writing qpa-conversation-column" aria-label="项目聊天" data-editing={editingNote||undefined}>
       {(sourceIssue || (screen==='write' && error)) && <p role="alert" className="qpa-alert">{sourceIssue || error}</p>}
       <div className="qpa-chat-views" ref={viewTools} onKeyDown={event=>{
@@ -274,18 +249,23 @@ export function ProjectAnalysisWorkspace({projectId, onBack, renderEditor, onOpe
           event.preventDefault();setShowOverview(false);tasksButton.current?.focus();
         }
       }}>
-        <div role="group" aria-label="项目视图" className="qd-header-controls qpa-view-strip">
+        <div className="qdt-tools" role="group" aria-label="对话工具">
           <button type="button" ref={tasksButton} aria-label="项目任务总览" aria-expanded={showOverview}
-            onClick={()=>setShowOverview(!showOverview)}><Icon name="list-bullets" size={16}/>任务</button>
-          <button type="button" aria-pressed={!editingNote && !showOverview} onClick={()=>{
-            setShowOverview(false);if(editingNote)void returnToChat();
-          }}><Icon name="message" size={16}/>对话</button>
-          <button type="button" disabled={!ready} aria-pressed={editingNote && !showOverview}
-            onClick={()=>{setShowOverview(false);setEditingNote(true);}}><Icon name="pencil" size={16}/>笔记</button>
-          <button type="button" aria-label="打开项目收藏" aria-expanded={collection!==undefined} onClick={event=>{
-            setShowOverview(false);collectionTrigger.current=event.currentTarget;
-            void showDrawer(collection===null ? undefined : null);
-          }}><Icon name="bookmark" size={16}/>收藏</button>
+            title="选择讨论的任务" disabled={editingNote} onClick={()=>{setShowOverview(!showOverview);setHistoryOpen(false)}}>
+            <Icon name={selectedKey?'check-square':resource?'document':'message'} size={16}/>
+            <strong>{editingNote?'项目笔记':chat.target.passage?'问这段':chat.target.compareKey?'对照资料':selectedKey?'问这项任务':resource?'问这份资料':'问项目'}</strong><Icon name="chevron-down" size={13}/>
+          </button>
+          <span className="qdt-grow"/>
+          {editingNote?<button type="button" onClick={()=>void returnToChat()}><Icon name="message" size={16}/>返回对话</button>:<>
+            <button type="button" aria-label="对话历史" title="对话历史" aria-expanded={historyOpen} onClick={()=>{setHistoryOpen(!historyOpen);setShowOverview(false)}}><Icon name="clock" size={16}/></button>
+            <button type="button" disabled={!ready} aria-label="项目笔记" title="项目笔记"
+              onClick={()=>{setShowOverview(false);setHistoryOpen(false);setEditingNote(true);}}><Icon name="pencil" size={16}/></button>
+            <button type="button" aria-label="打开项目收藏" title="项目收藏" aria-expanded={collection!==undefined} onClick={event=>{
+              setShowOverview(false);setHistoryOpen(false);collectionTrigger.current=event.currentTarget;
+              void showDrawer(collection===null ? undefined : null);
+            }}><Icon name="bookmark" size={16}/></button>
+            <button className="qdt-mobile" type="button" aria-label="查看右侧内容" onClick={()=>setMobileTasks(true)}><Icon name="chevron-right" size={16}/></button>
+          </>}
         </div>
         {showOverview && <ProjectBranchSummary branches={branches} selectedKey={selectedKey} onSelect={key=>{
           setShowOverview(false);selectBranch(key);
@@ -295,11 +275,11 @@ export function ProjectAnalysisWorkspace({projectId, onBack, renderEditor, onOpe
           <ProjectAnalysisEditor key={projectId} s={snap} ref={editor} renderEditor={renderEditor} editing={editingNote} onReady={setReady} onSourceIssue={setSourceIssue}
             onTasksCreated={event=>{
               if(event.projectId!==projectId)return;
-              setSelection(null);setArrival({taskIds:event.taskIds,origin:event.origin});setMobileTasks(true);
+              setTaskList(true);setArrival({taskIds:event.taskIds,origin:event.origin});setMobileTasks(true);
             }}/>
       </div>
       <div className="qpa-conversation-pane" hidden={editingNote}>
-        <ProjectAnalysisChat key={projectId} snapshot={snap} branches={branches} ready={ready} starting={starting} created={arrival?.taskIds} onStartAnalysis={startAnalysis}
+        <ProjectAnalysisChat key={projectId} snapshot={snap} inspect={showPanel} historyOpen={historyOpen} hideHistory={()=>setHistoryOpen(false)} branches={branches} ready={ready} starting={starting} created={arrival?.taskIds} onStartAnalysis={startAnalysis}
           travelOpen={collection!==undefined && travelOpen}
           onOpenCollection={(entry,trigger)=>{collectionTrigger.current=trigger;setCollectionDraft(entry);}}
           onEditAnalysis={()=>setEditingNote(true)} onOpenTask={(id,itemId)=>{
@@ -315,10 +295,16 @@ export function ProjectAnalysisWorkspace({projectId, onBack, renderEditor, onOpe
             onSkip={()=>{fast.current=true;}} onUse={full.current?()=>{const c=editor.current?.capture();if(c)void apply(c,full.current,++run.current);}:undefined}/> : undefined}/>
       </div>
     </section>
-    <section ref={right} className="qpa-right qpa-task-display" data-collection={collection!==undefined||undefined} aria-label={collection!==undefined ? "项目收藏" : "项目任务"}>
-      <div className="qpa-task-drawer-content" hidden={collection!==undefined}>
-        <ProjectAnalysisTasks onOpenWorkflow={onOpenWorkflow} snapshot={snap} branches={branches} runs={runs} selectedKey={selectedKey} onSelect={key=>setSelection(key??null)} onRetry={execute}/>
-      </div>
+    {mobileTasks&&<button type="button" className="qdt-mobile qdt-return" onClick={()=>setMobileTasks(false)}><Icon name="chevron-left" size={14}/>返回对话</button>}
+    <section ref={right} className="qpa-right qpa-task-display" hidden={!showRight} data-collection={collection!==undefined||undefined}
+      aria-label={collection!==undefined ? "项目收藏" : panel||resource ? "项目依据" : "项目任务"}>
+      {collection===undefined&&(panel||resource?<DiscussionPanel key={panel?.turn.id+':'+panel?.kind+':'+panel?.index+':'+resource?.key}
+        panel={panel} snapshot={snap} branches={branches} inspect={showPanel}
+        close={()=>{if(panel){inspect(undefined);setMobileTasks(false)}else chat.select({})}}/>:
+        showRight&&<div className="qpa-task-drawer-content">
+          <ProjectAnalysisTasks onOpenWorkflow={onOpenWorkflow} snapshot={snap} branches={branches} runs={runs} selectedKey={selectedKey}
+            onSelect={key=>key?selectBranch(key):chat.select({})} onRetry={execute}/>
+        </div>)}
       {collection!==undefined && <ProjectCollectionDrawer key={collectionViewKey} entry={collection}
         initialView={pendingTripSource?'travel':undefined} pendingTripSource={pendingTripSource}
         onTravelViewChange={setTravelOpen} snapshot={snap}
@@ -341,5 +327,5 @@ export function ProjectAnalysisWorkspace({projectId, onBack, renderEditor, onOpe
         await showDrawer({...collectionDraft,title:name});
       }}/>}
     {screen==='ask'&&<AnalysisQuestions engine={engine} values={brief} onChange={updateBrief} onClose={()=>setScreen('write')} onSubmit={()=>void generate()}/>}
-  </main>;
+  </div>;
 }

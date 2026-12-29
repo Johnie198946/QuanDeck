@@ -43,6 +43,7 @@ interface ProjectQuestionAnswer {
   projectId: string;
   sourceSessionId: string;
   sourceConnectionId: string;
+  provider?: string;
   restoredSession?: boolean;
   answer: string;
 }
@@ -51,7 +52,7 @@ type QuestionStage = 'accepted' | 'responding' | 'reconnecting';
 type QuestionProgress<Stage extends string> = {requestId:string; stage:Stage; text?:string};
 type NoteProgress = QuestionProgress<QuestionStage> & {noteId:string;card?:import('../data/agentCard').CardStage;studio?:import('../data/travelStudio').StudioProgress};
 type ProjectProgress = QuestionProgress<QuestionStage | 'places' | 'reading' | 'loaded' | 'restoring'> & {
-  projectId:string; ledgerCount?:number; blackboardCount?:number;
+  projectId:string; provider?:string; ledgerCount?:number; blackboardCount?:number;
 };
 
 export type WorkspaceRequest={

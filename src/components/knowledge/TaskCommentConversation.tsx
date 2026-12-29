@@ -1,3 +1,4 @@
+import {ReplyAgent} from '../ui/ReplyAgent';
 import {isStayList} from '../../data/maps/stayInfo';
 import {useLayoutEffect,useMemo,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
@@ -69,7 +70,7 @@ export function TaskCommentConversation({project,row,revision,tail}:{project:Sna
       const meta=<>{files&&<p>{files}</p>}{turn.status&&<small role="status" className="qn-input-state">{turn.status}</small>}</>;
       return <div className="qpc-turn" key={turn.id}>
         {turn.actor==='user'?<TaskRequestMessage id={turn.id} after={meta} text={turn.body} revision={revision}/>:
-          <ChatAssistantMessage sourceId={turn.id} label={turn.title}>
+          <ChatAssistantMessage sourceId={turn.id} label={turn.title} avatar={<ReplyAgent provider={turn.tool} agent={project.agents.find(a=>a.id===turn.agentId)}/>}>
             <TravelReceiptContent reply={{...turn,title:row.title,projectId:row.projectId,taskId:row.taskId,
               replyTurn:turn.replySource && {...turn.replySource,confirmed:false}}} body={turn.body ?? ''}>
               {turn.body && <ResultContent text={turn.body} runId={turn.runId}/>}

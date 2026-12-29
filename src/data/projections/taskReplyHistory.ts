@@ -21,6 +21,7 @@ export type TaskReplyEdition = {
   runId: string;
   roundId: string;
   agentId: string;
+  tool?:string;
   at: string;
   text: string;
   request?: string;
@@ -47,7 +48,7 @@ export function taskReplyHistory(snapshot:Snapshot, taskId:string, itemId?:strin
         Date.parse(i.at)<=Date.parse(round.at) && replyIncludesNoteInput(rt,i.id,round.at)).at(-1);
       const identity={sessionId:session.id,runId,roundId:round.id};
       answers.set(id,{...identity,id,activityId:'reply:'+JSON.stringify([session.id,round.id]),
-        text:round.reply,at:round.at,agentId:session.agentId,
+        text:round.reply,at:round.at,agentId:session.agentId,...rt?.connection?.tool&&{tool:rt.connection.tool},
         current:!!current && matchesRelayReply(current,identity),confirmed,number:0,request:request?.text});
     }
   }

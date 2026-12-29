@@ -39,7 +39,9 @@ import {ProjectWorkPanel} from './ProjectWorkPanel';
 import {ProjectSpaceAttention} from './ProjectSpaceAttention';
 import {ProjectScheduleButton} from './ScheduleTodoComposer';
 import {ProgressButton} from './ProjectProgress';
+import {DiscussionContext,type Focus,type Discussion} from './projectDiscussion';
 import './project-space.css';
+import './project-discussion.css';
 
 const views=[
   {id:'summary',label:'概览',icon:'folder'},
@@ -53,7 +55,7 @@ const views=[
 // 'overview' remains the plan destination for saved links and the planning tool.
 type View=typeof views[number]['id']|'guide'|'collection';
 const parentTab=(view:View)=>view==='guide'||view==='collection'?'documents':view;
-type ProjectLocation={view:View;agendaTask?:string;presentation?:boolean;actionKey?:string;itemId?:string;tripDestination?:string;tripView?:TripView};
+type ProjectLocation={view:View;discussion?:boolean;agendaTask?:string;presentation?:boolean;actionKey?:string;itemId?:string;tripDestination?:string;tripView?:TripView};
 type Props={
   snapshot:Snapshot;
   now:number;
@@ -66,10 +68,11 @@ type Props={
   onOpenNote:OpenCollectionNote;
   onOpenWorkflow:(taskId:string,itemId?:string,resultId?:string,attentionId?:string)=>void;
   onOpenSchedule:(key:string,at:number)=>void;
-  renderDiscussion?:(back:()=>void)=>ReactNode;
+  askedTask?:{taskId:string;itemId?:string};
+  renderDiscussion?:()=>ReactNode;
 };
 
-export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,reminders,onHandleReminder,onBack,onOpenNote,onOpenWorkflow,onOpenSchedule,renderDiscussion}:Props) {
+export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,reminders,onHandleReminder,onBack,onOpenNote,onOpenWorkflow,onOpenSchedule,renderDiscussion,askedTask}:Props) {
   const {project}=snapshot;
   const [location,setLocation]=useState<ProjectLocation>(requested??{view:initialSubproject!==undefined?'overview':'summary'});
   const {itemId,tripDestination}=location;
@@ -89,10 +92,32 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
   const selectedId=selection?.startsWith('task:')?snapshot.tasks[selection.slice(5)]?.subprojectId:selection;
   const current=subprojects.groups.find(row=>row.id===selectedId);
   const [creating,setCreating]=useState(false),[focus,setFocus]=useState(false);
-  const [discussion,talk]=useState(false);
+  const [discussion,talk]=useState(!!requested?.discussion);
+  const [target,aim]=useState<Focus>();
+  const scrollBefore=useRef(0);
   const [guideVisited,visitGuide]=useState(false);
   const container=useRef<HTMLElement>(null),focusButton=useRef<HTMLButtonElement>(null);
   const discussionButton=useRef<HTMLButtonElement>(null);
+  function showDiscussion(next:Focus={}){
+    if(!discussion)scrollBefore.current=container.current?.scrollTop??0;
+    setFocus(false);aim(next);talk(true);
+  }
+  function closeDiscussion(){
+    const top=contents.current?.scrollTop??0;
+    talk(false);
+    requestAnimationFrame(()=>{
+      container.current?.scrollTo({top});
+      discussionButton.current?.focus({preventScroll:true});
+    });
+  }
+  useEffect(()=>{
+    if(askedTask)showDiscussion({scope:{taskId:askedTask.taskId,itemId:askedTask.itemId}});
+    else if(requested?.discussion)showDiscussion();
+    else if(requested)talk(false);
+  },[askedTask,requested]);
+  useEffect(()=>{
+    if(discussion)contents.current?.scrollTo({top:scrollBefore.current});
+  },[discussion]);
   const {library,ready,error}=useKnowledgeLibrary();
   const {toast,projectSnapshots}=useWorkdeck();
   useEffect(()=>{
@@ -158,7 +183,7 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
     return ()=>document.removeEventListener('keydown',key);
   },[focus,discussion]);
   function remember(){
-    history.current.push({location,top:container.current?.scrollTop??0,trigger:document.activeElement});
+    history.current.push({location,top:(discussion?contents:container).current?.scrollTop??0,trigger:document.activeElement});
   }
   function choose(next:View,itemId?:string,tripDestination?:string,presentation?:boolean){
     if(next===view&&!itemId&&!tripDestination)return;
@@ -170,7 +195,7 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
     setFocus(false);
     if(next==='summary')select(undefined);
     setLocation({view:next,itemId,tripDestination,presentation});
-    container.current?.scrollTo({top:0});
+    (discussion?contents:container).current?.scrollTo({top:0});
   }
   function chooseTripView(next:TripView,current:TripView){
     if(next===current)return;
@@ -179,6 +204,7 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
     setLocation({...location,tripView:next});
   }
   function back(){
+    if(discussion){closeDiscussion();return;}
     if(focus){leaveFocus();return;}
     if(view==='collection' && collection.current?.back())return;
     const previous=history.current.pop();
@@ -197,7 +223,10 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
     if(row.kind==='reply'||row.kind==='draft')return onOpenWorkflow(row.taskId,row.itemId);
     choose('guide',row.kind==='publication'?row.versionId:undefined,undefined,row.kind==='presentation');
   }
-  function openTask(taskId:string,itemId?:string){onOpenWorkflow(taskId,itemId);}
+  function openTask(taskId:string,itemId?:string){
+    if(discussion&&branches.some(b=>b.taskId===taskId&&b.itemId===itemId))showDiscussion({scope:{taskId,itemId}});
+    else onOpenWorkflow(taskId,itemId);
+  }
   function openStep({card,reminder}:ProjectStep){
     if(card.taskId)return onOpenWorkflow(card.taskId,reminder?.itemId,undefined,reminder?.id);
     if(reminder)return onHandleReminder(reminder.id);
@@ -260,13 +289,32 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
     {!!total&&<span>已完成 {done} / {total} 项任务</span>}
     {!!project.deadline&&<span>{project.deadline.slice(0,10)} 截止</span>}
   </header>;
-  return <>
-    <Activity mode={discussion?'hidden':'visible'}>
-    <main className="qspace" data-project-view={view} data-project-focus={focus||undefined} ref={container} aria-label="项目空间">
+  const chat:Discussion={
+    active:discussion,target:target??{},view,viewTitle:views.find(v=>v.id===parentTab(view))!.label,resources:resources.rows,
+    total,done,appointments:dates.length,select:showDiscussion,close:closeDiscussion,
+    showResource:key=>{
+      const row=resources.rows.find(r=>r.key===key);
+      if(!row)return;
+      if(row.kind==='materials'){aim({});choose('collection',row.item.id);}
+      else if(row.kind==='notes')onOpenNote(row.document.id);
+      else showResult(row.result);
+    },
+    showOverview:id=>{
+      aim({});choose('summary');
+      if(window.matchMedia('(max-width:860px)').matches)talk(false);
+      requestAnimationFrame(()=>{
+        const entry=container.current?.querySelector<HTMLElement>('[data-log-id="'+CSS.escape(id)+'"]');
+        entry?.scrollIntoView({block:'center'});entry?.querySelector('button')?.focus({preventScroll:true});
+      });
+    },
+    showTimeline:()=>{aim({});choose('timeline');if(window.matchMedia('(max-width:860px)').matches)talk(false);}
+  };
+  return <DiscussionContext.Provider value={renderDiscussion?chat:null}>
+    <main className="qspace" data-discussion={discussion||undefined} data-project-view={view} data-project-focus={focus||undefined} ref={container} aria-label="项目空间">
       <header className="qspace-top qd-detail-titlebar qd-centered-header">
         <div className="qspace-top-start qd-header-start">
           <button type="button" className="qspace-parent" onClick={back} aria-label="返回上一页" title="返回上一页"><Icon name="chevron-left" size={17}/></button>
-          <span className="qspace-top-project">{view!=='summary'&&chosenCover&&<img src={chosenCover} alt=""/>}<strong>{view==='summary'?'项目管理':project.name}</strong></span>
+          <span className="qspace-top-project">{(discussion||view!=='summary')&&chosenCover&&<img src={chosenCover} alt=""/>}<strong>{view==='summary'&&!discussion?'项目管理':project.name}</strong></span>
         </div>
         <nav className="qspace-nav qd-header-center qd-header-controls qd-header-controls--compact" aria-label="项目空间页面" onKeyDown={event=>{
           const start=views.findIndex(tab=>tab.id===parentTab(view));
@@ -275,22 +323,23 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
           event.preventDefault();
           const target=views[(index+views.length)%views.length].id;
           event.currentTarget.querySelector<HTMLButtonElement>('[data-view="'+target+'"]')?.focus();
-          choose(target);
+          if(discussion)aim({});choose(target);
         }}>
-          {views.map(tab=><button key={tab.id} data-view={tab.id} type="button" tabIndex={parentTab(view)===tab.id?0:-1} aria-current={parentTab(view)===tab.id?'page':undefined} onClick={()=>choose(tab.id)}>
+          {views.map(tab=><button key={tab.id} data-view={tab.id} type="button" tabIndex={parentTab(view)===tab.id?0:-1} aria-current={parentTab(view)===tab.id?'page':undefined} onClick={()=>{if(discussion)aim({});choose(tab.id)}}>
             <Icon name={tab.icon} size={15}/>{tab.label}
           </button>)}
         </nav>
-        {view==='guide'&&trip?<div className="qd-header-end" ref={setMapButtonHost}/>:
           <div className="qd-header-end qspace-tools">
-            {view==='guide'&&<button type="button" className="qspace-focus" ref={focusButton} aria-label={focus?'退出专注':'专注阅读'}
+            {view==='guide'&&trip&&<div className="qdt-map-tools" ref={setMapButtonHost}/>}
+            {view==='guide'&&!trip&&!discussion&&<button type="button" className="qspace-focus" ref={focusButton} aria-label={focus?'退出专注':'专注阅读'}
               title={focus?'退出专注 (Esc)':'专注阅读'} aria-pressed={focus} onClick={()=>focus?leaveFocus():setFocus(true)}>
               <Icon name={focus?'contract':'expand'} size={16}/><span>{focus?'退出专注':'专注'}</span>
             </button>}
-            {view==='overview'?<ProjectMemoryButton snapshot={snapshot}/>:renderDiscussion&&
-              <button type="button" ref={discussionButton} className="qspace-focus" onClick={()=>talk(true)} aria-label="项目对话">
-                <Icon name="message" size={15}/><span>对话</span></button>}
-          </div>}
+            {view==='overview'&&!discussion&&<ProjectMemoryButton snapshot={snapshot}/>}
+            {renderDiscussion&&<button type="button" ref={discussionButton} className="qspace-focus qdt-toggle" onClick={()=>discussion?closeDiscussion():showDiscussion(target)}
+              aria-label={discussion?'收起对话':'项目对话'} aria-expanded={discussion} title={discussion?'收起对话':'问项目'}>
+                <Icon name={discussion?'close':'message'} size={15}/><span>{discussion?'收起对话':'问项目'}</span></button>}
+          </div>
       </header>
       <div ref={contents} className="qspace-inner">
         {view==='summary'&&<ProjectSpaceSummary desk={desk} introduction={introduction} cover={chosenCover} snapshot={snapshot} results={results} showResult={showResult} documents={documents} attention={attention}
@@ -346,8 +395,7 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
         {newGroup&&<NewSubproject snapshot={snapshot} enter={enterGroup} close={()=>addGroup(false)}/>}
         {creating&&<HomeTaskDialog projects={projects} initialProject={project.id} initialSub={view==='summary'?undefined:current?.id} projectLocked onOpenTask={(_,id)=>openTask(id)} onCreated={id=>openTask(id)} onClose={()=>setCreating(false)}/>}
       </div>
+      {target&&renderDiscussion&&<div className="qdt-host" hidden={!discussion}>{renderDiscussion()}</div>}
     </main>
-    </Activity>
-    {discussion&&renderDiscussion?.(()=>{talk(false);requestAnimationFrame(()=>discussionButton.current?.focus({preventScroll:true}));})}
-  </>;
+  </DiscussionContext.Provider>;
 }

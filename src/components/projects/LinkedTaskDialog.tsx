@@ -22,8 +22,9 @@ import type { OpenNoteSource } from './NoteDispatchTrail';
 export type LinkedTask=InboxTarget & { taskId:string; resultId?:string; originNoteId?:string };
 
 /** Resolve links against live snapshots. Never navigate away from the note or monitor. */
-export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote,onOpenSchedule,onOpenGuide,recordActions,cover,initialTab}:{
+export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote,onOpenSchedule,onOpenGuide,onAsk,recordActions,cover,initialTab}:{
   onOpenSchedule?:(key:string,at:number)=>void;
+  onAsk?:(target:LinkedTask)=>void;
   onOpenGuide?:(project:string,key:string)=>void;
   recordActions?:ReactNode;cover?:string;initialTab?:0|1|'latest';
   target:LinkedTask;projects:Snapshot[];onClose:()=>void;onAttention:(id:string)=>void;onOpenNote:OpenNoteSource
@@ -97,6 +98,7 @@ export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote
   const recover=decision?.kind==='returned'&&decision.supplement&&management;
   const landing=scope.replyId ? 1 : scope.tab??(decision&&!directed ? (recover?3:2) : requested==='latest' ? 1 : requested);
   return <ProjectSpaceTaskDrawer key={JSON.stringify(scope)} snapshot={project} branch={branch} onClose={onClose}
+    ask={onAsk&&(()=>onAsk(scope))}
     notes={!branch.item?taskNotes(library.notes,project.project.id,branch.task):[]}
     openGuide={onOpenGuide&&((key)=>{onClose();onOpenGuide(project.project.id,key);})}
     openNote={(id,todoId)=>{onClose();onOpenNote(id,todoId)}} schedules={schedules}

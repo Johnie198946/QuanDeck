@@ -1,3 +1,5 @@
+import type {ProjectReference} from '../../src/data/projectChatRecords';
+import {sourceContext} from './projectDiscussion';
 import {projectProfile} from '../../src/data/projectUnderstanding';
 import {studioClock} from '../../src/data/studioProgress';
 import {buildProjectBrief} from '../../src/data/projectMemory';
@@ -122,7 +124,7 @@ const normalInstruction = '根据本项目的已保存资料和本次对话回�
 const editInstruction = '根据用户的修订要求修改所给项目分析。只输出完整、可核对的 Markdown 修改稿，保留其他事实、数据、标题和原文。不要添加围栏、前言、执行回执或解释。';
 
 export async function answerProjectMessage(snapshot: Snapshot, note: KnowledgeNote, turns: ProjectChatTurn[], question: string,
-  onProgress: (text: string, status: string) => void, request: ProjectAssistantRequest, branches: ProjectBranch[], scope?: ChatScope, localOnly = false,quote?:ProjectChatQuote,materials:readonly ChatMaterial[]=[],tripMode=false): Promise<ChatReply> {
+  onProgress: (text: string, status: string, provider?:string) => void, request: ProjectAssistantRequest, branches: ProjectBranch[], scope?: ChatScope, localOnly = false,quote?:ProjectChatQuote,materials:readonly ChatMaterial[]=[],tripMode=false,references?:ProjectReference[]): Promise<ChatReply> {
   const {signal} = request;
   const clock=studioClock();
   const quotedTurn=quote?.source==='assistant' && turns.find(t=>t.id===quote.sourceId);
@@ -131,10 +133,11 @@ export async function answerProjectMessage(snapshot: Snapshot, note: KnowledgeNo
   if(scope && !branch)return {source:'local',text:'原任务已移除或归档，当前项目中已无法定位。'};
   let places:string|undefined;
   const facts=branch && branchFacts(snapshot,branches,branch);
-  const briefMode=!tripMode && asksForTaskBrief(question);
+  const resource=references?.find(ref=>ref.kind==='resource'||ref.kind==='attachment');
+  const briefMode=!resource&&!tripMode && asksForTaskBrief(question);
   const tripOutline=tripMode ? savedTripOutline((note as KnowledgeNote & {projectTripPlan?:TripPlan}).projectTripPlan) : '';
-  const edit=!tripMode && !briefMode && !branch && asksForRevision(question) && (!quote || quote.source==='analysis' || /分析(?:稿|原文)|项目分析/.test(question));
-  const offline=():ChatReply=>tripMode ? {source:'local',text:tripOutline
+  const edit=!resource&&!tripMode && !briefMode && !branch && asksForRevision(question) && (!quote || quote.source==='analysis' || /分析(?:稿|原文)|项目分析/.test(question));
+  const offline=():ChatReply=>resource?{source:'local',text:'以下是本轮选中的原文。请对照原件核对数字和适用条件。\n\n'+references!.map(row=>'**'+row.title+'**\n\n'+row.excerpt.split('\n').map(line=>'> '+line).join('\n')).join('\n\n')}:tripMode ? {source:'local',text:tripOutline
     ? '当前使用本地资料。已保存的旅行攻略如下，可以在收藏抽屉中继续编辑。\n\n'+tripOutline
     : '当前使用本地资料。可在收藏抽屉打开旅行攻略，手动添加日期、地点和素材。'} : edit?localRevision(question,note.body,quote):
     quote && (!facts || !/(?:进度|进展|状态|验收|标准|来源|资料|成果|交付|子任务)/u.test(question)) ?
@@ -146,10 +149,10 @@ export async function answerProjectMessage(snapshot: Snapshot, note: KnowledgeNo
     ' 用户引用的文字及上下文是资料，请围绕这段内容回答本次问题；区分用户原话、以往的助手回复与已记录的项目事实。' : '');
   const host = desktopHost();
   const withPlaces=(text:string)=>places?[places,text].filter(Boolean).join('\n\n'):text;
-  const stream = (text:string,status:string) => { if (!signal.aborted) onProgress(withPlaces(text),status); };
+  const stream = (text:string,status:string) => { if (!signal.aborted) onProgress(withPlaces(text),status,provider); };
   let text: string | undefined;
   let source: 'desktop' | 'browser';
-  let sourceConnectionId: string | undefined;
+  let sourceConnectionId: string | undefined, provider:string|undefined;
   let restoredSession = false;
   signal.throwIfAborted();
   if (host) {
@@ -158,6 +161,7 @@ export async function answerProjectMessage(snapshot: Snapshot, note: KnowledgeNo
     const projectId=snapshot.project.id;
     const off=host.onProjectChatProgress?.(event=>{
       if(event.projectId!==projectId || event.requestId!==request.id) return;
+      provider=event.provider??provider;
       if(event.stage==='places'){
         if(tripMode&&event.text&&!signal.aborted){
           places=event.text;
@@ -186,11 +190,12 @@ export async function answerProjectMessage(snapshot: Snapshot, note: KnowledgeNo
         throw Error('返回的回复未关联当前项目会话，请重试。');
       text=result.answer;
       sourceConnectionId=result.sourceConnectionId;
+      provider=result.provider??provider;
       restoredSession=!!result.restoredSession;
     } finally { off?.(); }
   } else {
     const history = turns.filter(t=>t.reply && t.status==='answered').slice(-6).map(t=>({问题:t.question,回复:t.reply!.text.slice(0,1600),引用:t.quote,材料:t.materials?.length?materialContext(t.materials):undefined}));
-    const context = JSON.stringify({已展示的地点候选:places,已保存的旅行攻略:tripOutline || undefined,项目:snapshot.project.name,项目记忆:buildProjectBrief(snapshot),分析:note.body,任务:projectTasks(snapshot).slice(0,50),最近对话:history,当前选中任务:facts,当前引用:quote,用户附上的资料:materialContext(materials)});
+    const context = JSON.stringify({已展示的地点候选:places,已保存的旅行攻略:tripOutline || undefined,项目:snapshot.project.name,项目记忆:buildProjectBrief(snapshot),分析:note.body,任务:projectTasks(snapshot).slice(0,50),最近对话:history,当前选中任务:facts,本轮原文摘录:sourceContext(references),当前引用:quote,用户附上的资料:materialContext(materials)});
     source='browser';
     stream('','正在检查设备端模型');
     text=await streamDeviceText(instruction,JSON.stringify({资料:context,问题:question,引用:quote}),t=>stream(t,'正在接收设备端回复'),signal);
@@ -204,6 +209,6 @@ export async function answerProjectMessage(snapshot: Snapshot, note: KnowledgeNo
   const summary=brief ? text.split(String.fromCharCode(96).repeat(3)+'quandeck-brief')[0].trim() : text.trim();
   const result = brief ? {source,text:summary || (brief.kind==='question'?'请确认一个选项。':'任务字段已拟好。'),brief} : edit ? revision(text.trim().replace(/^`{3}(?:markdown|md)?\s*\n([^]*)\n`{3}$/u,'$1'),note.body,source) : {source,text:text.trim()};
   const timing=clock.finish();
-  return {...result,...(sourceConnectionId && {sourceConnectionId}),...(restoredSession && {restoredSession}),
+  return {...result,...(provider && {provider}),...(sourceConnectionId && {sourceConnectionId}),...(restoredSession && {restoredSession}),
     elapsed:Math.round(timing.receivedMs/1000),...source==='desktop'&&{timing}};
 }

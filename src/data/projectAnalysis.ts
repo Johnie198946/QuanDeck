@@ -20,6 +20,7 @@ export interface ProjectAttachmentCoverage {
   method?: string;
 }
 export interface ProjectAnalysis {
+  provider?:string;
   summary: string;
   questions: string[];
   tasks: TaskDraft[];

@@ -58,8 +58,8 @@ import {useLayoutEffect,useState,useRef} from 'react';
 import {useReplyScroll} from './useReplyScroll';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
 import {Icon} from '../../../src/components/ui/Icon';
-import {AgentLogo} from '../../../src/components/ui/AgentLogo';
-import {TOOL_LABELS,type ToolId} from '../../../src/integration/contracts';
+import {ReplyAgent,providerTool} from '../../../src/components/ui/ReplyAgent';
+import {TOOL_LABELS} from '../../../src/integration/contracts';
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
 import {sentStudioPreviews,sentStudioText,editStudio,applyDraft,acceptItinerary,linkedGuide,stopStudio,type studioJob} from '../../../src/data/studioStore';
 import {dayHeading,dayBody,discoveryOrder,subjectCover,modeName,planFromResult,resultPlaces,referenceSources,placeIdeaIntent,
@@ -114,11 +114,12 @@ export function TurnQuestion({note,turn}:{note:KnowledgeNote;turn:StudioTurn}){
 
 export function Author({name,turn}:{name?:string;turn?:StudioTurn}){
   name=name||(turn?.workspace||turn?.acceptedDraftId||turn?.operation?.kind==='adjust'?'本机':undefined);
-  const title=name&&Object.prototype.hasOwnProperty.call(TOOL_LABELS,name)?TOOL_LABELS[name as ToolId]:name;
+  const tool=providerTool(name);
+  const title=tool?TOOL_LABELS[tool]:name;
   const channel=turn&&turnChannel(turn);
   const method=turn?.methodPlan&&methodLabel(turn.methodPlan);
   return <div className="qds-author">
-    {name&&title?<AgentLogo agent={{id:name,name:title,color:'var(--qr-ink)'}} tool={name} size={22}/>:<Icon name="message" size={18}/>}
+    <ReplyAgent provider={name} size={22} pending={!turn&&!name}/>
     <b>{title||'一起梳理'}</b>
     {turn?.result&&<details className="qds-process">
       <summary>整理过程 <Icon name="chevron-down" size={11}/></summary>

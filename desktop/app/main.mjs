@@ -1588,13 +1588,13 @@ if (ownsInstance) app.whenReady().then(async () => {
     const askAgentPermission=interactionFor(event);
     if (maintenanceActive) throw Error('正在维护数据，请稍后重试。');
     const {projectId, requestId} = input;
+    const connection=configuredRelayConnection(store.read('quandeck.configured-agents.v1', []), service.exportConnections());
     const progress = update => {
-      if (!event.sender.isDestroyed()) event.sender.send('project-chat:progress', {...update, projectId, requestId});
+      if (!event.sender.isDestroyed()) event.sender.send('project-chat:progress', {...update, projectId, requestId, provider:connection?.tool});
     };
     const {noteBrowserPrompt,methodGuidance}=await import('./workdeck-core.mjs');
     return assistantRequests.run(event.sender.id, requestId, async signal => relayProjectChat(input, {
-      agentRelay:true,noteBrowserPrompt,methodGuidance,
-      connection:configuredRelayConnection(store.read('quandeck.configured-agents.v1', []), service.exportConnections()),
+      agentRelay:true,noteBrowserPrompt,methodGuidance,connection,
       readNote:(id, noteId) => {
         if (maintenanceActive || deletingProjects.has(id) || !store.hasLiveProject(id)) throw Error('项目已移除或正在维护。');
         return readKnowledge().notes.find(note => note.id === noteId);

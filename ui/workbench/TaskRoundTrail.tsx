@@ -1,5 +1,5 @@
-import {AgentLogo} from '../../src/components/ui/AgentLogo';
 import {Icon} from '../../src/components/ui/Icon';
+import {ReplyAgent,replyIdentity} from '../../src/components/ui/ReplyAgent';
 import {formatInboxTime} from '../../src/data/projections/agentInboxData';
 import type {ProjectBranch} from '../../src/data/projections/projectBranches';
 import type {TaskReplyEdition} from '../../src/data/projections/taskReplyHistory';
@@ -11,11 +11,11 @@ export function TaskRoundTrail({branch,previous,open}:{
   const agent=branch.row.snapshot.agents.find(a=>a.id===previous.agentId);
   return <button type="button" className="qps-round" onClick={()=>open(previous.id)}
     aria-label={'查看第 '+previous.number+' 轮回复'}>
-    <span className="qps-round-node">{agent ? <AgentLogo agent={agent} size={23}/> : <Icon name="message" size={16}/>}</span>
+    <span className="qps-round-node"><ReplyAgent agent={agent} provider={previous.tool} size={23}/></span>
     <span className="qps-round-lines">
       <span className="qps-round-meta">
         <strong>第 {previous.number} 轮回复</strong>
-        <span>{agent?.name||previous.agentId}</span>
+        <span>{replyIdentity({agent,provider:previous.tool})?.agent.name||previous.agentId}</span>
         {previous.confirmed&&<span>已确认</span>}
         <time dateTime={previous.at}>{formatInboxTime(previous.at)}</time>
       </span>

@@ -4,11 +4,12 @@ import { ResultMarkdown } from '../../src/components/results/ResultDocument';
 import { streamingMarkdownPreview } from '../../src/components/ui/ai/streamPacing';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { Icon } from '../../src/components/ui/Icon';
-import { QuanDeckMark } from '../../src/components/brand/QuanDeckLogo';
+import { ReplyAgent } from '../../src/components/ui/ReplyAgent';
 import { briefRequest, engineDescription, type AnalysisEngine } from './analysisRecord';
 import './analysis-process-card.css';
 
 interface ProcessProps {
+  engine?:AnalysisEngine;
   request?: string;
   title: ReactNode;
   steps: string[];
@@ -16,12 +17,12 @@ interface ProcessProps {
   children?: ReactNode;
   className?: string;
 }
-export function ProcessCard({request, title, steps, actions, children, className = ''}: ProcessProps) {
+export function ProcessCard({engine,request, title, steps, actions, children, className = ''}: ProcessProps) {
   const id = useId();
   return <section className={'qpa-process-card ' + className} aria-labelledby={id}>
     {request && <div className="qpa-process-request"><span aria-hidden="true"><Icon name="user" size={15}/></span><strong>{request}</strong></div>}
     <div className="qpa-process-content">
-      <span className="qpa-process-mark" aria-hidden="true"><QuanDeckMark size={16}/></span>
+      <span className="qpa-process-mark"><ReplyAgent pending={engine!=='local'&&engine!=='browser'}/></span>
       <div className="qpa-process-line"><h2 id={id}>{title}</h2>{actions}</div>
       <ol className="qpa-process-steps">{steps.map((step,index)=><li key={index}>{step}</li>)}</ol>
       {children}
@@ -66,7 +67,7 @@ export function AnalysisOutput({text,onCancel,onSkip,error,onUse,onLocal,engine,
     </button>
   </div>;
   return <div className="qpa-output qpa-live-generation">
-    <ProcessCard request={briefRequest(request)} title={<InlineAiStatus announced state={error?'error':text?'writing':'analyzing'}
+    <ProcessCard engine={engine} request={briefRequest(request)} title={<InlineAiStatus announced state={error?'error':text?'writing':'analyzing'}
       label={error?'分析暂停':phase==='stopping'?'正在停止':phase==='saving'?'正在保存分析':'正在整理分析'}/>} steps={steps} actions={actions}>
       <span className="qpa-process-sr" role="status">{steps[steps.length-1]}</span>
       {error && <div className="qpa-process-error">

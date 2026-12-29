@@ -72,7 +72,7 @@ const dataSourcePromise: Promise<WorkdeckDataSource> = host
     ? Promise.resolve(createHttpDataSource(import.meta.env.VITE_WORKDECK_API))
     : import('./data/repository').then(module => module.localDataSource);
 
-type ProjectView = 'space' | 'analysis' | 'hub' | 'create' | 'journal' | 'results';
+type ProjectView = 'space' | 'hub' | 'create' | 'journal' | 'results';
 
 function Workbench() {
   const { snap, projectSnapshots, drag, setDrag, workspace, openWorkspace, closeWorkspace, switchProject, toast, permissionSettingsTarget } = useWorkdeck();
@@ -92,7 +92,8 @@ function Workbench() {
   const [agendaVisit,visitAgenda]=useState(0);
   const [reportOpen, setReportOpen] = useState(false);
   const [homeRequest,setHomeRequest]=useState<ToolCall>();
-  const [spaceRequest,setSpaceRequest]=useState<{view:'guide'|'collection'|'overview'|'documents';actionKey?:string;itemId?:string;presentation?:boolean}>();
+  const [askedTask,setAskedTask]=useState<LinkedTask>();
+  const [spaceRequest,setSpaceRequest]=useState<{discussion?:boolean;view:'summary'|'guide'|'collection'|'overview'|'documents';actionKey?:string;itemId?:string;presentation?:boolean}>();
   const [homeRevision, setHomeRevision] = useState(0);
   const [taskListRequested, setTaskListRequested] = useState(false);
   const taskListOpened = useCallback(() => setTaskListRequested(false), []);
@@ -262,8 +263,9 @@ function Workbench() {
       setInboxRequest(undefined);
       drillInto('projects');
       setInitialSubproject(groupId);
-      setSpaceRequest(tab?{view:tab,...target}:undefined);
-      setProjectView(view);
+      setAskedTask(undefined);
+      setSpaceRequest(view==='analysis'?{view:'summary',discussion:true}:tab?{view:tab,...target}:undefined);
+      setProjectView('space');
     };
     if(page==='projects'&&projectView==='hub'&&view==='space'&&!tab&&groupId===undefined)moveProject(projectId,enter);
     else enter();
@@ -507,10 +509,10 @@ function Workbench() {
     project:createProject,note:writeNote,read:openNote,library:()=>openLibraryDestination('notes',true),
     schedule:()=>{navigate('home');visitAgenda(n=>n+1)},tasks:()=>{navigate('home');setTaskListRequested(true)}
   }} onOpenTask={openMonitoredTask} page={activePage} reportOpen={activePage === 'home' && reportOpen} onOpenReport={openWorkReport} projectAttentionCount={projectReminders.length} projects={projects} offline={runtimeOffline} onNavigate={openLibraryDestination} onSettings={section=>{setSettingsSection(section || "profile");setSettingsOpen(true);}} />;
-  const renderDiscussion=(back:()=>void)=><ProjectAnalysisWorkspace key={snap.project.id} projectId={snap.project.id}
+  const renderDiscussion=()=><ProjectAnalysisWorkspace key={snap.project.id} projectId={snap.project.id}
                 onOpenWorkflow={boardId=>openWorkspaceSource({page:"ideas",id:boardId,boardId})}
                 renderEditor={(note,library)=><ProjectWorkingEditor embedded key={note.id} note={note} isSaved library={library} projects={[snap]} onOpenReceipt={openReceipt} onOpenWorkspaceSource={openWorkspaceSource}/>}
-                onBack={back}/>;
+                />;
   return <WorkspaceAssistantProvider projects={projects} openSource={openWorkspaceSource} navigate={openChatTool}>
     <OutlineCenter group={(id,task)=>void openProject(id,'space',task?'task:'+task:'')}
     note={ref=>openNote(ref.noteId,ref.todoId,ref.lineIndex,ref.selection?.quote,ref.selection,ref.answerRef?.id)}>
@@ -518,6 +520,7 @@ function Workbench() {
     {host?.onExternalCollect && <ExternalNoteCollect projects={projects}
       onCollected={(id, selection) => openNote(id,undefined,undefined,undefined,selection,undefined,!selection)}/>}
     {linkedTask && <LinkedTaskDialog key={JSON.stringify(linkedTask)} target={linkedTask} projects={projects} onClose={()=>setLinkedTask(undefined)}
+      onAsk={activePage==='projects'&&projectView==='space'&&linkedTask.projectId===snap.project.id ? target=>{setLinkedTask(undefined);setAskedTask(target)}:undefined}
       onOpenGuide={(id,key)=>void openProject(id,'space',undefined,'guide',{actionKey:key})}
       onOpenNote={openSourceNote} onOpenSchedule={openProjectSchedule} onAttention={inspectReminder}/>}
     {resultReview && reviewProject && <SelectedResultDialog snapshot={reviewProject} selection={resultReview} close={()=>setResultReview(undefined)}
@@ -554,10 +557,9 @@ function Workbench() {
           </Activity>}
           {keep('projects') && <Activity mode={mode('projects')}>{projectView === 'create'
             ? <ProjectCreatePage onCancel={() => setProjectView('hub')} onCreated={id => void openProject(id)} />
-            : projectView === 'space' && snap.project.id ? <ProjectSpace requested={spaceRequest} renderDiscussion={renderDiscussion} initialSubproject={initialSubproject} key={snap.project.id} snapshot={snap}
+            : projectView === 'space' && snap.project.id ? <ProjectSpace askedTask={askedTask} requested={spaceRequest} renderDiscussion={renderDiscussion} initialSubproject={initialSubproject} key={snap.project.id} snapshot={snap}
                 onBack={returnFromProject} now={attentionClock} onEdit={()=>setEditingProject(snap.project.id)} reminders={projectReminders.filter(row=>row.projectId===snap.project.id)} onHandleReminder={inspectReminder}
                 onOpenSchedule={openProjectSchedule} onOpenNote={openSourceNote} onOpenWorkflow={(taskId,itemId,resultId,attentionId)=>void openBoard(snap.project.id,taskId,itemId,resultId,attentionId)}/>
-            : projectView === 'analysis' && snap.project.id ? renderDiscussion(returnFromProject)
               : projectView === 'results' && snap.project.id
               ? <ResultsGallery key={snap.project.id} back={backFromRecord} backLabel={backLabel}/>
               : projectView === 'journal' && snap.project.id

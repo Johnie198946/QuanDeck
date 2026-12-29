@@ -1,3 +1,4 @@
+import {DecisionOrigin} from './DiscussionPanel';
 import {useState} from 'react';
 import {createPortal} from 'react-dom';
 import {ConfirmDialog} from '../../src/components/ui/ConfirmDialog';
@@ -78,20 +79,22 @@ export function OverviewFollowUp({snapshot,today,facts,open}:Context&{facts:Proj
           <small>{[label,step.card.ownerName,step.due&&deskDue(step.due,today)+' 截止'].filter(Boolean).join(' · ')}</small></span>
         <Icon name="chevron-right" size={15}/>
       </button></li>)}</ul>}
-    {!!facts.log.length&&<ul>{facts.log.map(entry=><li key={entry.id}>
+    {!!facts.log.length&&<ul>{facts.log.map(entry=><li key={entry.id} data-log-id={entry.id}>
       <button type="button" onClick={()=>record({entry})}><span><strong>{entry.subject}</strong>
         <small>{[logKinds[entry.kind],entry.owner,entry.due&&deskDue(entry.due,today)+' 截止',entry.taskId&&snapshot.tasks[entry.taskId]?.title].filter(Boolean).join(' · ')}</small>
         {!!entry.action&&<small>{entry.action}</small>}
       </span><Icon name="chevron-right" size={15}/></button>
+      <DecisionOrigin snapshot={snapshot} id={entry.id}/>
     </li>)}</ul>}
     {!alerts.length&&!facts.log.length&&!facts.resolved.length&&<p>逾期和受阻的任务会在这里提醒你。也可以记录待定事项，指定负责人和跟进日期。</p>}
     {!!facts.resolved.length&&<details>
       <summary>已处理 · {facts.resolved.length}</summary>
-      <ul>{facts.resolved.map(entry=><li key={entry.id}>
+      <ul>{facts.resolved.map(entry=><li key={entry.id} data-log-id={entry.id}>
         <button type="button" onClick={()=>record({entry})}>
           <span><strong>{entry.subject}</strong><small>{entry.resolution}</small></span>
           <Icon name="chevron-right" size={15}/>
         </button>
+        <DecisionOrigin snapshot={snapshot} id={entry.id}/>
       </li>)}</ul>
     </details>}
     {log&&<ProjectRiskDialog snapshot={snapshot} entry={log.entry} initialKind={log.kind} close={()=>record(undefined)}/>}

@@ -1,3 +1,4 @@
+import {locatedValues,linkReferenceValues} from '../../src/data/projectReferenceLines';
 import { memo, useContext, useLayoutEffect, useRef, type ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -23,14 +24,21 @@ const markdownComponents: Components = {
   a: ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>,
 };
 
-const ReplyMarkdown = memo(function ReplyMarkdown({ text, partial }: { text: string; partial: boolean }) {
+type SourceLinks={references?:ProjectChatTurn['references'];onReference?:(index:number)=>void};
+const ReplyMarkdown = memo(function ReplyMarkdown({ text, partial,references,onReference }: { text: string; partial: boolean }&SourceLinks) {
   const ink=useContext(LiveInk);
+  const links=!partial&&references&&onReference?locatedValues(text,references):[];
+  const components:Components=links.length?{...markdownComponents,mark:({node,children})=>{
+    const i=Number(node?.properties['data-source-index']);
+    return Number.isInteger(i)&&references?.[i]?<button type="button" className="qdt-number"
+      title={'对照原文 · '+references[i].title} onClick={()=>onReference?.(i)}>{children}</button>:<mark>{children}</mark>;
+  }}:markdownComponents;
   return <div className="qpc-markdown" data-qpc-passage>
-    <ReactMarkdown skipHtml rehypePlugins={ink?[rehypeStreamWords]:[]} remarkPlugins={[remarkGfm]} components={markdownComponents}>{partial ? streamingMarkdownPreview(text) : text}</ReactMarkdown>
+    <ReactMarkdown skipHtml rehypePlugins={links.length?[linkReferenceValues(links)]:ink?[rehypeStreamWords]:[]} remarkPlugins={[remarkGfm]} components={components}>{partial ? streamingMarkdownPreview(text) : text}</ReactMarkdown>
   </div>;
 });
 
-export function ProjectStreamingReply({ text, active, stopped, paused, animateOnMount, feedback, onFeedback, onRetry, busy, onVisible, onGrow, onCollect, collected, children }: {
+export function ProjectStreamingReply({ text, active, stopped, paused, animateOnMount, feedback, onFeedback, onRetry, busy, onVisible, onGrow, onCollect, collected, children,references,onReference }: SourceLinks & {
   text: string; active: boolean; stopped: boolean; paused: boolean; animateOnMount:boolean;
   feedback?: ProjectChatTurn['feedback']; onFeedback: (vote: 'up' | 'down' | null) => void; onRetry?: () => void;
   busy: boolean; onVisible: (text: string) => void; onGrow: () => void; children?: ReactNode; onCollect?: (trigger:HTMLButtonElement)=>void; collected?:boolean;
@@ -50,7 +58,7 @@ export function ProjectStreamingReply({ text, active, stopped, paused, animateOn
 
   return <div className="qpc-stream" data-slot="streaming-response" data-fresh={animateOnMount || undefined} data-status={stopped ? 'stopped' : moving ? 'streaming' : 'done'} aria-busy={moving}>
     {display && <StreamingResponse className="qpc-stream-body" active={moving} text={display}>
-      <ReplyMarkdown text={display} partial={moving}/>
+      <ReplyMarkdown text={display} partial={moving} references={references} onReference={onReference}/>
     </StreamingResponse>}
     {!moving && children}
     {!moving && display && <div className="qpc-answer-actions" data-slot="streaming-response-actions" role="group" aria-label="回复操作">

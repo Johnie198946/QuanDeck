@@ -83,6 +83,6 @@ export function createProjectUnderstanding({readConfigured, connections, knowled
         if (source?.title !== title || !source.excerpt.includes(quote)) throw Error('引用的资料刚有变化，请重新理解需求');
       }
     }
-    return {...parsed, recommendations, attachments:attachments.map(({name,status,method}) => ({name,status,method}))};
+    return {...parsed, provider:connection.tool, recommendations, attachments:attachments.map(({name,status,method}) => ({name,status,method}))};
   };
 }
