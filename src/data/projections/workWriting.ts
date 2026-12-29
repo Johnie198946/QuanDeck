@@ -47,8 +47,35 @@ export function taskReference(t:WorkTarget,point?:WorkTarget['progress'][number]
    text:excerpt(point?.text??t.goal),stamp:point?.at||String(t.version||0)};
 }
 export {writingProgress};
+type MaterialSource=KnowledgeNote|Pick<WorkReference,'key'|'label'|'text'|'stamp'>;
+// Keep library order within each scope. Resolve the project note once per
+// project and leave body conversion to the visible scopes below.
+function materialSources(snapshots:Snapshot[],notes:KnowledgeNote[],excludeNoteId?:string){
+ const byScope=new Map<string,MaterialSource[]>();
+ if(!notes.length||!snapshots.length)return byScope;
+ const analysisScopes=new Map<string,string>();
+ for(const {project} of snapshots)if(!project.deletedAt)
+   analysisScopes.set(analysisNoteId(project.id),scopeKey({project:project.id}));
+ function append(scope:string,source:MaterialSource){
+   const list=byScope.get(scope);
+   if(list)list.push(source);
+   else byScope.set(scope,[source]);
+ }
+ for(const n of notes){
+   if(n.archivedAt||n.id===excludeNoteId)continue;
+   const parent=analysisScopes.get(n.id),owner=scopeKey(n.studio?.work?.owner);
+   if(parent)append(parent,n);
+   if(owner&&owner!==parent)append(owner,n);
+   for(const q of n.projectQuotes||[])append(scopeKey({project:q.projectId}),
+     {key:q.id,label:n.title,text:q.text,stamp:q.at});
+   for(const r of n.records||[])if(r.project?.id)append(scopeKey({project:r.project.id}),
+     {key:r.id,label:r.title||n.title,text:r.body,stamp:r.createdAt});
+ }
+ return byScope;
+}
 export function writingDirectory(snapshots:Snapshot[],notes:KnowledgeNote[],excludeNoteId?:string,progressNotes=notes):WorkDirectory{
  const lookup=progressNotes.length?taskForTodo(snapshots,undefined,progressNotes):undefined;
+ const sources=materialSources(snapshots,notes,excludeNoteId);
  const projects:WorkProject[]=[],tasks:WorkTarget[]=[];
  for(const s of snapshots){
    if(s.project.deletedAt)continue;
@@ -67,12 +94,9 @@ export function writingDirectory(snapshots:Snapshot[],notes:KnowledgeNote[],excl
        materials.push({key:JSON.stringify([id,key]),title:group?group+' / '+title:title,label,text,stamp,project});
      }
      if(!g.id&&s.project.description)add('description','项目说明',s.project.description,s.project.id);
-     for(const n of notes){
-       if(n.archivedAt||n.id===excludeNoteId)continue;
-       if((!g.id&&n.id===analysisNoteId(project))||scopeKey(n.studio?.work?.owner)===id)
-         add(n.id,n.title,readableDocument(n.body),String(n.revision));
-       if(!g.id)for(const quote of n.projectQuotes||[])if(quote.projectId===project)add(quote.id,n.title,quote.text,quote.at);
-       if(!g.id)for(const record of n.records||[])if(record.project?.id===project)add(record.id,record.title||n.title,record.body,record.createdAt);
+     for(const source of sources.get(id)||[]){
+       if('body' in source)add(source.id,source.title,readableDocument(source.body),String(source.revision));
+       else add(source.key,source.label,source.text,source.stamp);
      }
      for(const row of g.tasks){
        const {task,state,label,personal,done}=row;

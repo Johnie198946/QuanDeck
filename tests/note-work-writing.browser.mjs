@@ -14,12 +14,14 @@ const button=(name,root=page)=>root.getByRole('button',{name,exact:typeof name==
 try{
   await page.goto(url);
   await button('帮你记').waitFor({timeout:45000});
-  await page.evaluate(async()=>{
+  const discussionProject=await page.evaluate(async()=>{
     const {localDataSource:api}=await import('/src/data/repository.ts');
-    const {projectId}=await api.createProject({name:'社区开放日'});
+    const name='社区开放日';
+    const {projectId}=await api.createProject({name});
     const now=new Date().toISOString();
     const note={specProjectId:projectId,id:'draft-work',title:'小组讨论',body:'',revision:1,createdAt:now,updatedAt:now,attachments:[],history:[],expansions:[],todos:[]};
     localStorage.setItem('quandeck.personal-knowledge.v1',JSON.stringify({schema:1,decisions:[],notes:[note]}));
+    return {id:projectId,name,ledger:{project:{name},tasks:[]},blackboard:{tasks:[]}};
   });
   await page.reload();
   await button('帮你记').click({timeout:45000});
@@ -50,6 +52,7 @@ try{
   await page.exposeFunction('askTestAgent',async(input,db)=>{
     sent.push(input);
     return relayNoteQuestion(input,{selectionOnly:true,agentRelay:true,projectId:'personal-knowledge',connection:{connectionId:'synthetic',tool:'codex'},readLibrary:()=>db,
+      readDiscussionProject:id=>id===discussionProject.id?discussionProject:undefined,
       assist:async request=>{prompts.push(request);return {...request,sourceSessionId:'verified-stub',contextPolicy:'new-agent-session',toolPolicy:'agent-defaults',noteConversation:'new',output:{answer:input.parentAnswerId?'先联系场地方，再确定人数。':'先确定参观人数和场地承载量。'}}}});
   });
 
@@ -74,6 +77,7 @@ try{
   await shot('guided-chat');
   assert.equal(await page.getByRole('dialog',{name:'选段回答'}).count(),0);
   assert.equal(sent.length,1);
+  assert.equal(prompts[0].projectId,discussionProject.id);
   assert.match(sent[0].selection.quote,/开放日/);
   assert.match(prompts[0].prompt,/选场地先考虑/);
   const follow=thread.getByRole('textbox',{name:'追问'});

@@ -7,6 +7,8 @@ import {sameTripOwner,tripOwner} from '../src/data/tripContinuity';
 import {inScope,requireWorkScope,workScopePath,writingDirectory} from '../src/data/projections/workWriting';
 import {projectWriting} from '../src/data/projections/projectWriting';
 import {linkedTripNote} from '../src/data/projections/projectSpaceCollection';
+import {analysisNoteId} from '../src/data/projectAnalysisIdentity';
+import {scopeKey,type WorkScope} from '../src/data/workNote';
 
 const storage=new Map<string,string>();
 Object.defineProperty(globalThis,'localStorage',{value:{
@@ -56,6 +58,27 @@ Object.defineProperty(globalThis,'window',{value:new EventTarget()});
   assert.equal(directory.tasks.length,1);
   const task=directory.tasks[0];
   assert.ok(inScope(task,a)&&!inScope(task,b));
+  // One note can provide its body to a child and its excerpts to different
+  // parents. Each directory must use the current library order and scope.
+  const at=first.updatedAt;
+  const quotes=[{id:'qa',projectId:a.project,lineIndex:0,text:'素材摘录',at},
+    {id:'qb',projectId:b.project,lineIndex:1,text:'素材跨项目',at}];
+  let scans=0;
+  const cited={...first,title:'原文',body:'素材子项目',get projectQuotes(){scans++;return quotes},
+    records:[{id:'ra',project:{id:a.project,name:'海湾'},title:'记录',body:'素材记录',createdAt:at}]};
+  const overview={...blankNote(),id:analysisNoteId(a.project),title:'分析',body:'素材分析'};
+  const archived={...blankNote(),id:analysisNoteId(b.project),archivedAt:at,body:'素材归档',projectQuotes:quotes};
+  const duplicate={...blankNote(),title:'重复',projectQuotes:[quotes[0]]};
+  const materials=writingDirectory(fresh,[archived,cited,duplicate,overview],undefined,[]);
+  assert.equal(scans,1,'read note excerpts once across all parent and child projects');
+  const sources=(owner:WorkScope)=>materials.projects.find(p=>p.id===scopeKey(owner))!.materials
+    .filter(r=>r.text.startsWith('素材')).map(r=>[r.label,r.text]);
+  assert.deepEqual(sources({project:a.project}),[['原文','素材摘录'],['记录','素材记录'],['分析','素材分析']]);
+  assert.deepEqual(sources(a),[['原文','素材子项目']]);
+  assert.deepEqual(sources({project:b.project}),[['原文','素材跨项目']]);
+  assert.deepEqual(sources(b),[]);
+  assert.ok(writingDirectory(fresh,[cited,archived],cited.id,[]).projects.every(
+    p=>p.materials.every(r=>!r.text.startsWith('素材'))));
   const moved=await linkStudioProject(first,{owner:b,refs:[]});
   assert.ok(!sameTripOwner(moved.studio!,moved.studio!.turns[0]));
   assert.deepEqual(moved.projectTripPlan,first.projectTripPlan);
