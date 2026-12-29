@@ -32,21 +32,10 @@ test('dated requests only send public venue keys, never publish or invoke a miss
   assert.equal(travelRequest({studio:{kind:'travel',turns:[{...q,id:q.requestId}]}},q),undefined);
 });
 
-test('a second message changes the split before the original agent responds',async()=>{
+test('guest itinerary allocation respects a second message without an Agent',async()=>{
   const q={...input(more),mode:'consult'};
-  const events=[];
   const route={days:11,statements:[first,more],catalog:fixtureCatalog};
-  const result=await composeStudio(q,options({route,connection:{tool:'codex',connectionId:'test'},
-    progress:p=>{if(p.preview?.catalog)events.push(p.preview)},
-    assist:async req=>{
-      assert.equal(events.length,1);
-      assert.equal(req.noteThread.channel,'travel-dialogue');
-      assert(JSON.stringify(req).includes('地点库参考'));
-      assert(JSON.stringify(req).includes(more));
-      return {projectId:req.projectId,requestId:req.requestId,connectionId:'test',tool:'codex',contextPolicy:'new-agent-session',
-        toolPolicy:'agent-defaults',sourceSessionId:'synthetic',output:{answer:'给京都留一天，山里多住几天。'}};
-    }}));
-  const cached=events[0],days=cached.catalog.outline.days;
+  const cached=await composeStudio(q,options({route})),days=cached.catalog.outline.days;
   assert.equal(days.length,11);
   assert.equal(days.filter(d=>d.area==='京都').length,1);
   assert.equal(days.filter(d=>/飞驒/.test(d.area)).length,7);
@@ -55,9 +44,7 @@ test('a second message changes the split before the original agent responds',asy
   assert.match(cached.shape.answer,/温泉/);
   assert.equal(new Set(days.flatMap(d=>d.ids)).size,cached.shape.places.length);
   assert.equal(new Set(cached.ground.points.map(p=>p.reference)).size,cached.shape.places.length);
-  assert.equal(result.stats.length,1);
-  assert.equal(result.shape.answer,'给京都留一天，山里多住几天。');
-  assert.equal(result.catalog,undefined);
+  assert.equal(cached.stats.length,0);
 });
 
 test('unrecognised or excluded scopes cannot fall back to unrelated cities and guesses',()=>{

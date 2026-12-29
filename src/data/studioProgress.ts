@@ -13,6 +13,9 @@ export interface StudioTiming {
   firstOutputMs?:number;
   firstTextMs?:number;
   firstPreviewMs?:number;
+  travelIntentMs?:number;
+  placeStartMs?:number;
+  placeEndMs?:number;
   firstDayMs?:number;
   allDaysMs?:number;
   sourceReviewMs?:number;
@@ -28,7 +31,10 @@ export function studioClock(now=()=>performance.now()){
   let openingAt:number|undefined;
   const started=new Set<'sources'|'costs'>();
   return {
-    observe({sent,source,sourceSetup,text,excerpt,ideas,flightCards,firstActivity,draftDays,preview,planning}:StudioProgress){
+    observe({sent,source,sourceSetup,travelStep,text,excerpt,ideas,flightCards,firstActivity,draftDays,preview,planning}:StudioProgress){
+      if(travelStep==='understood')times.travelIntentMs??=elapsed();
+      if(travelStep==='matching')times.placeStartMs??=elapsed();
+      if(travelStep==='received'&&times.placeStartMs!==undefined)times.placeEndMs??=elapsed();
       if(source==='connecting')times.connectingMs??=elapsed();
       if(source==='opening')openingAt??=elapsed();
       if(source==='opened'&&openingAt!==undefined)times.sessionWaitMs??=elapsed()-openingAt;
@@ -47,7 +53,7 @@ export function studioClock(now=()=>performance.now()){
       if(text?.trim()||excerpt?.text.trim())times.firstTextMs??=elapsed();
       // A streamed title or partial event can be shown, but only parsed
       // previews establish how many days are actually available for reuse.
-      if(firstActivity||draftDays?.length||ideas?.length||flightCards?.length||preview?.catalog?.outline?.days.length)times.firstPreviewMs??=elapsed();
+      if(firstActivity||draftDays?.length||ideas?.length||flightCards?.length||preview?.catalog?.outline?.days.length||preview?.coverOnly&&preview.shape?.places?.length)times.firstPreviewMs??=elapsed();
       if(preview?.mode==='plan'&&preview.shape.days.length){
         times.firstDayMs??=elapsed();
         if(preview.shape.days.length===(planning?.total??preview.planning?.total))times.allDaysMs??=elapsed();
@@ -70,7 +76,7 @@ export function studioClock(now=()=>performance.now()){
 export function timingLabel(value:StudioTiming){
   const seconds=(ms:number)=>ms<1000?ms+' 毫秒':(ms/1000).toFixed(1)+' 秒';
   const {connectingMs,sessionWaitMs,dispatchMs,sourceSetup,receivedMs,acceptedMs,firstActivityMs,firstOutputMs,firstTextMs,retries,firstRetryMs,httpsMs}=value;
-  const {firstPreviewMs,firstDayMs,allDaysMs,sourceReviewMs,costReviewMs}=value;
+  const {firstPreviewMs,firstDayMs,allDaysMs,sourceReviewMs,costReviewMs,travelIntentMs,placeStartMs,placeEndMs}=value;
   return [
     '本轮用时 '+seconds(receivedMs),
     dispatchMs!==undefined&&connectingMs!==undefined&&dispatchMs>=connectingMs&&
@@ -83,7 +89,9 @@ export function timingLabel(value:StudioTiming){
     firstActivityMs!==undefined&&seconds(firstActivityMs)+' 后收到处理信号',
     firstOutputMs!==undefined&&seconds(firstOutputMs)+' 后开始返回内容',
     dispatchMs===undefined&&firstTextMs!==undefined&&seconds(firstTextMs)+' 后收到首段',
+    travelIntentMs!==undefined&&seconds(travelIntentMs)+' 后确认意图',
     firstPreviewMs!==undefined&&seconds(firstPreviewMs)+' 后收到首个预览',
+    placeStartMs!==undefined&&placeEndMs!==undefined&&placeEndMs>=placeStartMs&&'地点查询用时 '+seconds(placeEndMs-placeStartMs),
     firstDayMs!==undefined&&firstDayMs!==allDaysMs&&seconds(firstDayMs)+' 后收到首日草稿',
     allDaysMs!==undefined&&seconds(allDaysMs)+' 后收到全程草稿',
     sourceReviewMs!==undefined&&seconds(sourceReviewMs)+' 后收到来源核验结果',

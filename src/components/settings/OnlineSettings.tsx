@@ -97,7 +97,7 @@ export function OnlineSettings({projectId,projectName}:{projectId:string;project
   if(!request)return null;
   return <details className="qd-online" onToggle={event=>setOpen(event.currentTarget.open)}>
     <summary>在线服务与加密同步</summary>
-    <p>无需登录即可使用共享地点库。旅行推荐会先查库，自动上传新核实的公开地点、照片链接、看点、玩法、门票和开放时间。提问原文、收藏、笔记和个人行程不会写入共享库。</p>
+    <p>无需登录即可使用共享地点库。普通对话确认要推荐地点后同步查库，规划路线时先给草案，再匹配沿途地点。普通对话只读。公开资料补充流程可上传已核实的地点、照片链接、玩法、门票和开放时间。提问原文、收藏、笔记和个人行程不会写入共享库。</p>
     {open && <>
       <div className="qd-setting-row">
         <div><strong>{status.signedIn?'已连接 · '+status.account:status.agreementRequired?'请确认用户协议':'登录在线服务'}</strong>

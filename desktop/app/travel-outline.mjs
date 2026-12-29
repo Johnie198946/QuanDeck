@@ -135,7 +135,7 @@ export async function searchPlaces(input,scope,signal){
   const seen=input.expandIdeas?.seen;
   if(scope.more?(!Array.isArray(seen)||!seen.length||seen.length>240||input.mode!=='ideas'):
     (input.expandIdeas||scope.question!==input.question))return;
-  const hit=await queryPlaces(scope.catalog,{question:scope.question,area:scope.area},signal,seen);
+  const hit=await queryPlaces(scope.catalog,{question:scope.question,area:scope.area},signal,seen,scope.onLookup);
   if(hit.unavailable)return hit;
   if(!hit.rows.length||!hit.city)return;
   const cards=hit.rows;
@@ -167,7 +167,7 @@ export function placeAdviceGuide(result,discovery){
   ].filter(Boolean).join('\n');
 }
 
-export async function discoverPlaces(input,catalog,signal){
+export async function discoverPlaces(input,catalog,signal,onLookup){
   const q=input.question;
   if(!input.dialogue||input.mode!=='ideas'||typeof q!=='string'||q.length>80||
     !/想|打算|旅行|旅游|过年|春节|准备|计划去|度假/u.test(q)||
@@ -180,6 +180,7 @@ export async function discoverPlaces(input,catalog,signal){
   // Lunar New Year alone is a date preference, not a verified venue type.
   const base=topic.interest==='春节出游'?travelTopics(topic.city+'旅行攻略')?.[0]:undefined;
   const keys=[...new Set([topic.key,base?.key].filter(Boolean))];
+  onLookup?.();
   const items=await readPages(catalog,keys,signal);
   if(!items)return {unavailable:true};
   const cards=[...topics,...base?[base]:[]].map(t=>selection(items,[t],6)

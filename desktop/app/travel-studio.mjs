@@ -2,17 +2,18 @@ import {randomUUID} from 'node:crypto';
 import {acceptanceConflict,previewWork,repairAcceptance,workReply} from './worknote-agent.mjs';
 import {readStudioImages} from './note-question-images.mjs';
 import {composePhotoBrief} from './photo-brief.mjs';
+import {agentFirst} from './travel-agent-first.mjs';
 import {draftItinerary} from './travel-draft.mjs';
 import {reviewRoute,estimatePlan} from './travel-plan-checks.mjs';
 import {channelGuide,intentGuide,readIntent,validOperation} from './chat-channels.mjs';
 import {relayNoteQuestion,readPublicKnowledgeSource} from './knowledge-source.mjs';
-import {outputGuide,unpack,galleryGuide,ideaFormat} from './travel-contract.mjs';
+import {albumRequest,outputGuide,unpack,galleryGuide,ideaFormat} from './travel-contract.mjs';
 import {readTravelReceipt,publicLink,previewIdeas,previewSources} from './travel-receipt.mjs';
 import {readIdeas,attachIdeaArticles,findIdeaSources,addedIdeaPages} from './travel-ideas.mjs';
 import {travelRecommendations} from './travel-recommendations.mjs';
 import {withTravelCatalog} from './travel-catalog.mjs';
-import {offlinePlaces,placeAdviceGuide,searchPlaces,withTripOutline} from './travel-outline.mjs';
-import {dialogueGuide,dialogueShape,dialoguePreview,checkDialogueAttachments,recoverVenueCover,fillPublicPins} from './travel-dialogue.mjs';
+import {offlinePlaces,searchPlaces,withTripOutline} from './travel-outline.mjs';
+import {requestsTravelWeb,dialogueStart,dialogueGuide,dialogueShape,dialoguePreview,checkDialogueAttachments,recoverVenueCover,fillPublicPins} from './travel-dialogue.mjs';
 import {composeFlights} from './travel-flights.mjs';
 import {gatherIdeaCovers,ideaRegions} from './travel-idea-photos.mjs';
 import {publicStops} from './travel-locations.mjs';
@@ -45,9 +46,18 @@ export async function composeStudio(input,options) {
         input.operation||input.planBrief||input.flight||input.workspace||input.imageIds||options.impactCheck)
       throw Error('请从旅行对话中继续。');
   }
-  const eligible=options.discovery&&options.trip&&!options.impactCheck&&['ideas','consult','explore'].includes(input.mode)&&
+  const travel=options.trip&&!options.impactCheck&&!albumRequest(input.mode,input.question)&&['ideas','consult','explore'].includes(input.mode)&&
     !input.work&&!input.interpret&&!input.direct&&!input.channel&&!input.recognizeOriginal&&!input.pictures&&
     !input.operation&&!input.planBrief&&!input.flight&&!input.workspace&&!input.imageIds;
+  const eligible=travel&&options.discovery;
+  const connected=!!options.connection?.connectionId;
+  const web=options.trip&&requestsTravelWeb(input.question);
+  if(connected&&travel){
+    if(web)return composeWithAgent(input,{...options,catalogJob:{web:true}});
+    return agentFirst(input,options,composeWithAgent);
+  }
+  if(connected&&options.trip&&input.mode==='plan'&&input.planBrief&&!input.work)
+    return composeWithAgent(input,{...options,...!web&&{draftLookup:{catalog:options.route?.catalog||options.planCatalog}}});
   if(eligible){
     options.signal.throwIfAborted();
     if(!options.current(input.noteId,input.revision,true))throw Error('旅行条件已更新，请按最新条件继续。');
@@ -55,30 +65,16 @@ export async function composeStudio(input,options) {
     options.signal.throwIfAborted();
     if(!options.current(input.noteId,input.revision,true))throw Error('旅行条件已更新，请按最新条件继续。');
     if(result?.unavailable)return offlinePlaces(input,options,composeWithAgent);
-    if(result)return adviseOnPlaces(input,options,result);
+    if(result)return result;
   }
   // Dated outlines and broad destination requests use their approved topics.
-  const result=await (options.route?withTripOutline(input,options,
-    options.route.discovery?composePlaceRequest:composeWithAgent):composePlaceRequest(input,options));
-  if(eligible&&result?.catalog?.reused&&!result.catalog.outline&&!result.stats.length)
-    return adviseOnPlaces(input,options,result);
-  return result;
+  return options.route?withTripOutline(input,options,
+    options.route.discovery?composePlaceRequest:composeWithAgent):composePlaceRequest(input,options);
 }
 
-// First paint and conversation have separate lifetimes. Bind a complete
-// read-only batch before starting the normal, cancellable provider turn.
-async function adviseOnPlaces(input,options,result){
-  if(!options.connection?.connectionId)return result;
-  const {signal,progress,current}=options;
-  signal.throwIfAborted();
-  if(!current(input.noteId,input.revision,true))throw Error('旅行条件已更新，请按最新条件继续。');
-  progress?.({stage:'checking',provider:options.connection.tool,
-    preview:{...structuredClone(result),coverOnly:true,catalog:{...result.catalog,ready:true}}});
-  const guide=placeAdviceGuide(result,options.discovery);
-  return composeWithAgent(input,{...options,catalogJob:{advice:result,guide}});
-}
-
-function composePlaceRequest(input,options){
+// Standalone public catalogue workflow. Ordinary connected conversation
+// above never requests an automatic web refresh or contribution.
+export function composePlaceRequest(input,options){
   if(options.publicTrip)return withTravelCatalog(input,options,composeWithAgent,recoverVenueCover);
   return composeWithAgent(input,options);
 }
@@ -93,7 +89,7 @@ async function composeWithAgent(input,options){
     options={...options,projectMemory:typeof memory==='string'?memory:memory?.text,
       acceptance:options.scopedWriting&&!options.trip&&!input.interpret?memory?.acceptance:undefined};
   }
-  if(options.catalogJob?.advice||input.dialogue&&!options.catalogJob?.discovery||input.mode!=='ideas'&&!(input.mode==='explore'&&options.catalogJob))return composeTurn(input,options);
+  if(options.catalogJob?.agentFirst||options.catalogJob?.web||input.dialogue&&!options.catalogJob?.discovery||input.mode!=='ideas'&&!(input.mode==='explore'&&options.catalogJob))return composeTurn(input,options);
   // Public research runs only after releasing the input. A slow provider
   // can keep working without holding the next question or the first cards.
   const {signal,ideaReviewMs=input.dialogue?300000:30000}=options;
@@ -115,7 +111,7 @@ async function composeWithAgent(input,options){
   finally{clearTimeout(timer);signal.removeEventListener('abort',cancel)}
 }
 
-async function composeTurn(input,{connection,assist,signal,readLibrary,readAttachment,askAgentPermission,progress=()=>{},current,findBrowser,lookup,previousFlights,readAgentFlightReply,tripFlightInstructions,tripStatus,readAlternatives,catalogJob,beginReview,searchVenues,
+async function composeTurn(input,{connection,assist,signal,readLibrary,readAttachment,askAgentPermission,progress=()=>{},current,findBrowser,lookup,previousFlights,readAgentFlightReply,tripFlightInstructions,tripStatus,readAlternatives,catalogJob,draftLookup,beginReview,searchVenues,
   trip=false,recommendationCatalog,dialogueScope,projectMemory,handoff,acceptance,photoContext,methodGuide,impactCheck=false,scopedWriting=false,railCache,nativeImage,parseWorkAnswer,checkStudy,readCardMedia,evidence=enrich,photos,page=galleryPage,locate=publicStops,probe,shuttles=enrichShuttles,reader=readPublicKnowledgeSource}) {
   const {mode,noteId,requestId,revision,question,context=''}=input || {};
   if(impactCheck&&(trip||mode!=='note'||!context||input.work||input.direct||input.interpret||
@@ -132,7 +128,7 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
     input.flight||input.expandIdeas||input.planBrief||context||typeof question!=='string'||question.length>6000))
     throw Error('直接对话只发送本轮文字，请移除附加操作。');
   const ideas=mode==='ideas'||mode==='explore'&&!!catalogJob;
-  const dialogue=input.dialogue===true;
+  const dialogue=input.dialogue===true||!!catalogJob?.agentFirst||!!catalogJob?.web;
   const answers=[];
   let answerIssue,followUp;
   const original=input.recognizeOriginal===true;
@@ -165,7 +161,7 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
   };
   // Bind to the current revision at admission. A later author edit keeps the
   // answer attached to its original turn but prevents automatic application.
-  guard(!catalogJob);
+  guard(!catalogJob||!!catalogJob.web);
   const agentConnectionId=connection?.connectionId;
   const photoBrief=input.photoBrief!==undefined;
   const pasted=input.imageIds===undefined||photoBrief?undefined:await readStudioImages(input,readLibrary?.(),readAttachment,connection?.tool);
@@ -193,7 +189,7 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
     const query={noteId,revision,requestId:id,notePurpose:'idea',agentConnectionId,selection:{quote:''},
       question:extracting?'请逐张读取本组照片，列出可以核实的内容。':references?'核对推荐地点的公开资料。':costs?(progressive?'核对下列费用和适用条件。':'核对旅行手册的按日费用及通票方案。'):picturesOnly?'为旅行手册中实景图不足的地点补充实景照片。':question,
       ideaInputContext:extracting||focused||draft?undefined:context};
-    const recommended=trip&&!catalogJob?.advice&&!direct&&!operation&&!original&&!photoBrief&&!input.work&&!selector&&
+    const recommended=trip&&!catalogJob?.agentFirst&&!catalogJob?.web&&!direct&&!operation&&!original&&!photoBrief&&!input.work&&!selector&&
       ['ideas','explore','consult'].includes(mode)&&stage==='searching'&&id===requestId&&
       await travelRecommendations(question,recommendationCatalog,signal);
     const priorPhotos=photoBrief&&!extracting&&photoContext?await photoContext(question):'';
@@ -279,16 +275,21 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
                 }else if(e?.answerIssue){
                   answerIssue=e.answerIssue;
                   report(stage,{answerIssue});
-                }else if(e?.commentary)report(stage,{update:e.commentary});
+                }else if(e?.commentary){
+                  const update=catalogJob?.agentFirst?dialogueStart(e.commentary).text:e.commentary;
+                  if(update)report(stage,{update});
+                }
                 else if(e?.text){
-                  const partial=dialoguePreview(e.text);
+                  const start=catalogJob?.agentFirst?dialogueStart(e.text):{text:e.text};
+                  if(start.decision)catalogJob.decide(start.decision);
+                  if(!start.text)return;
+                  const partial=dialoguePreview(start.text);
                   const key=JSON.stringify(partial);
                   if(lastPreview!==key)report(stage,partial);
                   lastPreview=key;
                 }
                 return;
               }
-              if(catalogJob?.advice){if(e?.text)report(stage,{text:dialoguePreview(e.text).text});return}
               if(direct){if(e?.text)report(stage,{text:e.text});return}
               if(stage==='searching'&&mode==='consult'&&e?.commentary){
                 report(stage,{update:e.commentary});return;
@@ -364,26 +365,21 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
     return {mode,requestId,noteId,revision,at:new Date().toISOString(),stats,sourceIds,
       raw:answer,shape:{...readTravelReceipt({}),answer}};
   }
-  if(catalogJob?.advice){
-    const cards=catalogJob.advice;
-    report('searching');
-    const {answer,sourceIds}=await ask(catalogJob.guide);
-    const text=dialogueShape(answer).answer.trim();
-    if(!text&&!followUp)throw Error('未收到地点建议。');
-    guard();
-    return {...cards,sourceIds,raw:answer,stats,shape:{...cards.shape,answer:text||cards.shape.answer},
-      ...answers.length&&{answers},...answerIssue&&{answerIssue},...followUp&&{followUp}};
-  }
   if(dialogue){
     report('searching');
-    const {answer,sourceIds}=await ask(dialogueGuide(dayStr(),catalogJob));
+    const output=await ask(dialogueGuide(dayStr(),catalogJob));
+    const {sourceIds}=output;
+    const start=catalogJob?.agentFirst?dialogueStart(output.answer):{text:output.answer};
+    const answer=start.text;
+    if(start.decision&&!followUp)catalogJob.decide(start.decision);
+    if(!answer.trim()&&!followUp)throw Error('未收到旅行建议，请重试。');
     const attachments=[];
     const result={mode,requestId,noteId,revision,at:new Date().toISOString(),stats,sourceIds,
       raw:answer,shape:dialogueShape(answer,attachments),coverOnly:true,
       ...answers.length&&{answers},...answerIssue&&{answerIssue},...followUp&&{followUp}};
     // A question with provisional picks is still a clarification. Don't
     // dispatch another public research request while the user is deciding.
-    if(followUp&&!result.shape.sources.length){
+    if(catalogJob?.agentFirst||followUp&&!result.shape.sources.length){
       guard();
       return result;
     }
@@ -435,7 +431,7 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
   const reviewDeps={ask,guard,check,connection,reader,signal,intent,report,days};
   if(progressive){
     try{
-      return await draftItinerary(input,{...reviewDeps,stats,railCache,outline:catalogJob?.outline});
+      return await draftItinerary(input,{...reviewDeps,stats,railCache,draftLookup,outline:catalogJob?.outline});
     }finally{
       // A stopped or malformed later segment must also release its checks.
       controller.abort();

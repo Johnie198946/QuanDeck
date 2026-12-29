@@ -28,8 +28,17 @@ export function tripSearchArea(s:Studio){
   return /想去|打算去|准备去|计划去/.test(s.seed)&&!/^我?想去(?:小众|冷门)?温泉[。！]?$/u.test(s.seed)?s.seed:'';
 }
 
+// A validated plan may reuse only exact public visits from its completed
+// days. This never authorizes a topic query or a lookup of the whole brief.
+export function tripStopScope(s:Studio,t:StudioTurn){
+  return s.kind==='travel'&&s.turns.at(-1)===t&&sameTripRequest(s,t)&&t.mode==='plan'&&!!safe(t.question)&&
+    !t.stopped&&!t.dismissed&&!t.result&&!t.error&&!t.work&&!t.bookingFor&&!t.operation&&!t.workspace&&
+    !t.reference&&!t.originalId&&!t.media&&!t.imageCount&&!t.channel&&!t.direct&&!t.interpret&&!t.impact&&
+    !s.clips?.length&&!s.collected?.length&&!s.work?.refs?.length;
+}
+
 // This gate authorizes no network operation. Only the committed latest turn
-// may short-circuit the provider, and only on a fully matched, read-only query.
+// may supply a read-only query after a decision or for a guest search.
 export function tripPlaceScope(s:Studio,t:StudioTurn){
   if(s.kind!=='travel'||s.turns.at(-1)!==t||!sameTripRequest(s,t)||!plain(t)||t.result||t.candidates||
     t.fillItinerary||t.acceptedDraftId||!safe(t.question)||t.question.length>110)return;

@@ -11,7 +11,7 @@ export function PlanChecks({value,live=false,answer=''}:{value:PlanningProgress;
     {!!summary.length&&<p className="qds-meta">{summary.join(' · ')}</p>}
     <div className="qds-plan-checks">{labels.map(([key,name])=>{
       const status=value[key];
-      const label=!live&&['waiting','running'].includes(status)?'待确认':state[status];
+      const label=status==='skipped'&&key==='costs'?'未估算':!live&&['waiting','running'].includes(status)?'待确认':state[status];
       return <span key={key}>{name} {label}</span>;
     })}</div>
   </>;

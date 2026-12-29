@@ -79,6 +79,7 @@ interface StudioAnswers {
   answerIssue?:string;
 }
 export interface StudioProgress extends StudioAnswers {
+  travelStep?:'understood'|'matching'|'received';
   readingPhotos?:{done:number;total:number;method:'vision'|'ocr';phase?:'prepare'|'reading'|'retry';prepared?:number;first?:number;last?:number};
   photoCheckpoint?:import('./photoBrief').PhotoPage[];
   source?:'connecting'|'opening'|'opened'|'dispatching'|'accepted'|'responding'|'restoring'|'reconnecting'|'retrying'|'https'|'output';
@@ -204,7 +205,7 @@ export type RailPass={name:string;length:number;cost:number;currency:string;sour
 export interface StudioResult extends StudioAnswers {
   photoPages?:import('./photoBrief').PhotoPage[];
   clarification?:boolean;lookup?:string;
-  catalog?:{reused:number;saved:number;local?:boolean;search?:boolean;ready?:boolean;advice?:'failed'|'stopped';offline?:'signed-out'|'connection';outline?:import('./tripOutline').TripOutline};
+  catalog?:{reused:number;saved:number;lookup?:'hit'|'empty'|'timeout'|'unavailable';local?:boolean;search?:boolean;ready?:boolean;advice?:'failed'|'stopped';offline?:'signed-out'|'connection';outline?:import('./tripOutline').TripOutline};
   reviewTimedOut?:boolean;
   /** Local view only. Never persisted on provider receipts. */
   byDay?:ReadonlyMap<number,StudioResult>;

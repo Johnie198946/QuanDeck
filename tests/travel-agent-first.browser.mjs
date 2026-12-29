@@ -1,0 +1,127 @@
+// Real travel chat, store and native orchestration. The only providers are
+// local fixtures, with deliberately opposite first-response orders.
+import assert from 'node:assert/strict';
+import {setTimeout as delay} from 'node:timers/promises';
+import {composeStudio} from '../desktop/app/travel-studio.mjs';
+import {fixtureCatalog} from './fixtures/atlas/catalog.mjs';
+import {travelTopics} from '../desktop/app/travel-topics.mjs';
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
+
+const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
+assert.match(origin,/^http:\/\/127\.0\.0\.1:\d+$/);
+const key='quandeck.personal-knowledge.v1',question='岐阜县有什么好玩的';
+const fence=String.fromCharCode(96).repeat(3);
+const picks=[['白川乡','看合掌屋','日本·岐阜','村落','白川郷','适合慢慢走','D1'],
+  ['高山阵屋','参观老建筑','日本·岐阜','展馆','高山陣屋','顺路看老街','D2']];
+const proposal='先去白川乡，再到高山阵屋。';
+const text='第一站选白川乡，喜欢老建筑还可以加上高山阵屋。';
+const intro='最想看哪一带？';
+const reply=(req,answer)=>({projectId:req.projectId,requestId:req.requestId,connectionId:'test',tool:'codex',
+  contextPolicy:'new-agent-session',toolPolicy:'agent-defaults',sourceSessionId:'fixture',output:{answer}});
+await fixtureCatalog.search(travelTopics('岐阜旅行攻略').map(t=>t.key));
+await withBrowser(async newPage=>{
+  for(const scenario of ['agent-first','cloud-first','route','offline','timeout']){
+    const page=await newPage({viewport:{width:1440,height:930},locale:'zh-CN',reducedMotion:'reduce'});
+    const errors=[],events=[],writes=[];
+    const route=scenario==='route',quick=scenario==='cloud-first';
+    let epoch,calls=0,reads=0;
+    const record=name=>events.push([name,Math.round(performance.now()-epoch)]);
+    page.setDefaultTimeout(10000);
+    const q=route?'帮我看看岐阜县的游览路线怎么走':question;
+    const lead=route?proposal:text;
+    await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
+    page.on('pageerror',e=>errors.push(e.message));
+    try{
+      await page.exposeFunction('composeFixture',async input=>{
+        const seed=input.question==='我过年想去日本';
+        const reports=[];
+        const catalog={search:async(...args)=>{
+          reads++;
+          if(!events.some(([k])=>k==='decision'))errors.push('early lookup');
+          record('cloud start');
+          if(scenario==='timeout')return new Promise(()=>{});
+          if(scenario==='offline')throw Error('offline');
+          await delay(quick?40:850);
+          record('cloud end');
+          return fixtureCatalog.search(...args);
+        },publish:()=>writes.push(1)};
+        const result=await composeStudio(input,{trip:true,connection:{tool:'codex',connectionId:'test'},
+          signal:new AbortController().signal,current:()=>true,
+          discovery:{question:input.question,area:'日本',catalog},
+          progress:event=>{
+            if(!seed&&event.preview)record('preview');
+            reports.push(page.evaluate(({event,input})=>window.notify({stage:'responding',requestId:input.requestId,
+              noteId:input.noteId,studio:event}),{event,input}));
+          },
+          assist:async(req,p)=>{
+            if(seed)return reply(req,'[[qd:answer]]\n'+intro);
+            calls++;record('agent start');
+            await delay(45);
+            p({text:'[[qd:'});
+            await delay(30);
+            const header=route?'[[qd:route]]\n':'[[qd:places|岐阜县]]\n';
+            record('decision');p({text:header});
+            await delay(quick?760:70);
+            p({text:header+lead});
+            record('agent text');
+            await delay(190);
+            record('bound reply');
+            return reply(req,header+lead+'\n'+fence+'quandeck-travel\n'+JSON.stringify({area:'日本·岐阜',picks})+'\n'+fence);
+          }});
+        await Promise.all(reports);
+        return result;
+      });
+      await page.addInitScript(key=>{
+        let data;
+        window.quandeckDesktop={
+          bootstrap:async()=>{data=(await import('/src/data/repository.ts')).localDataSource;return {}},
+          getConnection:async()=>({baseUrl:'http://127.0.0.1:1',token:''}),
+          onStorageError:()=>()=>{},onNavigate:()=>()=>{},onSnapshot:fn=>data.subscribe(fn),command:(name,args)=>data[name](...args),
+          readKnowledge:async()=>localStorage.getItem(key),
+          compareKnowledge:async(a,b)=>{if(localStorage.getItem(key)!==a)return false;localStorage.setItem(key,b);return true},
+          onNoteAnswerProgress:fn=>{window.notify=fn;return ()=>{if(window.notify===fn)window.notify=undefined}},
+          travelPicture:async()=>'',composeStudio:input=>window.composeFixture(input)
+        };
+      },key);
+      await page.goto(origin);
+      await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你记',exact:true}).click();
+      await page.getByLabel('写下想法',{exact:true}).fill('我过年想去日本');
+      await page.getByRole('button',{name:'一起梳理',exact:true}).click();
+      await page.getByText(intro,{exact:true}).first().waitFor();
+      assert.equal(reads,0);
+      const next=page.getByLabel('继续梳理',{exact:true});
+      await next.fill(q);
+      epoch=performance.now();
+      await next.press('Enter');
+      await Promise.all([
+        page.getByText(lead,{exact:false}).first().waitFor().then(()=>record('visible text')),
+        page.locator('.qds-thread .qds-suggestion').first().waitFor().then(()=>record('visible cards'))
+      ]);
+      await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].studio.turns[1]?.result,key);
+      record('saved');
+      const current=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).notes[0].studio.turns[1],key);
+      const at=name=>events.find(([n])=>n===name)?.[1];
+      assert.equal(current.result.shape.answer,lead);
+      assert(!current.result.raw.includes('[[qd:'));
+      const {travelIntentMs,placeStartMs,placeEndMs,firstTextMs,firstPreviewMs}=current.timing;
+      assert(travelIntentMs<=placeStartMs&&placeStartMs<=placeEndMs);
+      assert(firstPreviewMs>=travelIntentMs);
+      if(route)assert(firstTextMs<=placeStartMs);
+      if(quick)assert(firstPreviewMs<=firstTextMs);
+      assert.equal(current.result.catalog.lookup,scenario==='timeout'?'timeout':scenario==='offline'?'unavailable':'hit');
+      assert.equal(current.result.shape.places[0][1],'白川乡');
+      assert.equal(current.result.shape.places.filter(p=>p[1]==='白川乡').length,1);
+      assert.equal(calls,1);assert.equal(reads,1);
+      assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
+      assert(at('decision')<=at('cloud start'));
+      if(quick)assert(at('visible cards')<at('agent text'));
+      if(route)assert(at('visible text')<at('cloud start'));
+      if(scenario==='agent-first')assert(at('visible text')<at('cloud end'));
+      assert.doesNotMatch(await page.locator('.qds-thread').innerText(),/\[\[qd:|quandeck-travel|我会用 Ego Lite/);
+      console.log('PASS',scenario,JSON.stringify(events));
+    }catch(error){
+      console.log(scenario,events,errors,await page.evaluate(()=>document.body.innerText.slice(-650)));
+      throw error;
+    }finally{await page.context().close()}
+  }
+});

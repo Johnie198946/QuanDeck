@@ -4,15 +4,18 @@ import {publicVenuePage,selection,visitNotes} from './travel-catalog.mjs';
 import {filterKey,permitSearch,venueIdentity} from './travel-place-keys.mjs';
 import {freshPlace,areaOf,atlasLabel,browseQuery,destinationArea,textKey,routeQuery} from './travel-query.mjs';
 import {stopLabels,visitCard} from './travel-visit.mjs';
-import {travelTopics} from './travel-topics.mjs';
+import {travelTopics,wantsPlaces} from './travel-topics.mjs';
 
 let gate;
+function permissions(){
+  return gate??=permitSearch(JSON.parse(readFileSync(new URL('./travel-search-allow.json',import.meta.url),'utf8')));
+}
 function plan({question,area='',kind='chat',center}){
   if(!['chat','suggest','material','near','guide'].includes(kind)||typeof question!=='string'||
     question.length>(kind==='material'?50000:110)||typeof area!=='string'||area.length>640)return;
   // This file only permits public tokens. It has no venue, coordinate,
   // ranking or mapping to a result. Only the HTTPS response supplies rows.
-  gate??=permitSearch(JSON.parse(readFileSync(new URL('./travel-search-allow.json',import.meta.url),'utf8')));
+  permissions();
   if(kind==='guide'){
     if(!area||typeof center!=='string'||!publicVenuePage(center))return;
     const identity=venueIdentity({name:question,region:area,source:center});
@@ -46,6 +49,15 @@ function plan({question,area='',kind='chat',center}){
   const filter=browseQuery(q,area);
   if(filter)return {...filter,keys:[filterKey(filter)]};
   if(destination)return {keys:[destination.key],city:destination.city};
+  if(kind==='chat'){
+    // A public sightseeing question may narrow a saved country to a
+    // prefecture. Never fall back to the whole country for a city miss.
+    const topics=travelTopics(q);
+    if(topics?.length&&wantsPlaces(q,topics)&&topics.every(t=>atlasLabel(t.city))){
+      if(topics.length===1)return {keys:[topics[0].key],city:topics[0].city};
+      return {keys:topics.map(t=>t.key),topics,route:topics.map(t=>t.city)};
+    }
+  }
   if(kind==='suggest'){
     const key=gate.approved('start',literal);
     if(key)return {keys:[key],named:true,preferred:areaOf(area)};
@@ -94,14 +106,15 @@ async function alongRoute(catalog,{route,topics,keys},stop,seen){
 // Public search is a read-only operation. No profile, bearer, labels of
 // seen places or text is posted. Abort limits the whole lookup including
 // additional pages. Distinguish a miss from loss of connectivity.
-export async function queryPlaces(catalog,request,signal,seen){
+export async function queryPlaces(catalog,request,signal,seen,onLookup){
   signal?.throwIfAborted();
   const labels=request?.kind==='visit'&&stopLabels(request);
   if(request?.kind==='visit'&&!labels)return {rows:[]};
-  if(labels)gate??=permitSearch(JSON.parse(readFileSync(new URL('./travel-search-allow.json',import.meta.url),'utf8')));
+  if(labels)permissions();
   const approved=labels&&gate.approved('visit',labels);
   const spec=approved?{keys:[approved]}:request&&plan(labels?{...request,kind:'suggest'}:request);
   if(!spec?.keys.length)return {rows:[]};
+  onLookup?.();
   const {keys,limit=6}=spec;
   const {nearPage}=request;
   if(nearPage!==undefined&&(request.kind!=='near'||!Number.isInteger(nearPage)||nearPage<0||nearPage>3))return {rows:[]};
@@ -153,6 +166,32 @@ export async function queryPlaces(catalog,request,signal,seen){
     signal?.throwIfAborted();
     return failure;
   }
+}
+
+// Resolve only complete names from a bound receipt. Do not scan provider
+// prose for partial matches or transmit the user's route or saved labels.
+export async function lookupStops(catalog,places,signal,onLookup){
+  const allow=permissions();
+  const keys=[...new Set(places.flatMap(([,name,,,,,local])=>{
+    const key=allow.approved('name',textKey(name))||local&&allow.approved('name',textKey(local));
+    return key?[key]:[];
+  }))];
+  if(!keys.length)return [];
+  onLookup?.();
+  if(!catalog)throw Error('Missing catalogue');
+  return readTravelPage(signal,async stop=>{
+    const rows=[];
+    for(let start=0;start<keys.length;start+=4){
+      stop.throwIfAborted();
+      const batch=keys.slice(start,start+4);
+      const result=await catalog.search(batch,stop);
+      if(result?.local||!Array.isArray(result?.items)||result.items.length>batch.length*6)throw Error('Invalid catalogue');
+      for(const card of reviewed(result.items,batch)){
+        if(!rows.some(r=>r.source===card.source))rows.push(card);
+      }
+    }
+    return rows;
+  });
 }
 
 // Independent lookups can share a pending transport only. A new action after

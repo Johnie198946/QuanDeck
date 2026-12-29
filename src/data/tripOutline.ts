@@ -47,7 +47,7 @@ export function currentOutline(s:Studio){
   const places=resultPlaces(result);
   const days=outline.days.map(day=>({...day,places:day.ids.flatMap(id=>places.filter(p=>p.profile.id===id))}));
   if(days.some(d=>d.places.length!==d.ids.length)||!places.length)return;
-  return {id:turn.id,days,places,summary:result.shape.answer,local:outline.local};
+  return {id:turn.id,days,places,summary:result.shape.answer,local:outline.local,agent:!!result.stats?.length};
 }
 
 // Ideas, the map and the schedule offer exactly the same unadopted draft.

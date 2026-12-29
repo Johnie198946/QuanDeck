@@ -126,7 +126,7 @@ export function TripOutline({route}:{route:Route}){
         row?.scrollIntoView({block:'nearest'});
       }}>{g.area}<span>{g.end-g.start+1} 天</span></button>)}
     </div>
-    <p className="qds-meta">{route.local?'含本机地点库快照':'来自共享地点库'} · {route.places.length} 处地点，交通和开放时间待核实</p>
+    <p className="qds-meta">{route.agent?'Agent 路线草案':route.local?'含本机地点库快照':'来自共享地点库'} · {route.places.length} 处地点，交通和开放时间待核实</p>
     <ol>
       {route.days.map((day,i)=><li className="qds-trip-outline-day" key={i} tabIndex={-1} onFocus={()=>select(i)}>
         <div className="qds-trip-outline-day-head">

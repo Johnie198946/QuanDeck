@@ -305,7 +305,18 @@ const exclusions=/[\d@#:\/\\\n]|大城市|大城区|大城县|原文|笔记|项�
 const filler=/(?:我(?:们)?|帮忙|帮|请问|请|打算|计划|准备|希望|推荐|建议|给|想要?|这次|主要|喜欢|对|感兴趣|专门|着重|顺便|偏爱|偏好|比较|一去|一看|想了解|了解|为目的|方面|之旅|重点|最|特别|哪些|有什么|有啥|有哪些|哪里|哪儿|哪玩|哪些地方|一些|几个|几处|什么|一下|看看|看一看|看下|看|欣赏|参观|游览|逛逛|游玩|玩玩|探索|体验|找找|找|旅行|旅游|卡片|值得|适合|可以|地方|地点|景点|打卡|好去处|去处|怎么玩|玩什么|游|玩|的|了|吧|呢|吗|呀|好玩|想法|风格|特色|为主|风|式|前往|去往|前去|去|到|在)|\b(?:i|we|want|would|like|love|to|go|visit|in|see|explore|things|do|places|for|please|suggest|recommend|sights?|where|can|the|of|and|thailand|japan)\b/giu;
 const countryNames=new RegExp(countryPattern,'giu');
 const wholeCountry=new RegExp('('+countryPattern+')(?:全境|全国)','giu');
-const normalizeScope=value=>clean(value).replace(wholeCountry,(phrase,name)=>broad.has(name)?name:phrase);
+// Only the listed Japanese administrative names can shed a prefectural
+// suffix. Keep 市, addresses, unknown qualifiers and venue spellings intact.
+const prefectures=atlasAreas.find(([name])=>name==='日本')[2].slice(0,47);
+const prefectureNames=new Map(prefectures.flatMap(([city,...aliases])=>
+  [city,...aliases].map(label=>[label,city])));
+const prefecturePattern=new RegExp('('+[...prefectureNames.keys()].map(word).join('|')+')(县|縣|県|府|\\s+prefecture\\b)','gu');
+const normalizeScope=value=>clean(value).replace(prefecturePattern,(whole,name,suffix)=>{
+  const city=prefectureNames.get(name);
+  if(suffix==='府')return /^(大阪|京都)$/.test(city)?city:whole;
+  if(/^(北海道|东京|京都|大阪)$/.test(city)&&!suffix.includes('prefecture'))return whole;
+  return city;
+}).replace(wholeCountry,(phrase,name)=>broad.has(name)?name:phrase);
 const separators=/[\s,、。.!?;·&+~…“”「」『』'’\-]+|以及|还有|和|与|(?<!埃)及|跟|或|并|再/gu;
 
 function destinations(line) {
@@ -359,6 +370,7 @@ export function routeQuery(value){
   for(const part of parts){
     const label=atlasLabels.has(part)?part:part.replace(/[县縣県市府]$/u,'');
     if(!atlasLabels.has(label)||districts.has(label)&&part!==label)return;
+    if(part.endsWith('市')&&prefectureNames.has(label))return;
     const city=canonical(label);
     if(cities.at(-1)!==city)cities.push(city);
   }

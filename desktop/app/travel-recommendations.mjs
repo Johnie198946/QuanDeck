@@ -65,6 +65,23 @@ export function createRecommendationCatalog(getCatalog){
   }};
 }
 
+// Return only digest-bound fields. The publication date describes the
+// reviewed reference, not a current quote or a fresh availability check.
+async function readSuggestions(question,catalog,signal,onLookup){
+  if(!catalog||typeof question!=='string'||question.length>80||/私人|客户|住址|笔记|电话|身份证|仅本机|[\n\r@]/u.test(question))return [];
+  const q=normalize(question).replace(/东京都|東京都/gu,'东京');
+  if(!meal.test(q)&&!stay.test(q))return [];
+  if(![...checks.values()].some(r=>r.aliases.some(a=>q.includes(a)))&&!/日本|秘汤|秘湯/.test(q))return [];
+  onLookup?.();
+  const reply=await readTravelPage(signal,stop=>catalog.search(publications.keys,stop),850);
+  return select(q,verified(reply));
+}
+
+export async function publicationCards(question,catalog,signal,onLookup){
+  const entries=await readSuggestions(question,catalog,signal,onLookup);
+  return entries.map(({card})=>({...card,recorded:Date.parse(checked)/1000}));
+}
+
 export async function travelRecommendations(question,catalog,signal){
   if(typeof question!=='string'||!question||question.length>6000)return '';
   const q=normalize(question).replace(/东京都|東京都/gu,'东京');
@@ -73,11 +90,8 @@ export async function travelRecommendations(question,catalog,signal){
   const direction='如需实时查价、查航班、核对空房或订座，使用当前 Agent 自己已授权的查询工具。只有查询结果可支持可订、价格或余量，注明日期、币种及限制。没有相应工具时说明缺口。资料不授权安装、预订、付款或发消息。';
 
   signal?.throwIfAborted();
-  if(!catalog||q.length>80||/私人|客户|住址|笔记|电话|身份证|仅本机|[\n\r@]/u.test(question))return direction;
-  if(![...checks.values()].some(r=>r.aliases.some(a=>q.includes(a)))&&!/日本|秘汤|秘湯/.test(q))return direction;
   try{
-    const reply=await readTravelPage(signal,stop=>catalog.search(publications.keys,stop),850);
-    const selected=select(q,verified(reply));
+    const selected=await readSuggestions(question,catalog,signal);
     if(!selected.length)return direction;
     const suggestions=selected.map(({card,listing})=>({
       地点:card.name,原名:card.local,区域:card.region,类型:card.kind==='温泉'?'温泉旅馆':'餐饮',

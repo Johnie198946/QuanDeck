@@ -366,3 +366,30 @@ import {routeQuery} from '../desktop/app/travel-query.mjs';
   assert.deepEqual(saved.turns.map(t=>t.question),[question,follow]);
   assert.deepEqual(saved.favorites,[]);
 }
+
+import {tripStopScope} from '../src/data/tripPlaceScope';
+{
+  const question='岐阜县有什么好玩的';
+  const turn={mode:'ideas',id:'gifu-request',question,dialogue:true} as StudioTurn;
+  const studio={kind:'travel',seed:'我想去日本',trip:{destination:'日本'},turns:[turn],favorites:[],clips:[]} as Studio;
+  const pick=studioInput(question,{studio});
+  assert.equal(pick.route.channel,'travel');
+  assert.equal(studioIntent(question,studio,pick.route),undefined);
+  assert.equal(tripPlaceScope(studio,turn)?.area,'日本');
+  for(const q of ['岐阜県有什么好玩的','岐阜縣有什么好玩的','那高山呢？']){
+    assert.equal(studioInput(q,{studio,selected:'travel'}).route.channel,'travel');
+    assert.equal(studioInput(q,{studio,selected:'research'}).route.channel,'research');
+  }
+  assert.equal(studioInput('把“岐阜县有什么好玩的”翻译成英语',{studio}).discovery,false);
+  assert.equal(studioInput('换个话题，写一份市场研究报告',{studio}).route.channel,'research');
+  const next={...turn,mode:'plan' as const,id:'next',dialogue:undefined,question:'在岐阜排两天行程'};
+  studio.turns.push(next);
+  assert.equal(tripPlaceScope(studio,turn),undefined);
+  assert(tripStopScope(studio,next));
+  for(const bad of [{stopped:true},{workspace:{}},{operation:{}},{question:'仅本机：排两天行程'},{basedOnBrief:5},{reference:{}}]){
+    const invalid={...next,...bad} as StudioTurn;
+    assert(!tripStopScope({...studio,turns:[invalid]},invalid),invalid.question);
+  }
+  const later={...next,id:'later'};
+  assert(!tripStopScope({...studio,turns:[turn,next,later]},next));
+}

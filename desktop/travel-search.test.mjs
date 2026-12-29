@@ -316,3 +316,24 @@ test('Guangdong destinations use one public scope per place, including the Shund
   for(const phrase of ['我家附近的中山景区','惠州明天的门票','顺德餐馆预订','清远露营订单号12345678'])
     assert.equal(browseQuery(phrase),undefined,phrase);
 });
+
+test('prefecture suffixes normalize only within closed public scope, preserving Japanese cities and private text',async()=>{
+  const cities='北海道 青森 岩手 宫城 秋田 山形 福岛 茨城 栃木 群马 埼玉 千叶 东京 神奈川 新潟 富山 石川 福井 山梨 长野 岐阜 静冈 爱知 三重 滋贺 京都 大阪 兵库 奈良 和歌山 鸟取 岛根 冈山 广岛 山口 德岛 香川 爱媛 高知 福冈 佐贺 长崎 熊本 大分 宫崎 鹿儿岛 冲绳'.split(' ');
+  const suffixes={北海道:[''],东京:['都'],京都:['府'],大阪:['府']};
+  for(const city of cities)for(const suffix of suffixes[city]??['县','縣','県']){
+    const prompt=city+suffix+'有什么好玩的';
+    assert.deepEqual(publicQuery(prompt)?.cities,[city],prompt);
+  }
+  const logs=[];
+  const catalog={search:keys=>{logs.push(keys);return {items:[]}}};
+  for(const name of ['岐阜县','岐阜県','岐阜縣','Gifu Prefecture']){
+    await queryPlaces(catalog,{question:name+'有什么好玩的',area:'日本'});
+  }
+  assert.equal(logs.length,4);
+  assert.equal(new Set(logs.flat()).size,1);
+  for(const question of ['岐阜市有什么好玩的','岐阜县私人住址','岐阜县昨天营业吗','不去岐阜县','翻译“岐阜县有什么好玩的”']){
+    await queryPlaces(catalog,{question,area:'日本'});
+  }
+  assert.equal(logs.length,4);
+  assert.equal(routeQuery('名古屋到岐阜市沿途有什么好玩的'),undefined);
+});

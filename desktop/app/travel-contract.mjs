@@ -30,6 +30,9 @@ const albumPages = `本轮只核对指定地点的实景原页。按用户列出
 只回一个 JSON 对象。每处独立编号，sources 只写实际核对的原页，albums 只收该地点图集。直链已知时可附 photos，未知则留空数组。
 {"answer":"实际查到的视角与待核事项","title":"简短标题","area":"地区","sources":[["s1","图集标题","https原页"]],"places":[["p1","原名","地区","类别","具体能玩什么","s1","当地名",null,null,"",""]],"profiles":[{"id":"p1","address":"","play":"","tips":"","sources":"s1","albums":["https图集原页"],"photos":[["https实景直链","https出处","图注","作者或来源"]]}]}`;
 
+export const albumRequest=(mode,question)=>mode==='explore'&&typeof question==='string'&&
+  question.startsWith('只为这些地点补实景，按原名和地区更新原卡片。');
+
 export function outputGuide(mode, date, question='', operation) {
   if(mode==='consult'&&operation&&operation.kind!=='photos'){
     const existing=operation.kind==='review'||operation.kind==='option';
@@ -49,7 +52,7 @@ export function outputGuide(mode, date, question='', operation) {
       '{"title":"方案名与取舍","day":1,"changes":[{"row":2,"start":"14:10","end":"15:30"},{"visit":"具体店名","start":"13:00","end":"14:00"}]}。'+
       'day 从1开始，每套只列当天改动。原安排必须用当天原始 #序号作 row，保留名称。新增活动填 visit 原名。交通改线或新增交通用 ride:["car或walk或bike或train或bus或boat","起点","终点"] 代替 visit，改线同时保留 row。每项必填当地 start 和 end。未涉及的保持原样，不得删除，不能重叠，必要时明确修改受影响的前后交通。不能确定就说明限制。';
   }
-  if(mode==='explore'&&question.startsWith('只为这些地点补实景，按原名和地区更新原卡片。'))return '本机日期 '+date+'。\n'+albumPages;
+  if(albumRequest(mode,question))return '本机日期 '+date+'。\n'+albumPages;
   if (mode==='ideas') return '本机日期 '+date+'。\n'+ideas;
   if (mode === 'note' || mode === 'write') return '本机日期 '+date+'。用户在帮你记中'+
     (mode==='write'?'希望把当前需求和用户选择的材料整理成一篇可以继续编辑的完整文档。保留已有有用细节，分段、分层，使用简洁的 Markdown 标题、段落、任务列表。':'正与你一起梳理思路。先回答本轮具体问题，给有用的下一步，不擅自替用户定稿。')+

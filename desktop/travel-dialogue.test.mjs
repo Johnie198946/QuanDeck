@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createSystemAssistant} from '../scripts/runtime/system-assistance.mjs';
 import {asyncQuestions,asyncAnswers,codexQuestionConfig,providerAnswer} from '../scripts/runtime/agent-questions.mjs';
-import {composeStudio} from './app/travel-studio.mjs';
+import {composeStudio,composePlaceRequest} from './app/travel-studio.mjs';
 import {dialogueShape,dialoguePreview,checkDialogueAttachments,fillPublicPins} from './app/travel-dialogue.mjs';
 import {venuePhotoCandidate} from './app/travel-catalog.mjs';
 import {nativeCover} from './app/travel-idea-photos.mjs';
@@ -102,7 +102,8 @@ test('two sets of native questions steer one turn, followed by scoped resume for
   assert.match(turn.input[0].text,/等回复后再定方向/);
   assert.match(turn.input[0].text,/优先用你可用的交互提问功能/);
   assert.match(turn.input[0].text,/明确要求直接推荐/);
-  assert.doesNotMatch(turn.input[0].text,/后台补|已有知识|默认.*3处|仅类型不明|先给具体玩法/);
+  assert.doesNotMatch(turn.input[0].text,/后台补|默认.*3处|仅类型不明|先给具体玩法|是否搜索网页/);
+  assert.match(turn.input[0].text,/先结合上下文判断意图/);
   assert.equal(turn.outputSchema,undefined);
   assert.equal(turn.sandboxPolicy,undefined);
   assert.match(wire.calls[2].params.input[0].text,/自然和温泉/);
@@ -288,6 +289,9 @@ const sample=()=>({name:'临河古塔',region:'曼谷',kind:'古迹',local:'Rive
   fee:'成人 60 THB',hours:'08:00–17:00',feeSource:page,hoursSource:page,photo:{url:photo[0],page,caption:'临河古塔',credit:'guide.example.org'},
   recorded:Math.floor(Date.now()/1000),key:travelTopics(city)[0].key});
 
+// Exercise the standalone catalogue/research contract directly. It can
+// verify and contribute public material. A normal dialogue has its own
+// read-only contract covered below and in travel-agent-first.test.mjs.
 test('public trip miss, a single dialogue, verified public contribution, a later hit without any model',async t=>{
   const order=[],uploads=[],events=[],topics=travelTopics(city);
   const wire=transport(t,({finish})=>{order.push('agent');finish(reply('私人对话',attraction))});
@@ -301,7 +305,7 @@ test('public trip miss, a single dialogue, verified public contribution, a later
   const deps=options({publicTrip,assist:wire.assist,progress:e=>events.push(e),
     page:async url=>{order.push('page');assert.equal(url,page);return article},
     probe:async links=>{order.push('decode');assert.deepEqual(links,[[photo[0],page]]);return [true]}});
-  const result=await composeStudio(query({question:city}),deps);
+  const result=await composePlaceRequest(query({question:city}),deps);
   assert.deepEqual(order,['catalog','agent','page','decode','publish']);
   assert.equal(result.shape.answer,'私人对话');
   assert.equal(result.catalog.saved,1);
@@ -312,7 +316,7 @@ test('public trip miss, a single dialogue, verified public contribution, a later
   assert.equal(uploads[0].photo.caption,'临河古塔');
   assert.equal(uploads[0].photo.url,photo[0]);
   assert.doesNotMatch(JSON.stringify(uploads),/私人|出发地|原稿|个人|同行|question|answers/);
-  const hit=await composeStudio(query({question:city,noteId:'another'}),{...deps,connection:undefined});
+  const hit=await composePlaceRequest(query({question:city,noteId:'another'}),{...deps,connection:undefined});
   assert.equal(hit.catalog.reused,1);
   assert.equal(hit.shape.profiles[0].photos[0].url,photo[0]);
   assert.equal(hit.stats.length,0);
@@ -372,7 +376,7 @@ test('address search is independent from the Agent and cannot mutate a cancelled
   await new Promise(done=>setImmediate(done));
   assert.equal(result.shape.profiles[0].mapMarker,undefined);
   let asked=0,mapped=0;
-  const reply=await composeStudio(query({question:themed}),options({
+  const reply=await composePlaceRequest(query({question:themed}),options({
     publicTrip:{topics:travelTopics(themed),places:async()=>{mapped++;return [{label:'River Tower',address:'曼谷 北岸',placeId:'tower'}]}},
     assist:async req=>{asked++;return receipt(req,picks)},
   }));
@@ -385,7 +389,7 @@ test('catalog miss plus pending choices cannot initiate another turn to investig
   const catalog={search:async()=>{calls.push('lookup');return {items:[]}},
     publish:async()=>{calls.push('publish');return {saved:0}}};
   const form={id:'form1',questions:asyncQuestions(asyncItem('ask',start))};
-  const result=await composeStudio(query({question:themed}),options({
+  const result=await composePlaceRequest(query({question:themed}),options({
     publicTrip:{topics:travelTopics(themed),catalog},
     assist:async req=>{
       calls.push(req.noteThread.channel);
@@ -418,7 +422,7 @@ test('first guest gets selectable picks before detached public review, next gues
     },
     page:async url=>{order.push('page');assert.equal(url,page);return article},
     probe:async links=>{order.push('decode');return links.map(()=>true)}});
-  const first=composeStudio(query({question:themed,context:'私人上下文'}),deps);
+  const first=composePlaceRequest(query({question:themed,context:'私人上下文'}),deps);
   await Promise.race([ready.promise,first]);
   assert.deepEqual(order,['lookup','memory','travel-dialogue','visible','idea-sources']);
   const draft=events.find(e=>e.preview).preview;
@@ -444,7 +448,7 @@ test('first guest gets selectable picks before detached public review, next gues
   assert.equal(uploads[0].photo.url,photo[0]);
   assert.doesNotMatch(JSON.stringify(uploads),/私人|同行偏好|先绕塔|我想去|北岸|dialogueScope/);
   const q='曼谷值得看的高棉式古建筑有哪些？';
-  const hit=await composeStudio(query({noteId:'new-user',question:q}),{...deps,connection:undefined,
+  const hit=await composePlaceRequest(query({noteId:'new-user',question:q}),{...deps,connection:undefined,
     publicTrip:{topics:travelTopics(q),catalog}});
   assert.equal(hit.catalog.reused,1);
   assert.deepEqual(hit.stats,[]);
@@ -470,7 +474,7 @@ test('a slow source request leaves selectable cards and early covers intact, and
       progress({stage:'accepted',sentPrompt:req.prompt});
       return new Promise(()=>{});
     }});
-  const result=await composeStudio(query({question:themed}),deps);
+  const result=await composePlaceRequest(query({question:themed}),deps);
   assert.ok(sourceSignal.aborted);
   assert.equal(calls,2);
   assert.equal(posted,0);
@@ -495,7 +499,7 @@ test('bilingual publisher has to confirm the original name, city and title on a 
       '<img src="https://cdn.example.org/p.jpg" alt="'+title+'"></main>';
     const uploads=[],reads=[],prompts=[];
     let active=true;
-    const result=await composeStudio(query({question:themed}),options({
+    const result=await composePlaceRequest(query({question:themed}),options({
       publicTrip:{topics:travelTopics(themed),canPublish:()=>active,catalog:{
         search:async()=>({items:[]}),publish:async items=>{uploads.push(...items);return {saved:items.length}}}},
       assist:async req=>{
@@ -539,7 +543,7 @@ test('late confirmations cannot publish or start work after a user cancels a det
   const abort=new AbortController(),ready=Promise.withResolvers(),done=Promise.withResolvers();
   const events=[];
   let sent=0;
-  const task=composeStudio(query({question:themed}),options({signal:abort.signal,progress:e=>events.push(e),
+  const task=composePlaceRequest(query({question:themed}),options({signal:abort.signal,progress:e=>events.push(e),
     publicTrip:{topics:travelTopics(themed),catalog:{
       search:async()=>({items:[]}),publish:async()=>{sent++;return {saved:1}}}},
     assist:async req=>{
@@ -571,15 +575,15 @@ test('an explicit photo request uses a text hit immediately, fills just its miss
   });
   const deps=options({publicTrip:{topics,catalog},assist:wire.assist,progress:e=>events.push(e),
     page:async()=>article,probe:async()=>[true]});
-  const ordinary=await composeStudio(query({question:city}),deps);
+  const ordinary=await composePlaceRequest(query({question:city}),deps);
   assert.equal(ordinary.stats.length,0);
-  const first=await composeStudio(query({question:q}),deps);
+  const first=await composePlaceRequest(query({question:q}),deps);
   assert.equal(first.catalog.reused,1);
   assert.equal(first.catalog.saved,1);
   assert.equal(saved[0].photo.url,photo[0]);
   const sent=wire.calls.find(c=>c.method==='turn/start').params.input[0].text;
   assert.ok(sent.includes(JSON.stringify([[recent.name,recent.region,['photo']]])));
-  const second=await composeStudio(query({question:q}),deps);
+  const second=await composePlaceRequest(query({question:q}),deps);
   assert.equal(second.stats.length,0);
   assert.equal(second.shape.profiles[0].photos[0].url,photo[0]);
   assert.equal(wire.calls.filter(c=>c.method==='turn/start').length,1);
@@ -645,7 +649,7 @@ test('never publish a clarification, a mismatched quote, a private page, a repea
     let posted=0,reads=0;
     const publicTrip={topics:travelTopics(city),canPublish:()=>mode!=='logout',catalog:{
       search:async()=>({items:[]}),publish:async items=>{posted+=items.length;return {saved:items.length}}}};
-    const result=composeStudio(query({question:city}),options({publicTrip,assist:wire.assist,signal:abort.signal,
+    const result=composePlaceRequest(query({question:city}),options({publicTrip,assist:wire.assist,signal:abort.signal,
       page:async()=>{reads++;if(mode==='cancel')abort.abort();return article},probe:async()=>[false]}));
     if(mode==='cancel')await assert.rejects(result,{name:'AbortError'});
     else {
@@ -663,7 +667,7 @@ test('partial catalog results appear before questions, and only missing regions 
     assert.equal(events[0].preview.shape.profiles[0].photos[0].url,photo[0]);
     finish(ordinary);
   });
-  const result=await composeStudio(query({question}),options({assist:wire.assist,progress:e=>events.push(e),
+  const result=await composePlaceRequest(query({question}),options({assist:wire.assist,progress:e=>events.push(e),
     publicTrip:{topics,catalog:{search:async()=>({items:[sample()]})}}}));
   assert.equal(result.shape.answer,ordinary);
   assert.equal(result.catalog.reused,1);
@@ -677,7 +681,7 @@ test('source-only cards use only their cited page, without extra calls or a fake
   delete data.profiles[0].photos;
   const wire=transport(t,({finish})=>finish(reply('临河古塔',data)));
   const pages=[];
-  const result=await composeStudio(query({question:city}),options({assist:wire.assist,page:async value=>{pages.push(value);return article}}));
+  const result=await composeStudio(query({question:city+'，请上官网核实'}),options({assist:wire.assist,page:async value=>{pages.push(value);return article}}));
   assert.deepEqual(pages,[page]);
   assert.equal(wire.calls.length,2);
   assert.equal(result.shape.profiles[0].photoLinks[0].url,photo[0]);
@@ -707,18 +711,25 @@ test('only offer native default-mode input on compatible sources without an expl
   assert.equal(await codexQuestionConfig({call:async()=>{throw Error('unsupported')}}),undefined);
 });
 
-test('public dining and inns reach the selected agent as dated reference, with no provider request',async()=>{
+test('public dining and inns appear after the decision, without holding or repeating the provider request',async()=>{
   const {travelRecommendations}=await import('./app/travel-recommendations.mjs');
   const cards=batches.flat(),reads=[],sent=[];
   const catalog={search:async keys=>{reads.push(keys);return {items:cards.filter(c=>keys.includes(c.key))};}};
   const subject='秋田温泉旅馆推荐';
   const result=await composeStudio(query({question:subject}),options({
-    recommendationCatalog:catalog,
-    assist:async req=>{sent.push(req.prompt);return {...receipt(req,{}),output:{answer:'可比较本馆与别馆。'}};}
+    recommendationCatalog:catalog,discovery:{question:subject,area:'日本'},
+    assist:async(req,progress)=>{
+      sent.push(req.prompt);assert.equal(reads.length,0);
+      const answer='[[qd:places|秋田]]\n可比较本馆与别馆。';
+      progress({text:answer});
+      return {...receipt(req,{}),output:{answer}};
+    }
   }));
   assert.match(result.shape.answer,/别馆/);
   assert.equal(sent.length,1);
-  for(const text of ['鶴の湯温泉','山の宿','公共地点库','2026-12-28','当前 Agent 自己已授权','hitou.or.jp'])assert.ok(sent[0].includes(text),text);
+  assert(!sent[0].includes('鶴の湯温泉'));
+  for(const name of ['鶴の湯温泉','山の宿'])assert.ok(result.shape.places.some(p=>p[6].includes(name)),name);
+  assert(result.shape.profiles.every(p=>p.catalogAt.startsWith('2026-12-28')));
   assert.ok(!sent[0].includes('ext-agent-api'));
   assert.equal(reads.length,1);
   assert.ok(reads.flat().every(k=>/^[a-f0-9]{64}$/.test(k)));
@@ -758,27 +769,27 @@ test('only a pending publication read is shared and the next turn rechecks the s
 
 // A delayed provider is intentional here. A catalogue hit must not be
 // terminal or wait for the recommendation, and no private data is published.
-test('one live public page precedes the Agent across travel entry points',async()=>{
+test('one live public page follows the Agent decision across travel entry points',async()=>{
   for(const [mode,question,dialogue] of [['consult','小众温泉',true],['explore','小众温泉',false],['ideas','我想去日本',true],['ideas','我想去日本找些小众温泉',true]]){
     const req=query({mode,question,dialogue});
     const events=[],sent=[],reads=[];
     const deferred=Promise.withResolvers(),started=Promise.withResolvers();
-    const catalog={search(keys,signal,page){assert.equal(events.length,0);reads.push(keys);return fixtureCatalog.search(keys,signal,page)}};
+    const catalog={search(keys,signal,page){assert.equal(sent.length,1);reads.push(keys);return fixtureCatalog.search(keys,signal,page)}};
     const discovery={question,area:'日本',catalog};
     const final=composeStudio(req,options({discovery,...question==='我想去日本'&&{route:{discovery:true,statements:[question],catalog}},
-      progress:event=>events.push(event),assist:async r=>{
-        sent.push(r);started.resolve();await deferred.promise;
-        return {...receipt(r,{}),output:{answer:'想少换酒店，可以在其中一处多住一晚。'}};
+      progress:event=>{events.push(event);if(event.preview)started.resolve(event.preview)},assist:async(r,progress)=>{
+        sent.push(r);assert.equal(reads.length,0);
+        const mark='[[qd:places|日本]]\n';
+        progress({text:mark});await deferred.promise;
+        return {...receipt(r,{}),output:{answer:mark+'想少换酒店，可以在其中一处多住一晚。'}};
       }}));
-    assert.equal(events.length,0);
-    await Promise.race([started.promise,final.then(()=>assert.fail('missing Agent after hit'))]);
-    const batch=events[0].preview;
+    const batch=await Promise.race([started.promise,final.then(()=>assert.fail('missing public preview'))]);
     assert.equal(batch.requestId,req.requestId);
     assert.equal(batch.stats.length,0);
     assert.equal(batch.catalog.reused,6);
     assert.equal(batch.ground.points.length,6);
     assert(batch.shape.profiles.every(p=>p.photos.length&&p.catalogAt));
-    assert(sent[0].prompt.includes(batch.shape.places[0][1]));
+    assert(!sent[0].prompt.includes(batch.shape.places[0][1]));
     assert(sent[0].prompt.includes(question));
     if(question.includes('小众')){
       assert.equal(travelTopics('小众温泉'),undefined);
@@ -805,12 +816,19 @@ test('a slow or cancelled refresh cannot erase the first cards, leak a query or 
   const controller=new AbortController();
   const pending=composeStudio(req,options({discovery,signal:controller.signal,progress:e=>{
     if(e.preview)controller.abort();
-  },assist(){assert.fail('cancelled')}}));
+  },assist:async(r,p)=>{
+    p({text:'[[qd:places|日本]]\n'});
+    await new Promise(resolve=>setImmediate(resolve));
+    return {...receipt(r,{}),output:{answer:'已停止'}};
+  }}));
   await assert.rejects(pending,/abort/i);
   await assert.rejects(composeStudio(req,options({discovery,current:()=>false,progress:()=>assert.fail()})),/更新/);
   const previews=[];
   const result=await composeStudio(req,options({discovery,progress:e=>{if(e.preview)previews.push(e.preview)},
-    assist:async r=>({...receipt(r,{}),output:{answer:'建议先看福地温泉。'}})}));
+    assist:async(r,p)=>{
+      p({text:'[[qd:places|日本]]\n'});await new Promise(resolve=>setImmediate(resolve));
+      return {...receipt(r,{}),output:{answer:'[[qd:places|日本]]\n建议先看福地温泉。'}};
+    }}));
   assert.equal(previews.length,1);
   assert.match(result.shape.answer,/福地温泉/);
   const offline=await composeStudio(req,options({discovery,connection:undefined}));
@@ -821,4 +839,28 @@ test('a slow or cancelled refresh cannot erase the first cards, leak a query or 
     discovery:{question,area:'日本',more:true,catalog:fixtureCatalog},connection:undefined}));
   assert.equal(next.shape.places.length,6);
   assert(next.shape.places.every(r=>!seen.some(([name])=>name===r[1])));
+});
+
+test('Codex deltas start one read only after the decision, before the final message',{timeout:6000},async t=>{
+  const question='岐阜县有什么好玩的';
+  const header='[[qd:places|岐阜县]]\n';
+  const ready=Promise.withResolvers();
+  const reads=[],events=[];
+  const wire=transport(t,async({emit,finish})=>{
+    const delta=text=>emit('item/agentMessage/delta',{itemId:'decision',delta:text});
+    delta('[[qd:places|');
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(reads.length,0);
+    delta('岐阜县]]\n');
+    await ready.promise;
+    finish(header+'先看白川乡。');
+  });
+  const catalog={search(...args){reads.push(1);return fixtureCatalog.search(...args)}};
+  const result=await composeStudio(query({question}),options({assist:wire.assist,discovery:{question,area:'日本',catalog},
+    progress:event=>{events.push(event);if(event.preview?.catalog?.ready)ready.resolve()}}));
+  assert.equal(reads.length,1);
+  assert.equal(result.shape.answer,'先看白川乡。');
+  assert.equal(result.catalog.reused,6);
+  assert.equal(wire.calls.filter(c=>c.method==='turn/start').length,1);
+  assert(!events.some(e=>e.text?.includes('[[qd:')||e.update?.includes('[[qd:')));
 });

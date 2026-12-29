@@ -1805,7 +1805,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     const askAgentPermission=interactionFor(event);
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
     return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
-      const [{composeStudio},{resolveTripMaterial,reusableAgentProfiles,studioChatHandoff,checkResearchRequest,parseWorkAnswer,readCardMedia,readAgentFlightReply,tripFlightInstructions,itineraryBrief,operationContext,tripOperationContext,readAlternatives,attachDirectNoteReply,studioClock,projectFollowUp,isLocalOnly,previousClarification,checkNoteContinuation,outlineScope,tripPlaceScope,methodGuidance,admitDiscovery,discoverySource}]=await Promise.all([
+      const [{composeStudio},{resolveTripMaterial,reusableAgentProfiles,studioChatHandoff,checkResearchRequest,parseWorkAnswer,readCardMedia,readAgentFlightReply,tripFlightInstructions,itineraryBrief,operationContext,tripOperationContext,readAlternatives,attachDirectNoteReply,studioClock,projectFollowUp,isLocalOnly,previousClarification,checkNoteContinuation,outlineScope,tripPlaceScope,tripStopScope,methodGuidance,admitDiscovery,discoverySource}]=await Promise.all([
         import('./travel-studio.mjs'),import('./workdeck-core.mjs')]);
       if(isLocalOnly(input?.question||''))throw Error('这条消息要求仅在本机处理，已停止发送。');
       const directClock=input.direct===true?studioClock():undefined;
@@ -1914,7 +1914,10 @@ if (ownsInstance) app.whenReady().then(async () => {
         !input.operation&&!input.flight&&!input.expandIdeas&&savedTurn.question===input.question&&savedTurn.mode===input.mode&&
         (input.dialogue||input.mode==='plan'&&input.planBrief&&!input.planBrief.resumeDays)&&
         outlineScope(studio,savedTurn,note.projectTripPlan);
-      const catalog=(topics||route||discovery)&&online.travelCatalog();
+      const stops=trip&&savedTurn&&!review&&input.mode==='plan'&&input.planBrief&&!input.interpret&&
+        !input.workspace&&!input.operation&&!input.flight&&!input.pictures&&!input.imageIds&&
+        savedTurn.question===input.question&&tripStopScope(studio,savedTurn);
+      const catalog=(topics||route||discovery||stops)&&online.travelCatalog();
       const covers=topics&&catalog&&!input.dialogue?turnCovers.begin(event.sender.id,input):undefined;
       const result=await composeStudio(input,{connection,signal,askAgentPermission,searchVenues,nativeImage,parseWorkAnswer,checkStudy,readCardMedia,railCache:app.getPath('userData'),
         // Structured studies already get the same selected lens from editionContext.
@@ -1925,6 +1928,7 @@ if (ownsInstance) app.whenReady().then(async () => {
         dialogueScope:input.dialogue?JSON.stringify([owner?.project,owner?.sub,scopeRevision,briefRevision]):undefined,
         discovery:discovery&&{...discovery,catalog},
         route:route&&{...route,catalog},
+        planCatalog:stops&&catalog,
         publicTrip:topics&&{topics,catalog,cover:covers?.read,places:mapService.publicPlaces,canPublish:()=>{
           checkOwner();
           const current=readTrip();

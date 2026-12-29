@@ -3,8 +3,7 @@ import {confirmTravelProject} from './fixtures/confirm-travel-project.mjs';
 import {composeStudio} from '../desktop/app/travel-studio.mjs';
 import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const key='quandeck.personal-knowledge.v1';
 const names=['山顶公园','海边博物馆','湖畔美术馆','海湾灯塔'];
@@ -19,9 +18,9 @@ const day=n=>({n,events:[['09:00','10:30','visit',names[n-1],'',names[n-1],'跟�
     ['14:40','16:00','visit','渔港散步','','渔港码头','看渔船归港',''],
   ]:[]],name:n===1?'山顶与渔港':n+' 号游览区',base:'海湾'});
 const gate=()=>Promise.withResolvers();
-async function checkTrip(start){
+async function checkTrip(newPage,start){
   const errors=[],jobs=[];
-  const page=await browser.newPage({viewport:{width:1440,height:962},locale:'zh-CN'});
+  const page=await newPage({viewport:{width:1440,height:962},locale:'zh-CN'});
   page.setDefaultTimeout(11000);
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
@@ -271,10 +270,10 @@ async function checkTrip(start){
   assert.deepEqual(reopened.projectTripPlan,accepted.projectTripPlan);
   assert.deepEqual(reopened.studio.favorites,initial.studio.favorites);
   assert.deepEqual(errors,[]);
-  await page.close();
+  await page.context().close();
   console.log('Travel draft',start||'flexible','chat-only progress, incremental plan, project/calendar/table sync, stable IDs, undo, stop, retry, preview, adoption, costs and reload passed');
 }
-try{
-  await checkTrip();
-  await checkTrip('2031-01-01');
-}finally{await browser.close()}
+await withBrowser(async newPage=>{
+  await checkTrip(newPage);
+  await checkTrip(newPage,'2031-01-01');
+});

@@ -3,8 +3,7 @@
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {dialogueShape} from '../desktop/app/travel-dialogue.mjs';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const output=process.env.QUANDECK_UI_OUTPUT;
 if(output)await mkdir(output,{recursive:true});
@@ -16,11 +15,11 @@ const shape=dialogueShape(answer+'\n'+String.fromCharCode(96).repeat(3)+'quandec
   profiles:[{id:'p1',reason:'散步后就能泡温泉',photos:['unavailable','shore'].map(n=>[source+'/'+n+'.jpg',source,'北岸雪景','北岸指南'])}]
 })+'\n'+String.fromCharCode(96).repeat(3));
 const errors=[];
-try{
+await withBrowser(async newPage=>{
   for(const scenario of ['handoff','restore','skip','home','note']){
     const delayed=scenario!=='home'&&scenario!=='note';
     const home=scenario!=='note'&&scenario!=='skip';
-    const page=await browser.newPage({viewport:{width:1512,height:875},locale:'zh-CN'});
+    const page=await newPage({viewport:{width:1512,height:875},locale:'zh-CN'});
     page.setDefaultTimeout(12000);
     page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
     const capture=async name=>{if(output)await page.screenshot({path:output+'/'+(home?'home-':'note-')+name+'.png',animations:'disabled'})};
@@ -308,7 +307,7 @@ try{
       image.resolve();await capture('failed');
       console.error(await page.evaluate(()=>[window.requests?.map(r=>[r.mode,r.dialogue]),document.body.innerText.slice(-550)]));
       throw e;
-    }finally{await page.close()}
+    }finally{await page.context().close()}
   }
   assert.deepEqual(errors,[]);
-}finally{await browser.close()}
+});

@@ -1,0 +1,282 @@
+import {recalled} from './travel-catalog.mjs';
+import {discoverPlaces,searchPlaces} from './travel-outline.mjs';
+import {publicationCards} from './travel-recommendations.mjs';
+import {lookupStops} from './travel-search.mjs';
+import {areaOf,atlasLabel,broad,normalizeScope,publicAreas,textKey} from './travel-query.mjs';
+import {publicName} from './travel-locations.mjs';
+
+// These are ceilings on optional I/O, never deadlines for an Agent answer.
+// A complete, actionable preview releases the input during the final lookup.
+const pageBudget=2100,cardBudget=1400,textBudget=350;
+
+function matchingRegion(left,right){
+  if(!left||!right)return false;
+  if(normalizeScope(left)===normalizeScope(right))return true;
+  if(/市$/u.test(left)!==/市$/u.test(right))return false;
+  const a=areaOf(left),b=areaOf(right);
+  if(!a||!b)return false;
+  const countries=new Set([...publicAreas(left),...publicAreas(right)].map(p=>p.country));
+  if(countries.size!==1)return false;
+  return a===b||broad.has(a)&&atlasLabel(left)===a||broad.has(b)&&atlasLabel(right)===b;
+}
+
+function matches(a,b){
+  if(!matchingRegion(a[2],b[2]))return false;
+  const names=[a[1],a[6]].filter(Boolean).map(textKey);
+  return [b[1],b[6]].some(name=>name&&names.includes(textKey(name)));
+}
+
+// Join by a unique public name AND area, never array position. Keep the
+// identity already shown or saved. Only the vetted row supplies evidence.
+export function supplementPlaces(result,batch,{onlyStops=false,cloudFirst=false}={}){
+  const shape=result.shape,cloud=batch.shape;
+  const used=new Set(),ids=new Map(),places=[],profiles=[];
+  const add=(row,profile)=>{places.push(row);profiles.push(profile)};
+  const take=(verified,old,fit)=>{
+    const id=old?.[0]??verified[0];
+    const row=old?[...old]:[...verified];
+    const source=cloud.profiles.find(p=>p.id===verified[0]);
+    row[5]=verified[5];
+    const profile={...source,id,...fit&&{fit}};
+    add(row,profile);
+    ids.set(verified[0],id);
+    used.add(verified[0]);
+  };
+  for(const row of shape.places){
+    const profile=shape.profiles.find(p=>p.id===row[0]);
+    const found=cloud.places.filter(r=>matches(r,row));
+    if(found.length!==1||profile?.catalogAt||onlyStops&&row[5]){
+      add(row,profile);
+      continue;
+    }
+    const [verified]=found;
+    if(used.has(verified[0])){
+      if(onlyStops)add(row,profile);
+      continue;
+    }
+    take(verified,cloudFirst?undefined:row,profile?.fit);
+  }
+  if(!onlyStops)for(const row of cloud.places){
+    if(places.length>=36)break;
+    if(!used.has(row[0]))take(row);
+  }
+  if(!used.size)return 0;
+  // Existing plan sources may also be called venueRef1. Remap incoming
+  // references only; old rows, visit ids and locked times remain unchanged.
+  const refs=new Map(),taken=new Set(shape.sources.map(s=>s[0]));
+  const kept=new Set(ids.values());
+  const needed=new Set(places.filter(r=>kept.has(r[0])).flatMap(r=>r[5].split(',')));
+  let next=1;
+  for(const [id,title,url] of cloud.sources){
+    if(!needed.has(id))continue;
+    let ref=shape.sources.find(s=>s[2]===url)?.[0];
+    if(!ref){
+      ref=id;
+      while(taken.has(ref))ref='venueRef'+next++;
+      taken.add(ref);
+      shape.sources.push([ref,title,url]);
+    }
+    refs.set(id,ref);
+  }
+  for(const [i,row] of places.entries())if(kept.has(row[0])){
+    row[5]=row[5].split(',').map(id=>refs.get(id)).filter(Boolean).join(',');
+    profiles[i].sources=row[5];
+  }
+  shape.places=places;
+  shape.profiles=profiles;
+  shape.area||=cloud.area;
+  if(batch.ground){
+    const points=batch.ground.points.filter(p=>ids.has(p.id)).map(p=>({...p,id:ids.get(p.id)}));
+    const prior=result.ground??{...batch.ground,points:[]};
+    result.ground={...prior,points:[...(prior.points??[]).filter(p=>!kept.has(p.id)),...points]};
+  }
+  return used.size;
+}
+
+function agentOutline(shape,count){
+  if(!Number.isInteger(count)||count<1||count>21||!shape.places.length)return;
+  const days=Array.from({length:count},()=>({area:'',label:'',ids:[]}));
+  for(const [id,name,area] of shape.places){
+    const day=days[(shape.profiles.find(p=>p.id===id)?.fit?.day??0)-1];
+    if(!day)return;
+    day.area||=area;
+    day.label=[day.label,name].filter(Boolean).join(' → ').slice(0,100);
+    day.ids.push(id);
+  }
+  if(days.every(d=>d.ids.length))return {days};
+}
+
+// Do not ask for source, photo, fare and route reviews behind an ordinary
+// day-by-day request. A completed, editable plan is already visible here.
+export async function supplementDraft(input,result,{draftLookup,signal,guard,report}){
+  const {shape,planning}=result;
+  const visits=new Set(shape.days.flatMap(d=>d.events.filter(e=>e[2]==='visit').map(e=>e[7])));
+  const places=shape.places.filter(row=>visits.has(row[0]));
+  if(draftLookup.catalog&&places.length){
+    guard();
+    const job=readStops(input,places,draftLookup.catalog,signal);
+    if(job.active){
+      planning.sources='running';
+      report('checking',{planning:{...planning},travelStep:'matching',update:'正在匹配沿途地点'});
+      job.limit(cardBudget);
+      const {value,status}=await job.pending;
+      guard();
+      report('checking',{travelStep:'received',update:undefined});
+      const reused=value?supplementPlaces(result,value,{onlyStops:true}):0;
+      result.catalog={reused,saved:0,lookup:reused?'hit':status};
+    }
+  }
+  planning.sourced=shape.places.filter(r=>visits.has(r[0])&&r[5]).length;
+  planning.sources=!places.length?'skipped':planning.sourced===places.length?'done':'partial';
+}
+
+// A lookup owns its timer, cancellation and late replies. A slow or failed
+// service cannot replace a completed answer, or outlive its request.
+function optionalRead(signal,read){
+  const stop=new AbortController();
+  const scoped=AbortSignal.any([signal,stop.signal]);
+  let started=false,timer,done=false,deadline=Infinity;
+  function limit(ms){
+    const end=performance.now()+ms;
+    if(done||deadline<=end)return;
+    deadline=end;
+    clearTimeout(timer);
+    timer=setTimeout(()=>stop.abort(),ms);
+  }
+  const pending=read(scoped,()=>{started=true;limit(pageBudget)})
+    .then(value=>({value,status:!started?undefined:value?.unavailable?'unavailable':'empty'}))
+    .catch(()=>({status:stop.signal.aborted?'timeout':'unavailable'}))
+    .finally(()=>{done=true;clearTimeout(timer)});
+  return {pending,limit,cancel:()=>stop.abort(),get active(){return started}};
+}
+
+// Only validated public names may leave the process as approved exact keys.
+// No prose, route text, coordinates, saved history or provider IDs are sent.
+export function readStops(input,places,catalog,signal){
+  const safe=places.filter(r=>!r[5]&&publicName(r[1])&&publicName(r[2])&&areaOf(r[2]));
+  return optionalRead(signal,async(stop,started)=>{
+    const rows=await lookupStops(catalog,safe,stop,started);
+    const ordered=[];
+    for(const place of safe){
+      const found=rows.filter(c=>matches(place,['',c.name,c.region,,,,c.local]));
+      if(found.length===1&&!ordered.includes(found[0]))ordered.push(found[0]);
+    }
+    if(ordered.length)return recalled(input,[],ordered);
+  });
+}
+
+// A provider may return a route line without a card attachment. Accept
+// complete arrow-separated names only. Never infer stops from prose or use
+// a broad destination page as a substitute for a specific itinerary.
+function routeLine(answer,area){
+  if(!area)return [];
+  const line=answer.split('\n').find(s=>/→|⇒|->/u.test(s));
+  if(!line||line.length>480)return [];
+  const stops=line.replace(/^(?:建议路线|路线|行程|D\d+|第.{1,3}天)\s*[:：]\s*/iu,'')
+    .replace(/[。.!！]+$/u,'').split(/\s*(?:→|⇒|->)\s*/u);
+  if(stops.length>12||!stops.every(publicName))return [];
+  return stops.map(name=>['',name,area]);
+}
+
+function show(input,options,partial){
+  options.signal.throwIfAborted();
+  if(!options.current(input.noteId,input.revision))throw Error('旅行条件已更新，请按最新条件继续。');
+  options.progress?.({stage:'checking',provider:options.connection.tool,...partial});
+}
+
+export async function agentFirst(input,options,generate){
+  const {signal,discovery,route,publicTrip}=options;
+  signal.throwIfAborted();
+  if(!options.current(input.noteId,input.revision,true))throw Error('旅行条件已更新，请按最新条件继续。');
+  const scope=discovery||publicTrip&&{question:input.question,catalog:publicTrip.catalog};
+  const guide=[route?.days&&'如果本轮在排路线，按本趟 '+route.days+' 天给出顺序，地点卡用 D1、D2 等对应每一天。',
+    discovery?.more&&'延续上一轮问题「'+discovery.question+'」，避开已有地点。'].filter(Boolean).join('\n');
+  let decision,page,extra,visible=false,finished=false,closed=false;
+  // An area is a consistency check, not authority to invent a search. Only
+  // a complete decision from the Agent may start the parallel lookup.
+  function decide(next){
+    if(finished||decision||signal.aborted)return;
+    decision=next;
+    show(input,options,{stage:'searching',travelStep:'understood'});
+    if(next.kind!=='places'||!scope&&!route?.discovery||!options.current(input.noteId,input.revision))return;
+    const q=scope?.question??input.question;
+    const target=areaOf(q)||areaOf(scope?.area);
+    if(next.area&&(!atlasLabel(next.area)||target&&!matchingRegion(next.area,target)))return;
+    page=optionalRead(signal,async(stop,started)=>{
+      let sent=false;
+      const onLookup=()=>{
+        sent=true;
+        started();
+        show(input,options,{stage:'searching',travelStep:'matching',update:'正在匹配云端地点'});
+      };
+      const hit=scope&&await searchPlaces(input,{...scope,onLookup},stop);
+      if(!sent&&scope&&!discovery?.more&&options.recommendationCatalog){
+        const cards=await publicationCards(q,options.recommendationCatalog,stop,onLookup);
+        if(cards.length)return recalled(input,[{city:target}],cards);
+      }
+      if(!sent&&route?.discovery&&route.statements?.length===1&&route.statements[0]===input.question)
+        return discoverPlaces(input,route.catalog,stop,onLookup);
+      return hit;
+    });
+    page.pending.then(({value})=>{
+      if(closed||!page.active||signal.aborted||!options.current(input.noteId,input.revision))return;
+      show(input,options,{stage:finished?'checking':'searching',travelStep:'received',update:undefined});
+      if(finished||!value?.shape)return;
+      show(input,options,{preview:{...structuredClone(value),coverOnly:true,catalog:{...value.catalog,ready:true}}});
+      visible=true;
+    }).catch(()=>{ /* A closed renderer cannot accept another preview. */ });
+  }
+  try{
+    let result;
+    try{result=await generate(input,{...options,catalogJob:{agentFirst:true,guide,decide}})}
+    catch(error){
+      signal.throwIfAborted();
+      if(!page?.active)throw error;
+      page.limit(textBudget);
+      const {value}=await page.pending;
+      signal.throwIfAborted();
+      if(!visible||!options.current(input.noteId,input.revision))throw error;
+      return {...value,coverOnly:true,catalog:{...value.catalog,advice:'failed'}};
+    }
+    finished=true;
+    signal.throwIfAborted();
+    if(!options.current(input.noteId,input.revision))throw Error('旅行条件已更新，请按最新条件继续。');
+    if(result.followUp||decision?.kind==='answer')return result;
+    const {shape}=result;
+    const itinerary=decision?.kind==='route'||!decision&&!!route?.days;
+    const outline=itinerary&&agentOutline(shape,route?.days);
+    if(outline)result.catalog={reused:0,saved:0,outline};
+    const actionable=!!shape.places.length;
+    const mayMatch=!!(discovery||route||publicTrip)&&!discovery?.more;
+    // Without a decision stream a bound list is still an Agent choice.
+    // Never start a speculative lookup from just the question or a delta.
+    if(!visible&&(page?.active||mayMatch&&(actionable||itinerary))){
+      show(input,options,{text:shape.answer,...actionable&&{preview:structuredClone(result)}});
+      signal.throwIfAborted();
+    }
+    page?.limit(actionable?cardBudget:textBudget);
+    let {value,status}=await page?.pending??{};
+    signal.throwIfAborted();
+    if(!page?.active&&mayMatch){
+      const catalog=discovery?.catalog||route?.catalog||publicTrip?.catalog;
+      const stops=actionable?shape.places:itinerary&&routeLine(shape.answer,areaOf(input.question)||areaOf(scope?.area));
+      if(stops?.length)extra=readStops(input,stops,catalog,signal);
+      if(extra?.active){
+        extra.limit(actionable?cardBudget:textBudget);
+        show(input,options,{travelStep:'matching',update:'正在匹配云端地点'});
+        ({value,status}=await extra.pending);
+        show(input,options,{travelStep:'received',update:undefined});
+      }
+    }
+    signal.throwIfAborted();
+    if(!options.current(input.noteId,input.revision))throw Error('旅行条件已更新，请按最新条件继续。');
+    const reused=value?.shape?supplementPlaces(result,value,{onlyStops:!!extra&&actionable,cloudFirst:visible}):0;
+    if(status||reused)result.catalog={...result.catalog,reused,saved:0,lookup:reused?'hit':status,
+      ...!itinerary&&value?.catalog?.search&&{search:true}};
+    return result;
+  }finally{
+    closed=finished=true;
+    page?.cancel();
+    extra?.cancel();
+  }
+}

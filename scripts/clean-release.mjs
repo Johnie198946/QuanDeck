@@ -10,7 +10,7 @@ export const APP_FILES = new Set([
   'trip-map-venue.mjs', 'trip-map-sync.mjs', 'trip-amap-web.mjs',
   'agent-tool-library.mjs', 'agent-toolkit.mjs', 'ego-browser-rules.mjs', 'trip-mcp.mjs',
   'online-client.mjs', 'online-materials.mjs', 'material-index.mjs', 'travel-catalog.mjs', 'travel-timing.mjs', 'travel-topics.mjs', 'travel-query.mjs',
-  'travel-outline.mjs', 'travel-place-keys.mjs', 'travel-search.mjs', 'travel-search-allow.json',
+  'travel-outline.mjs', 'travel-agent-first.mjs', 'travel-place-keys.mjs', 'travel-search.mjs', 'travel-search-allow.json',
   'travel-visit.mjs',
   'device-keys.mjs', 'secure-envelope.mjs', 'protected-attachments.mjs', 'protected-backup.mjs',
   'workspace-protection.mjs', 'workspace-database.mjs', 'folder-identity.mjs',
