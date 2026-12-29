@@ -182,7 +182,7 @@ export function InlinePlaceAction({content,disabled,insert,components}:Props) {
     <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
       <path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.3"/>
     </svg>
-  </button><button type="button" className="qr-place-insert qnb-inline-plus" aria-label="添加组件" title="添加组件"
+  </button><button type="button" className="qr-place-insert qnb-inline-plus" aria-label="在此处添加组件" title="添加组件"
     style={visible?{left:Math.min(anchor.left+27,(content.current?.clientWidth??200)-28),top:anchor.top}:{display:'none'}}
     onPointerDown={e=>e.preventDefault()} onClick={e=>{if(visible)components(anchor.range,e.currentTarget)}}>＋</button></>;
 }

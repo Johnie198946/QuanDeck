@@ -122,6 +122,13 @@ for(const work of [false,true])await withIsolatedPage({viewport:{width:1440,heig
   const count=await rows.count();
   try{
     await type(page,field,cdp);
+    if(!work){
+      // The persistent inline shortcut and the main toolbar have distinct
+      // accessible names even while the shortcut is hidden during typing.
+      const pane=page.locator('.qds-format-pane');
+      assert.equal(await pane.locator('button[aria-label="添加组件"]').count(),1);
+      assert.ok(await pane.getByRole('button',{name:'添加组件',exact:true}).isVisible());
+    }
     await compose(page,cdp);
   }finally{await cdp.detach()}
   assert.ok((await field.innerText()).includes(phrase+'日期'));
