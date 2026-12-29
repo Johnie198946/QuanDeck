@@ -328,9 +328,16 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
     assert.equal(await field('卡片标题').inputValue(),'海风庭园');
     assert.equal(await field('地点简介').inputValue(),'在海岸边看松林倒映在浅池里。');
     assert.equal(await field('地点开放时间').inputValue(),'09:00–17:00');
+    const mini=form.locator('.qds-where-main .qr-place-visual img[data-ready]');
+    await mini.waitFor({state:'visible'});
+    const originalCover=await mini.getAttribute('src');
     await field('卡片标题').fill('海边散步的第一站');
     await field('地点简介').fill('和朋友从南门进，沿海岸边走到灯塔。');
     await button('将第 2 张设为封面',form).click();
+    await page.waitForFunction(before=>{
+      const img=document.querySelector('.qds-where-main .qr-place-visual img[data-ready]');
+      return img&&img.src!==before&&img.naturalWidth>0&&getComputedStyle(img).visibility==='visible';
+    },originalCover);
     await snap('ideas-link');
     await button('存到想去',form).click();
     const first=board.locator('.qds-tile').first();

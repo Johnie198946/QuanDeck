@@ -105,7 +105,7 @@ function Preview({file}:{file:File}){
     set(src);
     return ()=>URL.revokeObjectURL(src);
   },[file]);
-  return url?<img src={url} alt=""/>:null;
+  return url?<img key={url} src={url} alt="" onLoad={e=>{e.currentTarget.dataset.ready='true'}}/>:null;
 }
 export function CaptureThumbnail({item}:{item:Item}){
   return item.added?<Preview file={item.added.file}/>:item.original?<Picture photos={[item.original]} alt=""/>:null;
