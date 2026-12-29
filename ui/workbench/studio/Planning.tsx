@@ -1,6 +1,6 @@
 import {routeQuery} from '../../../desktop/app/travel-query.mjs';
 import {SavedTime} from './TimeRail';
-import {useState} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDialog';
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
@@ -11,7 +11,10 @@ import {nextProposal,tripBrief,tripDateChange} from '../../../src/data/tripBrief
 import {orderedIdeas} from '../../../src/data/placePreview';
 import {useStudio,message} from './context';
 import {PlaceTile} from './Explore';
-import {MoreIdeas,IdeaText} from './IdeaBatch';
+import {centerNewRow,MoreIdeas,IdeaText} from './IdeaBatch';
+import {dropText} from './PlaceCapture';
+import {droppedPictures} from './CapturePhotos';
+import type {StudioPlace} from '../../../src/data/travelStudio';
 import {Mark} from './StudioTools';
 import {tripChecks} from '../../../src/data/studioConnections';
 
@@ -36,10 +39,41 @@ export function Proposal(){
 }
 
 export function Ideas(){
-  const {places,studio,plan,go,brief,ask,busy,job,jobs,mapPlaces}=useStudio();
+  const {places,studio,plan,go,brief,ask,busy,job,jobs,mapPlaces,capturePlace}=useStudio();
+  const panel=useRef<HTMLElement>(null);
+  const [created,reveal]=useState<StudioPlace>();
+  const focused=useRef<StudioPlace>(undefined);
+  // The right pane accepts a shared link even when the selected tab still
+  // has focus. Editors, the conversation and existing cards own their paste.
+  useEffect(()=>{
+    function paste(event:ClipboardEvent){
+      const root=panel.current,el=event.target;
+      if(!root?.offsetWidth||event.defaultPrevented||!event.clipboardData||document.querySelector('dialog[open]')||
+        !(el instanceof HTMLElement)||el.isContentEditable||el.closest('input,textarea,select,[contenteditable],.qds-tile')||
+        el!==document.body&&!root.contains(el)&&!el.closest('#qds-tab-ideas,#qds-article'))return;
+      const text=event.clipboardData.getData('text/plain').trim();
+      const files=droppedPictures(event.clipboardData.files);
+      if(!files.length&&!/https?:\/\//iu.test(text))return;
+      event.preventDefault();
+      capturePlace({text,files,saved:reveal});
+    }
+    document.addEventListener('paste',paste);
+    return ()=>document.removeEventListener('paste',paste);
+  },[capturePlace]);
+  useLayoutEffect(()=>{
+    if(!created||created===focused.current)return;
+    const tile=Array.from(panel.current?.querySelectorAll<HTMLElement>('[data-idea-key]')??[]).find(el=>el.dataset.ideaKey===created.key);
+    if(!tile)return;
+    tile.querySelector<HTMLButtonElement>('.qds-tile-open')?.focus({preventScroll:true});
+    centerNewRow(tile);
+    focused.current=created;
+  },[created,places]);
   const setup=tripBrief(studio,plan);
   const change=studio.trip&&tripDateChange(studio.seed,setup);
   const saved=places.filter(p=>studio.favorites.includes(p.key));
+  // A new card must be visible even if six places were already saved.
+  const top=created&&saved.find(p=>p.key===created.key);
+  const visible=[...top?[top]:[],...saved.filter(p=>p!==top&&p.capture).reverse(),...saved.filter(p=>p!==top&&!p.capture)];
   const {batch,latest:round}=recommendedPlaces(studio,places);
   const fresh=plan?.days.some(d=>d.items.length)&&round&&!round.expansion&&
     studio.turns.indexOf(round)>studio.turns.findIndex(t=>t.id===studio.activePlanId)?batch.filter(p=>!studio.favorites.includes(p.key)):[];
@@ -55,7 +89,16 @@ export function Ideas(){
   const ideas=latest?.mode==='ideas'&&latest.id===job?.id;
   const supplements=jobs?.filter(j=>j.background&&!j.cancelled&&!j.progress.planning&&
     !studio.turns.some(t=>t.id===j.id&&t.dialogue));
-  return <section className="qds-pad qds-ideas">
+  return <section className="qds-pad qds-ideas" ref={panel}
+    onDragOver={e=>{
+      if(e.dataTransfer.types.some(type=>['text/plain','text/uri-list','Files'].includes(type)))e.preventDefault();
+    }}
+    onDrop={e=>{
+      if(e.defaultPrevented||(e.target as Element).closest('input,textarea,[contenteditable]'))return;
+      const files=droppedPictures(e.dataTransfer.files);
+      const text=dropText(e);
+      if(files.length||text){e.preventDefault();capturePlace({text,files,saved:reveal})}
+    }}>
     <div className="qds-heading qds-trip-start">
       <div><h2>{title}</h2>
         <div className="qds-pref"><button type="button" onClick={brief} title="修改条件" aria-label="修改条件"><Icon name="calendar" size={14}/>
@@ -64,8 +107,13 @@ export function Ideas(){
           <ProjectReferenceButton inline/>
         </div>
       </div>
-      <div className="qds-actions">
-        {!!places.length&&!outline&&<MoreIdeas inHeader/>}
+      <div className="qds-actions qds-idea-actions">
+        <div className="qds-idea-collect">
+          <button type="button" className="qds-action qds-create-place" aria-haspopup="dialog"
+            title="粘贴链接、拖入照片或手动填写" onClick={()=>capturePlace({saved:reveal})}>
+            <Icon name="plus" size={16}/>建地点</button>
+          {!!places.length&&!outline&&<MoreIdeas inHeader/>}
+        </div>
         {outline?null:scheduled?<button type="button" className="qr-primary-action" onClick={()=>go('schedule')}>查看行程<Icon name="arrow-right" size={14}/></button>:
           !places.length?!busy&&<button type="button" className="qr-primary-action" onClick={()=>ask('ideas','结合刚才的讨论，推荐适合我的地点和体验。',undefined,{updateView:'ideas'})}><Icon name="map-pin" size={14}/>找好玩的地方</button>:
           !nextProposal(studio)&&<SuggestRoute primary/>}
@@ -100,7 +148,7 @@ export function Ideas(){
           <button className="qds-text" type="button" onClick={()=>go('saved')}>查看全部<Icon name="chevron-right" size={13}/></button>
         </div>
       </div>
-      <div className="qds-grid">{saved.slice(0,6).map(p=><PlaceTile key={p.key} place={p}/>)}</div>
+      <div className="qds-grid">{visible.slice(0,6).map(p=><PlaceTile key={p.key} place={p}/>)}</div>
     </>}
     {!!more.length&&<>
       <div className="qds-heading"><h3>探索地点</h3>

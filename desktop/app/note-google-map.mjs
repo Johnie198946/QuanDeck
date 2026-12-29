@@ -570,6 +570,9 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
       let journeyReplies;
 
       const atlasPins=quiet&&noteMap.atlas&&!legs.length;
+      // The travel toolbar owns corrections for these specific stop indexes.
+      // Keep every other provider warning, including missing route segments.
+      let pendingStops=new Set();
       const stays=!noteMap.atlas && noteMap.showSequence && !legs.length && stops.every(stop=>stop.kind==='hotel');
       let selected=stays?-1:0, manual=false,received=false,located=false,fit=false,fittedCount=0,drawnLegs=0;
       const info=document.getElementById('credits');
@@ -618,7 +621,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
         drawConnections();
         drawAccessLinks();
         const pending=document.getElementById('pending-layers');
-        const missing=located ? stops.flatMap((stop,i)=>marks.has(i)?[]:[stop.label]) : [];
+        const missing=located ? stops.flatMap((stop,i)=>marks.has(i)||pendingStops.has(i)?[]:[stop.label]) : [];
         const segments=received ? legs.flatMap((leg,i)=>drawn.has(i)?[]:[stops[leg.from].label+' → '+stops[leg.to].label]) : [];
         const roadCount=journeyReplies?.filter(item=>item?.roadReference).length??0;
         pending.hidden=!missing.length && !segments.length && !connectors.size && !roadCount && !gaps.size;
@@ -729,6 +732,10 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
         if(event.origin!=='quandeck://app' || event.source!==parent)return;
         if(quiet&&noteMap.atlas&&event.data?.controlBoxes){
           Marker.setControlBoxes(event.data.controlBoxes);
+          if(Array.isArray(event.data.pendingStops)){
+            pendingStops=new Set(event.data.pendingStops.filter(i=>Number.isInteger(i)&&i>=0&&i<stops.length));
+            if(located)updatePendingLayers();
+          }
           return;
         }
         if(Number.isInteger(event.data?.focusStop)){
@@ -1216,8 +1223,7 @@ export function noteMapPage(nonce) {
     .route-focus #pending-layers[open]{max-height:48%;border-radius:12px}
     @media(max-height:390px){.route-focus #map-controls div{display:none}.route-focus #map-layers{display:none}
       .route-focus #pending-layers{left:12px;bottom:32px;max-width:calc(100% - 24px)}}
-    .atlas.route-focus #pending-layers{bottom:126px;right:67px;left:auto;max-width:calc(100% - 84px)}
-    @media(max-width:460px){.atlas.route-focus #pending-layers{bottom:151px}}
+    .atlas.route-focus #pending-layers{bottom:150px;right:67px;left:auto;max-width:calc(100% - 84px)}
     @media(max-height:390px){
       .atlas.route-focus #pending-layers{bottom:30px;right:12px;left:auto;max-width:calc(100% - 24px)}
       .atlas.route-focus #pending-layers:not([open]){max-height:32px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

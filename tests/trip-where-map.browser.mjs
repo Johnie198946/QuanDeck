@@ -116,6 +116,19 @@ await withIsolatedPage({viewport:{width:1440,height:928},locale:'zh-CN'},async p
       assert.deepEqual(layout.collisions,[]);
     }
     await checkControls();
+    for(const selector of ['.qds-map-find','.qds-create-place']){
+      const style=await atlas.locator(selector).evaluate(el=>{
+        const css=getComputedStyle(el);
+        return [css.borderTopWidth,css.outlineStyle];
+      });
+      assert.deepEqual(style,['0px','none'],selector+' should have no resting outline');
+    }
+    await atlas.locator('.qds-create-place').focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    assert.equal(await atlas.locator('.qds-create-place').evaluate(el=>el.matches(':focus-visible')&&
+      getComputedStyle(el).outlineStyle==='solid'),true);
+    await atlas.locator('.qds-create-place').blur();
     const dialogIcons=await page.locator('.qds-chat .qds-suggestions .qds-no-image[data-symbol]').evaluateAll(nodes=>nodes.map(el=>el.dataset.symbol));
     assert.deepEqual(dialogIcons.slice(0,3),['park','onsen','fork-knife']);
     await shot('04-atlas');
@@ -178,6 +191,9 @@ await withIsolatedPage({viewport:{width:1440,height:928},locale:'zh-CN'},async p
         return r.x>0&&r.y>105&&r.right<doc.documentElement.clientWidth&&r.bottom<doc.documentElement.clientHeight-95;
       });
     });
+    const card=await atlas.locator('.qds-map-card').boundingBox();
+    const hint=await frame.locator('#pending-layers').boundingBox();
+    assert.ok(card&&(!hint||hint.y+hint.height<=card.y-4),'Route warning must clear the selected place card');
     await shot('09-narrow');
     assert.deepEqual(errors,[]);
     console.log('PASS travel brief, provider suggestions, five stop roles, road trip, reorder, cancel, 10 glyphs, cluster, focus, category, nearby, narrow layout');

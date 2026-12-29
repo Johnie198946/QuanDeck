@@ -7,7 +7,7 @@ const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
 // in map pixels. A search, a collapsed list or a wrapped card can move the
 // available space without resizing the map itself.
 export type TripControlBox=[number,number,number,number];
-export function watchTripControls(surface:HTMLElement,change:(boxes:TripControlBox[])=>void){
+export function watchTripControls(surface:HTMLElement,change:(boxes:TripControlBox[],pending:number[])=>void){
   const atlas=surface.closest('.qds-atlas');
   if(!atlas)return;
   let previous='';
@@ -23,21 +23,22 @@ export function watchTripControls(surface:HTMLElement,change:(boxes:TripControlB
       boxes.push([Math.floor((r.left-base.left)*sx),Math.floor((r.top-base.top)*sy),
         Math.ceil((r.right-base.left)*sx),Math.ceil((r.bottom-base.top)*sy)]);
     }
-    const key=JSON.stringify(boxes);
+    const pending=(atlas!.getAttribute('data-pending-stops')||'').split(',').filter(Boolean).map(Number);
+    const key=JSON.stringify([boxes,pending]);
     if(key===previous)return;
     previous=key;
-    change(boxes);
+    change(boxes,pending);
   }
   const sizes=new ResizeObserver(measure);
   function observe(){
     sizes.disconnect();
     sizes.observe(surface);
-    controls=Array.from(atlas!.querySelectorAll(':scope > :is(.qds-map-head,.qds-map-find,.qds-position,.qds-map-filters,.qds-unknown,.qds-map-card),.qd-public-trip .qr-map-zoom'));
+    controls=Array.from(atlas!.querySelectorAll(':scope > :is(.qds-map-head,.qds-map-find,.qds-position,.qds-unknown,.qds-map-card),.qd-public-trip .qr-map-zoom'));
     for(const element of controls)sizes.observe(element);
     measure();
   }
   const panels=new MutationObserver(observe);
-  panels.observe(atlas,{childList:true});
+  panels.observe(atlas,{childList:true,attributes:true,attributeFilter:['data-pending-stops','data-rail']});
   observe();
   return ()=>{sizes.disconnect();panels.disconnect()};
 }

@@ -36,6 +36,18 @@ test('a single venue yields its fields before the image pass, which retains orde
   await assert.rejects(read('https://private.example.org/no','place'));
 });
 
+test('a place keeps its own description and Open Graph fallback separate from page navigation',async()=>{
+  const read=createTripGuideReader({resolve,fetchPage:async()=>({text:
+    '<meta property="og:description" content="海边旅行精选"><meta property="og:image" content="/coast.jpg">'+
+    '<script type="application/ld+json">{"@type":"Park","name":"潮汐公园","description":"靠海的步道和木栈桥。"}</script>'+
+    '<article>地址：海边路 6 号</article>'})});
+  const preview=await read(root,'place');
+  assert.equal(preview.description,'海边旅行精选');
+  assert.equal(preview.venue.description,'靠海的步道和木栈桥。');
+  assert.match(preview.body,/海边路/);
+  assert.ok(preview.photoKey);
+});
+
 test('a property list, challenge page or multiple ratings cannot silently create a venue',async()=>{
   const listings=[{'@type':'Hotel',name:'海湾店'},{'@type':'Hotel',name:'东城店'}];
   const read=createTripGuideReader({resolve,fetchPage:async url=>url.pathname==='/bad'?{text:'<title>安全验证</title>'}:

@@ -24,6 +24,7 @@ import {StopNote} from './StopNote';
 import {editStudio,openIdeaAlbum} from '../../../src/data/studioStore';
 import {Favorite} from './PlaceFavorite';
 import {placeDrop} from './PlaceCapture';
+import {placeTitle} from '../../../src/data/tripPlaceCapture';
 import {placeFit,placeService} from '../../../src/data/tripBookings';
 import {Mark} from './StudioTools';
 import {compactDate} from './Schedule';
@@ -40,18 +41,19 @@ export function PlaceTile({place,choose}:{place:StudioPlace;choose?:{label:strin
   const dialogue=studio.turns.some(t=>t.id===place.turn&&t.dialogue);
   const fee=info.fee?.trim(),hours=publicHours(info)?.trim();
   const showVisit=place.suggested&&!placeService(place)&&(fee||hours||!place.capture&&!dialogue&&info.ideaProof!==undefined);
-  const summary=place.summary||place.profile.play||place.profile.intro;
+  const title=placeTitle(place);
+  const summary=place.capture?.fields.includes('intro')?info.intro:place.summary||info.play||info.intro;
   const pass=!visit?routeArrival(plan,place.key):undefined;
   const camera=!visit&&!pass&&studio.favorites.includes(place.key)?relatedViewpoints(plan,places,place)[0]:undefined;
   const day=visit?.day??pass?.day??camera?.day??-1;
   const date=day>=0?travelDay(plan?.schedule?.startDate,day):'';
   return <article className="qds-tile" data-idea-key={place.key} {...placeDrop(capturePlace,place)}>
-    <button type="button" className="qds-tile-open" aria-label={'查看'+place.name} onClick={()=>open(place)}>
+    <button type="button" className="qds-tile-open" aria-label={'查看'+title} onClick={()=>open(place)}>
       <PlaceCover place={place} count>
         {day>=0&&<b>{date?compactDate(date,day):'第 '+(day+1)+' 天'} {pass?'途经':camera?.label||'已排'}</b>}
       </PlaceCover>
-      <strong>{place.name}</strong>
-      <span className="qds-meta">{[place.region,place.kind].filter(Boolean).join(' · ')}</span>
+      <strong title={title}>{title}</strong>
+      <span className="qds-meta">{[place.region,title!==place.name?place.name:place.kind].filter(Boolean).join(' · ')}</span>
       <PlaceTime place={place} date={date}/>
       {fit&&<span className="qds-fit">{(fit.label||showVisit||info.catalogAt)&&<em>{fit.label||'推荐理由'}</em>}{fit.reason}</span>}
       {summary&&<span className="qds-summary">{summary}</span>}
@@ -61,6 +63,8 @@ export function PlaceTile({place,choose}:{place:StudioPlace;choose?:{label:strin
       </span>}
     </button>
     <Favorite place={place}/>
+    {place.capture&&!choose&&<button type="button" className="qds-text qds-card-edit" aria-label={'编辑卡片 · '+title}
+      onClick={()=>capturePlace({place})}><Icon name="pencil" size={13}/>编辑卡片</button>}
     {choose?<button type="button" className="qds-action qds-pick" aria-label={choose.label+' · '+place.name} onClick={choose.act}>
       {choose.label}<Icon name="chevron-right" size={13}/></button>:
       <button type="button" className="qds-round qds-add" aria-label={(pass?'添加停留 · ':camera?'查看已排机位 · ':visit?'调整安排':'安排')+place.name}
@@ -247,14 +251,14 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
   const confirmVisit=visit&&!place.capture&&(!fee||!hours);
   const showAddress=!place.capture||personal||address||place.pinLabel||place.point.placeId||lat!=null&&lon!=null;
   const searchByName=p.catalogAt&&!personal&&!place.point.placeId&&lat==null&&lon==null&&!place.capture;
-  return <ModalDialog aria-label={place.name+' · 地点详情'} className="qds-modal qds-place-sheet" onDismiss={back} dismissOnBackdrop>
+  return <ModalDialog aria-label={placeTitle(place)+' · 地点详情'} className="qds-modal qds-place-sheet" onDismiss={back} dismissOnBackdrop>
     <header>{stack.length>1&&<button type="button" className="qds-action" onClick={back}><Icon name="chevron-left" size={16}/>返回</button>}
-      <strong>{place.name}</strong><Favorite place={place}/><DialogCloseButton label="关闭详情" onClick={close}/></header>
+      <strong>{placeTitle(place)}</strong><Favorite place={place}/><DialogCloseButton label="关闭详情" onClick={close}/></header>
     <div className="qds-dialog-scroll" ref={box} key={place.key}>
       <Gallery intent={studio.seed} key={place.key} first={first} place={place} photos={album} loading={fetching||loading} issue={issue} retry={retry}/>
       <div className="qds-desc">
         <div className="qds-section-head">
-          <span className="qds-meta">{[place.region,place.kind,place.local!==place.name?place.local:''].filter(Boolean).join(' · ')}</span>
+          <span className="qds-meta">{[place.region,place.kind,place.capture?.title?place.name:place.local!==place.name?place.local:''].filter(Boolean).join(' · ')}</span>
           {places.some(item=>item.key===place.key)&&<button type="button" className="qds-text qds-edit-venue" onClick={()=>capturePlace({place})}>
             <Icon name="pencil" size={14}/>{place.capture?'编辑资料':'补资料'}</button>}
         </div>

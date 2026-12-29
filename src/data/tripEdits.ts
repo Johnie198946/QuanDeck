@@ -150,6 +150,11 @@ export function withPlaceDetails(base:StudioPlace|undefined,local:StudioPlace):S
 
 function writeDetails(place:StudioPlace,input:PlaceDetails){
   const capture=place.capture!;
+  if(input.title!==undefined){
+    const title=input.title.trim();
+    if(title&&title!==place.name)capture.title=title;
+    else delete capture.title;
+  }
   if(input.provider!==undefined){
     // A replacement search invalidates the former catalogue thumbnail.
     // Keep personal uploads, including a cover chosen by the traveller.

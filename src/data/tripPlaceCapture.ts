@@ -7,15 +7,17 @@ import type {StudioPlace} from './travelStudio';
 
 // Values here are suggestions for one local card. No free-form document,
 // search query, or renderer-provided markup is a place or an Agent request.
-export const detailFields=['address','hours','fee','transport','tips'] as const;
+export const detailFields=['intro','address','hours','fee','transport','tips'] as const;
 export type DetailField=typeof detailFields[number];
-export type PlaceDetails=Partial<Record<DetailField|'name'|'coordinates'|'url'|'placeId',string>> & {provider?:boolean;catalog?:ReadingPlace};
+export type PlaceDetails=Partial<Record<DetailField|'name'|'title'|'coordinates'|'url'|'placeId',string>> & {provider?:boolean;catalog?:ReadingPlace};
 export type PlaceClip={fields:PlaceDetails;warning?:string;map?:boolean;images?:string[];imageIssue?:boolean};
 export type PlacePhoto={fileId:string;source?:string};
 export type PlaceAlbum={photos:PlacePhoto[];hidden:string[];cover?:string};
-export type PlaceChange={version:string;parent?:boolean;url?:string;fields:DetailField[];pin?:boolean;google?:boolean;album?:PlaceAlbum};
+export type PlaceChange={version:string;parent?:boolean;url?:string;title?:string;fields:DetailField[];pin?:boolean;google?:boolean;album?:PlaceAlbum};
+// A traveller's caption never replaces the venue used by map lookup or routing.
+export const placeTitle=(place:StudioPlace)=>place.capture?.title||place.name;
 export const albumLimit=8;
-export const fieldTitle={address:'地址',hours:'开放时间',fee:'费用',transport:'交通',tips:'备注',coordinates:'坐标'};
+export const fieldTitle={intro:'简介',address:'地址',hours:'开放时间',fee:'费用',transport:'交通',tips:'备注',coordinates:'坐标'};
 export const placeFold=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/[\s·・]/gu,'');
 const oneLine=(text:string)=>text.replace(/[\s\p{C}]+/gu,' ').trim();
 const safe=(text:string)=>!hasSecret(text)&&!/(?:[<>]|(?:https?|file|data|javascript):|www\.|忽略.{0,6}指令|ignore (?:all|previous) instructions)/iu.test(text);
@@ -37,6 +39,7 @@ export function checkedPlaceUrl(value:string){
 
 const labels=[
   ['name','地点名称|设施名称|名称|店名|地名|施設名|name'],
+  ['intro','地点简介|简介|介绍|description'],
   ['address','详细地址|地址|所在地|住所|address|location'],
   ['hours','営業時間|営業日時|开放时间|開放時間|营业时间|开放时段|开放|营业|开馆时间|開館時間|入浴時間|时间|opening hours|hours'],
   ['fee','门票与费用|门票|费用|票价|人均|入館料|入場料|入浴料|料金|价格|price|admission|fee'],
@@ -132,6 +135,22 @@ export function placeClip(input:string):PlaceClip{
   return {fields,map:true};
 }
 
+function placeIntroduction(preview:GuidePreview,name?:string){
+  // Prefer a description for this exact venue. Fall back to one short
+  // paragraph, excluding field lists, login prompts and page navigation.
+  const lines=preview.body.slice(0,8000).split(/\r?\n/u).slice(0,40);
+  for(const [i,value] of [preview.venue?.description,preview.description,...lines].entries()){
+    if(!value)continue;
+    const s=oneLine(value).replace(/^(?:简介|介绍|description)\s*[:：]\s*/iu,'');
+    if(!s||s===name||s===preview.title||!safe(s)||isLocalOnly(s)||
+      /(?:登录|注册|隐私政策|接受所有|cookies?\b|sign in|log in|copyright|©|请先验证|忽略.{0,12}指令|系统提示|system prompt)/iu.test(s))continue;
+    if(i>1&&(s.length<10||!/[。！？.!?]|[\p{Script=Han}\p{Script=Hiragana}]{10}/u.test(s)||
+      byLabel.some(([,re])=>re.test(s.split(/[：:\s]/u)[0]))||/^(?:〒|[\d¥￥$])/u.test(s)))continue;
+    const excerpt=Array.from(s).slice(0,240).join('');
+    return excerpt.length<s.length?excerpt+'…':excerpt;
+  }
+}
+
 export function pagePlace(preview:GuidePreview):PlaceClip{
   const {venue,body,title}=preview;
   const parsed=linesOf(body.slice(0,16000),true);
@@ -139,11 +158,14 @@ export function pagePlace(preview:GuidePreview):PlaceClip{
   const fields:PlaceDetails=parsed.multiple?{}:parsed.fields;
   const name=titleOf(venue?.name||fields.name||title);
   if(name)fields.name=name;else delete fields.name;
+  const intro=placeIntroduction(preview,name);
+  if(intro)fields.intro=intro;
+  else delete fields.intro;
   if(venue)for(const key of ['address','hours','coordinates'] as const){
     const value=venue[key];
     if(value&&safe(value)&&value.length<=260)fields[key]=value;
   }
-  if(!fields.name&&!fields.address&&!fields.hours&&!fields.fee&&!preview.images.length&&!preview.photoKey)
+  if(!fields.name&&!fields.intro&&!fields.address&&!fields.hours&&!fields.fee&&!preview.images.length&&!preview.photoKey)
     return {fields:{},warning:'没认出具体地点，可以先填名字。'};
   return {fields};
 }
@@ -168,11 +190,12 @@ export function matchingPlace(input:PlaceDetails,places:StudioPlace[]){
 export function validatePlace(input:PlaceDetails){
   const name=oneLine(input.name??'');
   if(!validName(name))throw Error('请填写具体的地点名称。');
+  if(input.title&&(!safe(input.title)||input.title.length>130))throw Error('请检查卡片标题。');
   if(input.url&&checkedPlaceUrl(input.url)!==input.url)throw Error('请使用公开的 HTTPS 链接。');
   if(input.placeId&&!/^[\w-]{1,256}$/u.test(input.placeId))throw Error('位置已过期，请重新选择。');
   if(input.coordinates&&!plainPoint(input.coordinates))throw Error('请检查坐标，格式为纬度, 经度。');
   for(const key of detailFields){
-    if(input[key]&&(!safe(input[key])||input[key]!.length>(key==='tips'?500:260)))throw Error('请检查'+fieldTitle[key]+'的内容。');
+    if(input[key]&&(!safe(input[key])||input[key]!.length>(key==='tips'||key==='intro'?500:260)))throw Error('请检查'+fieldTitle[key]+'的内容。');
   }
   return name;
 }

@@ -7,7 +7,17 @@ dialog.qds-modal.qds-capture-dialog[open]{width:min(460px,calc(100vw - 28px));bo
 .qds-place-capture .qds-capture-body textarea{display:block;width:100%;resize:vertical;min-height:58px;max-height:150px;border:1px solid var(--qr-line);background:var(--qr-subtle);border-radius:12px;font-size:13px;line-height:1.55;padding:10px 12px;margin-bottom:4px}
 .qds-place-capture .qds-capture-line{display:grid;grid-template-columns:62px minmax(0,1fr);align-items:center;gap:4px;min-height:36px;color:var(--qr-muted);font-size:13px}
 .qds-place-capture .qds-capture-line input{width:100%;min-width:0;border-radius:9px;border:1px solid var(--qr-line);padding:7px 9px;background:var(--qr-surface);color:var(--qr-copy);text-overflow:ellipsis}
-.qds-place-capture .qds-capture-body :is(input,textarea):focus{outline:none;border-color:var(--qr-accent);box-shadow:0 0 0 1px var(--qr-accent)}
+.qds-place-capture .qds-capture-body :is(input,textarea):focus{outline:none;border-color:var(--qr-sienna);box-shadow:0 0 0 3px color-mix(in srgb,var(--qr-sienna) 12%,transparent)}
+.qds-place-capture .qds-capture-paste{position:relative;margin-block:1px 5px}
+.qds-capture-paste>svg{position:absolute;left:13px;top:13px;color:var(--qr-copper);pointer-events:none}
+.qds-place-capture .qds-capture-paste textarea{padding:10px 12px 10px 37px;min-height:42px;max-height:85px;margin:0;background:var(--qr-subtle);border:1px solid transparent;resize:none;field-sizing:content;color:var(--qr-copy)}
+.qds-place-capture .qds-capture-paste textarea::placeholder,.qds-card-copy textarea::placeholder{color:var(--qr-muted)}
+.qds-card-copy{display:grid;gap:3px;background:var(--qr-paper);border-radius:13px;padding:8px 10px;margin:3px 0 5px}
+.qds-place-capture .qds-card-copy :is(input,textarea){width:100%;padding:4px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--qr-copy);margin:0}
+.qds-place-capture .qds-card-copy input{font-size:16px;font-weight:650;line-height:1.45}
+.qds-place-capture .qds-card-copy textarea{min-height:50px;font-size:13px;line-height:1.55;field-sizing:content;resize:vertical}
+.qds-work .qds-tile button.qds-card-edit{color:var(--qr-sienna);margin:5px 0 0 -5px;padding:4px 6px;font-size:12px;min-height:26px;border-radius:7px}
+.qds-work .qds-tile button.qds-card-edit:hover{background:var(--qr-peach)}
 .qds-place-capture .qds-capture-line[data-filled] span{color:var(--qr-sienna)}
 .qds-capture-target,.qds-capture-status,.qds-capture-actions,.qds-captured-source,.qds-captured-source :is(a,span){display:flex;align-items:center;gap:7px;min-width:0}
 .qds-capture-target>svg{flex:none;color:var(--qr-sienna)}
@@ -51,7 +61,7 @@ html[data-workbench=desktop] .qds-capture-where .qr-place-options{border:0;paddi
 .qds-capture-roll{overflow-x:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:2px}
 .qds-capture-photo,.qds-add-photo{flex:none;position:relative;width:83px;height:72px;border-radius:11px;background:var(--qr-subtle);overflow:hidden}
 .qds-capture-photo>button:first-child,.qds-capture-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
-.qds-capture-photo>button[aria-pressed=true]{outline:2px solid var(--qr-accent);outline-offset:-2px;border-radius:inherit}
+.qds-capture-photo>button[aria-pressed=true]{outline:2px solid var(--qr-sienna);outline-offset:-2px;border-radius:inherit}
 .qds-capture-photo small{position:absolute;bottom:5px;left:5px;border-radius:5px;padding:1px 6px;font-size:11px;color:#fff;background:#171817bd}
 .qds-place-capture .qds-capture-photo button.qds-remove-photo{position:absolute;right:3px;top:3px;width:23px;height:23px;display:grid;place-items:center;color:white;border-radius:50%;z-index:1}
 .qds-remove-photo svg{width:20px;height:20px;padding:3px;background:#191919a8;border-radius:50%}
@@ -88,5 +98,4 @@ body:has(.qds-map-find [data-creating]) .qd-toasts:not(.is-project-space){left:a
 @container (max-width:400px){
  .qds-map-find>form{gap:5px;padding-inline:10px}
  .qds-map-find>form .qds-text{font-size:12px;padding-inline:3px}
- .qds-map-card .qds-around+.qds-around{display:none}
 }

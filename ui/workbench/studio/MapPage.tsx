@@ -39,7 +39,7 @@ import {PlaceCredits} from '../ReadingPlaceSearch';
 import {catalogVisual,areaLandmark} from '../map/placeSearchPhotos';
 import {isAreaPoint} from '../../../src/data/maps/areaReference';
 import {useNoteDeviceLocation} from '../map/useNoteDeviceLocation';
-import {placeClip} from '../../../src/data/tripPlaceCapture';
+import {placeClip,placeTitle} from '../../../src/data/tripPlaceCapture';
 import {PlaceCapture,dropText} from './PlaceCapture';
 import {droppedPictures} from './CapturePhotos';
 import './map-query.css';
@@ -102,6 +102,7 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
   const [composing,compose]=useState(false);
   const [filter,filterBy]=useState('');
   const [browse,browseList]=useState(false);
+  const [pendingOnly,limitPending]=useState(false);
   const [nearMe,requestPosition]=useState(false);
   const {position,refresh}=useNoteDeviceLocation(note.id,true);
   useEffect(()=>{
@@ -264,11 +265,22 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
   if((plan||subset)&&suggestions.length)buttons.push(['picks',subset?'全部推荐':'推荐']);
   plan?.days.forEach((_,i)=>buttons.push([i,compactDate(travelDay(plan.schedule?.startDate,i),i)]));
   const from=origin==='map'||origin==='body'&&plan&&!located&&!single?'schedule':origin;
+  const rail=buttons.length>1||!!draft||!!plan||scope==='where';
+  const back=<button className={rail?'qds-btn':'qds-icon qds-map-back'} type="button" aria-label={tabs[from]}
+    title={'返回'+tabs[from]} onClick={()=>go(from)}><Icon name="chevron-left" size={rail?14:17}/>{rail&&tabs[from]}</button>;
   // The traveller picked a specific marker, even if Google omitted its ID.
   // Do not convert it into an open-data point or a user-entered coordinate.
   const selectedMarker=(row:Stop)=>(row.place?.added||row.place?.capture?.pin||row.place?.profile.mapMarker)&&row.point.lat!=null&&row.point.lon!=null;
   const unknown=entries.filter((e,i)=>!usableTripPoint(e.point)&&!e.point.placeId&&!pins?.[i]&&pinHit?.key!==pinKey(e)&&!selectedMarker(e));
   const pending=pendingLocations(unknown.map(e=>e.point));
+  const unresolved=entries.flatMap((entry,i)=>unknown.includes(entry)?[i]:[]);
+  const filtering=!search&&!creating&&!editingQuery&&(scope==='places'||scope==='picks');
+  const pendingList=panel&&pendingOnly&&pending.length>0;
+  function browsePlaces(missing:boolean){
+    const open=!panel||missing!==pendingList;
+    limitPending(missing);browseList(open);
+    if(open)editQuery(false);
+  }
   const sequence=!layer&&route&&typeof scope==='number'&&singlePinJourney(route)?stopSequence(route):[];
   const options=target?.options||[],multiple=options.length>1;
   const date=(i:number)=>compactDate(travelDay(plan?.schedule?.startDate,i),i);
@@ -276,10 +288,10 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
     (options[0].item.visitTime?.start||'')+' · ':'' )+options.length+' 项安排':undefined;
   const unlocated=target&&unknown.includes(target);
   const reminder=!multiple&&options[0]?.item.travelerNote;
-  const cardLabel=target&&<><strong>{target.place?.name||target.point.label}</strong><small>
+  const cardLabel=target&&<><strong>{target.place?placeTitle(target.place):target.point.label}</strong><small>
     {unlocated&&target.point.kind!=='公交站区'?'坐标待核 · ':null}
     {target.point.kind==='公交站区'?'站区参考 · 上车方向和站台待核实':timing||target.when||<>{target.day!==undefined?date(target.day)+'　'+(target.item?.visitTime?.start||'')+' · ':''}
-    {target.place?.pinLabel||target.place?.kind||target.item?.title||target.point.kind}</>}</small>
+    {target.place?.pinLabel||(!target.item&&target.place?.capture?.title&&target.place.name)||target.place?.kind||target.item?.title||target.point.kind}</>}</small>
     {target.place&&!target.item&&<PlaceTime place={target.place}/>}
     {meter&&<small>{meter}{!details.get(target.place!.key)?.thumbnail&&' · Google Maps'}</small>}
     {reminder&&<small className="qds-map-note" title={reminder}>{reminder}</small>}</>;
@@ -299,16 +311,31 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
     else if(target.item)arrange(target.item,target.day);
     else if(target.place)arrange(placeItem(target.place),day,undefined,undefined,target.place.added?target.place:undefined);
   }
-  return <section className="qds-atlas" aria-label="旅行地图">
+  return <section className="qds-atlas" aria-label="旅行地图" data-rail={rail||undefined}
+    data-pending-stops={!showRaw&&pending.length?unresolved.join(','):undefined}>
     {target&&route?<div className="qds-map"><TripMap owner={layer?undefined:note.id} scopeRoute={route} items={!layer&&typeof scope==='number'?plan?.days[scope]?.items||[]:[]}
       camera={{point:index==null&&selected<0?undefined:target.point,revision:index==null?0:index+1}}
       onFocus={(p,point)=>{const n=entries.findIndex(e=>e.point===p);if(n!==-1){if(point)hit({key:pinKey(entries[n]),point});focus(n);expand(false)}}}/></div>:
       <div className="qds-empty"><Icon name="map" size={22}/>还没有可以定位的地点
         <button className="qds-action" type="button" onClick={()=>go('explore')}>去探索</button></div>}
-    <section className="qds-map-find" data-minimized={minimized||undefined} aria-label="地图查找" onKeyDown={e=>{
+    {rail&&<div className="qds-map-head">
+      {back}
+      {buttons.length>1&&<div className="qds-map-tabs" role="group" aria-label="选择地图日期"><TravelDates active={scope}>{buttons.map(([key,text])=>
+        <button key={key} type="button" aria-pressed={!layer&&scope===key} onClick={()=>choose(key)}>{text}</button>)}</TravelDates></div>}
+      {draft&&<button type="button" className="qds-btn" onClick={()=>go('schedule')}>
+        {draft.days.length} 天草案<Icon name="chevron-right" size={13}/></button>}
+      {typeof scope==='number'&&!!plan&&plan.days[scope]?.items.length>1&&<PlanRecheck day={scope}/>}
+      {scope!=='places'&&scope!=='picks'&&scope!=='where'&&<CheckStations/>}
+    </div>}
+    <section className="qds-map-find" data-minimized={minimized||undefined} data-expanded={openResults||panel||undefined} aria-label="地图查找" onKeyDown={e=>{
       if(e.key==='Escape'&&!e.nativeEvent.isComposing){e.preventDefault();(input.current??searchButton.current)?.focus({preventScroll:true});if(openResults)expand(false);else collapseSearch()}
     }}>
-      <form onSubmit={e=>{
+      <form onPaste={e=>{
+        if(e.target instanceof HTMLInputElement)return;
+        const text=e.clipboardData.getData('text/plain');
+        if(!placeClip(text).fields.url)return;
+        e.preventDefault();e.stopPropagation();change(text.trim());
+      }} onSubmit={e=>{
         e.preventDefault();
         if(composing||chatLayer)return;
         if(along&&!matches.length){expand(true);submit();return}
@@ -321,11 +348,12 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
         else if(matches.length)pickHit(current);
         else if(query.trim())expand(true);
       }}>
+        {!rail&&back}
         {chatLayer?<button type="button" ref={searchButton} className="qds-map-disclosure" aria-label={summary} aria-expanded={openResults}
           onClick={()=>expand(!openResults)}>
           <Icon name="map" size={15}/><span role="status">{summary}</span><Icon name="chevron-down" size={14}/>
         </button>:minimized?<button type="button" ref={searchButton} className="qds-icon qds-search-trigger" aria-label="搜索地图地点" title="搜索地图地点"
-          onClick={()=>{editQuery(true);requestAnimationFrame(()=>input.current?.focus())}}><Icon name="search" size={16}/>{scope==='where'&&whereRoute&&<span>搜索地点</span>}</button>:<>
+          onClick={()=>{editQuery(true);requestAnimationFrame(()=>input.current?.focus())}}><Icon name="search" size={16}/><span>搜索地点</span></button>:<>
         <Icon name="search" size={16}/>
         <input ref={input} type="search" aria-label="搜索地图地点" placeholder={center?'筛选附近地点':'搜地点，或粘贴链接、介绍'} maxLength={8192}
           value={query} onClick={()=>expand(true)} onFocus={()=>expand(true)}
@@ -352,27 +380,38 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
             requestAnimationFrame(()=>document.getElementById('qds-map-option-'+next)?.scrollIntoView({block:'nearest'}));
           }}/>
         </>}
+        {!search&&!creating&&!!entries.length&&<button type="button" className="qds-icon qds-map-list" title={'地点列表 · '+entries.length+' 处'} aria-label="地点列表" aria-expanded={panel&&!pendingList}
+          onClick={()=>browsePlaces(false)}><Icon name="list-bullets" size={17}/><span>{entries.length}</span></button>}
         {search||creating?<button type="button" className="qds-icon" aria-label="清除地图搜索" onClick={()=>{if(travelPrompt)collapseSearch();else{reset();input.current?.focus()}}}><Icon name="close" size={15}/></button>:
-          <button type="button" className="qds-text" onClick={()=>{browseList(false);create(true);expand(true);requestAnimationFrame(()=>creation.current?.querySelector('input')?.focus())}}>
-            <Icon name="plus" size={13}/>建地点</button>}
-        {!search&&!creating&&!!entries.length&&<button type="button" className="qds-icon" title="地点列表" aria-label="地点列表" aria-expanded={panel}
-          onClick={()=>browseList(!panel)}><Icon name="list-bullets" size={17}/></button>}
+          <button type="button" className="qds-action qds-create-place" title="粘贴链接、拖入照片或手动填写" onClick={()=>{browseList(false);create(true);expand(true);requestAnimationFrame(()=>creation.current?.querySelector<HTMLTextAreaElement>('textarea')?.focus())}}>
+            <Icon name="plus" size={15}/>建地点</button>}
         {!travelPrompt&&<button type="button" className="qds-text" onClick={()=>collectText(query.trim())}>随手记</button>}
         {travelPrompt&&editingQuery&&!search&&!creating&&<button type="button" className="qds-icon" aria-label="收起地图搜索" onClick={collapseSearch}><Icon name="close" size={15}/></button>}
       </form>
+      {filtering&&(groups.length>1||pending.length>0)&&<div className="qds-map-refine">
+        {groups.length>1&&<div className="qds-map-filters" role="group" aria-label="地点分类">
+          {groups.map(([name,glyph])=><button key={name} type="button" aria-pressed={name===applied} onClick={()=>{
+            filterBy(applied===name?'':name);focus(undefined);toggleRaw(false);browseList(false);
+          }}><Icon name={glyph} size={14}/>{name}<span>{group.filter(p=>category(p)===name).length}</span></button>)}
+        </div>}
+        {!showRaw&&pending.length>0&&<button type="button" className="qds-map-pending" aria-expanded={pendingList}
+          title="查看待定位的地点" onClick={()=>browsePlaces(true)}>待定位 {pending.length}</button>}
+      </div>}
       {!search&&!creating&&!panel&&scope==='where'&&whereRoute&&
         <DestinationTools route={whereRoute} photos={wherePhotos} edit={brief} select={pickHit}/>}
       {center&&<div className="qds-near-label"><button type="button" onClick={()=>expand(!expanded)}>{center.name}附近 · {matches.length} 处</button>
         <select aria-label="附近距离" value={radius} onChange={e=>{within(+e.target.value);focus(undefined);expand(true)}}>
         {[1,5,20,50].map(n=><option key={n} value={n}>{n} 公里</option>)}</select></div>}
       {panel&&<div className="qds-map-options qds-browse" role="group" aria-label="地图地点列表">
-        <div className="qds-near-label"><span>{entries.length} 个地点</span><button type="button" className="qds-text" onClick={()=>browseList(false)}>收起</button></div>
-        {entries.map(({place,point,when},i)=><div key={i} data-active={current===i||undefined}>
+        <div className="qds-near-label"><span>{pendingList?'待定位 · '+unknown.length+' 处':entries.length+' 个地点'}</span><button type="button" className="qds-text" onClick={()=>browseList(false)}>收起</button></div>
+        {entries.map(({place,point,when},i)=>pendingList&&!unresolved.includes(i)?null:<div key={i} data-active={current===i||undefined}>
           <button className="qds-map-option" type="button" aria-pressed={current===i} onClick={()=>pickHit(i)}>
             <TripPlaceThumb place={place} point={point}/>
-            <span><b>{place?.name||point.label}</b><small>{[when||place?.kind||point.kind,place?.region||point.address].filter(Boolean).join(' · ')}</small></span>
+            <span><b>{place?placeTitle(place):point.label}</b><small>{[when||place?.kind||point.kind,place?.region||point.address].filter(Boolean).join(' · ')}</small></span>
           </button>
-          {place&&<Favorite place={place}/>}
+          {pendingList&&place?<button type="button" className="qds-text" onClick={()=>capturePlace({place})}><Icon name="map-pin" size={14}/>补位置</button>:
+            place&&<Favorite place={place}/>}
+          {pendingList&&<a href={pointUrl(point)} target="_blank" rel="noreferrer" aria-label={'在地图中查找'+point.label}><Icon name="external" size={14}/></a>}
         </div>)}
       </div>}
       {openResults&&(!chatLayer||!!matches.length)&&<div className="qds-map-options" data-creating={newPlace||undefined}>
@@ -401,11 +440,6 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
       onClick={()=>{browseList(false);refresh();requestPosition(true)}}>
       <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={1.7}><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.3" fill="currentColor"/></svg>
     </button>}
-    {!search&&(scope==='places'||scope==='picks')&&groups.length>1&&<div className="qds-map-filters" role="group" aria-label="地点分类">
-      {groups.map(([name,glyph])=><button key={name} type="button" aria-pressed={name===applied} onClick={()=>{
-        filterBy(applied===name?'':name);focus(undefined);toggleRaw(false);
-      }}><Icon name={glyph} size={14}/>{name}<span>{group.filter(p=>category(p)===name).length}</span></button>)}
-    </div>}
     {target&&entries.length===unknown.length&&!showRaw&&<div className="qds-unmapped" ref={list}>
       <div>
         <header><strong>{typeof scope==='number'?date(scope)+' · 路线顺序':'地点清单'}</strong>
@@ -422,15 +456,6 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
         </li>)}</ol>
       </div>
     </div>}
-    <div className="qds-map-head">
-      <button className="qds-btn" type="button" onClick={()=>go(from)}><Icon name="chevron-left" size={13}/>{tabs[from]}</button>
-      <div className="qds-map-tabs" role="group" aria-label="选择地图日期"><TravelDates active={scope}>{buttons.map(([key,text])=>
-        <button key={key} type="button" aria-pressed={!layer&&scope===key} onClick={()=>choose(key)}>{text}</button>)}</TravelDates></div>
-      {draft&&<button type="button" className="qds-btn" onClick={()=>go('schedule')}>
-        {draft.days.length} 天草案<Icon name="chevron-right" size={13}/></button>}
-      {typeof scope==='number'&&!!plan&&plan.days[scope]?.items.length>1&&<PlanRecheck day={scope}/>}
-      {scope!=='places'&&scope!=='picks'&&scope!=='where'&&<CheckStations/>}
-    </div>
     {showRaw&&<button type="button" className="qds-btn qds-raw-back" onClick={()=>toggleRaw(false)}>返回清单</button>}
     {sequence.length>0?<details className="qds-unknown qds-single-pin" key={scope} open>
       <summary>当天路线 · {pending.length} 处坐标待核</summary>
@@ -445,7 +470,7 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
           {missing&&<a href={pointUrl(entries[i].point)} target="_blank" title="在地图中查找" aria-label={'在地图中查找'+label} rel="noreferrer">↗</a>}
         </div>;
       })}</div>
-    </details>:!showRaw&&pending.length>0&&<details className="qds-unknown" key={scope}>
+    </details>:!filtering&&!showRaw&&!creating&&pending.length>0&&<details className="qds-unknown" key={scope}>
       <summary>{pending.length} 处坐标待核{unknown.length>pending.length?' · '+unknown.length+' 次停靠':''}</summary>
       <div>{unknown.map(e=>{
         const i=entries.indexOf(e);
@@ -465,17 +490,25 @@ export function MapPage({located,origin,single,keys,subset}:{located?:StudioPlac
         {target.place?<PlaceCover key={target.place.key} place={target.place} preview={details.get(target.place.key)?.thumbnail} compact placeArt>{cardLabel}</PlaceCover>:
           <><TripPlaceThumb point={target.point}/><span>{cardLabel}</span></>}
       </button>
-      {entries.length>1&&<div className="qds-pager">
-        <button type="button" className="qds-icon" aria-label="上一站" onClick={()=>step(-1)}><Icon name="chevron-left" size={14}/></button>{current+1}/{entries.length}
-        <button type="button" className="qds-icon" aria-label="下一站" onClick={()=>step(1)}><Icon name="chevron-right" size={14}/></button>
-      </div>}
-      {items&&pos>0&&<VisitRoute compact before={items[pos-1]} item={items[pos]}/>}
-      {target.place&&<Favorite place={target.place}/>}
-      {target.place&&!target.place.profile.catalogAt&&<button type="button" className="qds-text qds-around" onClick={()=>capturePlace({place:target.place})}>补资料</button>}
-      {nearby&&<button type="button" className="qds-text qds-around" onClick={()=>lookAround(nearby)}>查附近</button>}
-      {selectedPoint&&<a className="qds-icon qds-open-map" aria-label={'用 Google 地图导航到'+target.point.label} title="在 Google 地图中导航" target="_blank" rel="noreferrer" href={navigate(selectedPoint)}><Icon name="external" size={16}/></a>}
-      {pinButton(target)}
-      <button type="button" className="qr-primary-action" aria-label={multiple?'选择要调整的安排':target.item?'调整当天安排':'安排到日程'} onClick={edit} aria-haspopup={multiple?'dialog':undefined}><Icon name="calendar" size={14}/><span>{target.item?'改排':'安排'}</span></button>
+      <div className="qds-map-step">
+        {entries.length>1&&<div className="qds-pager">
+          <button type="button" className="qds-icon" aria-label="上一站" onClick={()=>step(-1)}><Icon name="chevron-left" size={15}/></button>
+          <span>{current+1}/{entries.length}</span>
+          <button type="button" className="qds-icon" aria-label="下一站" onClick={()=>step(1)}><Icon name="chevron-right" size={15}/></button>
+        </div>}
+        {target.place&&<Favorite place={target.place}/>}
+      </div>
+      <div className="qds-map-actions">
+        {items&&pos>0&&<VisitRoute compact before={items[pos-1]} item={items[pos]}/>}
+        {target.place&&<button type="button" className="qds-text" title="编辑地点卡片" aria-label="补资料" onClick={()=>capturePlace({place:target.place})}>
+          <Icon name="pencil" size={14}/><span>{target.place.capture?'编辑':'补资料'}</span></button>}
+        {nearby&&<button type="button" className="qds-text" title="查附近" aria-label="查附近" onClick={()=>lookAround(nearby)}>
+          <Icon name="search" size={14}/><span>查附近</span></button>}
+        {selectedPoint&&<a className="qds-text qds-open-map" aria-label={'用 Google 地图导航到'+target.point.label} title="在 Google 地图中导航" target="_blank" rel="noreferrer" href={navigate(selectedPoint)}>
+          <Icon name="external" size={14}/><span>导航</span></a>}
+        {pinButton(target)}
+        <button type="button" className="qr-primary-action" aria-label={multiple?'选择要调整的安排':target.item?'调整当天安排':'安排到日程'} onClick={edit} aria-haspopup={multiple?'dialog':undefined}><Icon name="calendar" size={14}/><span>{target.item?'改排':'安排'}</span></button>
+      </div>
     </div>}
     {pin&&<PersonalPin point={pin.point} day={pin.day} close={()=>setPin(undefined)}/>}
     {walking&&typeof scope==='number'&&steps.length>0&&<ModalDialog className="qds-modal qds-walk-sheet" aria-label="步行指引" onDismiss={()=>guide(false)} dismissOnBackdrop>

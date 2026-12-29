@@ -67,7 +67,7 @@ function articleContent(html){
   return {title:lines(title).slice(0,180),text:lines(section.text),images:section.images};
 }
 
-export function guideDocument(page){
+export function guideDocument(page,place=false){
   const {url,platform:{name},response}=page;
   if(response?.bytes)throw Error('请粘贴攻略网页链接。');
   const plain=response?.type?.startsWith('text/plain');
@@ -84,7 +84,8 @@ export function guideDocument(page){
   const images=info.gallery?.length?info.gallery:social?info.covers:
     [...article.images,...info.declared??[]];
   return {title:title||body.split('\n')[0].slice(0,70)||url.hostname,body:body.slice(0,50000),summary,
-    partial:body.length>50000||images.length>12,images};
+    partial:body.length>50000||images.length>12,images,
+    ...place&&info.description&&{description:info.description.slice(0,480)}};
 }
 
 // Read a single public venue, never the publisher, a review author, a
@@ -121,7 +122,9 @@ function venueData(html){
         const coordinates=[item.geo?.latitude,item.geo?.longitude];
         const pin=coordinates.every(v=>(typeof v==='number'||typeof v==='string')&&/^-?\d{1,3}(?:\.\d+)?$/.test(v))&&
           Math.abs(+coordinates[0])<=85&&Math.abs(+coordinates[1])<=180&&coordinates.some(v=>+v!==0);
+        const description=typeof item.description==='string'?clean(item.description).slice(0,480):'';
         const venue={name,address:address.slice(0,260),hours:hours.join(' · ').slice(0,240),
+          ...description&&{description},
           ...pin&&{coordinates:coordinates.join(', ')}};
         venues.set(JSON.stringify([name,address,venue.coordinates]),venue);
         if(venues.size>1)return {multiple:true};
@@ -142,7 +145,7 @@ export function createTripGuideReader(options={}){
       if(!photo)throw Error('图片不可用。');
       return {title:'',body:'',summary:false,partial:false,images:[photo]};
     }
-    const guide=guideDocument(page);
+    const guide=guideDocument(page,place);
     const data=place&&page.response?.text&&!page.response.type?.startsWith('text/plain')?venueData(page.response.text):{};
     const candidates=new Map();
     for(const src of [...data.images??[],...guide.images]){

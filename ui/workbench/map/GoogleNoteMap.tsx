@@ -266,7 +266,7 @@ function MapContents({orderedDay,saved,snapshotOwner,request,selected,onSelect,p
         setState(previous=>previous.ready?previous:{...previous,ready:true});
         if(msg.replaceable && route.showSequence && frame.current)frame.current.dataset.replaceable='1';
         if(frame.current&&selection.current.cameraMode&&!unwatch){
-          unwatch=watchTripControls(frame.current,controlBoxes=>post({controlBoxes}));
+          unwatch=watchTripControls(frame.current,(controlBoxes,pendingStops)=>post({controlBoxes,pendingStops}));
         }
         if(available)post({journeys:available});
         post({focusStop:selection.current.selected,camera:selection.current.cameraMode});
