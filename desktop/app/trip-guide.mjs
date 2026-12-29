@@ -75,7 +75,13 @@ export function guideDocument(page,place=false){
   if(info.blocked)throw Error('此页面需要登录或验证。');
   const social=name==='小红书'||name==='抖音';
   const article=plain?{text:lines(response.text),images:[]}:social?{images:[]}:articleContent(response.text);
-  const title=(info.heading||article.title||info.title||'').trim().slice(0,180);
+  // Some tourism sites reserve H1 for their own name. Prefer a page title
+  // segment only when a separate heading on this page confirms it.
+  const heading=place&&info.title&&article.title&&article.title!==info.title&&
+    [...response.text.matchAll(/<h[23]\b[^>]*>([\s\S]{1,480}?)<\/h[23]>/giu)].slice(0,12)
+      .map(m=>clean(m[1]).replace(/\s+/gu,' ').trim())
+      .find(h=>h.length>=2&&h.length<=130&&h===info.title.split(/\s*[|｜│]\s*|\s+[-–—]\s+/u)[0].replace(/\s+/gu,' ').trim());
+  const title=(info.heading||heading||article.title||info.title||'').trim().slice(0,180);
   let body=lines(info.body||article.text||'');
   if(body===title||body.startsWith(title+'\n'))body=body.slice(title.length).trim();
   const summary=!body&&!!info.description;

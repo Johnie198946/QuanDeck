@@ -105,3 +105,12 @@ test('description is labelled, JSON-LD articleBody is limited and visible text e
   const data=doc('<script type="application/ld+json">'+JSON.stringify({'@type':'Article',headline:'旅行',articleBody:'字'.repeat(51000)})+'</script>');
   assert.equal(data.body.length,50000);assert.equal(data.partial,true);
 });
+
+test('a tourism portal may put its site name in H1 and the actual venue in both its social title and H2',async()=>{
+  const html='<meta property="og:title" content="山里的汤屋｜住宿｜温泉指南">'+
+    '<h1>温泉指南 旅行协会</h1><main><h2>山里的汤屋</h2><p>山间的露天泡池。</p></main>';
+  const read=createTripGuideReader({resolve,fetchPage:async url=>({text:url.pathname==='/other'?html.replace('<h2>山里的汤屋','<h2>交通'):html})});
+  assert.equal((await read(root,'place')).title,'山里的汤屋');
+  assert.equal((await read(root)).title,'温泉指南 旅行协会');
+  assert.equal((await read('https://travel.example.org/other','place')).title,'温泉指南 旅行协会');
+});
