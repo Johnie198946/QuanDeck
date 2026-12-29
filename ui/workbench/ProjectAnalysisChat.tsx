@@ -1,6 +1,6 @@
 import {narrowReferences} from '../../src/data/projectReferenceLines';
 import {ReplyAgent} from '../../src/components/ui/ReplyAgent';
-import {captureReferences,checkReference,DiscussionContext,discussionSources,sameScope,taskFor,type Panel} from './projectDiscussion';
+import {captureReferences,changedReferences,checkReference,DiscussionContext,discussionSources,sameScope,taskFor,type Panel} from './projectDiscussion';
 import {DiscussionStart,DiscussionHistory} from './DiscussionStart';
 import {ReadProjectFile} from './DiscussionSources';
 import {ReplyActions} from './DiscussionPanel';
@@ -224,7 +224,10 @@ export function ProjectAnalysisChat({ snapshot, ready, inspect,historyOpen,hideH
         const el=area.querySelector<HTMLElement>('[data-turn-id="'+CSS.escape(match.id)+'"]');
         if(el){
           follow.current=false;el.scrollIntoView({block:'center'});el.focus({preventScroll:true});
-          if(target.origin&&match.references?.length)inspect({kind:'references',turn:match});
+          if(target.origin&&match.references?.length){
+            const changed=changedReferences(match,data)[0];
+            inspect({kind:'references',turn:match,index:changed?match.references.indexOf(changed):0});
+          }
         }else setError('找不到这轮对话，请从历史重新选择。');
       }else{
         follow.current=true;area.scrollTop=messages.length?area.scrollHeight:0;

@@ -1,6 +1,6 @@
 /* Keep the same project viewport mounted while its reading column changes. */
 .qspace[data-discussion] {
-  display:grid;grid-template-rows:auto minmax(0,1fr);grid-template-columns:minmax(330px,41%) minmax(0,1fr);
+  display:grid;grid-template-rows:auto minmax(0,1fr);grid-template-columns:minmax(min(330px,100%),41%) minmax(0,1fr);
   overflow:hidden;isolation:isolate;
 }
 .qspace[data-discussion]>.qspace-top {grid-area:1/1/2/-1}
@@ -122,8 +122,20 @@ html[data-workbench=desktop] .qdt-host .qpa-workspace .qpa-chat-desk>.qpa-task-d
 @container project-space (max-width:600px) {
   .qpr .qdt-ask-source span {display:none}
 }
-@media(max-width:860px) {
+/* The task drawer resizes independently of the window. Keep the controls
+   usable even with both a history link and a parallel execution status. */
+@container task-sheet (max-width:555px) {
   .qps-task-location .qdt-ask-task span {display:none}
+  .qps-task-location .qdt-ask-task {width:32px;padding:0;justify-content:center}
+  .qps-task-location:has(.qdt-ask-task) .qps-task-path {overflow:hidden}
+  .qps-task-drawer[data-parallel] .qps-task-location:has(.qdt-ask-task) .qd-team-meta {gap:3px}
+  .qps-task-location:has(.qdt-ask-task) .qd-team-meta button[aria-label="查看并行分工"] {font-size:0;gap:0}
+}
+@container task-sheet (max-width:410px) {
+  .qps-task-location:has(.qdt-ask-task) .qps-task-path {display:none}
+  .qps-task-location:has(.qdt-ask-task) .qps-go-back {width:32px;font-size:0;gap:0;padding:0}
+  .qps-task-drawer .qps-task-location.qd-detail-titlebar:has(.qdt-ask-task) {gap:3px;flex-wrap:wrap}
+  .qps-task-location:has(.qdt-ask-task) .qps-task-status {padding-inline:7px}
 }
 @media(prefers-reduced-motion:no-preference) {
   .qdt-start,.qdt-panel,.qdt-history {animation:qdt-enter 165ms ease-out}

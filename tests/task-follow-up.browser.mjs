@@ -436,7 +436,15 @@ async function exercise(page,mode){
     await fit(drawer);await shot(drawer,'result');
     if(mode==='auto' || mode==='manual'){
       for(const width of [520,360,320]){
-        await page.setViewportSize({width,height:670});await fit(drawer);await shot(drawer,'result-'+width);
+        await page.setViewportSize({width,height:670});await fit(drawer);
+        for(const label of ['问这项任务','任务设置']){
+          const control=button(drawer,label);
+          if(await control.count()){
+            const box=await control.boundingBox();
+            assert(box&&box.x>=0&&box.x+box.width<=width&&box.height>=28,label+' must remain reachable at '+width);
+          }
+        }
+        await shot(drawer,'result-'+width);
       }
       await page.setViewportSize({width:1512,height:860});
     }

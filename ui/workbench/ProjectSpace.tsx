@@ -301,13 +301,13 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
     },
     showOverview:id=>{
       aim({});choose('summary');
-      if(window.matchMedia('(max-width:860px)').matches)talk(false);
+      if((container.current?.clientWidth??window.innerWidth)<=810)talk(false);
       requestAnimationFrame(()=>{
         const entry=container.current?.querySelector<HTMLElement>('[data-log-id="'+CSS.escape(id)+'"]');
         entry?.scrollIntoView({block:'center'});entry?.querySelector('button')?.focus({preventScroll:true});
       });
     },
-    showTimeline:()=>{aim({});choose('timeline');if(window.matchMedia('(max-width:860px)').matches)talk(false);}
+    showTimeline:()=>{aim({});choose('timeline');if((container.current?.clientWidth??window.innerWidth)<=810)talk(false);}
   };
   return <DiscussionContext.Provider value={renderDiscussion?chat:null}>
     <main className="qspace" data-discussion={discussion||undefined} data-project-view={view} data-project-focus={focus||undefined} ref={container} aria-label="项目空间">

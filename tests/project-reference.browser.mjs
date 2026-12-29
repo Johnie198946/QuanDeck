@@ -104,7 +104,7 @@ await withIsolatedPage({locale:'zh-CN',timezoneId:'Asia/Shanghai',viewport:{widt
     await why.getByText('1 处依据待复核').waitFor();
     await why.click();
     await logo(chat.locator('.qpc-assistant'),'claude');
-    await evidence.getByRole('button',{name:/待复核/}).click();
+    await evidence.getByRole('button',{name:/待复核/,pressed:true}).waitFor();
     await evidence.getByText('现在的原文').waitFor();
     assert.match(await evidence.innerText(),/185\.25/);
     assert.match(await evidence.innerText(),/196\.75/);
