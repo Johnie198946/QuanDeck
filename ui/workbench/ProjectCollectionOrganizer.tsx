@@ -80,7 +80,7 @@ function MembershipDialog({panel,project,index,items,onClose}:{panel:Extract<Org
     }catch(cause){setError(cause instanceof Error?cause.message:'归档失败。');}finally{setBusy(false);}
   }
   const choices=panel.mode==='file'?index.folders.map(folder=>({id:folder.id,name:folder.name,icon:<CollectionGlyph name={folder.icon} size={16}/>})):
-    items.map(item=>({id:item.id,name:item.title,icon:<FormatGlyph format={formatsFor(item)[0]}/>}));
+    items.map(item=>({id:item.id,name:item.title,icon:<FormatGlyph format={formatsFor(item)[0]} item={item}/>}));
   const matches=choices.filter(row=>row.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   return <CollectionDialog title={panel.mode==='file'?'整理资料':'管理夹内资料'} onClose={onClose} busy={busy}>
     <form className="qsc-form" onSubmit={submit}>

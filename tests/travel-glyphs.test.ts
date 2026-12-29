@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import symbols from '../desktop/app/travel-symbols.json';
 import {travelIcons,itemIcon,modeIcon,journeyIcon,legIcon} from '../src/data/maps/transportShapes';
+import {stayAccessMode} from '../src/data/maps/confirmedRoute';
 import {cardPlaceIcon} from '../src/data/maps/placeSymbol';
 import {mapLineStyle} from '../desktop/app/trip-map-link.mjs';
 
@@ -24,6 +25,12 @@ assert.equal(legIcon('transit','INTERCITY_BUS'),modeIcon.bus);
 assert.equal(legIcon('transit','HEAVY_RAIL'),modeIcon.rail);
 assert.equal(legIcon('transit','FERRY'),modeIcon.ferry);
 assert.equal(legIcon('transit'),modeIcon.transit);
+assert.equal(stayAccessMode('距地铁站步行 8 分钟'),'walking');
+assert.equal(stayAccessMode('搭乘接驳车'),'bus');
+assert.equal(stayAccessMode('车站边打车'),'taxi');
+assert.equal(stayAccessMode('先乘地铁后步行'),'transit');
+assert.equal(stayAccessMode('渡月桥南侧'),'transit');
+assert.equal(stayAccessMode('乘坐渡轮'),'ferry');
 assert.equal(legIcon('bicycling'),journeyIcon.bike);
 assert.equal(itemIcon({category:'food',title:'河畔咖啡'}),'coffee');
 assert.equal(itemIcon({title:'大阪站 → 京都站',map:{from:{label:'大阪站'},to:{label:'京都站'},mode:'driving'}}),modeIcon.driving);

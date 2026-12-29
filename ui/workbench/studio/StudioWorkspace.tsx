@@ -62,7 +62,7 @@ import './itinerary.css';
 import './trip-choices.css';
 import './stop-edit.css';
 
-const glyph:Record<Tab,IconName>={edition:'box',ideas:'bulb',bookings:'bed',media:'picture',body:'document',traffic:'train',guide:'bookmark',schedule:'list-bullets',explore:'map-pin',
+const glyph:Record<Tab,IconName>={edition:'box',ideas:'bulb',bookings:'bed',media:'picture',body:'document',traffic:'transit',guide:'bookmark',schedule:'list-bullets',explore:'map-pin',
   saved:'star',calendar:'calendar',map:'map',inspire:'picture',sources:'link'};
 const travelTabs:Tab[]=['ideas','explore','schedule','map','calendar','bookings','sources'];
 const secondary:Tab[]=['saved','traffic','inspire','media','guide'];

@@ -34,7 +34,7 @@ export function NoteInsertMenu({ disabled, onPlace, onPicture, onAttach, onLink,
     ['分隔线', 'rule', () => insert(onRule)],
     ['导入转写', 'pencil', () => insert(onTranscript)],
   ];
-  if(onPlace) options.splice(3,0,['地址','pin',() => insert(onPlace)]);
+  if(onPlace) options.splice(3,0,['地址','map-pin',() => insert(onPlace)]);
   return <div className="qd-writer-tools qd-insert-tools">
     <button type="button" className="qn-insert-button" aria-label="插入" title="插入" disabled={disabled} popoverTarget={id} aria-haspopup="dialog">
       <Icon name="plus" size={15}/>插入<Icon name="chevron-down" size={13}/>

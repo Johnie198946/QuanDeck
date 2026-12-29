@@ -57,7 +57,7 @@ export function CollectionRow({item, insight, selected, onOpen}:{
     !['HTML','表格'].includes(format) && resultExcerpt(item.text,150));
   const detail=excerpt && excerpt!==copy.title ? excerpt : [materialFormat(item),item.noteTitle].filter(Boolean).join(' · ');
   return <MediaRowButton className="qsc-row" aria-current={selected||undefined} onClick={onOpen}
-    aria-label={copy.title} thumbnail={<span className="qsc-row-icon">{point?<PlaceThumb place={point} option/>:<FormatGlyph format={format}/>}</span>}
+    aria-label={copy.title} thumbnail={<span className="qsc-row-icon">{point?<PlaceThumb place={point} option/>:<FormatGlyph format={format} item={item}/>}</span>}
     trailing={<Icon name="chevron-right" size={14}/>}>
     <span className="qsc-row-copy"><strong title={copy.title}>{copy.title}</strong><small>{detail}</small></span>
   </MediaRowButton>;

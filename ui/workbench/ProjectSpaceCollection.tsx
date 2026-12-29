@@ -128,7 +128,7 @@ function CollectionReader({related,choose,item,snapshot,library,onOpenNote,onOpe
     <header className="qsc-reader-head" data-stays={copy.stays || undefined}>
       {copy.stays && <img src={inn} alt="" className="qcr-inn"/>}
       <button type="button" className="qsc-reader-back" onClick={onBack}><Icon name="chevron-left" size={14}/>资料列表</button>
-      <div className="qsc-reader-byline"><span>{copy.stays?<><CollectionGlyph name="bed" size={15}/>住宿</>:<><FormatGlyph format={formatsFor(item)[0]}/>{materialFormat(item)}</>}</span>{date && <time dateTime={item.at}>{date}</time>}
+      <div className="qsc-reader-byline"><span>{copy.stays?<><CollectionGlyph name="bed" size={15}/>住宿</>:<><FormatGlyph format={formatsFor(item)[0]} item={item}/>{materialFormat(item)}</>}</span>{date && <time dateTime={item.at}>{date}</time>}
         {item.noteId && item.source==='note' && onOpenNote?<button type="button" onClick={openSource} title="打开来源笔记"><Icon name="pencil" size={14}/>{item.noteTitle || '来源笔记'}<Icon name="external" size={12}/></button>
           : item.taskId && onOpenTask ? <button type="button" onClick={()=>onOpenTask(item.taskId!,item.itemId)}><Icon name="check-square" size={14}/>{snapshot.tasks[item.taskId]?.title || '来源任务'}<Icon name="external" size={12}/></button>
           : <span>{item.projectFile?'项目原件':item.flight?'任务收藏':collectionSourceLabels[item.source]}</span>}
@@ -248,7 +248,7 @@ function CollectionCard({item,projectId,library,tags,open}:{
   return <>
     <button type="button" className="qsc-item" onClick={open} aria-label={copy.title}>
       <span className="qsc-card-meta">
-        <span data-format={format}>{copy.stays?<CollectionGlyph name="bed" size={15}/>:<FormatGlyph format={formatsFor(item)[0]}/>}{format}</span>
+        <span data-format={format}>{copy.stays?<CollectionGlyph name="bed" size={15}/>:<FormatGlyph format={formatsFor(item)[0]} item={item}/>}{format}</span>
         <time dateTime={item.at}>{formatDate(item.at)}</time>
       </span>
       <strong title={copy.title}>{copy.title}</strong>

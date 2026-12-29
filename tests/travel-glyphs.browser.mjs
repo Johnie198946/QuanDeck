@@ -13,6 +13,7 @@ await withIsolatedPage({viewport:{width:940,height:610},locale:'zh-CN',reducedMo
   });
   assert.equal(results.count,30);
   assert.deepEqual(results.mismatches,[]);
+  assert.deepEqual(results.materials,['train','bed','fork-knife','camera','star','flag','map-pin','map-pin','airplane']);
   assert.deepEqual(results.inline,['bus','coffee','shrine']);
   assert.deepEqual(results.exported.slice(0,2),['image/png',1280]);
   if(process.env.QUANDECK_UI_OUTPUT){

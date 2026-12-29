@@ -17,6 +17,10 @@ assert.equal(collectionPlace('https://www.google.com/maps/place/Kyoto+Tower/')?.
 assert.equal(collectionPlace('[寺院地图](https://www.openstreetmap.org/?mlat=34.99&mlon=135.78)')?.label,'寺院地图');
 assert.equal(collectionPlace('https://maps.apple.com/?q=清水寺&ll=34.995,135.785')?.point,'34.995, 135.785');
 assert.equal(collectionPlace('https://uri.amap.com/marker?position=120.1,30.2')?.point,'30.2, 120.1');
+assert.equal(collectionPlace('https://www.amap.com/ssr/place/BV10249931?name=前海湾(地铁站)')?.label,'前海湾(地铁站)');
+assert.equal(collectionPlace('https://www.amap.com/ssr/place/B02F37T239/poi_detail?name=深圳宝安国际机场&id=B0FFFZRC7K')?.provider,'高德地图');
+assert.equal(collectionPlace('https://www.amap.com/ssr/dir?name=酒店'),undefined);
+assert.equal(collectionPlace('https://www.amap.com/ssr/place/B123/videos?name=酒店'),undefined);
 assert.equal(collectionPlace('https://maps.apple.com/?ll=91,188'),undefined);
 assert.equal(collectionTextFormat('普通信息\n包含 HTML 一词'),'笔记');
 assert.equal(collectionTextFormat('一段引文',true),'高亮');

@@ -1,6 +1,8 @@
 import {createContext,useContext,useEffect,useMemo,useRef,useState} from 'react';
 import {Icon,type IconName} from '../../src/components/ui/Icon';
 import {receiptPlacePoint,type ReceiptPlace,type ReceiptPlaces} from '../../src/data/maps/receiptPlaces';
+import {modeIcon} from '../../src/data/maps/transportShapes';
+import {stayAccessMode} from '../../src/data/maps/confirmedRoute';
 import {stayMap,stayPhotos,type StayPhoto} from '../../src/data/maps/stayInfo';
 import {nearbyStays,stayReference,withStayReference} from '../../src/data/maps/stayReferences';
 import {providerMapUrl} from '../../src/data/maps/readingPlace';
@@ -12,12 +14,7 @@ import './stay-explorer.css';
 export const CompactStayList=createContext(false);
 const labels={room:'客房',bath:'浴池',meal:'餐食',property:'旅馆'};
 const bathLabel=(p:ReceiptPlace)=>p.stay?.spring==='natural'?'天然温泉':p.stay?.spring==='none'?'非温泉':'温泉待核实';
-function Feature({name}:{name:IconName|'steam'}) {
-  if(name!=='steam')return <Icon name={name} size={16}/>;
-  return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
-    <path d="M5 13c-5 1-5 7 7 7s12-6 7-7M7 14c-3-4 2-5 0-8m5 7c-3-4 2-5 0-10m5 11c-3-4 2-5 0-8"/>
-  </svg>;
-}
+const photoIcons={room:'bed',bath:'onsen',meal:'fork-knife',property:'bed'} as const satisfies Record<StayPhoto['kind'],IconName>;
 
 function StayGallery({place,open,large=false}:{place:ReceiptPlace;open?:(source:HTMLElement)=>void;large?:boolean}) {
   const [index,setIndex]=useState(0);
@@ -40,7 +37,7 @@ function StayGallery({place,open,large=false}:{place:ReceiptPlace;open?:(source:
       }}>
     <div className="qs-stay-frame">
       {open?<button type="button" aria-label={'查看客房与设施：'+place.name} onClick={e=>open(e.currentTarget)}>{frame}</button>:frame}
-      {photo && <span className="qs-stay-image-label">{labels[photo.kind]}</span>}
+      {photo && <span className="qs-stay-image-label"><Icon name={photoIcons[photo.kind]} size={14}/>{labels[photo.kind]}</span>}
       {all.length>1 && <>
         <button type="button" className="qs-stay-prev" aria-label={'上一张 · '+place.name} onClick={()=>step(-1)}><Icon name="chevron-left" size={15}/></button>
         <button type="button" className="qs-stay-next" aria-label={'下一张 · '+place.name} onClick={()=>step(1)}><Icon name="chevron-right" size={15}/></button>
@@ -63,16 +60,16 @@ function StayGallery({place,open,large=false}:{place:ReceiptPlace;open?:(source:
 
 export function StayFacts({place,onMap}:{place:ReceiptPlace;onMap?:()=>void}){
   const stay=place.stay,ref=stayReference(place);
-  const facts:[IconName|'steam',string,string|undefined][]=[
-    ['bed','客房',stay?.room],['steam','温泉与浴池',[bathLabel(place),stay?.bath].filter(Boolean).join(' · ')],
-    ['steam','客房浴池',stay?.roomBath],
-    ['fork-knife','餐食',stay?.meals],['train','交通',stay?.access],['check-circle','其他设施',stay?.amenities?.join(' · ')],
+  const facts:[IconName,string,string|undefined][]=[
+    ['bed','客房',stay?.room],['onsen','温泉与浴池',[bathLabel(place),stay?.bath].filter(Boolean).join(' · ')],
+    ['onsen','客房浴池',stay?.roomBath],
+    ['fork-knife','餐食',stay?.meals],[modeIcon[stayAccessMode(stay?.access)],'交通',stay?.access],['check-circle','其他设施',stay?.amenities?.join(' · ')],
   ];
   return <section className="qs-stay-facts" aria-label={place.name+'的客房与设施'}>
     <StayGallery key={place.name} place={place} large/>
     {place.description && <p>{place.description}</p>}
     <dl>{facts.map(([icon,name,value])=>value||['客房','餐食'].includes(name)?
-      <div key={name}><dt><Feature name={icon}/>{name}</dt><dd>{value||'待核实'}</dd></div>:null)}</dl>
+      <div key={name}><dt><Icon name={icon} size={16}/>{name}</dt><dd>{value||'待核实'}</dd></div>:null)}</dl>
     <div className="qs-stay-pricing">
       <strong>{stay?.price || '指定日期的房价与空房待核实'}</strong>
       {stay?.price && <span>{stay.checkedAt?stay.checkedAt+' 查价':'查价时间未知'} · 以预订页为准</span>}
@@ -139,7 +136,7 @@ export function StayExplorer({card}:{card:ReceiptPlaces}){
     {(candidates.some(p=>p.stay?.spring==='natural') && candidates.some(p=>p.stay?.spring!=='natural') || !!related.length) &&
       <div className="qs-stay-filters">
         {candidates.some(p=>p.stay?.spring==='natural') && candidates.some(p=>p.stay?.spring!=='natural') &&
-          <button type="button" aria-pressed={natural} onClick={()=>filter(!natural,extended)}><Feature name="steam"/>只看天然温泉</button>}
+          <button type="button" aria-pressed={natural} onClick={()=>filter(!natural,extended)}><Icon name="onsen" size={16}/>只看天然温泉</button>}
         {!!related.length && <button type="button" aria-pressed={extended} onClick={()=>filter(false,!extended)}>
           <Icon name={extended?'check':'plus'} size={14}/>{extended?'收起周边备选':'另看周边 '+related.length+' 家'}</button>}
       </div>}
@@ -156,9 +153,9 @@ export function StayExplorer({card}:{card:ReceiptPlaces}){
           <strong>{place.name}</strong><Icon name="chevron-right" size={15}/>
         </button>
         <div className="qs-stay-lines">
-          <span title={info?.room || place.description}><Feature name="bed"/><span>{info?.room || place.description || '房型待核实'}</span></span>
-          <span data-natural={info?.spring==='natural'} title={[info?.bath,info?.roomBath].filter(Boolean).join(' · ')}><Feature name="steam"/><span>{[bathLabel(place),info?.roomBath].filter(Boolean).join(' · ')}</span></span>
-          <span title={info?.meals}><Feature name="fork-knife"/><span>{info?.meals || '含餐情况待核实'}</span></span>
+          <span title={info?.room || place.description}><Icon name="bed" size={16}/><span>{info?.room || place.description || '房型待核实'}</span></span>
+          <span data-natural={info?.spring==='natural'} title={[info?.bath,info?.roomBath].filter(Boolean).join(' · ')}><Icon name="onsen" size={16}/><span>{[bathLabel(place),info?.roomBath].filter(Boolean).join(' · ')}</span></span>
+          <span title={info?.meals}><Icon name="fork-knife" size={16}/><span>{info?.meals || '含餐情况待核实'}</span></span>
         </div>
         {info?.price && <strong className="qs-stay-price">参考价 · {info.price}</strong>}
         <div className="qs-stay-actions">

@@ -86,6 +86,14 @@ const cuePatterns: [AtlasMode,RegExp][]=[
   ['driving',/驾车|开车|自驾|駕車|開車|自駕|驾乘/u],
   ['cycling',/骑行|单车|自行车|騎車/u],['ferry',/渡轮|轮渡|渡輪|坐船/u],['transit',/公共交通/u],
 ];
+// An access note can mention the nearest station without asking anyone to
+// board a train. Only show a specific vehicle when there is one clear mode.
+export function stayAccessMode(access=''):AtlasMode {
+  const text=access.replace(/(?:地[铁鐵]|火车|高铁|公交|巴士|JR)\s*(?:车)?[站駅]/giu,'');
+  const modes=cuePatterns.filter(([,test])=>test.test(text)).map(([mode])=>mode);
+  if(/接驳车|接駁車|接送巴士|班车|シャトルバス|\bshuttle bus\b/iu.test(text)&&!modes.includes('bus'))modes.push('bus');
+  return modes.length===1?modes[0]:'transit';
+}
 function service(text:string):AtlasService|undefined {
   const matches=cuePatterns.flatMap(([mode,re])=>{const m=re.exec(text);return m?[{mode,label:m[0],index:m.index}]:[];}).sort((a,b)=>a.index-b.index);
   const found=matches[0];

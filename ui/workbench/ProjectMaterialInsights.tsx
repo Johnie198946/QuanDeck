@@ -48,13 +48,13 @@ function Insight({item,snapshot,library,fingerprint}:Props & {fingerprint:string
   return <section className="qmi-panel" aria-label="资料解读" aria-busy={pending}>
     {!!item.files?.length && <header className="qmi-feature">
       <div className="qmi-feature-image" aria-hidden="true">
-        <FormatGlyph format={formatsFor(item)[0]}/>
+        <FormatGlyph format={formatsFor(item)[0]} item={item}/>
         {image && <ProjectCollectionFileSample source={collectionFile(snapshot.project.id,item,image)}/>}
       </div>
       <div className="qmi-heading">
         <h4 title={item.title}>{previewTitle(item.title)}</h4>
         <div className="qmi-feature-meta">
-          <span><FormatGlyph format={formatsFor(item)[0]}/>{materialFormat(item)}</span>
+          <span><FormatGlyph format={formatsFor(item)[0]} item={item}/>{materialFormat(item)}</span>
           {date && <time dateTime={item.at}>{date}</time>}
         </div>
         {cached?.category && <span className="qmi-tag qmi-category">{cached.category}</span>}

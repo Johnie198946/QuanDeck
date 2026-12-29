@@ -1,6 +1,7 @@
 import {createRoot} from 'react-dom/client';
 import {flushSync} from 'react-dom';
 import {Icon} from '../../src/components/ui/Icon';
+import {CollectionGlyph,FormatGlyph} from '../../ui/workbench/collectionPresentation';
 import {itineraryNode} from '../../ui/workbench/ReadingItineraryInline';
 import {travelIcons,modeIcon,type TransportMode} from '../../src/data/maps/transportShapes';
 import {type PlaceSymbol} from '../../src/data/maps/placeSymbol';
@@ -43,6 +44,13 @@ export async function compareArtwork(){
   const nodes=root.querySelectorAll<SVGSVGElement>('[data-sample] svg');
   const mismatches=examples.flatMap(({name,inline},i)=>!nodes[i]||!nodes[i].getBoundingClientRect().width||
     signature(inline)!==signature(nodes[i])?[name]:[]);
+  const sample=document.createElement('div'),collection=createRoot(sample);
+  flushSync(()=>collection.render(<>
+    {(['train','bed','utensils','camera','star','flag','pin'] as const).map(name=><CollectionGlyph key={name} name={name}/>)}
+    <FormatGlyph format="地点"/><FormatGlyph format="航班"/>
+  </>));
+  const materials=Array.from(sample.querySelectorAll('svg'),s=>s.dataset.placeIcon);
+  collection.unmount();
   const inline=itineraryNode('test',{id:'sample',roadTrip:false,stops:[
     {label:'车站',locationType:'公交站'},{label:'河畔咖啡'},{label:'神社'}]});
   const stops=[{label:'海滨公园',lat:35,lon:135},{label:'京都站',lat:35.1,lon:135.2},{label:'河畔咖啡',lat:35.15,lon:135.1}];
@@ -52,6 +60,6 @@ export async function compareArtwork(){
   const picture=document.createElement('img');picture.src=URL.createObjectURL(image);
   picture.style.cssText='position:fixed;inset:0;width:640px;height:auto;z-index:100001;display:none';
   picture.id='sample-export';document.body.append(picture);await picture.decode();
-  return {mismatches,count:nodes.length,inline:[...inline.querySelectorAll('svg')].map(n=>n.dataset.placeIcon),
+  return {mismatches,materials,count:nodes.length,inline:[...inline.querySelectorAll('svg')].map(n=>n.dataset.placeIcon),
     exported:[image.type,picture.naturalWidth,picture.naturalHeight]};
 }

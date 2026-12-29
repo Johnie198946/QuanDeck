@@ -20,7 +20,7 @@ export function TripInbox({anchors,open}:{anchors?:ReceiptAnchor[];open:FormatSo
         title:r.text||r.title||r.kind,where:'查看项目记录'});
     }
     const byId=new Map(note.studio?.turns.map(t=>[t.id,t]));
-    const symbols={flights:'plane',transport:'train',stay:'bed',food:'fork-knife',saved:'bookmark',explore:'map-pin',
+    const symbols={flights:'airplane',transport:'transit',stay:'bed',food:'fork-knife',saved:'bookmark',explore:'map-pin',
       ideas:'bulb',sources:'attachment',schedule:'calendar',map:'map',bookings:'shopping-bag'} as const;
     for(const {turn,...row} of tripUpdates(note)){
       turns.set(row.id,turn);

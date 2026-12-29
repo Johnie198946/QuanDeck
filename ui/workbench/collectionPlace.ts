@@ -35,7 +35,9 @@ export function collectionPlace(text:string) {
       (host==='maps.app.goo.gl' || host==='surl.amap.com') && url.pathname.length>1))return;
   if(osm && !point && !/^\/(node|way|relation)\/\d+\/?$/u.test(url.pathname))return;
   if(google && host!=='maps.google.com' && !/^\/maps(?:\/|$)/u.test(url.pathname))return;
-  if (isAmapHost(host) && !/^\/(?:marker|search|place|detail)(?:\/|$)/u.test(url.pathname) && host!=='surl.amap.com')return;
+  if (isAmapHost(host) && host!=='surl.amap.com' &&
+      !/^\/(?:marker|search|place|detail)(?:\/|$)/u.test(url.pathname) &&
+      !/^\/ssr\/place\/[a-z0-9]+(?:\/poi_detail)?\/?$/iu.test(url.pathname))return;
   const provider=osm?'OpenStreetMap':isAmapHost(host)?'高德地图':host==='maps.apple.com'?'Apple 地图':'Google 地图';
   const label=markdown?.[1] || (name && !/^-?[\d.]+\s*,\s*-?[\d.]+$/u.test(name)?name:undefined);
   return {url:url.href,provider,label:label?.slice(0,180),point};
