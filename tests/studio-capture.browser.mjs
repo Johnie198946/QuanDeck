@@ -2,10 +2,10 @@ import {pickWorkLink} from './fixtures/pick-work-link.mjs';
 import assert from 'node:assert/strict';
 import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
-const page=await browser.newPage({viewport:{width:1512,height:874},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:'reduce'});
+assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/);
+await withIsolatedPage({viewport:{width:1512,height:874},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:'reduce'},async page=>{
 const key='quandeck.personal-knowledge.v1',errors=[];
 page.setDefaultTimeout(10000);
 page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
@@ -64,7 +64,7 @@ const choose=async(area,path)=>button(path,area.getByRole('group',{name:'同步�
 try{
   await page.clock.setFixedTime(new Date('2032-09-07T10:00:00+08:00'));
   await page.goto(url);
-  await input.waitFor();
+  await input.waitFor({timeout:60000});
   await page.evaluate(async({first,second,task})=>{
     const {localDataSource:api}=await import('/src/data/repository.ts');
     const {noteTaskKey}=await import('/src/data/noteTaskSource.ts');
@@ -111,6 +111,7 @@ try{
   await install();
   const baseline=(await observed()).map(({progress,...t})=>t);
   assert.equal(baseline.length,3);
+  assert.ok(baseline.every(t=>t.status==='待开始'));
   await propose('帮我规划一份三天的东京旅行攻略','一起梳理');
   await override.selectOption('record');
   assert.equal(await primary.innerText(),'记下');
@@ -193,7 +194,9 @@ try{
   await progress.waitFor({state:'hidden'});
   await page.waitForFunction(k=>Object.values(JSON.parse(localStorage.getItem(k)).notes[0].studio.work.deliveries||{}).filter(d=>d.done).length===2,key);
   assert.deepEqual(await history(),{[first]:[text],[second]:[text,more],本周开幕:[]});
-  assert.deepEqual((await observed()).map(({progress,...t})=>t),baseline);
+  // Only the targets with new progress advance, without changing the task version.
+  assert.deepEqual((await observed()).map(({progress,...t})=>t),baseline.map(t=>
+    t.project===first||t.project===second?{...t,status:'进行中'}:t));
   await local();
   await back();
   await page.reload();await install();
@@ -378,4 +381,5 @@ try{
   console.log('Long task names, scrolling, narrow picker and cancel passed');
 } catch(e){
   await shot('error');console.error((await page.locator('body').innerText()).slice(0,600));throw e;
-} finally {await browser.close()}
+}
+});

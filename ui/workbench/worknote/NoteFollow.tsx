@@ -30,6 +30,8 @@ function badge(list:NoteFollow[]){
 export function FollowStatus({note,open}:{note:KnowledgeNote;open:()=>void}){
  const list=visibleFollows(note);
  const controls=useFollowing();
+ if(!list.length&&note.agentFollows?.length)return <button type="button" className="qf-badge" aria-haspopup="dialog"
+   title="查看历史或新建跟进" onClick={open}><FollowMark size={16}/>跟进记录</button>;
  if(!list.length)return controls?<button type="button" className="qf-badge" data-new disabled={controls.disabled}
    onClick={()=>controls.start()} title="让 Agent 按条件或每周跟进这篇笔记" aria-haspopup="dialog">
     <FollowMark size={16}/>跟进</button>:null;

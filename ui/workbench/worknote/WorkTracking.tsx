@@ -1,4 +1,5 @@
 import {I,Modal} from './common';
+import type {Controls} from './FollowContext';
 import {NoteMenu} from './NoteMenu';
 import {NewScheduleTodo} from '../ScheduleTodoComposer';
 import {TaskEntry} from '../../../src/components/projects/TaskEntry';
@@ -25,8 +26,8 @@ export function WorkDuringReply({rows,changed,track,locked,record}:{
   </div>;
 }
 
-export function WorkTracking({prepare,follow,note,rows,updates,disabled,locked,show,view,arrange,openTask,ask,record,organize,open,log}:{
-  prepare:()=>void;follow:()=>void;
+export function WorkTracking({note,startFollow,rows,updates,disabled,locked,show,view,arrange,openTask,ask,record,organize,open,log}:{
+  startFollow?:Controls;
   open:(dialog:'tasks'|'schedules')=>void;log:()=>void;
   locked:boolean;show:boolean;view:(show:boolean)=>void;
   note:KnowledgeNote;rows:WorkTarget[];updates:ReadonlySet<string>;disabled:boolean;arrange:()=>void;organize:()=>void;
@@ -41,18 +42,16 @@ export function WorkTracking({prepare,follow,note,rows,updates,disabled,locked,s
     <NewScheduleTodo zone={Intl.DateTimeFormat().resolvedOptions().timeZone} sourceNoteId={note.id} initialProject={info.owner?.project}
       initialSub={info.owner?.sub} onSaved={()=>open('tasks')}
       launcher={launch=><NoteMenu name="任务与日程" className="workMenu"
-        hint={active?'已完成 '+done+' 项，共 '+rows.length+' 项':'查看关联、安排工作与记录进展'}
+        hint={active?'已完成 '+done+' 项，共 '+rows.length+' 项':'查看关联、写日程与记录进展'}
         label={<><I n="calendar" size={15}/><span>任务<span>与日程</span></span>{active&&<small>{done}/{rows.length}</small>}</>}>
         {choose=><>
-          <button type="button" disabled={locked} onClick={()=>choose(follow)}><I n="clock"/>{note.agentFollows?.length?'管理跟进':'持续跟进'}</button>
-          <button type="button" disabled={locked} aria-label="交给 Agent" onClick={()=>choose(prepare)}><I n="plane"/>{note.taskPreparation?'继续任务草稿':'交给 Agent'}<small>一次</small></button>
-          <hr/>
           {active?<button type="button" aria-label={'查看工作分工，已完成 '+done+' 项，共 '+rows.length+' 项'}
             onClick={()=>choose(()=>view(true))}><I n="check-square"/>查看分工<small>{done}/{rows.length}</small></button>:
-           (!entry||entry.pending)&&<button type="button" disabled={disabled} onClick={()=>choose(arrange)}>
-             <I n="check-square"/>{entry?'核对未同步任务':'安排工作'}</button>}
+           entry?.pending&&<button type="button" disabled={disabled} onClick={()=>choose(arrange)}>
+             <I n="check-square"/>核对未同步任务</button>}
           <button type="button" onClick={()=>choose(()=>open('schedules'))}><I n="link"/>关联任务与日程</button>
           <button type="button" onClick={()=>choose(()=>open('tasks'))}><I n="history"/>项目任务与进展</button>
+          {startFollow&&<button type="button" disabled={startFollow.disabled} onClick={()=>choose(()=>startFollow.start())}><I n="clock"/>持续跟进</button>}
           <hr/>
           <button type="button" aria-label="快速写进展" onClick={()=>choose(log)}><I n="pencil"/>写进展</button>
           <button type="button" disabled={locked} onClick={()=>choose(launch)}><I n="calendar-plus"/>写日程</button>

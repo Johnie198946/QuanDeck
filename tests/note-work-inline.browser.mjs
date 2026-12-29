@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({viewport:{width:1440,height:920},timezoneId:'Asia/Shanghai',locale:'zh-CN'});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
+assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/);
+await withIsolatedPage({viewport:{width:1440,height:920},timezoneId:'Asia/Shanghai',locale:'zh-CN'},async page=>{
 const out=process.env.QUANDECK_UI_OUTPUT||'output/note-work-inline';
 const errors=[];
 page.on('pageerror',error=>{errors.push(error.message);console.error(error.message);});
@@ -182,6 +182,9 @@ try{
   await input.fill(amended);
   await button('保存批注',section).click();
   await section.getByText(amended,{exact:true}).first().waitFor();
+  // The text is optimistic until the note store has written the same annotation.
+  await page.waitForFunction(({key,id,amended})=>JSON.parse(localStorage.getItem(key)).notes[0].annotations
+    .some(item=>item.id===id&&item.text===amended),{key,id:original[0].id,amended});
   assert.equal((await note()).annotations[0].id,original[0].id);
   await open();
   await page.getByRole('button',{name:'查看这段的 4 项记录'}).click();
@@ -217,4 +220,4 @@ try{
   assert.deepEqual(errors,[]);
   console.log('PASS same passage with three tasks, version identity, keyboard focus, manual annotations, cancel, drafts, editing, confirmed removal and reopen.');
 }catch(error){await shot('failure');throw error;}
-finally{await browser.close();}
+});

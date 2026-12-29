@@ -31,7 +31,6 @@ import {FollowContext} from '../worknote/FollowContext';
 import {FollowStatus,useFollowPanel} from '../worknote/NoteFollow';
 import {PrepareTask} from '../worknote/PrepareTask';
 import {WorkArrangementDialog} from '../worknote/WorkArrangementDialog';
-import {initialWork} from '../../../src/data/workBrief';
 import {requestWork} from '../../../src/data/workRequest';
 import {channelEdition} from '../../../src/data/chat/channels';
 import {writingDirectory,workScopePath} from '../../../src/data/projections/workWriting';
@@ -84,8 +83,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   const travel=studio.kind==='travel',result=planResult(studio);
   const {toast,projectSnapshots,snap}=useWorkdeck();
   const recipient=useStudioRecipient(note.id,studio,snap.defaultAgent);
-  const [arrangement,setArrangement]=useState<{request:string;source:KnowledgeNote;prepared?:boolean;initialAgent?:string}>();
-  const initial=initialWork(studio);
+  const [arrangement,setArrangement]=useState<{request:string;source:KnowledgeNote}>();
   function manage(request:string){
     void (async()=>{const source=format?await formatting.flush():note;if(source)setArrangement({request,source})})().catch(e=>notice(message(e),true));
   }
@@ -95,7 +93,6 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   const jobs=useSyncExternalStore(watchStudio,()=>studioJobs(note.id));
   const job=studioJob(note.id);
   const [format,formattingOpen]=useState(!travel&&(formatting.preferred||!!studio.fromExisting||formatting.hasWork));
-  const prepareTask=useRef<(()=>void)|null>(null);
   const following=useFollowPanel(note,format?formatting.flush:async()=>note,!!job);
   const [formatAt,locateFormat]=useState<{line:number}>();
   const [returning]=useState(()=>{
@@ -381,16 +378,11 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
         <button className="qds-name" type="button" onClick={()=>travel&&!completed?configure(note):openEdit()} title={name}>{name}<Icon name="chevron-down" size={12}/></button>
         <button disabled={!travel&&!!job} className="qds-text qds-trip-owner" type="button" aria-label={'所属项目'+(project?' · '+project:'')} title={project||'关联项目'} onClick={()=>chooseProject(true)}>
           <Icon name="folder" size={14}/><span>{project||'关联项目'}</span></button>
-        {!travel&&<Choices name="任务与日程" button="qds-text qnc-schedules" trigger={<><Icon name="calendar" size={15}/>任务与日程<Icon name="chevron-down" size={12}/></>} options={[
-          {icon:'clock',name:note.agentFollows?.length?'管理跟进':'持续跟进',run:()=>note.agentFollows?.length?following.controls.manage():following.controls.start()},
-          {icon:'plane',name:note.taskPreparation?'继续任务草稿':'交给 Agent',disabled:!!job,run:()=>prepareTask.current?.()},
-          {icon:'link',name:'关联任务与日程',run:()=>chooseProject('schedules')}
-        ]}/>}
+        {!travel&&<button type="button" className="qds-text qnc-schedules" aria-haspopup="dialog" title="查看或关联任务与日程" onClick={()=>chooseProject('schedules')}>
+          <Icon name="calendar" size={15}/>任务与日程</button>}
         {!travel&&<FollowStatus note={note} open={following.controls.manage}/>}
-        {!travel&&<button type="button" disabled={!!job} className="qds-text qnc-arrange" title="拆分多项任务，安排分工和时间" onClick={()=>manage(initial||note.title||studio.seed)}>
-          <Icon name="check-square" size={14}/>安排工作</button>}
+        {!travel&&<PrepareTask notes={notes} disabled={!!job} flush={format?formatting.flush:async()=>note}/>}
         {!travel&&<div className="qd-impact-actions">
-          <PrepareTask notes={notes} prepare={prepareTask} arrange={setArrangement} disabled={!!job} flush={format?formatting.flush:async()=>note}/>
           <DocumentImpact check={side.check} editing={side.editing}/>
         </div>}
         {discovery?<><span className="qds-state">临时探索</span>
@@ -454,7 +446,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
           </div>
         </div>
       </div>
-      {arrangement&&<WorkArrangementDialog notes={notes} initialAgent={arrangement.initialAgent} prepared={arrangement.prepared} request={arrangement.request} existing={arrangement.source}
+      {arrangement&&<WorkArrangementDialog notes={notes} request={arrangement.request} existing={arrangement.source}
         close={()=>setArrangement(undefined)} opened={()=>setArrangement(undefined)}/>}
       {projects&&<div className="qd-writing"><Projects current={studio.work||{refs:[]}} conversation={studio} skip={note.id}
         source={discovery?undefined:note} schedules={projects==='schedules'} navigate={target=>{

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {homedir} from 'node:os';
+import {openWorkspace} from './fixtures/workspace-ready.mjs';
 import {installNoteBridge} from './note-dispatch-fixture.mjs';
 
 const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
@@ -22,7 +23,7 @@ const button=(name,root=page)=>root.getByRole('button',{name,exact:typeof name==
 const dialog=name=>page.getByRole('dialog',{name,exact:true});
 const nav=page.getByRole('navigation',{name:'主导航'});
 const connections=dialog('项目与参考资料');
-const edit=dialog('准备任务'),review=dialog('发送到项目');
+const edit=dialog('安排工作');
 const back=()=>button('关联笔记《'+title+'》').first().click();
 const shot=async name=>page.screenshot({path:join(out,name+'.png'),animations:'disabled'});
 const read=()=>page.evaluate(async key=>({
@@ -36,7 +37,7 @@ async function open(){
 }
 async function links(){
   await button('任务与日程').press('Enter');
-  await button('关联任务与日程').press('Enter');
+  if(await button('关联任务与日程').isVisible())await button('关联任务与日程').press('Enter');
   await connections.getByLabel('搜索任务和日程').waitFor();
 }
 async function widths(prefix){
@@ -68,7 +69,7 @@ try{
     const independent={...basic,id:'elsewhere',title:'场地检查',body:separate,todos:[{id:'other',text:separate,lineIndex:0,dueAt:at,createdAt:at}]};
     localStorage.setItem(key,JSON.stringify({schema:1,decisions:[],notes:[note,independent]}));
   },{task,key,title,privateLine,separate});
-  await page.goto(origin);await button('帮你记',nav).waitFor();
+  await openWorkspace(page,origin);await button('帮你记',nav).waitFor();
   await page.evaluate(async({task,key,other})=>{
     const api=window.noteDispatchStore;
     const {noteTaskKey}=await import('/src/data/noteTaskSource.ts');
@@ -83,7 +84,7 @@ try{
     const saved=await api.createTaskWithAttachments(other,[],id);
     if(!saved.ok)throw Error(saved.message);
   },{task,key,other});
-  await page.reload();await open();
+  await openWorkspace(page);await open();
   const initial=await read();
   await widths('personal');
   await links();
@@ -104,6 +105,7 @@ try{
   assert.equal(await scheduleNote.count(),1);
   assert.equal(await button('帮你记 · 日程原文').count(),0);
   assert((await scheduleNote.getAttribute('title')).includes(title));
+  assert.equal(await scheduleNote.getAttribute('title'),title+' · '+task);
   await shot('completed-task');await scheduleNote.click();
   assert.deepEqual((await read()).tasks,initial.tasks);
   console.log('PASS completed task and historical schedule -> current note title, no duplicate work.');
@@ -123,7 +125,7 @@ try{
   await button(/^关联日程 核对展厅/).press('Enter');
   await button('确认',connections).click();
   await connections.waitFor({state:'detached'});
-  await page.reload();await open();
+  await openWorkspace(page);await open();
   const saved=await read();
   assert.equal(saved.note.relatedWork.length,2);
   assert.equal(saved.note.studio.work,undefined);
@@ -166,8 +168,13 @@ try{
 
   assert.equal(await button('交给 Agent').count(),0);
   await button('任务与日程').press('Enter');
-  await button('交给 Agent').press('Enter');
-  await edit.getByLabel('希望 Agent 交付什么？').fill(goal);
+  await button('关联任务与日程').waitFor();
+  assert.equal(await button('交给 Agent').count(),0);
+  assert.equal(await button('持续跟进').count(),0);
+  await page.keyboard.press('Escape');
+  await button('安排工作').press('Enter');
+  await edit.getByLabel('希望交付什么？').fill(goal);
+  await button('取材与要求',edit).click();
   await edit.getByLabel('搜索正文和素材').fill('暂不外传');
   await button(/暂不外传/,edit).click();
   await edit.getByLabel('搜索正文和素材').fill('模拟口令');
@@ -202,30 +209,35 @@ try{
   await button('继续编辑',edit).click();
   await button('保存草稿',edit).click();await edit.waitFor({state:'detached'});
   assert.equal((await read()).calls,0);
-  await page.reload();await open();
-  await button('任务与日程').click();await button(/^(交给 Agent|继续任务草稿)$/).click();await edit.waitFor();
-  assert.equal(await edit.getByLabel('希望 Agent 交付什么？').inputValue(),goal);
+  await openWorkspace(page);await open();
+  await button('安排工作').click();await edit.waitFor();
+  assert.equal(await edit.getByLabel('希望交付什么？').inputValue(),goal);
   await shot('preparation');
   await page.setViewportSize({width:390,height:844});
   await shot('preparation-390');
   await button('预览任务',edit).click();
-  const content=await edit.locator('pre').innerText();
+  const preview=edit.getByRole('region',{name:'任务预览'});
+  assert.deepEqual(await preview.locator('h4').allTextContents(),['想法','方法','数据与参考']);
+  const content=await preview.innerText();
   for(const term of [goal,'华北客户','35%','用问题带出建议'])assert.ok(content.includes(term));
   assert.ok(!content.includes(privateLine)&&!content.includes('不要采用的口径'));
-  await button('派发设置',edit).click();
-  await review.waitFor();await shot('confirm-390');
-  await button('上一步',review).click();
-  await button('派发设置',edit).click();
-  await review.waitFor();
+  await edit.locator('.qprep-project').click();
+  await edit.getByLabel('目标项目',{exact:true}).waitFor();
+  await shot('confirm-390');
+  await edit.locator('.qprep-project').click();
+  assert.ok(await edit.getByLabel('目标项目',{exact:true}).isHidden());
+  await edit.locator('.qprep-project').click();
+  assert.equal(await page.locator('dialog.qd-handoff-dialog').count(),0);
   await page.setViewportSize({width:1440,height:868});
   assert.equal((await read()).calls,0);
-  assert.equal(await review.getByLabel('目标项目',{exact:true}).inputValue(),assigned.note.studio.work.owner.project);
+  assert.equal(await edit.getByLabel('目标项目',{exact:true}).inputValue(),assigned.note.studio.work.owner.project);
   await shot('confirm');
-  await review.getByText('执行时间、附件与更多设置',{exact:true}).click();
-  await review.getByLabel('执行时间').selectOption('scheduled');
-  await review.getByLabel('开始时间',{exact:true}).waitFor();
-  await review.getByLabel('执行时间').selectOption('now');
-  await button('发给 Codex',review).click();await review.waitFor({state:'detached'});
+  await button('立即执行',edit).click();
+  await edit.getByLabel('执行时间').selectOption('scheduled');
+  await edit.getByLabel('开始时间',{exact:true}).waitFor();
+  await edit.getByLabel('执行时间').selectOption('now');
+  assert.equal(await edit.getByLabel('执行方式').inputValue(),'codex');
+  await button('发送任务',edit).click();await edit.waitFor({state:'detached'});
   await page.waitForFunction(()=>window.noteDispatchCalls.length===1);
   const prompt=await page.evaluate(()=>window.noteDispatchCalls[0].prompt);
   for(const term of [goal,'华北客户','35%','用问题带出建议'])assert.ok(prompt.includes(term));
@@ -242,20 +254,24 @@ try{
   assert.ok(await button('打开任务 '+goal).isVisible());
   await executor.fill('');await shot('receipt');
   await page.keyboard.press('Escape');
-  await button('任务与日程').click();await button(/^(交给 Agent|继续任务草稿)$/).click();
+  await button('安排工作').click();
   const original=button(/打开原任务/,edit);
   await original.waitFor();
   assert.match(await original.innerText(),/编制一页提纲/);
   assert.equal(await button('发送任务',edit).count(),0);
-  await edit.getByLabel('希望 Agent 交付什么？').fill(goal+'第二版');
+  const goalField=edit.getByLabel('希望交付什么？');
+  await goalField.fill(goal+'第二版');
   await button('发送任务',edit).waitFor();
   assert.equal(await original.count(),0);
-  await edit.getByLabel('希望 Agent 交付什么？').fill(goal);
+  assert.ok(await goalField.evaluate(el=>el===document.activeElement));
+  await goalField.fill(goal);
+  await original.waitFor();
+  assert.ok(await goalField.evaluate(el=>el===document.activeElement));
   await shot('reuse');
   await original.press('Enter');
   await edit.waitFor({state:'detached'});
   await page.locator('dialog.qps-task-drawer').waitFor();
-  assert.equal(await review.count(),0);
+  assert.equal(await dialog('发送到项目').count(),0);
   assert.equal((await read()).calls,1);
   assert.equal((await read()).tasks.length,sent.tasks.length);
   assert.deepEqual(errors,[]);

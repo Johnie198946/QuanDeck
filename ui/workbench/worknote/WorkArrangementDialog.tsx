@@ -1,3 +1,4 @@
+import {hasMaterials,preparationText,type TaskPreparation} from '../../../src/data/taskPreparation';
 import {useMemo,useRef,useState} from 'react';
 import {chooseSubproject,DispatchComposer,DispatchHeading,DispatchPath} from '../../../src/components/projects/DispatchComposer';
 import {readKnowledge} from '../../../src/data/knowledgeStore';
@@ -16,6 +17,7 @@ import {writingDirectory} from '../../../src/data/projections/workWriting';
 import type {Membership} from '../../../src/data/studioStore';
 import {checkedProductionBrief,suggestBriefing,type ProductionBrief} from '../../../src/data/workProduction';
 import {editionChannel} from '../../../src/data/chat/channels';
+import {PreparationPreview} from './PreparationFields';
 import {ProductionFields} from './ProductionFields';
 import {dateInZone} from '../../../src/data/timeline';
 import {isLocalOnly,hasSecret} from '../../../src/data/chat/privacy';
@@ -31,7 +33,11 @@ import './work-arrangement.css';
 
 const fresh='@new';
 type Props={
-  notes?:KnowledgeNote[];initialAgent?:string;request:string;prepared?:boolean;preset?:ProductionBrief;existing?:KnowledgeNote;current?:Membership;clips?:Studio['clips'];
+  notes?:KnowledgeNote[];request:string;inline?:{
+    draft:TaskPreparation;project?:string;sub?:string;agent?:string;scopeChanged:boolean;
+    persist:(draft:TaskPreparation)=>Promise<KnowledgeNote>;
+    busy:(active:boolean)=>void;changed:()=>void;
+  };preset?:ProductionBrief;existing?:KnowledgeNote;current?:Membership;clips?:Studio['clips'];
   close:()=>void;opened:(saved:KnowledgeNote)=>void;discuss?:()=>void;
 };
 
@@ -46,22 +52,25 @@ function JobDate({index,job,zone,change}:{index:number;job:WorkJob;zone:string;c
   </>;
 }
 
-export function WorkArrangementDialog({request:input,notes,initialAgent,prepared,preset,existing,current,clips,close,opened,discuss}:Props){
+export function WorkArrangementDialog({request:input,notes,inline,preset,existing,current,clips,close,opened,discuss}:Props){
   const {api,snap,projectSnapshots,refreshProjects,toast}=useWorkdeck();
   const projects=useMemo(()=>dispatchProjects(snap,projectSnapshots),[snap,projectSnapshots]);
   // Only the goal may suggest jobs, dates or a destination. Quoted material
   // is made visible for review but cannot assign work by itself.
-  const intent=prepared?existing?.taskPreparation?.goal||'':input;
+  const prepared=!!inline;
+  const intent=inline?inline.draft.goal:input;
   const work=current??existing?.studio?.work;
   const intake=existing?.studio?.work?.intake;
   const pending=intake?.pending;
   const [inherited]=useState(()=>existing&&!current?noteDispatchScope(existing,projects,notes??[existing]):undefined);
-  const [hint]=useState(()=>pending?{project:pending.project,sub:pending.sub}:inherited?.choose?undefined:
+  const [hint]=useState(()=>pending?{project:pending.project,sub:pending.sub}:
+    inline?.project?{project:inline.project,sub:inline.sub}:inherited?.choose?undefined:
     suggestedScope(intent,projects,work?.owner??inherited?.scope)??
     (prepared&&projects.length===1?{project:projects[0].project.id,sub:undefined}:undefined));
-  const [appointment]=useState(()=>!pending&&!prepared&&!preset&&existing&&input===existing.title?
-    arrangementAppointment(existing):undefined);
-  const request=appointment?.text??input;
+  const [appointment]=useState(()=>{
+    const due=!pending&&!preset&&existing?arrangementAppointment(existing):undefined;
+    return due&&(inline?intent===due.text:input===existing?.title)?due:undefined;
+  });
   const [brief]=useState(()=>{
     const base=workBrief(intent,new Date(),preset?.edition);
     if(!appointment)return base;
@@ -70,13 +79,17 @@ export function WorkArrangementDialog({request:input,notes,initialAgent,prepared
     return {...base,title:appointment.text.slice(0,90),
       jobs:[{title:appointment.text,due:{date,time:time==='24:00'?'':time}}]};
   });
-  const [touched,touch]=useState(false);
+  const [touched,touch]=useState(!!inline?.scopeChanged);
   const [project,select]=useState(hint?.project||(!projects.length?fresh:''));
-  const [sub,under]=useState(pending?.newGroup?fresh:!pending&&inherited?.chooseSub?chooseSubproject:hint?.sub||'');
-  const [name,rename]=useState(pending?.title||brief.title),[group,groupName]=useState(pending?.newGroup||brief.title);
-  const [title,edit]=useState(pending?.title||brief.title);
-  const [jobs,set]=useState<WorkJob[]>(()=>pending?.jobs??(initialAgent&&brief.jobs.length===1?
-    [{...brief.jobs[0],agentId:initialAgent}]:brief.jobs)),[linked,link]=useState(pending?.linked??[]);
+  const [sub,under]=useState(pending?.newGroup?fresh:!pending&&!touched&&inherited?.chooseSub?chooseSubproject:hint?.sub||'');
+  const seed=inline&&!intent.trim()?'':brief.title;
+  const [name,rename]=useState(pending?.title||seed),[group,groupName]=useState(pending?.newGroup||seed);
+  const [title,edit]=useState(pending?.title||seed);
+  const draft=inline&&{...inline.draft,goal:intent.trim()?intent:title};
+  const request=draft?preparationText(draft):appointment?.text??input;
+  const [jobs,set]=useState<WorkJob[]>(()=>pending?.jobs??(inline&&!seed?[{title:''}]:
+    inline?.agent&&brief.jobs.length===1?[{...brief.jobs[0],agentId:inline.agent}]:brief.jobs));
+  const [linked,link]=useState(pending?.linked??[]);
   const [keys,setKeys]=useState(()=>jobs.map(()=>crypto.randomUUID()));
   const form=useRef<HTMLFieldSetElement>(null);
   const [needs,fill]=useState(()=>pending?.brief||preset||suggestBriefing(intent,brief.kind||'briefing'));
@@ -113,7 +126,7 @@ export function WorkArrangementDialog({request:input,notes,initialAgent,prepared
     requestAnimationFrame(()=>form.current?.querySelector<HTMLElement>('[data-job="'+index+'"]')?.focus());
   }
   function remove(i:number){
-    set(jobs.filter((_,n)=>n!==i));setKeys(keys.filter((_,n)=>n!==i));
+    inline?.changed();set(jobs.filter((_,n)=>n!==i));setKeys(keys.filter((_,n)=>n!==i));
     focusRow(Math.min(i,jobs.length-2));
   }
   function useOriginal(i:number,id:string){
@@ -122,20 +135,21 @@ export function WorkArrangementDialog({request:input,notes,initialAgent,prepared
     warn('');
   }
   function update(i:number,patch:Partial<WorkJob>){
-    set(jobs.map((row,index)=>index===i?{...row,...patch}:row));
+    inline?.changed();set(jobs.map((row,index)=>index===i?{...row,...patch}:row));
   }
   function switchScope(id:string,next:string){
     if(id===project&&next===sub)return;
-    select(id);under(next);touch(true);link([]);warn('');
+    inline?.changed();select(id);under(next);touch(true);link([]);warn('');
     if(id!==project)set(jobs.map(({agentId,parallel,automatic,...job})=>job));
   }
   async function save(){
     if(admission.current||duplicate||invalidScope)return;
-    admission.current=true;wait(true);warn('');
+    admission.current=true;wait(true);inline?.busy(true);warn('');
     let saved:KnowledgeNote|undefined,presented=false;
     try{
       const label=title.trim(),newGroup=sub===fresh?group.trim():undefined;
-      if(!label||!request.trim()||request.length>6000||jobs.some(j=>!j.title.trim())||!jobs.length&&!linked.length)
+      if(request.length>6000)throw Error('分项安排最多带入 6,000 字，请精简共同材料。');
+      if(!label||!request.trim()||jobs.some(j=>!j.title.trim())||!jobs.length&&!linked.length)
         throw Error('请填写工作主题和任务，或关联已有任务。');
       if(sub===fresh&&!newGroup)throw Error('请填写子项目名称。');
       checkWorkContent([label,request,newGroup||'',project===fresh?name.trim():'',...jobs.map(j=>j.title)]);
@@ -156,6 +170,9 @@ export function WorkArrangementDialog({request:input,notes,initialAgent,prepared
       if(jobs.length+linked.length>16)throw Error('每次最多安排 16 项任务。');
       if(new Set(jobs.map(j=>foldName(j.title))).size!==jobs.length)
         throw Error('任务名称重复，请合并或更名。');
+      if(project===fresh&&!name.trim())throw Error('请填写新项目名称。');
+      if(project!==fresh&&!target)throw Error('请选择所属项目。');
+      const source=inline&&draft?await inline.persist(draft):existing;
       let snapshot=target;
       if(project===fresh){
         const value=name.trim();
@@ -170,7 +187,7 @@ export function WorkArrangementDialog({request:input,notes,initialAgent,prepared
       if(!snapshot)throw Error('请选择所属项目。');
       const batch={title:label,request,brief:confirmed,project:snapshot.project.id,sub:sub&&sub!==fresh?sub:undefined,newGroup,
         jobs:jobs.map(j=>({...j,title:j.title.trim()})),linked,expectedRevision:snapshot.projectPlanning?.revision??0};
-      saved=await prepareArrangement(api,{blank:blankNote(),existing,prepared,batch,edition:material?needs.edition:undefined,refs:work?.refs||[],
+      saved=await prepareArrangement(api,{blank:blankNote(),existing:source,prepared,batch,edition:material?needs.edition:undefined,refs:work?.refs||[],
         clips:clips||[]});
       const receipt=await syncArrangement(api,saved);
       saved=receipt.saved;
@@ -188,7 +205,7 @@ export function WorkArrangementDialog({request:input,notes,initialAgent,prepared
         warn(message(e));
         void refreshProjects().catch(()=>undefined);
       }
-    }finally{admission.current=false;wait(false)}
+    }finally{admission.current=false;wait(false);inline?.busy(false)}
   }
   const canAdd=jobs.length+linked.length<16;
   const next=()=>{
@@ -196,24 +213,22 @@ export function WorkArrangementDialog({request:input,notes,initialAgent,prepared
   };
   const via=!touched&&hint&&(sub===chooseSubproject||!invalidScope&&scopeKey(hint)===scopeKey({project,sub}))?
     (pending?'待同步':inherited?.via??(work?.owner?'已关联':prepared&&projects.length===1?'当前项目':'按要求匹配')):undefined;
-  return <div className="qd-writing qd-arrangement"><Modal wide lead={material&&!pending?<span className="arrangeStep" aria-label={requirements?'第一步，共两步':'第二步，共两步'}>
-    <i data-active={requirements||undefined}>01</i><i data-active={!requirements||undefined}>02</i>
-  </span>:<span className="qd-send-mark"><I n="plane" size={18}/></span>} title={pending?'核对未同步的工作':requirements?'明确材料需求':'安排工作'} onClose={()=>!busy&&close()} foot={<>
+  const footer=<>
     {discuss&&(!material||requirements)&&<button type="button" disabled={busy} onClick={discuss}>仅对话与写作</button>}
-    {material&&!requirements&&!pending&&<button type="button" onClick={()=>clarify(true)}>上一步 · 材料需求</button>}
+    {!inline&&material&&!requirements&&!pending&&<button type="button" onClick={()=>clarify(true)}>上一步 · 材料需求</button>}
     {!requirements&&!discuss&&!material&&<small className="qd-arrange-summary" aria-live="polite">
       {agents?agents+' 项交给 Agent'+(unassigned.length>agents?' · '+(unassigned.length-agents)+' 项我跟进':''):linked.length?'关联原任务，不重复派发':'只保存，不发送消息'}
     </small>}
     <span className="grow"/>
     {requirements?<button type="button" className="primary" onClick={next}>下一步 · 核对分工</button>:
-    <button type="button" className="primary" disabled={busy||!project||duplicate||!!invalidScope||!jobs.length&&!linked.length} onClick={()=>void save()}>
-      {!!agents&&!busy&&<I n="plane" size={15}/>}{busy?'保存中…':agents?'确认并派发 '+agents+' 项':'确认保存'}</button>}</>}>
-    <fieldset ref={form} disabled={busy} className="qd-arrange">
+    <button type="button" className="primary" disabled={busy||!project||duplicate||!!invalidScope||!jobs.length&&!linked.length||!!inline&&(!title.trim()||jobs.some(j=>!j.title.trim()||j.agentId&&!available.has(j.agentId)))} onClick={()=>void save()}>
+      {!!agents&&!busy&&<I n="plane" size={15}/>}{busy?'保存中…':agents?'确认并派发 '+agents+' 项':'确认保存'}</button>}</>;
+  const fields=<fieldset ref={form} disabled={busy} className="qd-arrange" onChangeCapture={inline?.changed}>
       <DispatchHeading available={available} recipients={requirements?[]:linked.length&&!recipients.length?['@link']:recipients}>
-        <label className="qd-work-topic">工作主题<input type="text" value={title} maxLength={100} onChange={e=>edit(e.target.value)}/></label>
+        <label className="qd-work-topic">工作主题<input type="text" value={title} placeholder="这几项工作要一起完成什么？" maxLength={100} onChange={e=>edit(e.target.value)}/></label>
       </DispatchHeading>
-      {(prepared||agents>0&&request!==title)&&<details className="qd-shared-material"><summary>{prepared?'查看共同材料':'查看原始要求'} · {request.length.toLocaleString()} 字</summary>
-        <p>{request}</p></details>}
+      {(draft?hasMaterials(draft)||draft.goal.trim()!==title.trim():agents>0&&request!==title)&&<details className="qd-shared-material"><summary>{draft?hasMaterials(draft)?'查看共同材料':'查看共同目标':'查看原始要求'} · {request.length.toLocaleString()} 字</summary>
+        {draft?<PreparationPreview value={draft}/>:<p>{request}</p>}</details>}
       {requirements?<><ProductionFields value={needs} change={fill}/>
         <p className="helper">确认文案后再排版，预览时还可以批注。</p>
       </>:<>
@@ -260,24 +275,31 @@ export function WorkArrangementDialog({request:input,notes,initialAgent,prepared
         const row=options.find(t=>t.task===id);
         return <div className="line qd-arranged-link" key={id}><I n="link"/>
           <span className="grow">{row?.title||'任务已变化'}{row&&<small>{taskContext(row)}</small>}</span>
-          <small>仅关联</small><button type="button" aria-label="取消关联" onClick={()=>link(linked.filter(t=>t!==id))}><I n="close"/></button></div>;
+          <small>仅关联</small><button type="button" aria-label="取消关联" onClick={()=>{inline?.changed();link(linked.filter(t=>t!==id))}}><I n="close"/></button></div>;
       })}
       <div className="line qd-arrange-more"><button data-job="-1" type="button" disabled={!canAdd} onClick={()=>{
-        setKeys([...keys,crypto.randomUUID()]);set([...jobs,{title:''}]);focusRow(jobs.length);
+        inline?.changed();setKeys([...keys,crypto.randomUUID()]);set([...jobs,{title:''}]);focusRow(jobs.length);
       }}><I n="plus"/>添加任务</button>
         {!!options.length&&<WorkLinkPicker value="" label="关联已有任务" placeholder="关联已有任务" search="搜索任务" disabled={!canAdd}
           items={options.filter(t=>!linked.includes(t.task)).map(t=>({id:t.task,title:t.title,detail:[taskContext(t),t.status].join(' · ')}))}
-          onChange={id=>link([...linked,id])} icon="link"/>}</div>
+          onChange={id=>{inline?.changed();link([...linked,id])}} icon="link"/>}</div>
       <p className="helper">{canPlan?'每项任务单独跟进，多位 Agent 可共同交付一份结果。':''}截止日期会同步到日程。</p>
       {!pending&&!local&&<label className="line qd-arrange-draft">
-        <input type="checkbox" checked={material} onChange={e=>{include(e.target.checked);clarify(e.target.checked)}}/>
+        <input type="checkbox" checked={material} onChange={e=>{include(e.target.checked);if(!inline)clarify(e.target.checked)}}/>
         {material?'按已确认的需求准备材料，稍后起草文案':'这项工作还需要准备材料'}
       </label>}
+      {inline&&material&&<ProductionFields value={needs} change={fill}/>}
       </>}
       {!requirements&&!invalidScope&&existing&&project&&(work?.owner?.project!==project||(work?.owner?.sub||'')!==sub)&&
         <p className="helper">确认后，整篇笔记将归入「{[target?.project.name||name,sub===fresh?group:target?.projectPlanning?.subprojects?.find(g=>g.id===sub)?.name].filter(Boolean).join(' / ')}」，原有待办不变。</p>}
-      {agents>0&&<p className="helper">{prepared?'每个执行者会收到自己的任务、相同的共同材料和相关项目记忆。':'确认后，所选 Agent 将收到任务、原始要求和相关项目记忆。'}</p>}
-      {error&&<p role="alert" className="warn">{error}</p>}
-    </fieldset>
-  </Modal></div>;
+      {agents>0&&!inline&&<p className="helper">确认后，所选 Agent 将收到任务、原始要求和相关项目记忆。</p>}
+      {!inline&&error&&<p role="alert" className="warn">{error}</p>}
+    </fieldset>;
+  if(inline)return <div className="qprep-pane qprep-batch">
+    <div className="modalBody">{fields}</div>
+    <footer>{error&&<p role="alert" className="warn">{error}</p>}{footer}</footer>
+  </div>;
+  return <div className="qd-writing qd-arrangement"><Modal wide lead={material&&!pending?<span className="arrangeStep" aria-label={requirements?'第一步，共两步':'第二步，共两步'}>
+    <i data-active={requirements||undefined}>01</i><i data-active={!requirements||undefined}>02</i>
+  </span>:<span className="qd-send-mark"><I n="plane" size={18}/></span>} title={pending?'核对未同步的工作':requirements?'明确材料需求':'安排工作'} onClose={()=>!busy&&close()} foot={footer}>{fields}</Modal></div>;
 }

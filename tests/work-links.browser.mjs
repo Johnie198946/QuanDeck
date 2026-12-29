@@ -1,11 +1,11 @@
+import {openWorkspace} from './fixtures/workspace-ready.mjs';
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 import {pickWorkLink} from './fixtures/pick-work-link.mjs';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({locale:'zh-CN',timezoneId:'Asia/Shanghai',viewport:{width:1420,height:880}});
+await withIsolatedPage({locale:'zh-CN',timezoneId:'Asia/Shanghai',viewport:{width:1420,height:880}},async page=>{
 const errors=[];
 page.on('pageerror',e=>errors.push(e.message));
 page.on('console',msg=>{if(msg.type()==='error'&&msg.text().includes('same key'))errors.push(msg.text())});
@@ -26,7 +26,7 @@ const withMenu=async(name,root)=>{
 const dialog=name=>page.getByRole('dialog',{name,exact:true});
 const noteTitle='冬季展览工作笔记',title='核对展品清单',text='已核对第一批展品，第二批等明天。';
 const manual=dialog('写进展'),tasks=dialog('项目任务'),add=dialog('新建待办'),progress=dialog('项目进展');
-const ready=async()=>{await page.reload();await btn('帮你记').waitFor()};
+const ready=async()=>{await openWorkspace(page);await btn('帮你记').waitFor()};
 const saveStatus=async count=>page.waitForFunction(({id,count})=>{
   const n=JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes.find(n=>n.id===id);
   return Object.values(n.studio.work.deliveries||{}).filter(d=>d.done&&!d.cancelled).length===count;
@@ -41,7 +41,8 @@ try{
   const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
   await page.route('**/*',r=>new URL(r.request().url()).origin===new URL(url).origin?r.continue():r.abort());
   await page.clock.setFixedTime(new Date('2026-12-21T09:20:00+08:00'));
-  await page.goto(url);
+  assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/);
+  await openWorkspace(page,url);
   await btn('添加日程').waitFor();
   seed=await page.evaluate(async({noteTitle,title})=>{
     const {localDataSource:api}=await import('/src/data/repository.ts');
@@ -352,4 +353,5 @@ try{
   await shot('error');
   console.log((await page.locator('body').innerText()).slice(-1050),errors);
   throw error;
-}finally{await browser.close()}
+}
+});

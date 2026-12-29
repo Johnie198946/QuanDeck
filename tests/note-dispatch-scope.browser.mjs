@@ -31,14 +31,14 @@ async function exercise(agenda){
     const fit=async(root,name)=>{
       for(const width of [1440,320,390,820]){
         await page.setViewportSize(width===1440?wide:{width,height:width===390?740:640});
-        if(name==='team')await root.locator('.modalBody').evaluate(node=>{node.scrollTop=0});
+        if(name==='team')await root.locator('.modalBody:visible').evaluate(node=>{node.scrollTop=0});
         await shot(name+'-'+width);
         const overflows=await root.evaluate(el=>{
           const box=el.getBoundingClientRect();
-          const actions=el.querySelector('footer').getBoundingClientRect();
+          const actions=[...el.querySelectorAll('footer')].find(n=>n.getClientRects().length).getBoundingClientRect();
           const bad=[el,...el.querySelectorAll('.modalBody,.qd-note-send-scroll,.qd-dispatch-compose,.qd-path-part,.qd-dispatch-path,.qh-task-tools')]
             .filter(n=>n.scrollWidth>n.clientWidth+2).map(n=>n.className);
-          const plane=el.querySelector('.qd-dispatch-flight>svg');
+          const plane=[...el.querySelectorAll('.qd-dispatch-flight>svg')].find(n=>n.getClientRects().length);
           if(innerWidth>=820&&(!plane||plane.getBoundingClientRect().width<90||
             plane.getBoundingClientRect().right>box.right))bad.push('flight');
           if(box.left<0||box.right>innerWidth+1||actions.bottom>innerHeight+1||actions.top<0)bad.push('actions');
@@ -52,10 +52,6 @@ async function exercise(agenda){
         assert.deepEqual(overflows,[],name+' at '+width+'px: '+overflows.join(','));
       }
       await page.setViewportSize(wide);
-    };
-    const menu=async name=>{
-      await button('任务与日程').click();
-      await button(name).click();
     };
     const open=async()=>{
       await button('帮你记',page.getByRole('navigation',{name:'主导航'})).click({timeout:45000});
@@ -122,9 +118,18 @@ async function exercise(agenda){
         await link.waitFor({state:'hidden'});
         assert.deepEqual((await note()).studio.work.owner,{project:ids.first,sub:ids.group});
       }
-      if(await button('安排工作').isVisible())await button('安排工作').click();
-      else await menu('安排工作');
+      await button('安排工作').click();
       const jobs=dialog('安排工作');
+      assert.match(await jobs.locator('.qprep-project').innerText(),new RegExp(groupName));
+      if(agenda){
+        assert.equal(await jobs.getByLabel('希望交付什么？').inputValue(),text);
+        await page.keyboard.press('Escape');
+        await jobs.waitFor({state:'detached'});
+        assert.equal((await note()).taskPreparation,undefined);
+        await button('安排工作').click();
+        await jobs.waitFor();
+      }else await jobs.getByLabel('希望交付什么？').fill(text);
+      await button('分项安排',jobs).click();
       assert.match(await button('所属项目',jobs).innerText(),new RegExp(projectName));
       assert.match(await button('子项目',jobs).innerText(),new RegExp(groupName));
       if(agenda){
@@ -154,7 +159,7 @@ async function exercise(agenda){
       await page.keyboard.press('Escape');
       assert.equal(await follow.inputValue(),'确认志愿者签到时间');
       const animations=await page.evaluate(()=>window.animations);
-      for(const animation of ['qd-send-in','qd-dispatch-in','qd-fly'])assert.equal(animations.includes(animation),!agenda,JSON.stringify(animations));
+      for(const animation of ['qd-trace','qd-dispatch-in','qd-fly'])assert.equal(animations.includes(animation),!agenda,JSON.stringify(animations));
       assert.equal((await calls()).length,0);
       if(!agenda){
         await button('确认并派发 1 项',jobs).click();
@@ -172,6 +177,7 @@ async function exercise(agenda){
         assert.equal(await team.count(),0);
         assert.equal(await jobs.getByLabel('任务 1',{exact:true}).inputValue(),goal);
         await page.keyboard.press('Escape');
+        await button('放弃修改',jobs).click();
         await jobs.waitFor({state:'hidden'});
       }
       const send=await passage();

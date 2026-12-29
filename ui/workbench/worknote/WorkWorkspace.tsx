@@ -74,7 +74,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
  const [chosenOutput,chooseOutput]=useState<OutputType>();
  const travelQuestion=info.travelQuestion;
  const output=travelQuestion?'travel':chosenOutput;
- const [arrangement,arrange]=useState<{request:string;source:KnowledgeNote;draft?:ChatDraft;prepared?:boolean;initialAgent?:string}>();
+ const [arrangement,arrange]=useState<{request:string;source:KnowledgeNote;draft?:ChatDraft}>();
  const [tracking,track]=useState(false);
  const [progress,setProgress]=useState<(ProgressDraft&{source?:ChatDraft;separate?:boolean})>();
  const [cursor,point]=useState(paper.blocks.at(-1)?.id||'');
@@ -106,6 +106,9 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
  const pinTurn=studio.turns.find(m=>m.id===info.pin&&m.result);
  const prepare=useRef<Prepare|null>(null);
  const following=useFollowPanel(note,format?formatting.flush:w.flush,locked||!!job);
+ // While the production toolbar is present, the unused follow action lives
+ // with the schedule tools. An active follow always keeps its status visible.
+ const menuFollow=plan&&!note.agentFollows?.length?following.controls:undefined;
  const stamp=useMemo(()=>readingStamp(paper),[paper]);
  const proposed=pending&&studio.turns.find(t=>t.id===pending.id)?.work;
  const stalePending=proposed?.noteAction?readingChange(proposed,stamp,info):undefined;
@@ -426,14 +429,15 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
     <button className="breadcrumb projectName" aria-label={'所属项目'+(owner?' · '+ownerName:'')} title={owner?ownerName:'选择所属项目'} aria-haspopup="dialog" onClick={()=>open('project')}>
      <I n="folder"/><span>{owner?.group&&<span className="ownerGroup">{owner.group} / </span>}{owner?.title||'关联项目'}</span><I n="chevron-down" size={13}/>
     </button>
-    <WorkTracking prepare={()=>prepare.current?.()} follow={()=>note.agentFollows?.length?following.controls.manage():following.controls.start()} open={open} log={()=>record({text:''})} note={note} rows={related} updates={updates} disabled={!!job||locked||!!pending||!!info.pending}
+    <WorkTracking startFollow={menuFollow} open={open} log={()=>record({text:''})} note={note} rows={related} updates={updates} disabled={!!job||locked||!!pending||!!info.pending}
       locked={locked} show={tracking} view={track}
       openTask={(projectId,taskId)=>formatting.openReceipt({projectId,taskId,originNoteId:note.id})}
-      arrange={()=>leave(()=>arrange({request:info.intake?.pending?.request||readDraft().text.trim()||w.source.current.title||studio.seed,source:w.source.current}))}
+      arrange={()=>leave(()=>{const request=w.source.current.studio?.work?.intake?.pending?.request;if(request)arrange({request,source:w.source.current})})}
       organize={()=>chooseOutput('briefing')} record={recordTask}
       ask={d=>{returnChat();void send(d)}}/>
-    <FollowStatus note={note} open={following.controls.manage}/>
-    <PrepareTask notes={notes} prepare={prepare} arrange={arrange} flush={format?formatting.flush:w.flush} disabled={locked||!!job}/>
+    {!menuFollow&&<FollowStatus note={note} open={following.controls.manage}/>}
+    <PrepareTask notes={notes} prepare={prepare} flush={format?formatting.flush:w.flush} disabled={locked||!!job}
+      allowSplit={!pending&&!info.pending} preset={plan?.brief} opened={saved=>{w.source.current=saved;side.chat()}}/>
     <DocumentImpact check={side.check} editing={side.editing}/>
     <span className="grow"/>
     <small className="saved" title={w.status}><I n={w.fault?'alert':w.status==='保存中'?'clock':'check'} size={14}/><span>{w.status}</span></small>
@@ -480,7 +484,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
      toggle={compact?returnChat:()=>collapse(false)} solo={(compact||solo)&&!focus} go={go} suggest={suggest} message={s=>toast(s)} selectRef={refQuote}/>}
    </div>
   </div>
-  {arrangement&&<WorkArrangementDialog notes={notes} initialAgent={arrangement.initialAgent} prepared={arrangement.prepared} existing={arrangement.source} request={arrangement.request} preset={plan?.brief}
+  {arrangement&&<WorkArrangementDialog notes={notes} existing={arrangement.source} request={arrangement.request} preset={plan?.brief}
     close={()=>arrange(undefined)} opened={saved=>{
       w.source.current=saved;
       side.chat();

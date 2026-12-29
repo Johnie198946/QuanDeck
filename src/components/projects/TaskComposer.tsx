@@ -17,7 +17,7 @@ export function ParallelEntry({agents,busy,open,label}:{agents:ReadonlyMap<strin
 export function ExecutionPicker({available,agentId,canAdjust,adjusting,busy,change,allowPlan=true,choices}:{
   available:ReadonlyMap<string,string>;agentId:string;canAdjust:boolean;adjusting?:boolean;
   busy:boolean;change:(value:string)=>void;allowPlan?:boolean;
-  choices?:{label:string;personal?:string;save?:boolean;automatic?:boolean;parallelLabel?:string};
+  choices?:{label:string;personal?:string;save?:boolean;automatic?:boolean;parallelLabel?:string;menuOnly?:boolean};
 }){
   if(!choices&&!canAdjust&&!adjusting&&available.size===1&&!agentId)return <span className="qh-task-direct">{[...available.values()][0]}</span>;
   const value=adjusting?'@adjust':agentId;
@@ -43,5 +43,5 @@ export function ExecutionPicker({available,agentId,canAdjust,adjusting,busy,chan
       {Array.from(available,([id,name])=><option key={id} value={id}>{name}</option>)}
     </select>
   </label>
-  {canAdjust&&!adjusting&&<ParallelEntry agents={available} label={choices?.parallelLabel} busy={busy||!allowPlan} open={()=>change('@adjust')}/>}</>;
+  {canAdjust&&!adjusting&&!choices?.menuOnly&&<ParallelEntry agents={available} label={choices?.parallelLabel} busy={busy||!allowPlan} open={()=>change('@adjust')}/>}</>;
 }

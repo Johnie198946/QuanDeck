@@ -29,7 +29,7 @@ try{
    await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
    const button=(name,root=page)=>root.getByRole('button',{name,exact:typeof name==='string'});
    const dialog=name=>page.getByRole('dialog',{name,exact:true});
-   const menu=()=>button('任务与日程').click();
+   const history=()=>button('跟进记录',page.locator('header').filter({has:button('任务与日程')})).click();
    const setup=dialog('设置跟进'),list=dialog('笔记跟进'),review=dialog('核对修改建议');
    const more=button('更多操作',list);
    const ended=list.getByText('跟进已结束',{exact:true});
@@ -244,7 +244,7 @@ try{
      await page.emulateMedia({reducedMotion:'reduce'});
      await openWorkspace(page);await bind();await openNote();
      assert.equal(await button('跟进中 1').count(),0);
-     await menu();await button('管理跟进').click();
+     await history();
      await list.locator('summary').click();await button('撤销采纳').click();
      await list.getByText(/已撤销采纳/).waitFor();
      assert.equal(paper().body,original);assert.equal(calls.length,1);
@@ -271,7 +271,7 @@ try{
      await button('添加',add).click();await button('暂不修改').waitFor();assert.equal(calls.length,2);
      await button('暂不修改').click();await list.getByText(/已完成一次跟进/).waitFor();
      assert.equal(paper().body,original);
-     await page.keyboard.press('Escape');await menu();await button('管理跟进').click();
+     await page.keyboard.press('Escape');await history();
      await list.getByText(/已结束 · 2/).waitFor();await page.keyboard.press('Escape');
      console.log('PASS paragraph selection, condition from chat, missing material, real matching addition, no auto-write');
      await home();

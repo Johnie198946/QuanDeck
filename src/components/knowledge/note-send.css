@@ -94,8 +94,6 @@ html dialog.qd-note-send.qd-send-sheet {
 .qd-note-send-quote > summary { display:flex; gap:8px; align-items:center; justify-content:space-between; }
 .qd-note-send-quote > summary strong { color:var(--qd-text); }
 .qd-note-send-quote > summary svg { flex:none; }
-.qd-note-send-quote > summary .qd-quote-count { flex:none; margin-left:auto; color:var(--qr-secondary,var(--qd-muted)); font-size:12px; }
-.qd-note-send-quote[data-prepared] p { white-space:pre-wrap; overflow-wrap:anywhere; max-height:25vh; overflow:auto; }
 .qd-note-send-quote[open] > summary svg { transform:rotate(180deg); }
 .qd-note-send .qd-handoff-field { gap:6px; min-width:0; font-size:13px; }
 .qd-note-send .qd-handoff-field :is(input,select) { border-radius:12px; height:40px; }

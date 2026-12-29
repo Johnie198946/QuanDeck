@@ -73,10 +73,10 @@ export function DispatchPath({parent,child,via,stamp,label='所属项目',parent
 type Route=ComponentProps<typeof ExecutionPicker>;
 // Keep a user's edits when they compare execution modes. The parent changes
 // the scope key on project switches, so no plan crosses that boundary.
-export function DispatchComposer({children,tools,available,agentId,defaultId,canAdjust,busy,choices,plan,change,disabled}:{
+export function DispatchComposer({children,tools,available,agentId,defaultId,canAdjust,busy,choices,plan,change,disabled,existing}:{
   children:ReactNode;tools?:ReactNode;available:Route['available'];agentId:string;defaultId:string;
   canAdjust:boolean;busy:boolean;choices:NonNullable<Route['choices']>;plan?:ParallelPlan;
-  change:(value:string,plan?:ParallelPlan)=>void;disabled?:boolean;
+  change:(value:string,plan?:ParallelPlan)=>void;disabled?:boolean;existing?:boolean;
 }){
   const resume=useResumeParallelPlan(plan);
   const root=useRef<HTMLDivElement>(null);
@@ -90,15 +90,17 @@ export function DispatchComposer({children,tools,available,agentId,defaultId,can
       editor?.scrollIntoView({block:'nearest'});
     });
   }
-  return <div ref={root} className="qd-dispatch-compose" data-team={!!plan||undefined}>
+  // Keep the same input (and its caret) when a title begins or stops matching an existing task.
+  const team=existing?undefined:plan;
+  return <div ref={root} className="qd-dispatch-compose" data-team={!!team||undefined}>
     <TaskComposer tools={<>
-      <ExecutionPicker available={available} choices={choices} agentId={agentId} adjusting={!!plan}
-        canAdjust={canAdjust} change={select} busy={busy||!!disabled}/>
-      {plan&&<span className="qd-team-outcome" role="status">{plan.assignments.length} 位协作<Icon name="arrow-right" size={13}/>1 份结果</span>}
+      {!existing&&<ExecutionPicker available={available} choices={choices} agentId={agentId} adjusting={!!plan}
+        canAdjust={canAdjust} change={select} busy={busy||!!disabled}/>}
+      {team&&<span className="qd-team-outcome" role="status">{team.assignments.length} 位协作<Icon name="arrow-right" size={13}/>1 份结果</span>}
       {tools}
     </>}>{children}</TaskComposer>
-    {plan&&<div className="qd-dispatch-team">
-      <ParallelPlanEditor agents={available} plan={plan} change={next=>change('@adjust',next)} busy={busy||!!disabled}/>
+    {team&&<div className="qd-dispatch-team">
+      <ParallelPlanEditor agents={available} plan={team} change={next=>change('@adjust',next)} busy={busy||!!disabled}/>
     </div>}
   </div>;
 }

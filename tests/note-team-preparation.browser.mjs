@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {homedir} from 'node:os';
+import {openWorkspace} from './fixtures/workspace-ready.mjs';
 import {installNoteBridge} from './note-dispatch-fixture.mjs';
 import {pickWorkLink} from './fixtures/pick-work-link.mjs';
 
@@ -44,13 +45,16 @@ async function prepare(mode){
     const decisionPlan=mode==='auto'?{coordinator:'A1',criteria:['核实座位数量'],backups:['A2'],
       assignments:['调研会场的交通条件','评估活动预算','核对场地容量'].map((instruction,i)=>({agent:'A'+(i+1),instruction,quote:instruction}))}:undefined;
     await installNoteBridge(page,{projectName,relayTasks:true,parallel:true,agentCount:4,decisionPlan});
-    await page.goto(url);
+    await openWorkspace(page,url);
     await button('帮你记',nav).click({timeout:45000});
     if(!await button('任务与日程').isVisible())await button(title).first().click();
-    await button('任务与日程').click();await button(/^(交给 Agent|继续任务草稿)$/).click();
-    const edit=dialog('准备任务');
+    await button('安排工作').click();
+    const edit=dialog('安排工作');
     const objective=mode==='auto'?'调研会场的交通条件，评估活动预算，核对场地容量，汇总成一份建议':goal;
-    await edit.getByLabel('希望 Agent 交付什么？').fill(objective);
+    await edit.getByLabel('希望交付什么？').fill(objective);
+    assert.equal(await button('并行分工',edit).count(),0);
+    assert.equal(await edit.locator('option[value="@adjust"]').count(),1);
+    await button('取材与要求',edit).click();
     await edit.locator('.qprep-options button').filter({hasText:chosen}).click();
     if(mode==='auto'){
       await edit.getByText(projectName,{exact:true}).waitFor();
@@ -93,7 +97,11 @@ async function prepare(mode){
       const [run]=await calls();
       assert.equal(run.agentId,'antigravity');
       assert.equal((await snapshot()).length,before+1);
-      await button('任务与日程').click();await button(/^(交给 Agent|继续任务草稿)$/).click();
+      if(mode==='single'){
+        await button('安排工作').waitFor();
+        assert.equal(await button('安排工作').locator('small').count(),0,'a sent task should no longer be labelled as an unsent draft');
+      }
+      await button('安排工作').click();
       const original=button(/打开原任务/,edit);
       await original.waitFor();
       assert.equal(await button('发送任务',edit).count(),0);
@@ -112,14 +120,15 @@ async function prepare(mode){
         const info=await page.evaluate(()=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes.find(n=>n.id==='day-record').studio.work.intake);
         assert.deepEqual(info.linked,[run.taskId]);
       }else{
-        await button('派发设置',edit).click();
-        const review=dialog('发送到项目');
+        await edit.locator('.qprep-project').click();
+        const review=edit;
+        assert.equal(await page.locator('dialog[open]').count(),1);
         await button(/打开原任务/,review).waitFor();
         await shot('settings-reuse');
         await button('新建子项目',review).click();
         await review.getByLabel('新子项目名称').fill('第二会场');
         assert.equal(await button(/打开原任务/,review).count(),0);
-        await button('上一步',review).click();
+        await button('不添加',review).click();
         await original.press('Enter');
         const drawer=page.locator('dialog.qps-task-drawer');
         await drawer.waitFor();
@@ -194,14 +203,16 @@ async function prepare(mode){
       await button('确认并派发 2 项',jobs).click();
     }else{
       await edit.getByLabel('执行方式').selectOption('@adjust');
-      const handoff=page.locator('dialog.qd-handoff-dialog');
+      const handoff=edit;
+      assert.equal(await page.locator('dialog.qd-handoff-dialog').count(),0);
+      assert.equal(await button('分项安排',edit).getAttribute('aria-pressed'),'false');
       await handoff.locator('.qf-agent[data-agent="codex"]').click();
       await handoff.getByLabel('分工 1 的要求').fill('比较空间布局');
       await handoff.locator('.qf-agent[data-agent="antigravity"]').click();
       await handoff.getByLabel('分工 2 的要求').fill('核实会场容量');
       await button('收起分工',handoff).click();
-      await handoff.getByLabel('查看任务内容').click();
-      const preview=await handoff.locator('.qd-note-send-quote').innerText();
+      await button('预览任务',handoff).click();
+      const preview=await handoff.locator('.qprep-preview').innerText();
       assert.ok(preview.includes(chosen)&&!preview.includes(other));
       await fit(handoff);
       assert.equal((await calls()).length,0);
