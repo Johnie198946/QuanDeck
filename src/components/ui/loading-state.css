@@ -110,6 +110,44 @@
 }
 .qd-load-state .qd-loading-dots { margin: 0; }
 
+/* A small galaxy in the location slot. The orbit sits under the tip of
+   the pin, with a second group of stars above the far side. */
+.qd-place-orbit {
+  display: inline-grid;
+  place-items: center;
+  position: relative;
+  vertical-align: middle;
+  width: 42px;
+  aspect-ratio: 1;
+  flex: none;
+  pointer-events: none;
+  color: var(--qd-blue-deep);
+  background: radial-gradient(ellipse at 45% 65%, white 9%, var(--qd-blue-soft) 44%, transparent 73%);
+}
+.qd-place-orbit .qd-load-orbit { width: 45%; top: 17%; }
+.qd-place-orbit .qd-load-path { transform: rotate(-16deg) scaleY(.39); }
+.qd-place-orbit .qd-load-path > i::after { width: 3px; height: 7px; top: -3.5px; }
+.qd-place-orbit > svg {
+  position: absolute;
+  bottom: 35%;
+  width: 44%;
+  height: 44%;
+  fill: var(--qd-bg);
+  stroke-width: 1.9;
+}
+.qd-place-orbit::after {
+  content: "";
+  position: absolute;
+  top: 20%;
+  left: 79%;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--qd-violet-light);
+  box-shadow: -27px 8px 0 -.5px var(--qd-blue-light), -22px -2px 0 -.7px var(--qd-blue-mist),
+              -1px 23px 0 -.5px var(--qd-violet-mist), -18px 27px 0 -.7px var(--qd-violet-light);
+}
+
 /* The slot already has dimensions. A slow image must not move its caption,
    attribution or save action. A fast cache hit never flashes an animation. */
 .qd-image-loading {
@@ -155,6 +193,11 @@
     & .qd-load-path > i { animation: qd-load-turn 3.6s linear reverse 5; }
     & .qd-load-path > i::after { animation: qd-load-turn 3.6s linear 5; }
     & .qd-load-path > i + i, & .qd-load-path > i + i::after { animation-duration: 2.25s; animation-iteration-count: 8; }
+    & .qd-place-orbit > svg { animation: qd-pin-locate 2.25s ease-in-out 8; }
+    & .qd-place-orbit::after { animation: qd-pin-stars 1.5s ease-in-out 12; }
+    /* A map may take longer than the initial halo. Only these two small
+       tracks continue until the pending read unmounts the ornament. */
+    & .qd-place-orbit .qd-load-path > i, & .qd-place-orbit .qd-load-path > i::after { animation-iteration-count: infinite; }
     & :is(.qd-image-loading[data-corner],.qd-image-loading:not([data-corner]) .qd-load-orbit) {
       animation: qd-image-in .18s .14s ease-out backwards;
     }
@@ -172,6 +215,8 @@
 html[data-motion="reduced"] .qd-load-field { display: none; }
 @media (prefers-reduced-motion: reduce) { .qd-load-field { display: none; } }
 @keyframes qd-load-turn { from { rotate: 0turn; } to { rotate: 1turn; } }
+@keyframes qd-pin-locate { 45% { transform: translateY(-2.5px); } 75% { transform: translateY(.5px); } }
+@keyframes qd-pin-stars { 50% { opacity: .28; } }
 @keyframes qd-load-drift { from { rotate: 0turn; } to { rotate: -1turn; } }
 @keyframes qd-image-sweep { 65%,100% { transform:translateX(100%); } }
 @keyframes qd-image-in { from { opacity: 0; } }

@@ -144,7 +144,7 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
       const {newStudio}=await import('/src/data/studioStore.ts');
       const at=new Date().toISOString();
       const note={id:'quick-demo',title:'海湾假日',body:'原稿',revision:1,attachments:[],history:[],expansions:[],createdAt:at,updatedAt:at,
-        studio:{...newStudio('海湾',true),trip:{destination:'海湾',days:3},turns:[{id:'q1',at,question:'小众温泉',mode:'ideas',dialogue:true,basedOnBrief:0,
+        studio:{...newStudio('海湾',true),trip:{destination:'海湾',days:3,when:'日期灵活',companions:'稍后决定'},turns:[{id:'q1',at,question:'小众温泉',mode:'ideas',dialogue:true,basedOnBrief:0,
           result:{noteId:'quick-demo',requestId:'q1',mode:'ideas',revision:1,at,shape,raw:shape.answer,sourceIds:['quick-demo@1'],stats:[],coverOnly:true}}]}};
       localStorage.setItem(key,JSON.stringify({schema:1,decisions:[],notes:[note]}));
     },{key,shape});
@@ -412,7 +412,7 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
     await button('保存补充',form).click();
     await form.waitFor({state:'hidden'});
     await transfer(ideas,'https://reserve.example.org/garden');
-    await form.getByText('正在读网页，可先保存').waitFor({state:'hidden'});
+    await form.locator('.qd-place-orbit').waitFor({state:'hidden'});
     assert.equal(await field('地点简介').inputValue(),'');
     await button('取消填写').click();
     console.log('PASS Ideas link → custom photo, title and intro → edit → reload → repeat and cancel → map card');

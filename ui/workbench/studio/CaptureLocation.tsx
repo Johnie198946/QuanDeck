@@ -1,6 +1,7 @@
 import {placeIcon} from '../../../src/data/maps/placeSymbol';
 import {useState} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
+import {PlaceOrbit} from '../../../src/components/ui/LoadingState';
 import {hasSecret,isLocalOnly} from '../../../src/data/chat/privacy';
 import {placeClip,type PlaceDetails} from '../../../src/data/tripPlaceCapture';
 import {areaPoint,isAreaPoint} from '../../../src/data/maps/areaReference';
@@ -27,14 +28,14 @@ function selectedLocation(row:ReadingPlace,online:boolean):PlaceDetails{
 }
 
 type Props={
-  name:string;kind?:string;local?:string;region?:string;fixed:boolean;address:string;located:boolean;
-  cover?:ReturnType<typeof useCapturePhotos>['items'][number];
+  name:string;kind?:string;local?:string;region?:string;fixed:boolean;address:string;located:boolean;linkPin?:boolean;
+  cover?:ReturnType<typeof useCapturePhotos>['items'][number];reading?:string;
   change:(patch:PlaceDetails)=>void;pick:(patch:PlaceDetails,row:ReadingPlace,photo?:PlaceChoice['photo'])=>void;
 };
 
 // A selection occupies the same space as its search field. The map's own
 // search box already supplies the query for quick creation.
-export function CaptureLocation({name,kind,local,region,fixed,address,located,cover,change,pick}:Props){
+export function CaptureLocation({name,kind,local,region,fixed,address,located,linkPin,cover,reading,change,pick}:Props){
   const [search,setSearch]=useState<string>();
   const area=region&&region.length<=40&&!hasSecret(region)&&!isLocalOnly(region)&&/^[\p{L}\p{M}· -]+$/u.test(region)?region:'';
   const label=name.trim();
@@ -45,6 +46,9 @@ export function CaptureLocation({name,kind,local,region,fixed,address,located,co
       e.preventDefault();e.stopPropagation();setSearch(undefined);
     }
   }}>
+    <span role="status" className={reading&&choosing?'qds-place-reading':'sr-only'}>
+      {reading&&choosing&&<PlaceOrbit/>}{reading}
+    </span>
     {choosing?<ReadingPlaceSearch picker placesOnly places={empty} region={area} inputLabel="地点名称"
       capture autoFocus={search!==undefined}
       initialQuery={search||''} openInitially
@@ -58,12 +62,13 @@ export function CaptureLocation({name,kind,local,region,fixed,address,located,co
         else delete result.name;
         setSearch(undefined);pick(result,row,result.provider?thumbnail:undefined);
       }}/>:
-      <div className="qds-where-card">
+      <div className="qds-where-card" aria-busy={!!reading}>
         <button className="qds-where-main" type="button" aria-label={'更换地点 · '+label} title="搜索在线地点库或 Google 地图"
           onClick={()=>setSearch(local||label)}>
-          <span className="qr-place-visual">{cover?<CaptureThumbnail item={cover}/>:<Icon name={placeIcon(kind,label)} size={19}/>}</span>
+          <span className="qr-place-visual">{reading?<PlaceOrbit/>:cover?<CaptureThumbnail item={cover}/>:<Icon name={placeIcon(kind,label)} size={19}/>}</span>
           <span className="qr-place-name"><strong>{label}</strong>
-            <small title={address}><Icon name="map-pin" size={12}/><span>{address||(located?'已在地图定位':'搜索地点或在地图定位')}</span></small>
+            {reading?<small aria-hidden="true">{reading}</small>:
+              <small title={address}><Icon name="map-pin" size={12}/><span>{address||(linkPin?'已从链接提取坐标':located?'已在地图定位':'搜索地点或在地图定位')}</span></small>}
           </span>
         </button>
         {(!fixed||hasLocation)&&<button className="qds-where-clear" type="button" aria-label={fixed?'移除位置':'清除地点'}

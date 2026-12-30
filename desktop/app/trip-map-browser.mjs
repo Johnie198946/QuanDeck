@@ -203,8 +203,12 @@ export function mapBrowserScript(name,input) {
 
 // Restrict images to this one place's sheet and photo viewer. Results for
 // other businesses often remain mounted under a different main region.
-async function readVenue(page) {
-  await page.waitForFunction(()=>[...document.querySelectorAll('[role=main] button[jsaction*="heroHeaderImage"] img')].some(x=>x.src),undefined,{timeout:2300}).catch(()=>{});
+export async function readVenue(page) {
+  // The shell, the title and the actual cover arrive independently. A
+  // placeholder image (or a previous sheet's cover) isn't a ready venue.
+  await page.waitForFunction(()=>[...document.querySelectorAll('[role=main]')].some(m=>
+    m.querySelector('[role=feed] a[href*="/maps/place/"]')||
+    !m.querySelector('[role=feed]')&&m.querySelector('h1')?.innerText.trim()),undefined,{timeout:2300}).catch(()=>{});
   const feed=await page.evaluate(()=>!!document.querySelector('[role=main] [role=feed] a[href*="/maps/place/"]'));
   if(feed){
     const candidates=new Map();
@@ -230,10 +234,14 @@ async function readVenue(page) {
     }
     return {candidates:[...candidates.values()].slice(0,24)};
   }
-  const result=await page.evaluate(()=>{
-    const main=[...document.querySelectorAll('[role=main]')].find(m=>m.querySelector('h1')&&!m.querySelector('[role=feed]'));
+  const sheet=waitingFor=>{
+    const main=[...document.querySelectorAll('[role=main]')].find(m=>m.querySelector('h1')?.innerText.trim()&&!m.querySelector('[role=feed]'));
     if(!main)return;
     const name=main.querySelector('h1').innerText.trim();
+    const cover=main.querySelector('button[jsaction*="heroHeaderImage"]')||main.querySelector('button[aria-label*="照片"] img')?.closest('button');
+    const image=cover?.querySelector('img');
+    const hero=[image?.currentSrc,image?.src,image?.dataset.src,cover?.dataset.imageUrl].find(url=>/^https:\/\/lh\d+\.googleusercontent\.com\//i.test(url));
+    if(waitingFor)return name!==waitingFor||!!hero;
     const title=main.querySelector('h1').parentElement.parentElement;
     const rating=title.querySelector('[role=img][aria-label]')?.ariaLabel?.match(/\d+(?:[.,]\d+)?/)?.[0];
     const lines=main.innerText.split('\n').map(x=>x.replace(/[\ue000-\uf8ff]/gu,'').trim()).filter(Boolean);
@@ -247,11 +255,11 @@ async function readVenue(page) {
     const summary=about>=0&&lines[about+1]?.length>=18?lines[about+1].replace(/(?:维基百科|Wikipedia)$/iu,'').split(/(?<=[。！？])/,1)[0]:undefined;
     const trainLines=station?lines.slice(rail+1,rail+14).filter(t=>t.length<21&&/(?:线|線)$/.test(t)).slice(0,6):[];
     const transport=trainLines.length?'途经线路包括'+trainLines.join('、')+'。':undefined;
-    const address=main.querySelector('[data-item-id="address"]')?.innerText.replace(/[\ue000-\uf8ff]/gu,'').trim();
+    const address=main.querySelector('[data-item-id="address"]')?.innerText.replace(/[\ue000-\uf8ff]/gu,'').trim()||
+      title.innerText.split('\n').map(x=>x.trim()).find(x=>/^(?:日本\s*)?〒\s*\d{3}-\d{4}\s+\S/u.test(x));
     const description=main.querySelector('[data-attrid*="description"],[data-item-id="description"],[jsaction*="description"]')?.innerText;
     const website=main.querySelector('a[data-item-id=authority]')?.href;
     const partial=/仅展示了.*部分信息|limited view|limited version|部分の情報/i.test(main.innerText);
-    const hero=main.querySelector('button[jsaction*="heroHeaderImage"] img,button[aria-label*="照片"] img')?.src;
     const carousel=[...main.querySelectorAll('[data-photo-id],button[aria-label*="照片"],[jsaction*="photo"]')];
     const images=[hero,...carousel.flatMap(x=>[x.querySelector('img')?.src,x.dataset.imageUrl])].filter(Boolean).map(url=>({url}));
     // Review photos on the place sheet carry a different credit from
@@ -264,11 +272,27 @@ async function readVenue(page) {
       }
     }
     const hours=main.querySelector('[jsaction*="openhours"][aria-expanded=false]');
-    if(hours)hours.click();
-    return {name,rating,category,address,description:description||summary,transport,website,partial,images,hasHours:!!hours};
-  });
+    return {name,rating,category,address,description:description||summary,transport,website,partial,images,hasHours:!!hours,
+      hasCover:!!hero,missingCover:!!cover&&!hero};
+  };
+  let result=await page.evaluate(sheet);
   if(!result)return;
-  if(result.hasHours)await page.waitForFunction(()=>document.querySelectorAll('[role=main] tr').length>=7,undefined,{timeout:1800}).catch(()=>{});
+  // On a cold load the first click can navigate away to an individual
+  // photo before its URL was available. Re-read this same sheet once,
+  // keeping the first text if the cover never arrives.
+  if(!result.hasCover){
+    await page.waitForFunction(sheet,result.name,{timeout:result.missingCover?6000:2300}).catch(()=>{});
+    const next=await page.evaluate(sheet);
+    if(!next||next.name!==result.name)return result;
+    result=next;
+  }
+  if(result.hasHours){
+    await page.evaluate(name=>{
+      const main=[...document.querySelectorAll('[role=main]')].find(m=>m.querySelector('h1')?.innerText.trim()===name&&!m.querySelector('[role=feed]'));
+      main?.querySelector('[jsaction*="openhours"][aria-expanded=false]')?.click();
+    },result.name);
+    await page.waitForFunction(()=>document.querySelectorAll('[role=main] tr').length>=7,undefined,{timeout:1800}).catch(()=>{});
+  }
   result.hours=await page.evaluate(()=>[...document.querySelectorAll('[role=main] tr')]
     .map(row=>row.innerText.replace(/[\ue000-\uf8ff]/gu,'').replace(/\s+/g,' ').trim())
     .filter(t=>/星期|周[一二三四五六日天]|曜日|day\b/i.test(t)).slice(0,7).join(' · '));
@@ -289,13 +313,15 @@ async function readVenue(page) {
     });
     await page.waitForFunction(()=>!!document.querySelector('[role=main] button[jsaction*="heroHeaderImage"] img'),undefined,{timeout:2200}).catch(()=>{});
   }
-  const opened=await page.evaluate(()=>{
-    const main=[...document.querySelectorAll('[role=main]')].find(m=>m.querySelector('h1')&&!m.querySelector('[role=feed]'));
+  const opened=await page.evaluate(({name,openCover})=>{
+    const main=[...document.querySelectorAll('[role=main]')].find(m=>m.querySelector('h1')?.innerText.trim()===name&&!m.querySelector('[role=feed]'));
     const tab=[...main?.querySelectorAll('button')||[]].find(x=>/^(照片|相片|Photos|写真|所有照片|全部照片|更多照片|See all photos|すべての写真)$/i.test(x.innerText.trim()));
-    const button=tab||main?.querySelector('button[jsaction*="heroHeaderImage"]');
+    // A limited area sheet's single photo can open a different attraction.
+    // Only follow an explicit gallery on these sheets.
+    const button=tab||openCover&&main?.querySelector('button[jsaction*="heroHeaderImage"]');
     if(button){button.click();return true}
     return false;
-  });
+  },{name:result.name,openCover:!result.partial&&result.hasCover});
   if(!opened)return result;
   await page.waitForFunction(()=>document.querySelector('[data-photo-id],[data-image-url],[role=navigation] [data-attribution-url]')||
     document.querySelectorAll('[role=main] [style*="googleusercontent"]').length>3,undefined,{timeout:3500}).catch(()=>{});

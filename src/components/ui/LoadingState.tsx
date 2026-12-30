@@ -1,5 +1,6 @@
 import {useEffect, useRef, type ReactNode} from 'react';
 import { QuanDeckMark } from '../brand/QuanDeckLogo';
+import { Icon } from './Icon';
 import { LoadingDots } from './LoadingDots';
 import { startPageField } from './launchField';
 import { viewportObserver } from './viewport';
@@ -34,6 +35,14 @@ function Orbit({mark = true}: {mark?: boolean}) {
   return <span className="qd-load-orbit" aria-hidden="true">
     <span className="qd-load-path"><i/><i/></span>
     {mark && <QuanDeckMark size={18}/>}
+  </span>;
+}
+
+/** A pin above the shared halo. The adjacent label announces the actual read. */
+export function PlaceOrbit() {
+  return <span className="qd-place-orbit" aria-hidden="true">
+    <Orbit mark={false}/>
+    <Icon name="map-pin" size={18}/>
   </span>;
 }
 

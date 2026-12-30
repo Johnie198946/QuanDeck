@@ -53,6 +53,10 @@ html[data-workbench=desktop] .qds-capture-where .qr-place-options{border:0;paddi
 .qds-where-card,.qds-where-main,.qds-where-main small{display:flex;align-items:center;min-width:0}
 .qds-where-card{border:1px solid var(--qr-line);border-radius:13px;padding-right:7px}
 .qds-where-card:hover{border-color:var(--qr-muted)}
+.qds-where-card[aria-busy=true]{background:linear-gradient(104deg,var(--qd-blue-wash),var(--qr-surface) 74%);border-color:var(--qd-blue-line)}
+.qds-where-card[aria-busy=true] .qr-place-visual{background:var(--qd-soft-gradient)}
+.qds-where-card[aria-busy=true] small,.qds-place-reading{color:var(--qd-blue-deep);font-size:12px;font-weight:500}
+.qds-place-reading{display:inline-flex;gap:8px;align-items:center;vertical-align:middle}
 .qds-where-credit{font-size:12px;color:var(--qr-muted);overflow-wrap:anywhere}
 .qds-capture-where .qr-place-photo-credits{margin-left:auto}
 .qds-where-credit summary,.qds-capture-where .qr-place-photo-credits summary{cursor:pointer;list-style:none;font-size:16px;line-height:22px;width:24px;text-align:center;margin-left:auto}

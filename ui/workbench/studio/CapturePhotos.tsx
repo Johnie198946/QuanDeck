@@ -110,7 +110,7 @@ function Preview({file}:{file:File}){
 export function CaptureThumbnail({item}:{item:Item}){
   return item.added?<Preview file={item.added.file}/>:item.original?<Picture photos={[item.original]} alt=""/>:null;
 }
-export function CapturePhotos({album,loading,failed}:{album:ReturnType<typeof useCapturePhotos>;loading?:boolean;failed?:boolean}){
+export function CapturePhotos({album,failed}:{album:ReturnType<typeof useCapturePhotos>;failed?:boolean}){
   const input=useRef<HTMLInputElement>(null);
   const roll=useRef<HTMLDivElement>(null);
   useEffect(()=>{if(roll.current)roll.current.scrollLeft=0},[album.items[0]?.key]);
@@ -140,8 +140,8 @@ export function CapturePhotos({album,loading,failed}:{album:ReturnType<typeof us
         e.currentTarget.value='';
       }}/>
     </div>
-    {(loading||album.loading||failed||!!imported.length||album.items.length>1||album.restore||album.issue)&&<div className="qds-capture-photo-hint">
-      <span>{album.issue||(loading||album.loading?'正在添加照片…':failed&&!album.items.length?'未找到照片，可直接添加':failed?'部分照片未能下载':imported.length?album.items.length+' 张照片 · 点选设为封面':album.items.length>1?'点选图片设为封面':'')}</span>
+    {(album.loading||failed||!!imported.length||album.items.length>1||album.restore||album.issue)&&<div className="qds-capture-photo-hint">
+      <span>{album.issue||(album.loading?'正在添加照片…':failed&&!album.items.length?'未找到照片，可直接添加':failed?'部分照片未能下载':imported.length?album.items.length+' 张照片 · 点选设为封面':album.items.length>1?'点选图片设为封面':'')}</span>
       {album.restore&&<button type="button" className="qds-text" onClick={album.restore}>撤销移除</button>}
     </div>}
     {(imported.length>0||google.length>0||publicPhotos.length>0)&&<details className="qds-where-credit">

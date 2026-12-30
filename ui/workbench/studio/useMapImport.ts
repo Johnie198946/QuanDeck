@@ -47,6 +47,9 @@ export function useMapImport(link?:MapLink,initial?:MapRoutePreview){
   const [result,show]=useState<Reading&{url:string;attempt:number}|undefined>(()=>
     initial&&initial.url===url?{...routeReading(initial),url,attempt:0}:undefined);
   const current=result?.url===url&&result?.attempt===attempt?result:undefined;
+  // Keep a completed place visible during a retry. Never reuse a route,
+  // another URL's fields, or a consumed gallery ticket as a new job.
+  const prior=result?.url===url&&result?.preview?.kind==='place'&&!result.preview.candidates&&!result.gallery?result:undefined;
   const pending=useRef<{url:string;attempt:number;job:ReturnType<typeof readLink>}|undefined>(undefined);
   function read(){
     if(!url||!link)return;
@@ -61,7 +64,12 @@ export function useMapImport(link?:MapLink,initial?:MapRoutePreview){
     let active=true;
     const timer=window.setTimeout(()=>{
       const job=read()!;
-      const update=(data:Reading)=>{if(active)show({...data,url,attempt})};
+      const update=(data:Reading)=>{
+        if(!active)return;
+        if(data.error&&prior){
+          show({...prior,attempt,error:data.error,clip:{...prior.clip,notice:'这次读取失败，已保留上次的地点资料。'}});
+        }else show({...data,url,attempt});
+      };
       void job.first.then(data=>{
         if(!active)return;
         update(data);
@@ -71,7 +79,8 @@ export function useMapImport(link?:MapLink,initial?:MapRoutePreview){
     },240);
     return ()=>{active=false;window.clearTimeout(timer)};
   },[url,attempt]);
-  return {current:current?.clip,preview:current?.preview,error:current?.error,gallery:current?.gallery,
+  const visible=current??prior;
+  return {current:visible?.clip,preview:visible?.preview,error:current?.error,gallery:current?.gallery,
     loading:!!url&&!current,retry:()=>setAttempt(n=>n+1),read:()=>read()?.complete.then(r=>r.clip)};
 }
 export type MapReading=ReturnType<typeof useMapImport>;

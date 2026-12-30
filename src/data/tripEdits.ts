@@ -148,7 +148,7 @@ export function withPlaceDetails(base:StudioPlace|undefined,local:StudioPlace):S
   return {...base,profile,point,sources,capture:edit,...edit.pin&&point.openSource&&{kind:local.kind},...(changed||edit.pin)&&{pinLabel:undefined}};
 }
 
-function writeDetails(place:StudioPlace,input:PlaceDetails){
+function writeDetails(place:StudioPlace,input:PlaceDetails,mode:'edit'|'supplement'='edit'){
   const capture=place.capture!;
   if(input.category&&!capture.parent&&(!place.kind||place.kind==='地点')&&input.category.length<=54){
     place.kind=input.category;
@@ -174,7 +174,8 @@ function writeDetails(place:StudioPlace,input:PlaceDetails){
     if(!capture.fields.includes(key))capture.fields.push(key);
   }
   if(input.address!==undefined){
-    if(placeFold(input.address)!==placeFold(place.point.address||'')){
+    // Completing an empty address on the same saved marker is not a move.
+    if(mode==='edit'&&placeFold(input.address)!==placeFold(place.point.address||'')){
       place.point={label:place.local||place.name,kind:place.kind};
       delete capture.pin;
       delete place.profile.timing;
@@ -249,6 +250,10 @@ export function finishCapturedPlace(studio:Studio,saved:StudioPlace,data:PlaceDe
       place.capture.version!==saved.capture?.version||!place.capture.url||place.capture.url!==saved.capture.url||
       !studio.favorites.includes(saved.key)||!data.name||!samePlaceName(data.name,place.name,place.local))return;
   if(data.address&&visible.profile.address&&placeFold(data.address)!==placeFold(visible.profile.address))return;
+  const pin=placePin(data.coordinates);
+  const point=visible.point;
+  if(data.placeId&&point.placeId&&data.placeId!==point.placeId||
+    pin&&point.lat!=null&&point.lon!=null&&(pin.lat!==point.lat||pin.lon!==point.lon))return;
   const input:PlaceDetails={name:place.name,category:data.category};
   for(const key of detailFields)if(data[key]&&!visible.profile[key]&&!place.capture.fields.includes(key))input[key]=data[key];
   if(data.coordinates&&!visible.point.placeId&&visible.point.lat==null&&!place.capture.pin){
@@ -256,7 +261,7 @@ export function finishCapturedPlace(studio:Studio,saved:StudioPlace,data:PlaceDe
     input.url=place.capture.url;
   }
   validatePlace(input);
-  writeDetails(place,input);
+  writeDetails(place,input,'supplement');
   return place;
 }
 

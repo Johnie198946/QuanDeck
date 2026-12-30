@@ -191,7 +191,7 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
       const {newStudio}=await import('/src/data/studioStore.ts');
       const at=new Date().toISOString();
       const note={id:'map-demo',title:'海湾假日',body:'原稿',revision:1,attachments:[],history:[],expansions:[],createdAt:at,updatedAt:at,
-        studio:{...newStudio('海湾',true),trip:{destination:'海湾',days:3},turns:[{id:'q1',at,question:'看海',mode:'ideas',dialogue:true,basedOnBrief:0,
+        studio:{...newStudio('海湾',true),trip:{destination:'海湾',days:3,when:'日期灵活',companions:'稍后决定'},turns:[{id:'q1',at,question:'看海',mode:'ideas',dialogue:true,basedOnBrief:0,
           result:{noteId:'map-demo',requestId:'q1',mode:'ideas',revision:1,at,shape,raw:shape.answer,sourceIds:['map-demo@1'],stats:[],coverOnly:true}}]}};
       localStorage.setItem(key,JSON.stringify({schema:1,decisions:[],notes:[note]}));
     },{key,shape});

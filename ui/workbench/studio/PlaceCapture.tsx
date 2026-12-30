@@ -1,6 +1,7 @@
 import {placeIcon} from '../../../src/data/maps/placeSymbol';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,type RefObject,type DragEvent} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
+import {PlaceOrbit} from '../../../src/components/ui/LoadingState';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
 import {saveTripPlace} from '../../../src/data/studioStore';
 import {mapBatch,detailFields,fieldTitle,matchingPlace,pagePlace,placeClip,placeFold,samePlaceName,placeTitle,
@@ -144,6 +145,10 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
   const card=!!(!inline&&!place||full||url&&!quick||place?.capture&&!place.capture.parent);
   const fields=detailFields.filter(k=>k!=='address'&&k!=='intro'&&(expanded||editing===k||field(k).trim()));
   const already=target&&studio.favorites.includes(target.key);
+  const reading=!replaced&&(page.loading?(link?'正在解析地点':'正在解析网页'):page.gallery&&!held?'正在读取地点照片':'');
+  const notice=!replaced&&page.current?.notice;
+  const status=warning||(replaced?'已换地点，原链接资料不会带入':held?'资料与原卡不同，暂时只保留链接':notice)||
+    (count?'已填入 '+count+' 项，可直接修改':active?'正在补充公开资料，只填空白项':url?'链接将保留在地点卡里':'');
   const submit=already?'保存补充':busy?'先存到想去':'存到想去';
   const update=(patch:PlaceDetails)=>{edit(e=>({...e,...patch,...patch.provider!==undefined&&{catalog:patch.catalog}}));fail('')};
   const hasEdits=!!(place||selected||Object.keys(edits).length||album.edit.add.length);
@@ -169,9 +174,14 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
     if(!values.name?.trim()){fail('填个地点名就能先保存。');return}
     lock.current=true;save(true);fail('');
     try{
-      const saved=await saveTripPlace(note.id,{...scope,fields:values,target:place||target},
-        (page.loading||page.gallery)&&!held?page.read()?.then(result=>hasSourcePhotos?{...result,images:[]}:result):undefined,album.edit);
-      notify(placeTitle(saved)+(already?' 的资料已更新':' 已存到想去'));
+      const job=(page.loading||page.gallery)&&!held?page.read():undefined;
+      let pending=!!job;
+      const supplement=job?.then(result=>{
+        pending=false;
+        return hasSourcePhotos?{...result,images:[]}:result;
+      });
+      const saved=await saveTripPlace(note.id,{...scope,fields:values,target:place||target},supplement,album.edit);
+      notify(placeTitle(saved)+(already?' 的资料已更新':' 已存到想去')+(pending?'，正在后台继续解析':''));
       done(saved);
     }catch(e){lock.current=false;save(false);fail(message(e))}
   }
@@ -185,8 +195,8 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
       {!inline&&<input aria-label="更换地图链接" value={extra} onChange={e=>changeText(e.target.value)}/>}
       <header><strong>{link?.kind==='place'?link.place.label:'搜索结果'}</strong>
         <button type="button" className="qds-text" disabled={map.loading} onClick={map.retry}>重新读取</button></header>
-      <p role="status">{map.loading?'正在读取地图搜索结果…':candidates?.length?
-        '找到 '+candidates.length+' 个地点，选择一处查看资料和照片。':'暂时没有读到可核对的候选地点，请打开原图复制具体地点链接。'}</p>
+      <p role="status">{map.loading?<span className="qds-place-reading"><PlaceOrbit/>正在解析地图搜索结果</span>:map.error|| (candidates?.length?
+        '找到 '+candidates.length+' 个地点，选择一处查看资料和照片。':'暂时没有读到可核对的候选地点，请打开原图复制具体地点链接。')}</p>
       {candidates?.map(item=><button type="button" key={item.url} className="qds-map-result"
         onClick={()=>onMapPick?onMapPick(item.url):changeText(item.url)}>
         <i><Icon name={placeIcon(item.category,item.name)} size={19}/>
@@ -240,16 +250,17 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
       </label>}
       {!quick&&<CaptureLocation key={selected+pastes} fixed={!!(place||selected)} name={picked.name||''} kind={target?.point.kind||target?.kind||picked.category||candidate.category} local={target?.local}
         region={target?.region||studio.trip?.destination} address={field('address')} cover={album.items[0]}
+        reading={reading?reading+(picked.name?.trim()&&!already?'，可先保存':''):undefined}
+        linkPin={!!(notice&&input.coordinates&&picked.coordinates===input.coordinates&&edits.coordinates===undefined)}
         located={!!(field('coordinates')||picked.placeId||edits.provider===undefined&&target?.point.placeId)}
         change={update} pick={chooseLocation}/>}
-      {(!quick||album.items.length>0)&&<CapturePhotos album={album} loading={page.gallery} failed={page.current?.imageIssue}/>}
-      {(url||warning||active||count>0)&&<div className="qds-capture-status" role="status">
-        <span>{warning|| (page.loading?(link?'正在读取地图，可先保存':'正在读网页，可先保存'):replaced?'已换地点，原链接资料不会带入':held?'资料与原卡不同，暂时只保留链接':count?'已填入 '+count+' 项，可直接修改':
-          active?'正在补充公开资料，只填空白项':url?'链接将保留在地点卡里':'')}</span>
-        {(page.current===failed||!!link&&!!(page.current?.notice||page.current?.imageIssue))&&<button type="button" className="qds-text" onClick={page.retry}>重试</button>}
+      {(!quick||album.items.length>0)&&<CapturePhotos album={album} failed={page.current?.imageIssue}/>}
+      {!reading&&status&&<div className="qds-capture-status" role="status">
+        <span>{status}</span>
+        {!replaced&&!page.gallery&&(page.current===failed||!!link&&!!(notice||page.current?.imageIssue))&&<button type="button" className="qds-text" onClick={page.retry}>重试</button>}
         {held&&!replaced&&!warning&&<button type="button" className="qds-text" onClick={()=>confirm(true)}>仍用这份资料</button>}
       </div>}
-      {!replaced&&page.current?.notice&&<small className="qds-meta">{page.current.notice}</small>}
+      {held&&notice&&<small className="qds-meta">{notice}</small>}
       {!replaced&&link?.provider==='amap'&&link.kind==='place'&&link.place.parentPoi&&!verified&&
         <small className="qds-meta">{original.fields.coordinates?'已按同批路线的终点编号定位，坐标为近似值。':
           '链接指向「'+(link.place.parentLabel||'场所')+'」内的子地点，请核对具体名称后保存。'}</small>}

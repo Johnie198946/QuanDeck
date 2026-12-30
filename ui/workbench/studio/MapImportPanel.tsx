@@ -4,6 +4,7 @@ import {useRef,useState,type CSSProperties,type ReactNode} from 'react';
 import {AnimatePresence,motion,useIsPresent} from 'motion/react';
 import {useReducedEffects} from '../../../src/components/ui/useReducedEffects';
 import {LoadingDots} from '../../../src/components/ui/LoadingDots';
+import {PlaceOrbit} from '../../../src/components/ui/LoadingState';
 import {Icon} from '../../../src/components/ui/Icon';
 import {editStudio} from '../../../src/data/studioStore';
 import {placeClip} from '../../../src/data/tripPlaceCapture';
@@ -133,7 +134,8 @@ export function MapBatchTabs({batch,part,choose}:{batch:string[];part:number;cho
 export function MapImportWait({link,reading}:{link:MapLink;reading:MapReading}){
   return <section className="qds-import-wait" role="status" aria-busy={reading.loading}>
     {link.kind==='route'&&<strong>{routeTitle(link)}</strong>}
-    {reading.loading?<><span><LoadingDots/>{link.kind==='short'?'正在读取地图':join(link.kind==='route'&&link.mode?modeName[link.mode]:undefined,'正在获取路线')}</span>
+    {reading.loading?<>{link.kind==='short'?<span className="qds-place-reading"><PlaceOrbit/>正在解析地图链接</span>:
+      <span><LoadingDots/>{join(link.kind==='route'&&link.mode?modeName[link.mode]:undefined,'正在获取路线')}</span>}
       <div className="qds-ride-placeholder" aria-hidden="true"><i/><i/><i/></div></>:<>
       {reading.error}
       <button type="button" className="qds-text" onClick={reading.retry}>重试</button></>}

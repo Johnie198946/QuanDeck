@@ -216,7 +216,8 @@ export function readMapResult(input,raw={},guide){
   const photos=photoCandidates([...list(raw.images),...list(guide?.photos)],provider,name,url);
   const fields={name,category,address,intro,hours,transport:safe(raw.transport,260),fee:safe(raw.fee),placeId:point.placeId||match?.placeId,
     ...Number.isFinite(pin?.lat)&&Number.isFinite(pin.lon)&&{coordinates:pin.lat+', '+pin.lon}};
-  const notice=raw.partial?(provider==='google'?'地图仅显示部分内容，照片以本次可读取的为准。':'已保留链接中的地点信息。'):
+  const notice=provider==='google'&&raw.missingCover&&!photos.length?'地图封面暂未加载，已保留地点资料。':
+    raw.partial?(provider==='google'?'地图只提供了部分资料，已保留原链接。':'已保留链接中的地点信息。'):
     !raw.name&&!guide?'地图暂未返回详情，已保留链接中的信息。':undefined;
   return {...base,kind:'place',fields,notice,photos};
 }
