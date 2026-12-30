@@ -63,9 +63,8 @@ dialog.qds-original-reader[open]{width:min(590px,94vw);max-height:90dvh}
 .qds-original-reader .qds-dialog-scroll small{font-size:12.5px;color:var(--qr-muted)}
 @container(max-width:410px){.qds-originals .qds-heading{align-items:flex-start;flex-wrap:wrap}.qds-originals .qds-heading h2{font-size:22px}}
 
-.qds-trip-start .qds-pref button{min-height:28px}
-.qds-trip-start .qds-pref .qds-project-shortcut{white-space:nowrap}
-.qds-trip-start .qds-pref .qds-project-shortcut::before{content:'';width:1px;height:13px;background:var(--qr-line);margin-right:5px}
+.qds-trip-start .qds-project-shortcut{display:flex;align-items:center;gap:7px;min-height:28px;margin-top:7px;color:var(--qr-note);font-size:13px}
+.qds-trip-start .qds-project-shortcut:hover{color:var(--qr-ink)}
 .qds-originals .qds-actions{flex-wrap:wrap}
 dialog.qds-project-picker[open]{width:min(580px,94vw)}
 .qds-project-picker .qds-dialog-scroll{display:grid;align-content:start;gap:4px;max-height:min(52dvh,530px);overflow:auto}

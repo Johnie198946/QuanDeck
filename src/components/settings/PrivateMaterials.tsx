@@ -14,15 +14,15 @@ const canRead=(name:string)=>/\.(mp4|mov|mp3|m4a|wav|png|jpe?g|gif|webp|md|txt|c
 const login='请在「我的设置 → 数据管理 → 在线服务与加密同步」登录，查看自己上传的资料。';
 const errorOf=(e:unknown)=>e instanceof Error?e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/,''):'未能读取，请稍后重试。';
 
-export function PrivateMaterials({initial='',compact=false,inSettings=false}:{
-  initial?:string;compact?:boolean;inSettings?:boolean
+export function PrivateMaterials({initial='',inSettings=false}:{
+  initial?:string;inSettings?:boolean
 }){
   const [open,setOpen]=useState(false);
   if(!desktopHost()?.onlineCommand)return null;
   return <>
-    <button type="button" className={inSettings?'qd-btn ghost':compact?'qds-icon':'qds-btn'}
+    <button type="button" className={inSettings?'qd-btn ghost':'qds-btn'}
       aria-label="查找我的资料" title="查找我的资料" onClick={()=>setOpen(true)}>
-      <Icon name="folder" size={16}/>{!compact&&'我的资料'}
+      <Icon name="folder" size={16}/>我的资料
     </button>
     {open&&<Library initial={initial} close={()=>setOpen(false)}/>}
   </>;

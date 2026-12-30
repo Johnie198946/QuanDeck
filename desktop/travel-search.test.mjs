@@ -337,3 +337,96 @@ test('prefecture suffixes normalize only within closed public scope, preserving 
   assert.equal(logs.length,4);
   assert.equal(routeQuery('名古屋到岐阜市沿途有什么好玩的'),undefined);
 });
+
+test('manual catalogue search understands requests for more places without relaxing the chat rules',async()=>{
+  const sent=[];
+  const db={search(keys,signal,page){
+    sent.push({keys,page});
+    return fixtureCatalog.search(keys,signal,page);
+  }};
+  const find=(question,area='日本',page=0)=>queryPlaces(db,{kind:'catalog',question,area,page});
+  const kyoto=venueTopic('京都',[]);
+  for(const question of ['京都可玩地方再多一些','日本京都府京都市附近还有哪些值得去的？','想知道 Kyoto 有什么可玩的','京都还有没有更多地方']){
+    const batch=await find(question);
+    assert.equal(batch.city,'京都');
+    assert.equal(batch.rows.length,6);
+    assert.equal(batch.nextPage,1);
+    assert.deepEqual(sent.at(-1),{keys:[kyoto],page:0});
+  }
+  assert.equal(publicQuery('京都可玩地方再多一些'),undefined);
+  const first=await find('我还想要了解当地有没有更多','京都');
+  const second=await find('我还想要了解当地有没有更多','京都',1);
+  assert.deepEqual(sent.at(-1),{keys:[kyoto],page:1});
+  assert.equal(second.rows.length,6);
+  assert(second.rows.every(row=>!first.rows.some(p=>p.source===row.source)));
+  assert(first.rows.every(row=>row.region.includes('京都')&&row.point&&row.photo));
+  assert.equal((await find('还有啥好玩的','京都')).city,'京都');
+  assert.equal((await find('大阪附近的夜景呢？','京都')).city,'大阪');
+  assert.deepEqual(sent.at(-1).keys,[filterKey({city:'大阪',labels:['night']})]);
+  const quiet=await find('想看看京都还有哪些小众寺院');
+  assert(quiet.secluded&&quiet.rows.length);
+  assert.deepEqual(sent.at(-1).keys,[filterKey({city:'京都',labels:['temple'],secluded:true})]);
+  assert.equal((await find('我想找一下京都的清水寺')).rows[0].name,'清水寺');
+  assert.equal((await find('东京和京都还有什么好玩的？')).city,'东京、京都');
+  assert.deepEqual(sent.at(-1).keys,[venueTopic('东京',[]),kyoto]);
+  await find('中国广东深圳有什么好玩的');
+  assert.deepEqual(sent.at(-1).keys,[venueTopic('深圳',[])]);
+  assert.equal((await find('北京都有哪些公园？')).city,'北京');
+  assert.deepEqual(sent.at(-1).keys,[filterKey({city:'北京',labels:['garden']})]);
+});
+
+test('manual search distinguishes a local follow-up, an exclusion and the area around a public landmark',async()=>{
+  const sent=[];
+  const db={search(keys,signal,page){
+    sent.push({keys,page});
+    return fixtureCatalog.search(keys,signal,page);
+  }};
+  const find=(question,area='京都',page=0)=>queryPlaces(db,{kind:'catalog',question,area,page});
+  for(const question of ['我觉得AI推荐的不够，我还想要了解当地有没有更多','这附近还有什么值得去的景点','有更多当地的好去处吗？','除了你推荐的还有什么好玩的？','香港大阪往返，我想知道京都还有哪些好玩的']){
+    assert.equal((await find(question)).city,'京都');
+    assert.deepEqual(sent.at(-1).keys,[venueTopic('京都',[])]);
+  }
+  const excluded=await find('京都除了清水寺，还有什么好玩的？');
+  assert.equal(excluded.rows.length,5);
+  assert(excluded.rows.every(r=>r.name!=='清水寺'));
+  assert.deepEqual(sent.at(-1),{keys:[venueTopic('京都',[])],page:0});
+  const landmark=await find('我想看看清水寺');
+  const near=await find('京都清水寺附近还有什么好玩的？','东京');
+  assert.equal(near.city,'京都');
+  assert.equal(near.around,'清水寺');
+  assert.equal(near.rows.length,6);
+  assert(near.rows.every(r=>r.name!=='清水寺'&&r.point));
+  assert.deepEqual(sent.at(-1),{keys:[publicKey('near',landmark.rows[0].source)],page:0});
+  const next=await find('清水寺周围有哪些好玩的？','京都',1);
+  assert(next.rows.length&&next.rows.every(r=>!near.rows.some(p=>p.source===r.source)));
+  assert.equal(sent.at(-1).page,1);
+  const museums=await find('清水寺周边有哪些博物馆');
+  assert.deepEqual(museums.rows.map(row=>row.name),['京都国立博物馆']);
+  const count=sent.length;
+  assert((await find('除了火星以外还有哪里值得去？')).unrecognized);
+  assert((await find('附近有哪些温泉？','')).unrecognized);
+  assert.equal((await find('清水寺附近还有哪些景点','京都',4)).rows.length,0);
+  assert.equal(sent.length,count);
+});
+
+test('manual catalogue pages cannot forward text, invent a place, reuse a stale response or escape the service bounds',async()=>{
+  const sent=[];
+  const db={search(keys,signal,page){sent.push({keys,page});return {items:[]}}};
+  const base={kind:'catalog',question:'京都还有什么好玩的？',area:'日本'};
+  for(const question of ['火星还有什么好玩的？','不想去京都','https://example.org/京都','仅在本机查京都','我家附近的京都清水寺','京都验证码 123456','京都\n清水寺','京','京'.repeat(111)]){
+    assert.deepEqual((await queryPlaces(db,{...base,question})).rows,[],question);
+  }
+  for(const page of [-1,32,0.1,'1',true,null]){
+    assert.deepEqual((await queryPlaces(db,{...base,page})).rows,[]);
+  }
+  assert.deepEqual((await queryPlaces(db,{...base,kind:'suggest',page:1})).rows,[]);
+  assert.equal(sent.length,0);
+  const reply=await queryPlaces(db,{...base,page:31});
+  assert.equal(reply.nextPage,undefined);
+  assert.equal(reply.unavailable,undefined);
+  assert.deepEqual(sent,[{keys:[venueTopic('京都',[])],page:31}]);
+  assert((await queryPlaces({search(){throw Error('offline')}},base)).unavailable);
+  assert((await queryPlaces({search(){return {local:true,items:[]}}},base)).unavailable);
+  const invalid={search(keys){return {items:Array(7).fill({key:keys[0],atlas:1})}}};
+  assert((await queryPlaces(invalid,base)).unavailable);
+});

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {matchTripPlaces} from '../src/data/tripCatalog';
 import {linkOriginal,newOriginal} from '../src/data/tripMaterials';
 import {outlineScope,applyOutline,outlineWithCards,unappliedOutline} from '../src/data/tripOutline';
-import {missingTripCards} from '../src/data/tripPlaceScope';
+import {catalogArea,missingTripCards} from '../src/data/tripPlaceScope';
 import {newTripDay,newTripItem} from '../src/data/tripPlan';
 import {placeItem} from '../src/data/travelStudio';
 import {openBrief,tripBrief} from '../src/data/tripBrief';
@@ -67,6 +67,15 @@ import {mapCandidates,distanceKm,capturePlaces,tripShare} from '../src/data/trip
 const loose={...t,question:'我想过年去日本玩'};
 const undated={...s,seed:loose.question,turns:[loose],collected:[],trip:undefined};
 assert.equal(outlineScope(undated,loose)?.discovery,true);
+const manualTrip={...undated,trip:incomplete};
+const localTurn={...follow,question:'京都可玩地方再多一些',channel:'travel' as const,basedOnBrief:0};
+assert.equal(catalogArea({...manualTrip,turns:[loose,localTurn]}),'京都');
+for(const blocked of [
+  {...localTurn,tripOwner:'another trip'},{...localTurn,basedOnBrief:1},{...localTurn,stopped:true},
+  {...localTurn,question:'仅在本机看京都'},{...localTurn,question:'其他项目有京都吗'},
+  {...localTurn,question:'还有什么好玩的？'},{...localTurn,imageCount:1},
+])assert.equal(catalogArea({...manualTrip,turns:[loose,blocked]}),'日本');
+assert.equal(catalogArea({...undated,turns:[],seed:'去火星'}),'');
 const hirayu=mapCandidates('平湯温泉',[],undefined,5,[byName('平汤温泉')])[0];
 assert.equal(hirayu.name,'平汤温泉');
 // Start with an idea and a saved map pin. The pending lookup and the

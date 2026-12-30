@@ -1,0 +1,35 @@
+/* The search pill grows toward the title. Keep its trailing edge pinned
+   to the grid on both sides of the compact layout breakpoint. */
+.qds-work .qds-heading.qds-catalog-head{align-items:center;gap:10px;flex-wrap:nowrap}
+.qds-work .qds-catalog-head>.qds-idea-actions{margin-left:auto;flex:none}
+.qds-catalog-head>div:first-child{min-width:0}
+.qds-catalog-head:has([data-expanded].qds-catalog-search)>.qds-idea-actions{display:none}
+.qds-catalog-search{
+  flex:none;display:flex;align-items:center;width:84px;height:38px;border-radius:999px;
+  color:var(--qr-copy);background:var(--qr-hover);overflow:hidden
+}
+.qds-work .qds-catalog-search>.qds-action{flex:none;width:84px;min-height:38px;gap:7px}
+.qds-catalog-search[data-expanded]{margin-left:auto;width:min(368px,61%);padding-right:4px;box-shadow:inset 0 0 0 1px var(--qr-line)}
+.qds-catalog-search:focus-within{box-shadow:inset 0 0 0 1px var(--qr-muted)}
+.qds-work .qds-catalog-search[data-expanded]>.qds-action{width:38px;padding:0;color:var(--qr-muted);background:none}
+.qds-catalog-search[data-expanded]>.qds-action span,.qds-catalog-search input::-webkit-search-cancel-button{display:none}
+.qds-work .qds-catalog-search input{width:0;flex:1 1 auto;font-size:14px;outline:none;background:none;border:none;padding:0;height:100%}
+.qds-work .qds-catalog-search button:focus-visible{outline-offset:-3px}
+.qds-work .qds-catalog-search button.qds-icon{background:none;color:var(--qr-muted)}
+.qds-work .qds-catalog-search button.qds-round{min-height:30px;width:30px;background:var(--qr-ink);color:var(--qr-surface)}
+.qds-work .qds-catalog-search button.qds-round:disabled{color:var(--qr-muted);background:var(--qr-line)}
+.qds-catalog-hits>.qds-section-head{margin-bottom:12px}
+.qds-catalog-hits details{margin-top:20px}
+.qds-catalog-hits summary{color:var(--qr-muted);font-size:13px;padding:8px 0}
+@container(max-width:575px){
+  .qds-work .qds-ideas .qds-trip-start.qds-catalog-head{flex-wrap:wrap}
+  .qds-work .qds-catalog-head>.qds-idea-actions{order:1;flex:1 0 100%}
+  .qds-trip-start.qds-catalog-head>div:first-child{max-width:calc(100% - 96px)}
+}
+@container(max-width:470px){
+  .qds-catalog-head:has(.qds-catalog-search[data-expanded])>:first-child{display:none}
+  .qds-catalog-search[data-expanded]{width:100%}
+}
+@media(prefers-reduced-motion:no-preference){
+  html:not([data-motion="reduced"]) .qds-catalog-search{transition:width .28s var(--qds-ease),box-shadow .18s}
+}

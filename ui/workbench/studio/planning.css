@@ -36,8 +36,6 @@ dialog.qds-modal.qds-trip-setup[open] {width:min(508px,calc(100vw - 28px));borde
 .qds-ideas .qds-heading h2 {overflow-wrap:anywhere}
 .qds-work .qds-ideas .qds-trip-start{align-items:flex-start;gap:14px 18px;margin-bottom:20px}
 .qds-trip-start>div{min-width:0}
-.qds-trip-start .qds-pref{margin:7px 0 0}
-.qds-trip-start .qds-pref svg{flex:none}
 .qds-work .qds-trip-start>.qds-idea-actions{gap:10px;align-items:center}
 .qds-idea-collect{display:inline-flex;align-items:center;border-radius:999px;background:var(--qr-hover)}
 .qds-work .qds-trip-start .qds-idea-collect button{min-height:38px;padding-inline:14px}
@@ -57,12 +55,9 @@ dialog.qds-modal.qds-trip-setup[open] {width:min(508px,calc(100vw - 28px));borde
 .qds-trip-start+.qds-intent{background:none;padding:0 0 0 14px;border-radius:0;border-left:2px solid var(--qr-line);margin:0 0 20px;font-size:14px;color:var(--qr-muted)}
 .qds-trip-start+.qds-intent p{margin:0;font-size:14px;max-height:7.5em}
 .qds-trip-start+.qds-intent summary{cursor:pointer}
-.qds-pref,.qds-plan-actions,.qds-pref button,.qds-proposal,.qds-media-link,.qds-booking,.qds-booking>button:first-child,.qds-finish-row {
+.qds-plan-actions,.qds-proposal,.qds-media-link,.qds-booking,.qds-booking>button:first-child,.qds-finish-row {
   display:flex;gap:10px;align-items:center;min-width:0
 }
-.qds-pref {flex-wrap:wrap;color:var(--qr-note);margin:4px 0 22px;font-size:13px}
-.qds-pref button {gap:7px;overflow-wrap:anywhere;text-align:left}
-.qds-pref button:hover {color:var(--qr-sienna)}
 .qds-intent {padding:20px 22px;border-radius:16px;background:var(--qr-hover);margin-bottom:26px}
 .qds-intent p {white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75;margin:0 0 14px;font-size:15px;color:var(--qr-copy);max-height:12em;overflow:auto}
 .qds-plan-actions {flex:none;border-bottom:1px solid var(--qr-line);padding:8px clamp(15px,3.4cqw,38px);gap:8px}

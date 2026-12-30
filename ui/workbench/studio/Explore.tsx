@@ -1,6 +1,7 @@
 import {LoadingState} from '../../../src/components/ui/LoadingState';
 import {placeIcon} from '../../../src/data/maps/placeSymbol';
-import {PlaceTime,SavedTime} from './TimeRail';
+import {PlaceTime} from './TimeRail';
+import {useCatalogSearch} from './CatalogSearch';
 import {PrivateMaterials} from '../../../src/components/settings/PrivateMaterials';
 import {coverList} from '../../../src/data/placePreview';
 import {proposalPrompt} from './SuggestRoute';
@@ -76,7 +77,7 @@ export function PlaceTile({place,choose}:{place:StudioPlace;choose?:{label:strin
     {choose?<button type="button" className="qds-action qds-pick" aria-label={choose.label+' · '+place.name} onClick={choose.act}>
       {choose.label}<Icon name="chevron-right" size={13}/></button>:
       <button type="button" className="qds-round qds-add" aria-label={(pass?'添加停留 · ':camera?'查看已排机位 · ':visit?'调整安排':'安排')+place.name}
-        onClick={()=>camera?arrange(camera.item,camera.day):arrange(placeItem(place),pass?.day??fit?.day)}><Icon name={visit||camera?'calendar':'plus'} size={15}/></button>}
+        onClick={()=>camera?arrange(camera.item,camera.day):arrange(placeItem(place),pass?.day??fit?.day,undefined,undefined,place.added&&!visit?place:undefined)}><Icon name={visit||camera?'calendar':'plus'} size={15}/></button>}
   </article>;
 }
 
@@ -95,13 +96,14 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
   const {submit}=useTripSearch(word.trim()||'根据我们刚才的想法，再找 6 个合适的真实地点，不要重复。');
   const [rows,layout]=useState(!!memory.rows),[filter,find]=useState(memory.filter||'');
   const [narrow,show]=useState(!!filter);
-  const [history,recall]=useState(false),[round,pick]=useState(memory.round||'');
+  const [round,pick]=useState(memory.round||'');
+  const catalog=useCatalogSearch(PlaceTile);
   const rounds=[...studio.turns].reverse().filter(t=>!t.dismissed&&!t.stopped&&(t.result?.shape.places.length||t.candidates?.catalog?.ready));
   const current=rounds.find(t=>t.id===round)??(round===latest?searchTurn:undefined);
   useLayoutEffect(()=>{
     if(saved||!latest||seen.current===latest)return;
     seen.current=memory.latest=latest;
-    choose('');more(6);find('');show(false);pick(latest);recall(false);
+    choose('');more(6);find('');show(false);pick(latest);
   },[latest,saved,memory]);
   const ranked=useMemo(()=>{
     const batch=current?.result??current?.candidates;
@@ -115,9 +117,6 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
   },[places,current,studio]);
   const active=saved?places.filter(p=>studio.favorites.includes(p.key)):current?ranked.filter(p=>p.turn===round||p.rounds?.includes(round)):ranked;
   const regions=[...new Set(active.map(p=>p.region).filter(Boolean))];
-  // Mixed results can be reordered by a new batch. Only an explicit region
-  // or a single shared destination should narrow the private library.
-  const libraryRegion=regions.includes(group)?group:regions.length===1?regions[0]:'';
   const groups=regions.length>4?[...new Set(active.map(p=>p.kind).filter(Boolean))]:regions;
   const query=filter.trim().toLocaleLowerCase();
   const visible=active.filter(p=>(!group||!groups.includes(group)||p.region===group||p.kind===group)&&
@@ -136,30 +135,19 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
   useLayoutEffect(()=>{Object.assign(memory,{word,group,limit,round,rows,filter,keys:visible.map(p=>p.key)})},[memory,word,group,limit,round,rows,filter,visible]);
   function reset(){choose('');more(6);find('');show(false);pick('')}
   return <section className="qds-pad qds-explore">
-    <div className="qds-heading"><h2>{saved?'想去清单':'探索目的地'}</h2>
-      <div className="qds-actions">
-        {!saved&&<PrivateMaterials compact initial={libraryRegion.split('·').at(-1)?.trim()||''}/>}
-        {!saved&&<button className="qds-icon" type="button" title="查看来源" aria-label="查看来源" onClick={()=>go('sources')}><Icon name="link" size={16}/></button>}
-        {!saved&&<button className="qds-icon" title="探索记录" aria-label="探索记录" type="button" aria-expanded={history}
-          onClick={()=>recall(!history)}><Mark name="history" size={16}/></button>}
-        <button type="button" className="qds-btn" disabled={!visible.length} onClick={()=>go('map')}><Icon name="map" size={15}/>看地图</button>
-      </div>
+    <div className="qds-heading qds-catalog-head"><h2>{saved?'想去清单':'探索目的地'}</h2>
+      {saved?<button type="button" className="qds-btn" disabled={!visible.length} onClick={()=>go('map')}><Icon name="map" size={15}/>看地图</button>:catalog.field}
     </div>
+    {catalog.results??<>
     <VenueReview/>
-    {history&&<div className="qds-rounds">
-      {!rounds.length&&<p>找到的地点会按每次提问保存在这里。</p>}
-      {rounds.map(t=><button type="button" key={t.id} onClick={()=>{reset();pick(t.id);recall(false)}}>
-        <span>{t.question}</span><small>{(t.result??t.candidates)?.shape.places.length} 处</small>
-      </button>)}
-    </div>}
-    {!saved&&!travelPrompt&&<form className="qds-discover" onSubmit={e=>{
-      e.preventDefault();if(submit()){input('');reset();recall(false)}
+    {!saved&&!travelPrompt&&!catalog.expanded&&<form className="qds-discover" onSubmit={e=>{
+      e.preventDefault();if(submit()){input('');reset()}
     }}><Mark name="spark" size={16}/><input aria-label="说说想玩什么" value={word} onChange={e=>input(e.target.value)}
       placeholder="说说想找的，比如拍车机位、小众温泉、少走路…" maxLength={2800}/>
       <button className="qr-primary-action" disabled={busy}>{searching?'查找中':'帮我找'}<Icon name="arrow-right" size={14}/></button>
     </form>}
     {!saved&&current&&<div className="qds-section-head qds-scope">
-      <button className="qds-text" type="button" onClick={()=>{reset();recall(false)}}><Icon name="chevron-left" size={12}/>全部探索</button>
+      <button className="qds-text" type="button" onClick={reset}><Icon name="chevron-left" size={12}/>全部探索</button>
       <span>{current.expansion?'更多地点':current.question}</span>
     </div>}
     {!saved&&<MapRouteCards/>}
@@ -169,7 +157,6 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
       </div>
       <div className="qds-grid">{imported.slice(0,3).map(p=><PlaceTile key={p.key} place={p}/>)}</div>
     </section>}
-    <SavedTime places={places.filter(p=>studio.favorites.includes(p.key))}/>
     <TripRecheck scope={saved?'saved':'explore'} rows={venueChecks(list,saved?'saved':'explore')}
       feedback={!saved&&<TripFeedback view="explore"/>}>
       {active.length>0&&<div className="qds-filters">
@@ -179,7 +166,7 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
           {r&&groups!==regions&&<Icon name={placeIcon(r,r)} size={15}/>}{r||'全部'}{!r&&<span className="qds-total">{active.length}</span>}</button>)}
       </div>
       {narrow&&<input type="search" aria-label="在结果中找" placeholder="在结果中找" value={filter} autoFocus onChange={e=>find(e.target.value)}/>}
-      <button type="button" className="qds-icon" aria-label="筛选已找到的地点" aria-pressed={narrow} onClick={()=>{show(!narrow);find('')}}><Icon name="search" size={15}/></button>
+      <button type="button" className="qds-icon" aria-label="筛选已找到的地点" title="筛选已找到的地点" aria-pressed={narrow} onClick={()=>{show(!narrow);find('')}}><Icon name="sliders" size={15}/></button>
       <button type="button" className="qds-icon" aria-label={rows?'图片视图':'列表视图'} onClick={()=>layout(!rows)}><Icon name={rows?'picture':'list-bullets'} size={15}/></button>
       {saved&&<button type="button" className="qr-primary-action" disabled={busy} onClick={()=>ask('plan',proposalPrompt)}>排行程<Icon name="arrow-right" size={15}/></button>}
       </div>}
@@ -193,6 +180,7 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
       <h3>{active.length||!saved&&current?'没找到匹配的地点':saved?'把心动的地方先存起来':'先说说你期待的体验'}</h3>
       {active.length?<button type="button" className="qds-action" onClick={reset}>清除筛选</button>:saved?<><p>在探索里点爱心，喜欢的地点就会出现在这里。</p>
         <button type="button" className="qr-primary-action" onClick={()=>go('explore')}>去探索</button></>:current?<p>换个关键词，或返回全部探索查看之前的地点。</p>:<p>查到的地点会带上实景、玩法和路线。</p>}</div>}
+    </>}
   </section>;
 }
 

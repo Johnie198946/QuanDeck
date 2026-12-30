@@ -1695,6 +1695,10 @@ if (ownsInstance) app.whenReady().then(async () => {
       const {kind,question,area,food,anchor}=input;
       return readPlaces({kind,question,area,food:food===true,anchor});
     }
+    if(input.kind==='catalog'){
+      const {kind,question,area,page}=input;
+      return readPlaces({kind,question,area,page});
+    }
     if(!['suggest','material','near','guide'].includes(input.kind))return {rows:[]};
     const {kind,question,center,area,nearPage}=input;
     if(nearPage!==undefined&&(kind!=='near'||!Number.isInteger(nearPage)||nearPage<0||nearPage>3))return {rows:[]};

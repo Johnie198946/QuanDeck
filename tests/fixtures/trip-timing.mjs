@@ -59,16 +59,13 @@ export async function runRoute({page,b,tab,data,jobs,searches,calls,nav,live}){
   assert.match(await ideas.innerText(),/60–120 分钟/);
   await shot('01-route');
   await heart.click();
-  await ideas.locator('.qds-saved-time').filter({hasText:'1 处想去'}).waitFor();
+  await b('取消想去 · 中尊寺',ideas).first().waitFor();
   await b('想去 · 富冈制丝厂',ideas).first().click();
-  await ideas.locator('.qds-saved-time').filter({hasText:'2 处想去'}).waitFor();
-  assert.match(await ideas.locator('.qds-saved-time').innerText(),/2 小时.*3 小时 30 分.*路程另计/);
+  await b('取消想去 · 富冈制丝厂',ideas).first().waitFor();
   await b('想去 · 净土滨',ideas).first().click();
-  const path=ideas.locator('.qds-reference-path');
-  await path.locator('summary').click();
-  assert.match(await path.innerText(),live?/4 小时 17 分/:/4 小时/);
-  assert.equal(await path.locator('li').count(),4);
-  assert.match(await path.innerText(),/反向需另查/);
+  await b('取消想去 · 净土滨',ideas).first().waitFor();
+  assert.equal(await ideas.locator('.qds-saved-time,.qds-reference-path,.qds-pref').count(),0);
+  assert.match(await ideas.innerText(),/60–120 分钟/);
   if(live){
     await page.waitForFunction(()=>Array.from(document.querySelectorAll('.qds-ideas .qds-tile img')).filter(img=>img.naturalWidth>100).length>=3);
     console.log('visible first three photos by ms',Math.round(performance.now()-begin));

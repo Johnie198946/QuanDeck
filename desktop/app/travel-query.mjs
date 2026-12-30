@@ -606,6 +606,77 @@ export function browseQuery(value,scope=''){
   return {city,labels:labels.filter(t=>t!=='lunar'),secluded,explicit:!!named};
 }
 
+// Topic generation and local filtering of reviewed nearby cards share a vocabulary.
+const scenic=/山间|山谷|村落|村里|村内|山村|小村|村庄|温泉村|溪谷|山里|林间|河谷|分散|田野|山脚|小镇|小巷|静谧|僻静|偏远/u;
+const nounHints={
+  temple:/神社|寺庙|寺院|神庙|古寺|佛寺/,
+  food:/餐厅|餐馆|小吃|美食|料理|食堂|咖啡|甜点|小摊/,
+  museum:/博物馆|博物院/,art:/美术馆|画廊|艺术馆|艺术展|艺术中心/,
+  garden:/园林|花园|庭园|公园|庭院/,hiking:/步道|徒步|登山/,
+  snow:/积雪|雪岭|白雪|玩雪|雪景|冬雪|赏雪|雪山|雪地|滑雪|雪场|雪后|雪中/,
+  shortwalk:/站前广场|车站旁|车站直连|站内|车站相接|站前的街景|车站紧邻/,
+  rail:/铁路摄影|只见线|只见站|拍火车|行车机位|铁道摄影|桥上.{0,8}列车|列车.{0,8}构图/,photo:/摄影|取景|拍摄|机位|拍照/,
+};
+function fitsTheme(row,label,text){
+  // A mention such as “禁止露营” or “离开景区” is not a designation.
+  if(row.tags?.includes(label))return true;
+  if(['camp','hotspot','scenic','nature'].includes(label))return false;
+  if(label==='onsen')return row.kind==='温泉'&&!/瀑布|地狱|喷气口|长廊|观赏泉/.test(row.name+row.play);
+  const re=nounHints[label]??themes.find(([name])=>name===label)?.[1];
+  return !!re&&text.search(re)!==-1;
+}
+
+const themesToCheck=[...themes.map(([id])=>id).filter(t=>t!=='lunar'),'shortwalk'];
+export function catalogTraits(row){
+  const text=[row.kind,row.name,row.play,row.reason].join('·');
+  return {labels:themesToCheck.filter(t=>fitsTheme(row,t,text)),
+    secluded:row.tags?row.tags.includes('quiet'):scenic.test(text)};
+}
+
+// Only the explicit catalogue search accepts conversational filler around
+// a known area. Do not relax the classifiers for chat or contribution.
+export function catalogQuery(value,scope=''){
+  const line=normalizeScope(value).replace(/^[^,。!?]{2,24}(?:往返|来回|进出)[,。]\s*/u,
+    (leg,_,whole)=>publicAreas(whole.slice(leg.length)).length?'':leg);
+  const areas=publicAreas(line);
+  const cities=[...new Set(areas.filter(a=>a.city!==a.country||!areas.some(b=>b.country===a.country&&b.city!==a.city))
+    .map(a=>a.city))].filter(city=>!areas.some(a=>localParents.get(a.city)===city));
+  const exact=atlasLabel(line);
+  if(exact)cities.splice(0,cities.length,canonical(broad.get(exact)??exact));
+  if(cities.length>4)return;
+
+  // Resolve subjects separately so “京都还有没有更多小众寺院” keeps
+  // both the explicit destination and the same filters as the map.
+  const subject=line.replace(placePattern,' ').replace(/滑雪场?|雪场/gu,'玩雪')
+    .replace(/不太热门|不那么热门|没那么热门|不太出名|人少一点|人比较少|更小众/gu,'小众')
+    .replace(/好吃的餐厅|好吃的?|地道(?:的)?美食|餐厅|餐馆|当地美食/gu,'美食')
+    .replace(/泡湯|溫泉|秘[汤湯]/gu,'温泉').replace(/庭院|庭园/gu,'园林');
+  const secluded=quiet.test(subject)||quiet.test(line);
+  const labels=[];
+  let rest=subject;
+  for(const [name,pattern] of themes){
+    if(name==='lunar')continue;
+    const next=stripInterest(rest,name,pattern);
+    if(next!==rest)labels.push(name);
+    rest=next;
+  }
+  if(labels.length>3)return;
+  if(!cities.length){
+    // A bare “当地还有什么？” can inherit a trip. Never substitute
+    // the trip for an unknown destination such as “火星还有什么？”.
+    const residual=rest.replace(preference,'')
+      .replace(/(?:我觉得|感觉)?(?:ai|你|之前|刚才)?推荐的?(?:地点|景点|地方)?(?:还?不够多?|太少了?|都看过了?)/giu,'')
+      .replace(/(?:还)?(?:没有|没|已经|已)?(?:被)?推荐过的?|(?:你|之前|刚才|上次)?(?:推荐|提到)的|(?:这|那)(?:里|边|附近|一带)|当地|本地|附近|周边|周围|一带/gu,'')
+      .replace(/还有没有|有没有|还有|其他|其它|别的|更多|再多|再来|再给|多一[点些]|能不能|有啥|啥|好玩的?|可玩|可去|能|还|再|多|搜搜|搜|查|逛|啊|有(?=什|哪|啥|的|好|更|吗|呢|[?。]|$)/gu,'')
+      .replace(filler,'').replace(separators,'');
+    if(residual||!labels.length&&!secluded&&!/当地|这里|这边|本地|附近|周边|周围|地方|玩|景点|去哪|去处|更多|别的|再多|推荐/.test(line))return;
+    const city=areaOf(scope);
+    if(!city)return;
+    cities.push(city);
+  }
+  return {cities,labels,secluded,explicit:!!areas.length};
+}
+
 // A bare subject can be an ordinary note. Require an expressed search or
 // travel action at a general entry; an existing travel view needs no verb.
 export function asksForPlaces(value){

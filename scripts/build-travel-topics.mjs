@@ -1,28 +1,9 @@
 // Run on the reviewed public export only. No venue data is distributed to the client.
 import {writeFileSync,readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
-import {articleAlias,interests,textKey,themes} from '../desktop/app/travel-query.mjs';
+import {catalogTraits,interests,textKey} from '../desktop/app/travel-query.mjs';
 import {venueTopic} from '../desktop/app/travel-topics.mjs';
 import {publicKey,filterKey,mark,spelling,venueIdentity} from '../desktop/app/travel-place-keys.mjs';
-
-const scenic=/山间|山谷|村落|村里|村内|山村|小村|村庄|温泉村|溪谷|山里|林间|河谷|分散|田野|山脚|小镇|小巷|静谧|僻静|偏远/u;
-const nounHints={
-  temple:/神社|寺庙|寺院|神庙|古寺|佛寺/,
-  food:/餐厅|餐馆|小吃|美食|料理|食堂|咖啡|甜点|小摊/,
-  museum:/博物馆|博物院/,art:/美术馆|画廊|艺术馆|艺术展|艺术中心/,
-  garden:/园林|花园|庭园|公园|庭院/,hiking:/步道|徒步|登山/,
-  snow:/积雪|雪岭|白雪|玩雪|雪景|冬雪|赏雪|雪山|雪地|滑雪|雪场|雪后|雪中/,
-  shortwalk:/站前广场|车站旁|车站直连|站内|车站相接|站前的街景|车站紧邻/,
-  rail:/铁路摄影|只见线|只见站|拍火车|行车机位|铁道摄影|桥上.{0,8}列车|列车.{0,8}构图/,photo:/摄影|取景|拍摄|机位|拍照/,
-};
-function fitsTheme(row,label,text){
-  // A mention such as “禁止露营” or “离开景区” is not a designation.
-  if(row.tags?.includes(label))return true;
-  if(['camp','hotspot','scenic','nature'].includes(label))return false;
-  if(label==='onsen')return row.kind==='温泉'&&!/瀑布|地狱|喷气口|长廊|观赏泉/.test(row.name+row.play);
-  const re=nounHints[label]??themes.find(([name])=>name===label)?.[1];
-  return !!re&&text.search(re)!==-1;
-}
 
 function distance([x,y],[u,v]){
   const rad=Math.PI/180;
@@ -47,7 +28,6 @@ export function buildTopics(venues){
     allowed.add(key.slice(0,32));
     return key;
   }
-  const themesToCheck=[...themes.map(([id])=>id).filter(t=>t!=='lunar'),'shortwalk'];
   const shared=new Set(),paths=new Set();
   const mapped=venues.filter(r=>r.point&&!r.guideOnly);
   for(const row of venues){
@@ -83,8 +63,7 @@ export function buildTopics(venues){
       for(const {p,km} of close.slice(0,24))index(near,p,-km);
     }
     const text=[row.kind,row.name,row.play,row.reason].join('·');
-    const labels=themesToCheck.filter(t=>fitsTheme(row,t,text));
-    const quiet=row.tags?row.tags.includes('quiet'):scenic.test(text);
+    const {labels,secluded:quiet}=catalogTraits(row);
     const calm=Number(/村里|村内|温泉村|分散|小村|溪谷|僻静/.test(text))*4+
       Number(/山里|山间|林间|山谷|河谷/.test(text))*2;
     for(const tags of combinations(labels)){

@@ -168,10 +168,6 @@ dialog.qds-modal.qds-stop-editor{width:min(440px,calc(100vw - 32px))}
 .qds-work .qds-explore .qds-scope{justify-content:start;gap:12px;min-height:29px;font-size:13px;margin:0 0 15px}
 .qds-scope>span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0;color:var(--qr-muted)}
 .qds-work .qds-scope button{padding:2px 3px;min-height:29px;color:var(--qr-copy);flex:none;font-size:12px}
-.qds-rounds{margin-bottom:14px;max-height:218px;background:var(--qr-canvas);border-radius:15px;overflow:auto;padding:10px}
-.qds-rounds button{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:10px;width:100%;text-align:left}
-.qds-rounds :is(span,p){font-size:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.qds-rounds small{flex:none;margin-left:8px}
-.qds-rounds button:hover{background:var(--qr-hover)}
 .qds-filters{display:flex;align-items:center;gap:5px;justify-content:end}
 .qds-filters .qds-pills{flex:1}
 .qds-work :is(.qds-filters,.qds-book-head) .qds-pills{gap:3px;padding:3px;margin-left:-3px}

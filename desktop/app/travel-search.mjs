@@ -2,16 +2,42 @@ import {readFileSync} from 'node:fs';
 import {readTravelPage} from './online-client.mjs';
 import {publicVenuePage,selection,visitNotes} from './travel-catalog.mjs';
 import {filterKey,permitSearch,venueIdentity} from './travel-place-keys.mjs';
-import {freshPlace,areaOf,atlasLabel,browseQuery,destinationArea,stopName,textKey,routeQuery} from './travel-query.mjs';
+import {freshPlace,areaOf,atlasLabel,browseQuery,catalogQuery,catalogTraits,destinationArea,stopName,textKey,routeQuery} from './travel-query.mjs';
 import {stopLabels,visitCard} from './travel-visit.mjs';
-import {travelTopics,wantsPlaces} from './travel-topics.mjs';
+import {travelTopics,venueTopic,wantsPlaces} from './travel-topics.mjs';
 
 let gate;
 function permissions(){
   return gate??=permitSearch(JSON.parse(readFileSync(new URL('./travel-search-allow.json',import.meta.url),'utf8')));
 }
+function catalogPlan(question,area){
+  // Excluding a known landmark filters the local result set. The service
+  // receives the destination key, never the exclusion or the sentence.
+  question=question.replace(/除了(?:你|刚才|之前|已经|已|上面|刚刚|这些|推荐|介绍|提到|过|的|地方|地点|景点)+(?:以外|之外)?(?=[,，]|还有|还能|还可以)/u,'');
+  let exclude;
+  if(question.includes('除了')){
+    const part=question.match(/除了\s*(.{2,48}?)(?:以外|之外|[，,]|(?=还有|还能|还可以))/u);
+    exclude=part&&gate.approved('name',stopName(part[1]));
+    if(!exclude)return;
+    question=question.replace(part[0],'');
+  }
+  const query=catalogQuery(question,area);
+  const literal=gate.approved('name',stopName(question));
+  const names=literal?[literal]:gate.mentions(question).slice(0,4);
+  if(names.length&&!atlasLabel(question)&&!browseQuery(question,area)){
+    const city=query?.explicit&&query.cities.length===1?query.cities[0]:undefined;
+    const nearby=names.length===1&&question.match(/(?:附近|周边|周围|一带|旁边)(.*)/u);
+    return {keys:names,city,named:true,preferred:areaOf(area),nearby,exclude};
+  }
+  if(!query)return;
+  const {cities,labels,secluded}=query;
+  const topics=cities.map(city=>({city,key:labels.length||secluded?
+    filterKey({city,labels,secluded}):venueTopic(city,[])}));
+  return {keys:topics.map(t=>t.key),topics,city:cities.join('、'),labels,secluded,exclude};
+}
+
 function plan({question,area='',kind='chat',center}){
-  if(!['chat','suggest','material','near','guide'].includes(kind)||typeof question!=='string'||
+  if(!['chat','suggest','material','near','guide','catalog'].includes(kind)||typeof question!=='string'||
     question.length>(kind==='material'?50000:110)||typeof area!=='string'||area.length>640)return;
   // This file only permits public tokens. It has no venue, coordinate,
   // ranking or mapping to a result. Only the HTTPS response supplies rows.
@@ -32,6 +58,10 @@ function plan({question,area='',kind='chat',center}){
   if(kind==='material')return {keys:gate.mentions(question),limit:16};
   const q=question.trim();
   if(q.length<2)return;
+  if(kind==='catalog'){
+    if(/[\r\n@]|https?:|本机|个人资料|密码|验证码|密钥|电话|住址|我家|[0-9]{7}|不要去|不想去|不去|别去|排除|避开|不要推荐/iu.test(question))return;
+    return catalogPlan(q,area);
+  }
   const route=routeQuery(q);
   if(route){
     const topics=[...new Set(route)].map(city=>travelTopics(city+'旅行攻略')?.[0]);
@@ -83,6 +113,45 @@ function reviewed(items,keys,city,seen){
   return rows;
 }
 
+// One explicit page per read. Only the approved public keys and page
+// reach the service. Known/dismissed places stay on the user's device.
+async function catalogPage(catalog,spec,stop,page){
+  if(!spec.nearby)return catalogRows(catalog,spec,stop,page);
+  // Resolve the public landmark first. Never pick a centre when a name
+  // describes multiple branches. Nearby pages use the map's existing keys.
+  if(page>3)return {rows:[]};
+  const found=await catalogRows(catalog,spec,stop,0);
+  const center=found.rows.length===1&&!found.nextPage&&found.rows[0];
+  const key=center?.point&&gate.approved('near',center.source);
+  if(!key)return {...found,rows:[],nextPage:undefined};
+  stop.throwIfAborted();
+  const nearby=await catalogRows(catalog,{keys:[key],exclude:spec.exclude},stop,page);
+  const city=areaOf(center.region);
+  const filters=catalogQuery(spec.nearby[1],city);
+  const rows=nearby.rows.filter(row=>{
+    if(!row.point||row.source===center.source)return false;
+    if(!filters)return true;
+    const traits=catalogTraits(row);
+    return (!filters.secluded||traits.secluded)&&filters.labels.every(t=>traits.labels.includes(t));
+  });
+  return {rows,city,around:center.name,named:true,nextPage:page<3?nearby.nextPage:undefined};
+}
+
+async function catalogRows(catalog,spec,stop,page){
+  const {keys,topics,city,named,preferred,labels,secluded,exclude}=spec;
+  const result=await catalog.search(keys,stop,page);
+  if(result?.local||!Array.isArray(result?.items)||result.items.length>keys.length*6)throw Error('Invalid catalogue');
+  const groups=keys.map((key,i)=>reviewed(result.items,[key],topics?.[i].city||city));
+  const rows=[];
+  for(let i=0;i<6;i++)for(const group of groups)if(group[i])rows.push(group[i]);
+  const more=page<31&&keys.some(key=>result.items.filter(r=>r?.atlas===1&&r.key===key).length===6);
+  const allowed=exclude?rows.filter(r=>![r.name,r.local].some(s=>s&&gate.approved('name',stopName(s))===exclude)):rows;
+  const scoped=preferred&&allowed.filter(row=>row.region.split('·').includes(preferred));
+  const found=scoped?.length?scoped:allowed;
+  return {rows:found,city:city||(named&&found.length===1?areaOf(found[0].region):undefined),
+    named,labels,secluded,...more&&{nextPage:page+1}};
+}
+
 // Preserve direction even on loops. Rotate the first results across regions
 // so the first visible row covers the route, then continue from the same set
 // of keys on More. Never fill an absent region with a neighbouring one.
@@ -108,12 +177,14 @@ async function alongRoute(catalog,{route,topics,keys},stop,seen){
 // additional pages. Distinguish a miss from loss of connectivity.
 export async function queryPlaces(catalog,request,signal,seen,onLookup){
   signal?.throwIfAborted();
+  const page=request?.page;
+  if(page!==undefined&&(request.kind!=='catalog'||!Number.isInteger(page)||page<0||page>31))return {rows:[]};
   const labels=request?.kind==='visit'&&stopLabels(request);
   if(request?.kind==='visit'&&!labels)return {rows:[]};
   if(labels)permissions();
   const approved=labels&&gate.approved('visit',labels);
   const spec=approved?{keys:[approved]}:request&&plan(labels?{...request,kind:'suggest'}:request);
-  if(!spec?.keys.length)return {rows:[]};
+  if(!spec?.keys.length)return request?.kind==='catalog'?{rows:[],unrecognized:true}:{rows:[]};
   onLookup?.();
   const {keys,limit=6}=spec;
   const {nearPage}=request;
@@ -122,6 +193,7 @@ export async function queryPlaces(catalog,request,signal,seen,onLookup){
   if(!catalog)return failure;
   try{
     return await readTravelPage(signal,async stop=>{
+      if(request.kind==='catalog')return catalogPage(catalog,spec,stop,page??0);
       if(labels){
         const batch=keys.slice(0,4);
         const result=await catalog.search(batch,stop);

@@ -3,7 +3,7 @@ import {useMemo,useRef} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {publicImageLink} from '../../../src/data/publicImageLink';
 import {clockLabel} from '../../../src/data/travelTime';
-import {durationText,type previewTimes,nextOpenDay,selectionTime,selectedConnection,timeFix,timeHints,timelineFor,timingOn,
+import {durationText,type previewTimes,nextOpenDay,timeFix,timeHints,timelineFor,timingOn,
   type TimingAlert,type TimingResult} from '../../../src/data/tripTiming';
 import type {ReferenceTrip} from '../../../desktop/app/travel-timing.mjs';
 import type {VenueTiming} from '../../../src/data/tripAtlas';
@@ -51,9 +51,9 @@ function Rail({value,focus}:{value:TimingResult;focus?:string}){
   </>;
 }
 
-function PathDetails({route,compact=false}:{route:ReferenceTrip;compact?:boolean}){
+function PathDetails({route}:{route:ReferenceTrip}){
   return <details className="qds-reference-path">
-    <summary>{!compact&&'路线示例 · '}{route.stops[0]} → {route.stops.at(-1)}　约 {durationText(route.minutes)}{!compact&&route.timed?'，另计换乘':''}</summary>
+    <summary>{route.stops[0]} → {route.stops.at(-1)}　约 {durationText(route.minutes)}</summary>
     <ol>{route.legs.map(a=><li key={a.from}>
       <a href={publicImageLink(a.source)} target="_blank" rel="noreferrer">{a.from} → {a.to}</a>
       <span><Icon name={journeyIcon[a.mode]} size={14}/> {a.line||({train:'铁路',bus:'巴士',boat:'船',car:'驾车',walk:'步行'} as const)[a.mode]} · {durationText(a.minutes)}</span>
@@ -69,7 +69,7 @@ function TimingNote({item}:{item:TimingAlert}){
     <div className="qds-rail-note" data-level={level}>
       {delta>0?'这条走法还差 '+durationText(delta):'扣除路程后余 '+durationText(-delta)}{path.timed?'，未计等车和换乘。':''}
     </div>
-    <PathDetails route={path} compact/>
+    <PathDetails route={path}/>
   </div>;
 }
 
@@ -103,22 +103,6 @@ export function PlaceTime({place,date='',full=false}:{place:StudioPlace;date?:st
     <strong>时间参考</strong>
     {hints.map(h=><div key={h}>{h}</div>)}
     {!!info?.access?.length&&<small>交通只计所列区间，候车和其余路段另算。</small>}
-  </div>;
-}
-
-export function SavedTime({places}:{places:StudioPlace[]}){
-  const {pace}=useStudio();
-  const value=selectionTime(places);
-  if(!value.total)return null;
-  const ref=selectedConnection(places);
-  return <div className="qds-saved-time" role="status">
-    <Icon name="clock" size={15}/>
-    <div><span><b>{value.total} 处想去</b>{value.label&&' · '+value.label}
-      {value.pending?' · '+(value.known?'另 '+value.pending+' 处':'')+'停留待核':''}
-      {value.total>1&&!ref?' · 路程另计':''}</span>
-      {ref&&<PathDetails route={ref}/>}
-      {pace?.selection&&!pace.selection.startsWith('已记下')&&<span className="qds-saved-advice">{pace.selection}</span>}
-    </div>
   </div>;
 }
 

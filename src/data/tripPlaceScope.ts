@@ -4,9 +4,9 @@ import {outsideTrip,sameTripRequest} from './tripContinuity';
 import type {Studio,StudioTurn} from './travelStudio';
 
 const safe=(q:string)=>q&&!hasSecret(q)&&!outsideTrip(q)&&!isLocalOnly(q);
-const plain=(t:StudioTurn)=>['ideas','explore','consult'].includes(t.mode)&&
+const plain=(t:StudioTurn,manual=false)=>['ideas','explore','consult'].includes(t.mode)&&
   !t.stopped&&!t.dismissed&&!t.error&&!t.reference&&!t.workspace&&!t.direct&&!t.media&&!t.imageCount&&!t.originalId&&
-  !t.work&&!t.operation&&!t.channel&&!t.bookingFor&&!t.replyTo&&!t.interpret&&!t.continuation&&!t.impact;
+  !t.work&&!t.operation&&(!t.channel||manual&&t.channel==='travel')&&!t.bookingFor&&!t.replyTo&&!t.interpret&&!t.continuation&&!t.impact;
 
 // Resolve a local filter only from this trip's own words. Never use a
 // generated answer, a project title, an attachment or an imported note.
@@ -26,6 +26,20 @@ export function tripSearchArea(s:Studio){
   }
   // An unknown destination is not permission to drop the requested area.
   return /想去|打算去|准备去|计划去/.test(s.seed)&&!/^我?想去(?:小众|冷门)?温泉[。！]?$/u.test(s.seed)?s.seed:'';
+}
+
+// For an explicit “当地” search, a recent destination named by the
+// traveller is more useful than the country on the cover. Never inherit
+// generated prose, another project, or a turn from before an edit.
+export function catalogArea(s:Studio){
+  if(s.kind!=='travel')return '';
+  for(let i=s.turns.length-1;i>=0;i--){
+    const turn=s.turns[i];
+    if(!sameTripRequest(s,turn)||!plain(turn,true)||turn.expansion||!safe(turn.question))continue;
+    const area=areaOf(turn.question);
+    if(area)return area;
+  }
+  return areaOf(tripSearchArea(s));
 }
 
 // A validated plan may reuse only exact public visits from its completed

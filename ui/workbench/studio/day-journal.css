@@ -77,9 +77,8 @@
 .qds-day-notice>span{min-width:0;flex:1 1 195px;overflow-wrap:anywhere}
 .qds-day-notice>svg{color:var(--qr-forest)}
 .qds-day-notice[data-urgent]{background:var(--qr-peach)}
-.qds-day-notice[data-urgent]>svg,.qds-saved-time .qds-saved-advice{color:var(--qr-sienna)}
+.qds-day-notice[data-urgent]>svg{color:var(--qr-sienna)}
 .qds-work .qds-day-notice button{font-size:12px;min-height:32px;background:var(--qr-surface);padding:5px 11px;border-radius:99px;margin-left:auto}
-.qds-saved-time .qds-saved-advice{display:block;margin-top:4px;font-size:13px}
 @container journal (max-width:489px){
   .qds-day-path{--at:70px;--step:8px;--ring:8px}
   .qds-work .qds-day-path .qds-slot-info .qds-visual{width:clamp(50px,15cqi,70px);aspect-ratio:1.05;border-radius:10px}
@@ -105,7 +104,7 @@
 @keyframes qds-day-connect{from{transform:scaleY(0)}to{transform:scaleY(1)}}
 @media(prefers-reduced-motion:no-preference){
   html:not([data-motion=reduced]) {
-    & .qds-day-notice,& .qds-saved-advice,& .qds-trip-update>span,& .qds-saved-detail small[data-planned]{animation:qds-day-suggestion .28s var(--qr-in)}
+    & .qds-day-notice,& .qds-trip-update>span,& .qds-saved-detail small[data-planned]{animation:qds-day-suggestion .28s var(--qr-in)}
     & .qds-visit-clock::before{animation:qds-day-connect .38s var(--qr-in)}
     & .qds-run .qds-slot-info img{transition:transform .5s var(--qr-in)}
     & .qds-run .qds-slot-info:is(:hover,:focus-visible) img{transform:scale(1.055)}

@@ -1,6 +1,6 @@
 import {timeRefs} from '../../desktop/app/travel-timing.mjs';
-import {articleAlias as article,freshPlace as fresh,textKey as clean} from '../../desktop/app/travel-query.mjs';
-import type {AtlasRow} from './tripAtlas';
+import {areaOf,articleAlias as article,freshPlace as fresh,textKey as clean} from '../../desktop/app/travel-query.mjs';
+import {lookupTripPlaces,type AtlasReader,type AtlasReply,type AtlasRow} from './tripAtlas';
 import {pastedShare,shareSite} from './notePaste';
 import {publicImageLink} from './publicImageLink';
 import {hasSecret} from './chat/privacy';
@@ -51,6 +51,62 @@ function existingRow(row:AtlasRow,current:StudioPlace[]){
 }
 export function atlasPlace(row:AtlasRow,current:StudioPlace[]){
   if(fresh(row))return existingRow(row,current)??fromRow(row);
+}
+
+// A search is a temporary view. Reuse existing card identities even if
+// a recommendation spells the same area as 日本·京都府·京都市.
+function catalogMatch(row:AtlasRow,places:StudioPlace[]){
+  const region=areaOf(row.region);
+  // 「京都岚山」 and 「岚山」 may both be used in the same conversation.
+  // Only strip a confirmed regional prefix. Respect private pins, exact
+  // coordinates and conflicting public sources before matching a label.
+  const local=(value:string)=>{
+    const name=clean(value);
+    return region&&name.startsWith(region)&&name.length>=region.length+2?name.slice(region.length):name;
+  };
+  const labels=[row.name,row.local].filter(Boolean).map(local);
+  const matches=places.filter(p=>{
+    const {openSource,lat,lon,personalPin}=p.point;
+    if(personalPin||p.capture?.pin||openSource&&openSource!==row.source)return false;
+    if(row.point&&lat!=null&&lon!=null&&Math.hypot(lat-row.point[1],lon-row.point[0])>.0005)return false;
+    if(row.point&&openSource===row.source)return true;
+    return [p.name,p.local].some(name=>name&&labels.includes(local(name)))&&
+      (p.region===row.region||region&&areaOf(p.region)===region);
+  });
+  if(matches.length===1)return matches[0];
+}
+
+export type CatalogBatch={
+  fresh:StudioPlace[];known:StudioPlace[];nextPage?:number;
+  city?:string;around?:string;filtered?:boolean;unavailable?:boolean;unrecognized?:boolean;
+};
+
+export async function searchCatalog(question:string,area:string,places:StudioPlace[],read:AtlasReader|undefined,
+  active:()=>boolean,prior?:CatalogBatch):Promise<CatalogBatch>{
+  const freshPlaces=[...prior?.fresh??[]],known=[...prior?.known??[]];
+  let page=prior?.nextPage??0;
+  const target=freshPlaces.length+6;
+  let batch:CatalogBatch={...prior,fresh:freshPlaces,known,unavailable:false};
+  // A whole first page may be in the conversation already. Fetch the
+  // next one directly, bounded by the service's 32-page limit.
+  while(active()&&page<=31){
+    const reply:AtlasReply=await lookupTripPlaces({kind:'catalog',question,area,page},read);
+    if(!active())break;
+    if(reply.unavailable)return {...batch,nextPage:page,unavailable:true};
+    if(reply.unrecognized)return {...batch,unrecognized:true};
+    for(const row of reply.rows){
+      if(!fresh(row)||catalogMatch(row,freshPlaces)||catalogMatch(row,known))continue;
+      const old=catalogMatch(row,places);
+      if(old)known.push(old);
+      else freshPlaces.push(fromRow(row));
+    }
+    const nextPage=page<31&&reply.nextPage===page+1?page+1:undefined;
+    batch={fresh:freshPlaces,known,nextPage,city:reply.city,around:reply.around,
+      filtered:!!(reply.labels?.length||reply.secluded||reply.named)};
+    if(nextPage===undefined||freshPlaces.length>=target)break;
+    page=nextPage;
+  }
+  return batch;
 }
 
 export function matchTripPlaces(text:string,current:StudioPlace[],exact=false,rows:AtlasRow[]=[]){

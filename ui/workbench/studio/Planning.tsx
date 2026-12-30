@@ -1,8 +1,8 @@
 import {LoadingState} from '../../../src/components/ui/LoadingState';
 import {LoadingDots} from '../../../src/components/ui/LoadingDots';
 import {routeQuery} from '../../../desktop/app/travel-query.mjs';
-import {SavedTime} from './TimeRail';
-import {useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {useCatalogSearch} from './CatalogSearch';
+import {Activity,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDialog';
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
@@ -27,7 +27,8 @@ import {SuggestRoute} from './SuggestRoute';
 import {TripFinder} from './TripFinder';
 
 export function Ideas(){
-  const {places,studio,plan,go,brief,ask,busy,job,jobs,mapPlaces,capturePlace}=useStudio();
+  const {places,studio,plan,go,ask,busy,job,jobs,mapPlaces,capturePlace}=useStudio();
+  const catalog=useCatalogSearch(PlaceTile);
   const panel=useRef<HTMLElement>(null);
   const [created,reveal]=useState<StudioPlace>();
   const focused=useRef<StudioPlace>(undefined);
@@ -87,14 +88,8 @@ export function Ideas(){
       const text=dropText(e);
       if(files.length||text){e.preventDefault();capturePlace({text,files,saved:reveal})}
     }}>
-    <div className="qds-heading qds-trip-start">
-      <div><h2>{title}</h2>
-        <div className="qds-pref"><button type="button" onClick={brief} title="修改条件" aria-label="修改条件"><Icon name="calendar" size={14}/>
-          {[setup.when,setup.days&&!setup.when?.includes(setup.days+' 天')?setup.days+' 天':'',setup.companions].filter(Boolean).join(' · ')||'添加日期与同行人'}
-          <Icon name="chevron-down" size={12}/></button>
-          <ProjectReferenceButton inline/>
-        </div>
-      </div>
+    <div className="qds-heading qds-trip-start qds-catalog-head">
+      <div><h2>{title}</h2><ProjectReferenceButton inline/></div>
       <div className="qds-actions qds-idea-actions">
         <div className="qds-idea-collect">
           <CreatePlaceButton onClick={()=>capturePlace({saved:reveal})}/>
@@ -104,10 +99,11 @@ export function Ideas(){
           !places.length?!busy&&<button type="button" className="qr-primary-action" onClick={()=>ask('ideas','结合刚才的讨论，推荐适合我的地点和体验。',undefined,{updateView:'ideas'})}><Icon name="map-pin" size={14}/>找好玩的地方</button>:
           <SuggestRoute primary/>}
       </div>
+      {catalog.field}
     </div>
-    <TripFinder/>
+    <Activity mode={catalog.expanded?'hidden':'visible'}><TripFinder/></Activity>
+    {catalog.results??<>
     {latest?.dialogue&&<IdeaText/>}
-    {!!saved.length&&<SavedTime places={saved}/>}
     {original&&(!route||change)&&(!latest?.dialogue||change||!places.length&&!busy)&&<div className="qds-intent">
       {change&&<div className="qds-intent-revision">
         <span>最初想法</span><span><Icon name="calendar" size={14}/>已调整
@@ -149,6 +145,7 @@ export function Ideas(){
         '正在找封面和资料，可以先收藏或排行程。':'正在核对地点资料。点开卡片可查看更多照片。'}
     </div>}
     {studio.pendingCards?.map((card,i)=><ResultMarkdown documentBody text={card} key={i}/>)}
+    </>}
   </section>;
 }
 
