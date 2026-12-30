@@ -10,10 +10,12 @@ await withBrowser(async newPage=>{
   const page = await newPage({
     viewport:{width:1440,height:900}, timezoneId:'Asia/Dubai', locale:'zh-CN',
   });
+  const onlyLocal=route=>new URL(route.request().url()).origin===origin?route.continue():route.abort();
+  await page.route('**/*',onlyLocal);
   page.setDefaultTimeout(6500);
   const errors = [];
   page.on('pageerror',error=>errors.push(error.message));
-  let repository;
+  let repository=origin+'/src/data/repository.ts';
   page.on('request',request=>{
     if (new URL(request.url()).pathname === '/src/data/repository.ts') repository = request.url();
   });
@@ -102,8 +104,10 @@ await withBrowser(async newPage=>{
   }
   await openNote();
   await checkCancel(result,true);
-  await result.getByText('原文与反馈',{exact:true}).click();
-  await button(result,'查看回执').click();
+  const receipt=page.locator('.qn-work-row').filter({hasText:taskTitles[0]});
+  await button(receipt,'收起结果').click();
+  await button(receipt,'更多操作 · '+taskTitles[0]).click();
+  await button(receipt,'查看回执').click();
   const messages=page.locator('.qr-message-list');
   await checkCancel(messages);
   await checkActions(messages);
@@ -178,6 +182,7 @@ await withBrowser(async newPage=>{
   // The native bridge can have a live process behind a finished reply. A failed
   // stop must leave the user's draft intact for an explicit retry on that turn.
   const live=await newPage({viewport:{width:1280,height:850}});
+  await live.route('**/*',onlyLocal);
   live.setDefaultTimeout(8000);
   live.on('pageerror',error=>errors.push(error.message));
   await seedNoteAgentSession(live,{received:true,relayTasks:true});

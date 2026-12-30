@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import {seedReplyThreads} from './note-reply-fixture.mjs';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
-try{
-  const page=await browser.newPage({viewport:{width:1440,height:880},timezoneId:'Asia/Shanghai'});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
+assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/);
+await withIsolatedPage({viewport:{width:1440,height:880},timezoneId:'Asia/Shanghai'},async page=>{
+  await page.route('**/*',route=>new URL(route.request().url()).origin===url?route.continue():route.abort());
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   page.setDefaultTimeout(6800);
-  await page.goto(process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173');
+  await page.goto(url,{timeout:60000});
   const library=page.getByRole('button',{name:'帮你记',exact:true});
   await library.waitFor();
   const title='未读定位测试';
@@ -74,8 +75,12 @@ try{
   await button.click();
   await inbox.getByText(/原文位置已变化/).click();
   await result.locator('.qn-work-text').filter({hasText:'只查到返程'}).waitFor();
-  await result.getByText('原文与反馈',{exact:true}).click();
-  await result.getByText('原选段已更改',{exact:true}).waitFor();
+  assert.equal(await result.getByText('原文与反馈',{exact:true}).count(),0);
+  const row=page.locator('.qn-work-row').filter({hasText:'只查到返程'});
+  await row.getByRole('button',{name:'收起结果',exact:true}).click();
+  await row.getByRole('button',{name:/更多操作/}).click();
+  await row.getByText('原文已变',{exact:true}).waitFor();
+  assert.equal(await row.getByRole('button',{name:/定位原文/}).count(),0);
   await tools();
   await button.locator('span[data-new=false]').waitFor();
   await openNote();
@@ -87,4 +92,4 @@ try{
   assert.equal(await page.locator('.qr-message-list .qnr-record').count(),3);
   assert.deepEqual(errors,[]);
   console.log('PASS per-note unread inbox, exact older turn, duplicate quotes, restart, detached reply and read persistence');
-}finally{await browser.close();}
+});

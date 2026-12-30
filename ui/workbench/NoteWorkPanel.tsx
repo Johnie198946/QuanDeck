@@ -1,10 +1,9 @@
 import {noteTaskStatus} from '../../src/data/projections/noteTaskProgress';
 import {parallelAssignee} from '../../src/data/projections/subprojects';
-import { LoadingState } from '../../src/components/ui/LoadingState';
-import {lazy,Suspense,useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import {RemovedAnswers} from '../../src/components/knowledge/AnswerDelete';
 import {NoteTaskProgress} from '../../src/components/knowledge/NoteTaskProgress';
-import {NoteWorkResult} from '../../src/components/knowledge/NoteWorkResult';
+import {NoteWorkResult,WorkReplyDialog} from '../../src/components/knowledge/NoteWorkResult';
 import type {useNoteRevisionEdit} from '../../src/components/knowledge/useNoteRevisionEdit';
 import {noteCommentIcon} from '../../src/components/knowledge/NoteCommentKind';
 import {workTaskKey,type WorkThread} from '../../src/data/projections/noteWorkThreads';
@@ -12,19 +11,13 @@ import {replyHighlights} from '../../src/data/projections/replyHighlights';
 import {WorkAnnotation} from './WorkAnnotation';
 import {InlineAttachmentPreview} from '../../src/components/runtime/AttachmentPreview';
 import {Icon} from '../../src/components/ui/Icon';
-import type {NoteTaskSource} from '../../src/components/knowledge/NoteTaskDialog';
 import type {OpenNoteReceipt} from '../../src/components/knowledge/NoteReceiptMarks';
 import type {KnowledgeNote,NoteSelection,NoteExpansion} from '../../src/data/knowledgeNotes';
 import {isUnreadReceipt,receiptSelection} from '../../src/data/noteReceipts';
 import type {NoteTodo} from '../../src/data/noteTodos';
-import {materialTargets} from '../../src/data/projectTaskMaterials';
-import {readWorkDocument} from '../../src/data/workDocument';
-import {workTaskSource} from './workTaskSource';
-import {workDocuments,samePassageResults,type WorkText,type NoteWorkGroup,type NoteWorkRow} from '../../src/data/projections/noteWork';
-import type {ProjectCollectionItem} from '../../src/data/projections/projectSpaceCollection';
+import type {WorkText,NoteWorkGroup,NoteWorkRow} from '../../src/data/projections/noteWork';
 import {resultExcerpt} from '../../src/data/resultExcerpt';
-import {ProjectMaterialActions} from './ProjectMaterialActions';
-import {WorkExcerptDialog} from './WorkExcerptDialog';
+import {WorkExcerptDialog,ExcerptIcon} from './WorkExcerptDialog';
 import {NoteWorkAgenda,type AgendaActions} from './NoteWorkAgenda';
 import {NoteWorkStart,type WorkActions} from './NoteWorkStart';
 import {TaskDispositionButton} from '../../src/components/projects/TaskDispositionButton';
@@ -45,7 +38,6 @@ export function DailyNoteHeading({day,noteId,todos}:{day:string;noteId:string;to
   </header>;
 }
 
-const WorkWebReport=lazy(()=>import('./WorkWebReport'));
 export interface WorkPanelActions extends WorkActions,AgendaActions {
   dispatched?:{projectId:string;taskId:string};
   answers:NoteExpansion[];
@@ -62,7 +54,6 @@ export interface WorkPanelActions extends WorkActions,AgendaActions {
   };
   todos:NoteTodo[];targetTodo?:string;
   onOpen:OpenNoteReceipt;
-  onNew:(source:NoteTaskSource)=>void;
   prepare:()=>Promise<unknown>;
 }
 interface Props extends WorkPanelActions {
@@ -72,7 +63,7 @@ interface Props extends WorkPanelActions {
 export function NoteWorkPanel({compact=false}:{compact?:boolean}){
   const reading=useReadingDetail()!;
   const {work}=reading;
-  const {target,index,note,body,projects,groups,todos,dispatched,onOpen,onNew,onRecall,onEdit,onComplete,linked,prepare}=work;
+  const {target,index,note,body,projects,groups,todos,dispatched,onOpen,onRecall,onEdit,onComplete,linked,prepare}=work;
   const [dispatchId,highlight]=useState('');
   const root=useRef<HTMLDivElement>(null);
   const [showQuestions,moreQuestions]=useState(false);
@@ -178,7 +169,7 @@ export function NoteWorkPanel({compact=false}:{compact?:boolean}){
       </div>
       {!tasks.some(visible)&&!work.thread&&<p className="qn-work-hint">{filter==='attention'?'没有待处理的任务':'还没有可用的文字结果'}</p>}
       {groups.map(group=><WorkProject key={group.snapshot.project.id} group={group} body={body}
-        dispatched={dispatched} onOpen={onOpen} onNew={onNew} onRecall={onRecall} visible={visible} note={note} todos={todos} prepare={prepare}/>)}
+        dispatched={dispatched} onOpen={onOpen} onRecall={onRecall} visible={visible} note={note} prepare={prepare}/>)}
     </section>}
     {!!extra.length&&<WorkSection title="其他结果" items={extra}/>}
     <RemovedAnswers note={note} onRestore={id=>ask('answer:'+id)}/>
@@ -243,22 +234,22 @@ function WorkEntry({thread}:{thread:WorkThread}){
   </div>;
 }
 
-function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,onRecall,visible,todos,prepare}:
-  Pick<Props,'dispatched'|'body'|'note'|'onOpen'|'onNew'|'onRecall'|'todos'|'prepare'>&{group:NoteWorkGroup;visible:(row:NoteWorkRow)=>boolean}){
+function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onRecall,visible,prepare}:
+  Pick<Props,'dispatched'|'body'|'note'|'onOpen'|'onRecall'|'prepare'>&{group:NoteWorkGroup;visible:(row:NoteWorkRow)=>boolean}){
   const {id:projectId,name}=snapshot.project;
   const reading=useReadingDetail()!;
   const {work}=reading;
   const [editHost,attach]=useState<HTMLSpanElement|null>(null);
-  const [picks,pick]=useState<WorkText[]>([]);
-  const [loading,load]=useState(''),[error,fail]=useState('');
-  const request=useRef(0);
-  const [report,preview]=useState<ProjectCollectionItem[]>();
+  const [picks,pick]=useState<WorkText[]>();
   const [excerpts,openExcerpts]=useState<WorkText[]>();
-  const [selecting,select]=useState(false);
   const [details,reveal]=useState('');
-  const [destination,target]=useState<string>();
-  const targets=useMemo(()=>new Set(rows.some(row=>row.attention)?materialTargets(snapshot).map(t=>t.id):[]),[snapshot,rows]);
-  const recipient=rows.find(row=>row.taskId===destination);
+  const [reader,read]=useState('');
+  const selecting=!!picks;
+  const selected=picks??[];
+  // Multi-select keeps the exact visible revision. Choosing an attachment
+  // is always explicit and happens in the paragraph picker.
+  const stale=selected.some(item=>!rows.some(row=>row.material?.id===item.id&&row.material.text===item.text));
+  useEffect(()=>{read('');},[work.thread?.key,work.active]);
   const fromIdea=(key:string)=>work.index.taskIdeas.has(key)&&work.target?.id==='idea:'+work.index.taskIdeas.get(key);
   const scoped=rows.filter(row=>{
     const key=workTaskKey(projectId,row.taskId);
@@ -269,47 +260,19 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,on
   useEffect(()=>{
     if(recent)recentRow.current?.scrollIntoView({block:'nearest'});
   },[recent]);
-  const current=new Set(rows.flatMap(row=>row.material?[row.material.id,...workDocuments(row).map(file=>file.id)]:[]));
-  const stale=picks.some(item=>!current.has(item.id))||!!destination&&!targets.has(destination);
-  const selected=stale?[]:picks;
-  function clear(){request.current++;load('');fail('');pick([]);target(undefined);}
-  const cancel=()=>{clear();select(false);};
   function choose(item:WorkText,checked:boolean){
-    fail('');
-    pick(before=>{
-      const others=before.filter(entry=>entry.taskId!==item.taskId);
-      if(!checked)return others;
-      return others.length===before.length?[...others,item]:before.map(entry=>entry.taskId===item.taskId?item:entry);
-    });
-  }
-  async function chooseFile(item:WorkText){
-    if(!item.document||loading)return;
-    const token=++request.current;
-    load(item.id);fail('');
-    try{
-      const text=await readWorkDocument(item.document);
-      if(token===request.current)choose({...item,text},true);
-    }catch(reason){
-      if(token===request.current)fail(reason instanceof Error?reason.message:'暂时无法读取原件。');
-    }finally{
-      if(token===request.current)load('');
-    }
-  }
-  function createFromNote(items:WorkText[],plan?:string){
-    if(stale){fail('所选结果已更新，请重新选择。');return;}
-    const source=workTaskSource(note,body,projectId,rows,items,cancel,plan);
-    if(source)onNew(source);
-    else fail('原文位置已改变。请在正文另选一段发任务，勾选「引用本篇结果」。');
+    pick(before=>checked?[...before??[],item]:before?.filter(entry=>entry.taskId!==item.taskId));
   }
   const task=(taskId:string)=>onOpen({projectId,taskId,originNoteId:note.id});
-  const appendButton=(items:WorkText[])=><button type="button" disabled={!!loading||stale} className="qn-work-excerpt"
-    aria-haspopup="dialog" onClick={()=>openExcerpts(items)}><Icon name="marquee" size={15}/>选段加回笔记</button>;
+  const appendButton=(items:WorkText[])=><button type="button" disabled={!items.length||stale} className="qn-work-excerpt"
+    aria-haspopup="dialog" onClick={()=>openExcerpts(items)}><ExcerptIcon/>选段加回笔记</button>;
   return <article className="qn-work-project" aria-label={name} hidden={!scoped.length&&!selecting&&!excerpts} data-selecting={selecting||undefined}>
     <header><h4><Icon name="folder" size={15}/><span title={name}>{name}</span></h4>
-      {(selecting||scoped.some(row=>row.material))&&<button type="button" aria-pressed={selecting}
-        onClick={()=>{work.collapse(false);selecting?cancel():select(true);}}><Icon name={selecting?'close':'check-square'} size={14}/>{selecting?'取消':'选用结果'}</button>}
+      {(selecting||scoped.filter(row=>row.material).length>1)&&<button type="button" aria-pressed={selecting}
+        onClick={()=>{work.collapse(false);reveal('');pick(selecting?undefined:[]);}}>
+        <Icon name={selecting?'close':'check-square'} size={14}/>{selecting?'取消':'多选'}</button>}
     </header>
-    {(selecting?rows:scoped).map(row=>{
+    {scoped.map(row=>{
       const {taskId,latest,material}=row;
       const title=row.heading??row.title;
       const key=workTaskKey(projectId,taskId);
@@ -323,12 +286,10 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,on
       const progress=row.progress;
       const edited=latest&&note.receiptEdits?.[latest.id]!==undefined;
       const unread=latest&&isUnreadReceipt(latest,note.readReceiptIds);
-      const chosen=picks.find(item=>item.taskId===taskId);
-      const originals=selecting&&recipient!==row?workDocuments(row):[];
-      const peers=!selecting&&source&&targets.has(taskId)?samePassageResults(rows,row):[];
-      const locked=!!loading||stale||picks.length>=20&&!chosen;
+      const chosen=selected.some(item=>item.taskId===taskId);
+      const locked=stale||selected.length>=20&&!chosen;
       const expanded=!selecting&&!current&&details===taskId;
-      const canPick=!!(selecting&&material&&recipient!==row);
+      const canPick=!!(selecting&&material);
       const openLive=(trigger:HTMLElement)=>live?
         reading.open({kind:'work',id:key},trigger):
         alert?reading.readReceipt?.(alert,trigger):task(taskId);
@@ -338,38 +299,40 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,on
       const excerpt=material?resultExcerpt(material.text,100):contributors || !row.done&&!live&&!alert&&
         (row.personal?(progress?'我跟进':'我跟进 · 暂无进展'):snapshot.tasks[taskId].sessionIds.length?'暂无回复':'尚未派发');
       const preview=expanded||selecting?excerpt:progress?.nextStep?'下一步 · '+progress.nextStep:progress?.text||excerpt;
-      const label=canPick?'选用结果':latest?'查看'+latest.kind:contributors?'查看并行分工':'打开任务';
+      const label=canPick?'选择结果':latest?'查看'+latest.kind:contributors?'查看并行分工':'打开任务';
       const status=<span className="qn-work-status">
         {row.done&&<Icon name="check-circle" size={14}/>}{state}
       </span>;
       return <div className="qn-work-row" data-comment-kind="task" data-work-current={current||undefined} key={taskId} ref={recent===taskId?recentRow:undefined}
         data-recent={recent===taskId||undefined} data-state={row.attention?'attention':row.done?'done':'open'}
-        data-picked={!!chosen||undefined} data-expanded={expanded||undefined}>
+        data-picked={chosen||undefined} data-unread={unread||undefined} data-expanded={expanded||undefined}>
         <div className="qn-work-line">
-          {canPick&&<input type="checkbox" checked={!!chosen} aria-label={'选用 · '+title}
-            disabled={locked} onChange={e=>choose(material!,e.target.checked)}/>}
+          {canPick&&<label className="qn-result-check">
+            <input type="checkbox" checked={chosen} aria-label={'选用 · '+title}
+              disabled={locked} onChange={e=>choose(material!,e.target.checked)}/>
+            <span className="qn-part-check" aria-hidden="true"><Icon name="check" size={13}/></span>
+          </label>}
           <button type="button" className="qn-work-open" aria-label={(current?'收起结果':label)+' · '+title}
             title={title}
             aria-expanded={!selecting&&(latest||live||current)?current:undefined}
-            disabled={canPick&&locked} onClick={e=>{
+            disabled={selecting&&(!canPick||locked)} onClick={e=>{
               if(canPick){choose(material!,!chosen);return;}
               reveal('');
               if(current){work.collapse();return;}
               if(!latest){openLive(e.currentTarget);return;}
               reading.open({kind:'work',id:'receipt:'+latest.id},e.currentTarget);
             }}>
-            {!canPick&&<span className="qn-work-icon" data-type={row.attention?'question':row.files?.length?'file':latest?'text':'task'}>
-              <Icon name={row.attention?'message-question':latest?.kind==='回复'?'message':latest?'document':'check-square'} size={19}/>
-              {unread&&<i aria-label="有新回复"/>}
-            </span>}
+            {unread&&!selecting&&<i aria-label="有新回复" className="qn-work-unread"/>}
             <span className="qn-work-description">
               <strong className="qn-work-task">{title}</strong>
               {!current&&preview&&<small>{(!progress||expanded||selecting)&&edited&&<b>已编辑 · </b>}{preview}</small>}
             </span>
-            {!current&&(!material||selecting)&&status}
+            {!current&&!selecting&&!material&&status}
           </button>
           {current&&<>
             <span ref={attach} className="qn-work-edit"/>
+            {hasResult&&<button type="button" className="qn-work-zoom" aria-label="放大阅读" title="放大阅读"
+              aria-haspopup="dialog" onClick={()=>read(taskId)}><Icon name="expand" size={16}/></button>}
             <button type="button" className="qn-work-more" aria-label="收起结果" title="收起结果" onClick={()=>work.collapse()}>
               <Icon name="chevron-down" size={16}/>
             </button>
@@ -382,12 +345,11 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,on
           </button>}
         </div>
         {current&&!!liveRows.length&&<NoteTaskProgress tasks={liveRows} onOpen={onOpen}/>}
-        {hasResult&&material&&work.turn?.receipt?.id===latest?.id&&<div className="qn-work-quick">
-          {appendButton([material])}<span>也可直接划选文字</span>
-        </div>}
         {card&&(expanded||current&&fromIdea(key))&&work.renderIdeaSidebar(work.target?.id,
           id=>reading.open({kind:'work',id}),new Set(),card,true)}
-        {hasResult&&<NoteWorkResult row={row} editHost={editHost}/>}
+        {hasResult&&(reader===taskId?
+          <WorkReplyDialog row={row} title={title} onClose={()=>read('')}/>:
+          <NoteWorkResult row={row} editHost={editHost}/>)}
         {!selecting&&(!current||!live)&&(live||alert)&&<button type="button" className="qn-work-running" onClick={e=>openLive(e.currentTarget)}>
           {live?.pending?'处理请求':live?(!team&&live.progress.amount)||'查看执行进度':alert?.blockedSessionId?'查看待补充内容':'处理请求'}
           <Icon name="arrow-right" size={13}/>
@@ -397,20 +359,10 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,on
           {progress.nextStep&&<p><strong>下一步</strong>{progress.nextStep}</p>}
           {!row.done&&row.taskNext&&<p><strong>任务下一步</strong>{row.taskNext.nextStep}</p>}
         </div>}
-        {!current&&peers.length>0&&peers.length<=20&&<button className="qn-work-peers" type="button"
-          title="选用同一段原文派出的已完成结果，核对后补充到这个任务" onClick={()=>{
-            work.collapse(false);target(taskId);pick(peers);select(true);
-          }}><Icon name="reply" size={14}/>补充同段结果 · {peers.length}</button>}
         {!current&&!!row.files?.length&&<div className="qn-work-files">{row.files.map(file=>
           <span key={file.runId+':'+file.path} title={file.name}>
             <Icon name="attachment" size={15}/>
             <InlineAttachmentPreview runId={file.runId} attachment={file}/>
-            {originals.filter(item=>item.document===file).map(item=>
-              <button type="button" className="qn-work-document" key={item.id} disabled={locked}
-                aria-label={(chosen?.id===item.id?'改用回执 · ':'选用全文 · ')+file.name}
-                onClick={()=>chosen?.id===item.id&&material?choose(material,true):void chooseFile(item)}>
-                {loading===item.id?'读取中…':chosen?.id===item.id?'已用全文 · 改用回执':'选用全文'}
-              </button>)}
           </span>)}</div>}
         {!current&&!selecting&&material&&<div className="qn-work-quick">
           {status}
@@ -424,8 +376,6 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,on
             <Icon name="marquee" size={14}/>原文</button>:<small title={row.anchor.quote}>{row.anchor.prepared?'笔记任务':row.anchor.arrangement?'工作分工':'原文已变'}</small>}
           <button type="button" onClick={()=>task(taskId)}>任务详情</button>
           {latest&&<button type="button" onClick={e=>reading?.readReceipt?.(latest,e.currentTarget)}>查看回执</button>}
-          {row.done&&material&&edited&&<button type="button" onClick={()=>createFromNote([material])}
-            title="用你的修改版新建任务，原任务保持完成">用这版再做</button>}
           {!row.done&&<TaskDispositionButton action="complete" snapshot={snapshot} taskId={taskId}/>}
           {!row.done&&<ProjectScheduleButton project={snapshot} taskId={taskId} sourceNoteId={note.id}/>}
           <ProgressButton projects={work.projects} origin={{kind:'note',noteId:note.id}} initial={{projectId,taskId}} prepare={prepare}/>
@@ -433,20 +383,10 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,on
       </div>;
     })}
     {selecting&&<div className="qn-work-pick">
-      {recipient&&<p className="qn-work-recipient">补充给「{recipient.title}」</p>}
-      {error&&<p role="alert">{error}</p>}
-      {stale?<p role="alert">结果已更新，请重新选择。<button type="button" onClick={clear}>清空</button></p>:
-        !selected.length?<p>勾选任务结果后，可选段加回笔记或继续使用整份结果。</p>:
-        <div className="qn-work-selection">
-          <span role="status">已选 {selected.length} 份正文{selected.some(item=>item.document)&&' · 含原件全文'}</span>
-          {appendButton(selected)}
-        </div>}
-      <div className="qn-work-batch">
-        <ProjectMaterialActions snapshot={snapshot} items={loading?[]:selected} initialTaskId={destination} compact onTask={task} onCreateFromNote={createFromNote} onDone={cancel}/>
-        {selected.length>0&&<button type="button" disabled={!!loading} onClick={()=>preview(selected)}><Icon name="document" size={14}/>整理成网页</button>}
-      </div>
+      {stale?<p role="alert">结果已更新，请重新选择。<button type="button" onClick={()=>pick([])}>清空</button></p>:
+        <span role="status">{selected.length===20?'已选 20 项，已达上限':selected.length?'已选 '+selected.length+' 项':'选择任务结果'}</span>}
+      {appendButton(selected)}
     </div>}
     {excerpts&&<WorkExcerptDialog projectId={projectId} items={excerpts} rows={rows} onClose={()=>openExcerpts(undefined)}/>}
-    {report&&<Suspense fallback={<LoadingState size="inline">正在排版网页</LoadingState>}><WorkWebReport name={name} projectId={projectId} noteId={note.id} todos={todos} prepare={prepare} items={report} onClose={()=>preview(undefined)}/></Suspense>}
   </article>;
 }

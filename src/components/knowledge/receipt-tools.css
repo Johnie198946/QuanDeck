@@ -1,0 +1,49 @@
+.qn-clip-tools {
+  display:flex;align-items:flex-end;flex-direction:column;gap:5px;max-width:100%;
+  color:var(--qr-copy);font-size:13px;line-height:1.4;user-select:none;
+}
+.qn-clip-rail,.qn-clip-extra {
+  display:flex;padding:4px;border-radius:10px;gap:2px;
+  box-shadow:0 2px 5px #1419230a,0 6px 20px #14192316;
+}
+.qn-clip-rail {
+  max-width:100%;align-items:center;background:var(--qr-copy);color:var(--qr-surface);
+  transform-origin:50% 100%;
+}
+.qn-clip-tools button {
+  display:inline-flex;align-items:center;justify-content:center;flex:none;
+  min-height:31px;min-width:31px;gap:6px;padding:0 7px;white-space:nowrap;
+  font:inherit;font-weight:510;cursor:pointer;border:0;border-radius:7px;
+}
+.qn-clip-rail button {color:color-mix(in srgb,currentColor 86%,transparent)}
+.qn-clip-rail>button:first-child {
+  position:relative;color:var(--qr-surface);padding-inline:8px 12px;margin-right:4px;font-weight:610;
+}
+.qn-clip-rail>button:first-child::after {
+  content:"";position:absolute;right:-4px;width:1px;height:15px;background:#ffffff36;
+}
+.qn-clip-rail button:is(:enabled:hover,[aria-expanded=true]) {background:#ffffff21;color:var(--qr-surface)}
+.qn-clip-rail button:focus-visible {outline:1px solid currentColor;outline-offset:-2px}
+.qn-clip-tools button:disabled {opacity:.52;cursor:default}
+.qn-clip-extra {
+  flex-direction:column;min-width:146px;max-width:100%;
+  max-height:var(--qn-menu-room);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  border:1px solid var(--qr-hairline);background:var(--qr-surface);transform-origin:90% 0;
+}
+.qn-clip-extra button {justify-content:flex-start;gap:10px;padding:6px 12px;min-height:32px}
+.qn-clip-extra button:enabled:hover {background:var(--qr-subtle)}
+.qn-clip-extra button:focus-visible {outline:2px solid var(--qd-focus);outline-offset:-2px}
+[data-clip-side=above] .qn-clip-extra {order:-1;transform-origin:90% 100%}
+[data-clip-side=below] .qn-clip-rail {transform-origin:50% 0}
+.qn-clip-tools .qd-selection-send-error {
+  background:var(--qr-surface);color:var(--qr-danger);border:1px solid var(--qr-hairline);
+  border-radius:7px;padding:6px 10px;font-size:12px;max-width:100%;
+}
+@media(pointer:coarse){.qn-clip-tools button {min-width:35px;min-height:36px}}
+@media(max-width:360px){.qn-clip-rail button>span {display:none}}
+@media(prefers-reduced-motion:no-preference) {
+  html:not([data-motion=reduced]) .qn-clip-rail {animation:qn-clip-enter .16s var(--qd-arrive)}
+  html:not([data-motion=reduced]) .qn-clip-extra {animation:qn-clip-enter .13s var(--qd-arrive)}
+  html:not([data-motion=reduced]) .qn-clip-tools button:enabled:active {scale:.97}
+}
+@keyframes qn-clip-enter {from{opacity:0;transform:scale(.94)}}

@@ -5,8 +5,8 @@ import {workPassages} from '../src/data/noteWorkWriting';
 import {createEmptySnapshot} from '../src/data/projectStorage';
 import {makeSelection,type KnowledgeNote} from '../src/data/knowledgeNotes';
 import {projectNoteReceipts,receiptSelection} from '../src/data/noteReceipts';
-import {currentWorkTexts,noteWorkGroups,samePassageResults,scheduleNoteDate,workDocuments,workReferences} from '../src/data/projections/noteWork';
-import {readWorkDocument,canFileReport} from '../src/data/workDocument';
+import {currentWorkTexts,noteWorkGroups,scheduleNoteDate,workDocuments,workReferences} from '../src/data/projections/noteWork';
+import {readWorkDocument} from '../src/data/workDocument';
 import {taskMaterial} from '../src/data/projectTaskMaterials';
 import type {Session} from '../src/data/types';
 
@@ -109,8 +109,6 @@ assert.equal(ask.attention,true);
 assert.equal(ask.done,false);
 assert.equal(rows.filter(r=>r.done).length,3);
 assert.equal(receiptSelection(ask.anchor,'已重写'),undefined);
-assert.deepEqual(samePassageResults(rows,ask).map(item=>item.taskId),['east','west']);
-assert.deepEqual(samePassageResults(rows,east),[]);
 assert.equal(east.files?.length,1);
 assert.equal(east.files?.[0].path,'./guide.md');
 const document=workDocuments(east)[0];
@@ -130,11 +128,6 @@ assert.deepEqual(currentWorkTexts(project,[{...note,archivedAt:at}],ids),[]);
 assert.deepEqual(currentWorkTexts({...project,project:{...project.project,id:'other'}},[note],ids),[]);
 assert.equal(workReferences(project,[edited],note.id).some(r=>r.body==='更新后的路线'),true);
 assert.deepEqual(noteWorkGroups(note,[{...project,project:{...project.project,deletedAt:at}}],anchors),[]);
-const todo=note.todos![0];
-assert(canFileReport(todo,project.project.id));
-assert(!canFileReport({...todo,completedAt:undefined},'field'));
-assert(!canFileReport({...todo,followup:{dueAt:at}},'field'));
-assert(!canFileReport({...todo,outcome:{text:'',at,projectId:'other'}},'field'));
 async function originals(){
   const file=document.document!;
   const full=await readWorkDocument(file,async(runId,path)=>{

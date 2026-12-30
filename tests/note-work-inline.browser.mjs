@@ -118,9 +118,10 @@ try{
   await current.locator('[aria-label="有新回复"]').waitFor({state:'detached'});
   await result.locator('[aria-label="历史回复有未读"]').waitFor();
   assert.equal((await note()).readReceiptIds?.length,1);
-  const tools=result.locator('.qn-work-utilities');
-  const ys=await tools.locator(':scope > *').evaluateAll(nodes=>nodes.map(node=>{const rect=node.getBoundingClientRect();return rect.y+rect.height/2;}));
-  assert.ok(ys.length===3&&Math.max(...ys)-Math.min(...ys)<3,'routine tools share one line');
+  assert.equal(await result.locator('.qn-work-utilities,.qn-work-secondary').count(),0);
+  assert.doesNotMatch(await current.innerText(),/原文与反馈|用这版再做|写进展|也可直接划选文字/);
+  await current.getByRole('button',{name:'放大阅读'}).waitFor();
+  await current.getByRole('button',{name:'编辑回执'}).waitFor();
   await shot('inline');
   await result.getByLabel('选择历史回复').selectOption({index:1});
   await result.getByText('早期版本 1',{exact:true}).waitFor();

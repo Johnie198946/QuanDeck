@@ -918,7 +918,6 @@ function NoteEditor({ backControl, embedded = false, note, library, onOpenWorksp
       onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; importTranscript(file); }} />
     {taskSource && <NoteTaskDialog notes={library.notes} source={taskSource} onOpenTask={onOpenReceipt} onClose={() => setTaskSource(undefined)}
       onDispatched={receipt => {
-        taskSource.fromWork?.onSaved();
         setTaskSource(undefined);
         if(chatSide)chatSide.dispatched(receipt);
         else {setFloatingReceipt(receipt);showList();}
@@ -1050,12 +1049,6 @@ function NoteEditor({ backControl, embedded = false, note, library, onOpenWorksp
         if(source&&sourceBody!==view.body)setIndexedBody(view.body);
         recallWork(source&&{...source});
       },prepare:saveReadingDraft,
-      onNew:source=>void action(async()=>{
-        const saved=await flushDraft(session,true);
-        const start=saved&&source.selection&&locateSelection(saved.body,source.selection);
-        if(!saved||start===undefined)throw Error('来源笔记有变化，请重新选择。');
-        setTaskSource({...source,noteTitle:saved.title,lineIndex:saved.body.slice(0,start).split('\n').length-1});
-      }),
       renderDiscussion:(selection,question,open)=>{
         const label=noteQuoteLabel(selection.quote);
         if(!label||label.length>questionLimits.quoteChars)return <p role="alert">请在正文选择不超过 {questionLimits.quoteChars} 字的一段文字。</p>;

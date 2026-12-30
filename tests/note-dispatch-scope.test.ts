@@ -68,15 +68,13 @@ const linked={...free,relatedWork:[link]};
 assert.deepEqual(hint(linked).scope,owner);
 assert.equal(hint({...free,relatedWork:[link,{...link,project:'south'}]}).choose,true);
 assert.equal(hint({...free,relatedWork:[{...link,task:'missing'}]}).choose,true);
-first.tasks.visit={...first.tasks.survey,id:'visit',subprojectId:'hall'};
-assert.deepEqual(hint(free,{fromWork:{projectId:'north',taskIds:['visit','survey']}}),
+assert.deepEqual(hint(free,{receiptSource:{receiptId:'r',projectId:'north',taskId:'missing',quote:text,offset:0}}),
   {scope:{project:'north'},via:'原任务',chooseSub:true});
 const original=hint(linked);
 first.tasks.survey.subprojectId='hall';
 assert.throws(()=>checkDispatchScope(original,hint(linked)),/关联项目/);
 const moved={project:'north',sub:'hall'};
 assert.deepEqual(hint(linked).scope,moved);
-assert.deepEqual(hint(free,{fromWork:{projectId:'north',taskIds:['survey']}}).scope,moved);
 assert.deepEqual(hint(note,{receiptSource:{receiptId:'r',projectId:'north',taskId:'survey',quote:text,offset:0}}).scope,moved);
 assert.deepEqual(hint({...note,todos:[{...appointment,association:{...appointment.association,taskId:'survey'}}]},{lineIndex:0}).scope,moved);
 assert.throws(()=>checkOrganization(first,{subprojectId:'stage',name:'会场',expectedRevision:3}),/子项目已变化/);

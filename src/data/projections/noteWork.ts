@@ -151,25 +151,9 @@ export function noteWorkGroups(note:KnowledgeNote, projects:Snapshot[], anchors:
     a.rows[0].anchor.lineIndex-b.rows[0].anchor.lineIndex);
 }
 
-// Only sibling tasks on the exact same passage are candidates. Adjacent
-// reminders, unrelated follow-ups and the request itself are never inferred.
-export function samePassageResults(rows:NoteWorkRow[],target:NoteWorkRow){
-  if(!target.attention||target.done)return [];
-  return rows.flatMap(row=>row.done&&row.taskId!==target.taskId&&row.anchor.key===target.anchor.key&&
-    row.anchor.noteId===target.anchor.noteId&&row.material?[row.material]:[]);
-}
-
 export type WorkReference=NoteReferenceOutput & {document?:WorkDocument};
 
-export type WorkReferencePin={id:string;hash:string;fileHash?:string};
 function referenceKind(row:NoteWorkRow){return row.latest?.kind==='成果'?'output':'reply';}
-
-// The new task keeps the same note passage. Only selected texts are sent,
-// and a run document must still match the bytes the writer chose.
-export function pinWorkText(row:NoteWorkRow,item:WorkText):WorkReferencePin {
-  return {id:referenceKind(row)+':'+item.id,hash:hashText(item.document?'':item.text),
-    ...(item.document&&{fileHash:hashText(item.text)})};
-}
 
 export function workReferences(project:Snapshot,notes:KnowledgeNote[],noteId:string):WorkReference[]{
   const note=notes.find(row=>row.id===noteId&&!row.archivedAt);

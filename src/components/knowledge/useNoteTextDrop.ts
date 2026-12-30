@@ -61,6 +61,7 @@ export function useNoteTextDrop(shell:RefObject<HTMLElement|null>, session:Draft
       selectingEditor=editor!.contains(e.target);
       if(selectingEditor){remembered=undefined;return;}
       const surface=e.target.closest<HTMLElement>('.qd-answer-content,.qd-result-prose');
+      if(surface?.closest('dialog[open]'))return;
       const origin=surface?.closest<HTMLElement>('.qn-work-text');
       if(!surface || origin?.dataset.workNote!==session.noteId || editor!.getAttribute('aria-readonly')==='true')return;
       const selection=getSelection();

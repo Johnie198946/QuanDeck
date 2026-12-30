@@ -168,10 +168,11 @@ await withIsolatedPage({viewport:{width:1470,height:950}},async page=>{
   };
   await selectExcerpt();
   const tools=await toolbar.getByRole('button').evaluateAll(buttons=>buttons.map(b=>b.getAttribute('aria-label')));
-  assert.equal(tools.length,7);
-  assert.deepEqual(tools.slice(0,5),['加入笔记','就这段提问','发送选段到项目','收藏选段到项目','记为经验']);
-  assert.match(tools[5],/设为待办/);assert.equal(tools[6],'选段添加组件');
-
+  assert.deepEqual(tools,['加入笔记','就这段提问','收藏选段到项目','更多选段操作']);
+  const extras=()=>toolbar.getByRole('button',{name:'更多选段操作'}).click();
+  await extras();
+  const secondary=toolbar.getByRole('group',{name:'其他选段操作'});
+  assert.deepEqual(await secondary.getByRole('button').allTextContents(),['设为待办','记为经验','发送到项目','添加组件']);
   await toolbar.getByRole('button',{name:'发送选段到项目'}).click();
   const sendDialog=page.getByRole('dialog',{name:'发送到项目'});
   assert.equal(await sendDialog.locator('.qd-handoff-source strong').textContent(),excerpt);
@@ -182,20 +183,20 @@ await withIsolatedPage({viewport:{width:1470,height:950}},async page=>{
     .some(task=>task.inputs?.some(input=>input.noteSource?.receiptSource?.quote===excerpt)),{sourceId:ids.sourceId,excerpt});
   if(await sendDialog.isVisible())await sendDialog.getByRole('button',{name:'关闭',exact:true}).click();
 
-  await selectExcerpt();await toolbar.getByRole('button',{name:'记为经验'}).click();
+  await selectExcerpt();await extras();await toolbar.getByRole('button',{name:'记为经验'}).click();
   await page.getByText(/^(已记为经验|已在经验中)$/).waitFor();
 
-  await selectExcerpt();await toolbar.getByRole('button',{name:/设为待办/}).click();
+  await selectExcerpt();await extras();await toolbar.getByRole('button',{name:/设为待办/}).click();
   await page.waitForFunction(({key,excerpt})=>JSON.parse(localStorage.getItem(key)).notes.some(n=>n.todos?.some(t=>t.text===excerpt)),{key:noteKey,excerpt});
   let latest=await readNote();
   assert.equal(latest.body.split('\n')[latest.todos.find(t=>t.text===excerpt).lineIndex],excerpt);
-  await selectExcerpt();await toolbar.getByRole('button',{name:/取消待办/}).click();
+  await selectExcerpt();await extras();await toolbar.getByRole('button',{name:/取消待办/}).click();
   await page.waitForFunction(key=>!JSON.parse(localStorage.getItem(key)).notes[0].todos.length,noteKey);
-  await selectExcerpt();await toolbar.getByRole('button',{name:/设为待办/}).click();
+  await selectExcerpt();await extras();await toolbar.getByRole('button',{name:/设为待办/}).click();
   await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).notes[0].todos.length===1,noteKey);
   latest=await readNote();assert.equal(latest.body.split('\n').filter(line=>line===excerpt).length,1);
 
-  await selectExcerpt();await toolbar.getByRole('button',{name:'选段添加组件'}).click();
+  await selectExcerpt();await extras();await toolbar.getByRole('button',{name:'选段添加组件'}).click();
   await page.locator(':popover-open').getByRole('button',{name:'想法',exact:true}).click();
   const idea=editor.getByRole('textbox',{name:'想法内容'});
   assert.equal(await idea.inputValue(),excerpt);
@@ -217,7 +218,9 @@ await withIsolatedPage({viewport:{width:1470,height:950}},async page=>{
   await page.getByRole('button',{name:noteName,exact:true}).click();
   card=await openReceipt();
   assert.equal(await card.getByRole('button',{name:'编辑回执'}).count(),1,'工作栏可直接修订回执副本');
-  await card.getByText('原文与反馈',{exact:true}).click();
+  assert.equal(await card.getByText('原文与反馈',{exact:true}).count(),0);
+  await card.getByRole('button',{name:'收起结果',exact:true}).click();
+  await card.getByRole('button',{name:/更多操作/}).click();
   await card.getByRole('button',{name:'查看回执'}).click();
   const details=page.locator('.qr-message-list .qnr-record[data-clip-task="'+ids.tasks[0]+'"]');
   await details.getByRole('button',{name:'编辑回执'}).click();
@@ -225,6 +228,10 @@ await withIsolatedPage({viewport:{width:1470,height:950}},async page=>{
   const original=await draft.inputValue(),editedText='已将北门加入第一天。';
   await draft.fill(original+'\n\n'+editedText+'\n\n再确认一次'+scene.detail);
   await details.getByRole('button',{name:'保存回执'}).click();
+  await details.getByText(editedText,{exact:true}).waitFor();
+  await page.keyboard.press('Escape');
+  await details.waitFor({state:'hidden'});
+  card=await openReceipt();
   await card.getByText(editedText,{exact:true}).waitFor();
   await page.reload({timeout:60000});await moduleButton('帮你记').click();
   await page.getByRole('button',{name:noteName,exact:true}).click();card=await openReceipt();
@@ -233,7 +240,9 @@ await withIsolatedPage({viewport:{width:1470,height:950}},async page=>{
   assert.equal(await idea.inputValue(),excerpt);
   const repeated=card.getByText('再确认一次'+scene.detail,{exact:true});
   await dragText(repeated,excerpt);
+  await extras();
   await toolbar.getByRole('button',{name:/设为待办/}).waitFor();
+  await extras();
   await toolbar.getByRole('button',{name:'收藏选段到项目'}).click();
   await favorite.getByRole('combobox',{name:'搜索项目名'}).fill(sourceName);
   await favorite.getByRole('option',{name:sourceName,exact:true}).click();

@@ -11,7 +11,6 @@ type Source = Partial<NoteSourceRef> & {
   localDraft?:boolean;
   scopeTodoId?:string;
   preparation?:{project?:string;sub?:string};
-  fromWork?:{projectId:string;taskIds?:string[]};
   continueFrom?:{projectId:string;artifactId:string};
 };
 export type DestinationHint = {
@@ -55,15 +54,13 @@ export function noteOwner(note:KnowledgeNote,projects:Snapshot[]):WorkScope|unde
 // the owner. Keep a missing ID so the picker can require a fresh selection.
 export function noteDispatchScope(note:KnowledgeNote,projects:Snapshot[],notes:KnowledgeNote[],source:Source={}):DestinationHint{
   const owner=noteOwner(note,projects);
-  const {preparation,fromWork,continueFrom,receiptSource,answerRef}=source;
+  const {preparation,continueFrom,receiptSource,answerRef}=source;
   if(preparation?.project)return {scope:{project:preparation.project,sub:preparation.sub},via:'任务草稿'};
-  const bound=fromWork?.projectId??continueFrom?.projectId??receiptSource?.projectId??answerRef?.projectId;
+  const bound=continueFrom?.projectId??receiptSource?.projectId??answerRef?.projectId;
   if(bound){
-    const ids=fromWork?.taskIds??(receiptSource?[receiptSource.taskId]:[]);
-    if(ids.length){
-      const rows=ids.map(taskId=>associationScope(projects,{projectId:bound,taskId}));
-      if(rows.every(r=>r&&r.subproject===rows[0]?.subproject))
-        return {scope:{project:bound,sub:rows[0]?.subproject},via:'原任务'};
+    if(receiptSource){
+      const linked=associationScope(projects,{projectId:bound,taskId:receiptSource.taskId});
+      if(linked)return {scope:{project:bound,sub:linked.subproject},via:'原任务'};
       return {scope:{project:bound},via:'原任务',chooseSub:true};
     }
     return {scope:owner?.project===bound?owner:{project:bound},via:answerRef?'原回答':'原任务'};

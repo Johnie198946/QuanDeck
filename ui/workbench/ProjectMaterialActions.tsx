@@ -12,14 +12,12 @@ import {useWorkdeck} from '../../src/state/WorkdeckContext';
 import './project-material-actions.css';
 
 type Props={snapshot:Snapshot;items:ProjectCollectionItem[];onTask?:(taskId:string)=>void;
-  onCreateFromNote?:(items:ProjectCollectionItem[],plan?:string)=>void;
-  onDone?:()=>void;compact?:boolean;initialTaskId?:string};
+  onDone?:()=>void;compact?:boolean};
 
-export function ProjectMaterialActions({snapshot,items,onTask,onDone,compact,initialTaskId,onCreateFromNote}:Props) {
+export function ProjectMaterialActions({snapshot,items,onTask,onDone,compact}:Props) {
   const [handoff,open]=useState<{newTask:boolean;sources:ProjectTaskSource[];plan?:string}>();
   const projectId=snapshot.project.id;
   function start(newTask:boolean){
-    if(newTask&&onCreateFromNote){onCreateFromNote(items);return;}
     open({newTask,sources:items.map(item=>taskMaterial(projectId,item))});
   }
   const done=(id:string)=>{open(undefined);onDone?.();onTask?.(id);};
@@ -30,22 +28,16 @@ export function ProjectMaterialActions({snapshot,items,onTask,onDone,compact,ini
     <button type="button" onClick={()=>start(false)}><Icon name="reply" size={14}/>{compact?'继续任务':'继续已有任务'}</button>
     {handoff&&(handoff.newTask?<HomeTaskDialog projects={[snapshot]} initialProject={projectId} projectLocked
       materials={handoff.sources} initialPlan={handoff.plan} onClose={()=>open(undefined)} onCreated={done}/>:
-      <ContinueTask snapshot={snapshot} sources={handoff.sources} initialTaskId={initialTaskId}
-        onClose={()=>open(undefined)} onNew={(sources,plan)=>{
-          if(!onCreateFromNote){open({sources,plan,newTask:true});return;}
-          // Keep the actual material selection and any typed instruction when
-          // switching from continuing a task to creating one in the note.
-          open(undefined);
-          onCreateFromNote(items.filter(item=>sources.some(source=>source.id===item.id)),plan);
-        }} onDone={done}/>)}
+      <ContinueTask snapshot={snapshot} sources={handoff.sources}
+        onClose={()=>open(undefined)} onNew={(sources,plan)=>open({sources,plan,newTask:true})} onDone={done}/>)}
   </div>;
 }
 
-function ContinueTask({snapshot,sources,initialTaskId,onClose,onNew,onDone}:{
-  snapshot:Snapshot;sources:ProjectTaskSource[];initialTaskId?:string;onNew:(selected:ProjectTaskSource[],plan:string)=>void;onClose:()=>void;onDone:(id:string)=>void;
+function ContinueTask({snapshot,sources,onClose,onNew,onDone}:{
+  snapshot:Snapshot;sources:ProjectTaskSource[];onNew:(selected:ProjectTaskSource[],plan:string)=>void;onClose:()=>void;onDone:(id:string)=>void;
 }){
   const {api,toast,refreshProjects}=useWorkdeck();
-  const [pick,setPick]=useState(initialTaskId),[query,search]=useState(''),[text,write]=useState('');
+  const [pick,setPick]=useState<string>(),[query,search]=useState(''),[text,write]=useState('');
   const [selected,select]=useState(sources);
   const [error,fail]=useState(''),[busy,setBusy]=useState(false);
   const locked=useRef(false),requestId=useRef(crypto.randomUUID());
@@ -86,7 +78,7 @@ function ContinueTask({snapshot,sources,initialTaskId,onClose,onNew,onDone}:{
     }
   }
   return <ModalDialog className="qpm-dialog qpm-handoff" aria-label="继续已有任务" onDismiss={onClose} busy={busy}
-    initialFocus={initialTaskId?'textarea':targets.length>5?'input[type=search]':'[data-target]'}>
+    initialFocus={targets.length>5?'input[type=search]':'[data-target]'}>
     <header><div><small>{snapshot.project.name}</small><h2>继续已有任务</h2></div>
       <DialogCloseButton label="关闭资料交接" onClick={onClose} disabled={busy}/></header>
     <div className="qpm-form-body">

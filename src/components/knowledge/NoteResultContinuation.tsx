@@ -1,7 +1,7 @@
 import {readWorkDocument} from '../../data/workDocument';
 import {LoadingState} from '../ui/LoadingState';
 import {hashText} from '../../data/contentHash';
-import {workReferences,type WorkReference,type WorkReferencePin} from '../../data/projections/noteWork';
+import {workReferences,type WorkReference} from '../../data/projections/noteWork';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { listResultContinuations, type ResultContinuationChoice, type ResultContinuationInput, type ResultContinuationPin } from '../../data/resultContinuation';
 import { noteReferenceOutputs, type NoteReferenceOutput } from '../../data/noteReferenceOutputs';
@@ -62,26 +62,19 @@ function useResultPreviews(sources: SelectedSource[]) {
 }
 
 export function useNoteContinuation(project: Snapshot | undefined, notes: KnowledgeNote[], noteId: string,
-  projects: Snapshot[], text: string, initialArtifactId?: string, initialWork?:WorkReferencePin[]) {
-  const [enabled, setEnabled] = useState(!!initialArtifactId||!!initialWork);
-  const [workOnly,setWorkOnly]=useState(!!initialWork);
-  const work=useMemo(()=>{
-    if(!project)return [];
-    const items=workReferences(project,notes,noteId);
-    if(!initialWork)return items;
-    const position=new Map(initialWork.map((pin,i)=>[pin.id,i]));
-    return items.sort((a,b)=>(position.get(a.id)??Infinity)-(position.get(b.id)??Infinity));
-  },[project,notes,noteId,initialWork]);
+  projects: Snapshot[], text: string, initialArtifactId?: string) {
+  const [enabled, setEnabled] = useState(!!initialArtifactId);
+  const [workOnly,setWorkOnly]=useState(false);
+  const work=useMemo(()=>project?workReferences(project,notes,noteId):[],[project,notes,noteId]);
   function changeScope(workOnly:boolean){
     setWorkOnly(workOnly); setEnabled(true);
     pickedTextHashes.current.clear();
     setIds([]);
   }
-  const [ids, setIds] = useState<string[]>(() => initialWork?.map(pin=>pin.id)??(initialArtifactId ? [initialArtifactId] : []));
+  const [ids, setIds] = useState<string[]>(() => initialArtifactId ? [initialArtifactId] : []);
   const [requirement, setRequirement] = useState(text);
   const [attempts, setAttempts] = useState<Record<string, number>>({});
-  const pickedTextHashes = useRef(new Map(initialWork?.map(pin=>[pin.id,pin.hash])));
-  const fileHashes=useRef(new Map(initialWork?.map(pin=>[pin.id,pin.fileHash])));
+  const pickedTextHashes = useRef(new Map<string,string>());
   const choices = useMemo((): PickerRow[] => {
     if (!enabled || !project) return [];
     if(workOnly)return work.map(text=>({id:text.id,title:text.title,body:text.body,at:text.at,
@@ -113,9 +106,6 @@ export function useNoteContinuation(project: Snapshot | undefined, notes: Knowle
     for (const {choice, key} of sources) {
       if (!choice) return '请移除已不可用的成果。';
       if (choice.text && pickedTextHashes.current.get(choice.id) !== choice.text.hash) return '引用正文刚有更新，请重新勾选。';
-      const preview=checks[key]?.text;
-      if(preview&&choice.text?.document&&fileHashes.current.get(choice.id)&&hashText(preview)!==fileHashes.current.get(choice.id))
-        return '所选原件已变化，请重新勾选并核对。';
       if (checks[key]?.error) return '请在「' + choice.title + '」下重新核对文件，或取消勾选这项成果。';
     }
     if (sources.some(source => source.choice?.text?.document&&!checks[source.key]?.text))return '正在读取原件正文。';
@@ -129,7 +119,6 @@ export function useNoteContinuation(project: Snapshot | undefined, notes: Knowle
   function toggle(id: string) {
     const selected = choices.find(choice => choice.id === id)?.text;
     if(selected?.document&&!ids.includes(id))reload(id);
-    fileHashes.current.delete(id);
     if (selected) pickedTextHashes.current.set(id,selected.hash);
     setIds(current => current.includes(id) ? current.filter(old => old !== id) : [...current, id]);
   }
@@ -179,7 +168,7 @@ export function useNoteContinuation(project: Snapshot | undefined, notes: Knowle
     };
     return {files, origin};
   }
-  return {enabled, setEnabled, workOnly, locked:!!initialWork,workCount:work.filter(item=>!item.document).length, changeScope, choices, sources, checks, toggle,
+  return {enabled, setEnabled, workOnly, workCount:work.filter(item=>!item.document).length, changeScope, choices, sources, checks, toggle,
     reset:()=>{setIds([]);setWorkOnly(false);if(workOnly)setEnabled(false);}, reload,
     available, requirement, setRequirement, freeze, issue};
 }
@@ -193,13 +182,13 @@ function sourceStatus(choice: ResultContinuationChoice) {
 export function NoteResultContinuation({model, busy}: {model: ReturnType<typeof useNoteContinuation>; busy: boolean}) {
   const {choices, sources, checks} = model;
   return <section className="qd-note-continuation" aria-label="成果续做">
-    {!model.locked&&<div className="qd-continuation-scopes">
+    <div className="qd-continuation-scopes">
       {(model.workCount>0||model.workOnly)&&<label className="qd-continuation-toggle">
         <input type="checkbox" checked={model.enabled&&model.workOnly} disabled={busy}
           onChange={e=>e.target.checked?model.changeScope(true):model.setEnabled(false)}/>引用本篇结果 · {model.workCount}</label>}
       <label className="qd-continuation-toggle"><input type="checkbox" checked={model.enabled&&!model.workOnly} disabled={busy}
         onChange={e=>model.workOnly&&e.target.checked?model.changeScope(false):model.setEnabled(e.target.checked)}/>引用已有成果</label>
-    </div>}
+    </div>
     {model.enabled && <>
       <fieldset className="qd-continuation-picker" aria-label="来源成果与版本" disabled={busy}>
         <legend>{model.workOnly?'本篇笔记 · 当前项目的最新正文':'来源成果与版本'} <span aria-live="polite">已选 {sources.length} 项</span></legend>

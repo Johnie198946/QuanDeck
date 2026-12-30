@@ -134,7 +134,7 @@ flowchart TD
 | 先排行程、再查机票 | 只认本轮作者明确要求的顺序。地点意愿不能触发推荐。逐日预览与写入分开，查票前复核项目、原请求、收藏、行程版本和全部日期。停止、未完成、被替换或仍有严重冲突时不接续。查票只传相关口岸、时段和约束，不创建预订 | 回放 · `trip-continuity.test.ts`、`trip-writeback.test.ts`、`flight-choices.test.ts`、`travel-draft-fit.test.mjs`、`travel-agent-first.test.mjs`。隔离页面 · `trip-first.browser.mjs` |
 | 手排、代填、锁定、已订、撤销、重复保存 | 在原对象中区分预览、写入、撤销、确认。写入时校验笔记和计划版本，投影保留受保护项的 ID、时间与状态。旧表单不能覆盖新修改，撤回后下一次读取不能复活 | 回放 · `chatActions.saveNoteAction`、`setStudioPlan`、`trip-operations.test.ts`、`trip-bookings.test.ts` |
 | 选段、图片、文件、链接、资料库、私人地图点、卡片和勾选批注 | 保存引用、版本、可用性及用户动作。原件、工具输出和引用不是指令。只取明确获选且可读的材料，私有路径、凭据、未共享原件和已移除引用排除 | 既有 · `workRequest`、`noteContinuation`、`tripMaterials`、`workspace-chat.test.ts` |
-| 项目任务选段加入本篇 | 只保存确认的段落或划选文字及其去重标记。未选回复、原件与任务历史不并入正文。取消不写入，版本变化后重新选择，撤销同步移除新增标记 | 回放 · `noteResultExcerpts`、`note-work.test.ts`、`note-result-excerpts.browser.mjs` |
+| 项目任务选段加入本篇 | 任务卡、原地展开和放大阅读共用本篇笔记写入器。只保存确认的段落或当前回合的划选文字及其去重标记。未选回复、原件与任务历史不并入正文。取消不写入，版本变化后重新选择，撤销同步移除新增标记 | 回放 · `noteResultExcerpts`、`note-work.test.ts`、`note-result-excerpts.browser.mjs` |
 | 搜索、监控、看板、汇报、设置、经验与个人偏好 | 纯查看不改业务状态。已保存设置只影响相应能力。用户明示的经验与候选、已确认规则分层。单项目预算、一次搜索或一次收藏不能自动写入长期个人偏好 | 既有 · `chat/catalog`、`assistantThread`、`experienceEvidence`、`memory-consumption.test.ts` |
 | 多篇同行程、多个项目、解绑再绑、撤销权限、旧版本迁移 | 同名和最近打开不能决定归属。项目已有正式行程优先，否则只采信唯一有效的关联行程。切换后重新校验，旧范围聊天与新范围隔离。用户明确移动的业务对象按当前归属读取 | 回放与限定 · `projectSpaceCollection.linkedTripNote`、`conversationInputs`、`studioStore.changeMembership` |
 

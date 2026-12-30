@@ -83,15 +83,6 @@
 }
 .qd-notes-shell [data-note-tools=icons] .qd-passage-actions {gap:0}
 .qd-notes-shell [data-note-tools=icons] .qd-passage-divider {display:none}
-.qd-notes-shell [data-note-tools] .qd-passage-actions:has(.qr-selection-append) {
-  max-width:100%;flex-wrap:wrap;row-gap:3px;
-}
-.qd-notes-shell [data-note-tools] .qd-passage-actions:has(.qr-selection-append) .qd-selection-send-error {
-  flex-basis:100%;white-space:normal;color:var(--qr-danger);
-}
-.qd-notes-shell [data-note-tools=full] .qd-passage-actions .qr-selection-append + button {
-  width:auto;padding-inline:7px;
-}
 .qr-answer-panel .qr-drawer-compose {
   flex: none; min-height: 0; max-height: 64%; overflow: auto; overscroll-behavior: contain;
   padding: 0 clamp(16px,2vw,26px) max(18px,env(safe-area-inset-bottom));

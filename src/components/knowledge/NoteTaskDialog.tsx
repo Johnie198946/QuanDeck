@@ -59,7 +59,6 @@ export interface NoteTaskSource extends NoteSourceRef {
   pictures?: DispatchPictureChoices;
   draftUrls?: ReadonlyMap<string,string>;
   continueFrom?: {projectId:string; artifactId:string};
-  fromWork?: {projectId:string;taskIds?:string[];pins:import('../../data/projections/noteWork').WorkReferencePin[];plan?:string;onSaved:()=>void};
   sourceDueAt?:string;
   sourceDayEnd?:boolean;
 }
@@ -84,7 +83,7 @@ export function NoteTaskDialog({ notes,source, onDispatched, onOpenTask, onClose
   const preferenceKey = 'quandeck.note-dispatch.destination.v1.' + source.noteId;
   const [preferred] = useState(() => readPreference(preferenceKey));
   const [lastDestination] = useState(() => readPreference(lastDestinationKey));
-  const intent=source.prepared||source.fromWork||source.continueFrom||source.answerRef||source.receiptSource?undefined:projectIntent(source.text);
+  const intent=source.prepared||source.continueFrom||source.answerRef||source.receiptSource?undefined:projectIntent(source.text);
   const [hint]=useState(()=>{
     if(editor)return noteDispatchScope(editor.note,projects,notes);
     const note=notes.find(n=>n.id===source.noteId&&!n.archivedAt);
@@ -146,8 +145,8 @@ export function NoteTaskDialog({ notes,source, onDispatched, onOpenTask, onClose
   const [duration,setDuration]=useState('');
   const chosenDate=scheduleDate || target?.date || snap.date || new Date().toLocaleDateString('en-CA');
   const continuation = useNoteContinuation(target,library.notes,source.noteId,projects,
-    source.fromWork?source.fromWork.plan??'':source.continueFrom ? '' : share ? '请分析这条分享，提炼主要观点和证据，说明哪些信息需要核实。' : source.text,
-    source.continueFrom?.artifactId,source.fromWork?.pins);
+    source.continueFrom ? '' : share ? '请分析这条分享，提炼主要观点和证据，说明哪些信息需要核实。' : source.text,
+    source.continueFrom?.artifactId);
   const assignment = editor || continuation.requirement === source.text ? '' : continuation.requirement;
   const instruction=[source.preparation?.goal.trim(),assignment.trim()].filter(Boolean).join('\n');
   useEffect(() => { if (continuation.enabled) void refreshProjects().catch(() => {}); }, [continuation.enabled, refreshProjects]);
@@ -369,7 +368,7 @@ export function NoteTaskDialog({ notes,source, onDispatched, onOpenTask, onClose
         }
       }
       const noteSource = {noteId,lineIndex,todoId,selection,...source.prepared&&{prepared:true as const},...(source.ideaRun && {ideaRun:source.ideaRun}),...(answerRef && {answerRef}),...(source.receiptSource && {receiptSource:source.receiptSource})};
-      const request=source.fromWork?continuation.requirement.trim():source.text;
+      const request=source.text;
       const key = dispatchSourceKey(noteSource,request,source.selected ? 'selection' : 'line');
       let id = projectId;
       if (!id) {
@@ -508,7 +507,7 @@ export function NoteTaskDialog({ notes,source, onDispatched, onOpenTask, onClose
             catch { if (scope===folderScope.current) setError('文件夹未能打开，请重试'); }
           }}/>;
 
-  const destinationAction = !source.fromWork && (projects.length>0 || (!creating && !target)) && <button type="button" className="qd-destination-toggle" disabled={busy} onClick={()=>{
+  const destinationAction = (projects.length>0 || (!creating && !target)) && <button type="button" className="qd-destination-toggle" disabled={busy} onClick={()=>{
     if (creating) changeProject(previousProject.current?.project??projects[0].project.id);
     else changeProject('');
   }}><Icon name={creating?'chevron-left':'plus'} size={13}/>{creating?'选择已有项目':'新建项目'}</button>;
@@ -530,7 +529,7 @@ export function NoteTaskDialog({ notes,source, onDispatched, onOpenTask, onClose
   const groupCaption=staleSub?(sub===chooseSubproject?'请选择子项目':'重新选择子项目'):selectedGroup?.name??'直接放入项目';
   const parentLabel=<label htmlFor={creating?'qd-intake-name':'qd-note-destination'}>{creating?'新项目名称':'目标项目'}</label>;
   const parent=creating?<input id="qd-intake-name" required autoFocus={!editor} maxLength={80} value={intake.name} disabled={busy} onChange={e=>updateIntake('name',e.target.value)}/>:
-    <DispatchSelect caption={projectCaption} id="qd-note-destination" aria-label="目标项目" value={projectId} disabled={busy||!!source.fromWork} onChange={e=>changeProject(e.target.value)} required>
+    <DispatchSelect caption={projectCaption} id="qd-note-destination" aria-label="目标项目" value={projectId} disabled={busy} onChange={e=>changeProject(e.target.value)} required>
         {!target && <option value={projectId} disabled={createdProject?.id !== projectId}>{projectCaption}</option>}
         {projects.map(row=><option key={row.project.id} value={row.project.id}>{row.project.name}</option>)}
     </DispatchSelect>;
