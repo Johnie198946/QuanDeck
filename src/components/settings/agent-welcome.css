@@ -1,0 +1,294 @@
+/* Artwork and the controls share a fixed frame: the illustration gives the
+   tools room as you advance. Short windows scroll the body, not the actions. */
+dialog.qd-agent-welcome {
+  --scene: 280px;
+  width: min(700px, 100vw - 32px);
+  height: min(570px, 100dvh - 32px);
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  border: none;
+  border-radius: 24px;
+  color: var(--qr-copy);
+  background: var(--qr-surface);
+  box-shadow: 0 28px 96px rgb(10 18 44 / 23%), 0 6px 20px rgb(10 18 44 / 9%);
+}
+dialog.qd-agent-welcome[open] { display: flex; flex-direction: column; }
+.qd-agent-welcome::backdrop { background: rgb(15 22 40 / 32%); backdrop-filter: blur(6px); }
+dialog.qaw-choose { --scene: 166px; }
+dialog.qaw-verify { --scene: 180px; }
+dialog.qaw-help { --scene: 118px; }
+dialog.qaw-examples, dialog.qaw-saved { --scene: 218px; }
+.qaw-scene {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: min(var(--scene), 45dvh, 49vw);
+  flex: none;
+  overflow: hidden;
+  background: var(--qr-selected);
+}
+.qaw-scene img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  user-select: none;
+  pointer-events: none;
+}
+.qaw-scene img:nth-child(2) { object-position: 53% 45%; }
+.qaw-scene img:nth-child(3) { object-position: 55% 18%; }
+.qaw-scene img[data-shown=true] { opacity: 1; }
+.qd-agent-welcome .qaw-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  color: var(--qr-copy);
+}
+.qd-agent-welcome .qaw-close svg { filter: drop-shadow(0 0 1px white) drop-shadow(0 0 3px white); }
+.qd-agent-welcome.qaw-intro .qaw-close { color: white; }
+.qd-agent-welcome.qaw-intro .qaw-close svg { filter: drop-shadow(0 0 3px var(--qr-ink)); }
+.qd-agent-welcome .qaw-close:hover svg { scale: 1.14; }
+.qaw-trail { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.qaw-trail path {
+  fill: none;
+  stroke: white;
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-dasharray: 27 1100;
+  stroke-dashoffset: 28;
+  filter: drop-shadow(0 0 4px white) drop-shadow(0 0 10px #ffdd98);
+}
+.qaw-body { display: flex; flex-direction: column; padding: 26px 34px; flex: 1; min-height: 0; }
+.qaw-story { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; margin: -5px; padding: 5px; }
+.qaw-intro .qaw-body { padding-block: 33px 31px; }
+.qaw-story h2 {
+  margin: 0;
+  color: var(--qr-ink);
+  font: 650 27px/1.35 var(--font-sans);
+  letter-spacing: -.024em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+.qaw-intro h2 { font-size: 30px; }
+.qaw-story > p, .qaw-story [aria-live] > p, .qaw-story blockquote {
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 1.75;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+  color: var(--qr-muted);
+}
+.qaw-intro .qaw-story > p { font-size: 16px; margin-top: 12px; }
+.qaw-story blockquote {
+  color: var(--qr-copy);
+  margin-top: 14px;
+  padding: 13px 17px;
+  font-size: 15px;
+  background: var(--qr-paper);
+  border: 1px solid var(--qr-hairline);
+  border-radius: 14px;
+}
+.qaw-choice-head, .qaw-footer, .qaw-pager, .qaw-actions, .qaw-link, .qaw-options, .qaw-story .qaw-examples {
+  display: flex;
+  align-items: center;
+}
+.qaw-choice-head { gap: 16px; justify-content: space-between; }
+.qaw-choice-head + p { font-size: 14px; margin: 5px 0 0; }
+.qaw-tools { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; margin-top: 16px; }
+.qaw-tools button {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 92px;
+  padding: 6px;
+  border: 1px solid var(--qr-hairline);
+  border-radius: 15px;
+  background: var(--qr-surface);
+}
+.qaw-tools button:hover:enabled, .qaw-tools button:focus-visible {
+  background: var(--qd-blue-wash);
+  border-color: color-mix(in srgb, var(--qd-blue) 46%, white);
+  box-shadow: 0 4px 12px rgb(10 18 44 / 6%);
+}
+.qaw-tools button strong { margin-top: 4px; font-size: 13px; font-weight: 570; line-height: 1.35; }
+.qaw-tools small { font-size: 11px; color: var(--qr-note); line-height: 1.4; }
+.qaw-tools small[data-detected=true] { color: var(--qd-blue-deep); }
+.qaw-story .qaw-examples { margin-top: 17px; gap: 8px; }
+.qaw-examples button[aria-pressed] {
+  padding: 7px 15px;
+  border: 1px solid var(--qr-line);
+  border-radius: var(--qs-pill);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.qaw-examples button[aria-pressed=false]:hover { background: var(--qr-subtle); }
+.qaw-examples button[aria-pressed=true] { background: var(--qd-blue-soft); border-color: transparent; color: var(--qd-blue-deep); font-weight: 570; }
+.qaw-complete { display: inline-grid; place-items: center; vertical-align: 1px; width: 31px; height: 31px; background: var(--qr-success); color: white; border-radius: 50%; margin-right: 12px; }
+.qaw-footer { justify-content: space-between; margin-top: 17px; gap: 10px; min-height: 44px; flex: none; }
+.qaw-pager { gap: 1px; margin-left: -7px; }
+.qaw-pager .qd-icon-btn { color: var(--qr-copy); border-radius: 50%; }
+.qaw-dot { display: grid; place-items: center; width: 23px; height: 34px; border-radius: 8px; }
+.qaw-dot::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: var(--qs-pill);
+  background: color-mix(in srgb, var(--qr-note) 35%, white);
+}
+.qaw-dot:hover::before { background: var(--qr-note); }
+.qaw-dot[aria-current]::before { width: 20px; background: var(--qr-ink); }
+.qaw-actions { gap: 16px; margin-left: auto; }
+.qaw-later, .qaw-link { padding: 8px; gap: 5px; flex: none; font-size: 14px; color: var(--qr-muted); border-radius: 10px; }
+.qaw-link { font-size: 13px; }
+.qaw-link:disabled { opacity: .6; }
+.qaw-later:hover, .qaw-link:hover:enabled { background: var(--qr-hover); color: var(--qr-ink); }
+.qaw-actions .qaw-connect { height: 44px; min-width: 146px; font-size: 15px; font-weight: 560; gap: 12px; padding: 0 21px; }
+.qd-agent-welcome button:focus-visible { outline: 2px solid var(--qd-blue); outline-offset: 3px; }
+.qaw-verify .qaw-story { text-align: center; }
+.qaw-verify .qaw-story h2 { font-size: 24px; }
+.qaw-verify .qaw-story p { max-width: 32em; margin-inline: auto; font-size: 14px; text-wrap: balance; }
+.qaw-options { gap: 22px; justify-content: center; margin-top: 14px; }
+.qaw-options .qd-link { padding: 4px; color: var(--qd-blue-deep); }
+.qaw-flight { display: flex; align-items: center; justify-content: center; margin: 11px 0 22px; }
+.qaw-terminal {
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  border-radius: 19px;
+  border: 1px solid var(--qr-hairline);
+  background: var(--qr-surface);
+  box-shadow: 0 5px 18px rgb(15 25 46 / 7%);
+}
+.qaw-path { width: min(36%,184px); position: relative; height: 2px; color: var(--qd-blue); }
+.qaw-path::before { content: ''; position: absolute; inset: 0; background: radial-gradient(circle, currentColor 1px,transparent 1.4px) center / 8px 2px repeat-x; opacity: .45; }
+.qaw-plane {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  background: var(--qd-blue-soft);
+  box-shadow: 0 0 0 5px var(--qr-surface);
+}
+.qaw-flight[data-phase=verified] .qaw-path { color: var(--qr-success); }
+.qaw-flight[data-phase=verified] .qaw-path::before { background: currentColor; }
+.qaw-flight[data-phase=verified] .qaw-plane { color: white; background: var(--qr-success); }
+.qaw-flight[data-phase=failed] .qaw-plane { color: var(--qd-danger); background: var(--qr-surface); }
+.qaw-leaving::backdrop { opacity: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-motion=system] {
+    & .qaw-scene { transition: height 410ms var(--qr-in); }
+    & .qaw-scene img { transition: opacity 380ms ease-in-out; }
+    & .qaw-trail path { animation: qaw-trace 3.3s cubic-bezier(.4,.25,.65,.85) 2 both; }
+    & .qaw-dot::before { transition: width 230ms var(--qr-in), background-color 200ms; }
+    & .qaw-connect svg { transition: transform 280ms var(--qr-in); }
+    & .qaw-connect:hover:enabled svg { transform: translate(2px,-2px) rotate(7deg); }
+    & .qaw-tools button { animation: qaw-arrive 325ms var(--qr-in) both; }
+    & .qaw-tools button:nth-child(2n) { animation-delay: 45ms; }
+    & .qaw-tools button:nth-child(n+5) { animation-delay: 85ms; }
+    & .qaw-tools button:nth-child(2n+6) { animation-delay: 125ms; }
+    & .qaw-tools .qd-agent-logo { transition: transform 270ms var(--qr-in); }
+    & .qaw-tools button:hover:enabled .qd-agent-logo { transform: translateY(-2px) scale(1.12); }
+    & .qaw-choice-head .qaw-link:disabled svg { animation: qaw-detect 1s linear 20; }
+    & .qaw-terminal { animation: qaw-arrive 350ms var(--qr-in) both; }
+    & .qaw-flight[data-phase=testing] .qaw-plane { animation: qaw-outbound 1.8s ease-in-out 30; }
+    & .qaw-flight[data-phase=verified] .qaw-path::before { animation: qaw-confirm 420ms var(--qr-in); }
+    & .qaw-flight[data-phase=verified] .qaw-plane, & .qaw-complete { animation: qaw-stamp 580ms var(--qr-in) both; }
+    & .qaw-stars i {
+      position: absolute; height: 2px; width: 2px; border-radius: 50%; color: white;
+      background: currentColor; box-shadow: 0 0 7px 3px rgb(255 243 214 / 78%);
+      animation: qaw-shine 2.6s ease-in-out 3 both;
+    }
+    & .qaw-stars i::before, & .qaw-stars i::after { content:''; position:absolute; inset: -5px .5px; background: currentColor; border-radius: 50%; }
+    & .qaw-stars i::after { rotate: 90deg; }
+    & .qaw-stars i:first-child { top: 22%; left: 35%; }
+    & .qaw-stars i:nth-child(2) { top: 36%; left: 71%; animation-delay: .72s; }
+    & .qaw-stars i:nth-child(3) { top: 61%; left: 20%; animation-delay: 1.85s; }
+    & .qaw-stars i:nth-child(4) { top: 15%; left: 82%; animation-delay: 1.27s; }
+  }
+}
+@keyframes qaw-arrive { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: none; } }
+@keyframes qaw-trace {
+  0% { stroke-dashoffset: 28; opacity: 0; }
+  16%, 68% { opacity: 1; }
+  84%, 100% { stroke-dashoffset: -1000; opacity: 0; }
+}
+@keyframes qaw-detect { to { transform: rotate(360deg); } }
+@keyframes qaw-outbound {
+  0% { opacity: 0; left: 8%; transform: translateY(3px) scale(.65) rotate(5deg); }
+  18% { opacity: 1; }
+  50% { left: 50%; transform: translateY(-14px) scale(1) rotate(42deg); }
+  80% { opacity: 1; }
+  100% { opacity: 0; left: 92%; transform: translateY(3px) scale(.65) rotate(58deg); }
+}
+@keyframes qaw-confirm { from { transform: scaleX(0); } }
+@keyframes qaw-stamp {
+  0% { transform: scale(.4); opacity: 0; }
+  45% { transform: scale(1.12); opacity: 1; box-shadow: 0 0 0 0 color-mix(in srgb,var(--qr-success) 30%, transparent); }
+  100% { transform: scale(1); opacity: 1; box-shadow: 0 0 0 15px transparent; }
+}
+@keyframes qaw-shine { 0%, 70%, 100% { transform: scale(.4); opacity: 0; } 35% { transform: scale(1); opacity: .96; } }
+@media (max-width: 605px) {
+  dialog.qd-agent-welcome { border-radius: 18px; }
+  dialog.qaw-choose { --scene: 122px; }
+  dialog.qaw-help { --scene: 94px; }
+  .qaw-body, .qaw-intro .qaw-body { padding: 20px; }
+  .qaw-story h2, .qaw-verify .qaw-story h2 { font-size: 22px; }
+  .qaw-story > p, .qaw-intro .qaw-story > p, .qaw-story blockquote { font-size: 14px; }
+  .qaw-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+  .qaw-tools button {
+    display: grid;
+    grid-template-columns: 30px 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 1px 7px;
+    min-height: 51px;
+    padding: 6px 10px;
+    text-align: left;
+    justify-items: start;
+    border-radius: 12px;
+  }
+  .qaw-tools button > span { grid-row: span 2; }
+  .qaw-tools button strong { font-size: 12px; margin: 0; overflow-wrap: anywhere; }
+  .qaw-tools button > small { line-height: 1.25; }
+  .qaw-choice-head { gap: 6px; }
+  .qaw-actions { gap: 6px; }
+  .qaw-actions .qaw-connect { min-width: 0; font-size: 14px; padding: 0 17px; gap: 8px; }
+  .qaw-story .qaw-examples { gap: 4px; }
+  .qaw-examples button[aria-pressed] { padding: 7px 10px; font-size: 12px; }
+}
+@media (max-width: 465px) {
+  dialog.qaw-choose { --scene: 106px; }
+  .qd-agent-welcome .qaw-close { top: 9px; right: 9px; }
+  .qaw-footer { flex-wrap: wrap; justify-content: center; }
+  .qaw-intro .qaw-actions, .qaw-examples .qaw-actions { width: 100%; justify-content: space-between; }
+  .qaw-pager { margin-left: 0; }
+  .qaw-intro .qaw-body { padding-top: 28px; }
+  .qaw-choice-head h2 { font-size: 20px; }
+  .qaw-link { padding: 7px 3px; font-size: 12px; }
+  .qaw-tools button { padding-inline: 6px; grid-template-columns: 24px 1fr; grid-template-rows: auto auto; }
+  .qaw-tools button > span { max-width: 23px; height: auto; }
+  .qaw-tools button > span img { max-width: 23px; }
+  .qaw-help .qaw-actions .qaw-connect { padding-inline: 10px; gap: 4px; font-size: 13px; }
+}
+@media (max-height: 560px) {
+  .qaw-scene { max-height: 32dvh; }
+  .qaw-body, .qaw-intro .qaw-body { padding-block: 16px; }
+  .qaw-footer { margin-top: 10px; }
+}
+@media (max-height: 465px) { .qaw-scene { max-height: 19dvh; } }

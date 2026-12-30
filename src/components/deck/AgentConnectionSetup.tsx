@@ -1,12 +1,12 @@
 import { ModalDialog } from '../ui/ModalDialog';
 import { AgentLogo } from '../ui/AgentLogo';
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { codexConnectionLabel, testsModelReply } from "../../integration/contracts";
 import type { Capability, ConnectionInput, ConnectionProbe, ConnectionTest, DshModelSource, ToolDetection, ToolId } from "../../integration/contracts";
 import { gateway, getGatewaySettings, saveGatewaySettings, requireModelReply, saveTestedConnection } from "../../integration/gateway";
 import { AGENT_GUIDES } from "../../integration/agentGuides";
-import type { GuideId, GuideOS } from "../../integration/agentGuides";
+import type { AgentGuide, GuideId, GuideOS } from "../../integration/agentGuides";
 import { connectionCanSave, getConfiguredAgents, persistAgentConfiguration } from "../../integration/configuredAgents";
 import type { ConfiguredAgent } from "../../integration/configuredAgents";
 import { ConnectionProfileFields, DshDesktopHelp } from "./ConnectionProfileFields";
@@ -24,8 +24,48 @@ import "../../integration/connection.css";
 
 const CAPABILITIES: [Capability, string][] = [["sourceOpen", "回源会话"], ["resume", "恢复会话"], ["observe", "执行同步"], ["dispatch", "自动派发"], ["usage", "Token 用量"], ["subAgents", "子 Agent"], ["permissions", "权限回执"]];
 
-export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = false, initialAgent, initialTool, autoConnectWorkBuddy = false }: { onClose: () => void; initialConfig?: ConfiguredAgent; initialCustom?: boolean; initialAgent?: { id: string; name: string }; initialTool?: ToolId; autoConnectWorkBuddy?: boolean }) {
+type Pending = "detect" | "test" | "probe" | "host" | "save" | null;
+/** The first-run view uses this form's real detection, test and save commands.
+ * Keep connection parameters, gateway settings and credentials out of the tour. */
+export interface QuickConnection {
+  guide: AgentGuide;
+  os: GuideOS;
+  tools: ToolDetection[];
+  pending: Pending;
+  workBuddyStage: WorkBuddyConnectionStage | null;
+  testStage: ConnectionStage | "done" | null;
+  diagnosis: ConnectionDiagnosis | null;
+  hostIssue: boolean;
+  error: string;
+  oneClick: boolean;
+  canTest: boolean;
+  verified: boolean;
+  dispatchable: boolean;
+  select: (id: ToolId) => void;
+  retry: () => void;
+  test: () => void;
+  save: () => void;
+}
+
+interface SetupProps {
+  onClose: () => void;
+  onFirstConnection?: (profile: ConfiguredAgent) => void;
+  quickStart?: { active: boolean; render: (model: QuickConnection) => ReactNode };
+  initialConfig?: ConfiguredAgent;
+  initialCustom?: boolean;
+  initialAgent?: { id: string; name: string };
+  initialTool?: ToolId;
+  autoConnectWorkBuddy?: boolean;
+}
+
+export function AgentConnectionSetup({ onClose, onFirstConnection, quickStart, initialConfig, initialCustom = false, initialAgent, initialTool, autoConnectWorkBuddy = false }: SetupProps) {
   const { api, toast } = useWorkdeck();
+  const activeForm = quickStart?.active ?? true;
+  const saveOptions = { applicationDefault: true, requireEmpty: !!onFirstConnection };
+  function saved(profile: ConfiguredAgent, message: string) {
+    if (onFirstConnection) onFirstConnection(profile);
+    else { toast(message); onClose(); }
+  }
   const [settings, setSettings] = useState(getGatewaySettings);
   const [hostIssue, setHostIssue] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -45,7 +85,7 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
   const [modelScope, setModelScope] = useState(0);
   const [dshModelSource, setDshModelSource] = useState<DshModelSource | undefined>(initialConfig?.dshModelSource);
   const [result, setResult] = useState<ConnectionTest | null>(null);
-  const [pending, setPending] = useState<"detect" | "test" | "probe" | "host" | "save" | null>(null);
+  const [pending, setPending] = useState<Pending>(null);
   const [error, setError] = useState("");
   const [testStage, setTestStage] = useState<ConnectionStage | "done" | null>(null);
   const [diagnosis, setDiagnosis] = useState<ConnectionDiagnosis | null>(null);
@@ -75,12 +115,9 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
       const receipt = await host.connectWorkBuddy();
       if (current !== generation.current) return;
       setPending("save");
-      await persistAgentConfiguration(api, { tool: "workbuddy", projectPath: receipt.projectPath }, receipt, { applicationDefault: true });
+      const profile = await persistAgentConfiguration(api, { tool: "workbuddy", projectPath: receipt.projectPath }, receipt, saveOptions);
       saveTestedConnection(receipt);
-      if (current === generation.current) {
-        toast("WorkBuddy 已连接");
-        onClose();
-      }
+      if (current === generation.current) saved(profile, "WorkBuddy 已连接");
     } catch (error) {
       if (current === generation.current) setError(error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, "") : "WorkBuddy 暂时无法连接");
     } finally {
@@ -106,7 +143,7 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
     return () => { active = false; generation.current++; if (workBuddyActive.current) void host?.cancelWorkBuddyConnection?.().catch(() => {}); };
   }, []);
   useEffect(() => {
-    if (!host || oneClick) return;
+    if (!activeForm || !host || oneClick) return;
     let active = true;
     setPending("host");
     setHostIssue(false);
@@ -126,7 +163,7 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
       }
     })();
     return () => { active = false; };
-  }, [host, oneClick, retry]);
+  }, [activeForm, host, oneClick, retry]);
   const invalidate = () => { generation.current++; setModelScope(value => value + 1); activeTest.current = null; setDshModelSource(undefined); setPending(null); setResult(null); setError(""); setTestStage(null); setDiagnosis(null); setTestVersion(null); setModelNote(""); };
   const test = async (sourceOverride?: DshModelSource, saveOnSuccess = false): Promise<boolean> => {
     if (pending || activeTest.current !== null) return false;
@@ -162,9 +199,8 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
         if (verified && saveOnSuccess) {
           setPending("save");
           try {
-            await persistAgentConfiguration(api, { ...input, projectPath: response.projectPath, binary: response.binary, dshModelSource: response.dshModelSource }, response, { applicationDefault: true });
-            toast("DeepSeek Harness 已连接并保存");
-            if (current === generation.current) onClose();
+            const profile = await persistAgentConfiguration(api, { ...input, projectPath: response.projectPath, binary: response.binary, dshModelSource: response.dshModelSource }, response, saveOptions);
+            if (current === generation.current) saved(profile, "DeepSeek Harness 已连接并保存");
           } catch (error) {
             if (current === generation.current) setError(error instanceof Error ? error.message : "无法保存配置，请重试。");
             return false;
@@ -200,9 +236,8 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
     setPending("save");
     setError("");
     try {
-      await persistAgentConfiguration(api, { tool: guideId as ToolId, ...network, ...(custom ? { displayName: displayName.trim(), agentId: profileAgentId } : {}), projectPath, binary:binary.trim() || undefined, nodePath:nodePath.trim() || undefined, dshModelSource: guideId === "dsh" ? dshModelSource : undefined }, result, {applicationDefault:true});
-      toast(`${custom ? displayName.trim() : guide.name} 应用配置已保存，所有项目的下一次新执行或讨论都会使用`);
-      if (current === generation.current) onClose();
+      const profile = await persistAgentConfiguration(api, { tool: guideId as ToolId, ...network, ...(custom ? { displayName: displayName.trim(), agentId: profileAgentId } : {}), projectPath, binary:binary.trim() || undefined, nodePath:nodePath.trim() || undefined, dshModelSource: guideId === "dsh" ? dshModelSource : undefined }, result, saveOptions);
+      if (current === generation.current) saved(profile, `${custom ? displayName.trim() : guide.name} 应用配置已保存，所有项目的下一次新执行或讨论都会使用`);
     } catch (error) {
       if (current === generation.current) setError(error instanceof Error ? error.message : "无法保存配置，请检查本地存储空间后重试。");
     } finally {
@@ -227,6 +262,13 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
   const binaryAbsolute = platformIsWindows ? /^[a-zA-Z]:[\\/]|^\\\\/.test(binary.trim()) : binary.trim().startsWith("/");
   const canTest = !hostIssue && (!custom || !!displayName.trim() && binaryAbsolute) && !shellEntry && !nodeShell && absolutePath && (settings.native || !!settings.token.trim());
 
+  if (quickStart) return quickStart.render({
+    guide, os, tools, pending, workBuddyStage, testStage, diagnosis, hostIssue, error, oneClick, canTest,
+    verified: connectionCanSave(result),
+    dispatchable: result?.status === 'ready' && !!result.capabilities.dispatch,
+    select: selectTool, retry: () => setRetry(n => n + 1),
+    test: () => oneClick ? void connectOnce() : void test(), save: () => void save(),
+  });
   return createPortal(<ModalDialog className="qd-connection-dialog" aria-labelledby="qd-connect-title"
     onDismiss={onClose} busy={pending === 'save'}>
     <header><div><h2 id="qd-connect-title">配置应用 Agent</h2><p>本机配置一次，所有项目共用。修改后对新执行与新讨论生效，进行中的会话保留原连接。</p></div><button data-qd-dismiss type="button" className="qd-icon-btn" aria-label="关闭连接设置" disabled={pending === "save"} onClick={onClose}><Icon name="close" size={18} /></button></header>

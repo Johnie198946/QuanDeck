@@ -3,6 +3,7 @@ import { refreshWorkBuddyReceipt } from '../../integration/agentConnectionReplac
 import { useEffect, useRef, useState } from 'react';
 import { useWorkdeck } from '../../state/WorkdeckContext';
 import { AgentConnectionSetup } from '../deck/AgentConnectionSetup';
+import { AgentWelcome } from './AgentWelcome';
 import { ConnectionDiagnostic } from '../deck/ConnectionDiagnostic';
 import { DshModelReuse } from '../deck/DshModelReuse';
 import { CopyCommand } from '../deck/AgentSetupGuide';
@@ -29,6 +30,7 @@ export function AgentSettings({ onPermissions }: { onPermissions: () => void }) 
   const { agents, configured, profileLabels, reusableProfiles } = useConfiguredAgents(snap.agents);
   const shared = new Set(reusableProfiles.filter(profile => profile.scope === 'application').map(profile => profile.agentId || profile.tool));
   const [connecting, setConnecting] = useState(false);
+  const [showWelcome, setShowWelcome] = useState(false);
   const [quickWorkBuddy, setQuickWorkBuddy] = useState(false);
   const [editingConfig, setEditingConfig] = useState<ConfiguredAgent | undefined>();
   const [message, setMessage] = useState('');
@@ -177,8 +179,10 @@ export function AgentSettings({ onPermissions }: { onPermissions: () => void }) 
     <div className="qd-agent-intro">
       <div><strong>{configured.length ? '已配置的 Agent' : '连接你的工具'}</strong>
         <p>{configured.length ? '所有项目共用，新任务生效。' : '添加后即可在各项目中提问和派发任务。'}</p></div>
+      {!configured.length && <button type="button" className="qd-link" aria-haspopup="dialog" onClick={() => setShowWelcome(true)}>快速开始</button>}
       <button type="button" ref={connectButton} className="qd-btn primary" onClick={event => openSetup(event.currentTarget)}><Icon name="plus" size={15} />配置 Agent</button>
     </div>
+    {showWelcome && <AgentWelcome onClose={() => setShowWelcome(false)}/>}
     <p className="qd-setting-feedback" role={message.startsWith('未能')?'alert':'status'}>{message}</p>
     {agents.length > 0 && <div className="qd-setting-row">
       <strong>默认 Agent</strong>

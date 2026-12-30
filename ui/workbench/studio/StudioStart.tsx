@@ -4,7 +4,7 @@ import {asksForCard} from '../../../src/data/sentenceProjection';
 import {prepareConversation} from '../../../src/integration/assistantQuestions';
 import {CardButton,SentenceMaker} from '../../../src/components/knowledge/SentenceMaker';
 import {PromptField} from '../../../src/components/ui/ai/PromptField';
-import {useState,useRef,useId,useMemo,useEffect,useLayoutEffect,useSyncExternalStore} from 'react';
+import {useState,useRef,useId,useMemo,useEffect,useImperativeHandle,useLayoutEffect,useSyncExternalStore} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {writingSources} from '../../../src/state/workspaceChat';
@@ -102,7 +102,7 @@ function ReturningNotes({notes,open}:{notes:KnowledgeNote[];open:(id:string)=>vo
   return items.length?<nav className="qds-return" aria-label="继续处理笔记">{items}</nav>:null;
 }
 
-export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{open:(id:string)=>void;openGuide:(id:string)=>void;onNotes?:()=>void;onAgenda?:(key:string,at:number)=>void;dispatch?:(text:string,projectId?:string,subprojectId?:string)=>void;notes:KnowledgeNote[]}){
+export function StudioStart({homeDraft,open,openGuide,dispatch,onNotes,notes,onAgenda}:{homeDraft?:React.Ref<((text:string)=>boolean)|null>;open:(id:string)=>void;openGuide:(id:string)=>void;onNotes?:()=>void;onAgenda?:(key:string,at:number)=>void;dispatch?:(text:string,projectId?:string,subprojectId?:string)=>void;notes:KnowledgeNote[]}){
   const compact=!!dispatch;
   const [output,chooseOutput]=useState<OutputType>();
   const [setup,configure]=useState<TripBrief>();
@@ -155,6 +155,22 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
   function input(next:string){
     if(next!==text)edit({text:next,...value&&!next.trim()&&{action:undefined}});
   }
+  // A sample is only an editable draft. Never replace a captured item, attach
+  // a different project's context, switch the selected action or submit it.
+  const focusExample=useRef(false);
+  useLayoutEffect(()=>{
+    if(!focusExample.current)return;
+    focusExample.current=false;
+    if(!document.querySelector('dialog[open]'))field.current?.focus();
+  },[text]);
+  useImperativeHandle(homeDraft, () => (example:string) => {
+    if (!compact || !field.current || pending || lock.current || composing.current ||
+      text || field.current.value || clips.length || pasted.has || intent !== -1 ||
+      draft.work || draft.direct || draft.channel || draft.action || draft.agentConnectionId) return false;
+    focusExample.current=true;
+    input(example);
+    return true;
+  });
   const reset=()=>edit({agentConnectionId:undefined,text:'',intent:-1,clips:[],work:undefined,channel:undefined,direct:undefined,action:undefined});
   const choose=(i:number)=>{edit({intent:i===intent?-1:i,channel:undefined,direct:undefined,action:undefined});menu.current?.hidePopover();field.current?.focus()};
   function showJourney(chosen:ProjectMatch){

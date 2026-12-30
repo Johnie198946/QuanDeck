@@ -6,6 +6,8 @@ const INTRO_MS = 4000;
 const FADE_MS = 185;
 type Stage = (LaunchProps & { ready?: boolean }) | null;
 const LaunchContext = createContext<Dispatch<SetStateAction<Stage>> | null>(null);
+const LaunchComplete = createContext(false);
+export const useLaunchComplete = () => useContext(LaunchComplete);
 
 // The prerendered artwork is already on screen while desktop bootstrap runs.
 // Count that time towards the intro, including the final crossfade.
@@ -68,7 +70,9 @@ export function LaunchBoundary({ children, mainWindow }: { children: ReactNode; 
     {stage && <LaunchScreen ref={screen} {...stage} exiting={exiting}/>}
     {hydrated && playing && <IntroClock failed={!!stage?.error} setPlaying={setPlaying}/>}
     {/* Mount IPC listeners and load the dashboard now, but keep focus behind the artwork out of reach. */}
-    {hydrated && (mainWindow ? <div style={{display:'contents'}} inert={playing}>{children}</div> : children)}
+    {hydrated && <LaunchComplete.Provider value={!stage}>
+      {mainWindow ? <div style={{display:'contents'}} inert={playing}>{children}</div> : children}
+    </LaunchComplete.Provider>}
   </LaunchContext.Provider>;
 }
 

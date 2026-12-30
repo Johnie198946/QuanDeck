@@ -22,6 +22,16 @@ export interface ConfiguredAgent extends ConnectionInput {
 }
 export { replaceConfiguredAgentConnection, restoreConfiguredAgentConnection } from './agentConnectionReplacement';
 export const CONFIGURED_AGENTS_KEY = "quandeck.configured-agents.v1";
+/** Only an authoritative empty setting means first use. Unknown, unreadable
+ * or older records must never turn a connection problem into a setup prompt. */
+export function isEmptyAgentSetting(value: string | null | undefined) {
+  if (value === null) return true;
+  if (!value) return false;
+  try {
+    const records: unknown = JSON.parse(value);
+    return Array.isArray(records) && records.length === 0;
+  } catch { return false; }
+}
 const KEY = CONFIGURED_AGENTS_KEY;
 const EVENT = "quandeck:agent-configured";
 const COLORS: Record<ToolId, string> = { codex: "#527f9e", claude: "#bd7856", cursor: "#6e6d8a", opencode: "#527b6b", dsh: "#526dc5", antigravity: "#3978d3", hermes: "#776356", workbuddy: "#527f9e" };
@@ -39,7 +49,7 @@ export function configuredAgentIdentity(tool: ToolId, profile?: Pick<ConnectionI
 export function connectionCanSave(result: ConnectionTest | undefined | null): result is ConnectionTest & { connectionId: string } {
   return !!result?.connectionId && (result.status === "ready" || result.discussionOpen === true);
 }
-export async function persistAgentConfiguration(api: Pick<WorkdeckDataSource, "registerAgent"> & Partial<Pick<RuntimeCommands, "bindRuntimeConnection">>, input: ConnectionInput, receipt?: ConnectionTest, options?: {applicationDefault?: boolean}) {
+export async function persistAgentConfiguration(api: Pick<WorkdeckDataSource, "registerAgent"> & Partial<Pick<RuntimeCommands, "bindRuntimeConnection">>, input: ConnectionInput, receipt?: ConnectionTest, options?: {applicationDefault?: boolean; requireEmpty?: boolean}) {
   const agentId = input.agentId || input.tool;
   const tested = receipt ?? getTestedConnections().find(entry => entry.tool === input.tool && (entry.agentId || entry.tool) === agentId && entry.projectPath === input.projectPath.trim());
   if (!connectionCanSave(tested) || tested.tool !== input.tool || tested.projectPath !== input.projectPath.trim()) throw new Error("请先测试当前工具与项目连接，验证成功后再保存");
@@ -50,6 +60,14 @@ export async function persistAgentConfiguration(api: Pick<WorkdeckDataSource, "r
   if (!!input.codexSystemProxy !== !!tested.codexSystemProxy) throw new Error("网络设置已变化，请重新测试后保存");
   if (JSON.stringify(input.dshModelSource ?? null) !== JSON.stringify(tested.dshModelSource ?? null)) throw new Error("模型来源已变化，请重新测试后保存");
   if (tested.status === "ready" && tested.capabilities.dispatch && !options?.applicationDefault && !api.bindRuntimeConnection) throw new Error("请使用桌面版连接本地执行服务");
+  // The welcome flow never edits an existing configuration. Another window
+  // may save one while the connection is being tested or registered.
+  const checkFirstConnection = () => {
+    if (options?.requireEmpty && !isEmptyAgentSetting(localValues.getItem(KEY))) {
+      throw Error("已在其他窗口配置 Agent，请回到「Agent 管理」查看。");
+    }
+  };
+  checkFirstConnection();
   const dispatchable = tested.status === "ready" && tested.capabilities.dispatch;
   const first = dispatchable && !getConfiguredAgents().some(entry => canAttemptAgentDispatch(entry));
   const result = await api.registerAgent({ ...configuredAgentIdentity(input.tool, input), ...(!dispatchable ? { makeDefault: false } : first ? { makeDefault: true } : {}) });
@@ -58,6 +76,7 @@ export async function persistAgentConfiguration(api: Pick<WorkdeckDataSource, "r
     const bound = await api.bindRuntimeConnection!(agentId, {connectionId:tested.connectionId,tool:tested.tool,projectPath:tested.projectPath,capabilities:tested.capabilities,provider:tested.provider,model:tested.model});
     if (!bound.ok) throw new Error(bound.message ?? "本地执行连接尚未绑定，请重试");
   }
+  checkFirstConnection();
   return saveConfiguredAgent({ ...input, binary:tested.binary ?? input.binary, connectionId:tested.connectionId, capabilities:tested.capabilities, ...(options?.applicationDefault ? {scope:'application' as const} : {}) });
 }
 export async function saveConfiguredAgent(input: ConnectionInput & { connectionId?: string; scope?: 'application'; capabilities?: ConnectionTest['capabilities'] }) {

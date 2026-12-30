@@ -2,6 +2,21 @@
   "schema": 1,
   "assets": [
     {
+      "path": "src/assets/agent-welcome/departure.webp",
+      "sha256": "6aec25bc32a4469310987a39cc1c4fffdb58a7990235776f8cb7b012cb271c1d",
+      "category": "product-illustration"
+    },
+    {
+      "path": "src/assets/agent-welcome/observatory.webp",
+      "sha256": "350eb12afd80c4aceebda320c6c27783c31d28b8d39cd69a82523c3ba8adf79f",
+      "category": "product-illustration"
+    },
+    {
+      "path": "src/assets/agent-welcome/notebook.webp",
+      "sha256": "5fec24f2f76ad27637c8b828264119a78f693f71371df48440b60fd6f2180937",
+      "category": "product-illustration"
+    },
+    {
       "path": "src/assets/work-report-scenes.webp",
       "sha256": "0cd7b8de65ca4953944bb5ac2aca4122ca2154f2e5fdc75d94f1e0b6efc49e91",
       "category": "product-illustration"

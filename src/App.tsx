@@ -25,6 +25,7 @@ import { WorkdeckProvider, useWorkdeck } from './state/WorkdeckContext';
 import { ProjectDialog } from './components/projects/ProjectDialog';
 import { ProductNavigation, type MainPage } from './components/layout/ProductNavigation';
 import { SettingsDialog } from './components/settings/SettingsDialog';
+import { AgentWelcomeOnLaunch } from './components/settings/AgentWelcome';
 import { AgentToolPrompts } from './components/settings/AgentToolkit';
 import { ResultsGallery } from './components/results/ResultsGallery';
 import { ScheduleSheet } from './components/schedule/ScheduleSheet';
@@ -75,7 +76,7 @@ const dataSourcePromise: Promise<WorkdeckDataSource> = host
 
 type ProjectView = 'space' | 'hub' | 'create' | 'journal' | 'results';
 
-function Workbench() {
+function Workbench({ offerAgentWelcome }: { offerAgentWelcome: boolean }) {
   const { snap, projectSnapshots, drag, setDrag, workspace, openWorkspace, closeWorkspace, switchProject, toast, permissionSettingsTarget } = useWorkdeck();
 
   const navigationId=useRef(0);
@@ -96,6 +97,7 @@ function Workbench() {
   const [askedTask,setAskedTask]=useState<LinkedTask>();
   const [spaceRequest,setSpaceRequest]=useState<{discussion?:boolean;view:'summary'|'guide'|'collection'|'overview'|'documents';actionKey?:string;itemId?:string;presentation?:boolean}>();
   const [homeRevision, setHomeRevision] = useState(0);
+  const homeDraft = useRef<((text: string) => boolean) | null>(null);
   const [taskListRequested, setTaskListRequested] = useState(false);
   const taskListOpened = useCallback(() => setTaskListRequested(false), []);
   const [initialSubproject,setInitialSubproject]=useState<string>();
@@ -550,7 +552,7 @@ function Workbench() {
             onMonitor={()=>drillInto('monitor')} attentionCount={attention.length}/>
         </Activity>}
         {workspace ? <Workspace /> : <>
-          {keep('home') && <Activity mode={mode('home')}><PageRenderBoundary label="首页" key={homeRevision}><ProductHome request={homeRequest} onManageAgents={manageAgents} onNotes={()=>openLibraryDestination('notes')} onProjects={()=>openLibraryDestination('projects')} agendaVisit={agendaVisit} reportOpen={reportOpen} onCloseReport={() => {
+          {keep('home') && <Activity mode={mode('home')}><PageRenderBoundary label="首页" key={homeRevision}><ProductHome homeDraft={homeDraft} request={homeRequest} onManageAgents={manageAgents} onNotes={()=>openLibraryDestination('notes')} onProjects={()=>openLibraryDestination('projects')} agendaVisit={agendaVisit} reportOpen={reportOpen} onCloseReport={() => {
             setReportOpen(false);
             document.querySelector<HTMLButtonElement>('[data-work-report-nav]')?.focus();
           }} taskListRequested={taskListRequested} onTaskListOpened={taskListOpened} initialSchedule={sourceSchedule} onOpenBoardTask={openBoard} projects={projects} onOpenNoteTodo={openNote} onOpenQuestion={(noteId,answerId)=>openNote(noteId,undefined,undefined,undefined,undefined,answerId)} onOpenProject={id => void openProject(id)} onOpenOutcome={(id,tab)=>void openProject(id,'space',undefined,tab)} onOpenIdea={id => openNote(id)} onOpenMonitor={id=>id ? inspectReminder(id) : openMonitor()} onCreateProject={()=>createProject()} onWriteNote={writeNote} /></PageRenderBoundary></Activity>}
@@ -581,11 +583,12 @@ function Workbench() {
     <ScheduleSheet key={snap.project.id} open={scheduleOpen} onClose={() => setScheduleOpen(false)} />
     <MergeFxLayer />
     <AgentToolPrompts/>
+    {offerAgentWelcome && <AgentWelcomeOnLaunch homeDraft={homeDraft}/>}
     <Toasts projectSpace={activePage==='projects' && projectView==='space'}/>
   </div></OutlineCenter></ConversationAccess></WorkspaceAssistantProvider>;
 }
 
-export default function App() {
+export default function App({ offerAgentWelcome = false }: { offerAgentWelcome?: boolean }) {
   const [dataSource, setDataSource] = useState<WorkdeckDataSource | null>(null);
   const [loadError, setLoadError] = useState('');
   useEffect(() => {
@@ -595,5 +598,7 @@ export default function App() {
   }, []);
   if (loadError) return <LaunchStatus error={loadError} onRetry={() => location.reload()}/>;
   if (!dataSource) return <LaunchStatus/>;
-  return <WorkdeckProvider source={dataSource} fallback={<LaunchStatus label="正在打开工作台"/>}><Workbench /></WorkdeckProvider>;
+  return <WorkdeckProvider source={dataSource} fallback={<LaunchStatus label="正在打开工作台"/>}>
+    <Workbench offerAgentWelcome={offerAgentWelcome}/>
+  </WorkdeckProvider>;
 }

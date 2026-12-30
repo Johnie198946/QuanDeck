@@ -4,11 +4,11 @@ import { desktopHost } from '../integration/desktop';
 import { commitPreference } from '../integration/preferenceStorage';
 const key = 'quandeck.preferences.v1';
 export type LogDensity = 'brief'|'standard'|'detailed';
-export interface Preferences { pinnedOutcomes?:string[]; name: string; compact: boolean; reduceMotion: boolean; logDensity: LogDensity; notifications: boolean; avatar?: string; alertImportant?: boolean; alertExceptions?: boolean; alertStalled?: boolean }
+export interface Preferences { agentWelcomeDismissed?: boolean; pinnedOutcomes?:string[]; name: string; compact: boolean; reduceMotion: boolean; logDensity: LogDensity; notifications: boolean; avatar?: string; alertImportant?: boolean; alertExceptions?: boolean; alertStalled?: boolean }
 const defaults: Preferences = { name: '我的工作台', compact: false, reduceMotion: false, logDensity:'brief', notifications:true };
 export function readPreferences(): Preferences {
   try { const value={ ...defaults, ...JSON.parse(localValues.getItem(key) || '{}') };if (typeof value.name !== 'string' || !value.name.trim()) value.name = defaults.name;
-    for (const k of ['compact','reduceMotion','notifications','alertImportant','alertExceptions','alertStalled'] as const) {
+    for (const k of ['compact','reduceMotion','notifications','alertImportant','alertExceptions','alertStalled','agentWelcomeDismissed'] as const) {
       if (typeof value[k] !== 'boolean') value[k] = defaults[k];
     }
     if(!Array.isArray(value.pinnedOutcomes))delete value.pinnedOutcomes; if(!['brief','standard','detailed'].includes(value.logDensity))value.logDensity='brief'; if(typeof value.avatar !== 'string' || !/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(value.avatar) || value.avatar.length > 150_000) delete value.avatar; return value; } catch { return defaults; }

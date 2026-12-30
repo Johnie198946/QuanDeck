@@ -28,6 +28,7 @@ import './day-desk.css';
 import './home-start.css';
 
 interface Props {
+  homeDraft?: React.Ref<((text: string) => boolean) | null>;
   onManageAgents: () => void;
   onProjects:()=>void;
   agendaVisit?:number;
@@ -63,7 +64,7 @@ function HomeWelcome({ onManageAgents }: Pick<Props, 'onManageAgents'>) {
   </div>;
 }
 
-export function ProductHome({ onManageAgents, onNotes, onProjects,agendaVisit,request, reportOpen, onCloseReport, taskFocus, taskListRequested, onTaskListOpened, initialSchedule, projects, onOpenProject, onOpenOutcome, onOpenIdea, onOpenNoteTodo, onOpenQuestion, onCreateProject, onWriteNote, onOpenBoardTask, onOpenMonitor }: Props) {
+export function ProductHome({ homeDraft, onManageAgents, onNotes, onProjects,agendaVisit,request, reportOpen, onCloseReport, taskFocus, taskListRequested, onTaskListOpened, initialSchedule, projects, onOpenProject, onOpenOutcome, onOpenIdea, onOpenNoteTodo, onOpenQuestion, onCreateProject, onWriteNote, onOpenBoardTask, onOpenMonitor }: Props) {
   const [showRecap,reviewDay]=useState(false);
   const [taskDialog,setTaskDialog]=useState<{project?:string;sub?:string;seed?:string}>();
   const [selection, setSelection] = useState<Section | 'outcomes'>();
@@ -162,7 +163,7 @@ export function ProductHome({ onManageAgents, onNotes, onProjects,agendaVisit,re
       {!expanded&&<div className="qh-start">
         {welcome && <div className="qh-start-art" aria-hidden="true"><QuanDeckMark size={30}/></div>}
         {welcome ? <HomeWelcome onManageAgents={onManageAgents}/> : <h1 className="qd-visually-hidden">首页</h1>}
-        <StudioStart notes={notes} open={onOpenIdea} openGuide={id=>onOpenOutcome(id,'guide')} onNotes={onNotes} onAgenda={(key,at)=>openSchedule(key,at,true)} dispatch={(seed,project,sub)=>setTaskDialog({seed,project,sub})}/>
+        <StudioStart homeDraft={homeDraft} notes={notes} open={onOpenIdea} openGuide={id=>onOpenOutcome(id,'guide')} onNotes={onNotes} onAgenda={(key,at)=>openSchedule(key,at,true)} dispatch={(seed,project,sub)=>setTaskDialog({seed,project,sub})}/>
       </div>}
       <HomeDeleteProvider>
       <HomeCompletionProvider projects={projects} notes={notes} showBriefs={!expanded}>

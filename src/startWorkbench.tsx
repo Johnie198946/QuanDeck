@@ -6,7 +6,8 @@ import "./index.css";
 import "./quiet.css";
 import "./components/layout/workbench-display.css";
 import { desktopHost } from './integration/desktop';
-import { getConfiguredAgents } from './integration/configuredAgents';
+import { CONFIGURED_AGENTS_KEY, getConfiguredAgents, isEmptyAgentSetting } from './integration/configuredAgents';
+import { readPreferences } from './state/preferences';
 import { refreshWorkBuddyReceipt } from './integration/agentConnectionReplacement';
 import { gateway, saveGatewaySettings } from './integration/gateway';
 import { AgentQuestions } from './components/runtime/AgentQuestions';
@@ -27,8 +28,9 @@ import './components/ui/surface-motion.css';
 export async function startWorkbench(applyMotion: () => void) {
   installCustomDropdowns();
   const host = desktopHost();
+  let offerAgentWelcome = false;
   if (host) {
-    const keys = ['quandeck.projects.v1', 'quandeck.configured-agents.v1', 'quandeck.preferences.v1'];
+    const keys = ['quandeck.projects.v1', CONFIGURED_AGENTS_KEY, 'quandeck.preferences.v1'];
     const values = await host.bootstrap(Object.fromEntries(keys.map(key => [key, localValues.getItem(key)])));
     // A successful desktop bootstrap has imported legacy browser data into the
     // authoritative backend. Never mirror the whole project archive in each window.
@@ -37,6 +39,7 @@ export async function startWorkbench(applyMotion: () => void) {
       else localValues.setItem(key, value);
     }
     protectLegacyDrafts();
+    offerAgentWelcome = isEmptyAgentSetting(values[CONFIGURED_AGENTS_KEY]) && !readPreferences().agentWelcomeDismissed;
     saveGatewaySettings(await host.getConnection());
     host.onStorageError(message => window.dispatchEvent(new CustomEvent('quandeck:storage-error', { detail: message })));
   }
@@ -60,7 +63,7 @@ export async function startWorkbench(applyMotion: () => void) {
   ReactDOM.hydrateRoot(document.getElementById('root')!, <React.StrictMode>
     <LaunchBoundary mainWindow={!!host && !run}>
       {host && <AgentQuestions/>}
-      {run && host ? <RuntimeConsole runId={run} /> : <App />}
+      {run && host ? <RuntimeConsole runId={run} /> : <App offerAgentWelcome={offerAgentWelcome}/>}
     </LaunchBoundary>
   </React.StrictMode>);
 }
