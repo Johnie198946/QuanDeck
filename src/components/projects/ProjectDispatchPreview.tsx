@@ -36,11 +36,15 @@ export function TaskMemoryReceipt({snapshot,taskId,itemId,session}:{
   if(!sent||!session)return null;
   const agent=snapshot.agents.find(a=>a.id===session.agentId)?.name||'Agent';
   const heading=sent.handoff?'接手时的项目记忆':'派发时的项目记忆';
+  const original=sent.original;
+  const history=original?.groups.find(group=>group.label==='项目历史任务')?.count;
+  const summary=original&&[history&&'历史任务 '+history,original.cardCount&&'验收说明 '+original.cardCount,
+    original.sub&&'子项目资料 '+original.subCount].filter(Boolean).join(' · ');
   const content=(memory?:DispatchMemory)=>memory?<dl><MemoryRows memory={memory}/></dl>:
     <p>无法核验当时的明细，当前资料可能已有变化。</p>;
   return <details className="qps-memory-receipt" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary><Icon name="folder" size={15}/>{heading}
-      {sent.original&&<span>验收说明 {sent.original.cardCount}{sent.original.sub?' · 子项目资料 '+sent.original.subCount:''}</span>}
+      {summary&&<span>{summary}</span>}
       <Icon name="chevron-down" size={14}/></summary>
     {open&&<div>
       <strong>{agent} · {sent.at&&formatInboxTime(sent.at)}</strong>

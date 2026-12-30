@@ -5,6 +5,7 @@ import {createEmptySnapshot,freshLibrary,LOCAL_PROJECTS_KEY} from '../src/data/p
 import {buildProjectRelayMemory,projectDispatchRecords,renderProjectRelayMemory,projectDiscussionRecords} from '../src/data/projectRelayMemory';
 import {projectWorkFacts,writingExcerpt} from '../src/data/projectMemoryFacts';
 import {savedProjectDiscussion} from '../src/data/projectBriefAgentInput';
+import {dispatchMemory} from '../src/data/projections/dispatchMemory';
 import {projectGoal} from '../src/data/projectGoal';
 import {hashText} from '../src/data/contentHash';
 import {projectTodoProgress,todoLinksChanged} from '../src/data/projectTodoMemory';
@@ -87,6 +88,7 @@ assert.doesNotMatch(packet,/OTHER_TASK|UNRELATED_GOAL|PRIVATE_|OLD_|WITHDRAWN_RU
 assert.throws(()=>projectDispatchRecords(snapshot,'missing-scope'),/任务已移除/);
 const accepted=projectDispatchRecords(snapshot,target).ledger.artifacts.find(a=>a.key===source)!;
 assert.equal(accepted.authority,'accepted');
+assert.match(JSON.stringify(context.projectInputPin?.memoryReceipt),/外部洞察 · 已验收.*有两家可比较的服务商/);
 assert.ok(context.projectArtifactPins?.some(a=>a.id===accepted.id));
 save('reopen',{reason:'来源重做'},source);
 const changed=dispatchProjectMemory(s,undefined,target);
@@ -118,6 +120,9 @@ const reading=()=>JSON.stringify(savedProjectDiscussion(runAnswer,[],undefined,{
 assert.match(reading(),/公开的计价表已核对/);
 assert.match(reading(),/"confirmed":false/);
 assert.doesNotMatch(reading(),/PRIVATE_/);
+const peerReceipt=()=>JSON.stringify(dispatchMemory(projectDispatchRecords(runAnswer,target)));
+assert.match(peerReceipt(),/内部洞察 · 回复待确认.*待确认回复.*公开的计价表已核对/);
+assert.doesNotMatch(peerReceipt(),/PRIVATE_/);
 const returned=runAnswer.sessions.public.rounds[1];
 const before=returned.reply;
 returned.reply='### 分项支持\n\n**正文文案**\n\n开户资料待确认。\n\n**待核实问题**\n\n1. 实际进展和量化证据是什么？\n2. 何时交付？';
@@ -138,6 +143,7 @@ assert.doesNotMatch(reading(),/开户资料|仅供测试/);
 returned.reply=before;
 runAnswer.sessions.public.runtime!.confirmedReplyId='turn';
 assert.equal(facts().state,'reply_confirmed');
+assert.match(peerReceipt(),/已确认回复.*公开的计价表已核对/);
 assert.match(reading(),/"confirmed":true/);
 assert.doesNotMatch(reading(),/"accepted"/);
 assert.equal(facts().accepted,false);
@@ -146,6 +152,7 @@ assert.doesNotMatch(dispatchProjectMemory(runAnswer,undefined,first),/PRIVATE_/)
 owner.inputs.push({id:'new',at:'2036-01-01T01:01:00Z',text:'请提供最新报价'});
 assert.equal(facts().reply,undefined);
 assert.doesNotMatch(reading(),/公开的计价表已核对/);
+assert.doesNotMatch(peerReceipt(),/公开的计价表已核对/);
 owner.inputs.pop();
 runAnswer.sessions.public.runtime!.projectId='other';
 assert.equal(facts().reply,undefined);

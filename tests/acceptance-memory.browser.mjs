@@ -80,6 +80,17 @@ await withIsolatedPage({viewport:{width:1440,height:880},timezoneId:'Asia/Shangh
     await edit(detail,true);
     await button(drawer,'关闭任务面板').click();
     await confirmMaterials(detail);
+    await page.evaluate(async name=>{
+      const api=window.noteDispatchStore;
+      const {project:{id}}=(await api.listProjects()).find(p=>p.project.name===name);
+      const {taskId}=await api.createTaskWithAttachments('上一轮现场勘察',[],id,undefined,'manual');
+      api.mutateRuntimeProject(id,s=>{
+        s.tasks[taskId].personalRecords=[
+          {id:'private',at:new Date().toISOString(),text:'个人草稿不共享'},
+          {id:'published',at:new Date().toISOString(),text:'现场已确认两条参观路线',progressOrigin:{kind:'project'}},
+        ];
+      });
+    },projectName);
     await card.click();
     await tab('目标与验收').click();
     await criterion.locator('.qps-criterion-row').filter({hasText:'保留展项与运期'}).waitFor();
@@ -90,6 +101,8 @@ await withIsolatedPage({viewport:{width:1440,height:880},timezoneId:'Asia/Shangh
     await page.waitForFunction(()=>window.noteDispatchCalls.length===1);
     const first=await page.evaluate(()=>window.noteDispatchCalls[0].prompt);
     for(const expected of ['criterionNotes','保留展项与运期','六块屏幕','Token Factory','2 月 12 日','布展重点'])assert.ok(first.includes(expected),expected);
+    assert.match(first,/现场已确认两条参观路线/);
+    assert.doesNotMatch(first,/个人草稿不共享/);
     await clock(2);
     await page.evaluate(async()=>{
       await window.completePart(0,'旧稿的四块屏幕安排需要修改。');
@@ -122,7 +135,7 @@ await withIsolatedPage({viewport:{width:1440,height:880},timezoneId:'Asia/Shangh
         memory:renderTaskMemoryDetail(previewProjectMemory(snap,[snap],notes),taskId),
         compare:readTaskRequirements(snap,library,taskId)?.criterionNotes?.[0]?.detail,
       };
-      return {reads,discussion:savedProjectDiscussion(snap,notes,undefined,{noteId:'report',query:'按验收说明整理本次展示，列出配置和期限'})};
+      return {reads,discussion:savedProjectDiscussion(snap,notes,undefined,{noteId:'report',query:'按科学节一分钟介绍的验收说明整理本次展示，列出配置和期限'})};
     });
     assert.equal(Object.keys(reads).length,6);
     for(const [name,text] of Object.entries(reads)){
@@ -136,6 +149,9 @@ await withIsolatedPage({viewport:{width:1440,height:880},timezoneId:'Asia/Shangh
     const receipt=drawer.locator('.qps-memory-receipt');
     await receipt.locator('summary').press('Enter');
     await receipt.getByText(/2 月 12 日/).waitFor();
+    assert.match(await receipt.innerText(),/历史任务 1[\s\S]*项目历史任务[\s\S]*上一轮现场勘察[\s\S]*现场已确认两条参观路线/);
+    assert.doesNotMatch(await receipt.innerText(),/个人草稿不共享/);
+    await shot('dispatch-history');
     assert.doesNotMatch(await receipt.innerText(),/2 月 20 日/);
     await clock(3);
     await button(drawer,'选择执行 Agent').click();

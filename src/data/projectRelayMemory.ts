@@ -1,4 +1,5 @@
 import {projectConversations,selectConversations,projectDeliverables,selectDeliverables,type ConversationFocus} from './projections/conversationMemory';
+import {dispatchHistory} from './projections/dispatchHistory';
 import { visibleWork } from './projections/visibleWork';
 import {currentTodoUpdates,projectAgendaProgress} from './projections/projectAgendaMemory';
 import {visibleCollection} from './collectionChoices';
@@ -433,6 +434,7 @@ export function buildProjectRelayMemory(
       estimate:root?.estimate, assignedAgent:root?.scheduleDispatch?.agentId??root?.plannedAgentId,
       specRecordedAt:row.spec.at,specReason:row.spec.reason,
       workItemId:row.workItemId, subproject:fact.subproject,
+      ...(task.subprojectId&&!fact.subproject&&{missingSubproject:true}),
       specId:row.spec.id, owner:row.owner, dependencies:row.dependencies,
       taskVersion:row.version, settled:fact.settled, delivery:requirements?.deliverable??(root?.brief?.deliverable ||
         (root && snapshot.projectPlanning?.tasks[row.taskId]?.deliverable) || undefined),
@@ -786,8 +788,14 @@ export function agentProjectRecords({ledger,blackboard}:ReturnType<typeof buildP
   const notebook={...ledger.notebook};
   delete notebook.todoUpdates;
   const decisions=blackboard.confirmedDecisions??[];
-  const active=new Set(ledger.tasks.filter(row=>!row.reviewRequired && !row.archived && !row.manualClosure && row.recordedOutcome!=='cancelled').map(row=>row.key));
   const focus=blackboard.focus;
+  const visible=ledger.tasks.filter(row=>{
+    if(row.reviewRequired)return false;
+    if(!focus||row.scope!=='reference')return true;
+    if(row.archived||row.missingSubproject||row.subproject&&row.subproject.id!==focus.subprojectId)return false;
+    return row.manualClosure?row.manualClosure.manual==='complete':row.recordedOutcome!=='cancelled';
+  });
+  const active=new Set(visible.filter(row=>!row.archived && !row.manualClosure && row.recordedOutcome!=='cancelled').map(row=>row.key));
   const applies=(key?:string)=>!key || active.has(key) && (!focus || key===focus.key ||
     focus.key.startsWith(key+'::') || focus.dependencies.includes(key));
   const current=decisions.filter(item=>applies(item.taskKey));
@@ -843,13 +851,16 @@ export function agentProjectRecords({ledger,blackboard}:ReturnType<typeof buildP
     return uses.length?[{...file,uses}]:[];
   });
   const replacedSets=ledger.dimensions.filter(f=>f.replacedBy);
-  const ordered=ledger.tasks.filter(row=>!row.reviewRequired);
+  const ordered=visible;
+  const history=currentTask && dispatchHistory(ordered,currentTask,context.query||'');
   if(focus)ordered.sort((a,b)=>Number(b.key===focus.key)-Number(a.key===focus.key));
   const tasks=ordered.map(row=>{
-    if(!active.has(row.key))return {key:row.key,title:row.title,archived:row.archived,state:row.state};
+    if(!active.has(row.key))return {key:row.key,title:row.title,archived:row.archived,state:row.state,
+      ...(row.manualClosure?.manual==='complete'&&!row.archived&&{manuallyCompleted:true as const})};
     if(!relevant.has(row.key))return {
       key:row.key, taskId:row.taskId, title:row.title, scope:row.scope, subproject:row.subproject,
       state:row.state, owner:row.owner, specRevision:row.specRevision, acceptedArtifactId:row.acceptedArtifactId,
+      history:history?.get(row.key),
     };
     const replaced=supersededProgress(row.progress??[]);
     // A direct run already includes the current card. Keep the matching spec
@@ -902,7 +913,7 @@ export function agentProjectRecords({ledger,blackboard}:ReturnType<typeof buildP
       handoffs:handoffs.map(item=>relevant.has(item.key)?item:{
         ...item,content:{summary:item.content.summary},
       }),
-      lessons:ledger.lessons.filter(item=>item.status==='confirmed' && !item.stale),
+      lessons:ledger.lessons.filter(item=>item.status==='confirmed' && !item.stale && (!focus||active.has(item.source.taskKey))),
       observations:undefined,
       submissions:submissions.map(item=>relevant.has(item.key)?item:{
         ...item,unresolved:undefined,nextSteps:undefined,
@@ -916,7 +927,7 @@ export function agentProjectRecords({ledger,blackboard}:ReturnType<typeof buildP
     blackboard:{...blackboard,confirmedDecisions:current,
       openDecisions:blackboard.openDecisions.filter(id=>sharedIds.has(id)),
       chosenOptions:blackboard.chosenOptions?.filter(item=>sharedIds.has(item.id)),
-      tasks:blackboard.tasks.map(row=>relevant.has(row.key)? row :
+      tasks:blackboard.tasks.filter(row=>!focus||active.has(row.key)).map(row=>relevant.has(row.key)? row :
         {...row,question:undefined,progress:undefined,progressRef:undefined,nextStep:undefined,replyRef:undefined,intakeAnalysis:undefined})},
   };
 }
@@ -941,6 +952,7 @@ export function renderProjectRelayMemory(
     task.subproject && '只沿用所属子项目及项目公共背景，不混用其他子项目的内容',
     (task.progress?.length || task.schedule?.length) && '依据当前任务的 schedule 和 progress 还原日程、最新进展和修正',
     '结合 notebook 中相关的原笔记、对话与材料，优先用本人要求和已确认决定。已验收成果、适用的经验和前置交接用于补充依据',
+    memory.ledger.tasks.some(row=>'history' in row && row.history) && '同项目其他任务的 history 是只读背景摘录，按任务核对最近进展与公开答复。未确认的回复只是建议，不是本次要求或已验收成果',
     '附件或工作目录为空不代表没有项目记忆，不要求用户重述已有信息',
   ].filter(Boolean).join('。') : '';
   const sourceGuidance = memory.ledger.project.locations?.sourceDirectory

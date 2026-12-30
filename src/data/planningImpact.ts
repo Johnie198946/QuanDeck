@@ -1,5 +1,8 @@
 import {taskKey,type CollaborationTask} from './collaboration';
 import {dateDay,dayText,planningTask,taskConfirmationHoldsSchedule,type PlannedTask} from './projectPlanning';
+import {isBusinessTask} from './projectWorkflow';
+import {deletedWork} from './projections/visibleWork';
+import {isDiscarded} from './taskClosure';
 import type {Snapshot} from './types';
 
 export type DependencyMove={key:string;title:string;taskId:string;sub:boolean;before:PlannedTask;start:string;end:string;version:number;calendar?:boolean};
@@ -10,17 +13,47 @@ export type ScheduleImpact={moves:DependencyMove[];warnings:string[];stamp:strin
 export function planningParents(s:Snapshot,t:CollaborationTask,after:string|null|undefined=s.projectPlanning?.scheduleAfter?.[t.key]){
   return after&&!t.dependencies.includes(after)?[...t.dependencies,after]:t.dependencies;
 }
+
+// A manual finish stops the execution (cancelled in the ledger) but the
+// completed business task remains available as a calendar reference.
+export function scheduleSourceAvailable(s:Snapshot,taskId:string,itemId?:string){
+  const root=s.tasks[taskId],key=taskKey(taskId,itemId),row=s.collaboration?.tasks[key];
+  if(s.project.deletedAt||!root||root.id!==taskId||deletedWork(s,taskId,itemId)||
+    row&&(row.archived||row.key!==key||row.taskId!==taskId||row.workItemId!==itemId))return false;
+  if(root.manualClosure)return !itemId&&!isDiscarded(root.manualClosure);
+  if(row?.status==='cancelled')return false;
+  if(!itemId)return true;
+  const item=s.orchestrations?.[taskId]?.items[itemId];
+  return item?.rootTaskId===taskId&&item.id===itemId&&item.status!=='cancelled';
+}
+
+// Traverse once for the whole picker, including completed tasks and mixed
+// execution/calendar chains. The write boundary recomputes from live data.
+function scheduleGraph(s:Snapshot,key:string,move?:{upstream?:string|null}){
+  const children=new Map<string,string[]>();
+  for(const task of Object.values(s.collaboration?.tasks??{})){
+    if(task.archived)continue;
+    if(move&&(task.status==='cancelled'||task.status==='done'||s.tasks[task.taskId]?.manualClosure))continue;
+    for(const parent of planningParents(s,task,task.key===key?move?.upstream:undefined)){
+      if(!children.has(parent))children.set(parent,[]);
+      children.get(parent)!.push(task.key);
+    }
+  }
+  const related=new Set([key]);
+  for(const id of related)for(const child of children.get(id)??[])related.add(child);
+  return {related,children};
+}
+export function scheduleDescendants(s:Snapshot,key:string){
+  return scheduleGraph(s,key).related;
+}
+
 export function checkScheduleLink(s:Snapshot,key:string,after:string|null){
   const tasks=s.collaboration?.tasks??{};
   if(after===null)return;
-  if(typeof after!=='string'||!Object.prototype.hasOwnProperty.call(tasks,after)||tasks[after].archived||tasks[after].status==='cancelled'||s.tasks[tasks[after].taskId]?.manualClosure)
+  const prior=typeof after==='string'&&Object.prototype.hasOwnProperty.call(tasks,after)?tasks[after]:undefined;
+  if(!prior||prior.key!==after||!scheduleSourceAvailable(s,prior.taskId,prior.workItemId)||!isBusinessTask(s,prior.taskId))
     throw Error('前置任务已不可用，请重新选择。');
-  const seen=new Set([after]);
-  for(const id of seen){
-    if(id===key)throw Error('排期存在循环，请选择其他前置任务。');
-    if(!Object.prototype.hasOwnProperty.call(tasks,id)||tasks[id].archived)continue;
-    for(const p of planningParents(s,tasks[id]))seen.add(p);
-  }
+  if(scheduleDescendants(s,key).has(after))throw Error('排期存在循环，请选择其他前置任务。');
 }
 
 // Evaluate only declared dependencies. Preserve durations and consume the gap
@@ -48,16 +81,7 @@ export function planningImpact(s:Snapshot,taskId:string,itemId:string|undefined,
   }
   if(newEnd!=null&&barrier!=null&&newEnd>barrier)warnings.push('本次排期超出项目截止日 '+dayText(barrier)+'。');
   if(newEnd===undefined||oldEnd!==undefined&&newEnd<=oldEnd)return result();
-  const children=new Map<string,string[]>();
-  for(const t of Object.values(tasks)){
-    if(t.archived||t.status==='cancelled'||t.status==='done'||s.tasks[t.taskId]?.manualClosure)continue;
-    for(const id of planningParents(s,t,t.key===root?upstream:undefined)){
-      if(!children.has(id))children.set(id,[]);
-      children.get(id)!.push(t.key);
-    }
-  }
-  const related=new Set([root]);
-  for(const id of related)for(const child of children.get(id)??[])related.add(child);
+  const {children,related}=scheduleGraph(s,root,{upstream});
   const parents=new Map<string,number>();
   const order:string[]=[];
   for(const id of related){

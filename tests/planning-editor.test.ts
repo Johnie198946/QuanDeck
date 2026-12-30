@@ -101,7 +101,8 @@ const stamp=(n:number)=>'2027-02-'+String(n).padStart(2,'0');
 const fields=(a:number,b:number)=>({start:stamp(a),end:stamp(b)});
 function project(){
   const t=(taskId:string,...dependencies:string[])=>({taskId,key:taskId,title:taskId,dependencies,status:'ready',version:1});
-  return {project:{},tasks:{},projectPlanning:{tasks:{
+  const tasks=Object.fromEntries(['a','b','c','d','free'].map(id=>[id,{id}]));
+  return {project:{},tasks,sessions:{},projectPlanning:{tasks:{
     a:fields(1,2),b:fields(3,5),c:fields(4,5),d:fields(6,7),free:fields(15,16)}},
     collaboration:{tasks:{a:t('a'),b:t('b','a'),c:t('c','a'),d:t('d','b','c'),free:t('free','d')}}} as unknown as Snapshot;
 }
@@ -142,7 +143,7 @@ assert.equal(planningImpact(linked,'b',undefined,fields(2,5),null).warnings.leng
 linked.projectPlanning!.tasks.b=fields(2,3);
 assert.equal(impact(linked).moves[0].start,stamp(5));
 const scheduled=project();
-scheduled.tasks.b={schedulePlanId:'log'} as Snapshot['tasks'][string];
+scheduled.tasks.b.schedulePlanId='log';
 scheduled.plans=[{id:'log',timing:'immediate',minutes:0} as Snapshot['plans'][number]];
 assert.ok(impact(scheduled).moves.some(m=>m.key==='b'));
 scheduled.plans[0].reservedMinutes=15;
@@ -158,6 +159,12 @@ delete scheduled.plans[0].reminder;
 scheduled.plans[0].timing='scheduled';
 assert.ok(!impact(scheduled).moves.some(m=>m.key==='b'));
 scheduled.tasks.b.manualClosure={at:'2026-12-12T00:00:00Z',manual:'discard'};
+assert.throws(()=>checkScheduleLink(scheduled,'c','b'),/不可用/);
+scheduled.collaboration!.tasks.b.status='cancelled';
+scheduled.tasks.b.manualClosure={at:'2026-12-12T00:00:00Z',manual:'complete'};
+checkScheduleLink(scheduled,'c','b');
+assert.throws(()=>checkScheduleLink(scheduled,'a','b'),/循环/);
+delete scheduled.tasks.b.manualClosure;
 assert.throws(()=>checkScheduleLink(scheduled,'c','b'),/不可用/);
 delete linked.projectPlanning!.scheduleAfter;
 assert.ok(!impact(linked).moves.some(m=>m.taskId==='b'));

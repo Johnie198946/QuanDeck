@@ -1,16 +1,17 @@
 import { ModalDialog } from '../../src/components/ui/ModalDialog';
 import './project-space-planning.css';
 import {usePlanningReview} from './PlanningReview';
-import {useRef,useState} from 'react';
+import {useMemo,useRef,useState} from 'react';
 import {ReviewDatePicker} from './ReviewDatePicker';
 import {dateInZone} from '../../src/data/timeline';
 import {ConfirmDialog} from '../../src/components/ui/ConfirmDialog';
 import {Icon} from '../../src/components/ui/Icon';
 import {useWorkdeck} from '../../src/state/WorkdeckContext';
 import {taskKey} from '../../src/data/collaboration';
-import {planningParents,checkScheduleLink} from '../../src/data/planningImpact';
+import {planningParents} from '../../src/data/planningImpact';
 import {planningTask,priorityLevels,dateDay,dayText,type PlannedTask} from '../../src/data/projectPlanning';
 import type {ProjectBranch} from '../../src/data/projections/projectBranches';
+import {schedulePredecessors} from '../../src/data/projections/schedulePredecessors';
 
 export function ProjectSpacePlanning({branch,onClose,proposed,onSaved}:{
   branch:ProjectBranch;onClose:()=>void;onSaved?:()=>void;proposed?:Pick<PlannedTask,'start'|'end'|'priority'|'milestone'>;
@@ -25,9 +26,11 @@ export function ProjectSpacePlanning({branch,onClose,proposed,onSaved}:{
   const [after,follow]=useState<string|null>(initialAfter);
   const tasks=snapshot.collaboration?.tasks??{};
   const parents=tasks[key]?planningParents(snapshot,tasks[key],null):[];
-  const candidates=Object.values(tasks).filter(t=>t.key!==key&&!t.archived&&!snapshot.tasks[t.taskId]?.manualClosure&&t.status!=='cancelled'&&(!parents.includes(t.key)||t.key===after));
-  const parent=after?tasks[after]:undefined;
-  const until=parent?dateDay(planningTask(snapshot,parent.taskId,parent.workItemId).end):undefined;
+  const candidates=useMemo(()=>schedulePredecessors(snapshot,key),[snapshot,key]);
+  const recent=candidates.slice(0,3);
+  const parent=candidates.find(t=>t.key===after);
+  const until=dateDay(parent?.end);
+  const selectAfter=(value:string|null)=>{follow(value);setError('')};
   const first=until==null?undefined:dayText(until+1);
   const length=Math.max(0,(dateDay(plan.end)??0)-(dateDay(plan.start)??dateDay(plan.end)??0));
   const [picker,setPicker]=useState<{field:'start'|'end';anchor:HTMLButtonElement}>();
@@ -42,7 +45,7 @@ export function ProjectSpacePlanning({branch,onClose,proposed,onSaved}:{
     saving.current=true;setBusy(true);setError('');
     try{
       const scheduleAfter=after===initialAfter?undefined:after;
-      if(scheduleAfter!==undefined)checkScheduleLink(snapshot,key,scheduleAfter);
+      if(scheduleAfter&&!parent)throw Error('前置任务已不可用，请重新选择。');
       const cascadeStamp=await dependent.review(snapshot,branch.title,branch.taskId,branch.itemId,plan,scheduleAfter);
       if(cascadeStamp===false)return;
       const result=await api.updateProjectPlanning(branch.projectId,{kind:'task',taskId:branch.taskId,itemId:branch.itemId,
@@ -70,22 +73,27 @@ export function ProjectSpacePlanning({branch,onClose,proposed,onSaved}:{
         })}
       </div><div className="qsb-plan-field"><span>优先级</span><button className="qsb-priority-trigger" type="button" aria-label="优先级" aria-haspopup="dialog"
         disabled={busy} onClick={()=>setPriorityOpen(true)}>{plan.priority || '未设置'}<Icon name="chevron-down" size={14}/></button></div>
-        {(candidates.length>0||after||parents.length>0)&&<div className="qsb-plan-field qsb-before">
+        <div className="qsb-plan-field qsb-before">
           <span>排期前置任务</span>
           {parents.filter(k=>tasks[k]&&!tasks[k].archived).map(k=><small key={k}>已关联 · {tasks[k].title}</small>)}
-          <select aria-label="排期前置任务" value={after??''} disabled={busy} onChange={e=>{follow(e.target.value||null);setError('')}}>
-            <option value="">不额外关联</option>
-            {after&&!candidates.some(t=>t.key===after)&&<option value={after} disabled>原任务已不可用</option>}
-            {candidates.map(t=>{
-              const date=planningTask(snapshot,t.taskId,t.workItemId).end;
-              return <option value={t.key} key={t.key}>{t.title}{date?' · '+date+' 结束':''}</option>;
-            })}
+          <select aria-label="排期前置任务" value={after??''} disabled={busy||!candidates.length&&!after} onChange={e=>selectAfter(e.target.value||null)}>
+            <option value="">{candidates.length?'不额外关联 · 可选 '+candidates.length+' 项':'暂无可选的项目任务'}</option>
+            {after&&!parent&&<option value={after} disabled>原任务已不可用</option>}
+            {candidates.map(t=><option value={t.key} key={t.key}>{t.status} · {t.title}{t.detail&&' · '+t.detail}</option>)}
           </select>
+          {recent.length>0&&<div className="qsb-recent-tasks" role="group" aria-label="最近的项目任务">
+            <small>最近的项目任务</small>
+            {recent.map(t=><button type="button" key={t.key} disabled={busy} aria-pressed={t.key===after}
+              onClick={()=>selectAfter(t.key===after?null:t.key)}>
+              <span title={t.title}>{t.title}</span><small>{t.status}</small>
+            </button>)}
+          </div>}
           {first&&until!=null&&plan.start!==first&&<button type="button" disabled={busy} onClick={()=>setPlan({...plan,start:first,end:dayText(until+1+length)})}>
             <Icon name="calendar" size={14}/>排到下一天 · {first}
           </button>}
-          <small>{after&&!first?'前置任务尚无结束日期。':''}调整前置任务时会提示顺延，派工方式保持不变。</small>
-        </div>}
+          <small>{!candidates.length&&!after?'仅可关联本项目的其他任务，独立日程和对话不在列表中。':
+            (parent&&!first?'前置任务尚无计划结束日期。':'')+'调整前置任务时会提示顺延，派工方式保持不变。'}</small>
+        </div>
         <label className="qsb-milestone"><input type="checkbox" checked={!!plan.milestone} onChange={e=>setPlan({...plan,milestone:e.target.checked})}/>设为项目里程碑</label>
       </div>
       {error && <p className="qh-task-error" role="alert">{error}</p>}
