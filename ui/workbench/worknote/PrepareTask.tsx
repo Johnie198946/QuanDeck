@@ -28,7 +28,7 @@ import './prepare-task.css';
 import './prepare-studio.css';
 
 const message=(e:unknown)=>e instanceof Error?e.message:String(e);
-type Panel='project'|'time'|'materials'|'options'|'none';
+type Panel='project'|'time'|'materials'|'none';
 type Context={notes:KnowledgeNote[];allowSplit?:boolean;preset?:ProductionBrief;opened?:(saved:KnowledgeNote)=>void};
 type Props=Context&{note:KnowledgeNote;point?:NotePoint;close:()=>void;opener:RefObject<HTMLButtonElement|null>};
 
@@ -244,14 +244,11 @@ function PrepareDialog({note,notes,point,close,opener,allowSplit=true,preset,ope
                       <I n="attachment" size={16}/>附件</button>
                     <input id="qprep-files" type="file" hidden multiple aria-label="添加任务文件" disabled={locked}
                       onChange={e=>{model.attach([...model.files,...Array.from(e.target.files??[])]);e.target.value=''}}/>
-                    <button type="button" disabled={locked} aria-expanded={selected==='options'} onClick={()=>toggle('options')}>
-                      <I n="sliders" size={15}/>更多设置{!!model.optionCount&&<small>{model.optionCount}</small>}</button>
                   </div>}
                   {!!model.files.length&&<div className="qprep-attachments">
                     {model.files.map((file,i)=><button type="button" key={i} aria-label={'移除附件 '+file.name} disabled={locked}
                       onClick={()=>model.attach(model.files.filter((_,n)=>i!==n))}><span>{file.name}</span><I n="close" size={13}/></button>)}
                   </div>}
-                  {!preview&&selected==='options'&&<div className="qprep-panel">{model.options}</div>}
                 </>}
                 <div id="qprep-materials" hidden={!picking}>
                   <PreparationFields value={value} change={change} invalid={invalid} busy={locked} category={category}/>
@@ -282,7 +279,7 @@ function PrepareDialog({note,notes,point,close,opener,allowSplit=true,preset,ope
               <span className="grow"/>
               <button type="button" title="保存目标和所选材料" onClick={()=>fileNotice?confirm(true):void save()} disabled={locked}>保存草稿</button>
               {!hasExisting&&<button type="button" className="primary qprep-send" onClick={model.submit}
-                aria-busy={model.busy} disabled={!sendable}>{model.submitLabel}<I n={model.planning?'folder':'plane'} size={14}/></button>}
+                aria-busy={model.busy} disabled={!sendable}>{model.submitLabel}<I n="plane" size={14}/></button>}
             </footer>}
           </div>
           {batchKey&&<div className="qprep-pane" hidden={!split} inert={closing}>
@@ -305,7 +302,7 @@ function PrepareDialog({note,notes,point,close,opener,allowSplit=true,preset,ope
       </ModalDialog>
     </div>;
   }
-  return <NoteTaskDialog notes={notes} source={source} editor={{note,optionsOpen:panel==='options'&&!split&&!preview,
+  return <NoteTaskDialog notes={notes} source={source} editor={{note,
     showTeam:()=>{show(false);expand('none')},commit:()=>persist(value),render}}
     onClose={close} onOpenTask={task=>side.openReceipt({...task,originNoteId:note.id})}
     onDispatched={receipt=>{close();side.dispatched(receipt)}}/>;

@@ -62,21 +62,26 @@ try{
   await ready();
   await btn('帮你记').click();
   await btn(noteTitle).first().click();
-  const record=btn('任务与日程');
-  await record.press('ArrowDown');
-  await btn('快速写进展').waitFor();
-  await page.keyboard.press('Escape');
-  assert.ok(await record.evaluate(el=>document.activeElement===el));
-  await record.click();
-  await btn('快速写进展').click();
+  const record=btn('安排工作');
+  await record.waitFor();
+  assert.equal(await btn('任务与日程').count(),0);
+  const message=page.getByLabel('向 Agent 提问',{exact:true});
+  async function writeProgress(){
+    await message.fill('写进展');
+    await message.press('Enter');
+    await manual.waitFor();
+    const all=btn('查看全部日程和任务',manual);
+    if(await all.isVisible())await all.click();
+  }
+  await writeProgress();
   await manual.getByText('未选择时仅记在笔记').waitFor();
   await manual.getByLabel('进展内容').fill('只保留在笔记里');
   await btn('仅记在笔记',manual).click();
   await manual.waitFor({state:'detached'});
   await page.getByText('只保留在笔记里',{exact:true}).first().waitFor();
-  await record.click();
-  await btn(/^项目任务/).first().click();
-  await btn('补充进展',tasks).first().click();
+  await writeProgress();
+  await btn('同步到项目任务',manual).click();
+  await btn('冬季展览 / '+title,manual).click();
   await btn('移除 冬季展览 / '+title,manual).waitFor();
   const range=btn('具体日程',manual);
   assert.match(await range.innerText(),/整项任务/);
@@ -111,8 +116,9 @@ try{
   await shot('from-note',tasks);
   await btn('定位原文',tasks).first().click();
   await tasks.waitFor({state:'detached'});
-  await record.click();
-  await btn('写日程').first().click();
+  await receipt.click();
+  await btn('查看全部关联',tasks).click();
+  await btn('写日程',tasks).click();
   assert.equal(await btn('待办所属项目',add).innerText(),'冬季展览');
   assert(await btn('创建待办',add).isDisabled());
   await pickWorkLink(add,'选择关联任务',title);

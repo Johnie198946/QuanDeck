@@ -19,15 +19,15 @@ import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {LoadingState} from '../../../src/components/ui/LoadingState';
 
 export const message=(e:unknown)=>e instanceof Error?e.message:String(e);
-export function Projects({current,references,initialScope,close,save,skip,conversation,source,schedules,navigate,projectOnly}:{
+export function Projects({current,references,initialScope,close,save,skip,conversation,source,navigate,projectOnly}:{
  projectOnly?:boolean;
- current:Membership;references?:boolean;initialScope?:WorkScope;skip?:string;conversation?:Studio;source?:KnowledgeNote;schedules?:boolean;
+ current:Membership;references?:boolean;initialScope?:WorkScope;skip?:string;conversation?:Studio;source?:KnowledgeNote;
  navigate?:(target:NoteDestination)=>void;close:()=>void;save:(v:Membership,links?:ConnectionEdit)=>Promise<void>|void
 }){
  const {api,projectSnapshots,refreshProjects,toast}=useWorkdeck();
  const [opened]=useState({current,links:source?.relatedWork??[]});
  const [owner,select]=useState<WorkScope|undefined>(current.owner),[refs,setRefs]=useState(current.refs);
- const [showLinks,viewLinks]=useState(!!schedules);
+ const [showLinks,viewLinks]=useState(false);
  const [links,updateLinks]=useState(source?.relatedWork??[]);
  const [ready,loaded]=useState(false);
  const [readError,setReadError]=useState(''),[retry,reload]=useState(0);

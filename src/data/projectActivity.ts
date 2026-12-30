@@ -1,3 +1,4 @@
+import {runningMember} from './parallelTask';
 import {serviceUrl} from '../integration/serviceUrl';
 import { visibleWork } from './projections/visibleWork';
 import { referenceCorrectionRunning } from './resultReferenceRepair';
@@ -32,6 +33,22 @@ export interface ProjectActivityEntry {
   step?: Step | null;
   percent?: number | null;
 }
+/** A parallel work item is not an orchestration child. Keep the original activity
+ * identity for receipts, but only address actual branches in the task drawer. */
+export function activityTaskTarget(snapshot:Snapshot,entry:ProjectActivityEntry) {
+  const {taskId,itemId}=entry;
+  if(!taskId)return;
+  const projectId=snapshot.project.id;
+  const task=snapshot.tasks[taskId];
+  const sessionId=entry.parentSessionId ?? entry.sessionId;
+  const rt=sessionId && snapshot.sessions[sessionId]?.runtime;
+  if(task && sessionId && rt && rt.parallelGroupId) {
+    const member=runningMember(snapshot,task,sessionId);
+    return {projectId,taskId,memberId:member?.id};
+  }
+  return {projectId,taskId,itemId};
+}
+
 export interface ProjectActivityGroup {
   id: string;
   title: string;

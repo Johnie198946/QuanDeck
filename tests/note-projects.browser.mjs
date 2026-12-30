@@ -29,6 +29,7 @@ const dialog=page.getByRole('dialog',{name:'发送到项目'});
 const current=page.getByRole('list',{name:'竞争分析的任务'});
 const group=page.getByRole('group',{name:'选择子项目'});
 async function openNotes(){
+  await button('帮你记').waitFor({timeout:60000});
   await button('帮你记').click();
   if(!await editor.isVisible())await button(/产品探索笔记/).click();
   await editor.getByText(paragraph,{exact:true}).waitFor();
@@ -92,7 +93,7 @@ try{
  await send(paragraph);
  await screenshot('plane');
  await dialog.getByLabel('给 AI 的消息').fill(order);
- assert.equal(await button('拆子项目',dialog).getAttribute('aria-pressed'),'true');
+ assert.equal(await dialog.getByRole('button',{name:/^(派发任务|拆子项目)$/}).count(),0);
  await screenshot('plan');
  await button('生成拆分草案',dialog).click();
  const review=page.getByRole('dialog',{name:'确认拆分方案'});

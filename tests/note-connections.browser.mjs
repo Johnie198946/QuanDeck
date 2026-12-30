@@ -32,19 +32,22 @@ const read=()=>page.evaluate(async key=>({
 }),key);
 async function open(){
   await button('帮你记',nav).click();
-  if(!await button('任务与日程').isVisible())await button(title).first().click();
-  await button('任务与日程').waitFor();
+  if(!await button('安排工作').isVisible())await button(title).first().click();
+  await button('安排工作').waitFor();
 }
 async function links(){
-  await button('任务与日程').press('Enter');
-  if(await button('关联任务与日程').isVisible())await button('关联任务与日程').press('Enter');
+  await button(/^所属项目/).first().press('Enter');
+  await button('任务与日程',connections).press('Enter');
   await connections.getByLabel('搜索任务和日程').waitFor();
 }
 async function widths(prefix){
   for(const width of [320,390,768,1024,1440]){
     await page.setViewportSize({width,height:840});
-    const header=page.locator('header:visible').filter({has:button('任务与日程')}).last();
+    const header=page.locator('header:visible').filter({has:button('安排工作')}).last();
     await header.waitFor();
+    assert.equal(await header.getByRole('button',{name:/任务与日程|关联任务与日程|项目任务与进展|快速写进展|写日程|成稿预览/}).count(),0);
+    assert.doesNotMatch(await header.innerText(),/已存本机/);
+    assert.equal(await button('安排工作',header).count(),1);
     const issue=await header.evaluate(el=>{
       const bounds=el.getBoundingClientRect();
       return [...el.children].filter(x=>x.tagName==='BUTTON'&&x.offsetWidth).flatMap(x=>{
@@ -163,15 +166,11 @@ try{
   await book.waitFor();
   assert.ok(!(await book.innerText()).includes(privateLine));
   await shot('project-library');await book.click();
-  await button('任务与日程').waitFor();
+  await button('安排工作').waitFor();
   console.log('PASS new appointment, explicit project confirmation, unchanged reminders, project book and return.');
 
   assert.equal(await button('交给 Agent').count(),0);
-  await button('任务与日程').press('Enter');
-  await button('关联任务与日程').waitFor();
-  assert.equal(await button('交给 Agent').count(),0);
   assert.equal(await button('持续跟进').count(),0);
-  await page.keyboard.press('Escape');
   await button('安排工作').press('Enter');
   await edit.getByLabel('希望交付什么？').fill(goal);
   await button('取材与要求',edit).click();

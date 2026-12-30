@@ -511,7 +511,7 @@ function Workbench({ offerAgentWelcome }: { offerAgentWelcome: boolean }) {
   const navigation = <ProductNavigation actions={{
     project:createProject,note:writeNote,read:openNote,library:()=>openLibraryDestination('notes',true),
     schedule:()=>{navigate('home');visitAgenda(n=>n+1)},tasks:()=>{navigate('home');setTaskListRequested(true)}
-  }} onOpenTask={openMonitoredTask} page={activePage} reportOpen={activePage === 'home' && reportOpen} onOpenReport={openWorkReport} projectAttentionCount={projectReminders.length} projects={projects} offline={runtimeOffline} onNavigate={openLibraryDestination} onSettings={section=>{setSettingsSection(section || "profile");setSettingsOpen(true);}} />;
+  }} onOpenTask={setLinkedTask} page={activePage} reportOpen={activePage === 'home' && reportOpen} onOpenReport={openWorkReport} projectAttentionCount={projectReminders.length} projects={projects} offline={runtimeOffline} onNavigate={openLibraryDestination} onSettings={section=>{setSettingsSection(section || "profile");setSettingsOpen(true);}} />;
   const renderDiscussion=()=><ProjectAnalysisWorkspace key={snap.project.id} projectId={snap.project.id}
                 onOpenWorkflow={boardId=>openWorkspaceSource({page:"ideas",id:boardId,boardId})}
                 renderEditor={(note,library)=><ProjectWorkingEditor embedded key={note.id} note={note} isSaved library={library} projects={[snap]} onOpenReceipt={openReceipt} onOpenWorkspaceSource={openWorkspaceSource}/>}

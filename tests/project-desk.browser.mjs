@@ -2,11 +2,12 @@
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
+import {homedir} from 'node:os';
 const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const out=process.env.QUANDECK_UI_OUTPUT||'output/project-desk';
 await mkdir(out,{recursive:true});
-const browser=await chromium.launch({channel:'chrome',headless:true});
+const browser=await chromium.launch({executablePath:join(homedir(),'.codex/browser-tests/chromium')});
 const project='剧场换季计划',first='确认音乐厅档期',second='更新节目册的印刷报价';
 async function verify(mode){
   const context=await browser.newContext({locale:'zh-CN',timezoneId:'Asia/Shanghai',viewport:{width:1380,height:870},
@@ -225,7 +226,9 @@ async function verify(mode){
     await idea.fill(note);await page.locator('button.qr-primary-action:visible').filter({hasText:'记下'}).first().waitFor();await idea.press('Enter');
     const paragraph=page.getByLabel('正文段落 1',{exact:true});
     await paragraph.fill('先核对节目册的印刷数量。');
-    await page.getByText('已存本机',{exact:true}).first().waitFor();
+    await page.waitForFunction(title=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes
+      .some(n=>n.title===title&&n.body.includes('先核对节目册的印刷数量。')),note);
+    assert.equal(await page.locator('header').getByText('已存本机',{exact:true}).count(),0);
     await click('首页');await click('打开项目：'+project);await summary.waitFor();
     const backlink=btn('返回项目');
     await click(/关联笔记/,summary);

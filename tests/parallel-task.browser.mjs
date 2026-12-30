@@ -64,11 +64,19 @@ try {
   await nav.waitFor({timeout:45000});
   await openNote();
   const dialog=page.locator('dialog.qd-handoff-dialog');
-  assert.equal(await dialog.getByLabel('交给谁').inputValue(),'@auto');
-  await dialog.getByLabel('交给谁').selectOption('@adjust');
-  await button(dialog,'恢复自动安排').click();
-  assert.equal(await dialog.getByLabel('交给谁').inputValue(),'@auto');
-  await dialog.getByLabel('交给谁').selectOption('@adjust');
+  await dialog.getByRole('button',{name:'发送任务',exact:true}).waitFor();
+  const parallel=button(dialog,'并行分工');
+  await parallel.waitFor();
+  assert.equal(await dialog.getByLabel('交给谁').count(),0);
+  assert.equal(await dialog.getByRole('group',{name:'任务安排'}).count(),0);
+  assert.equal(await dialog.getByRole('button',{name:/^(派发任务|拆子项目)$/}).count(),0);
+  assert.equal(await dialog.locator('.qh-task-route').count(),0);
+  await capture(dialog,'send-to-project');
+  await parallel.press('Enter');
+  await button(dialog,'返回任务').click();
+  await page.waitForFunction(()=>document.activeElement?.classList.contains('qh-follow-team'));
+  assert.equal(await dialog.getByLabel('交给谁').count(),0);
+  await parallel.click();
   await dialog.locator('.qf-agent[data-state=selected]').first().waitFor();
   const agent=(parent,id)=>parent.locator('.qf-agent[data-agent="'+id+'"]');
   const drag=async(from,to)=>{
@@ -109,6 +117,34 @@ try {
   assert(calls.every(c=>c.prompt.includes(action) && !c.prompt.includes(secret)));
   assert(!calls[0].prompt.includes('核实可用座位'));
   await dialog.waitFor({state:'hidden'});
+  await page.evaluate(async()=>{
+    await window.reportStep(0,{label:'核对会场报价',completed:1,total:3});
+    await window.reportStep(1,{label:'核对座位图',completed:2,total:3});
+  });
+  for(const [i,assignment,stage] of [[1,'对比两份报价','核对会场报价'],[2,'核实可用座位','核对座位图']]) {
+    const link=page.getByRole('button',{name:'查看执行详情：分工 '+i+' · '+assignment,exact:true});
+    await link.click();
+    await drawer.getByRole('tab',{name:'进展记录',selected:true}).waitFor();
+    const record=drawer.locator('.qd-member-record');
+    await record.getByText(assignment,{exact:true}).waitFor();
+    await record.getByText(new RegExp(stage)).waitFor();
+    assert.equal(await drawer.locator('.qf-agent[aria-expanded=true]').getAttribute('data-slot'),String(i-1));
+    assert.doesNotMatch(await drawer.innerText(),/原子任务已不可用|分工目录|查看会话|取消此分工|[\d,]+ tokens/);
+    for (const width of [1440,1024,768,320]){
+      await page.setViewportSize({width,height:880});
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      assert.ok(await record.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && el.getBoundingClientRect().bottom<=innerHeight),'selected assignment visible '+width);
+      if(width===1440 || width===320)await capture(drawer,'rail-'+i+'-'+width);
+    }
+    await page.setViewportSize({width:1440,height:930});
+    await button(record,'收起分工记录').click();
+    await record.waitFor({state:'hidden'});
+    await page.keyboard.press('Escape');
+    await drawer.waitFor({state:'hidden'});
+    assert.ok(await link.evaluate(el=>el===document.activeElement));
+  }
+  assert.equal(await page.evaluate(()=>window.noteDispatchCalls.length),2);
+  console.log('PASS two running assignments, matching progress, compact drawer and keyboard return');
   await complete(1,'东厅能容纳 50 人，西厅能容纳 40 人。');
   await page.getByRole('tab',{name:'批注与任务',exact:true}).click();
   const work=page.locator('.qn-work-row[data-comment-kind=task]').filter({hasText:action}).first();
@@ -159,7 +195,7 @@ try {
   assert.equal(await page.evaluate(()=>window.noteDispatchCalls.length),3);
   await page.keyboard.press('Escape');
   await page.reload();
-  await board.waitFor();
+  await board.waitFor({timeout:60000});
   const restored=await page.evaluate(async()=>{
     const [project]=await window.noteDispatchRuntime.listProjects();
     const task=Object.values(project.tasks).find(task=>task.parallel);
@@ -216,13 +252,24 @@ try {
   await button(member(1),'前往权限设置').waitFor({state:'hidden'});
   await complete(1,'第二份报价');
   await agent(panel,'claude').click();
-  await button(member(2),'取消此分工').click();
+  // Simulate a cancellation reported by the executor. No per-member destructive action in the drawer.
+  async function cancelled(index) {
+    assert.equal(await button(drawer,'取消此分工').count(),0);
+    const ok=await page.evaluate(async i=>{
+      const runtime=window.noteDispatchRuntime;
+      const [project]=await runtime.listProjects();
+      const task=project.tasks[window.noteDispatchCalls[i].taskId];
+      return (await runtime.controlSession(task.parallel.members[i].sessionId,'cancel')).ok;
+    },index);
+    assert.ok(ok);
+  }
+  await cancelled(2);
   await button(member(2),'重试此分工').click();
   await page.waitForFunction(()=>window.noteDispatchCalls.length===4);
   assert(await page.evaluate(()=>window.noteDispatchCalls[2].workItemId===window.noteDispatchCalls[3].workItemId));
   await complete(3,'第三份报价');
   await agent(panel,'codex').click();
-  await button(member(0),'取消此分工').click();
+  await cancelled(0);
   await page.waitForFunction(()=>window.noteDispatchCalls.length===5);
   await capture(drawer,'partial');
   const partial=await page.evaluate(()=>window.noteDispatchCalls.at(-1));

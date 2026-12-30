@@ -15,6 +15,11 @@
 .qi-status.is-returned { color:var(--qd-blue); background:var(--qd-blue-soft); }
 .qi-status.is-revision,.qi-status.is-attention { color:var(--qd-violet); background:var(--qd-violet-soft); }
 .qi-detail { padding:16px clamp(16px,2.5vw,28px); min-width:0; overflow-wrap:anywhere; font-size:var(--qd-type-body); line-height:var(--qd-reading-leading); }
+.qi-missing-item {display:grid;justify-items:start;gap:12px;padding-block:8px 24px;}
+.qi-missing-item>span {display:flex;align-items:center;gap:8px;min-width:0;color:var(--qi-muted);font-size:13px;}
+.qi-missing-item>h2 {font-size:clamp(19px,3vw,24px);font-weight:640;line-height:1.4;margin:0;}
+.qi-missing-item>p {margin:0;color:var(--qi-muted);}
+.qi-missing-item>button {display:inline-flex;gap:8px;align-items:center;margin-top:6px;}
 .qi-detail .qnr-content { min-width:0; }
 .qi-detail .qd-result-prose { max-width:var(--qd-reading-width); }
 .qi-detail h3 { font-size:17px; font-weight:620; margin:6px 0; }

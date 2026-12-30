@@ -108,9 +108,6 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
  const pinTurn=studio.turns.find(m=>m.id===info.pin&&m.result);
  const prepare=useRef<Prepare|null>(null);
  const following=useFollowPanel(note,format?formatting.flush:w.flush,locked||!!job);
- // While the production toolbar is present, the unused follow action lives
- // with the schedule tools. An active follow always keeps its status visible.
- const menuFollow=plan&&!note.agentFollows?.length?following.controls:undefined;
  // Compute the full document stamp only when a previous reply needs a
  // freshness check. All checks in this render still see the live paper.
  const stamp=useMemo(()=>{
@@ -435,6 +432,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
    {noteAction:draft.noteAction,channel:draft.channel,preview:pending,referenceChars:side.reference?referenceContext('',side.reference).length:0}
  ),[note,readingPreview,dir,tasks,cursor,pending,side.reference]);
  const related=useMemo(()=>arrangedTasks(info,note.id,tasks),[info,note.id,tasks]);
+ const hasAssignments=!!info.intake&&!info.intake.pending&&info.intake.project===info.owner?.project;
  const recordTask=(task:typeof tasks[number])=>record({text:'',task});
  const sourceStamp=studio.turns.find(t=>t.id===(job?.id||info.pending))?.work?.assignmentStamp;
  const updates=useMemo(()=>assignmentChanges(sourceStamp,related),[sourceStamp,related]);
@@ -450,25 +448,20 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
     <button className="breadcrumb projectName" aria-label={'所属项目'+(owner?' · '+ownerName:'')} title={owner?ownerName:'选择所属项目'} aria-haspopup="dialog" onClick={()=>open('project')}>
      <I n="folder"/><span>{owner?.group&&<span className="ownerGroup">{owner.group} / </span>}{owner?.title||'关联项目'}</span><I n="chevron-down" size={13}/>
     </button>
-    <WorkTracking startFollow={menuFollow} open={open} log={()=>record({text:''})} note={note} rows={related} updates={updates} disabled={!!job||locked||!!pending||!!info.pending}
-      locked={locked} show={tracking} view={track}
+    <WorkTracking note={note} rows={related} updates={updates} disabled={!!job||locked||!!pending||!!info.pending}
+      locked={locked} show={hasAssignments&&tracking} view={track}
       openTask={(projectId,taskId)=>formatting.openReceipt({projectId,taskId,originNoteId:note.id})}
       arrange={()=>leave(()=>{const request=w.source.current.studio?.work?.intake?.pending?.request;if(request)arrange({request,source:w.source.current})})}
       organize={()=>chooseOutput('briefing')} record={recordTask}
       ask={d=>{returnChat();void send(d)}}/>
-    {!menuFollow&&<FollowStatus note={note} open={following.controls.manage}/>}
+    <FollowStatus note={note} open={following.controls.manage}/>
     <PrepareTask notes={notes} prepare={prepare} flush={format?formatting.flush:w.flush} disabled={locked||!!job}
       allowSplit={!pending&&!info.pending} preset={plan?.brief} opened={saved=>{w.source.current=saved;side.chat()}}/>
     <DocumentImpact check={side.check} editing={side.editing}/>
     <span className="grow"/>
-    <small className="saved" title={w.status} data-saving={!w.fault&&w.status==='保存中'||undefined}>
-      <I n={w.fault?'alert':'check'} size={14}/><I n="clock" size={14}/><span>{w.status}</span>
-    </small>
     {waiting&&<button className="received" onClick={showNew}><I n="message" size={14}/>查看新回复</button>}
     {!!retries.length&&<button className="received" onClick={()=>open('tasks')}>核对同步 · {retries.length}</button>}
     {!plan&&<button className="slim" aria-haspopup="dialog" disabled={!!job||locked} onClick={organize}><I n="ask-ai" size={15}/>整理成<I n="chevron-down" size={13}/></button>}
-    {!plan&&<button type="button" aria-label="成稿预览与导出" title="预览成稿，导出 HTML 或 Markdown" className="slim previewPublication" disabled={locked}
-     onClick={()=>{void (async()=>previewFile((format&&await formatting.flush())||await w.flush()))().catch(alert)}}><I n="box" size={15}/><span>成稿预览</span></button>}
     {plan&&!focus&&<ProductionBar note={note} tasks={related} working={!!job} waiting={!!waiting} changedInputs={changed} project={owner?.group||owner?.title} disabled={locked||!!job||!!marks?.length}
      pending={!!pending} showOutline={showOutline} inlineReview={!!pending&&!format&&view==='body'&&(!compact||!showChat||solo)} flush={async()=>(format&&await formatting.flush())||await w.flush()}
      changed={saved=>{w.source.current=saved}} ask={d=>{returnChat();void send(d)}} preview={approved=>{chooseView('edition');onChat(false);formattingOpen(false);previewFile(approved)}}
@@ -514,10 +507,11 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
       if(arrangement.draft===readDraft())update({text:''});
       arrange(undefined);
     }}/>}
-  {(dialog==='project'||dialog==='references'||dialog==='schedules')&&<Projects current={info} source={note} conversation={studio}
-    schedules={dialog==='schedules'} navigate={target=>leave(()=>formatting.openDestination?.(target))}
+  {(dialog==='project'||dialog==='references')&&<Projects current={info} source={note} conversation={studio}
+    navigate={target=>leave(()=>formatting.openDestination?.(target))}
     references={dialog==='references'} close={close} save={saveProject} skip={note.id}/>}
   <WorkDialogs key={dialog==='tasks'?receipt??'tasks':'general'} receipt={receipt} dialog={dialog} openTask={(projectId,taskId)=>leave(()=>{close();formatting.openReceipt({projectId,taskId,originNoteId:note.id})})} n={n} close={close} open={open} links={links} go={go} roll={roll} saved={note}
+   track={hasAssignments?()=>{close();track(true)}:undefined}
    organize={plan?()=>{close();organize()}:undefined} retry={id=>void w.exclusive(()=>w.sync(id))}
    cancelDelivery={id=>void changeWork(note.id,v=>{const d=v.deliveries?.[id];if(d&&!d.done)d.cancelled=true}).catch(alert)}
    withdraw={all=>{close();void w.roll(false,all)}} format={()=>leave(()=>{close();formattingOpen(true)})} suggest={seed=>{close();record({text:'',...seed})}}/>

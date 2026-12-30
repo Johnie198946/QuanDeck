@@ -8,7 +8,7 @@ const output = process.env.QUANDECK_UI_OUTPUT;
 if(output) await mkdir(output,{recursive:true});
 await withIsolatedPage({viewport:{width:1440,height:842},deviceScaleFactor:2,reducedMotion:'no-preference'}, async page=>{
   const errors=[];
-  page.on('pageerror',error=>errors.push(error.message));
+  page.on('pageerror',error=>errors.push(error.stack||error.message));
   await page.route('**/*',r=>new URL(r.request().url()).origin===url?r.continue():r.abort());
   let repository;
   page.on('request',req=>{if(new URL(req.url()).pathname==='/src/data/repository.ts')repository=req.url()});
@@ -150,6 +150,68 @@ await withIsolatedPage({viewport:{width:1440,height:842},deviceScaleFactor:2,red
   await rail.locator('[data-activity-control="nav.monitor"][aria-current=page]').waitFor();
   await show('ended');
   await activity.waitFor({state:'detached'});
+  // Two assignments can end up with the same Agent after a handoff.
+  await notes.click();
+  await page.evaluate(async({repository,projectId})=>{
+    const {localDataSource:api}=await import(repository);
+    api.mutateRuntimeProject(projectId,p=>{
+      const {first,second,third}=p.sessions, task=p.tasks[first.taskId];
+      const at=new Date().toISOString();
+      const members=[{id:'cost',instruction:'整理会场报价',sessionId:'first',agentId:'codex'},
+        {id:'seats',instruction:'核对场地人数和座位安排，逐项说明可容纳的人数和限制。',sessionId:'second',agentId:'codex',initialAgentId:'claude'}];
+      task.parallel={id:'team',members,coordinatorId:'codex',createdAt:at,memoryHash:'pin',scopeHash:'scope'};
+      third.linkedAsHistory=true;
+      for (const [index,session] of [first,second].entries()) {
+        const dispatchId='dispatch-'+index;
+        Object.assign(session,{agentId:'codex',title:task.title,dispatchId,tokens:87351,step:{label:index?'核实座位图':'整理报价',completed:index+1,total:3}});
+        session.runtime={...first.runtime,dispatchId,runId:'running-'+index,workItemId:members[index].id,parallelGroupId:'team',
+          acceptedAt:at,disconnected:false,stoppedConfirmed:false,projectInputPin:{projectId,taskKey:task.id,indexHash:'pin',rules:[],fileIds:[],inputIds:[task.inputs[0].id]},
+          predecessorSessionId:index?'third':undefined,progressUpdates:[{id:'prior-'+index,stage:index?'检查场地清单':'读取报价单',at}]};
+      }
+    });
+  },{repository,projectId});
+  for(const [number,role] of [[1,'整理会场报价'],[2,'核对场地人数']]){
+    const button=activity.getByRole('button',{name:new RegExp('查看执行详情：分工 '+number+' · '+role)});
+    await button.press('Enter');
+    const record=dialog.locator('.qd-member-record');
+    await record.getByText(new RegExp(role)).waitFor({timeout:6000}).catch(async error=>{
+      console.error(errors, (await page.locator('body').innerText()).slice(-630));
+      if(output)await page.screenshot({path:join(output,'member-error.png')});
+      throw error;
+    });
+    assert.equal(await dialog.locator('.qd-member-record').count(),1);
+    assert.equal(await dialog.locator('.qf-agent[aria-expanded=true]').getAttribute('data-slot'),String(number-1));
+    assert.equal(await dialog.locator('.qf-agent[data-agent=codex]').count(),2);
+    assert.doesNotMatch(await dialog.innerText(),/原子任务|分工目录|查看会话|取消此分工|87,351/);
+    assert.equal(await record.getByText(/接续 Claude/).count(),number-1);
+    const timeline=dialog.getByRole('region',{name:'分工动态'});
+    await timeline.getByText('Codex · 分工 '+number,{exact:true}).waitFor();
+    if(output)await dialog.screenshot({path:join(output,'handoff-'+number+'.png'),animations:'disabled'});
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({state:'detached'});
+  }
+  // A genuinely missing child keeps the user in context without an empty results area.
+  await page.evaluate(async({repository,projectId})=>{
+    const {localDataSource:api}=await import(repository);
+    api.mutateRuntimeProject(projectId,p=>{
+      const {first,second}=p.sessions;
+      delete p.tasks[first.taskId].parallel;
+      second.runtime.stoppedConfirmed=true;
+      delete first.runtime.parallelGroupId;
+      first.runtime.workItemId='removed-child';
+    });
+  },{repository,projectId});
+  await run.click();
+  await dialog.getByRole('status').filter({hasText:'暂时找不到这项分工'}).waitFor();
+  assert.doesNotMatch(await dialog.innerText(),/暂未收到成果|原子任务已不可用/);
+  if(output)await dialog.screenshot({path:join(output,'missing.png'),animations:'disabled'});
+  await dialog.getByRole('button',{name:'查看整个任务'}).click();
+  // With the only child removed there is no parent execution to report.
+  await dialog.getByRole('tab',{name:'目标与验收'}).waitFor();
+  await dialog.getByRole('heading',{name:'整理本周日程',exact:true}).first().waitFor();
+  assert.equal(await dialog.locator('.qi-missing-item').count(),0);
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'detached'});
   assert.deepEqual(errors,[]);
-  console.log('PASS running rail: identity, unknown, steps, percentage, multi-task, reduced motion, detail, overview, responsive, stopped.');
+  console.log('PASS running rail: identity, unknown, steps, percentage, multi-task, reduced motion, detail, overview, responsive, stopped and two assignments with one executor.');
 });

@@ -114,7 +114,7 @@ function Preparation({rows}:{rows:WorkTarget[]}){
        projectId:row.owner.project,taskId:row.task,originNoteId:side.note.id,
      })}/>
    </li>)}</ol>
-   {visible.length<rows.length&&<p>另有 {rows.length-visible.length} 项，点页头「任务」查看全部</p>}
+   {visible.length<rows.length&&<p>另有 {rows.length-visible.length} 项，在「更多操作」里点「查看分工」可查看全部</p>}
  </aside>;
 }
 // Only the visible outline follows scrolling. Read live positions because

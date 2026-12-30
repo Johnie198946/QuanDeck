@@ -47,7 +47,7 @@ async function prepare(mode){
     await installNoteBridge(page,{projectName,relayTasks:true,parallel:true,agentCount:4,decisionPlan});
     await openWorkspace(page,url);
     await button('帮你记',nav).click({timeout:45000});
-    if(!await button('任务与日程').isVisible())await button(title).first().click();
+    if(!await button('安排工作').isVisible())await button(title).first().click();
     await button('安排工作').click();
     const edit=dialog('安排工作');
     const objective=mode==='auto'?'调研会场的交通条件，评估活动预算，核对场地容量，汇总成一份建议':goal;

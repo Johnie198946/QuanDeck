@@ -16,7 +16,7 @@ function snapshot(paper:Paper,title:string,field:string,delivery?:string):Entry{
 export function useWriting(note:KnowledgeNote){
  const {api,projectSnapshots,refreshProjects,toast}=useWorkdeck();
  const [paper,display]=useState(()=>readPaper(note)),[undo,remember]=useState<Entry[]>([]),[redo,future]=useState<Entry[]>([]);
- const [status,show]=useState('已存本机'),[fault,warn]=useState(''),[locked,toggle]=useState(false);
+ const [fault,warn]=useState(''),[locked,toggle]=useState(false);
  const busy=useRef(false),source=useRef(note),current=useRef(paper),visit=useRef(crypto.randomUUID());
  const typing=useRef({field:'',time:0}),edited=useRef(false),timer=useRef<number>(undefined);
  const chain=useRef(Promise.resolve()),saving=useRef(false);
@@ -37,7 +37,6 @@ export function useWriting(note:KnowledgeNote){
    }
    source.current=note;
  },[note]);
- function saveError(e:unknown){show('保存失败');warn(message(e))}
  function flush(){
    clearTimeout(timer.current);
    const work=async()=>{
@@ -48,9 +47,9 @@ export function useWriting(note:KnowledgeNote){
        const result=await saveWriting(source.current,next,visit.current);
        source.current=result;
        if(next===current.current){
-         edited.current=false;show('已存本机');warn('');
+         edited.current=false;warn('');
        }
-     }catch(e){saveError(e);throw e}finally{saving.current=false}
+     }catch(e){warn(message(e));throw e}finally{saving.current=false}
    };
    const pending=chain.current.then(work);
    chain.current=pending.catch(()=>{});
@@ -64,7 +63,7 @@ export function useWriting(note:KnowledgeNote){
    return ()=>{window.removeEventListener('pagehide',save);document.removeEventListener('visibilitychange',blur);save()};
  },[]);
  function mark(next:Paper){
-   current.current=next;display(next);edited.current=true;show('保存中');
+   current.current=next;display(next);edited.current=true;
    clearTimeout(timer.current);timer.current=window.setTimeout(()=>void flush().catch(()=>{}),330);
  }
  function modify(field:string,fn:(p:Paper)=>Paper,title='编辑正文'){
@@ -98,7 +97,6 @@ export function useWriting(note:KnowledgeNote){
    if(busy.current){toast('正在保存，请稍后再粘贴。');return}
    return exclusive(async()=>{
      const saved=await flush(),before=current.current;
-     show('保存中');
      const {next,focus,result}=await withPastedImages(input.images,async files=>{
        const parts=pastedMarkdown(input.links,files);
        if(input.text)parts.unshift(input.text);
@@ -106,11 +104,11 @@ export function useWriting(note:KnowledgeNote){
        const result=await saveWriting(saved,next,crypto.randomUUID(),undefined,files);
        return {next,focus,result};
      });
-     source.current=result;current.current=next;display(next);warn('');show('已存本机');
+     source.current=result;current.current=next;display(next);warn('');
      typing.current={field:'',time:Date.now()};future([]);
      remember(old=>[snapshot(before,input.images.length?'粘贴图片':'粘贴链接',''),...old.slice(0,23)]);
      done(focus);
-   },error=>{if(!edited.current)show('已存本机');toast(message(error),'error')});
+   },error=>toast(message(error),'error'));
  }
  function apply(o:Offer,done:(ids:string[])=>void,options:{onError?:(e:unknown)=>void;flushLayout?:()=>Promise<KnowledgeNote|undefined>}={}){
    return exclusive(async()=>{
@@ -122,7 +120,7 @@ export function useWriting(note:KnowledgeNote){
      const updates=syncItems(o,scopeKey(saved.studio?.work?.owner));
      await checkDelivery(api,updates,note.id);
      const result=await saveWriting(saved,upcoming,crypto.randomUUID(),o);
-     source.current=result;current.current=upcoming;display(upcoming);warn('');show('已存本机');
+     source.current=result;current.current=upcoming;display(upcoming);warn('');
      typing.current.field='';future([]);
      remember(old=>[snapshot(before,o.to.field?'修改'+o.to.field.label:o.to.existing?'更新原表':o.to.replace?'替换选段':updates.length?'记录进展':'插入内容',o.to.field||o.to.replace?'review:'+o.id:'',updates.length?o.id:undefined),...old.slice(0,23)]);
      done(upcoming.adopted[o.id]);
@@ -142,12 +140,12 @@ export function useWriting(note:KnowledgeNote){
      }
      const next=entry.paper;
      const saved=await saveWriting(source.current,next,crypto.randomUUID());
-     source.current=saved;current.current=next;display(next);warn('');show('已存本机');typing.current.field='';
+     source.current=saved;current.current=next;display(next);warn('');typing.current.field='';
      const reverse=snapshot(old,entry.title,'');
      if(forward){remember(u=>[reverse,...u]);future(v=>v.slice(1))}
      else{future(v=>[reverse,...v]);remember(u=>u.slice(1))}
      toast((forward?'已重做 · ':'已撤销 · ')+entry.title+(withProgress?'，已撤回进展':''),{noteId:note.id});
    });
  }
- return {paper,readingPreview,undo,redo,current,source,status,fault,locked,hasEdits:()=>edited.current,modifiedAt:typing,modify,flush,paste,apply,roll,exclusive,sync};
+ return {paper,readingPreview,undo,redo,current,source,fault,locked,hasEdits:()=>edited.current,modifiedAt:typing,modify,flush,paste,apply,roll,exclusive,sync};
 }

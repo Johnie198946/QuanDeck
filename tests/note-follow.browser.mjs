@@ -29,7 +29,7 @@ try{
    await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
    const button=(name,root=page)=>root.getByRole('button',{name,exact:typeof name==='string'});
    const dialog=name=>page.getByRole('dialog',{name,exact:true});
-   const history=()=>button('跟进记录',page.locator('header').filter({has:button('任务与日程')})).click();
+   const history=()=>button('跟进记录',page.locator('header').filter({has:button('安排工作')})).click();
    const setup=dialog('设置跟进'),list=dialog('笔记跟进'),review=dialog('核对修改建议');
    const more=button('更多操作',list);
    const ended=list.getByText('跟进已结束',{exact:true});
@@ -107,14 +107,14 @@ try{
      await bind();
      const openNote=async()=>{
        await button('帮你记',page.getByRole('navigation',{name:'主导航'})).click();
-       if(!await button('任务与日程').isVisible())await button('产品评审手记').first().click();
-       await button('任务与日程').waitFor();
+       if(!await button('安排工作').isVisible())await button('产品评审手记').first().click();
+       await button('安排工作').waitFor();
      };
      await openNote();
      assert.equal(await button('交给 Agent').count(),0);
      const suggestion=button('有新材料时，帮我核对这张表');
      await suggestion.waitFor();await shot('work');
-     const followButton=button('跟进',page.locator('header').filter({has:button('任务与日程')}));
+     const followButton=button('跟进',page.locator('header').filter({has:button('安排工作')}));
      await followButton.press('Enter');await setup.waitFor();
      assert.equal(await setup.evaluate(el=>getComputedStyle(el).animationName),'none');
      await button('等材料到齐',setup).click();await setup.getByPlaceholder('例如，财务报价').waitFor();

@@ -6,7 +6,6 @@ import type {WorkTarget} from '../../data/projections/workWriting';
  * always belong to the same dispatch form as direct note selections. */
 export interface PreparedEditor {
   note:KnowledgeNote;
-  optionsOpen:boolean;
   showTeam:()=>void;
   commit:()=>Promise<KnowledgeNote>;
   render:(dispatch:PreparedDispatch)=>ReactNode;
@@ -26,11 +25,8 @@ export interface PreparedDispatch {
   compose:(content:ReactNode,tools:ReactNode)=>ReactNode;
   schedule?:ReactNode;
   timeLabel:string;
-  options:ReactNode;
-  optionCount:number;
   files:File[];
   attach:(files:File[])=>void;
-  planning:boolean;
   existing:WorkTarget[];
   blocked:string;
   message:ReactNode;

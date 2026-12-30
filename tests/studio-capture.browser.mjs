@@ -182,15 +182,13 @@ try{
   await page.waitForFunction(k=>Object.values(JSON.parse(localStorage.getItem(k)).notes[0].studio.work.deliveries||{}).some(d=>d.done),key);
   assert.equal((await notes())[0].body,text);
   assert.deepEqual(await history(),{[first]:[text],[second]:[text],本周开幕:[]});
-  await button('任务与日程').click();await button('项目任务与进展').click();
-  const ledger=dialog('项目任务');
-  const stack=ledger.locator('.taskStack').filter({hasText:second});
-  await stack.getByText(text,{exact:true}).waitFor();
-  assert.ok(await stack.locator('.logged small').evaluate(el=>el.offsetHeight<=parseFloat(getComputedStyle(el).lineHeight)+1));
-  await button('补充进展',stack).click();
-  await button('移除 '+secondPath,progress).waitFor();
   const more='展台布置已确认。';
-  await progress.getByLabel('进展内容').fill(more);
+  const message=page.getByLabel('向 Agent 提问',{exact:true});
+  await message.fill('写进展：'+more);
+  await message.press('Enter');
+  await button('同步到项目任务',progress).click();
+  await choose(progress,secondPath);
+  await button('移除 '+secondPath,progress).waitFor();
   await progress.getByLabel('进展内容').press('Control+Enter');
   await progress.waitFor({state:'hidden'});
   await page.waitForFunction(k=>Object.values(JSON.parse(localStorage.getItem(k)).notes[0].studio.work.deliveries||{}).filter(d=>d.done).length===2,key);
@@ -202,7 +200,19 @@ try{
   await back();
   await page.reload();await install();
   await page.locator('.qh-resume button').filter({hasText:heading}).click();
-  await button('任务与日程').click();await button('项目任务与进展').click();
+  await button('查看任务',page.locator('.paper .excerpt.progress')).first().click();
+  const ledger=dialog('项目任务');
+  await button('查看全部关联',ledger).click();
+  const stack=ledger.locator('.taskStack').filter({hasText:second});
+  await stack.getByText(text,{exact:true}).waitFor();
+  assert.ok(await stack.locator('.logged small').first().evaluate(el=>el.offsetHeight<=parseFloat(getComputedStyle(el).lineHeight)+1));
+  await button('补充进展',stack).click();
+  await button('移除 '+secondPath,progress).waitFor();
+  await button('取消',progress).click();
+  if (!await ledger.isVisible()) {
+    await button('查看任务',page.locator('.paper .excerpt.progress')).first().click();
+    await button('查看全部关联',ledger).click();
+  }
   await ledger.getByText(more,{exact:true}).waitFor();
   assert.equal(await ledger.getByText(text,{exact:true}).count(),2);
   await stack.locator('.qd-task-entry').press('Enter');

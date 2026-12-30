@@ -107,24 +107,6 @@ html dialog.qd-note-send.qd-send-sheet {
 .qd-note-share-image img {width:44px;height:36px;object-fit:cover;border-radius:7px}
 .qd-note-share-image button {padding:6px}
 
-.qd-send-sheet .qd-delivery-choices {
-  display:inline-grid;grid-template-columns:1fr 1fr;position:relative;isolation:isolate;margin:0 0 12px;
-  border-radius:24px;background:var(--qr-subtle);padding:3px;
-}
-.qd-send-sheet .qd-delivery-choices::before {
-  position:absolute;inset:3px auto 3px 3px;width:calc(50% - 3px);content:'';z-index:-1;
-  border-radius:22px;background:var(--qr-surface);box-shadow:0 1px 4px #321d0f16;
-}
-.qd-send-sheet .qd-delivery-choices[data-planning]::before {transform:translateX(100%)}
-.qd-send-sheet .qd-delivery-choices button {
-  display:flex;align-items:center;justify-content:center;gap:6px;min-height:32px;
-  border:0;background:none;border-radius:20px;padding:3px 13px;color:var(--qr-muted);
-}
-.qd-send-sheet .qd-delivery-choices button span {display:grid;place-items:center}
-.qd-send-sheet .qd-delivery-choices button svg {width:15px;height:15px}
-.qd-send-sheet .qd-delivery-choices button strong {font-size:13px;font-weight:560}
-.qd-send-sheet .qd-delivery-choices button:is([aria-pressed=true],:hover) {color:var(--qr-ink)}
-.qd-send-sheet .qd-delivery-choices button[aria-pressed=true] span {color:var(--qr-copper)}
 .qd-send-sheet .qd-dispatch-path+.qd-dispatch-compose {margin-top:14px}
 .qd-send-sheet .qd-note-send-scroll>.qd-method-hint {display:block;margin:10px 0 0}
 .qd-send-sheet > form > footer {
@@ -146,8 +128,6 @@ html dialog.qd-note-send.qd-send-sheet {
 @media(prefers-reduced-motion:no-preference){
   html:not([data-motion=reduced]) {
     .qd-send-sheet[open] {animation:qd-sheet-enter .24s var(--qr-in) both}
-    .qd-send-sheet .qd-delivery-choices::before {transition:transform .25s var(--qr-in)}
-    .qd-send-sheet .qd-delivery-choices button[aria-pressed=true] svg {animation:qd-send-in .36s var(--qr-in) both}
     .qd-send-sheet .qd-note-send-quote[open]>p {animation:qd-dispatch-in .22s var(--qr-in) both}
   }
 }

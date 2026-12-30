@@ -108,7 +108,8 @@ export function parallelMilestones(snapshot:Snapshot,view:NonNullable<ReturnType
   const {group,rows,merge}=view;
   const entries:Milestone[]=[];
   const nameOf=(id:string)=>snapshot.agents.find(a=>a.id===id)?.name||id;
-  for(const {session,member,round,name} of rows) {
+  for(const [index,{session,member,round,name:agent}] of rows.entries()) {
+    const name=rows.some((row,i)=>i!==index&&row.name===agent) ? agent+' · 分工 '+(index+1) : agent;
     const rt=session?.runtime;
     if(!session || !rt || session.dispatchPhase!=='acknowledged')continue;
     if(member.revision && group.review && rt.acceptedAt)entries.push({

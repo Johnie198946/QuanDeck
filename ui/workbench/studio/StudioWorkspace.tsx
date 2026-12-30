@@ -98,7 +98,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   function manage(request:string){
     void (async()=>{const source=format?await formatting.flush():note;if(source)setArrangement({request,source})})().catch(e=>notice(message(e),true));
   }
-  const [projects,chooseProject]=useState<false|true|'schedules'>(false);
+  const [projects,chooseProject]=useState(false);
   const owner=studio.work?.owner;
   const project=owner?workScopePath(projectSnapshots,owner)||'重新选择项目':undefined;
   const [format,formattingOpen]=useState(!travel&&(formatting.preferred||!!studio.fromExisting||formatting.hasWork));
@@ -401,8 +401,6 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
         <button className="qds-name" type="button" onClick={()=>travel&&!completed?configure(note):openEdit()} title={name}>{name}<Icon name="chevron-down" size={12}/></button>
         <button disabled={!travel&&!!job} className="qds-text qds-trip-owner" type="button" aria-label={'所属项目'+(project?' · '+project:'')} title={project||'关联项目'} onClick={()=>chooseProject(true)}>
           <Icon name="folder" size={14}/><span>{project||'关联项目'}</span></button>
-        {!travel&&<button type="button" className="qds-text qnc-schedules" aria-haspopup="dialog" title="查看或关联任务与日程" onClick={()=>chooseProject('schedules')}>
-          <Icon name="calendar" size={15}/>任务与日程</button>}
         {!travel&&<FollowStatus note={note} open={following.controls.manage}/>}
         {!travel&&<PrepareTask notes={notes} disabled={!!job} flush={format?formatting.flush:async()=>note}/>}
         {!travel&&<div className="qd-impact-actions">
@@ -417,7 +415,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
               finally{setSaving(false)}
             }}>{saving?'正在保存':'保存为笔记'}</button></>:
           travel&&!job?<MapSyncState key={note.id} id={note.id}/>:
-          <span className="qds-state"><Icon name="check" size={13}/>{job?'已保存提问':'已存本机'}</span>}
+          job&&<span className="qds-state"><Icon name="check" size={13}/>已保存提问</span>}
         {travel&&<TripInbox anchors={tripReceipts} open={formatting.openReceipt}/>}
         <button className="qds-icon" type="button" onClick={()=>expand(!focus)} aria-pressed={focus}
           aria-label={focus?'退出专注':'专注'} title={focus?'退出专注':'专注'}><Icon name={focus?'contract':'expand'} size={17}/></button>
@@ -474,7 +472,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
       {arrangement&&<WorkArrangementDialog notes={notes} request={arrangement.request} existing={arrangement.source}
         close={()=>setArrangement(undefined)} opened={()=>setArrangement(undefined)}/>}
       {projects&&<div className="qd-writing"><Projects current={studio.work||{refs:[]}} conversation={studio} skip={note.id}
-        source={discovery?undefined:note} schedules={projects==='schedules'} navigate={target=>{
+        source={discovery?undefined:note} navigate={target=>{
           void (async()=>{if(format)await formatting.flush();formatting.openDestination?.(target)})().catch(e=>notice(message(e),true));
         }} close={()=>chooseProject(false)} save={async (scope,links)=>{
           const source=format?await formatting.flush():note;

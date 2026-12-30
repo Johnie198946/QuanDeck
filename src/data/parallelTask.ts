@@ -92,6 +92,12 @@ function parallelSession(project:Snapshot,task:Task,member:Pick<ParallelMember,'
   return session;
 }
 
+/** Resolve a live execution to its stable assignment, including after handoff or revision. */
+export function runningMember(project:Snapshot,task:Task,sessionId:string) {
+  const member=task.parallel?.members.find(part=>part.sessionId===sessionId);
+  return member && parallelSession(project,task,member) ? member : undefined;
+}
+
 export function parallelMergeSession(project:Snapshot,task:Task) {
   const group=task.parallel;
   if (group?.merge) return parallelSession(project,task,{sessionId:group.merge.sessionId,agentId:group.coordinatorId});

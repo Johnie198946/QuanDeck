@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {installNoteBridge} from './note-dispatch-fixture.mjs';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const base=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
 const output=process.env.QUANDECK_UI_OUTPUT || 'output/automatic-routing';
 await mkdir(output,{recursive:true});
-const browser=await chromium.launch({channel:'chrome',headless:true});
+assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/);
 const button=(parent,name)=>parent.getByRole('button',{name,exact:true});
 const goal='调研会场的交通条件，评估活动预算，核对场地容量，汇总成一份建议';
 const noteTitle='活动筹备',secret='不要发送这里的私人联系方式。';
@@ -43,10 +43,13 @@ async function checkFlow(parent,editable=false){
   },editable);
   assert.deepEqual(issues,[]);
 }
-async function run(channel){
+function run(channel){
   const action=channel==='selection'?goal:'周六组织线下分享会，45 人参加。';
   const errors=[];
-  const page=await browser.newPage({viewport:{width:1440,height:930},locale:'zh-CN'});
+  return withIsolatedPage({viewport:{width:1440,height:930},locale:'zh-CN'},page=>exercise(page,channel,action,errors));
+}
+async function exercise(page,channel,action,errors){
+  await page.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
   const take=(element,name)=>element.screenshot({path:output+'/'+name+'.png',animations:'disabled'});
   page.setDefaultTimeout(12000);
   page.on('pageerror',e=>errors.push(e.message));
@@ -63,12 +66,25 @@ async function run(channel){
     await installNoteBridge(page,{projectName,relayTasks:true,parallel:true,agentCount:3,decisionPlan,corrections});
     await page.goto(base);
     const nav=page.getByRole('navigation',{name:'主导航'});
+    await nav.waitFor({timeout:60000});
     const drawer=page.locator('dialog.qps-task-drawer');
     if(channel==='note'||channel==='pin'||channel==='selection'){
       await button(nav,'帮你记').click();
       const editor=page.getByRole('textbox',{name:'笔记正文'});
       if(!await editor.getByText(action,{exact:true}).isVisible())await page.getByRole('button',{name:new RegExp(noteTitle)}).first().click();
       await editor.getByText(action,{exact:true}).waitFor();
+      if(channel==='pin'){
+        await button(page,'安排工作').click();
+        const task=page.getByRole('dialog',{name:'安排工作',exact:true});
+        await task.getByLabel('希望交付什么？').fill(goal);
+        await task.getByLabel('执行方式',{exact:true}).selectOption('antigravity');
+        await button(task,'发送任务').click();
+        await task.waitFor({state:'hidden'});
+        const runs=await page.evaluate(()=>window.noteDispatchCalls);
+        assert.deepEqual(runs.map(run=>run.agentId),['antigravity']);
+        assert(!runs[0].parallelGroupId);
+        return;
+      }
       const points=await editor.evaluate((el,text)=>{
         const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
         while(walker.nextNode())if(walker.currentNode.data.includes(text)){
@@ -82,17 +98,9 @@ async function run(channel){
       await button(page,'发送选段到项目').click();
       const dialog=page.locator('dialog.qd-handoff-dialog');
       if(channel!=='selection')await dialog.getByLabel('给 AI 的消息').fill(goal);
-      assert.equal(await dialog.getByLabel('交给谁').inputValue(),'@auto');
+      await button(dialog,'并行分工').waitFor();
+      assert.equal(await dialog.getByLabel('交给谁').count(),0);
       assert.equal(await dialog.locator('.qd-parallel-edit').count(),0);
-      if(channel==='pin'){
-        await dialog.getByLabel('交给谁').selectOption('antigravity');
-        await button(dialog,'发给 Antigravity').click();
-        await dialog.waitFor({state:'hidden'});
-        const runs=await page.evaluate(()=>window.noteDispatchCalls);
-        assert.deepEqual(runs.map(run=>run.agentId),['antigravity']);
-        assert(!runs[0].parallelGroupId);
-        return;
-      }
       await take(dialog,'auto-'+channel);
       await button(dialog,'发送任务').click();
       await dialog.waitFor({state:'hidden'});
@@ -255,10 +263,9 @@ async function run(channel){
     console.error(channel,(await page.locator('body').innerText()).slice(-600));
     await take(page,'auto-'+channel+'-error');
     throw e;
-  }finally{await page.close();}
-}
-try {
-  for (const channel of ['home','edit','project','repair','note','selection','save','pin']){
-    await run(channel);console.log('PASS automatic dispatch '+channel);
   }
-}finally{await browser.close();}
+}
+
+for (const channel of ['home','edit','project','repair','note','selection','save','pin']){
+  await run(channel);console.log('PASS automatic dispatch '+channel);
+}

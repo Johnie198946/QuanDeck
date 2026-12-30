@@ -112,8 +112,6 @@
   .qprep-options svg {width:20px;height:20px;padding:2px;border-radius:50%;background:var(--sheet)}
   .qprep-options [aria-pressed=true] svg {background:var(--brand);color:var(--sheet)}
   .qprep-panel {padding-top:14px;font-size:13px}
-  .qprep-panel .qd-note-send-options {margin:0;display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
-  .qprep-panel .qd-note-send-options>label {cursor:pointer}
   .qprep-panel .qd-handoff-field {margin:0;gap:6px;min-width:0}
   .qprep-panel .qd-handoff-field :is(input:not([type=checkbox]),select) {
     width:100%;min-width:0;padding:8px 10px;min-height:36px;border:1px solid var(--line);
@@ -121,7 +119,6 @@
   }
   .qprep-panel .qd-note-schedule-fields {margin-top:10px}
   .qprep-panel input:focus-visible {outline:2px solid var(--focus);border-color:var(--brand)}
-  .qprep-panel .qd-note-send-options .qd-requirement {margin:0}
   .qprep-batch .modalBody {flex:1 1 auto}
   .qprep-batch .qd-arrange {gap:13px}
   .qprep-batch .qd-arrange h3 {margin-top:5px;padding-top:15px;border-top:1px solid var(--line);font-size:16px}
@@ -208,7 +205,6 @@
     &>.icon {width:26px}
     &>.breadcrumb {min-width:32px;flex-basis:36px;padding-inline:3px}
     &>.qnc-arrange {padding-inline:3px;gap:2px}
-    &>.workMenu>button {padding-inline:3px;gap:2px}
   }
 }
 @media (max-width:380px) {

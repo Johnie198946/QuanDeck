@@ -236,7 +236,7 @@ Codex、WorkBuddy 和 Claude Code 使用各自的原生模式并核对回执。�
 
 笔记和工作的关联由 `projections/noteConnections` 按标识解析。项目文档读 `studio.work.owner`，已有派工读任务的 `inputs[].noteSource` 和已确认的分工，日程读 `progressOccurrences`。用户另选的快捷入口存入 `KnowledgeNote.relatedWork`，记录项目与任务编号或该次日程的稳定键。保存时核对原关联、笔记版本、目标状态和归属。移除快捷入口保留原任务和日程，删除目标时清理失效引用。已完成的任务和历史日程可以回看。
 
-`PrepareTask` 统一普通笔记和工作笔记的「安排工作」入口。编辑期间保留一个 `ModalDialog`，共用 `NoteTaskDialog` 的项目、连接、计划和发送逻辑。`PreparedDispatch` 只提供表单控件、校验状态及显式提交动作。编辑器在发送时保存并核对当前稿件，派发路径再读取笔记和项目，校验修订号、归属和引用。分项复用 `WorkArrangementDialog` 的表单与批次命令，已有分工和待重试的同步仍回到原批次。预览、展开选项和切换模式均不创建项目、不保存任务、不调用执行者。
+`PrepareTask` 统一普通笔记和工作笔记的「安排工作」入口。编辑期间保留一个 `ModalDialog`，共用 `NoteTaskDialog` 的项目、连接、计划和发送逻辑。`PreparedDispatch` 只提供表单控件、校验状态及显式提交动作。编辑器在发送时保存并核对当前稿件，派发路径再读取笔记和项目，校验修订号、归属和引用。分项复用 `WorkArrangementDialog` 的表单与批次命令，已有分工和待重试的同步仍回到原批次。预览、取材和切换模式均不创建项目、不保存任务、不调用执行者。准备任务不加载个人执行思路，使用项目工作目录。
 
 `notePreparation` 用 `taskPreparation` 在当前笔记保留一份可修改的任务草稿。只汇集目标、手写材料和明确选中的正文、素材或参考摘录。分节选择跳过待办和附加资料。派发前校验内容、版本、项目范围与敏感信息。摘录以引文交给现有派工流程，Agent 仍可获得目标项目已有的相关背景。已派发输入作为历史快照保留，`noteSource.prepared` 以笔记编号与发送文本确定来源，避免误绑首行待办。此流程沿用原项目任务、回执、回复和验收机制。
 
@@ -333,6 +333,8 @@ Codex、WorkBuddy 和 Claude Code 使用各自的原生模式并核对回执。�
 - 任务进展、日程、回执和项目记忆继续使用原项目与任务编号。补充材料的来源不改变分工所属笔记。只关联任务不把其他笔记的内容导入当前会话，成员会话也不各自增加业务任务或归档记录。
 
 ## 同一任务的并行分工
+
+侧栏的 `RunningRailActivity` 用 `activityTaskTarget` 将运行活动定位到任务。普通子任务沿用 `itemId`。并行执行的 `workItemId` 只标识当前执行，不作为子任务编号。按项目、任务、分工组和会话核对后，`LinkedTaskDialog` 用稳定的 `memberId` 在任务进展里选中分工。补做或接手不会把另一份同名分工选中。未匹配到有效成员时只打开任务。打开和收起均不修改执行或回执。见 `tests/parallel-task.test.ts`、`tests/running-rail.browser.mjs` 和 `tests/parallel-task.browser.mjs`。
 
 `workIntake` 保存逐项确认的执行方式。本人跟进只登记任务，指定 Agent 走单人派发，自动安排由主 Agent 决定分工，明确的团队计划由 `runParallelTask` 执行。自动安排标记参与批次去重，旧数据保持原指纹。任务和笔记都保存成功后才启动执行，重试同步不重发已登记批次。
 

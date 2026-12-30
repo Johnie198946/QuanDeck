@@ -3,12 +3,12 @@ import {mkdir,readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {installNoteBridge} from './note-dispatch-fixture.mjs';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4441';
 const out=process.env.QUANDECK_UI_OUTPUT || 'output/note-projects';
 await mkdir(out,{recursive:true});
-const browser=await chromium.launch({headless:true,channel:'chrome'});
-const page=await browser.newPage({viewport:{width:1440,height:885}});
+await withIsolatedPage({viewport:{width:1440,height:885}},async page=>{
+await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
 page.setDefaultTimeout(7000);
 const errors=[];
 page.on('pageerror',error=>errors.push(error.message));
@@ -23,6 +23,7 @@ const dialog=page.getByRole('dialog',{name:'发送到项目'});
 const current=page.getByRole('list',{name:'三分钟演示的任务'});
 const group=page.getByRole('group',{name:'选择子项目'});
 async function openNotes(){
+  await button('帮你记').waitFor({timeout:60000});
   await button('帮你记').click();
   if(!await editor.isVisible())await button(/升级记录/).click();
   await editor.getByText(paragraph,{exact:true}).waitFor();
@@ -95,7 +96,7 @@ try{
     });
   },{paragraph,answers});
   await page.goto(origin);await openNotes();await send(paragraph);
-  assert.equal(await button('拆子项目',dialog).getAttribute('aria-pressed'),'true');
+  assert.equal(await dialog.getByRole('button',{name:/^(派发任务|拆子项目)$/}).count(),0);
   assert.equal(await button('我来做',dialog).count(),0);
   await fit(dialog);
   await screenshot('dispatch');
@@ -245,4 +246,5 @@ try{
 }catch(e){
   console.error((await page.locator('body').innerText()).slice(-870),errors);
   await screenshot('failure');throw e;
-}finally{await browser.close();}
+}
+});

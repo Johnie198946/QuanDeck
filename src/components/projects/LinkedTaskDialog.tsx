@@ -19,7 +19,7 @@ import { ModalDialog, DialogCloseButton } from '../ui/ModalDialog';
 import { InboxTaskDetail } from './InboxTaskDetail';
 import type { OpenNoteSource } from './NoteDispatchTrail';
 
-export type LinkedTask=InboxTarget & { taskId:string; resultId?:string; originNoteId?:string };
+export type LinkedTask=InboxTarget & { taskId:string; memberId?:string; resultId?:string; originNoteId?:string };
 
 /** Resolve links against live snapshots. Never navigate away from the note or monitor. */
 export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote,onOpenSchedule,onOpenGuide,onAsk,recordActions,cover,initialTab}:{
@@ -96,14 +96,14 @@ export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote
   const retry=decision?.kind==='returned'&&row&&row.results[0]?.artifactId===decision.artifact.id&&
     inboxRowStatus(row)==='修改意见待发送';
   const recover=decision?.kind==='returned'&&decision.supplement&&management;
-  const landing=scope.replyId ? 1 : scope.tab??(decision&&!directed ? (recover?3:2) : requested==='latest' ? 1 : requested);
+  const landing=scope.memberId ? 0 : scope.replyId ? 1 : scope.tab??(decision&&!directed ? (recover?3:2) : requested==='latest' ? 1 : requested);
   return <ProjectSpaceTaskDrawer key={JSON.stringify(scope)} snapshot={project} branch={branch} onClose={onClose}
     ask={onAsk&&(()=>onAsk(scope))}
     notes={!branch.item?taskNotes(library.notes,project.project.id,branch.task):[]}
     openGuide={onOpenGuide&&((key)=>{onClose();onOpenGuide(project.project.id,key);})}
     openNote={(id,todoId)=>{onClose();onOpenNote(id,todoId)}} schedules={schedules}
     openSchedule={onOpenSchedule&&((key,at)=>{onClose();onOpenSchedule(key,at);})}
-    initialReplyId={scope.replyId} openTask={navigate} back={trail.length?()=>navigate():undefined}
+    initialMemberId={scope.memberId} initialReplyId={scope.replyId} openTask={navigate} back={trail.length?()=>navigate():undefined}
     initialReportId={scope.resultId} recordActions={trail.length?undefined:recordActions} cover={cover}
     decision={decision} pendingReviewReply={!!retry} initialTab={landing??(branch.task.parallel && !branch.task.parallel.merge && !scope.itemId && !scope.resultId
       ? 0 : management && (scope.resultId || scope.attentionId || row?.group==='attention') ? 3 : 0)}

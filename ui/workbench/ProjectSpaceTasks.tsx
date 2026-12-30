@@ -532,7 +532,7 @@ function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,selectedArtifa
   </button>;
 }
 
-export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askProject,cover,notes,openNote,schedules=[],openSchedule,openGuide,decision,pendingReviewReply,initialTab=0,initialReportId,initialReplyId,openTask,back,recordActions,management,managementArtifact }: Pick<Props,'snapshot'> & {
+export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askProject,cover,notes,openNote,schedules=[],openSchedule,openGuide,decision,pendingReviewReply,initialTab=0,initialReportId,initialReplyId,initialMemberId,openTask,back,recordActions,management,managementArtifact }: Pick<Props,'snapshot'> & {
   notes:Pick<import('../../src/data/knowledgeNotes').KnowledgeNote,'id'|'title'>[];openNote:(id:string,todoId?:string)=>void;
   schedules?:import('../../src/data/projections/taskSchedule').TaskSchedule[];openSchedule?:(key:string,at:number)=>void;
   openGuide?:(key:string)=>void;
@@ -540,7 +540,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
   pendingReviewReply?:boolean;
   initialReplyId?:string;openTask:(target:TaskLinkTarget,from:{tab:number;replyId?:string;resultId?:string})=>void;back?:()=>void;
   ask?:()=>void;
-  management?:ReactNode; managementArtifact?:string; recordActions?: ReactNode; initialTab?:number; initialReportId?:string; branch: ProjectBranch; run?: AnalysisTaskRun; onClose: () => void; cover?:string;
+  management?:ReactNode; managementArtifact?:string; recordActions?: ReactNode; initialTab?:number; initialReportId?:string; initialMemberId?:string; branch: ProjectBranch; run?: AnalysisTaskRun; onClose: () => void; cover?:string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
@@ -871,7 +871,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
         : teamContext && submit}
       {active===3 && management}
       {active===0 && finalEvent && renderActivity([finalEvent],'result')}
-      {active===0 && team && <ParallelTaskPanel snapshot={snapshot} task={task}
+      {active===0 && team && <ParallelTaskPanel snapshot={snapshot} task={task} initialMemberId={initialMemberId}
         history={finalEvent && events.length>1 ? renderActivity(events.filter(event=>event!==finalEvent),'history') : undefined}
         related={(pendingTeam || finalEvent) && recordActions} renderReply={text=><ActivityReplyBody text={text}/>}/>}
       {active===0 && !pendingTeam && !finalEvent && renderActivity(events)}

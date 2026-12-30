@@ -45,32 +45,21 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--ink)}
 .work{display:flex;flex-direction:column;flex:1;min-width:0;position:relative}
 .workspace{display:flex;flex:1;height:0;min-height:0;position:relative}
 .top{min-height:var(--top);height:auto;padding:5px 22px 5px 18px;border-bottom:1px solid var(--line);flex-shrink:0;gap:7px}
-.crumb,.top>svg,.saved{color:var(--muted)}
+.crumb,.top>svg{color:var(--muted)}
 .top>.icon{color:#535351}
-.saved{display:flex;align-items:center;gap:5px;margin:0 6px;font-size:12px}
-.saved[data-saving]>svg:first-child,.saved:not([data-saving])>svg:nth-child(2){display:none}
 .crumb{padding-inline:7px}
 .crumb svg{display:none}
 .top:has(.received){flex-wrap:wrap}
 .top .breadcrumb{min-width:80px;max-width:min(31vw,412px);flex:0 1 auto;gap:7px;font-weight:595}
-.top:has(.qd-production) .saved{margin-inline:0 10px}
-.top:has(.qd-production) .saved span{display:none}
-.workMenu>button{font-weight:530}
-.workMenu small{font-size:12px;font-variant-numeric:tabular-nums;margin-left:auto}
-.workMenu hr{height:1px;flex:none;border:none;background:var(--line);margin:4px 8px}
-.workMenu>button>svg{color:var(--muted)}
 @container qds (max-width:990px){
- .top .saved{display:none}
  .top .breadcrumb{max-width:20cqw}
- .top>.workMenu>button,.top>.slim,.top .qd-impact-trigger{gap:4px;padding-inline:6px}
+ .top>.slim,.top .qd-impact-trigger{gap:4px;padding-inline:6px}
  .top:has(.qd-production) .breadcrumb{max-width:20cqw}
 }
 @container qds (max-width:950px){
  .top>.breadcrumb .ownerGroup{display:none}
  .top .qd-production .stageMenu>button{gap:6px}
- .top>.workMenu>button>span span{display:none}
  .top>.breadcrumb{padding-inline:5px}
- .top>.workMenu>button>svg:first-child{display:none}
  .top:has(.qd-production)>.breadcrumb{max-width:19cqw}
  .top:has(.qd-production)>svg{display:none}
  .top .qd-production{gap:4px}
@@ -85,10 +74,8 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--ink)}
  .top>.breadcrumb,.top:has(.qd-production)>.breadcrumb{max-width:27cqw}
  .top>.icon{width:28px}
  .top>.slim,.top:not(:has(.qd-production))>.qd-impact-slot,.top>.received{order:2}
- .top .workMenu>button{gap:4px;padding-inline:4px}
 }
 @container qds (max-width:412px){
- .top .workMenu>button{font-size:12.5px}
  .top:has(.qd-production)>.breadcrumb{flex:1 1 46px;max-width:23cqw}
  .top>.crumb{width:28px;padding:0}
  .top>.crumb svg{display:block}
@@ -607,13 +594,12 @@ dialog>.modalBody{display:block;width:100%;overflow:auto;min-height:0;padding:20
 .bubble{padding:9px 14px}
 }
 @media(max-width:980px){.top{padding-inline:11px;gap:4px}
-.saved{margin:0 3px}
 &.app{--chat:315px}
 .dock{width:48px}
 }
 @media(max-width:800px){
  &{--top:49px;--bar:45px}
-.dock,.resizer,.saved{display:none}
+.dock,.resizer{display:none}
  .top{padding-block:6px;flex-wrap:wrap}
  .top .breadcrumb{max-width:38vw;min-width:46px;gap:4px;padding-inline:5px}
  .top>.icon{width:30px}

@@ -12,7 +12,6 @@ import {ChatAgent,taskRecipient} from '../chat/ChatAgent';
 import {AgentLogo} from '../ui/AgentLogo';
 import {Icon} from '../ui/Icon';
 import {ActivityReply} from '../deck/ActivityReply';
-import {TaskWorkspace} from '../runtime/TaskWorkspace';
 import {useTaskAgents} from './useTaskAgents';
 import {ParallelFlow,type FlowNode} from './ParallelFlow';
 import {TaskHandoff} from './TaskHandoff';
@@ -21,7 +20,7 @@ import {ParallelPlanEditor,parallelPlanIssue} from './ParallelPlanEditor';
 import './parallel-task.css';
 
 type Scope={snapshot:Snapshot;task:Task};
-type PanelProps=Scope & {related?:ReactNode;history?:ReactNode;renderReply:(text:string)=>ReactNode};
+type PanelProps=Scope & {initialMemberId?:string;related?:ReactNode;history?:ReactNode;renderReply:(text:string)=>ReactNode};
 type View=NonNullable<ReturnType<typeof parallelView>>;
 
 export function ParallelTaskSetup({snapshot,task,titleId,name,agents,plan,change,busy,setBusy,close,started}:Scope & {
@@ -78,13 +77,14 @@ export function ParallelTaskPanel(props:PanelProps) {
   return view ? <Team key={view.group.id} {...props} view={view}/> : null;
 }
 
-function Team({snapshot,task,view,renderReply,related,history}:PanelProps & {view:View}) {
+function Team({snapshot,task,view,renderReply,related,history,initialMemberId}:PanelProps & {view:View}) {
   const {api,refreshProjects,toast,openSourceSession}=useWorkdeck();
   const {group,rows,sources,omitted,stamp,ready,merge}=view;
   const runtime=api as typeof api & Partial<RuntimeCommands>;
-  const [selection,select]=useState<number>();
+  const [selectedId,select]=useState(initialMemberId);
+  const selection=rows.findIndex(row=>row.member.id===selectedId);
   const [target,setTarget]=useState<{sessionId:string;agentId:string}>();
-  const [expanded,expand]=useState(false);
+  const [expanded,expand]=useState(!!initialMemberId);
   const {available}=useTaskAgents(snapshot);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
@@ -125,30 +125,24 @@ function Team({snapshot,task,view,renderReply,related,history}:PanelProps & {vie
       {selection===i && <div className="qd-member-record">
         <header>
           <span className="qd-parallel-logo">{agent && <ChatAgent author={name} recipient={picker}><AgentLogo agent={agent} tool={rt?.connection.tool} size={25}/></ChatAgent>}</span>
-          <span className="qd-member-about">
-            <strong>{name}</strong>
-            <span className="qd-parallel-role">{member.instruction}</span>
-            {step && (step.stage || step.amount) && <small>{[step.stage,step.amount].filter(Boolean).join(' · ')}</small>}
-            {member.adjustment && <small>{member.adjustment}</small>}
-            {rt?.predecessorSessionId && <small>接续 {snapshot.agents.find(a=>a.id===snapshot.sessions[rt.predecessorSessionId!]?.agentId)?.name||'上次执行'} 的进度</small>}
-          </span>
+          <strong className="qd-member-name">{name} <small>分工 {i+1}</small></strong>
           <span data-tone={tone} className="qd-parallel-state">{round?<Icon name="check-circle" size={15}/>:<i/>}{label}</span>
           <button className="qd-parallel-action" type="button" aria-label="收起分工记录" onClick={()=>select(undefined)}><Icon name="close" size={16}/></button>
         </header>
-        <div className="qd-member-body">
-          {round && <div className="qd-member-answer">{renderReply(round.reply)}</div>}
-          {rt?.taskWorkspace && <TaskWorkspace workspace={rt.taskWorkspace}/>}
-          <div className="qd-parallel-tools">
-            {!!rt?.runId && session?.source && <button className="qd-parallel-action" type="button"
-              onClick={()=>openSourceSession(session.id)}><Icon name="external" size={14}/>查看会话</button>}
-            {live && !round && <button className="qd-parallel-action" type="button" disabled={busy||!!rt.controlPending}
-              onClick={()=>void execute(()=>runtime.controlSession?.(member.sessionId,'cancel'))}>取消此分工</button>}
-            {session?.tokens!=null && <span className="qd-parallel-usage">{session.tokens.toLocaleString()} tokens</span>}
-          </div>
-          {round && !frozen && !stopped && session && <details className="qd-member-follow"><summary>追问 {name}</summary>
+        <div className="qd-member-about">
+          <p className="qd-parallel-role">{member.instruction}</p>
+          {member.adjustment && <small>{member.adjustment}</small>}
+          {rt?.predecessorSessionId && <small>接续 {snapshot.agents.find(a=>a.id===snapshot.sessions[rt.predecessorSessionId!]?.agentId)?.name||'上次执行'} 的进度</small>}
+          {step && (step.stage || step.amount) && <div className="qd-member-stage" role="status">
+            <Icon name="chart" size={15}/><span>{[step.stage,step.amount].filter(Boolean).join(' · ')}</span>
+          </div>}
+        </div>
+        {round && <div className="qd-member-body">
+          <div className="qd-member-answer">{renderReply(round.reply)}</div>
+          {!frozen && !stopped && session && <details className="qd-member-follow"><summary>追问 {name}</summary>
             <ActivityReply key={round.id} session={session} snapshot={snapshot} projectDialog onOpen={()=>openSourceSession(session.id)}/>
           </details>}
-        </div>
+        </div>}
       </div>}
       {!frozen && session && <ActivityReply key={rt?.runId} session={session} snapshot={snapshot} projectDialog requestsOnly
         onOpen={()=>openSourceSession(session.id)}/>}
@@ -193,7 +187,8 @@ function Team({snapshot,task,view,renderReply,related,history}:PanelProps & {vie
   const notice=collecting && !milestones.some(row=>row.kind==='merge') ? coordinator+' 正在核对并整理结果' :
     !group.merge && ready && !group.attention ? '正在核对各份结果' : '';
   const flow=<>
-    <ParallelFlow nodes={nodes} selected={selection} onSelect={i=>select(selection===i?undefined:i)}
+    {initialMemberId && members}
+    <ParallelFlow nodes={nodes} selected={selection<0?undefined:selection} onSelect={i=>select(selection===i?undefined:rows[i].member.id)}
       collecting={collecting} archived={delivered}
       title={collecting?'正在汇总':task.routing?.mode==='auto'?'自动分工':'并行分工'} detail={'已回复 '+sources.length+' / '+rows.length}/>
     {(notice || !!group.merge?.overlaps?.length) && <div className="qf-advice" role="status">
@@ -201,13 +196,13 @@ function Team({snapshot,task,view,renderReply,related,history}:PanelProps & {vie
       {!!group.merge?.overlaps?.length && <span>已对照 {group.merge.overlaps.length} 处同名文件</span>}
     </div>}
     {group.merge && missing && <p>未收到 {missing} 的回复，汇总时已注明。</p>}
-    {members}
+    {!initialMemberId && members}
     {milestones.length>0 && <Milestones events={milestones}/>}
     {memory}
   </>;
   const attention=group.attention?.stamp===stamp && group.attention.message;
-  return <section className="qd-parallel qd-parallel-progress" aria-label="并行分工进展">
-    {frozen&&!collecting?<details className="qd-parallel-history" onToggle={e=>expand(e.currentTarget.open)}><summary>
+  return <section className="qd-parallel qd-parallel-progress" data-member-first={!!initialMemberId||undefined} aria-label="并行分工进展">
+    {frozen&&!collecting?<details className="qd-parallel-history" open={expanded} onToggle={e=>expand(e.currentTarget.open)}><summary>
       <span className="qd-parallel-logos">{rows.filter((row,i)=>rows.findIndex(r=>r.member.agentId===row.member.agentId)===i).map(({member})=>{
         const agent=snapshot.agents.find(a=>a.id===member.agentId);
         return agent && <AgentLogo agent={agent} size={18} key={member.id}/>;

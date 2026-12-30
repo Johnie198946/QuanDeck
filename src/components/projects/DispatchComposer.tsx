@@ -2,7 +2,7 @@ import {useRef,type ComponentProps,type ReactNode} from 'react';
 import type {ParallelPlan} from '../../data/parallelTask';
 import {AgentLogo} from '../ui/AgentLogo';
 import {Icon} from '../ui/Icon';
-import {ExecutionPicker,TaskComposer} from './TaskComposer';
+import {ExecutionPicker,ParallelEntry,TaskComposer} from './TaskComposer';
 import {ParallelPlanEditor,useResumeParallelPlan} from './ParallelPlanEditor';
 import './dispatch-composer.css';
 
@@ -73,10 +73,10 @@ export function DispatchPath({parent,child,via,stamp,label='所属项目',parent
 type Route=ComponentProps<typeof ExecutionPicker>;
 // Keep a user's edits when they compare execution modes. The parent changes
 // the scope key on project switches, so no plan crosses that boundary.
-export function DispatchComposer({children,tools,available,agentId,defaultId,canAdjust,busy,choices,plan,change,disabled,existing}:{
+export function DispatchComposer({children,tools,available,agentId,defaultId,canAdjust,busy,choices,plan,change,disabled,existing,parallelOnly}:{
   children:ReactNode;tools?:ReactNode;available:Route['available'];agentId:string;defaultId:string;
   canAdjust:boolean;busy:boolean;choices:NonNullable<Route['choices']>;plan?:ParallelPlan;
-  change:(value:string,plan?:ParallelPlan)=>void;disabled?:boolean;existing?:boolean;
+  change:(value:string,plan?:ParallelPlan)=>void;disabled?:boolean;existing?:boolean;parallelOnly?:boolean;
 }){
   const resume=useResumeParallelPlan(plan);
   const root=useRef<HTMLDivElement>(null);
@@ -94,8 +94,10 @@ export function DispatchComposer({children,tools,available,agentId,defaultId,can
   const team=existing?undefined:plan;
   return <div ref={root} className="qd-dispatch-compose" data-team={!!team||undefined}>
     <TaskComposer tools={<>
-      {!existing&&<ExecutionPicker available={available} choices={choices} agentId={agentId} adjusting={!!plan}
-        canAdjust={canAdjust} change={select} busy={busy||!!disabled}/>}
+      {!existing&&(parallelOnly
+        ? canAdjust&&!plan&&<ParallelEntry agents={available} busy={busy||disabled} open={()=>select('@adjust')}/>
+        : <ExecutionPicker available={available} choices={choices} agentId={agentId} adjusting={!!plan}
+            canAdjust={canAdjust} change={select} busy={busy||!!disabled}/>)}
       {team&&<span className="qd-team-outcome" role="status">{team.assignments.length} 位协作<Icon name="arrow-right" size={13}/>1 份结果</span>}
       {tools}
     </>}>{children}</TaskComposer>

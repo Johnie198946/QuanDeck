@@ -55,8 +55,8 @@ async function exercise(agenda){
     };
     const open=async()=>{
       await button('帮你记',page.getByRole('navigation',{name:'主导航'})).click({timeout:45000});
-      if(!await button('任务与日程').isVisible())await button(title).first().click();
-      await button('任务与日程').waitFor();
+      if(!await button('安排工作').isVisible())await button(title).first().click();
+      await button('安排工作').waitFor();
     };
     const passage=async()=>{
       const editor=page.getByRole('textbox',{name:'笔记正文'});
@@ -197,9 +197,9 @@ async function exercise(agenda){
       await parent.selectOption(ids.first);
       await sub.selectOption(ids.group);
       if(agenda){
-        await send.getByLabel('交给谁').selectOption('codex');
+        assert.equal(await send.getByLabel('交给谁').count(),0);
         await send.getByLabel('给 AI 的消息').fill('列出三个核查点');
-        await button('发给 Codex',send).click();
+        await button('发送任务',send).click();
         await page.waitForFunction(()=>window.noteDispatchCalls.length===1);
         const [call]=await calls();
         const task=await page.evaluate(async ids=>(await window.noteDispatchStore.getProjectSnapshot(ids.first)).tasks[ids.task],{...ids,task:call.taskId});

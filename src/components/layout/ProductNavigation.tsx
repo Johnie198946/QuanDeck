@@ -7,7 +7,7 @@ import { usePreferences } from '../../state/preferences';
 import { QuanDeckLogo } from '../brand/QuanDeckLogo';
 import { NavigationGlyph } from './NavigationGlyph';
 import { Icon, type IconName } from '../ui/Icon';
-import { RunningRailActivity } from './RunningRailActivity';
+import { RunningRailActivity, type OpenRunningTask } from './RunningRailActivity';
 import type { Snapshot } from '../../data/types';
 import './product-shell.css';
 
@@ -27,7 +27,7 @@ type NavigationProps = { page: MainPage; onNavigate: (page: MainPage) => void };
 export function ProductNavigation({ actions, page, onOpenTask, onNavigate, onSettings, onOpenReport, reportOpen, projects, offline, projectAttentionCount=0 }: NavigationProps & {
   actions:DeskActions;
   onSettings: (section?:string) => void;
-  onOpenTask:(projectId:string,taskId:string,itemId?:string)=>void;
+  onOpenTask: OpenRunningTask;
   onOpenReport: () => void;
   reportOpen: boolean;
   projects: Snapshot[];

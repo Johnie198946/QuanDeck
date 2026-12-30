@@ -21,10 +21,10 @@ import type {Note,WorkLink} from './model';
 type DialogProps={
  openTask:(project:string,task:string)=>void;
  receipt?:string;dialog?:DialogType;n:Note;close:()=>void;open:(m:DialogType)=>void;links:WorkLink[];go:(id:string)=>void;
- organize?:()=>void;roll:(redo:boolean)=>void;withdraw:(tasks:boolean)=>void;saved:KnowledgeNote;format:()=>void;
+ track?:()=>void;organize?:()=>void;roll:(redo:boolean)=>void;withdraw:(tasks:boolean)=>void;saved:KnowledgeNote;format:()=>void;
  retry:(id:string)=>void;cancelDelivery:(id:string)=>void;suggest:(s:Omit<ProgressDraft,'text'>)=>void;
 };
-export function WorkDialogs({dialog,organize,receipt,openTask,n,close,open,links,go,roll,withdraw,saved,format,retry,cancelDelivery,suggest}:DialogProps){
+export function WorkDialogs({dialog,organize,track,receipt,openTask,n,close,open,links,go,roll,withdraw,saved,format,retry,cancelDelivery,suggest}:DialogProps){
  const {toast}=useWorkdeck();
  const side=useSidebar();
  const [all,show]=useState(false);
@@ -111,6 +111,7 @@ export function WorkDialogs({dialog,organize,receipt,openTask,n,close,open,links
  }
  if(dialog==='more')return <Modal title="笔记操作" onClose={close}>
   <div className="tree noteMore">
+   {track&&<button onClick={track}><I n="check-square"/>查看分工</button>}
    {organize&&<button disabled={n.locked||side?.check.busy} onClick={organize}><I n="ask-ai"/>整理成</button>}
    <button onClick={()=>open('history')}><I n="history"/>版本记录</button>
    {!side?.editing&&!!(n.undo.length||n.redo.length)&&<div className="line">

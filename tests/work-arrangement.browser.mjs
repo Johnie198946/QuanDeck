@@ -24,7 +24,9 @@ async function checkControls(limit){
   assert.equal(await host.locator('.projectName:visible').count(),1);
   const tabs=host.getByRole('tablist',{name:'文档视图'});
   assert.deepEqual((await tabs.getByRole('tab').allTextContents()).map(s=>s.trim()),['正文','来源','成品']);
-  const count=await host.locator('.top button:visible, .paperArea>.bar button:visible:not(#work-tab-edition)').count();
+  const header=host.locator(':scope>.work>.top');
+  assert.doesNotMatch(await header.innerText(),/任务与日程|已存本机|成稿预览/);
+  const count=await host.locator(':scope>.work>.top button:visible, .paperArea>.bar button:visible:not([role=tab])').count();
   assert.ok(count<=limit,'unexpected extra action in the writing header: '+count);
   assert.equal(await button('整理成',host).count(),0);
 }
@@ -52,7 +54,9 @@ async function checkNoteMenus(){
   await page.keyboard.press('Escape');
   assert.ok(await insert.evaluate(el=>el===document.activeElement));
   await body.press('Alt+F10');
-  assert.ok(await insert.evaluate(el=>el===document.activeElement));
+  const toolbar=page.getByRole('toolbar',{name:'正文排版与选段操作'});
+  await toolbar.locator('button:focus').waitFor();
+  await page.keyboard.press('Escape');
   await button('更多操作').click();
   const more=dialog('笔记操作');
   for(const name of ['整理成','版本记录'])await button(name,more).waitFor();
@@ -87,7 +91,8 @@ async function checkWritingWidths(){
       assert.ok(Math.max(...firstRow)-Math.min(...firstRow)<8,width+'px tools must not create an extra row');
     }
     if(width===320||width===801){
-      for(const name of ['任务与日程','材料进度 · 修改文案','插入 · 添加组件']){
+      assert.doesNotMatch(await header.innerText(),/任务与日程|已存本机|成稿预览/);
+      for(const name of ['材料进度 · 修改文案','插入 · 添加组件']){
         await button(name).click();
         const panel=dialog(name);
         await panel.waitFor();
@@ -206,8 +211,8 @@ try{
   await updates.getByText('我跟进',{exact:true}).waitFor();
   assert.equal(await updates.getByText('我负责',{exact:true}).count(),0,'colleague contributions are followed up locally');
   assert.equal((await sent()).length,0);
-  await button('任务与日程').click();
-  await button(/查看工作分工/).click();
+  await button('更多操作').click();
+  await button('查看分工',dialog('笔记操作')).click();
   await dialog('分工与日程').getByText(/林青/).first().waitFor();
   await shot('status');
   await page.keyboard.press('Escape');
@@ -329,8 +334,8 @@ try{
   await draft.fill('已经开始联调');
   assert.equal(await draft.inputValue(),'已经开始联调');
   await draft.fill('联调已经开始');
-  await button('任务与日程').click();
-  await button(/查看工作分工/).click();
+  await button('更多操作').click();
+  await button('查看分工',dialog('笔记操作')).click();
   await panel.locator('.qd-tracking-task').filter({hasText:'林青'}).getByText(/演示设备的数量/).waitFor();
   await page.keyboard.press('Escape');
   await shot('revision');

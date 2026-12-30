@@ -188,11 +188,20 @@ export function InboxTaskDetail({row,itemId,resultId,onShowTask,onOpenNote,onAtt
   const heading = renderHeading?.(resultTitle || inboxTaskTitle(row), displayVersion);
   if (row.reminderGone && !closure) return <section aria-label="任务详情" className="qi-detail">{heading}<p role="status">这条提醒已处理或更新。</p>
     <button type="button" className="qi-link" onClick={onShowTask}>查看当前任务</button></section>;
+  if (itemId && !row.item && !current && !row.attention && !closure) return <section aria-label="任务详情" className="qi-detail">
+    {heading}
+    <div className="qi-missing-item">
+      <span><Icon name="folder" size={15}/>{row.snapshot.project.name}</span>
+      <h2>{row.task.title}</h2>
+      <p role="status">暂时找不到这项分工。</p>
+      <button type="button" className="qd-btn" onClick={onShowTask}>查看整个任务<Icon name="arrow-right" size={15}/></button>
+    </div>
+  </section>;
   return <section aria-label="任务详情" className="qi-detail" data-ending={(confirmingEnd && !closure) || undefined}>
     {heading}
     {closure && <p className="qi-end-note"><strong>{isDiscarded(closure)?'废止记录':'结束记录'}</strong> <time dateTime={closure.at}>{formatInboxTime(closure.at)}</time>{closure.note && <span>{closure.note}</span>}</p>}
     {itemId && <header className="qi-scope">
-      <div><small>子任务</small><h2>{row.item?.title ?? '原子任务已不可用'}</h2>
+      <div><small>子任务</small><h2>{row.item?.title ?? '找不到原子任务'}</h2>
         {row.item && <p>{WORK_LABEL[row.item.status]}{row.item.statusReason && ' · ' + row.item.statusReason}</p>}</div>
       <button type="button" className="qi-link" onClick={onShowTask}>查看整个任务</button>
     </header>}

@@ -142,10 +142,11 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',timezone
     await editor.getByLabel('执行时间').selectOption('now');
     await editor.locator('#qprep-files').setInputFiles({name:'visitor-guide.txt',mimeType:'text/plain',buffer:Buffer.from('Synthetic note attachment')});
     await button('移除附件 visitor-guide.txt',editor).click();
-    await button('更多设置',editor).click();
-    await editor.locator('.qd-note-send-options').waitFor();
+    assert.deepEqual(await editor.locator('.qprep-actions button').allTextContents().then(items=>items.map(t=>t.replace(/\d+/g,''))),['取材与要求','附件']);
+    assert.equal(await editor.locator('.qd-note-send-options, #qd-method-search, .qd-requirement').count(),0);
+    assert.doesNotMatch(await editor.textContent(),/更多设置|先生成子项目方案|工作文件夹|更换文件夹/);
     await oneDialog();
-    await checkLayout('options');
+    await checkLayout('compact');
     await select.selectOption('codex');
     const logo=()=>route.locator('img').first().evaluate(async img=>{await img.decode();return img.currentSrc});
     const original=await logo();

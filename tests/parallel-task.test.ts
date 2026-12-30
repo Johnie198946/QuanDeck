@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {LocalWorkdeckDataSource} from '../src/data/repository';
 import {createRuntimeDataSource} from '../src/data/runtimeDataSource';
+import {deriveProjectActivity,activityTaskTarget} from '../src/data/projectActivity';
 import {parallelView,validateParallelPlan} from '../src/data/parallelTask';
 import {currentRelayReply,relayTaskProgress} from '../src/data/relayReply';
 import {buildProjectBranches} from '../src/data/projections/projectBranches';
@@ -27,6 +28,25 @@ async function full() {
   assert.match(right.prompt!,/核实现场容量/);assert.doesNotMatch(right.prompt!,/核算独立预算/);
   const live=await view();assert.equal(live.rows[0].session!.runtime!.projectInputPin!.indexHash,live.group.memoryHash);
   assert.deepEqual(live.rows[0].session!.runtime!.projectInputPin,live.rows[1].session!.runtime!.projectInputPin);
+  const activeProject=await read();
+  const entries=deriveProjectActivity(activeProject).entries.filter(entry=>entry.taskId===taskId);
+  assert.equal(entries.length,2);
+  for(const {member} of live.rows){
+    const entry=entries.find(e=>e.sessionId===member.sessionId)!;
+    assert.equal(entry.itemId,member.id,'activity receipts retain the runtime work item');
+    const expected={projectId,taskId,memberId:member.id};
+    assert.deepEqual(activityTaskTarget(activeProject,entry),expected);
+    assert.deepEqual(activityTaskTarget(activeProject,{...entry,parentSessionId:member.sessionId,sessionId:'tool'}),expected);
+    const copy=structuredClone(activeProject);
+    const revised=copy.tasks[taskId].parallel!.members.find(m=>m.id===member.id)!;
+    revised.revision={itemId:'revised',instruction:'再次核对',source:{memberId:member.id,sessionId:member.sessionId,runId:'previous',roundId:'one',hash:'hash'}};
+    copy.sessions[member.sessionId].runtime!.workItemId='revised';
+    assert.deepEqual(activityTaskTarget(copy,{...entry,itemId:'revised'}),expected);
+    copy.sessions[member.sessionId].runtime!.parallelGroupId='changed';
+    assert.equal(activityTaskTarget(copy,entry)?.memberId,undefined);
+    assert.equal(activityTaskTarget(copy,entry)?.itemId,undefined);
+  }
+  assert.deepEqual(activityTaskTarget(activeProject,{...entries[0],sessionId:undefined,itemId:'child'}),{projectId,taskId,itemId:'child'});
   assert.equal((await api.dispatchProjectTask(projectId,taskId,'codex')).ok,false);
   assert.equal((await send(start)).ok,false);
   driver.reply(1,'容量报告：可接待四十人');
@@ -241,6 +261,9 @@ async function automaticTransfer(){
   await until(async()=>(await view()).rows[0].session?.status==='running' && driver.records.length===3,'接替');
   const next=driver.records[2];
   assert.equal(next.workItemId,first.id);assert.equal(next.connectionId,'test-antigravity');
+  const handedOff=await read();
+  const active=deriveProjectActivity(handedOff).entries.find(e=>e.state==='running' && e.agentId==='antigravity')!;
+  assert.equal(activityTaskTarget(handedOff,active)?.memberId,first.id,'the handoff still opens the original assignment');
   assert.match(next.prompt,/核算独立预算/);assert.doesNotMatch(next.prompt,/现场容量已核实/);
   driver.reply(2,'接手确认预算三千元');
   await until(async()=>!!(await view()).merge?.runtime?.runId,'汇总');
