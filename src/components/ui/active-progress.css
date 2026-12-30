@@ -49,3 +49,14 @@
     background: repeating-linear-gradient(120deg, var(--qs-soft, #edf0f3) 0 4px, var(--qd-blue-line) 4px 6px);
   }
 }
+
+.qd-active-ring { color: var(--qd-run); }
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-motion=reduced]) .qd-active-ring[data-known=false] {
+    animation: qd-ring-turn 2.4s linear 2;
+  }
+  html:not([data-motion=reduced]) .qd-active-ring[data-known=true] circle:last-child {
+    transition: stroke-dashoffset .35s ease;
+  }
+}
+@keyframes qd-ring-turn { to { transform:rotate(360deg); } }

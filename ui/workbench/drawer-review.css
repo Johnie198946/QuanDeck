@@ -31,15 +31,6 @@
 .qr-library-rail .qr-project-origin-back{justify-content:center;height:34px}
 .qr-library-rail .qd-product-settings{anchor-name:--qd-account-trigger}
 .qd-product-shell .qr-library-rail .qd-product-avatar{width:33px;height:33px;border-radius:50%;background:var(--qd-violet-soft);color:var(--qd-violet-deep);font-size:13px;font-weight:600}
-.qr-library-rail .qd-rail-activity{display:flex;align-items:center;padding:4px;border:0;font-size:10px;gap:5px}
-.qr-library-rail .qd-rail-run{width:45px;max-width:100%;grid-template-columns:minmax(0,1fr)}
-.qr-library-rail .qd-rail-run .qd-active-amount{max-width:100%;overflow:hidden;text-overflow:ellipsis}
-.qr-library-rail .qd-rail-run-heading,.qr-library-rail .qd-rail-more{white-space:nowrap}
-.qr-library-rail .qd-rail-run-heading{justify-content:center;font-size:10px;gap:2px}
-.qr-library-rail :is(.qd-rail-run-heading svg,.qd-rail-run-identity b,.qd-rail-run-task){display:none}
-.qr-library-rail .qd-rail-run-identity{justify-content:center}
-.qr-library-rail .qd-rail-run .qd-active-progress{flex-direction:column;gap:2px}
-.qr-library-rail .qd-rail-run .qd-active-track{width:80%;flex:none}
 .qd-account-menu:popover-open {position:fixed;position-anchor:--qd-account-trigger;inset:auto;bottom:anchor(top);left:anchor(left);margin:0 0 6px;padding:5px;width:166px;background:white;border:1px solid #dfdfdc;border-radius:12px;box-shadow:0 6px 26px #0002;}
 .qd-account-menu button {display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:8px;width:100%;font-size:12px;text-align:start;}
 .qd-account-menu button:is(:hover,:focus-visible) {background:#f2f2f1;}
@@ -115,16 +106,24 @@
     button:active svg{scale:.9;transition-duration:.08s}
   }
   html:not([data-motion=reduced]) .qr-library-rail {
-    :is(.qd-account-menu,.qd-rail-activity) button{transition:translate .3s var(--qr-in),background-color .2s,color .2s}
+    .qd-account-menu button{transition:translate .3s var(--qr-in),background-color .2s,color .2s}
     .qd-account-menu button:is(:hover,:focus-visible){translate:3px 0}
-    .qd-rail-activity button:is(:hover,:focus-visible){translate:2px 0;color:var(--qr-sienna)}
+    .qd-rail-activity button{transition:background-color .15s}
     [data-dock]>:is(.qd-logo,.qd-product-avatar,.qd-nav-glyph,svg){transition:scale .28s cubic-bezier(.2,1.6,.45,1)}
     [data-dock]:focus-visible>:is(.qd-logo,.qd-product-avatar,.qd-nav-glyph,svg){scale:1.1}
     [data-dock]:active>:is(.qd-logo,.qd-product-avatar,.qd-nav-glyph,svg){scale:.9;transition-duration:.08s}
   }
 }
 @keyframes qr-drawer-lift{from{transform:translateY(110%);opacity:0}}
-@media(max-height:528px){.qr-library-rail{overflow:auto;scrollbar-width:none}}
+@media(max-height:528px){
+  .qr-library-rail{overflow:auto;scrollbar-width:none}
+  /* The short rail scrolls. Keep task hints outside its clipping boundary. */
+  .qd-rail-activity > button{anchor-scope:--rail-run;anchor-name:--rail-run}
+  .qr-library-rail .qd-rail-run-tip{
+    position:fixed;position-anchor:--rail-run;
+    top:clamp(28px,anchor(center),100dvh - 28px);left:calc(anchor(center) + 34px);
+  }
+}
 @media(max-width:600px){
  .qd-product-shell:has(> .qr-library-rail){--qr-bar-height:61px;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 61px}
  /* The fixed bottom rail already has a matching inset on the main pane. */
