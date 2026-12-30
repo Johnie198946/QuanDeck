@@ -52,7 +52,7 @@ export function admissionAttemptState(session?: Session | null): 'sent' | 'faile
 export function canRetryDispatch(session?: Session | null): boolean {
   const incident = session?.runtime?.incident;
   const stoppedFailure = session?.status === 'paused' && incident?.status === 'open' && incident.kind === 'failure';
-  return !!session?.runtime && (stoppedFailure || ['failed', 'cancelled'].includes(session.status)) && session.dispatchPhase !== 'unknown' &&
+  return !!session?.runtime && !session.runtime.retiredOnReopen && (stoppedFailure || ['failed', 'cancelled'].includes(session.status)) && session.dispatchPhase !== 'unknown' &&
     (rejectedAdmissionStopped(session) || session.dispatchPhase === 'acknowledged' && session.runtime.stoppedConfirmed === true);
 }
 

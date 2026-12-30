@@ -3,6 +3,7 @@ import {stat} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import path from 'node:path';
 import {classifyIncident} from './health.mjs';
+import {idleConnectionMs} from './session-memory.mjs';
 
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 async function stamp(file){
@@ -72,7 +73,7 @@ export async function confirmCodexAccount(entry,signal){
 
 // Only idle, acknowledged conversations are pooled. Each claim removes its
 // entry before any asynchronous work, so an overlapping request cannot take it.
-export function createCodexConversations({idleMs=90000,capacity=3,prepareMs=45000}={}){
+export function createCodexConversations({idleMs=idleConnectionMs,capacity=3,prepareMs=45000}={}){
   const idle=new Map(),closing=new Map();
   // An unbound process is not a conversation. It never opens a thread, loads
   // project material, receives a draft or makes an authorization decision.

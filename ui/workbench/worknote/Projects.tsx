@@ -85,9 +85,11 @@ export function Projects({current,references,initialScope,close,save,skip,conver
  const count=useMemo(()=>conversation&&owner&&!mode?conversationInputs(conversation,owner).length:0,[conversation,owner,mode]);
  const changed=scopeKey(opened.current.owner)!==scopeKey(owner);
  const hint=mode?'只带入选中的摘录，保留笔记原来的归属。已发送的对话不会随移除而删除。':
-   !changed||conversation?.kind!=='note'?'把这篇笔记放进一个项目、子项目，或先保存为个人笔记。':
+   !changed||!conversation?'把这篇笔记放进一个项目、子项目，或先保存为个人笔记。':
    !owner?'改为个人笔记后，原项目将不再引用本次会话摘要。已发送的消息保持原样。':
-   (count?'确认后，项目可从 '+count+' 轮问答中提取你的要求，助手建议会标为未确认。':'确认后，后续对话将使用这个项目的记忆。')+
+   (count?'确认后，项目可从 '+count+' 轮问答中提取你的要求，未答请求会单独标明。'+
+     (conversation.kind==='travel'?'带入旅行条件、已有答复的出处和当前安排。':'助手建议会标为未确认。'):
+     conversation.kind==='travel'?'确认后，项目可读取本次可用的旅行条件和安排。':'确认后，后续对话将使用这个项目的记忆。')+
      (current.owner?'原项目的对话不会转入。':'');
  const directory=useMemo(()=>writingDirectory(projects,notes,skip),[projects,notes,skip]);
  const choices=useMemo(()=>source&&ready?noteConnections(source,projects,notes):[],[source,projects,notes,ready]);

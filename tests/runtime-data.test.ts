@@ -19,6 +19,7 @@ import { pendingHandoffSubmission } from '../src/data/reviewEvidence';
 import { canRetryDispatch, rejectedDirectionDraft } from '../src/data/dispatchRecovery';
 import { interruptedDispatch, taskEndIssue } from '../src/data/taskClosure';
 import { analysisAdmission } from '../src/data/projections/analysisTaskExecution';
+import {planTaskContinuation} from '../ui/workbench/taskChatContinuation';
 import assert from 'node:assert/strict';
 import { LocalWorkdeckDataSource } from '../src/data/repository';
 import { createRuntimeDataSource, readAgentConclusion } from '../src/data/runtimeDataSource';
@@ -978,8 +979,9 @@ async function managedHealthIntegration() {
   assert((await source.collaborate({ projectId, taskId, type: 'reopen', idempotencyKey: 'reopen-for-update', expectedVersion: snapshot.collaboration!.tasks[taskId].version, payload: { reason: '明确要求修订' } })).ok);
   const revision = await source.dispatch(taskId, 'primary'); assert(revision.ok, revision.message);
   const revisionSessionId = (await source.load()).tasks[taskId].sessionIds.at(-1)!;
-  assert.equal(revisionSessionId,original.id,'reopening a task keeps its original business session');
-  assert.equal(driver.calls.at(-1)!.sourceSessionId,original.source!.sessionId,'a reopened task resumes its original provider session');
+  assert.notEqual(revisionSessionId,original.id,'a new execution must not overwrite the closed execution');
+  assert.equal(driver.calls.at(-1)!.sourceSessionId,undefined,'a reopened task rebuilds context without resuming a closed provider session');
+  assert.equal((await source.load()).sessions[original.id].runtime?.retiredOnReopen,true);
   const handoff = await source.handoffSession(revisionSessionId, 'backup'); assert(handoff.ok, handoff.message);
   snapshot = await source.load();
   const successor = snapshot.sessions[handoff.sessionId!];
@@ -1280,6 +1282,8 @@ async function testCompleteReply() {
     assert.equal(currentRelayReply(snapshot,taskId)?.round.reply,text,'keep the original document link readable');
     assert.equal(taskCloseouts(snapshot).get(taskId)?.done,true);
     assert.equal(buildProjectBranches(snapshot).find(row=>row.taskId===taskId)?.status,'已完成');
+    assert.equal((await source.controlSession(sessionId,'reply',{prompt:'再问一次'})).ok,false);
+    assert.equal((await source.dispatchProjectTask(projectId,taskId,'codex')).ok,false);
     await settleTask(source,snapshot,taskId,'reopen');
     const reopened=await read();
     assert.equal(taskCloseouts(reopened).get(taskId)?.done,false);
@@ -1287,6 +1291,16 @@ async function testCompleteReply() {
     assert.equal(reopened.tasks[taskId].personalRecords?.length,1);
     assert.equal((await save()).replayed,true);
     assert.equal((await read()).tasks[taskId].completion,null);
+    assert.equal(analysisAdmission(reopened,reopened.tasks[taskId]).mayStart,true);
+    assert.ok(!('session' in planTaskContinuation(reopened,{taskId})));
+    assert.equal((await source.controlSession(sessionId,'resume')).ok,false,'reopen never revives the old run');
+    assert.equal((await source.controlSession(sessionId,'reply',{prompt:'再问一次'})).ok,false);
+    assert.equal(driver.controls.length,2);
+    const fresh=await source.dispatchProjectTask(projectId,taskId,'codex');
+    assert.ok(fresh.ok,fresh.message);
+    assert.ok(fresh.sessionId&&fresh.sessionId!==sessionId);
+    assert.equal((await read()).tasks[taskId].personalRecords?.[0].id,record.id);
+    assert.match(JSON.stringify(driver.calls.at(-1)),/已整理好首场放映总结/,'new execution receives confirmed progress');
     for(const scenario of ['new-reply','permission','no-receipt']){
       const other=await start(scenario);
       driver.stopConfirmed=scenario!=='no-receipt';

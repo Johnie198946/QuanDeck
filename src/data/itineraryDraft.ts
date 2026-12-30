@@ -1,5 +1,6 @@
 import {editContext} from './tripEdits';
-import {sameTripRequest,tripMemory} from './tripContinuity';
+import {unscheduledIdeas} from './projections/tripInputs';
+import {activeTripSeed,sameTripRequest,tripMemory} from './tripContinuity';
 import {tripBrief} from './tripBrief';
 import {paceHint} from './tripPace';
 import {clockLabel,clockMinutes} from './travelTime';
@@ -56,10 +57,11 @@ export function itineraryBrief(note:KnowledgeNote,reference?:string,resume?:stri
   const scheduled=(plan?.days||[]).flatMap((day,i)=>day.items.map(t=>{
     const time=t.visitTime,j=t.journey;
     const existing=j?.original&&drafted.has(j.turn)&&!t.userEdited;
+    const protection=[t.confirmedBooking&&'已确认',t.timeLocked&&'锁定'].filter(Boolean).join('且');
     return [i+1,time?.start||'',time?clockLabel(clockMinutes(time.start)+time.minutes):'',
-      j?.mode||'visit',t.title,j?.from||'',j?.to||'',t.confirmedBooking?'已确认':t.timeLocked?'锁定':existing?'原行程':'手排'];
+      j?.mode||'visit',t.title,j?.from||'',j?.to||'',protection||(existing?'原行程':'手排')];
   }));
-  const notes=[!studio.format&&studio.seed.slice(0,950),paceHint(selected),plan?.preface?.slice(0,480),editContext(plan),tripMemory(studio),
+  const notes=[!studio.format&&activeTripSeed(studio).slice(0,950),paceHint(selected),unscheduledIdeas(studio,plan),plan?.preface?.slice(0,480),editContext(plan),tripMemory(studio),
     ...studio.work?.refs.slice(0,6).map(r=>[r.title,r.label,r.text].join(' · ').slice(0,360))??[],
     ...studio.clips.slice(-4).map(c=>[c.title,c.body].join(' ').slice(0,200))].filter(Boolean).join('\n').slice(0,8000);
   const prior=resume?resumablePlan(note,resume):undefined;

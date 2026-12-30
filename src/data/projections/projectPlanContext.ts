@@ -8,6 +8,7 @@ import {validDay} from '../stayChoices';
 import {nextDate} from '../timeline';
 import type {Snapshot} from '../types';
 import {studioPlaces} from '../travelStudio';
+import {tripInputs,visibleTripItem} from './tripInputs';
 import {getProjectSpaceCollection,linkedTripNote,projectTripNote} from './projectSpaceCollection';
 
 const excerpt=(text:string,n:number)=>{
@@ -46,7 +47,7 @@ export function projectPlanContext(library:KnowledgeLibrary,snapshot:Snapshot|st
   const rows=plan?.days.map((day,index)=>{
     const section=itineraryChapter(plan,index,travel);
     const view=chapter(note,section.id,section.title,section.text);
-    const entries=day.items.filter(item=>!item.flight && (!item.sourceId||!plan.hiddenSourceIds?.includes(item.sourceId)))
+    const entries=day.items.filter(item=>visibleTripItem(plan,item))
       .map(item=>[item.visitTime?.start,item.title,item.place?.label,sharedStopNote(item),item.body].filter(Boolean).join(' ')).filter(Boolean);
     const title=view.edited?view.title:day.title;
     if(!entries.length&&!title&&!view.text.trim())return;
@@ -73,12 +74,14 @@ export function projectPlanContext(library:KnowledgeLibrary,snapshot:Snapshot|st
   const studio=linked?.studio;
   const saved=studio&&studio.favorites.length?studioPlaces(studio).filter(p=>studio.favorites.includes(p.key)):[];
   const favorites=saved.slice(0,48).map(p=>({title:excerpt(p.name,90),region:excerpt(p.region,80),kind:excerpt(p.kind,48)}));
-  if(!report && !days.length && !selections.length && !issues.length && !favorites.length)return;
+  const inputs=tripInputs(studio,plan);
+  if(!report && !days.length && !selections.length && !issues.length && !favorites.length && !inputs)return;
   const choices=choiceSummary(issues);
   const status=issues.some(row=>!row.selected)?'含待比较方案，不能据此定案':
     choices.length?'已选事项以用户取舍为准，报告可能仍在更新':'按现有资料整理，未代表预订或授权';
   const sourceNoteIds=[...new Set([note?.id,linked?.id,...items.map(item=>item.noteId)].filter((id):id is string=>!!id))];
   return {projectId:typeof snapshot==='string'?snapshot:snapshot.project.id,status,sourceNoteIds,
+    ...inputs&&{inputs},...studio?.work?.owner?.sub&&{sub:studio.work.owner.sub},
     ...(report&&{outcome:{title:excerpt(report.title,160),body:excerpt(report.text,5000),edited:report.edited||guide!.manual,at:pinned?.at??guide!.at}}),
     ...(days.length||dates.first||dates.last?{dates,days}:{}),
     ...(favorites.length&&{favorites,favoriteStatus:'本次想去的地点，未代表已安排或预订'}),selections,total:material.length,choices};

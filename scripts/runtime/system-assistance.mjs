@@ -7,6 +7,7 @@ import { providerQuestions, providerAnswer, asyncQuestions, asyncAnswers, openFo
 import { approvalChoices } from './approval-options.mjs';
 import { codexSessionModel } from './codex-model.mjs';
 import { createTravelPreparation, startTravelSession } from './travel-preparation.mjs';
+import { sessionMemory } from './session-memory.mjs';
 /** System analysis and user-directed dialogue have distinct provider policies. Neither creates a business task. */
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
@@ -114,6 +115,9 @@ export const projectFileInstructions = 'QuanDeck 文件保存设置：若当前�
 
 export function createSystemAssistant({ getConversationDirectory, markdownContext, getConnection, getCodexApprovalMode = () => undefined, getAgentApprovalMode = () => 'manual', initializeRuntime, runtimeInvocation, commandInvocation, spawnProcess, sdk: providedSdk, modelConfigDirectory, onModelFallback, initialNoteThreads, saveNoteThreads } = {}) {
   const requests = new Map(), active = new Map(), blockedProjects = new Set();
+  // No prompt, fingerprint, result or provider identifier for closed previews.
+  // Keep only a bounded duplicate guard for late IPC retries.
+  const finishedPreviews = new Set();
   const travel = createTravelPreparation({initializeRuntime,commandInvocation,spawnProcess,getConnection});
   const cleanups = new Set();
   const chatting = new Set();
@@ -133,13 +137,9 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
   }
   // Never resume an earlier isolated provider thread into a native user session.
   const projectChatKey = input => (input.agentRelay ? 'agent-chat:' : 'project-chat:') + createHash('sha256')
-    .update(JSON.stringify([input.projectId,input.connectionId,input.tool])).digest('hex');
-  // Travel recommendations carry their own brief. Background lookups contain
-  // only public subjects. Neither should read the vault or resume/replace the
-  // note's (potentially long) consultation and planning session.
-  const standalone = input => input.workspaceChat || input.kind==='flight-lookup' || (input.agentRelay === true &&
-    input.kind === 'note-question' && (input.noteThread?.scopedWriting === true || ['travel-ideas','idea-sources','flights','itinerary-draft','itinerary-check','studio-intent','travel-consult'].includes(input.noteThread?.channel)));
-  const selectionKey = input => input.kind === 'note-question' && !standalone(input) && input.noteThread?.selectionSession
+    .update(JSON.stringify([input.projectId,input.connectionId,input.tool,
+      ...input.noteThread?.discussionScope?[input.noteThread.discussionScope]:[]])).digest('hex');
+  const selectionKey = input => sessionMemory(input) === 'note'
     ? (input.agentRelay ? 'agent-note:' : 'note-selection-v2:') + createHash('sha256').update(JSON.stringify([
       input.noteThread.noteId, input.projectId, input.connectionId, input.tool,
       ...(input.noteThread.channel==='travel-dialogue' ? ['travel-dialogue',input.noteThread.dialogueScope] : []),
@@ -153,16 +153,20 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
   const saveBindings = () => { try { saveNoteThreads?.([...noteThreads]); } catch { /* Lost local bindings fall back to replay. */ } };
   const deletedNotes = new Set();
   let shuttingDown = false;
-  const sourceNotes = input => {
+  const sourceNotes = (input, memory) => {
     const thread = input.noteThread;
     if (!thread?.noteId) return [];
-    const parent = input.kind === 'project-chat' ? noteThreads.get(projectChatKey(input)) : noteThreads.get(selectionKey(input) ?? thread.parentRequestId);
+    const parent = memory === 'project' ? noteThreads.get(projectChatKey(input)) :
+      memory === 'note' ? noteThreads.get(selectionKey(input)) :
+      memory === 'passage' ? noteThreads.get(thread.parentRequestId) : undefined;
     const sameScope = (input.kind === 'project-chat' || !parent?.projectChat) && parent?.noteId === thread.noteId && parent.projectId === input.projectId && parent.connectionId === input.connectionId;
     return [...new Set([thread.noteId, ...(Array.isArray(thread.sourceNoteIds) ? thread.sourceNoteIds : []), ...(sameScope ? parent.sourceNoteIds : [])])];
   };
   const perform = async (input, onProgress, sourceNoteIds, projectFiles, userSignal, loadProjectMemory, loadProjectUpdates, askAgentPermission, parallelSelection) => {
     userSignal?.throwIfAborted();
-    const isChat = input.kind === 'project-chat';
+    const memory = sessionMemory(input,parallelSelection);
+    const isChat = memory === 'project';
+    const standalone = memory === 'request' || memory === 'temporary';
     const flightLookup = input.kind === 'flight-lookup';
     const guidePhotos = input.kind === 'guide-photos';
     const selection = input.kind === 'note-question' && input.noteThread?.selectionSession;
@@ -229,13 +233,14 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
     const userCodex = relay && original.tool === 'codex';
     const conversationMode = () => getAgentApprovalMode(original.tool, 'conversation');
     const approvalMode = userCodex ? getCodexApprovalMode() : relay ? conversationMode() : undefined;
-    const selectedKey = selectionKey(input);
+    const selectedKey = memory === 'note' ? selectionKey(input) : undefined;
     // Concurrent questions receive the same scoped prompt but must not resume,
     // replace, or clean up the primary provider session while it is still in use.
-    const chatKey = isChat ? projectChatKey(input) : parallelSelection ? undefined : selectedKey;
+    const chatKey = isChat ? projectChatKey(input) : selectedKey;
     // Resolve only on the trusted desktop side, after request validation.
     // Background jobs, probes and one-off travel lookups keep isolated scratch space.
-    const destination = relay && !taskDecision && !dialogue && getConversationDirectory && (!standalone(input) || input.workspaceChat || input.noteThread?.scopedWriting === true)
+    const destination = relay && !taskDecision && !dialogue && getConversationDirectory && memory !== 'temporary' &&
+      (!standalone || parallelSelection || input.workspaceChat || input.noteThread?.scopedWriting === true)
       ? await getConversationDirectory(input) : undefined;
     const output = typeof destination==='string' ? destination : destination?.directory;
     userSignal?.throwIfAborted();
@@ -262,12 +267,12 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
     // first bound provider; later connections start with their own recorded turns.
     let includesLegacy = savedChat?.includesLegacy ?? (isChat &&
       ![...noteThreads.values()].some(binding => binding.projectChat && binding.projectId === input.projectId));
-    const previous = !selectedKey && thread?.parentRequestId && noteThreads.get(thread.parentRequestId);
-    const resumable = previous && !previous.projectChat && original.tool === 'codex' && previous.noteId === thread.noteId &&
+    const previous = memory === 'passage' && thread?.parentRequestId && noteThreads.get(thread.parentRequestId);
+    const resumable = previous && !previous.projectChat && !previous.selectionSession && original.tool === 'codex' && previous.noteId === thread.noteId &&
       previous.connectionId === input.connectionId && previous.projectId === input.projectId && previous.fileScope === fileScope;
     if (resumable) { noteThreads.delete(thread.parentRequestId); saveBindings(); }
     let resumeId = savedChat?.sourceSessionId ?? (resumable ? previous.sourceSessionId : undefined);
-    let replayed = !!thread?.history && !resumeId && !scopeChanged;
+    let replayed = memory === 'passage' && !!thread?.history && !resumeId && !scopeChanged;
     // Provider threads are scoped to the resolved directory as well as their note.
     const freshInput = !output && relay && selection && input.projectId==='personal-knowledge' &&
       !resumeId && !files && !images && !input.workspaceChat && !parallelSelection &&
@@ -335,7 +340,7 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
       }
       abort.signal.throwIfAborted();
       // Standalone requests supply their own selected context.
-      if(markdownContext && !dialogue && !(relay && thread?.channel==='direct') && !standalone(input) && (plainAnswer || isIntake || isOutcome || research || isCanvasWorkflow ||
+      if(markdownContext && !dialogue && !(relay && thread?.channel==='direct') && !standalone && (plainAnswer || isIntake || isOutcome || research || isCanvasWorkflow ||
         ['project-understanding','task-start-brief','note-picture-analysis'].includes(input.kind))){
         const excerpt=await markdownContext(input.prompt);
         abort.signal.throwIfAborted();
@@ -1132,7 +1137,7 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
       if (sourceNoteIds.some(id => deletedNotes.has(id))) throw error('NOTE_REMOVED', '原笔记或所选资料已删除');
       if (!relay && Buffer.byteLength(JSON.stringify(result.output)) > 100000) throw error('INVALID_AI_RESPONSE', '系统结果超过限制');
       received=true;
-      if (thread && !selectedKey && !standalone(input) && connection.tool === 'codex') {
+      if (memory === 'passage' && connection.tool === 'codex') {
         noteThreads.set(input.requestId, { sourceSessionId, noteId:thread.noteId, sourceNoteIds, projectId:input.projectId, connectionId:input.connectionId, fileScope });
         const passages = [...noteThreads].filter(([, value]) => !value.projectChat && !value.selectionSession);
         if (passages.length > 500) noteThreads.delete(passages[0][0]);
@@ -1201,17 +1206,27 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
     },
     assist(input, onProgress, {projectFiles, signal, loadProjectMemory, loadProjectUpdates, askAgentPermission} = {}) {
       if(blockedProjects.has(input.projectId))return Promise.reject(error("PROJECT_REMOVING","项目正在删除，未开始系统分析"));
+      if(finishedPreviews.has(input.requestId))return Promise.reject(error('PREVIEW_FINISHED','本次临时问答已结束。'));
       const fingerprint = createHash('sha256').update(JSON.stringify([input, projectFiles?.projectId, projectFiles?.directory])).digest('hex'), existing = requests.get(input.requestId);
       if (existing) return existing.fingerprint === fingerprint ? existing.promise : Promise.reject(error('IDEMPOTENCY_CONFLICT', '系统请求 ID 不能复用为不同内容'));
-      const sourceNoteIds = sourceNotes(input);
       const key = input.kind === 'project-chat' ? 'project:'+input.projectId : selectionKey(input);
       const parallelSelection = !!key && chatting.has(key) && input.kind === 'note-question' && input.agentRelay === true;
+      const memory = sessionMemory(input,parallelSelection);
+      const sourceNoteIds = sourceNotes(input,memory);
       if (key && !parallelSelection) {
         if (chatting.has(key)) return Promise.reject(error('PROJECT_CHAT_BUSY','当前会话还在回答上一条消息。'));
         chatting.add(key);
       }
       const promise = perform(input, onProgress, sourceNoteIds, projectFiles, signal, loadProjectMemory, loadProjectUpdates, askAgentPermission, parallelSelection)
-        .finally(()=>{ if (key && !parallelSelection) chatting.delete(key); });
+        .finally(()=>{
+          if (key && !parallelSelection) chatting.delete(key);
+          // Drop the response as well as the provider binding of a preview.
+          if (memory === 'temporary') {
+            if(requests.get(input.requestId)?.promise===promise)requests.delete(input.requestId);
+            finishedPreviews.add(input.requestId);
+            if(finishedPreviews.size>500)finishedPreviews.delete(finishedPreviews.values().next().value);
+          }
+        });
       requests.set(input.requestId, { fingerprint, promise, projectId:input.projectId, sourceNoteIds });
       if (requests.size > 500) requests.delete(requests.keys().next().value);
       return promise;

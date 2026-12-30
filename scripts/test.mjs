@@ -9,7 +9,11 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const require = createRequire(import.meta.url);
 const temporary = mkdtempSync(path.join(tmpdir(), 'quandeck-domain-tests-'));
-const run = args => execFileSync(process.execPath, args, { cwd: root, stdio: 'inherit' });
+const run = args => execFileSync(process.execPath, args, { cwd: root, stdio: 'inherit',
+  // Compiled domain tests run outside the worktree. Resolve the same packages
+  // as the app when a real save command imports shared preferences.
+  env:args[0]?.startsWith(temporary) ? {...process.env,NODE_PATH:path.join(root,'node_modules')} : process.env });
+const memoryOnly = process.argv.includes('--memory');
 
 function testsIn(directory, extension) {
   return readdirSync(path.join(root, directory), {withFileTypes: true})
@@ -20,13 +24,22 @@ function testsIn(directory, extension) {
 
 try {
   run(['scripts/check-architecture.mjs']);
-  const domainTests = testsIn('tests', 'ts');
+  const domainTests = memoryOnly ? [
+    'memory-architecture','conversation-memory','chat-agent-handoff','request-routing','workspace-chat','ledger-autofill',
+    'memory-consumption','memory-workflow-regression','project-memory-governance','progress-project-memory',
+    'task-handoff','task-handoff-transfer','task-reply-history','runtime-data','agent-decisions','task-input-delivery','trip-continuity',
+    'trip-planning-flow','studio-flights','trip-bookings','trip-operations',
+  ].map(name=>'tests/'+name+'.test.ts') : testsIn('tests', 'ts');
   run([require.resolve('typescript/bin/tsc'), '--target', 'ES2022', '--module', 'commonjs', '--moduleResolution', 'node',
-    '--esModuleInterop', '--resolveJsonModule', '--skipLibCheck', '--outDir', temporary, 'src/integration/scheduleCleanup.d.ts', 'src/integration/railStopName.d.ts', 'src/integration/travelQuery.d.ts', 'src/integration/travelTiming.d.ts', 'src/integration/tripMapLink.d.ts', 'src/integration/travelGlyphs.d.ts', ...domainTests]);
+    '--esModuleInterop', '--resolveJsonModule', '--skipLibCheck', '--outDir', temporary, 'src/integration/sessionMemory.d.ts', 'src/integration/scheduleCleanup.d.ts', 'src/integration/railStopName.d.ts', 'src/integration/travelQuery.d.ts', 'src/integration/travelTiming.d.ts', 'src/integration/tripMapLink.d.ts', 'src/integration/travelGlyphs.d.ts', ...domainTests]);
   copyDomainModules(root, temporary);
   for (const file of domainTests) run([path.join(temporary, file.replace(/\.ts$/, '.js'))]);
-  run(['--experimental-strip-types', '--test', ...testsIn('tests', 'mjs')]);
-  const nativeTests = ['scripts', 'scripts/runtime', 'desktop'].flatMap(directory => testsIn(directory, 'mjs'));
+  if(!memoryOnly) run(['--experimental-strip-types', '--test', ...testsIn('tests', 'mjs')]);
+  const nativeTests = memoryOnly ? [
+    'scripts/runtime/codex-conversations.test.mjs','scripts/runtime/native-conversations.test.mjs',
+    'scripts/runtime/system-assistance.test.mjs','desktop/note-project-research.test.mjs','desktop/travel-studio.test.mjs',
+    'desktop/travel-draft.test.mjs',
+  ] : ['scripts', 'scripts/runtime', 'desktop'].flatMap(directory => testsIn(directory, 'mjs'));
   run(['--test', ...nativeTests]);
 } finally {
   rmSync(temporary, { recursive: true, force: true });

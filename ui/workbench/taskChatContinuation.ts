@@ -1,5 +1,6 @@
 import { taskKey } from '../../src/data/collaboration';
 import { canRetryDispatch } from '../../src/data/dispatchRecovery';
+import {taskSessionMemory} from '../../src/data/sessionHistory';
 import type { ChatScope } from '../../src/data/projectChatRecords';
 import type { Session, Snapshot } from '../../src/data/types';
 
@@ -15,16 +16,15 @@ export function planTaskContinuation(snapshot:Snapshot,target:ChatScope):
   const task=snapshot.tasks[target.taskId];
   const item=target.itemId && snapshot.orchestrations?.[target.taskId]?.items[target.itemId];
   const work=snapshot.collaboration?.tasks[taskKey(target.taskId,target.itemId)];
-  if(!task || target.itemId && !item || task.manualClosure || task.completion || work?.archived ||
-    ['done','cancelled'].includes(work?.status??'') || (item && ['done','cancelled'].includes(item.status)))
+  if(!task || target.itemId && !item || taskSessionMemory(snapshot,target.taskId,target.itemId)==='closed' ||
+    (item && ['done','cancelled'].includes(item.status)))
     return {message:'该任务已结束或移除，无法续做。'};
-  const sessions=Object.values(snapshot.sessions).filter(session=>{
-    const rt=session.runtime;
-    return rt?.purpose==='execution' && rt.projectId===snapshot.project.id && rt.taskId===target.taskId &&
-      rt.workItemId===target.itemId && session.taskId===target.taskId && !session.linkedAsHistory;
-  }).sort((a,b)=>b.runtime!.context.capturedAt.localeCompare(a.runtime!.context.capturedAt)||b.lastActivity.localeCompare(a.lastActivity));
+  const sessions=Object.values(snapshot.sessions).filter(session=>
+    taskSessionMemory(snapshot,target.taskId,target.itemId,session)!=='retired')
+    .sort((a,b)=>b.runtime!.context.capturedAt.localeCompare(a.runtime!.context.capturedAt)||b.lastActivity.localeCompare(a.lastActivity));
   const session=sessions.find(candidate=>work?.activeRunId && candidate.runtime?.collaboration?.runId===work.activeRunId) ?? sessions[0];
-  if(!session)return {message:'这项任务还没有执行记录。请先在任务卡片开始执行。'};
+  if(!session)return {message:'这项任务当前没有可接续的执行。请先在任务卡片开始执行。'};
+  if(session.dispatchPhase==='unknown')return {message:'本次提交尚无受理回执，请先核对原执行。'};
   const rt=session.runtime!;
   if(rt.controlPending || ['running','queued','pending'].includes(session.status) || session.dispatchPhase==='submitting')
     return {message:'这项任务正在执行或等待 Agent 受理，进展会显示在聊天中。'};

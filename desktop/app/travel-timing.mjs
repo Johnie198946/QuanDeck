@@ -13,6 +13,17 @@ const isList=(v,n)=>Array.isArray(v)&&v.length>0&&v.length<=n;
 const dateSpan=(a,b)=>day(a)&&day(b)&&b>=a;
 const stamp=now=>Math.floor((now??Date.now())/1000);
 
+// The intake form and the planning audit must agree about days off, days
+// reserved for one stop and minimum durations. A minimum is never a date.
+export function durationRole(before,after){
+  const prefix=before.split(/[，,；;。!！?？\n]/u).at(-1).trimEnd();
+  if(/^(?:的)?(?:年[休]?假|调休|事假|假期?用|病假|假(?:$|[，,。；;]))/u.test(after.trimStart())||
+    /(?:请|请假|休年假|年假|调休|其中|留|留出|留给|抽|抽出|用|拿出|花|住|停留|空出|占用|加|多|提前|最多|不超过)(?:个|大约|约|至少|最少)?\s*$/u.test(prefix))return 'part';
+  if(/(?:至少|最少|不少于|不低于|起码)$/u.test(prefix))
+    return /^(?:用来|购物|逛|泡温泉|看雪|滑雪|留给|用于|拍照|拍车)/u.test(after.trimStart())?'part':'minimum';
+  return /少(?:个|大约|约)?$/u.test(prefix)?'part':'duration';
+}
+
 // One rule for the Agent prompt, provisional services and user edits.
 // Walking, station changes, luggage and buying tickets consume real time.
 // Only time actually spent ready at the gate can count towards the buffer.

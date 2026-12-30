@@ -1,4 +1,5 @@
 import {discussionStage} from './requestRouting';
+import {tripInputs} from './projections/tripInputs';
 import {studioMethodPlan} from './requestMethods';
 import {checkPhotoSet} from './photoUpload';
 import {verifyPreparedSource} from './notePreparation';
@@ -160,6 +161,8 @@ export async function createStudio(blank:KnowledgeNote,text:string,travel:boolea
   const planning=trip?{trip:checkedBrief(trip),planning:true,...trip.start&&trip.days&&{dates:{start:trip.start,days:trip.days}}}:{};
   const note:KnowledgeNote={...blank,body,title:work?.intake?.pending?.title||progress?.progressTitle||(copy?copy.title.slice(0,52)+' · '+(format||'新稿'):name.slice(0,titleLine?60:36)),studio:{...newStudio(seed,travel&&!record),format,clips,...draft,...planning,
     ...record||work?{work:work||{refs:[]}}:{}}};
+  if(note.studio?.kind==='travel')note.studio.seedOwner=tripOwner(note.studio);
+  if(trip&&note.studio)note.studio.inputOwner=tripOwner(note.studio);
   if(!trip&&note.studio?.work)stampPaper(note.studio.work,readPaper(note),note.revision);
   await mutateKnowledge(library=>{
     if(copy&&!library.notes.some(n=>!n.archivedAt&&n.id===copy.id&&n.revision===copy.revision))throw Error('原稿已变化，请打开最新版本后重试。');
@@ -413,6 +416,8 @@ function changeMembership(note:KnowledgeNote,s:Studio,work?:Membership){
   // The first confirmed owner keeps personal preferences whichever picker
   // was used. Later moves must not import turns from a previous project.
   if(personal)for(const t of s.turns)if(t.tripOwner===personal)t.tripOwner=tripOwner(s);
+  if(personal&&(!s.seedOwner||s.seedOwner===personal))s.seedOwner=tripOwner(s);
+  if(personal&&s.trip&&(!s.inputOwner||s.inputOwner===personal))s.inputOwner=tripOwner(s);
   if(initial&&s.kind==='note')stampPaper(s.work,readPaper(note),note.revision);
   if(s.kind==='travel'&&(work.owner||work.refs.length))settleProposal(s,work);
 }
@@ -452,7 +457,10 @@ export function linkStudioProject(note:KnowledgeNote,work:Membership,preview=not
     // the picker opened. Never include a new answer without review.
     if(scopeKey(preview?.work?.owner)!==scopeKey(s.work?.owner)||
       JSON.stringify(preview?.work?.refs??[])!==JSON.stringify(s.work?.refs??[]))throw Error('项目或参考资料已有修改，请重开后再选择。');
-    if(s.kind==='note'&&work.owner&&scopeKey(work.owner)!==scopeKey(s.work?.owner)){
+    if(work.owner&&scopeKey(work.owner)!==scopeKey(s.work?.owner)){
+      if(s.kind==='travel'&&(JSON.stringify(tripInputs(preview,note.projectTripPlan))!==JSON.stringify(tripInputs(s,current.projectTripPlan))||
+          JSON.stringify(preview?.favorites)!==JSON.stringify(s.favorites)||(note.projectTripPlan?.revision??0)!==(current.projectTripPlan?.revision??0)))
+        throw Error('旅行条件、收藏或行程已变化，请重新打开后核对。');
       const expected=preview?conversationInputs(preview,work.owner):[];
       if(JSON.stringify(expected)!==JSON.stringify(conversationInputs(s,work.owner)))
         throw Error('会话内容或归属已变化，请重新打开后核对。');
@@ -470,6 +478,7 @@ function settleProposal(s:Studio,work:Membership){
 function saveBrief(note:KnowledgeNote,s:Studio,info:TripBrief){
   if((note.studio?.briefRevision??0)!==(s.briefRevision??0))throw Error('旅行条件已有更新，请核对后再修改。');
   s.trip=checkedBrief(info);
+  s.inputOwner=tripOwner(s);
   s.briefRevision=(s.briefRevision||0)+1;
   s.dates=info.start&&info.days?{start:info.start,days:info.days}:undefined;
 }
@@ -775,6 +784,7 @@ export function setStudioPlan(note:KnowledgeNote,change:(plan:TripPlan,studio:St
         s.briefRevision=(s.briefRevision||0)+1;
       }
       s.dates=dates;
+      if(!s.trip)s.inputOwner=tripOwner(s);
       if(s.trip)s.trip={...s.trip,...dates,when:period(dates.start,dates.days)};
     }
     plan.revision=version+1;
@@ -1249,7 +1259,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     clock.observe(e.studio);
     if(e.studio.sent){
       const {id:source,text,images}=e.studio.sent;
-      if(typeof text==='string'&&text.length<=200000){
+      if(!discovery&&typeof text==='string'&&text.length<=200000){
         sentTexts.set(sentKey(id,requestId,source),{note:id,turn:requestId,source,text,images});
         if(sentTexts.size>32)sentTexts.delete(sentTexts.keys().next().value!);
       }
@@ -1337,6 +1347,11 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
         if(initial.media&&photoBrief)initial.media={...initial.media,photoBrief};
         current.attachments.push(...files);
       }
+      // Persist the author's request before asking any provider. Later reads
+      // still check the current owner, privacy, cancellation and source kind.
+      if(!query&&!reference&&!impact&&!operation&&!original&&!media&&!paste&&!pictures&&
+         !initial.memoryOmitted&&!submission?.explicitDirect&&!submission?.bookingFor&&!submission?.expandIdeas&&
+         !hasSecret(user)&&!isLocalOnly(user))initial.memoryInput=true;
       s.turns.push({...initial});
       checkNoteContinuation(s,initial);
     }));

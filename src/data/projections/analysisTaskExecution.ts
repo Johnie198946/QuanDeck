@@ -1,5 +1,6 @@
 import type { InboxRow } from './agentInboxData';
 import { canRetryDispatch } from '../dispatchRecovery';
+import {taskSessionMemory} from '../sessionHistory';
 import type { Snapshot, Task } from '../types';
 
 type RunPhase = 'starting'|'running'|'completed'|'blocked';
@@ -25,8 +26,9 @@ export interface AnalysisTaskRun {
 }
 
 export function analysisAdmission(project:Snapshot,task:Task,row?:InboxRow,itemId?:string) {
+  if(taskSessionMemory(project,task.id,itemId)==='closed')return {mayStart:false,retrySession:undefined};
   const sessions=Object.values(project.sessions).filter(session=>!session.linkedAsHistory && session.taskId===task.id && (session.runtime
-    ? session.runtime.projectId===project.project.id && session.runtime.purpose==='execution' && session.runtime.workItemId===itemId
+    ? taskSessionMemory(project,task.id,itemId,session)!=='retired'
     : session.origin==='dispatch' && (!itemId || session.id===row?.session?.id)));
   const latest=sessions.sort((a,b)=>(b.startedAt||b.lastActivity).localeCompare(a.startedAt||a.lastActivity))[0];
   const retrySession=!task.manualClosure && latest && canRetryDispatch(latest) ? latest : undefined;

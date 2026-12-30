@@ -164,6 +164,8 @@ export interface RuntimeExecutionMeta {
   relayCheckpointIds?: string[];
   /** Human acknowledgement of this exact conversational reply. */
   confirmedReplyId?: string;
+  /** A completed task was reopened. Its previous execution is evidence only. */
+  retiredOnReopen?: true;
   directReply?: boolean;
   sequence: number; eventIds: string[]; request?: RuntimeEvent['request'];
   requests?: Record<string, NonNullable<RuntimeEvent['request']>>;

@@ -700,6 +700,14 @@ test('the first receipt includes timing conflicts but no missing-day error while
   assert.equal(seen[0].review.left[0].day,1);
 });
 
+test('a shortened trip cannot drop a stop which is both booked and locked',async()=>{
+  for(const flag of ['已确认','锁定','已确认且锁定']){
+    const input=brief(1);
+    input.planBrief.scheduled=[[2,'09:00','10:00','visit','白塔公园','','',flag]];
+    await assert.rejects(composeStudio(input,opts(async()=>assert.fail('invalid draft reached the agent'))),/超出这次天数/);
+  }
+});
+
 test('resume from committed days carries the last stop forward without another draft of day one',async()=>{
   const input=brief(3),prompts=[];
   const existing=day(1);

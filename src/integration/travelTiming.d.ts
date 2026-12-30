@@ -1,5 +1,6 @@
 declare module '*/travel-timing.mjs' {
   export const travelPace:string;
+  export function durationRole(before:string,after:string):'part'|'minimum'|'duration';
   export function importantDeparture(mode?:string,title?:string,detail?:string,fixed?:boolean):boolean;
   export function departureWindow(before:{mode?:string;credit?:number}|undefined,after:{mode?:string;title?:string;detail?:string;fixed?:boolean}):
     {minimum:number;goal:number;important:boolean;credit:number};

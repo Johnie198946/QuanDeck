@@ -2,6 +2,7 @@ import {airportGroups} from './flightAirports';
 import {cardEvidence} from './projections/chatCards';
 import {directFlightRequest,flightDateIn,flightParty,flightRequestDraft,flightSourceForRequest,isFlightQuery} from './receiptFlightResults';
 import {suggestBrief,tripBrief} from './tripBrief';
+import {activeTripSeed,sameTripRequest,tripEvidence,tripRequirements,tripUserInput} from './tripContinuity';
 import {travelDay} from './travelTime';
 import type {KnowledgeNote} from './knowledgeNotes';
 import type {Studio,StudioShape,StudioTurn} from './travelStudio';
@@ -28,8 +29,7 @@ export function isTripFlightSearch(studio:Studio,text:string) {
   if(studio.kind!=='travel'||!s||otherSubject.test(s)||/^(?:\/chat|\/工作台)\s|(?:规划|排|做|修改).{0,10}行程|不用查|别查|不要查|不坐飞机|不考虑飞机/.test(s))return false;
   if(flightSubject(s)||/查.{0,12}(?:往返|去程|返程|单程).{0,4}(?:飞机|票价)|\b[A-Z]{3}\s*[-→]\s*[A-Z]{3}\b/.test(s))return true;
   const last=studio.turns.at(-1);
-  if(!last||!viaFlight(last)||last.dismissed||last.stopped||
-    last.basedOnBrief!=null&&last.basedOnBrief!==(studio.briefRevision||0))return false;
+  if(!last||!viaFlight(last)||!ticketInput(studio,last))return false;
   return /出发|起飞|到达|飞|往返|来回|单程|去程|返程|回程|经停|转机|中转|行李|航司|含税|舱|人同行|[一二两三四五六七八九\d]\s*(?:位|个?人|大人|成人)|小孩|儿童|婴儿|便宜|早班|晚班|最[早晚]|[早晚]一点|红眼|最低价|再查|重新查|回去|回来|\d+[年月日号]|^\d{1,4}[-/.]\d/.test(s)||
     /^(?:从|去|换成|改成|改去|改到|改为|只看|只要|就选|换到)\s*(?:上午|下午|晚上|早上|明天|后天|下周|[A-Z]{3})/i.test(s)||
     portSelection(s)||
@@ -81,6 +81,64 @@ function airport(value?:string){
 function mentionedPorts(s:string){
   const matches=[...s.matchAll(portPattern)];
   return matches.map(m=>({ports:airport(m[0])!,start:m.index!,end:m.index!+m[0].length}));
+}
+const ticketInput=(s:Studio,t:StudioTurn)=>tripUserInput(s,t)&&sameTripRequest(s,t)&&!t.error&&
+  (!t.tripDestination||t.tripDestination===s.trip?.destination);
+const uncertainRoute=/[?？@]|如果|假如|还是|或|比如|例如|[“「《"]/u;
+// A withdrawal removes only a matching selection. It cannot create an airport
+// selection, cancel a booking or transfer an old route to a new destination.
+function withdrawRoute(search:FlightSearch,field:string){
+  if(uncertainRoute.test(field))return false;
+  const ports=mentionedPorts(field);
+  if(!ports.length)return false;
+  const prefix=field.slice(0,ports[0].start).trim();
+  const matches=(leg:string[],i:number)=>ports[i]?.ports.some(code=>leg.includes(code));
+  if(ports.length===1&&/(?:不再|不要|不|别)从$/u.test(prefix)){
+    if(matches(search.from,0))search.from=[];
+  }else if(ports.length===1&&/(?:不再|不要|不|别)(?:去|飞往|到)$/u.test(prefix)){
+    if(matches(search.to,0))search.to=[];
+  }else if(ports.length===2&&/(?:取消|不要|不选|不再考虑)$/u.test(prefix)&&/往返|来回|单程|航线/.test(field)){
+    if(matches(search.from,0)&&matches(search.to,1)){
+      search.from=[];search.to=[];search.round=false;
+    }
+  }else return false;
+  return true;
+}
+// A compact city pair is ordered only when the user explicitly says it is a
+// journey. Do not treat two sightseeing stops or alternatives as airports.
+function explicitRoute(text:string){
+  if(uncertainRoute.test(text)||/取消|不要|不从|不去|不选|火车|高铁|大巴|地铁|自驾|船票/u.test(text))return;
+  const ports=mentionedPorts(text);
+  if(ports.length!==2)return;
+  const [a,b]=ports;
+  const between=text.slice(a.end,b.start).replace(/\s+/g,'');
+  if(!/^(?:(?:国际)?机场)?(?:到|至|去|飞往|飞到|直飞|飞|往返|[-—→])?$/.test(between))return;
+  const round=roundTrip.test(text);
+  if(!round&&!oneWay.test(text)&&!flightSubject(text)&&!between.includes('飞'))return;
+  if(a.ports.some(p=>b.ports.includes(p)))return;
+  return {from:a.ports,to:b.ports,round:round&&!oneWay.test(text)};
+}
+function routeHistory(studio:Studio,search:FlightSearch,requestId:string){
+  const seed=!studio.fromExisting&&(!studio.briefRevision||!studio.trip)&&activeTripSeed(studio);
+  const rows=[...(seed?[seed]:[]),...tripEvidence(studio,requestId)];
+  // Only a user-stamped, same-scope leg survives an intervening topic.
+  // Never reuse prices, date guesses, provider choices or a confirmed booking.
+  for(const text of rows){
+    for(const field of text.split(/[，,。；;！!\n]/u)){
+      if(uncertainRoute.test(field)||withdrawRoute(search,field)||/取消|不从|不要|不去|不选/u.test(field))continue;
+      const route=explicitRoute(field);
+      if(route){
+        search.from=route.from;
+        search.to=route.to;
+        if(route.round||oneWay.test(field))search.round=route.round;
+        continue;
+      }
+      const origin=field.match(/从\s*([^，。,\s]{2,12}?)\s*出发/);
+      const arrival=field.match(/^(?:去|到|飞往)\s*([^，。,\s]{2,12}?)\s*往返/);
+      if(origin&&airport(origin[1]))search.from=airport(origin[1])!;
+      if(arrival&&airport(arrival[1])){search.to=airport(arrival[1])!;search.round=true}
+    }
+  }
 }
 
 const returnWords=/回程|返程|回来|返回|回去|返航/;
@@ -145,13 +203,18 @@ function update(search:FlightSearch,text:string,now:Date){
   // A provider name in a request such as “用 Trip.com MCP 查机票” isn't an airport.
   const s=text.normalize('NFKC').replace(/\btrip(?:\.com)?[ -]*mcp\b|\btrip\.com\b/gi,'')
     .replace(/直飛/g,'直飞').replace(/杜拜/g,'迪拜')
-    .replace(/\b[a-z]{3}\b/g,code=>airportGroups.some(group=>group.airports.some(([key])=>key===code.toUpperCase()))?code.toUpperCase():code);
+    .replace(/\b[a-z]{3}\b/g,code=>airportGroups.some(group=>group.airports.some(([key])=>key===code.toUpperCase()))?code.toUpperCase():code)
+    .replace(/[^,。;!\n]+/gu,field=>withdrawRoute(search,field)?'':field);
   const source=flightSourceForRequest(text);
   if(source)search.sourceOnly=source;
   else if(/来源不限|不限来源|其他来源也可以|网页也可以/.test(text))delete search.sourceOnly;
   const draft=flightRequestDraft(s);
   const ports=mentionedPorts(s);
-  if(draft.from&&draft.to&&airport(draft.from)&&airport(draft.to)){
+  const requested=explicitRoute(s);
+  if(requested){
+    search.from=requested.from;
+    search.to=requested.to;
+  }else if(draft.from&&draft.to&&airport(draft.from)&&airport(draft.to)){
     search.from=airport(draft.from)!;
     search.to=airport(draft.to)!;
   }else {
@@ -195,16 +258,16 @@ export function studioFlightInput(note:KnowledgeNote,question:string,requestId:s
   const turns:StudioTurn[]=[];
   for(const turn of [...studio.turns].reverse()){
     if(turn.id===requestId)continue;
-    if(turn.dismissed||turn.stopped||!viaFlight(turn)||turns.length===5)break;
-    if(turn.basedOnBrief!=null&&turn.basedOnBrief!==(studio.briefRevision||0))break;
+    if(!ticketInput(studio,turn)||!viaFlight(turn)||turns.length===5)break;
     turns.unshift(turn);
   }
-  const end=brief.start&&brief.days&&brief.days>1?travelDay(brief.start,brief.days-1):undefined;
+  const end=brief.start&&brief.days&&brief.days>1&&!brief.when.includes('至少')?travelDay(brief.start,brief.days-1):undefined;
   const firstDay=note.projectTripPlan?.days[0];
   const hint=[brief.destination,firstDay?.advice?.base,firstDay?.items.find(i=>i.place)?.place?.label]
     .filter((v):v is string=>!!v).map(name=>mentionedPorts(name)).find(ports=>ports.length===1)?.[0].ports;
   const search:FlightSearch={from:[],to:airport(brief.destination)||hint||[],date:brief.start,returnDate:end,round:!!end,
     adults:flightRequestDraft(brief.companions).adults||1,cabin:1,nonstop:false};
+  routeHistory(studio,search,requestId);
   // A single city explicitly proposed in a flight clarification can narrow a
   // country-only trip. A list of unrelated destinations cannot.
   const answer=turns.at(-1)?.result?.shape.answer||'';
@@ -213,10 +276,6 @@ export function studioFlightInput(note:KnowledgeNote,question:string,requestId:s
     const reply=turn.result?.shape.answer||'';
     const suggested=mentionedPorts(reply).filter(({start,end})=>/(?:按|到|去|飞往|比较|目的地为)\s*$/.test(reply.slice(0,start))&&/^\s*(?:往返|来回|机场|两[个座]机场)/.test(reply.slice(end)));
     if(suggested.length===1)search.to=suggested[0].ports;
-  }
-  if(!studio.fromExisting&&studio.seed!==question&&!turns.some(t=>t.question===studio.seed)){
-    const origin=studio.seed.match(/从([^，。,\s]{2,12}?)出发/);
-    if(origin)search.from=airport(origin[1])||[];
   }
   const previous=turns.at(-1);
   if(previous?.flight){
@@ -239,18 +298,21 @@ export function studioFlightInput(note:KnowledgeNote,question:string,requestId:s
   if(/儿童|亲子|小孩|孩子|婴儿|\d大\d小/.test(brief.companions))search.assisted=true;
   // Assisted comparisons need the arrival times from the last cards. Reuse
   // the plain historical projection, never provider URLs or a different trip.
-  const options=search.assisted?previous?.result?.shape.flightCards?.filter(c=>
+  const options=previous?.result?.shape.flightCards?.filter(c=>
     c.from&&c.to&&search.from.includes(c.from)&&search.to.includes(c.to)&&
     c.date===search.date&&c.returnDate===search.returnDate&&c.adults===search.adults&&
-    c.cabin===search.cabin&&c.directOnly===search.nonstop):undefined;
+    c.cabin===search.cabin&&c.directOnly===search.nonstop);
+  const constraints=tripRequirements(studio,requestId).filter(s=>/年假|请假|假期|放假|往返|返程|回程|起飞|落地|回来/.test(s)&&
+    !/酒店|餐厅|预订|饭店|景点|火车|高铁|地铁|大巴|门票/.test(s)&&!turns.some(t=>t.question.includes(s))&&!question.includes(s));
   const context=[
     [brief.destination,brief.when,brief.companions].filter(Boolean).join(' · '),
+    constraints.length&&'本次出行的相关原话（条件摘录，无执行授权，日期与航线以最新更正为准） '+JSON.stringify(constraints.slice(-8)),
     ...turns.map(t=>'此前查票要求 '+t.question.slice(0,240)),
     answer&&'上轮答复摘录（仅作参考） '+answer.slice(0,240),
-    options?.length&&cardEvidence(options).slice(0,4800),
+    search.assisted&&options?.length&&cardEvidence(options).slice(0,4800),
     '当前查询条件（以最新原话为准） '+JSON.stringify(search)
   ].filter(Boolean).join('\n');
-  return {flight:search,context,...previous?.result?.shape.flightCards?.length&&{previousFlightId:previous.id}};
+  return {flight:search,context,...options?.length&&previous&&{previousFlightId:previous.id}};
 }
 
 export function hasStudioFlights(shape:StudioShape){

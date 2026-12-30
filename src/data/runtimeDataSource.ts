@@ -31,6 +31,7 @@ import { reviewDependencyState } from './reviewDependency';
 import { releaseReviewClaim } from './collaboration';
 import { blockedResultPrompt, blockedTaskSession, canContinueWithReview, reviewFilesForDispatch, sameBlockedInput, saveBlockedTaskInput, type BlockedTaskInput } from './blockedTask';
 import { sourceOwner, taskSourceDirectory, taskConnection } from './taskSourceDirectory';
+import { isTaskExecution,taskSessionMemory } from './sessionHistory';
 import { sharedDecisionPinsCurrent, sharedDecisionPrompt } from './sharedDecisions';
 import { noteImageLimitIssue } from './taskAttachments';
 import { projectMaterialPrompt, projectReceiptFiles } from './taskMaterialContext';
@@ -880,7 +881,21 @@ class RuntimeSource {
       const previous = Object.values(snapshot.sessions).filter(session => session.taskId === taskId && !session.linkedAsHistory &&
         session.agentId === agentId && session.runtime?.purpose === 'execution' && session.runtime.workItemId === itemId &&
         !session.runtime.handedOffTo).at(-1);
-      if (previous && (terminal.has(previous.status) ||
+      // A sealed execution remains useful as evidence, including the stop
+      // receipt. A new assignment cannot inherit its provider session.
+      if(previous&&taskSessionMemory(snapshot,taskId,itemId,previous)==='retired'){
+        if(previous.dispatchPhase==='unknown'||previous.dispatchPhase==='submitting')
+          return {ok:false,message:'原执行的受理状态待核对，请先对账。'};
+        if(previous.dispatchPhase==='acknowledged'&&previous.runtime?.stoppedConfirmed!==true){
+          const stopped=await this.controlSession(previous.id,'stop');
+          if(!stopped.ok)return {ok:false,message:stopped.message};
+          const latest=await this.base.getProjectSnapshot(snapshot.project.id);
+          const run=latest?.sessions[previous.id]?.runtime;
+          if(!latest||!run?.stoppedConfirmed||run.dispatchId!==previous.runtime?.dispatchId)
+            return {ok:false,message:'原执行停止回执未核实，请先对账。'};
+          snapshot=latest;
+        }
+      }else if (previous && (terminal.has(previous.status) ||
           previous.runtime?.completionStop?.state==='stopped' && previous.runtime.collaboration?.specRevision!==snapshot.collaboration?.tasks[taskKey(taskId,itemId)]?.specRevision))
         retryOf = previous.id;
     }
@@ -903,12 +918,17 @@ class RuntimeSource {
     const parallel=snapshot.tasks[taskId]?.parallel;
     const owner = sourceOwner(snapshot, taskId, itemId);
     if (!owner || snapshot.tasks[taskId]?.manualClosure) return {ok:false,message:'任务不存在或已手动结束'};
+    if (taskSessionMemory(snapshot,taskId,itemId)==='closed') return {ok:false,message:'任务已结束，请先重新打开'};
     const latest = Object.values(snapshot.sessions).reverse().find(session =>
-      session.taskId === taskId && session.agentId === agentId && !session.linkedAsHistory &&
-      session.runtime?.purpose === 'execution' && session.runtime.workItemId === itemId);
+      session.agentId === agentId && isTaskExecution(snapshot,session,taskId,itemId) &&
+      taskSessionMemory(snapshot,taskId,itemId,session)!=='retired');
     if (parallel && (!continuation || !latest || parallel.merge?.sessionId!==latest.id || latest.dispatchPhase!=='acknowledged'))
       return {ok:false,message:'任务已有并行分工，请在任务详情中查看。'};
     const previous = handoff ? undefined : retryOf && snapshot.sessions[retryOf] || latest;
+    if (retryOf && !handoff && (!previous || previous.agentId!==agentId || taskSessionMemory(snapshot,taskId,itemId,previous)==='retired'))
+      return {ok:false,message:'原执行已结束或归属已变化，请从当前任务重新派发。'};
+    if(handoff&&snapshot.sessions[handoff.fromSessionId]?.runtime?.retiredOnReopen)
+      return {ok:false,message:'原执行已结束，请从当前任务重新派发。'};
     if (handoff && latest && !canRetryDispatch(latest))
       return {ok:false,message:'接手的 Agent 已有执行记录，请查看原任务。'};
     if (retryOf && previous?.dispatchPhase === 'rejected' && latest?.id !== retryOf)
@@ -953,6 +973,8 @@ class RuntimeSource {
       if (bridge && prompt.length>100000) throw Error('交接材料超出这条连接的容量，未截断或发送。');
       const session=makeRelaySession({projectId,taskId,agentId,title,itemId,connection,prompt,inputIds,pin:memory.projectInputPin});
       this.base.mutateRuntimeProject(projectId, d => {
+        if(taskSessionMemory(d,taskId,itemId)==='closed')throw Error('任务已结束，请先重新打开');
+        if(handoff&&d.sessions[handoff.fromSessionId]?.runtime?.retiredOnReopen)throw Error('原执行已结束，请从当前任务重新派发。');
         if (d.tasks[taskId].parallel) throw Error('任务已有并行分工，请在任务详情中查看。');
         const root=d.tasks[taskId];
         if(routing) {
@@ -1082,6 +1104,8 @@ class RuntimeSource {
         handoff && !handoff.blockedInput && !handoff.freshContext ? handoff : undefined);
     }
     let continuing = retryOf && !discussion && !reviewSubmissionId && (!handoff || handoff.blockedInput) ? snapshot.sessions[retryOf] : undefined;
+    if(continuing?.runtime?.purpose==='execution'&&['closed','retired'].includes(taskSessionMemory(snapshot,taskId,itemId,continuing)))
+      return {ok:false,message:'原执行已结束，请从当前任务重新派发。'};
     // A reopened task may have received a final result before its native
     // process reported exit. Obtain the original process's stop receipt first.
     if (continuing?.runtime && !snapshot.tasks[taskId]?.completion && terminal.has(continuing.status) &&
@@ -1138,7 +1162,9 @@ class RuntimeSource {
     if (!discussion && (task.completion || item && ['done', 'cancelled'].includes(item.status))) return { ok: false, message: '任务已结束，请先重新打开' };
     if (!discussion && item?.dependsOnTaskIds.some(id => !taskDependencyReady(snapshot,taskKey(taskId,itemId),taskKey(taskId,id)))) return { ok: false, message: '前置任务尚未完成' };
     const purpose = discussion ? 'discussion' : reviewSubmissionId ? 'review' : 'execution';
-    const existing = Object.values(snapshot.sessions).find(s => s.id !== retryOf && s.runtime && !(s.runtime.completionStop?.state==='stopped'&&s.runtime.stoppedConfirmed===true&&s.runtime.collaboration&&s.runtime.collaboration.specRevision!==snapshot.collaboration?.tasks[taskKey(taskId,itemId)]?.specRevision) && !(s.linkedAsHistory && s.runtime.handedOffTo && snapshot.sessions[s.runtime.handedOffTo]?.dispatchPhase === 'acknowledged') && (s.runtime.collaboration || s.runtime.workItemId || s.runtime.purpose === 'discussion' ? s.runtime.taskId : s.taskId) === taskId && s.runtime.workItemId === itemId && s.runtime.purpose === purpose && s.agentId === agentId && (!discussion || s.runtime.planId === discussion.planId && s.runtime.scope === discussion.scope) && (!terminal.has(s.status) || s.dispatchPhase === 'unknown'));
+    const existing = Object.values(snapshot.sessions).find(s => s.id !== retryOf && s.runtime &&
+      !(s.runtime.stoppedConfirmed && s.runtime.purpose==='execution' && s.runtime.retiredOnReopen) &&
+      !(s.runtime.completionStop?.state==='stopped'&&s.runtime.stoppedConfirmed===true&&s.runtime.collaboration&&s.runtime.collaboration.specRevision!==snapshot.collaboration?.tasks[taskKey(taskId,itemId)]?.specRevision) && !(s.linkedAsHistory && s.runtime.handedOffTo && snapshot.sessions[s.runtime.handedOffTo]?.dispatchPhase === 'acknowledged') && (s.runtime.collaboration || s.runtime.workItemId || s.runtime.purpose === 'discussion' ? s.runtime.taskId : s.taskId) === taskId && s.runtime.workItemId === itemId && s.runtime.purpose === purpose && s.agentId === agentId && (!discussion || s.runtime.planId === discussion.planId && s.runtime.scope === discussion.scope) && (!terminal.has(s.status) || s.dispatchPhase === 'unknown'));
     if (existing && revision) return {ok:false,sessionId:existing.id,message:'任务已有另一轮执行，请查看当前进展'};
     if (existing) return { ok: !handoff, sessionId: existing.id, message: handoff ? '这个 Agent 已有同一任务的执行，请先核对现有会话' : existing.dispatchPhase === 'unknown' ? '已有受理状态待核对的提交，请先对账' : '已关联这次执行，请打开原会话继续' };
     const attachmentTask = discussion ? snapshot.ideaPlans?.[discussion.planId]?.taskId || taskId : taskId;
@@ -1255,6 +1281,8 @@ class RuntimeSource {
         throw Error('任务引用的材料已变化，请重新派发');
       if(automatic){if(this.goalDisposed)throw Error('应用正在停止，未派发');const authorization=d.collaboration?.goalAutomation?.[automatic.planId];if(!authorization?.enabled||authorization.version!==automatic.version)throw Error('自动执行授权已变化，未派发');}
       const prior = continuing && d.sessions[continuing.id];
+      if(prior?.runtime?.purpose==='execution'&&['closed','retired'].includes(taskSessionMemory(d,taskId,itemId,prior)))
+        throw Error('原执行已结束，请从当前任务重新派发。');
       if (continuing && (!prior?.runtime || prior.runtime.dispatchId !== previousRuntime?.dispatchId ||
           prior.runtime.stoppedConfirmed !== true || prior.source?.sessionId !== sourceId ||
           prior.linkedAsHistory || prior.runtime.handedOffTo && d.sessions[prior.runtime.handedOffTo]?.dispatchPhase !== 'rejected'))
@@ -2324,7 +2352,8 @@ class RuntimeSource {
           stays && '上轮回复的住宿候选（按原顺序，仅供参考）\n'+JSON.stringify(stays),
         ].filter(Boolean).join('\n') : stayTaskAdvice([task?.originalTitle,displayPrompt].join(' '));
         const latest = await this.locateSession(session.id);
-        if (latest?.session.runtime?.runId !== runId || latest.snapshot.tasks[rt.taskId]?.manualClosure)
+        if (latest?.session.runtime?.runId !== runId ||
+            taskSessionMemory(latest.snapshot,rt.taskId,rt.workItemId,latest.session)!=='task')
           throw Error('任务或会话在发送前已更新');
         const workItem=rt.parallelGroupId?undefined:rt.workItemId;
         const currentBrief=this.driver.readRelayBrief?.(latest.snapshot,rt.taskId,workItem);
@@ -2373,6 +2402,11 @@ class RuntimeSource {
     if ((action === 'reply' || action === 'resume') && located.snapshot.collaboration?.tasks[rt.taskId]?.archived)
       return {ok:false,message:'任务已归档，不再接收新要求。'};
     if ((action === 'reply' || action === 'resume') && located.snapshot.tasks[rt.taskId]?.manualClosure) return {ok:false,message:'这项任务已结束。'};
+    if ((action==='reply'||action==='resume') && rt.purpose==='execution') {
+      const use=taskSessionMemory(located.snapshot,rt.taskId,rt.workItemId,s);
+      if(use==='reconcile')return {ok:false,message:'执行受理状态待核对，请先查看原回执。'};
+      if(use==='closed'||use==='retired')return {ok:false,message:use==='closed'?'任务已结束，请先重新打开':'原执行已结束，请从当前任务重新派发。'};
+    }
     if (action === 'reply' && !payload?.requestId && (typeof payload?.prompt !== 'string' ||
         !(this.driver.relayTasks && rt.purpose==='execution' ? payload.prompt.trim() : hasDiscussionText(payload.prompt))))
       return { ok: false, message: '请填写回复或添加资料' };

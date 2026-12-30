@@ -1,6 +1,6 @@
 import {hasSecret,isLocalOnly} from './chat/privacy';
 import {tripBrief} from './tripBrief';
-import {outsideTrip,sameTripRequest,tripStatements} from './tripContinuity';
+import {activeTripSeed,activeTripFields,outsideTrip,sameTripRequest,tripStatements} from './tripContinuity';
 import {resultPlaces,type Studio,type StudioTurn} from './travelStudio';
 import {outlineDayText,outlineVisits} from './tripVisitWindows';
 import {missingTripCards} from './tripPlaceScope';
@@ -18,7 +18,7 @@ export function outlineScope(s:Studio,t:StudioTurn,plan?:TripPlan){
   if(!q||q.length>640||outsideTrip(q)||hasSecret(q)||isLocalOnly(q)||
      /酒店订单|机票|航班|签证|票价|班次|预订|预算|多少钱|天气预报|时刻表|开放时间|交通方式|翻译|取消|不要排|先不排|别排|只问|暂不安排|换一批|再推荐/.test(q))return;
   const brief=tripBrief(s,plan,t);
-  const seed=s.fromExisting?s.trip?.destination:s.seed;
+  const seed=s.fromExisting?activeTripFields(s)&&s.trip?.destination:activeTripSeed(s);
   const statements=[...new Set([seed,...tripStatements(s).slice(-8),q].filter((a):a is string=>!!a))];
   if(statements.some(a=>hasSecret(a)||isLocalOnly(a)||outsideTrip(a)||
     /[@#\\]|https?:|电话|姓名|住宅|家庭住址|私人|隐私|客户|联系人|地址|办公室|公司|护照|账号|订单|密码|小区|公寓|住处|工作地/.test(a)))return;
@@ -31,7 +31,7 @@ export function outlineScope(s:Studio,t:StudioTurn,plan?:TripPlan){
   }
   if(days>21||days<1)return;
   if(t.mode!=='plan'&&!/天|几日|日游|行程|安排|旅行|短暂|观光|少留|多留|待多久|玩|过夜|温泉|泡汤|雪|出发|往返|赏|想去|游览|度假|过年|春节|更喜欢|为主|主要|风景|trip|days?\b/i.test(q))return;
-  return {days,statements,area:s.trip?.destination};
+  return {days,statements,area:activeTripFields(s)?s.trip?.destination:undefined};
 }
 
 export type TripOutline={days:{area:string;label:string;ids:string[]}[];local?:boolean};

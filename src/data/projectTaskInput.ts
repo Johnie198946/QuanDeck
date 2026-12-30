@@ -7,6 +7,7 @@ import { hashText } from './contentHash';
 import { analysisAdmission, assignedAgent } from './projections/analysisTaskExecution';
 import { submissionInputId,taskInputDeliveryState,taskInputReceipt } from './projections/projectSpaceTaskActivity';
 import { canReplyToTask } from './taskInput';
+import { isTaskExecution,taskSessionMemory } from './sessionHistory';
 import { sourceOwner } from './taskSourceDirectory';
 import type { WorkdeckDataSource } from './repository';
 import type { RuntimeCommands } from './runtimeContracts';
@@ -14,6 +15,7 @@ import type { RuntimeCommands } from './runtimeContracts';
 export function taskHandoffAction(snapshot:Snapshot,branch:ProjectBranch) {
   const {task,taskId,itemId,row}=branch;
   const session=row.session, runtime=session?.runtime;
+  if(taskSessionMemory(snapshot,taskId,itemId,session)!=='task')return;
   const unit=snapshot.collaboration?.tasks[taskKey(taskId,itemId)];
   if (!session || !runtime || session.origin!=='dispatch' || session.linkedAsHistory ||
       runtime.purpose!=='execution' || runtime.projectId!==snapshot.project.id ||
@@ -38,8 +40,8 @@ export function taskHandoffAction(snapshot:Snapshot,branch:ProjectBranch) {
 type Commands = WorkdeckDataSource & Partial<Pick<RuntimeCommands,'dispatchProjectTask'|'controlSession'>>;
 
 export function currentTaskExecution(snapshot:Snapshot,taskId:string,itemId?:string) {
-  const scoped=Object.values(snapshot.sessions).filter(s=>!s.linkedAsHistory&&s.taskId===taskId&&s.runtime?.purpose==='execution'&&
-    s.runtime.projectId===snapshot.project.id&&s.runtime.taskId===taskId&&s.runtime.workItemId===itemId);
+  const scoped=Object.values(snapshot.sessions).filter(s=>isTaskExecution(snapshot,s,taskId,itemId)&&
+    taskSessionMemory(snapshot,taskId,itemId,s)!=='retired');
   const session=scoped.sort((a,b)=>(b.runtime?.context?.capturedAt||b.lastActivity).localeCompare(a.runtime?.context?.capturedAt||a.lastActivity))[0];
   return {session,identity:session?JSON.stringify([session.id,session.agentId,session.runtime?.runId]):undefined};
 }

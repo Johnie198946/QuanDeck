@@ -1,4 +1,19 @@
 import type { Session, Snapshot, Task } from './types';
+import { sessionMemory } from '../../scripts/runtime/session-memory.mjs';
+
+/** Read the business state before deciding whether a task may reuse a provider.
+ * Closeout keeps the source receipt readable. Reopening never revives it. */
+export function taskSessionMemory(snapshot:Snapshot,taskId:string,itemId?:string,session?:Session) {
+  const task=snapshot.tasks[taskId], root=snapshot.collaboration?.tasks[taskId];
+  const unit=itemId?snapshot.collaboration?.tasks[taskId+'::'+itemId]:undefined;
+  const closed=!task || !!snapshot.project.deletedAt || !!snapshot.deletedTasks?.[taskId] ||
+    !!task.manualClosure || !!task.completion || [root,unit].some(r=>r?.archived || r?.status==='done' || r?.status==='cancelled');
+  const retired=!!session && (!isTaskExecution(snapshot,session,taskId,itemId) || !!session.runtime?.retiredOnReopen ||
+    !!task?.personalRecords?.some(({progressOrigin:origin})=>origin?.kind==='reply' &&
+      origin.sessionId===session.id && origin.runId===session.runtime?.runId));
+  return sessionMemory({kind:'task-execution',closed,retired,
+    uncertain:session?.dispatchPhase==='unknown'||session?.dispatchPhase==='submitting'});
+}
 
 /** Ownership is independent of dispatch. Only an execution in this exact
  * project and task scope can supply a live status or a reply. */

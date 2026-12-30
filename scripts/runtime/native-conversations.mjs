@@ -3,6 +3,7 @@ import { mkdir, rm, stat } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { acpAgent, openAcpSession } from './acp.mjs';
+import { idleConnectionMs } from './session-memory.mjs';
 
 const personal='personal-knowledge';
 const stop=entry=>entry.rpc?.close(entry.original.tool==='dsh'?'shutdown':undefined);
@@ -41,7 +42,7 @@ async function revision(original,cwd,mode) {
 // Own just one empty input connection and a small number of idle, completed
 // ACP sessions. No prompt, business task, retry or permission decision here.
 export function createNativeConversations({initializeRuntime,commandInvocation,spawnProcess,modelConfigDirectory,
-    getConnection,getAgentApprovalMode,idleMs=90000,prepareMs=45000,capacity=2}) {
+    getConnection,getAgentApprovalMode,idleMs=idleConnectionMs,prepareMs=45000,capacity=2}) {
   const idle=new Map(),closing=new Set();
   const modeFor=original=>getAgentApprovalMode?.(original.tool,'conversation');
   let spare;

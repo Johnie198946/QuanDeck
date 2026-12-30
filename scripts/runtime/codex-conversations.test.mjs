@@ -51,6 +51,23 @@ function fixture({getCodexApprovalMode,markdownContext,getConversationDirectory,
     configure:()=>{connection={...connection}},model:value=>model=value};
 }
 
+test('a temporary question neither reads nor replaces the main note session and cannot be replayed after disposal',async()=>{
+  const f=fixture();
+  const temporary=id=>f.service.assist({requestId:id,projectId:'personal-knowledge',kind:'note-question',
+    tool:'codex',connectionId:'configured',agentRelay:true,prompt:'只问一次',
+    noteThread:{noteId:'a',channel:'direct',selectionSession:true,temporary:true,parentRequestId:'root'},timeoutMs:2000});
+  try{
+    const root=await f.ask('root'),before=f.bindings();
+    const [preview,duplicate]=await Promise.all([temporary('preview'),temporary('preview')]);
+    assert.notEqual(preview.sourceSessionId,root.sourceSessionId);
+    assert.equal(duplicate.sourceSessionId,preview.sourceSessionId);
+    assert.deepEqual(f.bindings(),before);
+    await assert.rejects(temporary('preview'),{code:'PREVIEW_FINISHED'});
+    assert.equal(f.turns.length,2);
+    assert.equal((await f.ask('again')).sourceSessionId,root.sourceSessionId);
+  }finally{await f.service.close()}
+});
+
 test('typing only prepares discovery, then verifies the current account and approval mode at submission',async()=>{
   let mode='full';
   const calls=[];
@@ -89,6 +106,19 @@ test('a live project conversation takes precedence over another input preparatio
     assert.equal(first.sourceSessionId,next.sourceSessionId);
     assert.equal(f.clients.length,1);
     assert.equal(f.turns.length,2);
+  }finally{await f.service.close()}
+});
+
+test('project discussions resume only at the same task or comparison scope',async()=>{
+  const f=fixture();
+  const ask=(requestId,discussionScope)=>f.service.assist({requestId,projectId:'a',kind:'project-chat',
+    connectionId:'configured',tool:'codex',agentRelay:true,prompt:requestId,
+    noteThread:{noteId:'project-note',discussionScope},timeoutMs:2000});
+  try{
+    const root=await ask('project'),a=await ask('task-a','task-a'),b=await ask('task-b','task-b');
+    assert.equal(new Set([root,a,b].map(r=>r.sourceSessionId)).size,3);
+    assert.equal((await ask('return-a','task-a')).sourceSessionId,a.sourceSessionId);
+    assert.equal((await ask('return-project')).sourceSessionId,root.sourceSessionId);
   }finally{await f.service.close()}
 });
 

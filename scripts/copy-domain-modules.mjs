@@ -8,4 +8,6 @@ export function copyDomainModules(root,build){
   mkdirSync(target,{recursive:true});
   for(const name of ['schedule-cleanup.mjs','rail-stop-name.mjs','travel-query.mjs','travel-timing.mjs','trip-map-link.mjs','travel-glyphs.mjs'])
     copyFileSync(join(root,'desktop/app',name),join(target,name));
+  mkdirSync(join(build,'scripts/runtime'),{recursive:true});
+  copyFileSync(join(root,'scripts/runtime/session-memory.mjs'),join(build,'scripts/runtime/session-memory.mjs'));
 }

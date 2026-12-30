@@ -1,5 +1,6 @@
 import {routeQuery} from '../../desktop/app/travel-query.mjs';
-import {sameTripOwner,tripTurns} from './tripContinuity';
+import {durationRole} from '../../desktop/app/travel-timing.mjs';
+import {activeTripFields,activeTripSeed,sameTripOwner,tripTurns} from './tripContinuity';
 import {retainedDays} from './tripRevisions';
 import type {TripPlan} from './tripPlan';
 import type {Studio,StudioTurn,StudioResult} from './travelStudio';
@@ -41,9 +42,10 @@ export function suggestBrief(seed:string,today=new Date()):TripBrief{
   // Distinguish the length of the trip from an individual activity, such as
   // “留一天去购物”。 Dates and explicit whole-trip counts take precedence.
   const spans=Array.from(seed.replace(new RegExp(calendar,'g'),' ').matchAll(/(?<![第0-9零一二两三四五六七八九十])([0-9零一二两三四五六七八九十]{1,3})\s*(?:天(?![后前])|日(?![期后前本]))/g))
-    .filter(m=>!/(?:留|留出|留给|抽|抽出|用|其中|拿出|花|空出|占用|加|多|少)(?:个|大约|约)?\s*$/.test(m.input!.slice(0,m.index)));
+    .filter(m=>durationRole(m.input!.slice(0,m.index),m.input!.slice(m.index!+m[0].length))!=='part');
   const span=spans.find(m=>/(?:全程|总计|一共|共|总共|旅行|计划|出游|过年去|春节去)\s*$/.test(m.input!.slice(0,m.index)))||spans[0];
   let days=span?numeric(span[1]):0;
+  let minimum=span&&durationRole(span.input!.slice(0,span.index),span.input!.slice(span.index!+span[0].length))==='minimum';
   let start='';
   if(date){
     let year=Number(date[1])||today.getFullYear();
@@ -51,11 +53,11 @@ export function suggestBrief(seed:string,today=new Date()):TripBrief{
     start=dateLabel(year,+date[2],+date[3]);
     if(start&&date[6]){
       const end=dateLabel(Number(date[4])||year+(date[5]&&+date[5]<+date[2]?1:0),Number(date[5])||+date[2],+date[6]);
-      if(end)days=(Date.parse(end)-Date.parse(start))/86400000+1;
+      if(end){days=(Date.parse(end)-Date.parse(start))/86400000+1;minimum=false}
     }
   }
   if(!(days>0&&days<=60))days=0;
-  const relative=seed.match(/(?:明年|今年|下个?|下下)?(?:春节|过年|新年|寒假|暑假|黄金周|国庆|五一|周末|春天|夏天|冬天|秋天|周[一二三四五六日]|[0-1]?\d月)/);
+  const relative=seed.match(/(?:(?<!\d)(?:20)?\d{2}\s*年\s*|明年|今年|下个?|下下)?(?:春节|过年|新年|寒假|暑假|黄金周|国庆|五一|周末|春天|夏天|冬天|秋天|周[一二三四五六日]|[0-1]?\d月)/);
   const people=seed.match(/(?:和|带(?:上|着)?|跟|陪)(?:我[的]?)?(?:家人|小孩|父母|爸妈|小朋友|孩子|老人|朋友|同事|伴侣|爱人|老婆|老公|女朋友|男朋友|闺蜜)/)?.[0]||
     seed.match(/(?:独自|自己一个人|一个人|独行|亲子|情侣|一家[三四五六]口|[0-9一二三四五六七八九十两]{1,3}(?:个?人|大[0-9一二三四五六七八九十两]小|位成人))/)?.[0]||'';
   const place=seed.replace(people,'').replace(date?.[0]||relative?.[0]||'','').replace(span?.[0]||'','');
@@ -73,7 +75,7 @@ export function suggestBrief(seed:string,today=new Date()):TripBrief{
     .replace(/(?:呢|怎样|怎么样|如何|几[处个]|一些|附近|周边)$/u,'').trim();
   const subject=first.match(/(?:想去|计划去|前往|飞往|飞到|去往|打算去|目的地[是为：:]?|去|到|在)\s*(?!拍|看|吃|找|泡|逛|坐|乘|体验|玩)([\p{L}\s·、]{1,34})/u)?.[1]||first;
   const destination=subject?.split(/有哪些|有什么|想|看看|看雪|泡温泉|滑雪|看火车|拍|玩|旅行|旅[游遊]|自由行|行程|攻略|度假|出发|待|赏雪|住|自驾|慢游|过年|观光|出游|安排|参展|出差|参加|出席|参会|拜访|开会|[，。]/)[0].replace(/的$|^(去|到|目的地|来一趟)/g,'').trim()||'';
-  const when=start?period(start,days):[relative?.[0],days?days+' 天':''].filter(Boolean).join(' · ')||date?.[0]||'';
+  const when=start&&!minimum?period(start,days):[start||relative?.[0],days?(minimum?'至少':'')+days+' 天':''].filter(Boolean).join(' · ')||date?.[0]||'';
   return {destination:destination.length<=24?destination:'',when,companions:people,start:start||undefined,days:days||undefined};
 }
 // Leave optional choices open, using the same values as the explicit “later”
@@ -114,10 +116,12 @@ export function tripWindow(studio:Studio,plan?:TripPlan):Pick<TripBrief,'start'|
 // Only a draft lookup may include its current, unanswered message. Other
 // readers still wait for a receipt before changing the provisional dates.
 export function tripBrief(studio:Studio,plan?:TripPlan,pending?:StudioTurn){
-  const info=studio.trip?{...studio.trip}:suggestBrief(studio.seed);
+  if(!activeTripFields(studio))studio={...studio,trip:undefined,dates:undefined};
+  const seed=activeTripSeed(studio);
+  const info=studio.trip?{...studio.trip}:suggestBrief(seed);
   if(!studio.trip){
-    const area=studio.turns.find(t=>t.id===studio.activePlanId)?.result?.shape.area;
-    const route=routeQuery(studio.seed);
+    const area=studio.turns.find(t=>t.id===studio.activePlanId&&sameTripOwner(studio,t))?.result?.shape.area;
+    const route=routeQuery(seed);
     if(area?.trim())info.destination=area.trim();
     else if(route)info.destination=route.join(' → ');
   }
@@ -125,7 +129,7 @@ export function tripBrief(studio:Studio,plan?:TripPlan,pending?:StudioTurn){
     const q=t.question;
     const festival=q.match(/20\d\d\s*年\s*(?:过年|春节|农历新年)(?:前后|期间)?(?:\s*[（(]\s*(?:1[0-2]|0?[1-9])\s*月\s*[）)])?/u);
     const flexible=!studio.trip?.when||/^(?:日期灵活|过年|春节|农历新年)(?:\s*·\s*\d+\s*天)?$/.test(studio.trip.when);
-    if(festival&&flexible&&!info.start&&!/如果|假如|可能|不去|[？?]/u.test(q))
+    if(festival&&flexible&&!info.start&&!info.when.includes('至少')&&!/如果|假如|可能|不去|[？?]/u.test(q))
       info.when=festival[0].replace(/\s+/g,'');
     if(q===studio.seed||/比如|举例|假如|如果|可能|要不要|还是|不去|不想|改天|改签/.test(q))continue;
     // A duration in its own clause can precede a question about one city.
@@ -143,7 +147,8 @@ export function tripBrief(studio:Studio,plan?:TripPlan,pending?:StudioTurn){
   }
   const start=plan?.schedule?.startDate||studio.dates?.start||info.start;
   const days=plan?.days.length||studio.dates?.days||info.days;
-  return {...info,start,days,when:start?period(start,days||1):info.when};
+  const exact=plan||studio.dates||!info.when.includes('至少');
+  return {...info,start,days,when:start&&exact?period(start,days||1):info.when};
 }
 
 export const nextProposal=(studio:Studio)=>{

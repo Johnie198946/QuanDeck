@@ -1,12 +1,13 @@
 {
   "name": "quandeck",
-  "version": "0.34.427",
+  "version": "0.34.428",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "test": "node scripts/test.mjs",
+    "memory:check": "node scripts/test.mjs --memory",
     "architecture:check": "node scripts/check-architecture.mjs",
     "preview": "vite preview",
     "format": "oxfmt",

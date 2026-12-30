@@ -2579,6 +2579,15 @@ function execute(
       break;
     }
     case "reopen": {
+      // Reopen is also used to transfer unfinished work. Only a business
+      // closeout seals the old executions. Do not erase the historical reply.
+      if(t!.status==='done'||t!.status==='cancelled'||!t!.workItemId&&s.tasks[t!.taskId]?.manualClosure) {
+        for(const session of Object.values(s.sessions)){
+          const run=session.runtime;
+          if(run?.purpose==='execution' && run.projectId===s.project.id && run.taskId===t!.taskId &&
+              (!t!.workItemId || run.workItemId===t!.workItemId))run.retiredOnReopen=true;
+        }
+      }
       if (!t!.workItemId) delete s.tasks[t!.taskId].manualClosure;
       fenceRun(c, t!, "重新打开");
       t!.status = "ready";

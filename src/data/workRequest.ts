@@ -2,7 +2,7 @@ import {researchContext,researchStep,type ResearchCommand} from './researchOutli
 import {discussionStage,outlineStage,routeRequest} from './requestRouting';
 import {outlineExcerpt,studyLens} from './requestMethods';
 import {currentProduction,productionContext} from './workProduction';
-import {turnScope} from './projections/conversationMemory';
+import {priorRequirements,turnScope} from './projections/conversationMemory';
 import {documentImpact} from './projections/documentImpact';
 import {photoContext} from './photoBrief';
 import {missedContinuation} from './noteContinuation';
@@ -94,7 +94,7 @@ export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string
  if(parts.length>11100)throw Error('所选摘录、表格和选段较长，请先减少参考材料。');
  const channel=editionChannel(action)??extras.channel;
  const reuse=extras.decision?.reuse??usesLastAnswer(question);
- const complete=studio.turns.filter(t=>!t.workspace&&t.result&&!t.error&&!t.stopped&&!missedContinuation(t));
+ const complete=studio.turns.filter(t=>!t.workspace&&t.result&&!t.error&&!t.stopped&&!t.dismissed&&!missedContinuation(t));
  // A direct follow-up may cite the last check while its evidence is current.
  // Keep these opinions out of unrelated work and durable project memory.
  const last=complete.at(-1);
@@ -118,6 +118,12 @@ export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string
  const data=[parts,onlyDraft?'根据上一版草稿改写。':'已有小节 '+paper.blocks.filter(b=>b.type==='h').map(b=>b.text).join(' / ').slice(0,370)];
  const remainingRoom=()=>Math.max(0,max-50-data.join('\n').length);
  let remaining=remainingRoom();
+ if(!localEdit&&!onlyDraft&&!noteAction&&remaining>1800){
+   const earlier=priorRequirements(replies.slice(0,-5).filter(t=>t.memoryInput&&!t.direct&&!t.memoryOmitted&&!t.dismissed&&
+     !t.reference&&!t.imageCount&&!t.media&&!t.impact&&!t.originalId&&t.feedback!=='down'&&!t.work?.refs?.length&&!t.work?.remarks?.length&&
+     !t.work?.feedback&&!t.work?.guided&&t.work?.action!=='review'&&(!channel||!turnChannel(t)||turnChannel(t)===channel)));
+   if(earlier){data.push(earlier);remaining=remainingRoom()}
+ }
  const inherited=studio.work.sourceNote;
  if(isEdition(action)&&inherited?.links?.length){
    const links=inherited.links.map((l,i)=>JSON.stringify([i+1,l.title,l.url]));

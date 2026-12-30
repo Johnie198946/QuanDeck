@@ -176,10 +176,14 @@ export function ProjectMemoryDialog({snapshot:initial,taskId,onClose}:{snapshot:
           <h3>关联会话 · {project.notebookMemory.conversations.length}</h3>
           {project.notebookMemory.conversations.map(row=><details key={row.noteId+':'+row.turnId}>
             <summary className="qm-ctx-line"><span>
-              <strong>{row.review?'待核对 · ':''}{row.request}</strong>
+              <strong>{row.unanswered?'未答 · ':''}{row.review?'待核对 · ':''}{row.request}</strong>
               <small className="qm-ctx-summary">{snapshot.projectPlanning?.subprojects?.find(s=>s.id===row.sub)?.name||project.name} · {new Date(row.at).toLocaleString()}</small>
             </span><Icon name="chevron-down" size={15}/></summary>
-            <p className="qm-ctx-muted">{row.suggestion?'未确认建议 · '+row.suggestion:'本轮只保留了用户要求。'}</p>
+            {row.replies?.map((reply,i)=><p className="qm-ctx-muted" key={i}>用户补充 · {reply}</p>)}
+            <p className="qm-ctx-muted">{row.unanswered?'已记录要求，尚无完成回执。':row.receipt?
+              [row.receipt.clarification?'需要补充信息':'原笔记有答复',row.receipt.places?row.receipt.places+' 处候选':'',
+                row.receipt.days?row.receipt.days+' 天建议':'','不代表已预订或验收'].filter(Boolean).join(' · '):
+              row.suggestion?'未确认建议 · '+row.suggestion:'本轮只保留了用户要求。'}</p>
           </details>)}
         </section>}
         <button type="button" className="qm-ctx-jump" onClick={()=>change('tasks')}>查看全部任务交接 <Icon name="arrow-right" size={15}/></button>

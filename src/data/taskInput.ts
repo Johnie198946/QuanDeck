@@ -7,6 +7,7 @@ import { latestAttempt } from './orchestration';
 import { sessionView } from './derive';
 import { reviewWaitPresentation } from './reviewWaitPresentation';
 import { taskExecutionPresentation } from './taskExecutionPresentation';
+import { taskSessionMemory } from './sessionHistory';
 
 export interface TaskInputDraft { schema: 'quandeck.task-input.v1'; id: string; text: string; attachments?: OutputAttachment[] }
 type DraftStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -49,6 +50,7 @@ export function clearTaskInputDraft(storage: DraftStorage, key: string, submitte
 export function canReplyToTask(snapshot: Snapshot, session: Session): boolean {
   const runtime = session.runtime;
   if (!runtime?.runId || runtime.controlPending || !['waiting_reply', 'paused', 'failed'].includes(session.status)) return false;
+  if (runtime.purpose==='execution' && taskSessionMemory(snapshot,runtime.taskId,runtime.workItemId,session)!=='task') return false;
   if (session.dispatchPhase && session.dispatchPhase !== 'acknowledged') return false;
   if (runtime.handedOffTo && snapshot.sessions[runtime.handedOffTo]?.dispatchPhase !== 'rejected') return false;
   if (Object.keys(runtime.requests ?? (runtime.request ? { [runtime.request.id]: runtime.request } : {})).length) return false;

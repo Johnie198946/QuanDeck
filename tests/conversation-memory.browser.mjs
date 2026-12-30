@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 import {examples,exerciseAssociations} from './fixtures/linked-conversations.mjs';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({locale:'zh-CN',viewport:{width:1390,height:870}});
 const key='quandeck.personal-knowledge.v1';
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
+assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/);
+await withIsolatedPage({locale:'zh-CN',viewport:{width:1390,height:870}},async page=>{
 const errors=[];
 page.on('pageerror',e=>errors.push(e.message));
 page.setDefaultTimeout(8500);
@@ -28,4 +28,5 @@ try{
   console.error((await page.locator('body').innerText()).slice(0,440));
   if(process.env.QUANDECK_UI_OUTPUT)await page.screenshot({path:process.env.QUANDECK_UI_OUTPUT+'/conversation-error.png'});
   throw e;
-}finally{await browser.close()}
+}
+});

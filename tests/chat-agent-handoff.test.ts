@@ -41,6 +41,14 @@ note.turns=[...Array.from({length:15},(_,i)=>row('提问'+i,'新答复')),back];
 const limited=studioChatHandoff(note,back)!;
 assert.equal(limited.match(/新答复/g)?.length,6);
 assert.doesNotMatch(limited,/提问8/);
+note.turns=[row('必须保留编号','PRIVATE_OLD_SUGGESTION',{memoryInput:true}),
+  row('禁止引用 PRIVATE_OTHER_BRANCH','PRIVATE_OTHER',{memoryInput:true,memoryScope:scopeKey({...owner,sub:'blue'})}),
+  row('必须忽略 PRIVATE_WITHDRAWN','PRIVATE',{memoryInput:true,dismissed:true}),
+  ...Array.from({length:19},(_,i)=>row('提问'+i,'新答复')),back];
+const handed=studioChatHandoff(note,back)!;
+assert.match(handed,/必须保留编号/);
+assert.doesNotMatch(handed,/PRIVATE/);
+assert.equal(handed.match(/新答复/g)?.length,6);
 note.turns=[...Array.from({length:8},()=>row('内容'.repeat(900),'正文'.repeat(900))),back];
 assert(studioChatHandoff(note,back)!.length<6700);
 const travel:Studio={...note,kind:'travel',membershipRevision:2,briefRevision:5};
@@ -65,6 +73,11 @@ const project=[message('议程','先进行实地演示'),message('项目外','PR
 assert.equal(sameDiscussion(end,project[1]),false);
 assert.match(projectChatHandoff(project,end)!,/先进行实地演示.*暂停.*unanswered/);
 assert.doesNotMatch(projectChatHandoff(project,end)!,/PRIVATE|请继续/);
+const history=[message('必须沿用蓝色封面','PRIVATE_OLD_SUGGESTION',{memoryInput:true}),
+  message('预算 PRIVATE_OTHER_TASK','PRIVATE',{memoryInput:true,scope:{taskId:'other'}}),
+  ...Array.from({length:12},(_,i)=>message('补充'+i,'建议')),end];
+assert.match(projectChatHandoff(history,end)!,/必须沿用蓝色封面/);
+assert.doesNotMatch(projectChatHandoff(history,end)!,/PRIVATE/);
 delete end.agentConnectionId;
 assert.equal(projectChatHandoff(project,end),undefined);
 console.log('PASS explicit A → B → A, project and travel scopes, latest progress, direct, local and private exclusions, bounded history');

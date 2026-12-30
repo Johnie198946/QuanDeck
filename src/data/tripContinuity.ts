@@ -1,7 +1,7 @@
 import type {Studio,StudioPlace,StudioTurn} from './travelStudio';
 import type {TripPlan} from './tripPlan';
 import {clockMinutes,timeWindow,travelDay} from './travelTime';
-import {hasSecret} from './chat/privacy';
+import {hasSecret,isLocalOnly} from './chat/privacy';
 
 // Collection words alone never expand a travel conversation to every project.
 // Explicit history, named projects and local-only commands keep their own scope.
@@ -39,6 +39,31 @@ export function sameTripRequest(s:Studio,t:StudioTurn){
   return sameTripOwner(s,t)&&(t.basedOnBrief===undefined||t.basedOnBrief===(s.briefRevision??0));
 }
 
+// Treat an actual calendar date as a date, not as a phone number. The test
+// for any remaining number/contact still applies to the entire excerpt.
+export function privateTripText(text:string){
+  const masked=text.replace(/(?<!\d)(?:19|20)\d{2}-\d\d-\d\d(?!\d)/gu,
+    date=>travelDay(date,0)===date?'#':date);
+  return /@|https?:|订单号|护照|身份证|联系人|电话|手机号|(?:\d[- ]?){7}/iu.test(masked);
+}
+
+// First input, confirmed form and messages are separate sources. An edit to
+// the form in a new project must not reassign the previous project's seed.
+export function activeTripSeed(s:Studio){
+  const owner=s.seedOwner??s.turns.find(t=>t.question===s.seed&&t.tripOwner)?.tripOwner;
+  return (owner===undefined?!s.membershipRevision:owner===tripOwner(s))&&
+    !hasSecret(s.seed)&&!isLocalOnly(s.seed)&&!outsideTrip(s.seed)?s.seed:'';
+}
+export function activeTripFields(s:Studio){
+  return s.inputOwner===undefined?!s.membershipRevision:s.inputOwner===tripOwner(s);
+}
+export function tripUserInput(s:Studio,t:StudioTurn,includeSavedIdeas=false){
+  return sameTripOwner(s,t)&&!t.memoryOmitted&&!t.direct&&!t.workspace&&!t.workspaceContent&&
+    !t.operation&&!priorEditorChange(t)&&!t.reference&&!t.work&&!t.impact&&!t.originalId&&
+    !t.dismissed&&(!t.stopped||includeSavedIdeas&&t.mode==='ideas'&&!!t.candidates)&&!t.bookingFor&&!t.media&&!t.imageCount&&(!t.channel||t.channel==='travel')&&
+    !hasSecret(t.question)&&!isLocalOnly(t.question)&&!outsideTrip(t.question);
+}
+
 // Older editor versions synthesized a source request even for a time edit.
 // Only the complete legacy template on a saved, unresolved consultation is
 // eligible. Never strip a source request from newly entered free text.
@@ -53,13 +78,13 @@ export function priorEditorChange(turn:StudioTurn):import('./tripOperations').Tr
 // early constraints even after many batches of “more”. No assistant text,
 // selections, private annotations, workspace history or prior destination.
 export function tripTurns(studio:Studio,pending?:StudioTurn){
-  return studio.turns.filter(t=>sameTripOwner(studio,t)&&!t.operation&&!priorEditorChange(t)&&!t.workspace&&!t.reference&&!t.work&&!t.dismissed&&!t.stopped&&
-    !t.error&&(!t.channel||t.channel==='travel')&&t.mode!=='write'&&t.mode!=='pictures'&&t.mode!=='explore'&&
+  return studio.turns.filter(t=>tripUserInput(studio,t)&&
+    !t.error&&t.mode!=='write'&&t.mode!=='pictures'&&t.mode!=='explore'&&
     t.mode!=='flights'&&(!studio.fromExisting||t.mode!=='note')&&
     ((t.basedOnBrief??0)===(studio.briefRevision??0)||t.tripDestination&&t.tripDestination===studio.trip?.destination||
       !studio.trip&&!!studio.dates)&&!!(t.result||t.candidates||t.dialogue&&t.outline?.catalog?.outline||
         t===pending&&t===studio.turns.at(-1))&&
-    !hasSecret(t.question)&&!outsideTrip(t.question)&&!/^再推荐(?:\s*\d+\s*处|一批|一些)没看过的地点|^(更多|换一批|还有吗)[？?。!！]*$/u.test(t.question));
+    !/^再推荐(?:\s*\d+\s*处|一批|一些)没看过的地点|^(更多|换一批|还有吗)[？?。!！]*$/u.test(t.question));
 }
 const preference=/想|喜欢|偏好|感兴趣|爱|希望|想要|想看|想吃|想逛|必去|一定|优先|也要|还要|更爱|偏爱|为主|改成|保留|取消|不[想去看吃要用]|别[去排忘]|避免|只[去要看逛吃住]|少走|慢|休息|预算|自理|同行|带着|亲子|忌口|过敏|不耐受|素食|清真|吃素|不辣|无障碍|人均|每晚|安静|口味|allerg|vegetarian|vegan|halal/i;
 const condense=(s:string,n=180)=>s.trim().replace(/\s+/g,' ').slice(0,n);
@@ -76,7 +101,7 @@ export function mentionsTripDay(question:string,index:number,date:string){
 // Omit bodies, raw provider output, contact details, addresses and booking IDs.
 export function ideaItinerary(plan:TripPlan|undefined,places:StudioPlace[],question:string){
   if(!plan?.days.some(d=>d.items.length))return '';
-  const clean=(s?:string)=>s&&!hasSecret(s)&&!/@|https?:|(?:\d[- ]?){7}/i.test(s)?condense(s,36):'';
+  const clean=(s?:string)=>s&&!hasSecret(s)&&!privateTripText(s)?condense(s,36):'';
   const byKey=new Map(places.map(p=>[p.key,p]));
   const rows=plan.days.flatMap((d,i)=>{
     if(!d.items.length)return [];
@@ -90,7 +115,7 @@ export function ideaItinerary(plan:TripPlan|undefined,places:StudioPlace[],quest
       const title=clean(t.title);
       const anchor=ride?[clean(j.from),clean(j.to)].filter(Boolean).join('→'):
         p?[clean(p.region),clean(p.name)].filter(Boolean).join(' '):clean(j?.to);
-      const fixed=t.confirmedBooking?'已订':t.timeLocked?'锁定':'';
+      const fixed=[t.confirmedBooking&&'已订',t.timeLocked&&'锁定'].filter(Boolean).join('且');
       const place=anchor&&title!==anchor?anchor:'';
       if(!title&&!place&&!fixed)return [];
       const label=[timeWindow(t,''),title,place,fixed].filter(Boolean).join(' ');
@@ -117,10 +142,41 @@ export function ideaItinerary(plan:TripPlan|undefined,places:StudioPlace[],quest
   }).join('\n');
 }
 /** Only include replies the provider acknowledged, scoped like the original message. */
-function userStatements(t:StudioTurn){
+export function userStatements(t:StudioTurn){
   const replies=t.dialogue?(t.result??t.candidates)?.answers:undefined;
   return [t.question,...(Array.isArray(replies)?replies:[])
-    .map(a=>a?.answer).filter(s=>typeof s==='string'&&s.trim()&&!hasSecret(s)&&!outsideTrip(s))];
+    .map(a=>a?.answer).filter(s=>typeof s==='string'&&s.trim()&&!hasSecret(s)&&!isLocalOnly(s)&&!outsideTrip(s))];
+}
+// Project only authored travel inputs. Do not carry arbitrary successful
+// provider answers or an old ticket query with no recorded author scope.
+export function tripEvidence(studio:Studio,skip?:string){
+  return studio.turns.filter(t=>t.id!==skip&&tripUserInput(studio,t)&&sameTripRequest(studio,t)&&
+    (!t.tripDestination||t.tripDestination===studio.trip?.destination)&&
+    (t.mode==='flights'?t.memoryInput||t.tripOwner:['ideas','consult','plan'].includes(t.mode))&&
+    !!(t.result||t.candidates||t.memoryInput&&(t.error||t!==studio.turns.at(-1)))).flatMap(userStatements);
+}
+const requirement=/至少|最多|不超过|不得|必须|过敏|忌口|无障碍|年假|请假|往返|单程|预算|不吃|不能|不要|禁止|改为|改成|取消|回程|返程|出发|起飞|落地|回来|休息|返航|到达|放假|假期|同行|留.{0,4}天/u;
+// Share relevant clauses across capabilities, not the agent's fare answer,
+// provider filters, payment details or a transcribed external instruction.
+export function tripRequirements(studio:Studio,skip?:string){
+  const rows=tripEvidence(studio,skip).flatMap(text=>text.split(/[，,。；;！!\n]/u)).map(s=>s.trim()).filter(s=>
+    s.length<=240&&requirement.test(s)&&!/[?？]|订单|证件/iu.test(s)&&!privateTripText(s));
+  // Last occurrence wins. Keep later corrections after any original wording.
+  return [...new Set(rows.reverse())].reverse();
+}
+export function requirementSummary(studio:Studio){
+  const rows=tripRequirements(studio);
+  if(!rows.length)return '';
+  const kept:string[]=[];
+  let size=0;
+  for(const row of [...rows].reverse()){
+    if(size+row.length+1>1800)break;
+    kept.unshift(row);
+    size+=row.length+1;
+  }
+  if(kept.length<rows.length&&kept.length)kept[0]=rows[0];
+  return '用户跨步骤的条件摘录，按先后排列。以最新明确更正为准，不代表已执行或授权。'+
+    (kept.length<rows.length?'部分条件超长未列出，操作前回查原文。':'')+'\n'+kept.join('\n');
 }
 export function tripStatements(studio:Studio){
   return tripTurns(studio).flatMap(userStatements);
@@ -137,6 +193,7 @@ export function tripMemory(studio:Studio,places:StudioPlace[]=[]){
   const recent=places.slice(0,15).map(p=>p.kind).filter(Boolean);
   const chosen=places.filter(p=>studio.favorites.includes(p.key));
   return [
+    requirementSummary(studio),
     prior.length&&'本次旅行中用户先后补充的条件与偏好（原话摘录，冲突时以后说的为准）：\n'+prior.join('\n'),
     chosen.length&&'本次已收藏：'+chosen.map(p=>p.name).join('、').slice(0,800),
     recent.length&&'近期已展示的类型：'+recent.join('、').slice(0,300),
@@ -149,5 +206,5 @@ export function tripOwner(studio:Studio){
     ...(studio.membershipRevision?[studio.membershipRevision]:[])]);
 }
 export function sameTripOwner(studio:Studio,turn:StudioTurn){
-  return turn.tripOwner===undefined||turn.tripOwner===tripOwner(studio);
+  return turn.tripOwner===undefined?studio.kind!=='travel'||!studio.membershipRevision:turn.tripOwner===tripOwner(studio);
 }

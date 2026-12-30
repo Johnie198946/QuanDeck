@@ -7,7 +7,7 @@ import {scopeKey} from './workNote';
 export function asksToContinue(text:string){
   if(typeof text!=='string'||text.length>80)return false;
   const command=text.replace(/\s+/gu,'').replace(/[。.!！]+$/u,'');
-  return /^(?:continue|retry)$/iu.test(command)||
+  return /^(?:continue|retry|继续上一条|接着上一条)$/iu.test(command)||
     /^(?:请你?|麻烦你?)?(?:帮我)?(?:再?(?:继续|接着)(?:(?:上次|之前|刚才|刚刚|上一轮|上一个|上面)(?:的)?)?(?:任务|问题|请求|分析|研究|梳理|整理|处理|回答|说|写|做|来|生成|发送)?|重试|再试(?:一次|一下)|重新发送|重新生成)吧?$/u.test(command);
 }
 

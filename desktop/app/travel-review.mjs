@@ -1,4 +1,4 @@
-import {dayTiming,travelPace} from './travel-timing.mjs';
+import {dayTiming,durationRole,travelPace} from './travel-timing.mjs';
 import {reviewSources} from './travel-review-sources.mjs';
 // Domain-independent reconciliation. This module has no named destinations or prefilled times.
 import {photoWindow,waitingInfo,railPhotoVisit,stationPhotoWindow,descentRisk,photoReturn} from './travel-window.mjs';
@@ -45,6 +45,9 @@ export function requestedDays(text){
    const n=number(m[1]);
    if(n<1||n>60||!Number.isInteger(n))continue;
    const before=line.slice(0,m.index).split(/[，。；？！,.!?;]/).at(-1),after=line.slice(m.index+m[0].length);
+   const role=durationRole(before,after);
+   if(role==='part')continue;
+   if(role==='minimum'){options.push({n,priority:2});continue}
    const explicit=/(?:总共|一共|全程|共计|合计|只有|就去|行程|改为|改成|缩为|压缩到|增加到|延长至|共|^安排)\s*(?:安排|计划|是|玩|去|有|为|到)?\s*$/.test(before);
    if(!explicit&&!/(?:旅行|过年去|行程|游玩)$/.test(before)&&/(?:其中|留|购物|腾|空|分给|花|用|拿出|安排|给|专门|剩余|至少|最多|每隔|提前|停留|住|外加).{0,7}$/.test(before))continue;
    if(!explicit&&n===1&&!/日游|日行程/.test(m[2])&&!/只(?:去|玩|有|待)$/.test(before)&&!/^(?:行程|游|旅行|攻略)/.test(after))continue;

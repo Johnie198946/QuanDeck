@@ -852,6 +852,7 @@ test('admit only attributable photographs and discard tracking, navigation, repe
 });
 test('whole duration differs from time set aside for one experience or a follow-up about a single day',()=>{
   for(const [s,n] of [['十一天，最后留两天购物',11],['看雪，留个一天去东京购物，过年去11天。',11],
+    ['请三天年假凑够至少十二天，奈良留两天',12],['请3天年假，留两天购物',0],['至少住两天',0],
     ['第11天安排',0],['玩六天，拍车两天',6],['腾一天逛街',0],['有2天拍照，全程九天',9],
     ['全程7天\n已选日期 2030-01-01 起 5 天\n留2天去看海',5],['共7天\n改成三天',3],['一日游',1]])assert.equal(requestedDays(s),n,s);
 });
@@ -1558,6 +1559,16 @@ test('unprofiled train changes retain a bounded public lookup even when all 24 c
   await publicStops({area:'東山県',places,profiles:[],days:[{events:[transfer]}],legs:[]},[],true,japanStation,
     new AbortController().signal,async(name,rail)=>{if(rail)query.push(name);return []});
   assert.deepEqual(query,['北山駅','東沢駅']);
+});
+
+test('a temporary discovery reaches the adapter without a durable note binding',async()=>{
+  const requests=[];
+  await composeStudio({...input('ideas','古镇怎么玩'),revision:1,discovery:true,dialogue:true},deps(async req=>{
+    requests.push(req);
+    return success(req,{area:'古镇',picks:[['夜市','散步','古镇','市集','Night Market']]});
+  },{trip:true}));
+  assert.ok(requests.length);
+  assert.ok(requests.every(row=>row.noteThread.temporary===true));
 });
 
 test('More sends the user request once and leaves research, card count and order to the same Agent',async()=>{

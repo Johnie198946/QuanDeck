@@ -4,6 +4,7 @@ import { materialId, type ChatMaterial } from './chatMaterials';
 import type { ChatNote, ProjectChatTurn } from '../../src/data/projectChatRecords';
 export type { ChatNote, ProjectChatTurn, ChatReply } from '../../src/data/projectChatRecords';
 import { analysisNoteId } from './projectAnalysisNotes';
+import {hasSecret,isLocalOnly} from '../../src/data/chat/privacy';
 
 export function chatHistory(note?: KnowledgeNote): ProjectChatTurn[] {
   return (note as ChatNote | undefined)?.projectAnalysisChat ?? [];
@@ -18,6 +19,9 @@ function write(projectId: string, change: (rows: ProjectChatTurn[],note:ChatNote
   });
 }
 export function beginChatTurn(projectId: string, turn: ProjectChatTurn, previous?: ProjectChatTurn) {
+  // Mark the saved attempt, never an unsent draft or an old interrupted turn.
+  if(turn.status==='working'&&!isLocalOnly(turn.question)&&!hasSecret(turn.question))
+    turn={...turn,memoryInput:true};
   return write(projectId, (rows,note) => {
     const index = rows.findIndex(row => row.id === turn.id);
     if (previous) {

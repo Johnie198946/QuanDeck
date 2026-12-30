@@ -218,7 +218,8 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
           draft?'itinerary-draft':progressive?'itinerary-check':ideas?'travel-ideas':mode==='flights'?'flights':writing?'studio-'+writing:trip?'travel-consult':undefined;
         const inApp=photoBrief||!!input.work&&(input.work.adviceOnly===true||['briefing','management','study','review','draft','rewrite'].includes(input.work.action));
         const outgoing={...request,reportSentPrompt:true,...(channel||scopedWriting||inApp)&&{
-          noteThread:{...request.noteThread,...channel&&{channel},...dialogue&&!references&&{dialogueScope},...(scopedWriting||photoBrief)&&{scopedWriting:true},...inApp&&{inApp:true}}},
+          noteThread:{...request.noteThread,...channel&&{channel},...dialogue&&!references&&{dialogueScope},
+            ...input.discovery===true&&{temporary:true},...(scopedWriting||photoBrief)&&{scopedWriting:true},...inApp&&{inApp:true}}},
           ...images?.length&&{noteImages:images}};
         let receipt,lastPreview,source;
         const observe=dialogue||mode==='note'||mode==='write'||!!interpret&&!trip;
