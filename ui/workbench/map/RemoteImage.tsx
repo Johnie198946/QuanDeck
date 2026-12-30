@@ -1,12 +1,11 @@
 import {useEffect,useRef,useState} from 'react';
 import {desktopHost} from '../../../src/integration/desktop';
-import {atlasCover,createAtlasPreviews} from '../../../src/data/placePreview';
+import {atlasCover} from '../../../src/data/placePreview';
+import {createAtlasThumbnails} from '../../../src/data/maps/atlasThumbnails';
 import {publicImageLink} from '../../../src/data/publicImageLink';
 import type {ViewPhoto} from '../studio/placeCovers';
 
-// The same verified cover can appear in chat and in the grid. Share the
-// native thumbnail read and only use the remote URL if that read fails.
-const previews=createAtlasPreviews();
+const readAtlas=createAtlasThumbnails(async url=>await desktopHost()?.travelPicture?.(url)??'');
 const thumbnails=new Map<string,Promise<string>>();
 function thumbnail(url:string){
   const prior=thumbnails.get(url);
@@ -27,20 +26,23 @@ export function RemoteImage({photo,alt,full,fail,cover,onReady,dialogue,shared,s
   const atlas=!!(shared&&!full&&!photo.cached&&!photo.google&&url&&url===photo.url&&atlasCover(url)&&desktopHost()?.travelPicture);
   const [rescue,load]=useState<string|undefined>(()=>(photo.cached&&!full||atlas)?undefined:'');
   const [ready,show]=useState(false);
+  const attempt=useRef<ReturnType<typeof readAtlas>|undefined>(undefined);
+  useEffect(()=>{
+    if(!atlas||!cover||!url)return;
+    // Starting HTTPS changes the source, not the lifetime of the read.
+    const read=readAtlas(url,load,()=>failure.current());
+    attempt.current=read;
+    return ()=>{read.close();attempt.current=undefined};
+  },[atlas,cover,url]);
   useEffect(()=>{
     if(!url){fail();return}
-    if(rescue!==undefined||atlas&&!cover)return;
-    // The desktop catalogue connection is already warm. Wait for visible
-    // covers only, and fall back to HTTPS if the native read stalls.
-    const cached=atlas&&previews.get(url);
-    if(cached){load(cached);return}
+    if(atlas||rescue!==undefined)return;
     let live=true;
-    const timer=atlas?setTimeout(()=>{live=false;load('')},1800):undefined;
     const task=thumbnail(url);
-    if(task)void task.then(data=>{if(live){clearTimeout(timer);load(data||'')}});
-    else {clearTimeout(timer);load('')}
-    return ()=>{live=false;clearTimeout(timer)};
-  },[url,rescue,atlas,cover]);
+    if(task)void task.then(data=>{if(live)load(data||'')});
+    else load('');
+    return ()=>{live=false};
+  },[url,rescue,atlas]);
   // Keep fast originals. If the publisher stalls, Chat and Ideas share
   // one native thumbnail request. Never replace a photo already displayed.
   useEffect(()=>{
@@ -52,15 +54,15 @@ export function RemoteImage({photo,alt,full,fail,cover,onReady,dialogue,shared,s
     return ()=>{live=false;clearTimeout(timer)};
   },[url,cover,shared,atlas,full,ready,rescue]);
   useEffect(()=>{
-    if(!cover||ready)return;
+    if(!cover||ready||atlas)return;
     const timer=setTimeout(()=>failure.current(),dialogue?45000:6000);
     return ()=>clearTimeout(timer);
-  },[url,ready,cover,dialogue]);
+  },[url,ready,cover,dialogue,atlas]);
   if(!url||rescue===undefined)return null;
   // The public Commons CDN may set its own cookies. Never send those back
   // from the reader, even when the user cycles through the whole album.
   const anonymous=/^https:\/\/(?:thumb|upload)\.wikimedia\.org\//.test(url);
-  return <img loading={full||cover?'eager':'lazy'} decoding="async" referrerPolicy="no-referrer"
+  return <img key={atlas&&rescue?'thumbnail':'original'} loading={full||cover?'eager':'lazy'} decoding="async" referrerPolicy="no-referrer"
     crossOrigin={anonymous?'anonymous':undefined} alt={alt}
     src={rescue||url} data-ready={ready||undefined} onLoad={e=>{
       const {naturalWidth:w,naturalHeight:h}=e.currentTarget;
@@ -68,19 +70,14 @@ export function RemoteImage({photo,alt,full,fail,cover,onReady,dialogue,shared,s
       // Keep full gallery, chat and shared catalogue checks unchanged.
       const small=searchThumb&&photo.google&&!full&&!dialogue;
       if(w*h>48000000||(small?w<64||h<48:dialogue?w<200||h<120:w<150||h<96)){
-        if(atlas&&rescue){previews.remove(url);load('')}else fail();
+        if(atlas)attempt.current?.broken(rescue);else fail();
         return;
       }
-      if(atlas&&rescue&&!previews.get(url))previews.put(url,rescue);
+      if(atlas&&!attempt.current?.decoded(rescue))return;
       show(true);onReady?.();
     }} onError={()=>{
       if(atlas){
-        if(rescue){previews.remove(url);load('')}
-        else {
-          const pending=thumbnails.get(url);
-          if(pending)void pending.then(data=>data?load(data):fail());
-          else fail();
-        }
+        attempt.current?.broken(rescue);
         return;
       }
       const host=desktopHost();

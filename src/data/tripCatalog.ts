@@ -78,7 +78,7 @@ function catalogMatch(row:AtlasRow,places:StudioPlace[]){
 
 export type CatalogBatch={
   fresh:StudioPlace[];known:StudioPlace[];nextPage?:number;resumeTarget?:number;
-  city?:string;around?:string;filtered?:boolean;unavailable?:boolean;unrecognized?:boolean;
+  city?:string;around?:string;filtered?:boolean;unavailable?:boolean;issue?:AtlasReply['issue'];unrecognized?:boolean;
 };
 
 export async function searchCatalog(question:string,area:string,places:StudioPlace[],read:AtlasReader|undefined,
@@ -86,8 +86,10 @@ export async function searchCatalog(question:string,area:string,places:StudioPla
   if(prior&&prior.nextPage===undefined&&!prior.unavailable)return prior;
   const freshPlaces=[...prior?.fresh??[]],known=[...prior?.known??[]];
   let page=prior?.nextPage??0;
-  const target=prior?.resumeTarget??freshPlaces.length+6;
-  let batch:CatalogBatch={...prior,fresh:freshPlaces,known,unavailable:false};
+  // Fill the initial pane across known results. On scroll, stop at the
+  // first useful page so an excluded row cannot double the photo burst.
+  const target=prior?.resumeTarget??(freshPlaces.length?freshPlaces.length+1:6);
+  let batch:CatalogBatch={...prior,fresh:freshPlaces,known,unavailable:false,issue:undefined};
   // Skip seen-only pages. Bound the work of one gesture even if the
   // service keeps repeating a full page, without truncating the search.
   for(let reads=0;reads<6&&active();reads++){
@@ -95,7 +97,7 @@ export async function searchCatalog(question:string,area:string,places:StudioPla
     if(!active())break;
     const {nextPage}=reply;
     if(reply.unavailable||nextPage!==undefined&&(!Number.isSafeInteger(nextPage)||nextPage!==page+1)){
-      return {...batch,nextPage:page,unavailable:true,resumeTarget:target};
+      return {...batch,nextPage:page,unavailable:true,issue:reply.issue,resumeTarget:target};
     }
     if(reply.unrecognized)return {...batch,unrecognized:true};
     for(const row of reply.rows){

@@ -110,8 +110,9 @@ test('restore exact saved rows without changing the original answer or accepting
   assert.deepEqual(await restoreTripCards({...input,requestId:'other'},()=>saved,fixtureCatalog),{rows:[]});
 });
 
+const stopNames=['浅草寺','白川乡','高山阵屋','清水寺','东大寺','宫川朝市','道顿堀','伏见稻荷大社','祇园','金阁寺','大阪城','东京塔','上野公园','岚山','奈良公园','雷门','通天阁'];
+
 test('a failed shard cannot discard completed public stops or exceed the concurrency budget',async()=>{
-  const names=['浅草寺','白川乡','高山阵屋','清水寺','东大寺','宫川朝市','道顿堀','伏见稻荷大社','祇园','金阁寺','大阪城','东京塔','上野公园','岚山','奈良公园','雷门','通天阁'];
   const calls=[];
   let live=0,peak=0;
   const catalog={async search(keys,...rest){
@@ -121,7 +122,7 @@ test('a failed shard cannot discard completed public stops or exceed the concurr
     if(index===2)throw Error('sample network failure');
     return fixtureCatalog.search(keys,...rest);
   }};
-  const stops=names.map((n,i)=>['p'+i,n,'日本']);
+  const stops=stopNames.map((n,i)=>['p'+i,n,'日本']);
   const rows=await lookupStops(catalog,stops,new AbortController().signal);
   assert(rows.length>0);
   assert(peak>=2&&peak<=3);
@@ -131,4 +132,20 @@ test('a failed shard cannot discard completed public stops or exceed the concurr
   const before=calls.length;
   assert.deepEqual(await lookupStops(catalog,stops,stop),[]);
   assert.equal(calls.length,before);
+});
+
+test('a refusal stops queued stop lookups but keeps verified matches already in flight',async()=>{
+  const stops=stopNames.map((name,i)=>['p'+i,name,'日本']);
+  for(const [status,issue] of [[401,'denied'],[403,'denied'],[429,'limited']]){
+    const calls=[],partial=[];
+    const catalog={async search(keys,...args){
+      if(calls.push(keys)===2)throw Object.assign(Error('refused'),{status});
+      await tick();
+      return fixtureCatalog.search(keys,...args);
+    }};
+    const rows=await lookupStops(catalog,stops,new AbortController().signal,undefined,reason=>partial.push(reason));
+    assert.equal(calls.length,3);
+    assert(rows.some(row=>row.name==='高山阵屋'));
+    assert.deepEqual(partial,[issue]);
+  }
 });

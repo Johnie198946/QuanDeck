@@ -139,8 +139,10 @@ export function useCatalogSearch(Tile:ComponentType<{place:StudioPlace}>){
     {search.loading?(batch?<div className="qds-catalog-tail"><LoadingState size="inline">正在加载更多地点</LoadingState></div>:
       <LoadingState>正在查找地点</LoadingState>):
       search.issue||batch?.unavailable?<div className={batch?.fresh.length?'qds-catalog-tail qds-meta':'qds-empty'} role="status">
-        <p>{search.issue||'暂时连不上地点库'}</p>
-        {batch?.unavailable&&<button type="button" className="qds-action" onClick={resume}>重试</button>}
+        <p>{search.issue||(batch?.issue==='denied'?'地点库未允许本次查询':
+          batch?.issue==='limited'?'地点查询过于频繁，请稍后重试':
+          batch?.issue==='timeout'?'地点查询超时，请重试':'暂时连不上地点库')}</p>
+        {batch?.unavailable&&batch.issue!=='denied'&&<button type="button" className="qds-action" onClick={resume}>重试</button>}
       </div>:batch?.unrecognized?<div className="qds-empty" role="status">
         <p>没认出地点，试试「京都还有哪些寺庙？」</p>
       </div>:batch?.nextPage!==undefined?<div className="qds-catalog-tail">

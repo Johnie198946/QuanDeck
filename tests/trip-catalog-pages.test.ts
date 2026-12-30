@@ -39,6 +39,28 @@ test('23 previous recommendations leave 7, then 13, 19 and 22 results as the pan
   assert.deepEqual(requests,[0,1,2,3,4,5,6,7]);
 });
 
+test('a scroll shows one useful page even when a photo is excluded or a row repeats',async()=>{
+  const {more,read,requests}=pages(30,0);
+  const first=await more();
+  const filtered:AtlasReader=async q=>{
+    const page=await read(q);
+    if(q.page===1)page.rows.shift();
+    if(q.page===2)page.rows=rows.slice(0,6);
+    if(q.page===3)page.rows[0]=rows[11];
+    return page;
+  };
+  const second=await more(first,filtered);
+  assert.deepEqual(requests,[0,1]);
+  assert.equal(second.fresh.length,11);
+  const third=await more(second,filtered);
+  assert.deepEqual(requests,[0,1,2,3]);
+  assert.equal(third.fresh.length,16);
+  assert.deepEqual(third.fresh.slice(11).map(p=>p.name),rows.slice(19,24).map(r=>r.name));
+  const last=await more(third,filtered);
+  assert.equal(last.fresh.length,22);
+  assert.deepEqual(requests,[0,1,2,3,4]);
+});
+
 test('a full last page needs an empty confirmation, including beyond 192 records',async()=>{
   const {more,requests}=pages(198,36);
   let batch=await more();
@@ -51,6 +73,19 @@ test('a full last page needs an empty confirmation, including beyond 192 records
   }
   assert.deepEqual(batch.fresh.map(p=>p.name),rows.slice(36).map(p=>p.name));
   assert.deepEqual(requests,Array.from({length:34},(_,i)=>i));
+});
+
+test('an interrupted query keeps the cards and clears its issue on a successful retry',async()=>{
+  for(const issue of ['limited','timeout','denied'] as const){
+    const {more,read}=pages(30,5);
+    const partial=await more(undefined,q=>q.page===0?read(q):Promise.resolve({rows:[],unavailable:true,issue}));
+    assert.equal(partial.issue,issue);
+    assert.equal(partial.fresh.length,1);
+    const resumed=await more(partial);
+    assert(!resumed.unavailable);
+    assert(!resumed.issue);
+    assert.equal(resumed.fresh[0].key,partial.fresh[0].key);
+  }
 });
 
 test('retry keeps partial results and skips a repeated row without fetching another batch',async()=>{

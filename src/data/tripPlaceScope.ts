@@ -64,8 +64,13 @@ export function savedTripCardBatches(s:Studio,noteId:string){
     if(!t.dialogue||!r||!plain(t)||!sameTripRequest(s,t)||!safe(t.question)||
       !r.catalog?.lookup||r.requestId!==t.id||r.noteId!==noteId||r.mode!==t.mode||
       !r.sourceIds?.includes(noteId+'@'+r.revision)||!r.shape.places.length||r.shape.places.length>remaining)break;
+    // A saved denial or rate limit must not become a new automatic read.
+    const issue=r.catalog.partial??r.catalog.lookup;
+    if(issue==='denied'||issue==='limited')break;
     remaining-=r.shape.places.length;
+    const pending=issue==='timeout'&&Array.isArray(r.catalog.pendingStops)?r.catalog.pendingStops:undefined;
     const places=r.shape.places.filter(row=>{
+      if(pending&&!pending.includes(row[0]))return false;
       const profile=r.shape.profiles.find(p=>p.id===row[0]);
       return !row[5]&&profile&&!profile.catalogAt&&!profile.photos.length&&!profile.photoLinks?.length&&
         !profile.address&&!profile.mapMarker;

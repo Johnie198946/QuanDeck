@@ -4,7 +4,7 @@ import {publicationCards} from './travel-recommendations.mjs';
 import {lookupStops} from './travel-search.mjs';
 import {readPlaceGroups} from './travel-place-groups.mjs';
 import {placeCommands} from './travel-place-command.mjs';
-import {TravelPageTimeout} from './online-client.mjs';
+import {placeReadIssue,TravelPageTimeout} from './online-client.mjs';
 import {areaOf,atlasLabel,broad,normalizeScope,publicAreas,requestedArea,samePrefecturalStop,stopName} from './travel-query.mjs';
 import {publicName} from './travel-locations.mjs';
 
@@ -133,8 +133,8 @@ export async function supplementDraft(input,result,{draftLookup,signal,guard,rep
       const {value,status}=await job.pending;
       guard();
       report('checking',{travelStep:'received',update:undefined});
-      const reused=value?supplementPlaces(result,value,{onlyStops:true}):0;
-      result.catalog={reused,saved:0,lookup:reused?'hit':status};
+      const reused=value?.shape?supplementPlaces(result,value,{onlyStops:true}):0;
+      result.catalog={reused,saved:0,lookup:reused?'hit':status,...reused&&value?.issue&&{partial:value.issue}};
     }
   }
   planning.sourced=shape.places.filter(r=>visits.has(r[0])&&r[5]).length;
@@ -152,11 +152,12 @@ function optionalRead(signal,read){
     if(done||deadline<=end)return;
     deadline=end;
     clearTimeout(timer);
-    timer=setTimeout(()=>stop.abort(),ms);
+    timer=setTimeout(()=>stop.abort(new TravelPageTimeout()),ms);
   }
   const pending=read(scoped,()=>{started=true;limit(pageBudget)})
-    .then(value=>({value,status:!started?undefined:value?.unavailable?'unavailable':'empty'}))
-    .catch(error=>({status:stop.signal.aborted||error instanceof TravelPageTimeout?'timeout':'unavailable'}))
+    .then(value=>({value,status:!started?undefined:value?.issue||(value?.unavailable?'unavailable':'empty')}))
+    .catch(error=>({status:placeReadIssue(error)||(stop.signal.aborted&&error===stop.signal.reason?'timeout':'unavailable'),
+      localTimeout:error instanceof TravelPageTimeout&&!stop.signal.aborted}))
     .finally(()=>{done=true;clearTimeout(timer)});
   return {pending,limit,cancel:()=>stop.abort(),get active(){return started}};
 }
@@ -166,13 +167,16 @@ function optionalRead(signal,read){
 export function readStops(input,places,catalog,signal){
   const safe=places.filter(r=>!r[5]&&publicName(r[1])&&publicName(r[2])&&areaOf(r[2]));
   return optionalRead(signal,async(stop,started)=>{
-    const rows=await lookupStops(catalog,safe,stop,started);
+    let issue,pendingStops;
+    const rows=await lookupStops(catalog,safe,stop,started,(reason,ids)=>{issue=reason;pendingStops=ids});
     const ordered=[];
     for(const place of safe){
       const found=rows.filter(c=>matches(place,['',c.name,c.region,,,,c.local]));
       if(found.length===1&&!ordered.includes(found[0]))ordered.push(found[0]);
     }
-    if(ordered.length)return recalled(input,[],ordered);
+    const partial={...issue&&{issue},...pendingStops&&{pendingStops}};
+    if(ordered.length)return {...recalled(input,[],ordered),...partial};
+    if(issue)return {unavailable:true,...partial};
   });
 }
 
@@ -184,18 +188,24 @@ export async function restoreTripCards(input,read,catalog){
   if(!saved||saved.result.requestId!==requestId||saved.result.noteId!==noteId)return {rows:[]};
   const {revision,shape,ground}=saved.result;
   const job=readStops(saved.result,saved.places,catalog,new AbortController().signal);
-  job.limit(cardBudget);
+  // A view-only read never holds up the conversation. Give it a full page
+  // deadline, including when a previous foreground request ran out of time.
+  job.limit(pageBudget);
   const {value}=await job.pending;
-  if(!value)return {rows:[]};
+  if(!value?.shape)return {rows:[]};
   const latest=read();
   if(latest?.result.requestId!==requestId||latest.result.revision!==revision||
-    JSON.stringify(latest.result.shape)!==JSON.stringify(shape)||JSON.stringify(latest.result.ground)!==JSON.stringify(ground))return {rows:[]};
+    JSON.stringify(latest.result.shape)!==JSON.stringify(shape)||JSON.stringify(latest.result.ground)!==JSON.stringify(ground)||
+    JSON.stringify(latest.result.catalog)!==JSON.stringify(saved.result.catalog))return {rows:[]};
   const receipt=structuredClone({noteId,requestId,revision,shape,ground});
   const eligible=new Set(latest.places.map(p=>p[0]));
   const count=supplementPlaces(receipt,value,{onlyStops:true,eligible});
   if(!count)return {rows:[]};
   const original=latest.result.catalog;
   receipt.catalog={...original,lookup:'hit',saved:original?.saved??0,reused:(original?.reused??0)+count};
+  delete receipt.catalog.pendingStops;
+  if(value.issue)receipt.catalog.partial=value.issue;
+  else if(count===eligible.size)delete receipt.catalog.partial;
   return {rows:[],receipt};
 }
 
@@ -335,10 +345,10 @@ export async function agentFirst(input,options,generate,web=false){
     const budget=actionable?cardBudget:textBudget;
     const deadline=performance.now()+budget;
     page?.limit(budget);
-    const {value,status:pageStatus}=await page?.pending??{};
+    const {value,status:pageStatus,localTimeout}=await page?.pending??{};
     signal.throwIfAborted();
     if(!options.current(input.noteId,input.revision))throw Error('旅行条件已更新，请按最新条件继续。');
-    let status=pageStatus;
+    let status=pageStatus,pendingStops;
     let reused=value?.shape?supplementPlaces(result,value,{cloudFirst:visible,keepOrder:grouped&&visible}):0;
     // A region or publication page answers a different question from an
     // exact lookup. Even a successful page can miss some or all of the
@@ -346,7 +356,7 @@ export async function agentFirst(input,options,generate,web=false){
     const remaining=deadline-performance.now();
     // The short publication deadline can expire before this turn's budget.
     // Never retry it or follow an HTTP rejection with extra requests.
-    const canFill=pageStatus==='empty'||publication&&pageStatus==='timeout';
+    const canFill=pageStatus==='empty'||publication&&localTimeout;
     if(mayMatch&&remaining>0&&(!page?.active||actionable&&canFill)){
       const catalog=discovery?.catalog||route?.catalog||publicTrip?.catalog;
       const stops=actionable?shape.places:itinerary&&routeLine(shape.answer,areaOf(input.question)||areaOf(scope?.area));
@@ -357,12 +367,15 @@ export async function agentFirst(input,options,generate,web=false){
         const exact=await extra.pending;
         show(input,options,{travelStep:'received',update:undefined});
         status=exact.status;
+        if(actionable)pendingStops=exact.value?.pendingStops;
         if(exact.value?.shape)reused+=supplementPlaces(result,exact.value,{onlyStops:actionable});
       }
     }
     signal.throwIfAborted();
     if(!options.current(input.noteId,input.revision))throw Error('旅行条件已更新，请按最新条件继续。');
     if(status||reused)result.catalog={...result.catalog,reused,saved:0,lookup:reused?'hit':status,
+      ...reused&&status&&status!=='empty'&&{partial:status},
+      ...pendingStops&&{pendingStops},
       ...!itinerary&&value?.catalog?.search&&{search:true}};
     return result;
   }finally{

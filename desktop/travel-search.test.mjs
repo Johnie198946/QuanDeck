@@ -49,7 +49,10 @@ test('live results only, including a specific name or a previous successful hit'
   }
 });
 
-test('only approved public tokens leave the client, including material mentions and nearby queries',async()=>{
+test('only approved public tokens leave the client, including material mentions and nearby queries',async t=>{
+  // The fixture stamps each response to the second. Compare the full and
+  // paged reads against the same instant, including their recorded dates.
+  t.mock.timers.enable({apis:['Date'],now:Date.now()});
   const calls=[];
   const catalog={search(keys,stop,page){
     assert(keys.length<=4&&keys.every(k=>/^[0-9a-f]{64}$/.test(k)));
@@ -401,6 +404,65 @@ test('a travel season in the search box keeps the whole destination unless an ac
     assert.equal((await find(question)).unrecognized,true);
   }
   assert.equal(sent.length,prior);
+});
+
+test('reviewed subregions remain searchable only through the correct city and province',()=>{
+  for(const [city,local] of [['厦门','鼓浪屿'],['福州','平潭'],['漳州','东山岛'],['南平','武夷山']]){
+    const region='中国·福建·'+city+'·'+local;
+    for(const scope of ['中国','福建',city])assert(matchesCity(scope,region),scope);
+    assert(!matchesCity('中国','中国·福建·泉州·'+local));
+    assert(!matchesCity(city,'中国·广东·'+city+'·'+local));
+    assert(!matchesCity(city,region+'·游客中心'));
+    assert(!matchesCity(city,region+'附近'));
+  }
+});
+
+test('the complete public name wins over a city fragment, theme or nearby suffix',async()=>{
+  const sent=[];
+  const sample=fixtureCatalog.search([venueTopic('京都',[])]).items[0];
+  const source='https://zh.wikipedia.org/wiki/'+encodeURIComponent('日光岩');
+  const guide={checked:Math.floor(Date.now()/1000),references:[['公开介绍',source]],
+    food:'在码头附近补给饮水。',activity:'沿步道观赏岩景。',transit:'先核对轮渡班次。',
+    stay:'可在市区安排住宿。',caution:'步道湿滑时注意安全。'};
+  const row={...sample,source,name:'日光岩',local:'Sunlight Rock',region:'中国·福建·厦门·鼓浪屿',
+    point:undefined,guide,photo:{...sample.photo,caption:'测试封面'}};
+  const find=(question,overrides={})=>queryPlaces({search(keys){
+    sent.push(keys);
+    return {items:[{...row,key:keys[0],...overrides}]};
+  }},{kind:'catalog',question,area:'京都'});
+  const result=await find('日光岩');
+  assert.deepEqual(sent.at(-1),[publicKey('name','日光岩')]);
+  assert.deepEqual(result.rows.map(r=>[r.name,r.photo?.url,r.point]),[['日光岩',row.photo.url,undefined]]);
+  for(const change of [{source:sample.source},{guide:null},{region:'中国·福建·福州·鼓浪屿'}]){
+    assert.deepEqual((await find('日光岩',change)).rows,[]);
+  }
+  for(const name of ['城崎温泉','北海公园','吴哥窟','祁连县卓尔山一带']){
+    await find(name);
+    assert.deepEqual(sent.at(-1),[publicKey('name',name)]);
+  }
+  await find('京都');
+  assert.deepEqual(sent.at(-1),[venueTopic('京都',[])]);
+  assert.deepEqual((await find('京都的日光岩')).rows,[]);
+});
+
+test('reviewed Kyoto covers without a single arrival point survive both area and name queries',async()=>{
+  const key=venueTopic('京都',[]),sample=fixtureCatalog.search([key]).items[0];
+  const name='京都南座',region='日本·京都',source='https://ja.wikipedia.org/wiki/'+encodeURIComponent('南座');
+  const guide={checked:Math.floor(Date.now()/1000),references:[['公开介绍',source]],
+    food:'在河原町附近用餐。',activity:'从桥边看剧场轮廓。',transit:'乘电车到附近车站。',
+    stay:'可在市区安排住宿。',caution:'提前核对当天演出。'};
+  const row={...sample,name,local:'南座',source,region,point:undefined,guide};
+  const find=(question,change={})=>queryPlaces({search(keys){
+    assert.deepEqual(keys,[question===name?publicKey('name',name):key]);
+    return {items:[{...row,key:keys[0],...change}]};
+  }},{kind:'catalog',question});
+  for(const term of ['樱花季京都有什么好玩的',name]){
+    const {rows}=await find(term);
+    assert.deepEqual(rows.map(r=>[r.name,r.photo?.url,r.point]),[[name,sample.photo.url,undefined]]);
+    for(const change of [{source:sample.source},{guide:null},{region:'日本·大阪'},{atlas:0}]){
+      assert.deepEqual((await find(term,change)).rows,[]);
+    }
+  }
 });
 
 test('manual search distinguishes a local follow-up, an exclusion and the area around a public landmark',async()=>{

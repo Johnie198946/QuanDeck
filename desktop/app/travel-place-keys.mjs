@@ -32,7 +32,7 @@ export function permitSearch({allowed,hints}){
     const key=publicKey(kind,value);
     return permits.has(key.slice(0,32))?key:undefined;
   }
-  function mentions(value){
+  function mentions(value,onName){
     const keys=new Set();
     const body=textKey(value.replace(/https?:\/\/[^\s<>]+/giu,raw=>{
       try{
@@ -54,7 +54,10 @@ export function permitSearch({allowed,hints}){
         if(key){best=key;end=j}
       }
       if(!best)continue;
-      if(!/(?:不要去|别去|不去|排除|避开)$/u.test(body.slice(Math.max(0,i-4),i)))keys.add(best);
+      if(!/(?:不要去|别去|不去|排除|避开)$/u.test(body.slice(Math.max(0,i-4),i))){
+        keys.add(best);
+        onName?.(body.slice(i,end+1));
+      }
       i=end;
     }
     return [...keys];

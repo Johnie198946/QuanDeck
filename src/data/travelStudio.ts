@@ -210,7 +210,8 @@ export type RailPass={name:string;length:number;cost:number;currency:string;sour
 export interface StudioResult extends StudioAnswers {
   photoPages?:import('./photoBrief').PhotoPage[];
   clarification?:boolean;lookup?:string;
-  catalog?:{reused:number;saved:number;lookup?:'hit'|'empty'|'timeout'|'unavailable';local?:boolean;search?:boolean;ready?:boolean;advice?:'failed'|'stopped';offline?:'signed-out'|'connection';outline?:import('./tripOutline').TripOutline};
+  catalog?:{reused:number;saved:number;lookup?:'hit'|'empty'|import('./tripAtlas').AtlasIssue;partial?:import('./tripAtlas').AtlasIssue;
+    pendingStops?:string[];local?:boolean;search?:boolean;ready?:boolean;advice?:'failed'|'stopped';offline?:'signed-out'|'connection';outline?:import('./tripOutline').TripOutline};
   reviewTimedOut?:boolean;
   /** Local view only. Never persisted on provider receipts. */
   byDay?:ReadonlyMap<number,StudioResult>;

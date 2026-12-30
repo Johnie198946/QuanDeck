@@ -1,5 +1,5 @@
 import {readFileSync} from 'node:fs';
-import {readTravelPage} from './online-client.mjs';
+import {placeReadIssue,readTravelPage,TravelPageTimeout} from './online-client.mjs';
 import {publicVenuePage,selection,visitNotes} from './travel-catalog.mjs';
 import {catalogPageSize,catalogWindowKey,catalogWindowPages,filterKey,permitSearch,venueIdentity} from './travel-place-keys.mjs';
 import {freshPlace,areaOf,atlasLabel,browseQuery,catalogQuery,catalogTraits,destinationArea,stopName,textKey,routeQuery} from './travel-query.mjs';
@@ -22,11 +22,19 @@ function catalogPlan(question,area){
     question=question.replace(part[0],'');
   }
   const query=catalogQuery(question,area);
-  const literal=gate.approved('name',stopName(question));
-  const names=literal?[literal]:gate.mentions(question).slice(0,4);
-  if(names.length&&!atlasLabel(question)&&!browseQuery(question,area)){
-    const city=query?.explicit&&query.cities.length===1?query.cities[0]:undefined;
-    const nearby=names.length===1&&question.match(/(?:附近|周边|周围|一带|旁边)(.*)/u);
+  const term=stopName(question);
+  const literal=gate.approved('name',term);
+  const mentions=[];
+  const names=literal?[literal]:gate.mentions(question,name=>mentions.push(name)).slice(0,4);
+  if(names.length&&!atlasLabel(question)&&(literal||!browseQuery(question,area))){
+    // A complete published name can contain a different destination (日光岩)
+    // or resemble a city plus a theme (北海公园). Only apply a separate
+    // geographic qualifier to prose or to aliases such as 京都岚山.
+    const rest=literal&&term===textKey(question)?'':mentions.length===1?
+      textKey(question).replace(mentions[0],' '):question;
+    const scope=rest===question?query:catalogQuery(rest,area);
+    const city=scope?.explicit&&scope.cities.length===1?scope.cities[0]:undefined;
+    const nearby=names.length===1&&rest.match(/(?:附近|周边|周围|一带|旁边)(.*)/u);
     return {keys:names,city,named:true,preferred:areaOf(area),nearby,exclude};
   }
   if(!query)return;
@@ -232,7 +240,7 @@ export async function queryPlaces(catalog,request,signal,seen,onLookup,choice){
           if(result?.local||!Array.isArray(result?.items)||result.items.length>batch.length*6)throw Error('Invalid catalogue');
           for(const row of reviewed(result.items,batch,spec.city,seen)){
             if(request.kind==='near'&&!row.point)continue;
-            const id=row.point?row.source:venueIdentity(row);
+            const id=venueIdentity(row);
             if(!sources.has(id)){rows.push(row);sources.add(id)}
           }
           if(rows.length>=limit||result.items.filter(r=>r?.atlas===1).length<6)break;
@@ -245,29 +253,30 @@ export async function queryPlaces(catalog,request,signal,seen,onLookup,choice){
       return {rows:found,...nextNearPage&&{nextNearPage},city:spec.city||countries.join('、'),named:spec.named,
         labels:spec.labels??[],secluded:spec.secluded};
     },2200);
-  }catch{
+  }catch(error){
     signal?.throwIfAborted();
-    return failure;
+    const issue=placeReadIssue(error);
+    return issue?{...failure,issue}:failure;
   }
 }
 
 // Resolve only complete names from a bound receipt. Do not scan provider
 // prose for partial matches or transmit the user's route or saved labels.
-export async function lookupStops(catalog,places,signal,onLookup){
+export async function lookupStops(catalog,places,signal,onLookup,onPartial){
   const allow=permissions();
-  const keys=[...new Set(places.flatMap(([,name,,,,,local])=>{
-    const key=allow.approved('name',stopName(name))||local&&allow.approved('name',stopName(local));
-    return key?[key]:[];
-  }))];
+  const targets=places.map(([id,name,,,,,local])=>({
+    id,key:allow.approved('name',stopName(name))||local&&allow.approved('name',stopName(local))
+  })).filter(t=>t.key);
+  const keys=[...new Set(targets.map(t=>t.key))];
   if(!keys.length)return [];
   onLookup?.();
   if(!catalog)throw Error('Missing catalogue');
   // Keep completed groups even if one connection hangs. The owner still
   // checks cancellation and the turn revision before applying any results.
   const groups=[];
-  let cursor=0,failed;
+  let cursor=0,failed,blocked=false;
   async function worker(){
-    while(cursor<keys.length&&!signal?.aborted){
+    while(cursor<keys.length&&!signal?.aborted&&!blocked){
       const start=cursor;
       cursor+=4;
       const batch=keys.slice(start,cursor);
@@ -275,13 +284,26 @@ export async function lookupStops(catalog,places,signal,onLookup){
         const result=await readTravelPage(signal,stop=>catalog.search(batch,stop));
         if(result?.local||!Array.isArray(result?.items)||result.items.length>batch.length*6)throw Error('Invalid catalogue');
         groups[start/4]=reviewed(result.items,batch);
-      }catch(error){failed=error}
+      }catch(error){
+        // A local deadline is the only reason a *newly saved* turn may
+        // finish its outstanding batches in the view. Preserve HTTP errors
+        // even if another worker times out in the same turn.
+        if(signal?.reason===error&&error instanceof TravelPageTimeout)return;
+        if(!blocked||['denied','limited'].includes(placeReadIssue(error)))failed=error;
+        if(['denied','limited','timeout'].includes(placeReadIssue(error))||error?.status===503)blocked=true;
+      }
     }
   }
   await Promise.all(Array.from({length:Math.min(3,Math.ceil(keys.length/4))},worker));
   const rows=groups.flat();
   if(!rows.length&&failed)throw failed;
-  return [...new Map(rows.map(card=>[card.source,card])).values()];
+  if(failed)onPartial?.(placeReadIssue(failed)||'unavailable');
+  else if(signal?.reason instanceof TravelPageTimeout){
+    const missing=new Set(keys.filter((_,i)=>!groups[Math.floor(i/4)]));
+    const ids=targets.filter(t=>missing.has(t.key)).map(t=>t.id);
+    if(ids.length)onPartial?.('timeout',ids);
+  }
+  return [...new Map(rows.map(card=>[venueIdentity(card),card])).values()];
 }
 
 // Independent lookups can share a pending transport only. A new action after

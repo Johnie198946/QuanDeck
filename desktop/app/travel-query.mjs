@@ -39,7 +39,11 @@ const provinces={
   台湾:'台北 新北 台中 台南 南投 花莲 高雄 屏东',
 };
 const regionNames=new Map(Object.entries(provinces).flatMap(([p,areas])=>areas?areas.split(' ').map(city=>[city,p]):[]));
-const districts=new Map([['顺德','佛山']]);
+// Only reviewed parent/child pairs may occur at depth four. A locality
+// on a card need not be a separate destination in the public query menu.
+const districts=new Map([
+  ['顺德','佛山'],['鼓浪屿','厦门'],['平潭','福州'],['东山岛','漳州'],['武夷山','南平'],
+]);
 const chinaAliases={
   惠州:['huizhou'],佛山:['foshan'],顺德:['shunde','佛山顺德','佛山顺德区','佛山市顺德','佛山市顺德区','佛山·顺德'],
   中山:['zhongshan'],珠海:['zhuhai'],潮州:['chaozhou'],汕头:['shantou'],揭阳:['jieyang'],
@@ -717,6 +721,9 @@ export function travelDiscussionOnly(value,web=false){
   // for places. Factual questions about a connection stay in the discussion.
   if(web)return false; // Preserve the separate, explicitly requested citation workflow.
   if(/(?:之前|刚才|上次|前面|已经|刚刚|曾经|你|他|她)推荐的|只(?:讲|问|查|说).{0,6}(?:交通|时间|接驳|换乘)/u.test(q)&&!/(?:请|帮我|再|继续|现在)推荐/u.test(q))return true;
+  // A sightseeing walk can ask for stops. The Agent still has to choose
+  // a route and return its public stops before any of them can be read.
+  if(/(?:游览|游玩|观光)(?:路线|线路)(?:怎么|如何)走[呢啊]?[?。!]*$/u.test(q))return false;
   if(/推荐|好去处|有哪些值得|哪里好玩|攻略|玩法|看点|游玩地|去哪[儿里]?玩|怎么[玩逛]|玩什么|玩啥|看什么|吃什么|住哪|哪里住|带我逛|想找|找(?:找|一|几|些|下|温泉|餐厅|酒店|景点)|换一批|再来[几一]|(?:去|逛|玩)哪[里儿]|(?:都|还)想看$|(?:帮我|给我|想|再|请|^)(?:看一?下|看看|介绍|找|搜|列出|查找)(?!.*(?:接驳|到站|时刻|时间|换乘|怎么走|怎么去))|(?:安排行程|行程建议|按天|逐日|游览顺序|如何安排|怎么排)|\b(?:suggest|recommend|find|show|things to do|places to)\b/iu.test(q))return false;
   if(/(?:有什么|有啥|有哪些|哪[儿里个些家]|哪里有|还有|有没有|有什么可|给我(?:几个|一些)|来几个|更多|哪些值得|哪.*适合|值得去|可以去).{0,15}(?:好玩|好吃|吃|去|玩|逛|看|地方|地点|值得|适合|景点|推荐|温泉|旅馆|小吃|酒店|餐厅|公园|庭园|徒步|商店|古街|路线|美食|风景)|(?:附近|周边|沿途).{0,6}(?:还有什么|有啥|去哪|值得一去)|(?:有什么|有哪些|有啥)[?。!]*$/u.test(q))return false;
   // A noun phrase such as “小众温泉” is a search. “想去…泡温泉”

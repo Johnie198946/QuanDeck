@@ -27,6 +27,7 @@ const cloud=(search)=>({discovery:{question,area:'日本',catalog:{search}}});
 test('preferences and transfer questions cannot authorize a recommendation, even from streamed Agent cards',async()=>{
   for(const q of ['我过年想去日本，留两晚看雪和泡温泉','我想住车站附近','我喜欢京都周边的温泉',
     '从机场怎么走到车站？','路线是我自己定的，能赶上末班吗？','我喜欢适合小孩的地方',
+    '帮我看看从机场到车站的路线怎么走','仅记录，不要推荐地点，岐阜游览路线怎么走？',
     '先别推荐，我有自己的安排','我没让你推荐，不需要给我景点','他说“推荐一下”，这里只是转述']){
     for(const reply of [header+body(),body(),JSON.stringify({answer:intro,picks})]){
       const reads=[],events=[];
@@ -145,6 +146,24 @@ test('the route decision on the identical input shows the bound itinerary before
   assert.deepEqual(result.ground.points.map(p=>p.id),['p1','p2']);
 });
 
+test('a sightseeing route can load its own photos after the Agent supplies public stops',async()=>{
+  const question='帮我看看岐阜县的游览路线怎么走';
+  const reads=[];
+  const catalog={search(keys,...args){
+    reads.push(keys);
+    return fixtureCatalog.search(keys,...args);
+  }};
+  const result=await composeStudio(input({question}),options(async(req,emit)=>{
+    emit({text:'[[qd:route]]\n'+intro});
+    await tick();
+    assert.deepEqual(reads,[]);
+    return receipt(req,'[[qd:route]]\n'+body());
+  },{discovery:{question,area:'日本',catalog},route:{days:2,statements:[question],catalog}}));
+  assert.deepEqual(reads,[picks.map(([name])=>publicKey('name',name))]);
+  assert.equal(result.catalog.reused,2);
+  assert.equal(result.shape.profiles.filter(p=>p.photos.length).length,2);
+});
+
 test('a plain answer, a conflicting scope and an arbitrary marker never query a destination',async()=>{
   for(const text of ['普通中文回复','[[qd:places|京都]]\n普通中文回复','[[qd:places|私人地址]]\n普通中文回复','[[qd:web]]\n普通中文回复']){
     let reads=0;
@@ -187,7 +206,7 @@ test('legacy hot spring sightseeing does not start a hotel read even if the quer
 
 test('a publication deadline leaves the remaining time for stops, while an HTTP rejection never triggers more traffic',async t=>{
   t.mock.timers.enable({apis:['setTimeout']});
-  for(const error of [0,401,429,503]){
+  for(const [error,lookup] of [[0,'hit'],[401,'denied'],[403,'denied'],[408,'timeout'],[429,'limited'],[503,'unavailable'],[504,'timeout']]){
     const q='岐阜有温泉旅馆和哪些值得去的地方？';
     const reads=[];
     const catalog={search(keys,...args){
@@ -206,7 +225,7 @@ test('a publication deadline leaves the remaining time for stops, while an HTTP 
     t.mock.timers.tick(850);
     const result=await task;
     assert.equal(reads.length,error?1:2);
-    assert.equal(result.catalog.lookup,error?'unavailable':'hit');
+    assert.equal(result.catalog.lookup,lookup);
     assert.equal(result.catalog.reused,error?0:2);
     if(!error)assert.deepEqual(reads[1],[publicKey('name','白川乡'),publicKey('name','高山阵屋')]);
   }
@@ -325,6 +344,34 @@ test('a delayed exact lookup cannot remove a partial page or write after cancell
       late.resolve(fixtureCatalog.search(reads[1].keys));await tick();
       assert.equal(result.shape.profiles.filter(p=>p.photos.length).length,6);
     }
+  }
+});
+
+test('a local deadline marks only unfinished exact rows, never a refusal or HTTP timeout',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const question='日本冬天想去关西，京都住两晚，再看温泉，请推荐具体地点';
+  const rows=[...picks,...['清水寺','浅草寺','宫川朝市','东大寺','岚山','金阁寺','大阪城']
+    .map(name=>[name,'慢慢走','日本','景点','','看风景'])];
+  for(const failure of ['slow','all',401,403,408,429,503,504,'offline']){
+    const calls=[];
+    const task=composeStudio(input({question}),options(async(req,report)=>{
+      report({text:'[[qd:places]]\n'});
+      return receipt(req,'[[qd:places]]\n'+body(rows));
+    },{discovery:{question,area:'日本',catalog:{search(keys,signal){
+      const n=calls.push(keys);
+      if(n===1&&failure!=='all')return fixtureCatalog.search(keys,signal);
+      if(n===2&&!['all','slow'].includes(failure))throw Object.assign(Error('test'),{status:failure});
+      return new Promise(()=>{});
+    }}}}));
+    await tick();
+    assert.deepEqual(calls.map(c=>c.length),[4,4,1]);
+    t.mock.timers.tick(1400);
+    const result=await task;
+    const c=result.catalog;
+    assert.equal(c.partial??c.lookup,({401:'denied',403:'denied',429:'limited',503:'unavailable',offline:'unavailable'})[failure]??'timeout');
+    assert.deepEqual(c.pendingStops,['slow','all'].includes(failure)?
+      result.shape.places.slice(failure==='all'?0:4).map(r=>r[0]):undefined);
+    if(failure!=='all')assert(c.reused>0);
   }
 });
 
@@ -583,7 +630,7 @@ test('Kyoto food, dinner and sights start together, emit independent snapshots, 
   const read=async(keys,stop)=>{
     sent.push(keys);
     if(keys.length===4)return {items:batches.flat()};
-    if(keys[0]===kyotoFood)throw Error('one group refused');
+    if(keys[0]===kyotoFood)throw Object.assign(Error('one group refused'),{status:403});
     await slow.promise;
     return fixtureCatalog.search(keys,stop);
   };
@@ -613,6 +660,8 @@ test('Kyoto food, dinner and sights start together, emit independent snapshots, 
   assert.equal(result.shape.answer,answer);
   assert.equal(result.catalog.saved,0);
   assert.equal(result.catalog.reused,10);
+  assert.equal(result.catalog.partial,'denied');
+  assert.equal(sent.length,3);
   assert.deepEqual(result.shape.places.map(r=>r[0]),events[1].shape.places.map(r=>r[0]));
   assert.equal(result.shape.places.filter(r=>r[1]==='清水寺').length,1);
   for(const [id,, ,,,refs] of result.shape.places){

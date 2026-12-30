@@ -25,6 +25,14 @@ const unavailable='连接失败，请检查网络。上传或移除遇到中断�
 // rejection, loss of connectivity or cancellation of the whole turn.
 export class TravelPageTimeout extends Error {}
 
+// Only a closed category crosses the bridge. Keep transport details and
+// server-provided text out of saved receipts and the search panel.
+export function placeReadIssue(error){
+  if(error?.status===401||error?.status===403)return 'denied';
+  if(error?.status===429)return 'limited';
+  if(error instanceof TravelPageTimeout||error?.status===408||error?.status===504)return 'timeout';
+}
+
 // Bound the wait even for transports which ignore abort during connection.
 export async function readTravelPage(signal,search,waitMs=2200){
   signal?.throwIfAborted();

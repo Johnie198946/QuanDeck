@@ -36,7 +36,8 @@ export type VisitCard={
     scope:'branch'|'shared'|'description';description:string};
 };
 export type AtlasSearch={food?:boolean;anchor?:[number,number];question:string;area?:string;kind:'chat'|'material'|'suggest'|'near'|'guide'|'visit'|'receipt'|'catalog';page?:number;center?:string;nearPage?:number;noteId?:string;requestId?:string};
-export type AtlasReply={rows:AtlasRow[];supplement?:VisitCard;guide?:VisitNotes;city?:string;around?:string;nextPage?:number;named?:boolean;unrecognized?:boolean;nextNearPage?:number;route?:string[];missing?:string[];unavailable?:boolean;secluded?:boolean;labels?:string[];
+export type AtlasIssue='denied'|'limited'|'timeout'|'unavailable';
+export type AtlasReply={rows:AtlasRow[];issue?:AtlasIssue;supplement?:VisitCard;guide?:VisitNotes;city?:string;around?:string;nextPage?:number;named?:boolean;unrecognized?:boolean;nextNearPage?:number;route?:string[];missing?:string[];unavailable?:boolean;secluded?:boolean;labels?:string[];
   receipt?:Pick<StudioResult,'noteId'|'requestId'|'revision'|'shape'|'ground'|'catalog'>};
 export type AtlasReader=(input:AtlasSearch)=>Promise<AtlasReply>;
 

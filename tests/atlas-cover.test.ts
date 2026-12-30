@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {setImmediate as tick} from 'node:timers/promises';
 import {atlasCover,createAtlasPreviews} from '../src/data/placePreview';
+import {createAtlasThumbnails} from '../src/data/maps/atlasThumbnails';
 
 const url=(n:number)=>'https://www.t-react.com/quandeck/v1/travel/media/'+n.toString(16).padStart(64,'0')+'.jpg';
 const image='data:image/jpeg;base64,aW1hZ2U=';
@@ -35,3 +38,75 @@ assert.equal(bounded.get(url(1)),image);
 assert.equal(bounded.get(url(64)),image);
 assert.equal(createAtlasPreviews().get(url(64)),undefined);
 console.log('Public travel previews · fixed media names, memory isolation, size, eviction and expiry passed');
+
+test('a late native image survives an HTTPS failure in either order, but cannot replace a decoded original',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  for(const order of ['native-first','https-fails-first','https-decodes']){
+    let resolve!:(data:string)=>void;
+    const read=createAtlasThumbnails(()=>new Promise(done=>{resolve=done}));
+    const sources:string[]=[];
+    const card=read(url(0),value=>sources.push(value),()=>assert.fail('lost a usable image'));
+    t.mock.timers.tick(1800);
+    assert.deepEqual(sources,['']);
+    if(order==='https-fails-first')card.broken('');
+    if(order==='https-decodes')assert(card.decoded(''));
+    resolve(image);await tick();
+    if(order==='native-first')card.broken('');
+    if(order==='https-decodes')assert.deepEqual(sources,['']);
+    else{
+      assert.deepEqual(sources,['',image]);
+      assert(!card.decoded(''));
+      assert(card.decoded(image));
+    }
+    t.mock.timers.tick(12000);
+  }
+});
+
+test('visible copies share a bounded queue, withdrawn cards cannot trigger fallbacks or occupy queued slots',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const pending=new Map<string,(value:string)=>void>();
+  const sent:string[]=[],received:string[]=[];
+  const watch=createAtlasThumbnails(src=>new Promise(resolve=>{sent.push(src);pending.set(src,resolve)}));
+  assert.throws(()=>watch('https://example.org/photo',assert.fail,assert.fail));
+  const cards=Array.from({length:1200},()=>watch(url(0),v=>received.push(v),()=>assert.fail()));
+  assert.deepEqual(sent,[url(0)]);
+  cards[0].close();
+  const other=[1,2,3,4,5].map(n=>watch(url(n),v=>received.push(v),()=>assert.fail()));
+  other[3].close();
+  assert.deepEqual(sent,[0,1,2,3].map(url));
+  pending.get(url(0))!(image);await tick();
+  assert.deepEqual(sent,[0,1,2,3,5].map(url));
+  assert.equal(received.length,1199);
+  for(const card of cards.slice(1))assert(card.decoded(image));
+  const cached=watch(url(0),v=>received.push(v),()=>assert.fail());
+  assert(cached.decoded(image));
+  assert.equal(sent.length,5);
+  for(const card of other)card.close();
+  t.mock.timers.tick(13000);
+  assert.equal(received.length,1200);
+  assert(received.every(v=>v===image));
+});
+
+test('disconnected native reads release their slot, corrupt images are not cached and failures fire once',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  let calls=0,failures=0;
+  const read=createAtlasThumbnails(()=>++calls===1?new Promise(()=>{}):Promise.resolve(image),1);
+  const sources:string[]=[];
+  const open=(n:number)=>read(url(n),v=>sources.push(v),()=>failures++);
+  const first=open(1),second=open(2);
+  t.mock.timers.tick(1800);
+  first.broken('');
+  assert.equal(failures,0);
+  t.mock.timers.tick(9200);await tick();
+  assert.equal(calls,2);
+  assert.equal(failures,1);
+  second.broken(image);
+  assert.deepEqual(sources,['',image,'']);
+  second.broken('');second.broken('');
+  assert.equal(failures,2);
+  const again=open(2);await tick();
+  assert.equal(calls,3);
+  assert(again.decoded(image));
+  t.mock.timers.tick(13000);
+  assert.equal(failures,2);
+});

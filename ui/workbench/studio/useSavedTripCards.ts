@@ -6,8 +6,8 @@ import type {AtlasReply} from '../../../src/data/tripAtlas';
 
 type Receipt=NonNullable<AtlasReply['receipt']>;
 
-// View-only enrichment. Capture the saved responses at open, never start a
-// second lookup for the live turn or reapply a response after an edit.
+// Capture saved responses at open. Only an exact read cut short by the
+// client's own deadline may finish in the current view, once per request.
 export function useSavedTripCards(studio:Studio,noteId:string,running:boolean){
   const batches=useMemo(()=>savedTripCardBatches(studio,noteId).map(({result})=>({
     result,binding:JSON.stringify([noteId,result.requestId,result.revision,result.shape,result.ground,result.catalog])
@@ -17,8 +17,13 @@ export function useSavedTripCards(studio:Studio,noteId:string,running:boolean){
     opened.current={noteId,bindings:new Set(running?[]:batches.map(b=>b.binding)),tried:new Set()};
   const {bindings:initial,tried}=opened.current;
   const [restored,setRestored]=useState(new Map<string,Receipt>());
-  const saved=batches.filter(b=>initial.has(b.binding));
-  const queue=JSON.stringify(saved.map(b=>b.result.requestId));
+  const saved=batches.filter(({binding,result})=>{
+    if(initial.has(binding))return true;
+    const c=result.catalog;
+    return result===studio.turns.at(-1)?.result&&(c?.partial??c?.lookup)==='timeout'&&
+      Array.isArray(c?.pendingStops)&&c.pendingStops.length>0;
+  });
+  const queue=JSON.stringify(saved.map(b=>[b.result.requestId,b.result.revision]));
   useEffect(()=>{
     const read=desktopHost()?.travelPlaces;
     if(!read||running||!saved.length)return;
@@ -28,13 +33,13 @@ export function useSavedTripCards(studio:Studio,noteId:string,running:boolean){
     const timer=setTimeout(async()=>{
       for(const {result,binding} of saved){
         if(!open)return;
-        if(tried.has(binding))continue;
-        tried.add(binding);
         const {requestId,revision}=result;
+        if(tried.has(requestId))continue;
+        tried.add(requestId);
         try{
           const {receipt}=await read({kind:'receipt',question:'',noteId,requestId});
           if(open&&receipt?.noteId===noteId&&receipt.requestId===requestId&&receipt.revision===revision)
-            setRestored(prev=>new Map([...prev].filter(([key])=>initial.has(key))).set(binding,receipt));
+            setRestored(prev=>new Map([...prev].filter(([key])=>batches.some(b=>b.binding===key))).set(binding,receipt));
         }catch{ /* A missing picture must not block the saved answer. */ }
       }
     },80);
@@ -42,7 +47,7 @@ export function useSavedTripCards(studio:Studio,noteId:string,running:boolean){
   },[queue,noteId,running,initial,tried]);
   return useMemo(()=>{
     const updates=new Map(batches.flatMap(({binding,result})=>{
-      const receipt=initial.has(binding)&&restored.get(binding);
+      const receipt=restored.get(binding);
       return receipt?[[result,{...result,...receipt}] as const]:[];
     }));
     if(!updates.size)return studio;

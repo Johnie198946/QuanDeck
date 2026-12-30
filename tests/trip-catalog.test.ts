@@ -97,6 +97,21 @@ const blank={...plan,days:Array.from({length:11},()=>newTripDay())};
   delete profile.address;delete profile.mapMarker;delete profile.catalogAt;
   profile.photos=[];
   assert.equal(missingTripCards(old,'public-note')?.places.length,1);
+  r.catalog!.lookup='timeout';
+  r.catalog!.pendingStops=['other'];
+  assert.equal(missingTripCards(old,'public-note'),undefined);
+  r.catalog!.pendingStops=['p','unbound'];
+  assert.deepEqual(missingTripCards(old,'public-note')?.places.map(p=>p[0]),['p']);
+  delete r.catalog!.pendingStops;
+  for(const issue of ['denied','limited'] as const){
+    r.catalog!.lookup=issue;
+    assert.equal(missingTripCards(old,'public-note'),undefined);
+    r.catalog!.lookup='hit';
+    r.catalog!.partial=issue;
+    assert.equal(missingTripCards(old,'public-note'),undefined);
+    delete r.catalog!.partial;
+  }
+  r.catalog!.lookup='empty';
   assert.equal(missingTripCards(old,'another-note'),undefined);
   const view=structuredClone(old),updated=view.turns.at(-1)!.result!;
   updated.shape.profiles[0].photos=[{caption:'温泉',url:'https://example.org/cover.jpg'} as typeof profile.photos[number]];

@@ -158,6 +158,7 @@ export function Author({name,turn,connection=turn?.agentConnectionId}:{name?:str
 
 function CatalogStatus({result}:{result:NonNullable<StudioTurn['result']>}) {
   const c=result.catalog;
+  const issue=c?.partial??c?.lookup;
   const text=[
     c?.reused&&(c.local?'从本机地点库取回 ':c.outline?.local?'从地点库及本机快照取回 ':'从共享地点库取回 ')+c.reused+' 张卡片',
     c?.advice==='failed'&&'Agent 未能补充建议，地点已保留',
@@ -166,8 +167,10 @@ function CatalogStatus({result}:{result:NonNullable<StudioTurn['result']>}) {
     c?.offline==='connection'&&'共享地点库连接未完成，回复已保存在笔记中',
     c?.offline==='signed-out'&&'这次历史推荐仅保存在本机',
     c?.lookup==='empty'&&'云端地点库暂无匹配',
-    c?.lookup==='timeout'&&'云端地点查询超时，已保留建议',
-    c?.lookup==='unavailable'&&'暂时无法连接云端地点库，已保留建议',
+    issue==='timeout'&&'云端地点查询超时，已保留建议',
+    issue==='denied'&&'云端地点库未允许本次查询，已保留建议',
+    issue==='limited'&&'地点查询过于频繁，已保留建议，请稍后再试',
+    issue==='unavailable'&&(c?.partial?'部分地点暂时无法读取，已保留其余结果':'暂时无法连接云端地点库，已保留建议'),
     c&&!c.lookup&&!c.reused&&!c.saved&&!c.offline&&'本次未向共享地点库写入新资料',
     result.reviewTimedOut&&'已结束自动核对，未确认的项目仍标为待核实',
   ].filter(Boolean).join(' · ');
