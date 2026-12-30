@@ -1,6 +1,7 @@
 // The renderer can find one packaged album without loading every guide.
 // Only a subject and its bucket are indexed, never tickets, pins or photos.
 import {readFileSync,readdirSync,writeFileSync,existsSync} from 'node:fs';
+import {pathToFileURL} from 'node:url';
 import {articleAlias,destinationArea} from '../desktop/app/travel-query.mjs';
 
 const read=path=>JSON.parse(readFileSync(new URL('../'+path,import.meta.url),'utf8'));
@@ -25,7 +26,14 @@ for(const file of files){
 }
 const dest=new URL('../src/data/atlasSubjects.json',import.meta.url);
 const data='[\n'+subjects.map(entry=>'  '+JSON.stringify(entry)).join(',\n')+'\n]\n';
-if(process.argv.includes('--check')){
-  if(readFileSync(dest,'utf8')!==data)throw Error('Refresh subject index with node scripts/build-atlas-subjects.mjs');
-}else writeFileSync(dest,data);
-console.log('Packaged photo subjects:',subjects.length);
+// Git may check out a text file with CRLF on Windows. Preserve every
+// other byte of the generated index, including row order and final newline.
+export function checkSubjectIndex(text){
+  if(text.replaceAll('\r\n','\n')!==data)throw Error('Refresh subject index with node scripts/build-atlas-subjects.mjs');
+}
+
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+  if(process.argv.includes('--check'))checkSubjectIndex(readFileSync(dest,'utf8'));
+  else writeFileSync(dest,data);
+  console.log('Packaged photo subjects:',subjects.length);
+}
