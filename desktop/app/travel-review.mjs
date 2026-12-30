@@ -1,4 +1,4 @@
-import {dayTiming,durationRole,travelPace} from './travel-timing.mjs';
+import {dayTiming,durationRole,reservedPickup,travelPace} from './travel-timing.mjs';
 import {reviewSources} from './travel-review-sources.mjs';
 // Domain-independent reconciliation. This module has no named destinations or prefilled times.
 import {photoWindow,waitingInfo,railPhotoVisit,stationPhotoWindow,descentRisk,photoReturn} from './travel-window.mjs';
@@ -25,7 +25,12 @@ function serviceException(e,weekday,publicHoliday){
  });
 }
 const shopping=/购物|买买买|逛街|买东西|逛商场|shopping/i;
-const shoppingDay=question=>shopping.test(question)&&/(?:整|留|腾|空|专门|最后|一整|安排|花|用|给|单独|预留).{0,7}(?:一|1)天|一天.{0,9}(?:购|逛|买)/.test(question);
+function shoppingDay(question){
+ const clauses=question.split(/[。；;！!？?\n]/u);
+ return clauses.some(part=>shopping.test(part)&&
+  !/(?:不用|不必|不要|不需要|取消|无需|别|不想|不再|不留).{0,8}(?:整天|购物|逛街|[一1]天|买东西)/u.test(part)&&
+  /(?:整|留|腾|空|专门|最后|一整|安排|花|用|给|单独|预留|完整).{0,7}(?:一|1)整?天|(?:整天|[一1]整?天).{0,9}(?:购|逛|买)|(?:购物|逛街|买东西).{0,8}(?:整天|[一1]整天)/u.test(part));
+}
 // Interpret a duration only when explicitly requested. Keep a single day
 // reserved for an activity distinct from the length of the whole trip.
 export function requestedDays(text){
@@ -198,7 +203,7 @@ export function planAudit(plan,request,evidence={},planning){
      const high=buffer(prev,e,true)>buffer(prev,e);
      put('change',i,'「'+prev[3]+'」到「'+e[3]+'」只留 '+(from-prior)+' 分钟，'+
        (high?'重要班次建议提前 30 分钟到，至少留足 15 分钟。':'建议预留 '+buffer(prev,e)+' 分钟。')+
-       '请查实可行接驳，建议窗口可前移，已知班次保持原时刻。',high?42:4,undefined,e);
+       '请查实可行接驳，建议窗口可前移，已知班次保持原时刻。',high||e[2]==='flight'||prev[2]==='flight'?42:4,undefined,e);
    }
    const hotelRest=!!e[7]&&/(?:休息|午休|休整|歇息)/.test(e[3])&&
      !/候车|等车|等候|换乘|站厅|站前广场/.test(e[3])&&
@@ -219,9 +224,9 @@ export function planAudit(plan,request,evidence={},planning){
      put('flightWindow',i,'「'+e[3]+'」缺两端机场或实际航班。这是值机或入境时间，请用 visit 标记预留窗口，明确航班待查，避免误读成起飞。',5);
    const wait=waitingInfo(e[3],e[2],to-from);
    if(wait&&!slips.some(t=>t.kind==='shelter'&&t.day===i+1&&t.why.startsWith('「'+e[3]+'」'))&&!/提前回站|暖房|回到.{0,10}站|回站|候车室|候车区|休息室/.test(e[6]))put('wait',i,'「'+e[3]+'」长达 '+wait.span+'。保留下一班可行的车，确认有地方等候或安排具体可折返的活动，写清返回时间。',3);
-   if(prev&&from!=null&&prior!=null&&from>=prior&&moving.test(prev[2])&&e[2]==='car'&&from-prior<15)put('pickup',i,'「'+e[3]+'」只留 '+(from-prior)+' 分钟出站。接车时刻建议至少留十五分钟出站拿行李。',3);
+   if(prev&&from!=null&&prior!=null&&from>=prior&&moving.test(prev[2])&&e[2]==='car'&&reservedPickup(e[3],e[6])&&from-prior<15)put('pickup',i,'「'+e[3]+'」只留 '+(from-prior)+' 分钟出站。接车时刻建议至少留十五分钟出站拿行李。',3);
    if(prev&&['visit','walk'].includes(prev[2])&&e[2]==='car'&&from!=null&&prior!=null&&from>=prior&&
-      !reviewedCars.has(e)&&from-prior<buffer(prev,e)&&/接车|预约|预订|送站|送迎|出租车|网约车|计程车|タクシー|接送/.test([e[3],e[6]].join(' '))&&
+      !reviewedCars.has(e)&&from-prior<buffer(prev,e)&&reservedPickup(e[3],e[6])&&
       !/确认|核对|联系|致电|等待|等车|候车|接车准备/.test(prev[3])&&!/自驾|随到随走|现场打车/.test(e[3]+e[6]))
      put('pickup',i,'「'+prev[3]+'」到「'+e[3]+'」只余 '+(from-prior)+' 分钟。把前一项提前结束或改约接车，留出至少 15 分钟到上车点。',4);
    if(e[2]==='bus'&&serviceException(e,w,holiday))put('holiday',i,'「'+e[3]+'」的运行日限制可能与当天冲突，请核对巴士运行日。',9);

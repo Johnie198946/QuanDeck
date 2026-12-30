@@ -3,6 +3,7 @@ import {readTravelPage} from './online-client.mjs';
 import {timeHints} from './travel-timing.mjs';
 import {recalled,selection} from './travel-catalog.mjs';
 import {outlineRequest,travelTopics} from './travel-topics.mjs';
+import {requestedArea,travelDiscussionOnly} from './travel-query.mjs';
 
 function groupsFor(request,rows){
   const seen=new Set();
@@ -168,9 +169,10 @@ export function placeAdviceGuide(result,discovery){
 }
 
 export async function discoverPlaces(input,catalog,signal,onLookup){
-  const q=input.question;
-  if(!input.dialogue||input.mode!=='ideas'||typeof q!=='string'||q.length>80||
-    !/想|打算|旅行|旅游|过年|春节|准备|计划去|度假/u.test(q)||
+  if(!input.dialogue||input.mode!=='ideas'||typeof input.question!=='string'||
+    input.question.length>80||travelDiscussionOnly(input.question))return;
+  const q=requestedArea(input.question);
+  if(!/想|打算|旅行|旅游|过年|春节|准备|计划去|度假/u.test(q)||
     /[?？]|不要|不想|不去|只去|避开|预算|预订|攻略|生成|核实|推荐|查|联网|安排|几天|多少钱|票价|帮我|具体|开放|交通|航班|地址|酒店|[0-9一二三四五六七八九十]+[天日]/u.test(q))return;
   const topics=travelTopics(q);
   if(topics?.length!==1)return;
@@ -197,6 +199,7 @@ export async function withTripOutline(input,options,generate){
   if(route.discovery&&route.statements.length===1&&route.statements[0]===input.question){
     signal.throwIfAborted();
     if(!current(input.noteId,input.revision,true))throw Error('旅行条件已更新，请按最新条件继续。');
+    if(options.publicTrip)return generate(input,options);
     const result=await discoverPlaces(input,route.catalog,signal);
     signal.throwIfAborted();
     if(!current(input.noteId,input.revision,true))throw Error('旅行条件已更新，请按最新条件继续。');

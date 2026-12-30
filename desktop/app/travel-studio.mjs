@@ -3,6 +3,7 @@ import {acceptanceConflict,previewWork,repairAcceptance,workReply} from './workn
 import {readStudioImages} from './note-question-images.mjs';
 import {composePhotoBrief} from './photo-brief.mjs';
 import {agentFirst} from './travel-agent-first.mjs';
+import {travelDiscussionOnly} from './travel-query.mjs';
 import {draftItinerary} from './travel-draft.mjs';
 import {reviewRoute,estimatePlan} from './travel-plan-checks.mjs';
 import {channelGuide,intentGuide,readIntent,validOperation} from './chat-channels.mjs';
@@ -52,6 +53,19 @@ export async function composeStudio(input,options) {
   const eligible=travel&&options.discovery;
   const connected=!!options.connection?.connectionId;
   const web=options.trip&&requestsTravelWeb(input.question);
+  if(travel&&input.dialogue&&!input.expandIdeas&&travelDiscussionOnly(input.question,web)){
+    // A model marker must never override a discussion or a refusal, even on
+    // a guest client with a warm catalogue and no connected provider.
+    if(!connected&&!web&&input.mode==='ideas'&&!/[?？]|怎么|如何|哪里|几天|多久|多少|能否|是否|吗/.test(input.question)){
+      options.signal.throwIfAborted();
+      if(!options.current(input.noteId,input.revision,true))throw Error('旅行条件已更新，请按最新条件继续。');
+      const {mode,requestId,noteId,revision}=input;
+      const answer='已记下这次的旅行条件。';
+      return {mode,requestId,noteId,revision,at:new Date().toISOString(),stats:[],raw:answer,
+        shape:readTravelReceipt({answer}),coverOnly:true};
+    }
+    return composeWithAgent(input,{...options,catalogJob:{discussionOnly:true,web}});
+  }
   if(connected&&travel){
     // A web-only question keeps the normal citation flow. For a mixed
     // request the Agent can issue an explicit public menu read before browsing.
@@ -193,7 +207,7 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
     const query={noteId,revision,requestId:id,notePurpose:'idea',agentConnectionId,selection:{quote:''},
       question:extracting?'请逐张读取本组照片，列出可以核实的内容。':references?'核对推荐地点的公开资料。':costs?(progressive?'核对下列费用和适用条件。':'核对旅行手册的按日费用及通票方案。'):picturesOnly?'为旅行手册中实景图不足的地点补充实景照片。':question,
       ideaInputContext:extracting||focused||draft?undefined:context};
-    const recommended=trip&&!catalogJob?.agentFirst&&!catalogJob?.web&&!direct&&!operation&&!original&&!photoBrief&&!input.work&&!selector&&
+    const recommended=trip&&!catalogJob?.discussionOnly&&!catalogJob?.agentFirst&&!catalogJob?.web&&!direct&&!operation&&!original&&!photoBrief&&!input.work&&!selector&&
       ['ideas','explore','consult'].includes(mode)&&stage==='searching'&&id===requestId&&
       await travelRecommendations(question,recommendationCatalog,signal);
     const priorPhotos=photoBrief&&!extracting&&photoContext?await photoContext(question):'';
@@ -282,11 +296,19 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
                   answerIssue=e.answerIssue;
                   report(stage,{answerIssue});
                 }else if(e?.commentary){
+                  if(catalogJob?.discussionOnly&&/\[\[qd:|\x60{3}|^\s*\{|推荐|值得一去|可以去|建议去/.test(e.commentary))return;
                   const update=catalogJob?.agentFirst?dialogueStart(e.commentary).text:e.commentary;
                   if(update)report(stage,{update});
                 }
                 else if(e?.text){
                   const start=catalogJob?.agentFirst?dialogueStart(e.text):{text:e.text};
+                  if(catalogJob?.discussionOnly){
+                    const part=dialogueStart(e.text);
+                    if((!part.decision||part.decision.kind==='answer')&&
+                       !/\x60{3}|^\s*\{|\[\[qd:|推荐|值得一去|可以去|建议去|不妨去/.test(part.text))
+                      report(stage,{text:dialoguePreview(part.text).text});
+                    return;
+                  }
                   if(start.decision)catalogJob.decide(start.decision);
                   if(!start.text)return;
                   const partial=dialoguePreview(start.text,start.decision?.kind);
@@ -375,10 +397,20 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
     report('searching');
     const output=await ask(dialogueGuide(dayStr(),catalogJob));
     const {sourceIds}=output;
-    const start=catalogJob?.agentFirst?dialogueStart(output.answer):{text:output.answer};
+    const start=catalogJob?.agentFirst||catalogJob?.discussionOnly?dialogueStart(output.answer):{text:output.answer};
     const answer=start.text;
-    if(start.decision&&!followUp)catalogJob.decide(start.decision);
+    if(start.decision&&!followUp)catalogJob.decide?.(start.decision);
     if(!answer.trim()&&!followUp)throw Error('未收到旅行建议，请重试。');
+    if(catalogJob?.discussionOnly){
+      const reply=dialogueShape(answer);
+      const declined=reply.places.some(p=>p[1]&&reply.answer.includes(p[1]))||['places','picks','route'].includes(start.decision?.kind)||
+        /(?:为你|给你|向你|我|首选|重点|优先)?推荐(?:你|以下|这|几|去|一|[：:])|(?:值得一去|建议去玩|不妨去|可以去逛)/u.test(reply.answer);
+      const text=(declined?'':reply.answer.trim())||'这次先保留你的旅行条件。';
+      guard();
+      return {mode,requestId,noteId,revision,at:new Date().toISOString(),stats,sourceIds,raw:text,
+        shape:{...readTravelReceipt({}),answer:text},coverOnly:true,
+        ...answers.length&&{answers},...answerIssue&&{answerIssue},...followUp&&{followUp}};
+    }
     const attachments=[];
     const result={mode,requestId,noteId,revision,at:new Date().toISOString(),stats,sourceIds,
       raw:answer,shape:dialogueShape(answer,attachments),coverOnly:true,

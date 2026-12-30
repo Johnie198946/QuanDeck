@@ -23,8 +23,8 @@ const receipt=(req,answer)=>({projectId:req.projectId,requestId:req.requestId,co
   tool:'codex',contextPolicy:'new-agent-session',toolPolicy:'agent-defaults',sourceSessionId:'test',output:{answer}});
 const response='[[qd:route]]\n先到白川乡，次日去高山。\n'+fence+'quandeck-travel\n'+JSON.stringify({area:'日本·岐阜',picks})+'\n'+fence;
 
-test('a destination and duration only search after an explicit places decision and before the Agent finishes',async()=>{
-  const input=turn('我过年想去日本玩11天');
+test('a requested recommendation searches after a places decision and before the Agent finishes',async()=>{
+  const input=turn('我过年想去日本玩11天，请推荐几个景点');
   const events=[],keys=[];
   const marker='[[qd:places|日本]]\n';
   const catalog={search(batch,...args){keys.push(batch);return fixtureCatalog.search(batch,...args)}};
@@ -44,7 +44,8 @@ test('a destination and duration only search after an explicit places decision a
 });
 
 test('a different country, exclusion, unknown address or city-only request must never fall back to a country page',async()=>{
-  for(const question of ['我想去日本玩11天，不去东京','我想去日本京都某小区玩11天','我想去岐阜市玩11天','我过年想去泰国玩11天']){
+  for(const scope of ['我想去日本玩11天，不去东京','我想去日本京都某小区玩11天','我想去岐阜市玩11天','我过年想去泰国玩11天']){
+    const question=scope+'，请推荐景点';
     const input=turn(question),calls=[];
     const catalog={search(keys){calls.push(keys);throw Error('unexpected')}};
     const text='[[qd:places|日本]]\n先核对范围。';

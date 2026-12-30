@@ -551,6 +551,8 @@ console.log('Accepted drafts keep authorship, reviewed train options, verified s
   assert.equal(completeAnswer(partial),partial);
   const clean=completeAnswer(t);
   assert.doesNotMatch(clean.shape.answer,/山里|逐日安排/);
+  assert.match(clean.shape.answer,/旧城 1 晚 → 河畔 1 晚/);
+  assert.doesNotMatch(clean.shape.answer,/项安排|还没排入|返程 1 晚|\\n/);
   assert.equal(completeAnswer(clean),clean);
   assert.equal(clean.raw,t.raw);
   const plan=planFromResult(t);

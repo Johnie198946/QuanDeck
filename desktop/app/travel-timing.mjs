@@ -27,13 +27,25 @@ export function durationRole(before,after){
 // One rule for the Agent prompt, provisional services and user edits.
 // Walking, station changes, luggage and buying tickets consume real time.
 // Only time actually spent ready at the gate can count towards the buffer.
-export const travelPace='根据本轮要求、已选地点和项目记忆就近串联，先定锁定项和返程，再尽量缩短在途时间、少折返。每天只安排一到两个主景点，其余顺路短停。给每处留足游玩、餐食和交通时间，装不下先移走次要点，不压缩主要体验。重要乘车点如新干线、特急、长途巴士、末班和船班，扣除步行、取票、寄存和站内换乘后，建议提前 30 分钟到，不能低于 15 分钟。标明建议到站时间，来不及就换班或减点。航班至少留 90 分钟，按机场要求从严。衔接看出行当天的时刻表，Google Maps 优先，缺班次再查运营方。无依据的只给时间窗口。';
+export const flightTimingGuide='用户指定的航班和时段优先。去程可以赶，假前下班就走时从实际下班地点算到登机，计入跨境、末班、步行、取票、值机和安检。航班至少留 90 分钟，按机场要求从严。用两地当地日期时间检查跨夜，落地再算入境、取行李、首班车、到住宿区的接驳。粗排入住默认日本 15:00，其他地区 12:00，已知酒店政策或用户指定时间优先。到早先寄存行李、就近活动或休息，不假设可提前入住，晚到核对最晚入住和末班。返程优先最后一天下午出发、傍晚或晚上较早到家，给休息留时间。把落地后的取行李、过关和回家交通也算进来，不能只看起飞时间或最低票价。未知接驳留出余量，不能保证赶上。';
+export const travelPace='根据本轮要求、已选地点和项目记忆就近串联，先定锁定项和返程，再尽量缩短在途时间、少折返。尊重指定先后、必须体验与整天要求。同一片区连着玩，走完一片再往前走，不走回头路，不为凑数绕道。每天只安排一到两个主景点，其余仅限顺路短停。给每处留足游玩、餐食和交通时间，装不下先移走次要点，不压缩主要体验。宁可少排，转场日只做必要移动也可以。同一城市按几天的重点选一个就近且接驳方便的街区或车站连住，除非用户指定，不逐日换住处。重要乘车点如新干线、特急、长途巴士、末班和船班，扣除步行、取票、寄存和站内换乘后，建议提前 30 分钟到，不能低于 15 分钟。标明建议到站时间，来不及就换班或减点。普通地铁、随到随走的公交和临时打车要计入等候和换乘，区别于预约接车。'+flightTimingGuide+'衔接看出行当天的时刻表，Google Maps 优先，缺班次再查运营方。无依据的只给时间窗口。';
 
-export function importantDeparture(mode,title='',detail='',fixed=false){
+// Draft planning assumptions only. A named property's policy always wins.
+export const checkInHour=area=>/日本|Japan|京都|大阪|东京|北海道|冲绳|名古屋|福冈|札幌|神户|奈良|金泽|横滨/i.test(area)?15:12;
+const urbanRail=/地铁|地鐵|地下鉄|市内电车|轻轨|轻铁|每.{1,6}分钟一班|metro|subway|tram/i;
+export const airportArrival=title=>/入境|过关|通关|海关|清关|行李提取|(?:领|提|拿|取).{0,3}行李|immigration|baggage claim/i.test(title);
+export const metroTransfer=title=>/换乘|转乘|转入|乗換/.test(title)&&urbanRail.test(title);
+export function reservedPickup(title='',detail=''){
+  if(/自驾|随到随走|现场打车|临时打车|无需预约|不需预约|无需预订/.test(title+detail))return false;
+  return /预约|预订|约好|定时|已约|接车|接送|送站|送迎|接机|包车/.test(title+' '+detail);
+}
+
+export function importantDeparture(mode,title='',detail='',fixed=false,before){
   if(!['train','bus','boat'].includes(mode))return false;
   const text=title+' '+detail;
   if(fixed||mode==='boat'||/新[幹干][線线]|特急|高[铁鐵]|動車|动车|长途|長途|城际|城際|高速|航站|机场|機場|空港|机场快线|首班|末班|终班|終班|指定席|已[购订]|预[订约]|預[訂約]|不[可能]改|shinkansen|skyliner|limited express|intercity|eurostar|tgv|\bice\b/i.test(text))return true;
-  return mode==='train'&&!/地铁|地鐵|地下鉄|市内电车|轻轨|轻铁|每.{1,6}分钟一班|metro|subway|tram/i.test(text);
+  const metro=['walk','visit'].includes(before?.mode)&&metroTransfer(before.title);
+  return mode==='train'&&!urbanRail.test(text)&&!metro;
 }
 
 export function departureWindow(before,after){
@@ -41,9 +53,14 @@ export function departureWindow(before,after){
   const empty={minimum:0,goal:0,important:false,credit:0};
   if(!['train','flight','boat','bus','car'].includes(to))return empty;
   if(from===to&&/同车直通|无需换车|无需下车|直通运转/.test(after.detail))return empty;
-  const important=importantDeparture(to,after.title,after.detail,after.fixed);
+  // A metro transfer may be named only in the previous row. Never pass its
+  // label to an unrelated intercity departure or a booked train.
+  const important=importantDeparture(to,after.title,after.detail,after.fixed,before);
   const flight=from==='flight'||to==='flight';
-  const minimum=flight?90:important||to==='car'||!['walk','bike','visit'].includes(from)?15:10;
+  if(!flight&&!after.fixed&&to==='car'&&!reservedPickup(after.title,after.detail)&&
+    /自驾|租车自[驾駕]|随到随走/.test(after.title))return empty;
+  const pickup=to==='car'&&(after.fixed||reservedPickup(after.title,after.detail)||!/现场打车|临时打车|随叫随走/.test(after.title));
+  const minimum=flight?90:important||pickup||!['walk','bike','visit'].includes(from)?15:10;
   const goal=important&&!flight?30:minimum;
   const credit=Math.max(0,Math.min(goal,before?.credit||0));
   return {minimum:minimum-Math.min(credit,minimum),goal:goal-credit,important:important&&!flight,credit};

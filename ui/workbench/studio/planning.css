@@ -148,19 +148,37 @@ dialog.qds-modal.qds-trip-setup[open] {width:min(508px,calc(100vw - 28px));borde
 
 .qds-proposed-day summary{display:flex;align-items:center;gap:14px;cursor:pointer;list-style:none}
 .qds-proposed-day summary::-webkit-details-marker{display:none}
-.qds-proposed-day summary>span:nth-child(2){flex:1}
-.qds-proposed-day summary>b{display:grid;place-items:center;border-radius:50%;width:34px;height:34px;background:var(--qd-violet-soft);color:var(--qr-sienna)}
+.qds-proposed-day>summary>span:nth-child(2){flex:1}
+.qds-proposed-day>summary>b{display:grid;place-items:center;border-radius:50%;width:34px;height:34px;background:var(--qd-violet-soft);color:var(--qr-sienna)}
 .qds-proposed-day summary .qds-visual{width:80px;height:56px;border-radius:9px;overflow:hidden}
-.qds-proposed-day[open] summary>svg{transform:rotate(180deg)}
+.qds-proposed-day[open]>summary>svg{transform:rotate(180deg)}
 .qds-proposed-day summary strong{font-size:15px}
 .qds-proposed-day small{display:block;color:var(--qr-note);font-size:13px;line-height:1.6;margin-top:3px}
-.qds-proposed-day>div{display:flex;gap:15px;align-items:baseline;margin-top:14px;padding:12px 5px 0;border-top:1px solid var(--qr-line)}
-.qds-proposed-day time{min-width:87px;font-size:13px;font-weight:550;font-variant-numeric:tabular-nums}
-.qds-proposed-day>div strong{font-size:14px;font-weight:600}
-.qds-day-checks{margin:12px 0 0;padding:10px 14px 10px 30px;line-height:1.65;font-size:13px;overflow-wrap:anywhere;
-  border-radius:10px;color:var(--qr-warning);background:color-mix(in srgb,var(--qr-warning) 6%,transparent)}
-.qds-day-checks>li+li{margin-top:4px}
-
+.qds-proposed-day>summary>b,.qds-proposed-day>summary>svg,.qds-proposed-day>summary .qds-visual{flex:none}
+.qds-proposed-day>summary>span{min-width:0;overflow-wrap:anywhere}
+.qds-night-area{display:flex;align-items:baseline;gap:7px;margin-top:4px;font-size:13px;line-height:1.6;color:var(--qr-note);overflow-wrap:anywhere}
+.qds-night-area svg{align-self:flex-start;flex:none;margin-top:3px;color:var(--qr-sienna)}
+.qds-agenda-day>.qds-night-area{margin:3px 0 12px}
+.qds-proposed-day summary .qds-night-area strong,.qds-night-area strong{font-size:13px;font-weight:550;color:var(--qr-copy)}
+.qds-proposed-day .qds-drafting{display:inline;margin-left:9px;font-size:12px}
+.qds-day-steps{list-style:none;margin:12px 0 0;padding:0}
+.qds-day-steps>li{color:var(--qr-note);font-size:13px}
+.qds-day-steps>li+li{border-top:1px solid var(--qr-hairline)}
+.qds-day-steps>li>div,.qds-day-steps>li summary{display:grid;align-items:center;grid-template-columns:84px 16px minmax(0,1fr) 14px;gap:9px;min-height:36px;padding:6px 0;line-height:1.5}
+.qds-day-steps>li summary:hover{color:var(--qr-ink)}
+.qds-day-steps>li :is(div,summary) strong{font-size:13px;font-weight:450;overflow-wrap:anywhere}
+.qds-day-steps>li[data-main] strong,.qds-day-steps>li[data-main] summary strong{font-size:14px;font-weight:600;color:var(--qr-ink)}
+.qds-day-steps>li[data-main] svg:first-of-type{color:var(--qr-sienna)}
+.qds-day-steps time{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.qds-day-steps small{margin:0 0 6px 118px;overflow-wrap:anywhere}
+.qds-day-steps details[open]>summary>svg:last-child,.qds-expand-steps[aria-expanded=true] svg{transform:rotate(180deg)}
+.qds-proposed-day .qds-expand-steps,.qds-proposed-day .qds-day-checks summary{margin-top:6px;font-size:12px;color:var(--qr-sienna)}
+.qds-day-checks{margin-top:6px}
+.qds-day-checks>summary:after{content:'＋'}
+.qds-day-checks[open]>summary:after{content:'－'}
+.qds-live-days{margin:9px 0 0}
+.qds-plan-draft .qds-live-days button{font-size:12px;min-height:30px;padding:4px 11px}
+.qds-dialog-scroll .qds-draft-days{max-height:none;overflow:visible}
 .qds-fields .qds-clock{display:grid;gap:5px;min-width:0}
 .qds-clock>div{display:flex;align-items:center;position:relative}
 .qds-plan-editor .qds-fields .qds-clock input{padding-inline-end:36px;width:100%;font-variant-numeric:tabular-nums}
@@ -221,12 +239,10 @@ dialog.qds-modal.qds-trip-setup[open] {width:min(508px,calc(100vw - 28px));borde
 .qds-plan-draft .qds-gather {margin:0 0 6px;color:var(--qr-sienna);flex-wrap:wrap}
 .qds-plan-draft .qds-gather strong {font-size:14px;font-weight:580}
 .qds-plan-draft .qds-meta {margin:4px 0;font-size:13px;line-height:1.6}
-.qds-plan-checks {display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:10px;font-size:12px;color:var(--qr-note)}
+.qds-plan-checks {display:flex;align-items:center;gap:6px;margin-top:10px;font-size:12px;color:var(--qr-note)}
 .qds-draft-days {max-height:42vh;overflow:auto;margin-block:10px;border-block:1px solid var(--qr-hairline)}
 .qds-draft-days .qds-proposed-day {padding:12px 2px;font-size:14px}
 .qds-draft-days .qds-proposed-day+.qds-proposed-day {border-top:1px solid var(--qr-hairline)}
-.qds-draft-days .qds-proposed-day>div {padding:0;margin:10px 0 0;border:0;gap:10px;flex-wrap:wrap}
-.qds-draft-days .qds-proposed-day>div span {min-width:0;flex:1 1 140px}
 .qds-draft-days .qds-proposed-day summary:focus-visible {outline-offset:-2px}
 
 /* Reuse the place and arrangement controls in the booking view. */

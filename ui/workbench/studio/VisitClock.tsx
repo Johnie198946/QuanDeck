@@ -37,11 +37,11 @@ export function BetweenStops({before,item}:{before:TripItem;item:TripItem}){
   return <span className="qds-visit-gap">{service?<ServiceLabel result={service}/>:path?path.text:'间隔 '+durationText(gap)}</span>;
 }
 
-export function DepartureNote({item,index}:{item:TripItem;index:number}){
+export function DepartureNote({item,index,previous}:{item:TripItem;index:number;previous?:TripItem}){
   const {services,pace}=useStudio();
   const result=services?.get(item.id);
   const notice=pace?.days[index]?.notice;
-  const arrive=notice?.issue==='connection'&&notice.id===item.id?undefined:boardingAdvice(item);
+  const arrive=notice?.issue==='connection'&&notice.id===item.id?undefined:boardingAdvice(item,previous);
   if(!result&&!arrive)return null;
   return <div className="qds-departure-note">
     {arrive&&<span>{arrive}</span>}

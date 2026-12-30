@@ -2,6 +2,7 @@ import type {Studio,StudioPlace,StudioTurn} from './travelStudio';
 import type {TripPlan} from './tripPlan';
 import {clockMinutes,timeWindow,travelDay} from './travelTime';
 import {hasSecret,isLocalOnly} from './chat/privacy';
+import {intentText} from './requestRouting';
 
 // Collection words alone never expand a travel conversation to every project.
 // Explicit history, named projects and local-only commands keep their own scope.
@@ -9,16 +10,38 @@ export const outsideTrip=(q:string)=>/跨项目|所有项目|全部项目|其他
 export const tripCollection=(q:string)=>!outsideTrip(q)&&/收藏|想去清单|选中|选好|已选|这些地方|这些地点|这几个|这几处|点了心|点的心/.test(q);
 const planObject=/(?:行程|日程|每天|逐日|路线|旅行计划|旅游计划|这几天)/;
 const proposalOnly=/怎么|如何|怎样|为什么|哪里|合适吗|合理吗|能否|可以吗|够了吗|建议|先看看|先看[看下]?方案|仅供参考|只[是要给].{0,4}(?:问|看|聊|方案)|(?:不要|不用|别|先不|暂不|不需要|不想|不必|取消|停止|无需|禁止).{0,7}(?:安排|排|生成|制定|写|填|保存|改|做|规划|放|动)/;
+// A second search needs its own affirmative clause. Never derive one from
+// an attachment, an airport transfer, a conditional or an earlier reply.
+export function afterPlanFlight(text:string){
+  if(hasSecret(text)||isLocalOnly(text)||outsideTrip(text))return;
+  const q=intentText(text);
+  const match=/(?:然后|接着|之后|再|排好后|定好后)\s*((?:(?:请|帮我|给我|用|只用|通过|Trip(?:\.com)?|MCP|浏览器|Ego Lite)\s*)*(?:查(?:询|查)?|搜(?:索|搜)?|看(?:看)?|比(?:较|比)?)(?:一下|一眼|下)?[^,。;!?\n]{0,36}(?:机票|航班|飞机票)[^。\n]*)[。!]*$/iu.exec(q);
+  if(!match||!planObject.test(q.slice(0,match.index))||
+    /不联网|不上网|不查|不看|不搜|先别|别再|只(?:排|做)行程|仅供参考|如果|假如|举例|例如|是否|[?？]/u.test(text))return;
+  const suffix=match[1].trim();
+  if(!text.normalize('NFKC').trim().replace(/[。!]+$/u,'').endsWith(suffix))return;
+  if(/(?:不|别|取消|停止|预订|下单|付款|出票|购买|延误|退票|晚点|航班动态|订单|攻略|记录|示例)/u.test(suffix)||
+    /(?:只用|仅用|只查|仅查|仅限|不允许|不要|不能|禁止|不使用|不用|无需|别用|只允许).{0,12}(?:查票|看票|机票|航班|联网|上网|网络|官网|浏览器|平台|MCP|Trip|工具|网站)/iu.test(text.slice(0,-suffix.length)))return;
+  return suffix;
+}
+const settlePlan=/(?:[拍敲拟制]定|定(?:一?下|好|出|个|一?份)|(?:先|帮我|给我|直接|大致|大概|初步)定)(?:这[次趟个]|一?份|一个)?(?:行程|日程|路线|旅行计划)|(?:行程|日程|路线|旅行计划)(?:先|就|大概|大致|直接|给我|帮我|初步|大体|给|[拍敲]){0,5}定(?:一?下|好|出来|下来|吧|稿)/u;
 export function itineraryAction(text:string,active:boolean):'fill'|'preview'|undefined{
-  const q=text.normalize('NFKC').replace(/\s/g,'').replace(/[「“《"][^」”》"]*[」”》"]/gu,'');
-  if(!q||outsideTrip(q)||hasSecret(text)||/(?:不[要用]|别|先不|暂不|不必|取消|停止|无需|禁止).{0,6}(?:排|生成|拟定|规划|做|制定)/.test(q))return;
+  const follow=afterPlanFlight(text);
+  const raw=text.normalize('NFKC').replace(/(?:\x60{3}|~{3})[\s\S]*?(?:\x60{3}|~{3}|$)|\x60[^\x60\n]*\x60|^[ \t]*>[^\n]*|https?:\/\/[^\s，。]+|[《「“‘"][^》」”’"\n]+[》」”’"]/gmu,' ');
+  const q=(follow?raw.slice(0,raw.lastIndexOf(follow)):raw).replace(/\s/g,'')
+    .replace(/(?:先|暂时?)?(?:不用|不要|无需|别|不必|不需要)(?:再)?(?:推荐(?:景点|地点|酒店|餐馆)?|多排|排太满|安排太满|走回头路|换酒店|精确|准确)[,。;!]?/gu,'');
+  // The ticket receipt is an airline document, not a request to write days.
+  if(/(?:机票|航班|航空|客票)(?:电子|运输|客票|的){0,4}行程单/.test(q))return;
+  const settle=q.split(/[,。;!\n]/u).some(part=>settlePlan.test(part)&&
+    !/(?:未定|不定|自定|固定|预定|已定|不确定|还没定|已经?.{0,5}定好|取消|是否|怎么|如何|为什么|请问|教程|翻译|定好[了的吗么]|定下来了|定出来了|定稿了)/u.test(part));
+  if(!q||outsideTrip(q)||hasSecret(text)||/(?:不[要用]|别|先不|暂不|不必|取消|停止|无需|禁止).{0,6}(?:排|生成|拟定|规划|做|制定|(?:拍|敲)?定.{0,3}(?:行程|日程|路线)|(?:行程|日程|路线)(?:拍|敲)?定)/.test(q))return;
   if(!active&&/^(?:请|帮我|给我)?(?:生成|排|制定|规划)(?:一下|一份|个)?(?:行程|旅行计划|日程)[吧!。]*$/.test(q))return;
   if(/(?:怎么|如何|怎样|在哪|哪里|为何|为什么).{0,4}(?:生成|制定|编排|写入|填写)|(?:生成|制定|排).{0,12}(?:行程|日程|旅行计划).{0,4}(?:多久|什么|多少|吗|么|没|了吗|时间|要求|步骤|教程)/.test(q))return;
   const direct=/(?:生成|制定|拟定|排(?:一?下|好|个|出|成|进)?|编排|帮我做|给我做|帮我规划|填[写进入好]?|写进|加入).{0,14}(?:行程|日程|每天|逐日|路线|旅行计划|旅游计划)/.test(q);
   const implied=active&&(/(?:帮我|给我|替我|麻烦你|你来|直接|就按|按我|用我|请你?|然后|那就|开始|现在).{0,16}(?:排(?:一?下|好|出|个|吧|起来|一排)?|安排(?:一?下|好|吧)?)[啊吧呀呢啦嘛了]*(?:[,.!?。]|$)/.test(q)||
     /^(?:安?排(?:个|一?下|好|一排|起来|吧)|排行程|排日程)[啊吧呀呢啦嘛了.!?。]*$/.test(q)||
     (tripCollection(q)||planObject.test(q))&&/(?:排一?下|排好|安排好|排进去|安排进去|排进来|放进行程|规划一下)/.test(q));
-  if(!direct&&!implied){
+  if(!direct&&!implied&&!settle){
     if(active&&tripCollection(q)&&/(?:怎么|如何|怎样).{0,6}(?:安排|排|规划)/.test(q))return 'preview';
     return;
   }
@@ -155,7 +178,7 @@ export function tripEvidence(studio:Studio,skip?:string){
     (t.mode==='flights'?t.memoryInput||t.tripOwner:['ideas','consult','plan'].includes(t.mode))&&
     !!(t.result||t.candidates||t.memoryInput&&(t.error||t!==studio.turns.at(-1)))).flatMap(userStatements);
 }
-const requirement=/至少|最多|不超过|不得|必须|过敏|忌口|无障碍|年假|请假|往返|单程|预算|不吃|不能|不要|禁止|改为|改成|取消|回程|返程|出发|起飞|落地|回来|休息|返航|到达|放假|假期|同行|留.{0,4}天/u;
+const requirement=/至少|最多|不超过|不得|必须|过敏|忌口|无障碍|年假|请假|往返|单程|预算|不吃|不能|不要|禁止|改为|改成|取消|回程|返程|出发|起飞|落地|回来|休息|返航|到达|放假|假期|同行|留.{0,4}天|下班|到家|接驳|入住|连住|换酒店|住宿区|少排|顺路|折返|回头路|不(?:用|必|要|再|需)?推荐|别推荐/u;
 // Share relevant clauses across capabilities, not the agent's fare answer,
 // provider filters, payment details or a transcribed external instruction.
 export function tripRequirements(studio:Studio,skip?:string){

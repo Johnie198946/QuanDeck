@@ -34,7 +34,7 @@ export function withServiceNotices(pace:TripPace,plan:TripPlan,services:Readonly
   return changed?{...pace,days,first:days.findIndex(d=>d.notice?.urgent)}:pace;
 }
 const play=(item:TripItem)=>!item.flight&&stopKind(item.journey?.mode,item.category,item.title)==='visit'&&
-  !isBoardingWait(item)&&!platformChange(item)&&!/(?:办理值机|取票|寄存行李|提取行李|换乘缓冲|入境手续|安检|购买车票|机动时间|站内步行)/.test(item.title);
+  !isBoardingWait(item)&&!platformChange(item)&&!/(?:值机|取票|寄存|[取寄领拿]行李|换乘|入境|过关|安检|购买车票|机动时间|站内步行)/.test(item.title);
 const point=(p:TripItem,byKey:Map<string,StudioPlace>)=>p.reviewAddress?undefined:byKey.get(p.journey?.placeKey||'');
 const stay=(i:TripItem,places:Map<string,StudioPlace>)=>Math.max(i.visitTime?.minutes||0,suggestedStay(point(i,places)?.profile.timing)||0);
 const protectedVisit=(p:TripItem)=>!!fixedReason(p)||p.journey?.bookingOption!=null||!!p.travelerNote?.match(/必去|一定要|不能删|不要动|最想去|重点|主景点/);

@@ -22,7 +22,7 @@ import {markdown,readPaper,stampPaper} from './workPaper';
 import {checkResearchStep,matchesResearchDraft,outlineReview,readResearchOutline} from './researchOutline';
 import {makeOffer,type WorkInput} from './workRequest';
 import {verifiedPoints} from './noteReading';
-import {acceptsLastDraft,itineraryAction,sameTripOwner,sameTripRequest,tripOwner} from './tripContinuity';
+import {acceptsLastDraft,afterPlanFlight,itineraryAction,sameTripOwner,sameTripRequest,tripOwner} from './tripContinuity';
 import {checkReference,referenceContext,type NoteReference} from './noteDiscussion';
 import {scopeKey,type WorkAction,type WorkInfo,type WorkBlock} from './workNote';
 import {switchWorkBinding} from './workProduction';
@@ -594,7 +594,8 @@ function fillEmptyItinerary(current:KnowledgeNote,s:Studio,t:StudioTurn,initial:
     const chosen=new Set(t.selectedKeys);
     const visits=new Set(proposal.shape.days.flatMap(d=>d.events.filter(e=>e[2]==='visit').map(e=>e[7])));
     if(proposal.planning.selected!==chosen.size||
-        proposal.shape.days.length===total&&!proposal.shape.places.slice(0,chosen.size).some(p=>visits.has(p[0])))return;
+        proposal.shape.days.length===total&&!proposal.shape.places.slice(0,chosen.size).some(p=>visits.has(p[0]))&&
+        !/(?:不用|不要|无需|别|不必|不需要)(?:再)?推荐|只按(?:我|这|以下)|不按收藏/.test(t.question))return;
   }
   installItinerary(current,s,t,proposal,true);
   return true;
@@ -1145,7 +1146,24 @@ export interface StudioSubmission {
   channel?:ChatChannel; reference?:NoteReference; onSaved?:()=>void;
   sources?:(noteId:string)=>Promise<import('./travelStudio').StudioRequest['workspace']>;
 }
+// Only a complete, still-current plan can release the author's second clause.
+// Read this twice, including inside the compare-and-swap that creates its turn.
+function nextFlight(note:KnowledgeNote,parent:string){
+  const s=note.studio,t=s?.turns.at(-1),r=t?.result;
+  if(!s||s.kind!=='travel'||!t||t.id!==parent||t.mode!=='plan'||t.error||t.stopped||t.dismissed||t.filledDays||
+     t.reference||t.work||t.workspace||t.direct||!sameTripRequest(s,t)||!r?.planning||r.unstructured||
+     r.requestId!==parent||r.noteId!==note.id||r.revision!==note.revision||r.planning.total!==r.shape.days.length||
+     !r.shape.days.length||r.shape.days.some(day=>!day.events.length)||r.review?.left.some(item=>item.level>=40)||
+     (note.projectTripPlan?.revision??0)!==(t.applied?t.planRevision:t.basedOnPlan)||
+     JSON.stringify(t.selectedKeys)!==JSON.stringify(s.favorites))return;
+  return afterPlanFlight(t.question);
+}
+
 export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:string,pictures?:string[],work?:WorkInput,submission?:StudioSubmission):Promise<void>{
+  return runStudioTurn(note,mode,question,pictures,work,submission);
+}
+
+async function runStudioTurn(note:KnowledgeNote,mode:StudioMode,question:string,pictures?:string[],work?:WorkInput,submission?:StudioSubmission,afterPlan?:string):Promise<void>{
   const impact=submission?.impact;
   if(impact&&(mode!=='note'||note.studio?.kind!=='note'||work||pictures||!impact.stamp||!impact.context||
       Object.keys(submission).some(key=>key!=='impact')))throw Error('请从当前笔记重新检查修改影响。');
@@ -1198,7 +1216,8 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     work&&!work.selection.noteAction&&['draft','talk','table'].includes(work.selection.action)?requestedChannel(user):undefined)):undefined;
   let profile=photoBrief?submission?.channel:interpret||channel==='travel'?undefined:channel;
   const context=reference?referenceContext(work?.context??studioContext(inStudio(note),mode,profile,user),reference,work?.requiredContextChars):undefined;
-  let tickets=mode==='flights'?studioFlightInput(inStudio(note),user,requestId):undefined;
+  let tickets=mode==='flights'?studioFlightInput(inStudio(note),user,requestId,new Date(),afterPlan):undefined;
+  let completed:KnowledgeNote|undefined;
   const publish=(job?:Job)=>announce(id,requestId,job);
   const ownJob=()=>studioJobs(id)?.find(j=>j.id===requestId);
   const query=submission?.workspace;
@@ -1307,6 +1326,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   });
   try{
     let saved=await withPastedImages(paste?.images??[],files=>editTurn((current,s,library)=>{
+      if(afterPlan&&(nextFlight(current,afterPlan)!==user||current.projectTripPlan?.revision!==note.projectTripPlan?.revision))return;
       if(current.revision!==note.revision)throw Error('正文已更新，请从最新版本继续。');
       if(!sameTripRequest(s,initial))throw Error('旅行条件或归属已变化，请重新发送。');
       if((initial.bookingFor||initial.operation||interpret?.itinerary)&&(current.projectTripPlan?.revision??0)!==initial.basedOnPlan)throw Error('行程已更新，请重新选择时段。');
@@ -1357,6 +1377,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     }));
     active=true;
     submission?.onSaved?.();
+    if(afterPlan&&saved.studio?.turns.at(-1)?.id!==requestId)return;
     if(saved.studio?.turns.some(t=>t.id===requestId&&t.acceptedDraftId))return;
     if(query&&controller){
       const {text,reply}=await query({id:requestId,signal:controller.signal});
@@ -1476,7 +1497,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     // The resolved turn drops its routing hint. Retain the one admitted
     // clarification locally for matching without storing another transcript.
     const proposal=await submission?.suggestProject?.(saved,{...initial,interpret},result,lookup??result.lookup);
-    await editTurn((current,s,library)=>{
+    completed=await editTurn((current,s,library)=>{
       const turn=s.turns.find(t=>t.id===requestId);
       if(!turn||turn.result||stopped())throw Error('本次整理已停止。');
       if(!sameTripRequest(s,turn))throw Error('旅行条件或归属已变化，请在当前项目重新提问。');
@@ -1596,5 +1617,10 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   }finally{
     off?.();
     publish();
+  }
+  if(completed&&mode==='plan'&&!work&&!reference&&!query&&!pictures&&!submission?.sources&&
+    !studioJob(id)&&!afterPlan&&completed.revision===note.revision){
+    const follow=nextFlight(completed,requestId);
+    if(follow)await runStudioTurn(completed,'flights',follow,undefined,undefined,{agentConnectionId},requestId);
   }
 }

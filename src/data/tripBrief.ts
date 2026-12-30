@@ -170,7 +170,13 @@ export function checkProposal(studio:Studio,plan:TripPlan|undefined,turn:StudioT
   if(r?.planning&&(!Number.isInteger(total)||total<1||total>60||r.shape.days.length>total))return '请核对行程天数。';
   if(action==='adopt'&&r?.planning&&r.shape.days.length!==total)
     return '已排好 '+r.shape.days.length+' / '+r.planning.total+' 天，全部排好后可采用。';
-  if(!s?.days.length||s.days.some(d=>!d.events.length)||r?.review?.left.some(q=>q.level>=40))return '行程仍有空白或衔接问题，请先请 Agent 补齐。';
+  if(!s?.days.length||s.days.some(d=>!d.events.length))return '还有日期没有安排，已保留现有日程。';
+  const conflict=r?.review?.left.find(q=>q.level>=40);
+  if(conflict){
+    const label=conflict.day?'第 '+conflict.day+' 天 · ':'';
+    const reason=conflict.why.split(/。|请查实|请先|建议窗口/)[0];
+    return label+(reason||'固定安排之间时间不足')+'。这版保留为草稿。';
+  }
   const revision=action==='fill'&&turn.filledDays?turn.planRevision:turn.basedOnPlan;
   if(revision!=null&&revision!==(plan?.revision??0)||turn.basedOnBrief!==undefined&&turn.basedOnBrief!==(studio.briefRevision||0))
     return '你已经修改过行程或旅行条件。请基于当前版本重新梳理。';
@@ -178,8 +184,8 @@ export function checkProposal(studio:Studio,plan:TripPlan|undefined,turn:StudioT
     let previous=0;
     for(const [start,end,,title] of day.events){
       const from=clockMinutes(start),to=clockMinutes(end);
-      if(!(to>from))return '第 '+(index+1)+' 天「'+title+'」缺少有效起止时间，请先核对。';
-      if(from<previous)return '第 '+(index+1)+' 天「'+title+'」与前一项重叠，请先检查衔接。';
+      if(!(to>from))return '第 '+(index+1)+' 天「'+title+'」缺少有效起止时间，已保留原日程。';
+      if(from<previous)return '第 '+(index+1)+' 天「'+title+'」与前一项重叠，已保留原日程。';
       previous=to;
     }
   }
@@ -192,7 +198,7 @@ export function checkProposal(studio:Studio,plan:TripPlan|undefined,turn:StudioT
     if(keep.size===total)return '所有日期都要求保留，请说明想调整哪一天。';
   }
   const missing=retainedStops(plan,r!).filter(x=>!x.match&&!keep.has(x.i));
-  if(missing.length)return '新建议会变更已确认或锁定的安排（'+missing.map(x=>x.item.title).join('、')+'）。请先核对。';
+  if(missing.length)return '已保留已确认或锁定的安排（'+missing.map(x=>x.item.title).join('、')+'），这版未写入。';
   return '';
 }
 

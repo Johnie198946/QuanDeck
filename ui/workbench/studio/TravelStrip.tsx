@@ -15,12 +15,12 @@ export function TravelStrip(){
     const c=checkedService(v.item,v.day,plan,result);
     return c?.options.length&&!c.selected;
   });
-  const unverified=checks.length||motor.filter(v=>v.item.journey!.basis==='plan'&&!rail.includes(v)).length;
+  const estimates=motor.filter(v=>v.item.journey!.basis==='plan'&&!rail.includes(v)).length;
   if(!motor.length&&!check)return null;
   return <div className="qds-transit-summary">
     {!!motor.length&&<button type="button" onClick={()=>go('traffic')}>
       <Icon name="transit" size={18}/><span><b>交通衔接</b><small>{motor.length} 段{rail.length?' · 已对照 '+rail.length+' 段时刻表':''}</small></span>
-      {unverified>0&&<em>{unverified} 处待核</em>}<Icon name="chevron-right" size={14}/>
+      {checks.length>0?<em>{checks.length} 处提醒</em>:estimates>0&&<em>{estimates} 段按预计时段</em>}<Icon name="chevron-right" size={14}/>
     </button>}
     {tab==='body'&&check&&<button type="button" data-status="check" onClick={()=>{
         if(check.day&&check.id)chooseLeg(check.id,check.day-1);

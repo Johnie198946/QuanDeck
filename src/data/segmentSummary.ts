@@ -44,9 +44,25 @@ function isBatchReply(answer:string,raw:string){
   }
   return true;
 }
+function overnightRoute(areas:(string|undefined)[]){
+  const nights:{place:string;count:number}[]=[];
+  for(const area of areas){
+    const place=area?.trim();
+    if(!place||place.length>32||/[\n。；]|待定|未定|自行安排|夜行|不住宿|不留宿|连住|[一二三四五六七八九十\d]\s*晚|^市区$|^当地$|^市中心$/.test(place))return '';
+    const last=nights.at(-1);
+    if(last?.place===place)last.count++;
+    else nights.push({place,count:1});
+  }
+  const route=nights.map(n=>n.place+' '+n.count+' 晚').join(' → ');
+  return route.length<=160?route:'';
+}
+
 function planReceipt(result:StudioResult){
   const {shape,planning}=result;
   if(!planning)return shape.answer;
+  const route=!planning.ownStay&&overnightRoute(shape.days.slice(0,-1).map(d=>d.base));
+  if(result.review?.left.some(issue=>issue.level>=40))return shape.days.length+' 天行程草稿。'+(route||'');
+  if(route)return shape.days.length+' 天行程'+(planning.flexible?'，按预计时段安排':'')+'。\n'+route;
   const stops=new Set(shape.days.flatMap(d=>d.events.filter(e=>e[2]==='visit').map(e=>e[7])));
   // A named street can satisfy a saved district without borrowing its pin.
   const scheduled=shape.places.slice(0,planning.selected).filter(p=>planning.omitted?
@@ -64,16 +80,8 @@ export function itineraryLead(plan:TripPlan,result:StudioResult){
   if(result.mode!=='plan'||!planning||planning.total!==shape.days.length||shape.answer!==planReceipt(result))return shape.answer;
   const count=plan.days.reduce((n,d)=>n+d.items.length,0);
   const intro=plan.days.length+' 天，共 '+count+' 项安排。';
-  const nights:{place:string;count:number}[]=[];
-  if(!planning.ownStay)for(const day of plan.days.slice(0,-1)){
-    const place=day.advice?.base?.trim();
-    if(!place||place.length>32||/[\n。；]|待定|未定|自行安排|夜行|不住宿|不留宿|连住|[一二三四五六七八九十\d]\s*晚/.test(place))return intro;
-    const last=nights.at(-1);
-    if(last?.place===place)last.count++;
-    else nights.push({place,count:1});
-  }
-  const route=nights.map(n=>n.place+' '+n.count+' 晚').join(' → ');
-  return route&&route.length<=160?intro+'建议落脚顺序为'+route+'。':intro;
+  const route=!planning.ownStay&&overnightRoute(plan.days.slice(0,-1).map(d=>d.advice?.base));
+  return route?intro+'建议落脚顺序为'+route+'。':intro;
 }
 
 export function reviewTargets(plan:TripPlan,result:StudioResult){

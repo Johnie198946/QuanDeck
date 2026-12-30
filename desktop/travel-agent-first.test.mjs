@@ -24,6 +24,32 @@ const fence=String.fromCharCode(96).repeat(3);
 const body=(places=picks)=>intro+'\n'+fence+'quandeck-travel\n'+JSON.stringify({area:'日本·岐阜',picks:places})+'\n'+fence;
 const cloud=(search)=>({discovery:{question,area:'日本',catalog:{search}}});
 
+test('preferences and transfer questions cannot authorize a recommendation, even from streamed Agent cards',async()=>{
+  for(const q of ['我过年想去日本，留两晚看雪和泡温泉','我想住车站附近','我喜欢京都周边的温泉',
+    '从机场怎么走到车站？','路线是我自己定的，能赶上末班吗？','我喜欢适合小孩的地方',
+    '先别推荐，我有自己的安排','我没让你推荐，不需要给我景点','他说“推荐一下”，这里只是转述']){
+    for(const reply of [header+body(),body(),JSON.stringify({answer:intro,picks})]){
+      const reads=[],events=[];
+      const result=await composeStudio(input({question:q}),options(async (req,emit)=>{
+        assert.match(req.prompt,/没有要求推荐/);
+        emit({commentary:reply});
+        emit({text:reply});
+        return receipt(req,reply);
+      },{...cloud(keys=>{reads.push(keys);return {items:[]}}),progress:p=>events.push(p)}));
+      assert.deepEqual(reads,[],q);
+      assert.deepEqual(result.shape.places,[],q);
+      assert.doesNotMatch(JSON.stringify([events,result.shape,result.raw]),/合掌屋|白川乡|qd:places/,q);
+    }
+  }
+});
+
+test('a transfer question still gets its direct answer without place suggestions',async()=>{
+  const text='预留取行李时间，再步行到站台。';
+  const result=await composeStudio(input({question:'从机场到车站怎么走？'}),options(async req=>receipt(req,'[[qd:answer]]\n'+text)));
+  assert.equal(result.shape.answer,text);
+  assert.deepEqual(result.shape.places,[]);
+});
+
 test('the same user text cannot authorize a lookup before an Agent decision, or when asking a question',async()=>{
   for(let n=1;n<=header.indexOf(']]')+1;n++)assert.deepEqual(dialogueStart(header.slice(0,n)),{text:''});
   const events=[],reads=[];
@@ -145,7 +171,7 @@ test('providers without streaming use a bound decision or named stops, never a p
 });
 
 test('legacy hot spring sightseeing does not start a hotel read even if the query mentions overnight stays',async()=>{
-  const q='日本冬天想去关西，京都住两晚，再看温泉';
+  const q='日本冬天想去关西，京都住两晚，再看看温泉';
   const requests=[];
   const catalog={search(keys,...args){
     requests.push(keys);

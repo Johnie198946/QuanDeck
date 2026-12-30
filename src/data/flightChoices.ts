@@ -1,5 +1,7 @@
 import type {AgentFlightCard,ReceiptFlightOption,ReceiptFlightResults} from './receiptFlightResults';
-import {flightCity} from './flightAirports';
+import {airportGroups,flightCity} from './flightAirports';
+import {checkInHour} from '../../desktop/app/travel-timing.mjs';
+import {intentText} from './requestRouting';
 import {safeDiscussionUrl} from './discussion';
 
 export type FlightPreference='price'|'early'|'late'|'return-early'|'return-late';
@@ -15,6 +17,43 @@ const totalTime=(r:Row)=>r.durationMinutes&&(!r.returnSegments?.length||r.return
   r.durationMinutes+(r.returnDurationMinutes||0):undefined;
 const key=(o:Row)=>[o.departure,o.arrival,o.flightNumber||o.airline,
   ...o.returnSegments?.map(s=>s.number+s.departure+s.arrival)??[]].join('|');
+
+export function wantsFlightChoice(question:string){
+  const asked=intentText(question);
+  if(/(?:不|没|无须|无需|别|禁止)[^，,。!?！？\n]{0,8}(?:推荐|代选|选一|挑一|帮我选|替我选)|只(?:查|列|看)|\b(?:no|do not|don't) recommend/iu.test(asked))return false;
+  return /推荐|(?:帮我|替我|给我|你来|你会|应该)(?:挑|选)|哪(?:个|班|一班|趟).{0,9}(?:好|合适|划算)|怎么选|选哪|建议(?:哪|选|买)|\brecommend\b/iu.test(asked);
+}
+
+// The last segment, in its own local calendar, determines how much evening
+// remains. These are sort bands, never a promised door-to-door arrival.
+function returnRisk(r:Row){
+  const back=r.returnSegments;
+  const arrival=back?.at(-1)?.arrival;
+  const at=time(arrival);
+  if(!back?.length||!at||!arrival)return 0;
+  if(arrival.length>5&&back[0].departure.length>5&&arrival.slice(0,10)>back[0].departure.slice(0,10))return 3;
+  const n=minutes(at);
+  return n<300||n>=21*60?2:n>=19*60?1:0;
+}
+// A feasible start takes priority over optimizing the return. With no
+// exact commute, prefer room for the airport journey and check-in, without
+// filtering out tight flights or options just after midnight.
+function workRisk(r:Row){
+  const leave=clockOf(r);
+  if(!leave)return 1;
+  const start=minutes(leave);
+  return start<5*60||start>=20*60?0:start>=18*60?1:2;
+}
+function outboundRisk(r:Row,card:Card){
+  const at=time(r.arrival),leave=clockOf(r);
+  if(!at||!leave)return 0;
+  const end=minutes(at);
+  if(end<5*60||end>=22*60)return 2;
+  const country=airportGroups.find(g=>g.airports.some(([code])=>code===card.to))?.region;
+  return !!country&&end>=(checkInHour(country)+5)*60?1:0;
+}
+const timingOrder=(a:Row,b:Row,card:Card,afterWork:boolean)=>
+  (afterWork?workRisk(a)-workRisk(b):0)||returnRisk(a)-returnRisk(b)||outboundRisk(a,card)-outboundRisk(b,card);
 
 // A ticket price is comparable only inside a single search with the same
 // passenger, currency, cabin and journey basis. Missing prices stay missing.
@@ -49,7 +88,7 @@ export function previewFlights<T extends Card>(cards:readonly T[]):readonly T[]{
 
 // Keep confirmed fares above schedule-only rows on the first screen. With
 // equal totals show different departures before repeating one for its returns.
-export function displayFlights(card:Card,pick?:Row){
+export function displayFlights(card:Card,pick?:Row,preference?:FlightPreference,afterWork=false){
   const first=pick&&card.offers.includes(pick)?[pick]:[];
   const seen=new Set<string>(),pending:Row[]=[];
   const fares=[...first,...card.offers.filter(r=>r!==pick)].flatMap(row=>{
@@ -60,13 +99,14 @@ export function displayFlights(card:Card,pick?:Row){
     seen.add(id);
     return [{row,scope,repeat}];
   });
-  if(new Set(fares.map(f=>f.scope)).size===1){
-    fares.sort((a,b)=>a.row.price!-b.row.price!||Number(a.repeat)-Number(b.repeat));
-  }
-  return [...first,...fares.map(f=>f.row).filter(r=>r!==pick),...pending.filter(r=>r!==pick).sort((a,b)=>Number(!!b.referenceFare||!!b.startingPrice)-Number(!!a.referenceFare||!!a.startingPrice))];
+  const comparable=new Set(fares.map(f=>f.scope)).size===1;
+  const order=(a:Row,b:Row)=>preference?0:timingOrder(a,b,card,afterWork);
+  fares.sort((a,b)=>order(a.row,b.row)||(comparable?a.row.price!-b.row.price!||Number(a.repeat)-Number(b.repeat):0));
+  return [...first,...fares.map(f=>f.row).filter(r=>r!==pick),...pending.filter(r=>r!==pick).sort((a,b)=>
+    Number(!!b.referenceFare||!!b.startingPrice)-Number(!!a.referenceFare||!!a.startingPrice)||order(a,b))];
 }
 
-export function flightChoice(cards:readonly Card[],preference?:FlightPreference):FlightChoice|undefined {
+export function flightChoice(cards:readonly Card[],preference?:FlightPreference,afterWork=false):FlightChoice|undefined {
   const groups=new Set<string>();
   const seen=new Set<string>();
   const rows=cards.flatMap(card=>{
@@ -118,6 +158,7 @@ export function flightChoice(cards:readonly Card[],preference?:FlightPreference)
       arrivals.filter(t=>minutes(t)<300||minutes(t)>=1380).length;
   };
   const ranked=options.slice().sort((a,b)=>
+    (!preference?timingOrder(a,b,cards[0],afterWork):0)||
     (byTime?(departure(a)-departure(b))*(late?-1:1):0)||
     (priceFirst?a.price!-b.price!:0)||stops(a)-stops(b)||offHours(a)-offHours(b)||
     travel(a)-travel(b)||(returnTime(b)||'').localeCompare(returnTime(a)||'')||clockOf(a)!.localeCompare(clockOf(b)!));
@@ -131,7 +172,13 @@ export function flightChoice(cards:readonly Card[],preference?:FlightPreference)
   const reasons:string[]=[];
   if(byTime&&ranked.some(r=>departure(pick)!==departure(r))){
     reasons.push((returning?'返程':'去程')+' '+at+' 起飞，在这些方案中最'+(late?'晚':'早'));
-  }else if(saving){
+  }else if(!preference&&afterWork&&workRisk(pick)<workRisk(second)){
+    reasons.push('去程 '+clockOf(pick)+' 起飞，更方便下班后出发，仍需计入到机场和办理值机的时间');
+  }else if(!preference&&ret&&returnRisk(pick)<returnRisk(second)){
+    reasons.push('返程 '+time(pick.returnSegments!.at(-1)!.arrival)+' 落地，给出关和回家留出更多时间');
+  }else if(!preference&&outboundRisk(pick,cards[0])<outboundRisk(second,cards[0])){
+    reasons.push('去程 '+time(pick.arrival)+' 落地，减少深夜起降和接驳压力');
+  }else if(saving&&saving>0){
     reasons.push('比下一档少 '+amount(saving,pick.currency!));
   }else if(stops(pick)<stops(second)){
     reasons.push('少中转 '+(stops(second)-stops(pick))+' 次');
@@ -149,7 +196,7 @@ export function flightChoice(cards:readonly Card[],preference?:FlightPreference)
   if(stops(pick)===0)reasons.unshift(ret?'往返直飞':'直飞');
   if(tied&&!(hasHigher&&reasons.at(-1)?.includes('最低')))reasons.unshift('同价');
   if(!priceFirst&&!byTime)reasons.unshift(outboundOnly?'只按时刻选去程':'按时刻选');
-  if(byTime&&comparable&&pick.price&&pick.price>lowest!&&priced.some(p=>p.row===pick)){
+  if(comparable&&pick.price&&pick.price>lowest!&&priced.some(p=>p.row===pick)){
     reasons.push('比最低报价多 '+amount(pick.price-lowest!,pick.currency!));
   }
   return {pick,title,reason:reasons.join('，')+'。',

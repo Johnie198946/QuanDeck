@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {displayFlights,flightChoice,fareScope,previewFlights} from '../src/data/flightChoices';
+import {displayFlights,flightChoice,fareScope,previewFlights,wantsFlightChoice} from '../src/data/flightChoices';
 import type {AgentFlightCard,ReceiptFlightOption as Offer} from '../src/data/receiptFlightResults';
 
 const date='2034-12-29',returnDate='2035-01-09';
@@ -51,6 +51,25 @@ assert.match(flightChoice([card(costly,early)])!.reason,/少 HKD 200/);
 assert.equal(flightChoice([card(costly,early)],'return-late')?.pick,costly);
 assert.match(flightChoice([card(costly,early)],'return-late')!.reason,/最晚.*多 HKD 200/);
 assert.equal(flightChoice([card(costly,early)],'price')?.pick,early);
+const evening={...early,price:1890,returnSegments:[{...lateLeg,arrival:returnDate+'T22:30'}]};
+const overnight={...early,price:1690,returnSegments:[{...lateLeg,arrival:'2035-01-10T01:00'}]};
+assert.deepEqual(displayFlights(card(overnight,evening,early)),[early,evening,overnight]);
+assert.equal(flightChoice([card(overnight,evening,early)])?.pick,early);
+assert.match(flightChoice([card(overnight,evening,early)])!.reason,/14:35 落地.*回家.*多 HKD 610/);
+assert.equal(flightChoice([card(overnight,early)],'price')?.pick,overnight);
+const eveningLeave={...early,departure:date+'T20:55',arrival:date+'T23:15',price:2400};
+assert.equal(flightChoice([card(early,eveningLeave)],undefined,true)?.pick,eveningLeave);
+assert.equal(flightChoice([card(early,eveningLeave)],'early',true)?.pick,early);
+const tooTight={...early,departure:date+'T18:10',arrival:date+'T20:10'};
+const lateBack={...eveningLeave,returnSegments:evening.returnSegments};
+assert.deepEqual(displayFlights(card(early,tooTight,lateBack),undefined,undefined,true),[lateBack,tooTight,early]);
+assert.match(flightChoice([card(early,lateBack)],undefined,true)!.reason,/下班/);
+assert.equal(wantsFlightChoice('列出返程航班'),false);
+assert.equal(wantsFlightChoice('先不用推荐，查机票'),false);
+assert.equal(wantsFlightChoice('原话是“推荐航班”'),false);
+for(const ask of ['只看票价，别帮我选','我没让你推荐机票','不用你再推荐','别替我挑一班','do not recommend flights'])
+  assert.equal(wantsFlightChoice(ask),false,ask);
+assert.equal(wantsFlightChoice('返程帮我挑一班'),true);
 const other={...one,departure:date+'T09:00',flightNumber:'QA131',durationMinutes:151};
 const pick=flightChoice([card(one,other)]);
 assert.ok(pick&&pick.pick===other&&pick.reason.includes('按时刻'));

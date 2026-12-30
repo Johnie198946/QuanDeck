@@ -144,8 +144,8 @@ export function FlightSearch({fields,sourceOnly,save,reference,chooseReference,i
     }).sort((a,b)=>sort==='minutes'?minutes(a)-minutes(b):sort==='price' && priceComparable?(a.price??Infinity)-(b.price??Infinity):0);
   }
   const filtered=applyFilters(offers), ranked=referenceRows&&applyFilters(referenceRows);
-  const advice=ranked&&visibleReference&&sort==='best'?flightChoice([{...visibleReference,offers:ranked}]):undefined;
-  const shownReferences=ranked&&visibleReference&&sort==='best'?
+  const advice=ranked&&visibleReference&&sort==='recommend'?flightChoice([{...visibleReference,offers:ranked}]):undefined;
+  const shownReferences=ranked&&visibleReference&&(sort==='best'||sort==='recommend')?
     displayFlights({...visibleReference,offers:ranked},advice?.pick):ranked;
   const shownRows=shownReferences||filtered;
   const amounts=shownRows.flatMap(o=>o.price===undefined?[]:[o.price]);
@@ -271,7 +271,7 @@ export function FlightSearch({fields,sourceOnly,save,reference,chooseReference,i
       </div>}</div>
       <header className="qd-flight-section"><h3>{step==='return'?'返程航班':'出发航班'}</h3><div className="qd-flight-actions">
         {step==='return'&&<button type="button" className="qd-flight-link" disabled={busy} onClick={()=>{setStep('search');setError('');}}>返回去程</button>}
-        <select aria-label="航班排序" value={sort==='price'&&!priceComparable?'best':sort} onChange={e=>setSort(e.target.value)}><option value="best">综合排序</option><option value="price" disabled={!priceComparable}>价格从低到高</option><option value="minutes">用时最短</option></select></div>
+        <select aria-label="航班排序" value={sort==='price'&&!priceComparable?'best':sort} onChange={e=>setSort(e.target.value)}><option value="best">综合排序</option>{visibleReference&&<option value="recommend">帮我选一班</option>}<option value="price" disabled={!priceComparable}>价格从低到高</option><option value="minutes">用时最短</option></select></div>
       </header>
       {advice&&<FlightAdvice choice={advice}/>}
       {referenceRows&&visibleReference?.checkedAt&&<small className="qfc-quote-time">{referenceRows.some(o=>o.price||o.startingPrice||o.referenceFare)||visibleReference.references?.length?'查价于 ':'时刻核对于 '}{new Intl.DateTimeFormat('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date(visibleReference.checkedAt))}</small>}

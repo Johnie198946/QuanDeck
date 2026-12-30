@@ -1,6 +1,7 @@
 import {routeQuery} from '../../../desktop/app/travel-query.mjs';
 import {DayTime} from './TimeRail';
 import {DayNotice} from './TripPace';
+import {NightArea} from './PlanProgress';
 import {currentOutline} from '../../../src/data/tripOutline';
 import {suggestedDay} from '../../../src/data/tripVisitWindows';
 import {BetweenStops,VisitClock,VisitLength,DepartureNote} from './VisitClock';
@@ -155,7 +156,7 @@ function AgendaItem({item,index,reading,previous,next,position,main}:{item:TripI
         </>}
       </button>
       <StopNote item={item} compact/>
-      {!reading&&move&&<DepartureNote index={index} item={item}/>}
+      {!reading&&move&&<DepartureNote index={index} item={item} previous={previous}/>}
       {reading?<button type="button" className="qds-icon" aria-expanded={details} title="安排详情与依据" aria-label={'展开或收起 '+item.title+' 详情'} onClick={()=>toggle(!details)}>
         <Icon name="chevron-down" size={16}/></button>:
         <button type="button" className="qds-icon" title="修改时间、地点和备注" aria-label={'调整 '+item.title} onClick={()=>arrange(item,index)}><Icon name="pencil" size={15}/></button>}
@@ -173,7 +174,7 @@ function AgendaItem({item,index,reading,previous,next,position,main}:{item:TripI
   </>;
 }
 function AgendaDay({d,i,reading,target}:{d:TripDay;i:number;reading:boolean;target?:DayTarget}){
-  const {range,arrange,go,selectDay,closedDays,foldDay,pace,studio}=useStudio();
+  const {range,arrange,go,selectDay,closedDays,foldDay,pace,studio,plan}=useStudio();
   const iso=travelDay(range.start,i);
   const date=dateLabel(iso,i),label=reading?'guide':'schedule',key=label+'/'+d.id;
   const [map,toggle]=useState(false);
@@ -194,6 +195,7 @@ function AgendaDay({d,i,reading,target}:{d:TripDay;i:number;reading:boolean;targ
       {reading?<button type="button" className="qds-icon" aria-label={'调整 '+date+' 行程'} onClick={()=>{selectDay(i);go('schedule')}}><Icon name="pencil" size={14}/></button>:
         <button type="button" className="qds-icon" aria-label={'添加安排 · 第 '+(i+1)+' 天'} onClick={()=>arrange(newTripItem(),i)}><Icon name="plus" size={15}/></button>}
     </div>
+    {!reading&&<NightArea base={d.advice?.base} previous={plan?.days[i-1]?.advice?.base}/>}
     {!reading&&!closed&&<DayNotice index={i}/>}
     {!closed&&(reading?<div className="qds-reader-columns">
       <div>{content}<DayAdvice day={d} index={i}/></div>

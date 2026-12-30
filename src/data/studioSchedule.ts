@@ -103,7 +103,7 @@ export function boardingWindow(before:TripItem|undefined,after:TripItem){
   const mode=after.journey?.mode??(after.flight?'flight':undefined);
   const waiting=before&&isBoardingWait(before)&&(mode!=='flight'||/候机|值机|登机/.test(before.title));
   const credit=!before?0:waiting?before.visitTime?.minutes:ticketWaitCredit(before,after);
-  return departureWindow(before&&{mode:before.journey?.mode??(before.flight?'flight':'visit'),credit},
+  return departureWindow(before&&{mode:before.journey?.mode??(before.flight?'flight':'visit'),credit,title:before.title},
     {mode,title:after.title,detail:after.body,fixed:!!(after.confirmedBooking||after.timeLocked||after.journey?.chosenService)});
 }
 export function boardingMargin(before?:TripItem,after?:TripItem,preferred=false){

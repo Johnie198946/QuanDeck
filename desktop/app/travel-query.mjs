@@ -700,8 +700,30 @@ export function catalogQuery(value,scope=''){
   return {cities,labels,secluded,explicit};
 }
 
-// A bare subject can be an ordinary note. Require an expressed search or
-// travel action at a general entry; an existing travel view needs no verb.
+// Remove only a trailing generic request. A neighbourhood, named theme,
+// exclusion or any other user qualifier must continue to narrow the lookup.
+export const requestedArea=value=>value.normalize('NFKC').trim()
+  .replace(/[,。 ]+(?:请|帮我|给我)?推荐(?:一下|一些|几个)?(?:景点|地点|去处|好玩的地方)?[。!]?$/u,'');
+
+// A destination and a duration establish context only. A submitted search
+// box is a separate command. For dialogue, examine the author's words only,
+// before the model can request a category page or attach generated picks.
+export function travelDiscussionOnly(value,web=false){
+  const q=String(value||'').normalize('NFKC')
+    .replace(/\x60{3}[\s\S]*?(?:\x60{3}|$)|\x60[^\x60\n]*\x60|^[ \t]*>[^\n]*|https?:\/\/[^\s，。]+|[《「“‘"][^》」”’"\n]+[》」”’"]/gmu,' ')
+    .trim();
+  if(/(?:先不|暂不|不再|不必|无需|不用|不想|不需要|不要|别|禁止|不让你|不许|停止|取消|不)[^,。;!?\n]{0,10}(?:推荐|推[送荐]|另找|加景点|添景点|找地点|找景点|给.{0,4}(?:地点|景点))|只(?:想|要|需)?(?:记下|记录|讨论|聊聊|按原|用已有|排已选)|\b(?:without|no|don.t|do not)\s+(?:any\s+)?(?:suggest|recommend)/iu.test(q))return true;
+  // Nearby, a district, a route, or a question mark alone are not requests
+  // for places. Factual questions about a connection stay in the discussion.
+  if(web)return false; // Preserve the separate, explicitly requested citation workflow.
+  if(/(?:之前|刚才|上次|前面|已经|刚刚|曾经|你|他|她)推荐的|只(?:讲|问|查|说).{0,6}(?:交通|时间|接驳|换乘)/u.test(q)&&!/(?:请|帮我|再|继续|现在)推荐/u.test(q))return true;
+  if(/推荐|好去处|有哪些值得|哪里好玩|攻略|玩法|看点|游玩地|去哪[儿里]?玩|怎么[玩逛]|玩什么|玩啥|看什么|吃什么|住哪|哪里住|带我逛|想找|找(?:找|一|几|些|下|温泉|餐厅|酒店|景点)|换一批|再来[几一]|(?:去|逛|玩)哪[里儿]|(?:都|还)想看$|(?:帮我|给我|想|再|请|^)(?:看一?下|看看|介绍|找|搜|列出|查找)(?!.*(?:接驳|到站|时刻|时间|换乘|怎么走|怎么去))|(?:安排行程|行程建议|按天|逐日|游览顺序|如何安排|怎么排)|\b(?:suggest|recommend|find|show|things to do|places to)\b/iu.test(q))return false;
+  if(/(?:有什么|有啥|有哪些|哪[儿里个些家]|哪里有|还有|有没有|有什么可|给我(?:几个|一些)|来几个|更多|哪些值得|哪.*适合|值得去|可以去).{0,15}(?:好玩|好吃|吃|去|玩|逛|看|地方|地点|值得|适合|景点|推荐|温泉|旅馆|小吃|酒店|餐厅|公园|庭园|徒步|商店|古街|路线|美食|风景)|(?:附近|周边|沿途).{0,6}(?:还有什么|有啥|去哪|值得一去)|(?:有什么|有哪些|有啥)[?。!]*$/u.test(q))return false;
+  // A noun phrase such as “小众温泉” is a search. “想去…泡温泉”
+  // is a preference, even when a catalogue happens to know the city.
+  return !(/^(?!.*(?:我|喜欢|计划|打算|准备|想去|想看|想玩|想吃|想泡|出发|想要|过年|假期|往返|留[几一二两三四\d]|[天晚日]游))[^,。;!?\n]{1,32}(?:温泉|美食|餐厅|小吃|景点|旅馆|酒店|民宿|露营地|博物馆|咖啡店|神社|寺庙|庭园|徒步|夜市|雪景|赏花|赏樱|红叶|海滩|吃喝玩乐)[。!?]?$/u.test(q));
+}
+
 export function asksForPlaces(value){
   if(routeQuery(value))return true;
   const query=browseQuery(value);

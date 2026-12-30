@@ -128,6 +128,7 @@ flowchart TD
 | 派工、子项、并行、接手、评审、重新打开 | 输入先存到任务。旧流程在业务完成后仍会连回原生会话。现在完成后封存执行，重开时保留进展、旧交付和验收链，再派发使用新执行。等待核对与未完成的返工保持原身份 | 回放 · `sessionHistory`、`runtimeDataSource`、`runtime-data.test.ts`、`task-handoff-transfer.test.ts` |
 | 地点、玩法、酒店、餐厅、营业时间和路线 | 以前日期表单、同行人和手工想去可以保存在本篇，却不在接手资料中。现在明确条件、想去和人工固定的安排按当前计划和版本读取。选择题补充只取用户实际回答 | 回放 · `tripInputs`、`projectPlanContext`、`tripContinuity`、`memory-architecture.test.ts` |
 | 查交通、跨步骤追问、从查票回到排程 | 往返口岸、假期、请假天数、总天数下限和一地停留分别处理。只取当前旅程中用户的相关条件，排程也能读到返程时段。禁止把过期价格、助手建议或私人正文当作筛选条件 | 回放 · `studioFlights`、`tripBrief`、`travel-timing.mjs`、`studio-flights.test.ts`、`travel-studio.test.mjs` |
+| 先排行程、再查机票 | 只认本轮作者明确要求的顺序。地点意愿不能触发推荐。逐日预览与写入分开，查票前复核项目、原请求、收藏、行程版本和全部日期。停止、未完成、被替换或仍有严重冲突时不接续。查票只传相关口岸、时段和约束，不创建预订 | 回放 · `trip-continuity.test.ts`、`trip-writeback.test.ts`、`flight-choices.test.ts`、`travel-draft-fit.test.mjs`、`travel-agent-first.test.mjs`。隔离页面 · `trip-first.browser.mjs` |
 | 手排、代填、锁定、已订、撤销、重复保存 | 在原对象中区分预览、写入、撤销、确认。写入时校验笔记和计划版本，投影保留受保护项的 ID、时间与状态。旧表单不能覆盖新修改，撤回后下一次读取不能复活 | 回放 · `chatActions.saveNoteAction`、`setStudioPlan`、`trip-operations.test.ts`、`trip-bookings.test.ts` |
 | 选段、图片、文件、链接、资料库、私人地图点、卡片和勾选批注 | 保存引用、版本、可用性及用户动作。原件、工具输出和引用不是指令。只取明确获选且可读的材料，私有路径、凭据、未共享原件和已移除引用排除 | 既有 · `workRequest`、`noteContinuation`、`tripMaterials`、`workspace-chat.test.ts` |
 | 项目任务选段加入本篇 | 只保存确认的段落或划选文字及其去重标记。未选回复、原件与任务历史不并入正文。取消不写入，版本变化后重新选择，撤销同步移除新增标记 | 回放 · `noteResultExcerpts`、`note-work.test.ts`、`note-result-excerpts.browser.mjs` |

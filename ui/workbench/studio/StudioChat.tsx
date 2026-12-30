@@ -10,7 +10,8 @@ import {TripFindingList} from './TripUpdate';
 import {findingSummary} from '../../../src/data/tripRecheck';
 import {arrivalLabel} from '../../../src/data/travelTime';
 import {completeAnswer} from '../../../src/data/segmentSummary';
-import {PlanChecks,PlanProgress} from './PlanProgress';
+import {DaySteps,DraftDay,NightArea,PlanChecks,PlanProgress,visibleDraftDays} from './PlanProgress';
+import {itemIcon} from '../../../src/data/maps/transportShapes';
 import {resumablePlan} from '../../../src/data/itineraryDraft';
 import {writingSources} from '../../../src/state/workspaceChat';
 import {MessageText} from './MessageSelection';
@@ -42,6 +43,7 @@ import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {checkProposal,preserveStops} from '../../../src/data/tripBrief';
 import {retainedDays,retainedOrigins,withDayReceipts} from '../../../src/data/tripRevisions';
 import {hasStudioFlights,isTripFlightSearch} from '../../../src/data/studioFlights';
+import {wantsFlightChoice} from '../../../src/data/flightChoices';
 import {ProgressDialog} from '../ProjectProgress';
 import {NoteProgress} from '../worknote/NoteProgress';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
@@ -65,7 +67,7 @@ import {ReplyAgent,providerTool,replyIdentity} from '../../../src/components/ui/
 import {TOOL_LABELS} from '../../../src/integration/contracts';
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
 import {sentStudioPreviews,sentStudioText,editStudio,applyDraft,acceptItinerary,linkedGuide,stopStudio,type studioJob} from '../../../src/data/studioStore';
-import {dayHeading,dayBody,discoveryOrder,subjectCover,modeName,planFromResult,resultPlaces,referenceSources,placeIdeaIntent,
+import {dayHeading,dayDetails,discoveryOrder,subjectCover,modeName,planFromResult,resultPlaces,referenceSources,placeIdeaIntent,
   draftDayLabel,previousIdeaPlaces,isPlaceRecommendation,publicFollowUp,type StudioPlace,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult} from '../../../src/data/travelStudio';
 import {ReceiptFlightCards,TravelFlightList} from '../ReceiptFlightCards';
 import {FlightWebSearch} from '../FlightWebSearch';
@@ -256,7 +258,7 @@ function Responses({result,turn}:{result:StudioResult;turn:StudioTurn}){
       <summary>{a} – {b}　{title||modeName[m]}<small>{from} → {to} · {basis==='dated'?'有日期来源':basis==='reference'?'参考时刻':'建议'}</small></summary>
       <p>{info}</p>{fee&&<p>{fee}</p>}{backup&&<p>{backup}</p>}{referenceSources(s.sources,sources).map(([id,name,url])=><a key={id} href={url} target="_blank" rel="noreferrer">{name} ↗</a>)}
     </details>)}
-    {hasStudioFlights(s)&&<FlightReplies result={result}/>}
+    {hasStudioFlights(s)&&<FlightReplies result={result} turn={turn}/>}
     {hasFlightTable(s)&&<details className="qds-sources">
       <summary>查看完整回复和表格</summary>
       <ResultMarkdown text={s.answer}/>
@@ -272,9 +274,10 @@ function hasFlightTable(s:StudioResult['shape']){
   return !!s.flightCards?.some(card=>card.offers.length)&&/^.*\|.*\n[ \t]*\|?[ \t]*:?-{2,}[ \t:]*\|/m.test(s.answer);
 }
 
-export function FlightReplies({result}:{result:StudioResult}){
+export function FlightReplies({result,turn}:{result:StudioResult;turn?:StudioTurn}){
   const s=result.shape;
-  if(s.flightCards?.length)return <TravelFlightList cards={s.flightCards} preference={s.flightPreference}/>;
+  if(s.flightCards?.length)return <TravelFlightList cards={s.flightCards} preference={s.flightPreference}
+    recommend={!!turn&&wantsFlightChoice(turn.question)} afterWork={turn?.flight?.afterWork}/>;
   const keys=[...new Set(s.flights.map(f=>JSON.stringify(f.slice(2,5))))];
   return <>{keys.map(key=>{
     const list=s.flights.filter(f=>JSON.stringify(f.slice(2,5))===key);
@@ -287,13 +290,26 @@ export function FlightReplies({result}:{result:StudioResult}){
 }
 
 export function Draft({turn:opened,close}:{turn:StudioTurn;close:()=>void}){
+  const {studio,jobs}=useStudio();
+  const latest=opened.mode==='plan'?studio.turns.find(t=>t.id===opened.id):undefined;
+  const turn=latest??opened;
+  const receipt=turn.result??turn.candidates;
+  const job=jobs?.find(j=>j.id===turn.id);
+  if(!receipt)return <ModalDialog className="qds-modal qds-draft" aria-label="预览新稿" onDismiss={close}>
+    <header><strong>行程草稿</strong><DialogCloseButton label="返回" onClick={close}/></header>
+    <div className="qds-dialog-scroll">{job&&!job.cancelled?<PlanProgress progress={job.progress}/>:<p>起草已停止，尚未保存日程。</p>}</div>
+  </ModalDialog>;
+  return <DraftReceipt turn={{...turn,result:receipt}} close={close}/>;
+}
+
+function DraftReceipt({turn,close}:{turn:StudioTurn;close:()=>void}){
   const {note,notify,go,studio,plan:current,ask,busy,jobs}=useStudio();
-  const latest=opened.result?.planning&&studio.turns.find(t=>t.id===opened.id);
-  const turn=latest&&(latest.result||latest.candidates)?{...latest,result:latest.result??latest.candidates}:opened;
   const running=jobs?.find(j=>j.id===turn.id);
   const [pending,toggle]=useState(false);
   const r=turn.result!,s=r.shape;
   const travel=turn.mode==='plan';
+  const days=visibleDraftDays(!running?.cancelled?running?.progress:undefined,r);
+  const drafting=!!running&&!!r.planning&&s.days.length<r.planning.total;
   const keep=useMemo(()=>turn.applied?new Set<number>():retainedDays(current,turn),[current,turn]);
   const projection=useMemo(()=>withDayReceipts(r,studio,retainedOrigins(studio,keep)),[r,studio,keep]);
   const plan=useMemo(()=>{
@@ -309,13 +325,12 @@ export function Draft({turn:opened,close}:{turn:StudioTurn;close:()=>void}){
   const issue=travel&&!turn.applied?checkProposal(studio,current,turn):'';
   const valid=travel?!issue:!!s.document;
   const warnings=useMemo(()=>{
-    const days=Array.from({length:s.days.length},()=>new Set<string>()),urgent=new Set<string>();
+    const days=Array.from({length:s.days.length},()=>new Set<string>());
     for(const {why,level,day} of remainingReview(r)){
       const local=travel&&days[day-1];
-      if(!local||level>=40)urgent.add((local?'第 '+day+' 天 · ':'')+why);
-      else local.add(why);
+      if(local&&level<40)local.add(why.split(/请查实|请先核对|把前一项提前/)[0]);
     }
-    return {days,urgent};
+    return days;
   },[r,s.days.length,travel]);
   const [source]=useState(note);
   const stale=source.revision!==note.revision||source.projectTripPlan?.revision!==current?.revision;
@@ -336,42 +351,42 @@ export function Draft({turn:opened,close}:{turn:StudioTurn;close:()=>void}){
     <header><strong>{s.title||'预览新稿'}</strong><DialogCloseButton label="返回" onClick={close}/></header>
     <div className="qds-dialog-scroll">
       {!travel&&s.document?<><details><summary>对照当前正文</summary><ResultMarkdown text={note.body}/></details><ResultMarkdown text={s.document}/></>:<>
-        {!!turn.filledDays&&turn.filledDays<s.days.length&&<p className="qds-meta">本轮只填入了前 {turn.filledDays} 天。以下是完整建议，后续安排未写入。</p>}
-        <p>{s.answer}</p>
-        {r.planning&&<PlanChecks value={running?.progress.planning||r.planning} live={!!running} answer={s.answer}/>}
-        {r.planning&&running&&<p className="qds-meta">当前时段为建议。采用后，后台核对不会替你改动日程。</p>}
+        {drafting?<p className="qds-meta" role="status">可查看 {days.length} / {r.planning!.total} 天{turn.filledDays?' · 已填入 '+turn.filledDays+' 天':' · 起草中'}</p>:
+          <>{!!turn.filledDays&&turn.filledDays<s.days.length&&<p className="qds-meta">已填入前 {turn.filledDays} 天，后续安排未写入。</p>}
+            {s.answer&&<p>{s.answer}</p>}</>}
+        {r.planning&&<PlanChecks value={running?.progress.planning||r.planning} live={!!running}/>}
         {!turn.applied&&!!previous&&<details open={!keep.size}><summary>{keep.size?
           '仅更新'+(scope||changed.length+' 天')+'，其余日期和备注保留':'当前 '+current!.days.length+' 天 · '+previous+' 项，采用后将替换日程'}</summary>
           {current!.days.some((d,i)=>!keep.has(i)&&d.items.some(v=>v.travelerNote))&&<p className="qds-meta">调整日期内仅保留能唯一匹配的原站备注。请核对改名、改天或被替换的站点。</p>}
           {current!.days.map((d,i)=><p className="qds-meta" key={d.id}>{dayHeading(d,i,current!.schedule?.startDate)}　{d.items.map(v=>[v.visitTime?.start,v.title,v.travelerNote&&'（'+v.travelerNote+'）'].filter(Boolean).join(' ')).join(' · ')}</p>)}</details>}
-        {issue&&<p role="alert" className="qds-risk">{issue}</p>}
-        {[...warnings.urgent].map(v=><p key={v} className="qds-risk">{v}</p>)}
+        {issue&&!drafting&&<p role="status" className="qds-meta">{issue}</p>}
         {plan.days.map((d,i)=>{
-          const checks=Array.from(warnings.days[i]||[]);
+          const checks=Array.from(warnings[i]||[]);
           const stops=d.items.filter(t=>t.journey?.mode==='visit');
           const photos=subjectCover(gallery.filter(p=>stops.some(t=>t.journey?.placeKey===p.key)),studio.seed);
           const span=[d.items[0]?.visitTime?.start,arrivalLabel(d.items.at(-1))].filter(Boolean).join(' – ');
+          const body=dayDetails(d,i,ledger,projection);
+          const rows=body.rows.map((row,j)=>({...row,icon:itemIcon(d.items[j])}));
           return <details className="qds-proposed-day" key={r.planning?i:d.id} open={r.planning&&i===(changed[0]??0)}><summary>
             {photos?<span className="qds-visual"><Picture photos={[photos.photo]} alt={photos.place.name}/></span>:<b>{i+1}</b>}
-            <span><strong>{dayHeading(d,i,s.start)}</strong><small>{span}　{d.items.length} 项安排
-              {keep.has(i)&&' · 保持原样'}
-              {!!checks.length&&<span className="qds-risk">　{checks.length} 项待核对</span>}</small></span>
+            <span><strong>{dayHeading(d,i,s.start)}</strong>
+              <NightArea base={d.advice?.base} previous={plan.days[i-1]?.advice?.base}/>
+              {(!d.advice?.base||keep.has(i))&&<small>{span}{keep.has(i)&&' · 保持原样'}</small>}</span>
             <Icon name="chevron-down" size={15}/>
           </summary>
-          {!!checks.length&&<ul className="qds-day-checks" aria-label={'第 '+(i+1)+' 天待核对'}>
-            {checks.map(v=><li key={v}>{v}</li>)}
-          </ul>}
-          {dayBody(d,i,s.start,ledger,projection).split('\n\n').slice(1).map((text,j)=>{
-            const [when,...rest]=text.split('  ');
-            const [label,...detail]=rest;
-            return <div key={j}>{/^\d\d:\d\d/.test(when)?<><time>{when}</time><span><strong>{label}</strong>{detail.map((x,k)=><small key={k}>{x}</small>)}</span></>:<small>{text}</small>}</div>;
-          })}
+          <DaySteps rows={rows}/>
+          {body.extra.filter(text=>!text.startsWith('落脚 · ')).map((text,j)=><small key={j}>{text}</small>)}
+          {!!checks.length&&<details className="qds-day-checks"><summary>时段说明</summary>
+            {checks.map(v=><small key={v}>{v}</small>)}
+          </details>}
           </details>;
         })}
+        {days.slice(s.days.length).map((d,k)=><DraftDay key={'draft'+k} d={d} index={s.days.length+k}
+          previous={days[s.days.length+k-1]} pending/>)}
       </>}
     </div>
-    <footer><button type="button" className="qds-action" onClick={close}>{travel&&!previous?'先不采用':'保留当前稿'}</button>
-      {turn.filledDays&&turn.filledDays<s.days.length?<button type="button" className="qds-action" disabled={busy}
+    <footer><button type="button" className="qds-action" onClick={close}>{drafting||turn.applied?'返回':travel&&!previous?'先不采用':'保留当前稿'}</button>
+      {drafting?<span className="qds-meta">正在排后续行程</span>:turn.filledDays&&turn.filledDays<s.days.length?<button type="button" className="qds-action" disabled={busy}
         onClick={()=>{close();ask('plan','按当前行程和旅行条件，保留已有安排，为其余日期提供建议。')}}>按当前行程重新建议</button>:
         turn.applied?<span className="qds-meta">历史版本</span>:valid?<button type="button" disabled={pending||stale} className="qr-primary-action" onClick={()=>{
         if(previous&&!confirm)replace(true);else void apply();
@@ -390,6 +405,7 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
   const early=turn.outline;
   const outline=(receipt?.catalog?.outline??early?.catalog?.outline);
   const p=live?.progress;
+  const draftCount=p?.planning?visibleDraftDays(p,turn.candidates).length:0;
   const activity=live&&studioActivity(live,turn);
   const fresh=useRef(!receipt);
   const received=useRef(false);
@@ -494,7 +510,8 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
         <button type="button" aria-label="没帮助" title="没帮助" aria-pressed={turn.feedback==='down'} onClick={()=>vote('down')}><Icon name="thumb-down" size={14}/></button>
       </div>;
   return <article className="qds-turn" id={side?side.id+'-reply-'+turn.id:undefined} tabIndex={side?-1:undefined}>
-    <div className="qds-me">{turn.reference&&<ReferencePreview value={turn.reference}/>}{!!turn.imageCount&&<small>{turn.originalId?'素材':'时刻表'} · {turn.imageCount} 张</small>}<TurnQuestion note={note} turn={turn}/></div>
+    {turn.flight?.afterPlan?<p className="qds-meta">接着查航班</p>:
+      <div className="qds-me">{turn.reference&&<ReferencePreview value={turn.reference}/>}{!!turn.imageCount&&<small>{turn.originalId?'素材':'时刻表'} · {turn.imageCount} 张</small>}<TurnQuestion note={note} turn={turn}/></div>}
     {turn.dialogue&&replies?.map(({question,answer},i)=><div className="qds-me" key={i}><small>{question}</small>{answer}</div>)}
     {turn.dialogue&&issue&&<p className="qds-meta" role="status">{issue}</p>}
     {side&&<ImpactFindings check={side.check} turn={turn}/>}
@@ -505,8 +522,8 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
     {live&&p?.planning&&!receipt?<div className="qds-progress">
       <Author name={p.provider} connection={turn.agentConnectionId}/>
       <PlanProgress compact progress={p} saved={turn.candidates} paused={live.cancelled} filled={filled}/>
-      {turn.candidates&&!turn.applied&&!turn.dismissed&&!live.cancelled&&<button type="button" className="qds-proposal"
-        onClick={()=>preview({...turn,result:turn.candidates})}>查看 {turn.candidates.shape.days.length} 天建议<Icon name="chevron-right" size={14}/></button>}
+      {!!draftCount&&!turn.dismissed&&!live.cancelled&&<button type="button" className="qds-proposal"
+        onClick={()=>preview(turn)}>查看 {draftCount} 天行程<Icon name="chevron-right" size={14}/></button>}
       {live.background&&<button type="button" className="qds-text" disabled={live.cancelled}
         onClick={()=>void stopStudio(note.id,turn.id).catch(e=>notify(message(e),true))}>停止核对</button>}
     </div>:live&&p&&!receipt?<div className="qds-progress" aria-busy="true">
@@ -552,12 +569,12 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
           <span className="qds-page"><Icon name={s.days.length?'map':'box'} size={14}/><strong>{s.title||note.title}</strong><i/><i/><i/></span>
         </span>
         <span><small>{s.days.length?'行程建议 · '+s.days.length+' 天 · '+s.days.reduce((n,d)=>n+d.events.length,0)+' 项活动':'可编辑文档'}</small>
-          <b>{s.title||note.title}</b>{!pendingDays&&<span className="qds-brief">{s.answer||s.document?.slice(0,88)}</span>}
+          <b>{s.title||note.title}</b>{!pendingDays&&(!s.days.length||!s.answer)&&<span className="qds-brief">{s.answer||s.document?.slice(0,88)}</span>}
           <em>{pendingDays?'查看建议':active?turn.mode==='plan'&&studio.planning?'查看行程':'打开正文':turn.applied?'回看这版':s.days.length?'查看并选择':'预览新稿'} <Icon name="external" size={12}/></em></span>
       </button>:receipt.catalog?.outline?null:written.length&&(s.places.length||s.legs.length)?<details className="qds-sources">
         <summary>参考地点与交通</summary><Responses result={receipt} turn={turn}/></details>:<Responses result={receipt} turn={turn}/>}
       {(receipt.catalog||receipt.reviewTimedOut)&&<CatalogStatus result={receipt}/>}
-      {!doc&&!!remainingReview(receipt).length&&<button className="qds-text qds-risk" type="button" onClick={()=>go('sources')}><Icon name="alert" size={13}/>{remainingReview(receipt).length} 项需核对</button>}
+      {!doc&&!!remainingReview(receipt).length&&<button className="qds-text" type="button" onClick={()=>go('sources')}><Icon name="clock" size={13}/>查看时段依据</button>}
       {!doc&&!!checks?.length&&<details className="qds-sources"><summary>还需确认</summary>{checks.map((x,i)=><p key={i}>{x}</p>)}</details>}
       {!showFollowUp&&replyTools}
       </>}

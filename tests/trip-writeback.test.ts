@@ -73,6 +73,52 @@ async function begin(note=trip(),question='按收藏生成行程',others:Knowled
 }
 
 async function run(){
+  // The second operation belongs to the same authored request, and must
+  // wait for a complete reply even when every day has just been previewed.
+  const mixed='先不用推荐，帮我大概定一下行程，香港大阪往返，下班就走。然后看一下机票';
+  const parent=await begin(trip(),mixed);
+  const firstRequest=input.requestId;
+  await send(receipt(1));
+  assert.equal(input.mode,'plan');
+  assert.equal(turn().filledDays,1);
+  await send(receipt(4));
+  assert.equal(input.mode,'plan');
+  const answered=parent.complete();
+  await flush();
+  assert.equal(String(input.mode),'flights');
+  assert.equal(input.flight?.afterPlan,firstRequest);
+  assert.equal(input.flight?.afterWork,true);
+  assert.equal(input.question,'看一下机票');
+  assert.deepEqual(input.flight?.from,['HKG']);
+  assert.ok(input.flight?.to.includes('KIX'));
+  assert.equal(input.flight?.returnDate,'2031-01-04');
+  assert.equal(read().projectTripPlan?.days.length,4);
+  assert.equal(read().studio?.turns.length,2);
+  finish({...receipt(0),mode:'flights',planning:undefined});
+  await answered;
+  assert.equal(read().studio?.turns.at(-2)?.result?.shape.days.length,4);
+  assert.equal(turn().result?.mode,'flights');
+  for(const q of ['帮我大概定一下行程，先不查机票','先按收藏排行程，然后不要查航班']){
+    const only=await begin(trip(),q);
+    await only.complete();
+    assert.equal(read().studio?.turns.length,1);
+  }
+  const cut=await begin(trip(),mixed);
+  await send(receipt(1));
+  await cut.interrupt();
+  assert.equal(read().studio?.turns.length,1);
+  const blocked=await begin(trip(),mixed);
+  const conflict=receipt(4);
+  conflict.review={issues:[],changed:[],done:true,left:[{day:1,kind:'change',level:42,why:'固定班次还差 20 分钟。请查实可行接驳。'}]};
+  await blocked.complete(conflict);
+  assert.equal(read().studio?.turns.length,1);
+  assert.equal(read().projectTripPlan,undefined);
+  assert.doesNotMatch(checkProposal(read().studio!,undefined,turn()),/请查实|请先请|请核对/);
+  const superseded=await begin(trip(),mixed);
+  await send(receipt(1));
+  externalChange(n=>{n.projectTripPlan!.revision++});
+  await superseded.complete();
+  assert.equal(read().studio?.turns.length,1);
   // A partial revision must not rely on the new draft reproducing unchanged
   // rows, coordinates or user notes. Quote #0 must still come from day one's
   // original receipt, even when the second reply also prices a row #0.

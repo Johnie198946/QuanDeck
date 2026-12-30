@@ -1,8 +1,11 @@
 declare module '*/travel-timing.mjs' {
   export const travelPace:string;
   export function durationRole(before:string,after:string):'part'|'minimum'|'duration';
-  export function importantDeparture(mode?:string,title?:string,detail?:string,fixed?:boolean):boolean;
-  export function departureWindow(before:{mode?:string;credit?:number}|undefined,after:{mode?:string;title?:string;detail?:string;fixed?:boolean}):
+  export function checkInHour(area:string):number;
+  export function airportArrival(title:string):boolean;
+  export function metroTransfer(title:string):boolean;
+  export function importantDeparture(mode?:string,title?:string,detail?:string,fixed?:boolean,before?:{mode?:string;title?:string}):boolean;
+  export function departureWindow(before:{mode?:string;credit?:number;title?:string}|undefined,after:{mode?:string;title?:string;detail?:string;fixed?:boolean}):
     {minimum:number;goal:number;important:boolean;credit:number};
   type Timing=import('../data/tripAtlas').VenueTiming;
   type Session={visit?:Timing['visit'];access?:Timing['access'];scope?:string;closed:boolean;unresolved:boolean;undated:boolean;

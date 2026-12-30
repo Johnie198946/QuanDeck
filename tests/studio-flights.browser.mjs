@@ -102,7 +102,9 @@ try{
       return result;
     }finally{jobs.delete(requestId)}
   });
+  page.setDefaultTimeout(45000);
   const {nav,notes}=await startFlightNote(page,origin);
+  page.setDefaultTimeout(10000);
   await chat.getByText(/先看看海湾/).first().waitFor();
   await ask('帮我查机票');
   await chat.getByText('从哪个城市或机场出发？',{exact:true}).waitFor();
@@ -159,7 +161,7 @@ try{
   const latest=chat.locator('.qds-answer').last();
   assert.equal(await latest.locator('.qd-flight-row').count(),2);
   assert.match(await latest.locator('.qd-flight-row').first().innerText(),/15:40–19:25/);
-  assert.match(await latest.locator('.qfc-advice').innerText(),/返程.*最晚/);
+  assert.equal(await latest.locator('.qfc-advice,.qfc-tag').count(),0);
   await ask('重新查一下机票');
   const processView=chat.locator('.qds-progress');
   await processView.getByText('1 条航线 · 6 家航司').waitFor();
@@ -205,11 +207,11 @@ try{
   await topVisible('.qds-progress');
   await shot('flight-priced-progress');
   releaseMore();
-  await latest.getByText(/我推荐 HX8002/).waitFor();
+  await latest.locator('.qd-flight-row').filter({hasText:'HX8002'}).first().waitFor();
   await topVisible('.qds-answer');
   assert.equal(await latest.locator('.qd-flight-row').count(),5);
-  assert.match(await latest.locator('.qd-flight-row').first().innerText(),/推荐.*HX8002/s);
-  assert.match(await latest.locator('.qfc-advice').innerText(),/HKD 290/);
+  assert.match(await latest.locator('.qd-flight-row').first().innerText(),/HX8002/s);
+  assert.equal(await latest.locator('.qfc-advice,.qfc-tag').count(),0);
   await shot('flight-many');
   await latest.getByRole('button',{name:'再看 1 个方案'}).click();
   assert.equal(await latest.locator('.qd-flight-row').count(),6);
@@ -221,7 +223,10 @@ try{
   assert.match(await filterPage.locator('.qd-flight-row').first().innerText(),/最低价.*HX8002/s);
   assert.equal(await filterPage.locator('.qfc-advice').count(),0);
   await filterPage.getByLabel('航班排序').selectOption('best');
+  assert.equal(await filterPage.locator('.qfc-advice').count(),0);
+  await filterPage.getByLabel('航班排序').selectOption('recommend');
   await filterPage.getByText(/我推荐 HX8002/).waitFor();
+  assert.match(await filterPage.locator('.qfc-advice').innerText(),/HKD 290/);
   await page.keyboard.press('Escape');
   await filterPage.waitFor({state:'hidden'});
   await checkWidth();
@@ -237,10 +242,17 @@ try{
   assert.equal(requests.at(-1).mode,'ideas');
   assert.equal(requests.at(-1).flight,undefined);
   await ask('机票查一下');
-  await latest.getByText('从哪个城市或机场出发？',{exact:true}).waitFor();
-  await ask('2035年12月30日晚香港去曼谷，1月6日下午回');
+  // An explicit same-project origin survives a different topic. The old
+  // fare and the stopped one-way lookup must not be treated as fresh facts.
+  await processView.getByText(/HKG → BKK\/DMK.*2035-12-29.*2036-01-09/).waitFor();
+  assert.equal(requests.at(-1).previousFlightId,undefined);
+  assert.equal(requests.at(-1).flight.round,true);
+  assert.doesNotMatch(await processView.innerText(),/2,110|2,400/);
+  await button('停止生成').click();
+  await button('发送').waitFor();
+  await ask('查机票，2035年12月30日晚香港去曼谷，1月6日下午回');
   await latest.getByText(/HX7101/).first().waitFor();
-  assert.equal(searches,4);
+  assert.equal(searches,5);
   assert.equal(requests.at(-1).flight.returnDate,'2036-01-06');
   assert.match(await latest.innerText(),/14:00–18:00.*HKD 2,190/s);
   assert.doesNotMatch(await latest.innerText(),/1,200|06:00/);

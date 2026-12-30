@@ -5,7 +5,7 @@ import {lookupStops} from './travel-search.mjs';
 import {readPlaceGroups} from './travel-place-groups.mjs';
 import {placeCommands} from './travel-place-command.mjs';
 import {TravelPageTimeout} from './online-client.mjs';
-import {areaOf,atlasLabel,broad,normalizeScope,publicAreas,samePrefecturalStop,stopName} from './travel-query.mjs';
+import {areaOf,atlasLabel,broad,normalizeScope,publicAreas,requestedArea,samePrefecturalStop,stopName} from './travel-query.mjs';
 import {publicName} from './travel-locations.mjs';
 
 // These are ceilings on optional I/O, never deadlines for an Agent answer.
@@ -223,6 +223,7 @@ function show(input,options,partial){
 // for a route, a neighbourhood, a preference or an exclusion cannot.
 function introductoryArea(text,decision){
   if(!decision||typeof text!=='string'||text.length>80)return;
+  text=requestedArea(text);
   const label=text.normalize('NFKC').trim().match(/^(?:我(?:们)?)?(?:过年|春节|寒假|暑假|国庆)?(?:想|打算|准备|计划)?(?:去|到)\s*([\p{L}· ]{2,32}?)(?:玩|旅行|旅游|度假|游玩)?(?:\s*(?:[1-9]\d?|[一二两三四五六七八九十]{1,3})\s*天)?[。!！]?$/u)?.[1];
   if(!label||/市$|不要|避开|不去|不想|仅限|只去/.test(label))return;
   const target=atlasLabel(label.trim());

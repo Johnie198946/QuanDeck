@@ -150,6 +150,11 @@ export function studioRoute(text:string,studio?:Studio,selected?:ChatChannel):St
   if(!current&&businessVisit(intent))return {mode:'note'};
   if(!current&&/翻译|润色|改写|校对|去掉|去除|排版/.test(intent)&&!travelIntent(intent))return {mode:'note'};
   const request=intent.replace(/^(?:请|帮我)?(?:切换?[到为回]|换[到成回]|改[成为]|转[为到])(?:旅行规划|旅行计划|旅行)(?:频道|模式)?[,\s]*/u,'');
+  const action=itineraryAction(request,studio?.kind==='travel');
+  // Resolve "plan first, then check flights" before ticket words can
+  // redirect the entire request. Single-stop edits retain their own flow.
+  if(action&&(!current||current==='travel')&&(current==='travel'||studio?.kind==='travel'||travelIntent(intent)||destinationRequest.test(intent))&&
+    !singleStopRequest(text)&&!hasSecret(text)&&!isLocalOnly(text))return {channel:'travel',mode:'plan'};
   if(studio?.kind==='travel'&&(!current||current==='travel')&&(singleStopRequest(text)||asksTripEdit(text)&&!referenceIntent(text)&&!planIntent(request)))
     return {channel:'travel',mode:'consult'};
   const discovery=placeIdeaIntent(request)&&!/结论|论据|观点|汇报|数据|来源|证据|文稿|进度|项目|风险|任务|建议呢|标题|竞品/.test(request);
@@ -166,7 +171,6 @@ export function studioRoute(text:string,studio?:Studio,selected?:ChatChannel):St
     studio?.kind==='travel'&&discovery||legacyTrip;
   const channel=current||(trip?'travel':studio&&!outlineStage(studio.turns.at(-1)?.methodPlan?.stage)?previousChannel(studio):undefined);
   if(channel==='travel'){
-    const action=itineraryAction(request,studio?.kind==='travel');
     const mode=action?'plan':!studio?'ideas':planIntent(request)?'plan':
       tripCollection(request)?'consult':named||discovery?'ideas':'consult';
     return {channel,mode};

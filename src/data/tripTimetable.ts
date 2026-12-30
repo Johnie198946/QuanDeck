@@ -158,10 +158,11 @@ export async function checkService(q:ServiceRequest,host:ServiceHost,access:bool
   return denied?{status:'access',label:'班次待核，请检查 Google Routes API 权限'}:noTimetable;
 }
 
-export function boardingAdvice(item:TripItem){
+export function boardingAdvice(item:TripItem,previous?:TripItem){
   const j=item.journey,at=item.visitTime;
   if(!j||!at||/同车直通|无需换车|无需下车|直通运转/.test(item.body)||
-     !importantDeparture(j.mode,item.title,item.body,!!(item.timeLocked||item.confirmedBooking||j.chosenService)))return;
+     !importantDeparture(j.mode,item.title,item.body,!!(item.timeLocked||item.confirmedBooking||j.chosenService),
+       previous&&{mode:previous.journey?.mode||'visit',title:previous.title}))return;
   const when=(n:number)=>n>=0?clockLabel(n):'前一日 '+clockLabel(n+1440);
   const dep=clockMinutes(at.start);
   if(!Number.isFinite(dep))return;

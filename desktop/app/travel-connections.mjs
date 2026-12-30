@@ -250,36 +250,10 @@ export function buffer(prev,row,preferred=false){
   const wait=prev[2]==='visit'&&/检票|站台|候车|乘车|月台|等车|上车|ホーム|改札|候机|值机|登机/.test(prev[3])&&
     !/步行|换站|寄存|行李|[购取买]票|吃|餐|拍摄|购物|换乘|换月台/.test(prev[3]);
   const credit=wait?minute(prev[1])-minute(prev[0]):0;
-  const rule=departureWindow({mode:prev[2],credit},{mode:row[2],title:row[3],detail:row[6]});
+  const rule=departureWindow({mode:prev[2],credit,title:prev[3]},{mode:row[2],title:row[3],detail:row[6]});
   return preferred?rule.goal:rule.minimum;
 }
 const gapBefore=(a,b)=>a?minute(b.dep)-minute(a[1]):999;
-export function prepareTransfers(batch,scheduled=[]){
-  let unsafe='';
-  for(const {n,events} of batch){
-    for(let k=1;k<events.length;k++){
-      const row=events[k],prev=events[k-1];
-      const goal=buffer(prev,row,true),minimum=buffer(prev,row);
-      if(goal<=minimum)continue;
-      const start=minute(prev[0]),end=minute(prev[1]),dep=minute(row[0]);
-      if(dep-end>=goal)continue;
-      // Never invent a departure, trim the activity or overwrite an authored
-      // approach. Move only an unsourced walk/bike into an unoccupied gap.
-      if(['walk','bike'].includes(prev[2])&&!prev[8]&&(!prev[9]||prev[9]==='plan')&&
-         !/固定|预[订约]|[0-9]{1,2}[:：][0-9]{2}/.test(prev.slice(3,7).join(' '))&&
-         !scheduled.some(r=>r[0]===n)){
-        const earliest=k>1?minute(events[k-2][1]):0;
-        const shift=Math.min(start-earliest,goal-(dep-end));
-        if(shift>0&&dep-end+shift>=minimum){
-          prev[0]=clockText(start-shift);
-          prev[1]=clockText(end-shift);
-        }
-      }
-      if(dep-minute(prev[1])<minimum&&!unsafe)unsafe='第 '+n+' 天，'+prev[1]+' 结束后赶不上 '+row[0]+' 的「'+row[3]+'」。';
-    }
-  }
-  return unsafe;
-}
 const gapAfter=(a,b)=>b?minute(b[0])-minute(a.arr):999;
 const validTimes=e=>!e||minute(e[1])>minute(e[0]);
 const travelFare=t=>'JPY '+t.fare.toLocaleString('en-US')+' / 人 · 单程'+(t.seat?' · '+t.seat:'')+

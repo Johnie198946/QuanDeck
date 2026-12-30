@@ -3,6 +3,7 @@ import {routeRequest,requestedEdition,type DeliveryStage} from '../src/data/requ
 import {methodGuidance,methodLabel,projectRequest,selectMethod,studioMethodPlan,studyLens,
   workspaceMethodPlan,workspaceContinuation,type MethodId,type MethodPlan} from '../src/data/requestMethods';
 import {intentChannel,plainStudioChat,studioInput,studioIntent,studioRoute} from '../src/data/studioIntents';
+import {afterPlanFlight} from '../src/data/tripContinuity';
 import {homeAction} from '../src/data/studioCapture';
 import {admitDiscovery,discoverySource} from '../src/data/tripDiscovery';
 import {admitTemporary} from '../src/data/temporaryConversation';
@@ -128,6 +129,20 @@ assert.equal(methodGuidance({version:2,stage:'outline',method:'note'} as unknown
 assert.equal(methodGuidance({version:1,stage:'answer',method:'briefing.progress',audience:'constructor'} as unknown as MethodPlan).includes('undefined'),false);
 
 const images=[{type:'image/png',size:60,name:'请写周报.png'}];
+{
+  const studio:Studio={kind:'travel',seed:'周末去海城',turns:[],favorites:[],clips:[]};
+  const ask='不用推荐，先帮我把行程定下来，然后看看机票';
+  const plan=studioInput(ask,{studio});
+  assert.equal(plan.route.mode,'plan');
+  assert.equal(studioIntent(ask,studio,plan.route),undefined);
+  assert.equal(afterPlanFlight(ask),'看看机票');
+  assert.equal(studioInput(ask,{studio,selected:'research'}).route.channel,'research');
+  assert.equal(studioInput('再查一下航班',{studio}).route.mode,'flights');
+  assert.notEqual(studioInput('只想聊一下酒店入住时间',{studio}).route.mode,'plan');
+  assert.notEqual(studioInput('这是我的笔记「'+ask+'」请帮我翻译',{studio}).route.mode,'plan');
+  assert.equal(afterPlanFlight('只读材料\n> '+ask),undefined);
+  assert.equal(afterPlanFlight('查看所有项目，'+ask),undefined);
+}
 {
   const question='我想去海湾';
   for(const q of [question,'想去古城','我打算去山城。','我准备去北岸','想逛逛海湾']){

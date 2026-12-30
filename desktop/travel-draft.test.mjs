@@ -687,10 +687,59 @@ test('invalid or mismatched later receipts cannot replace a bound first day or c
   }
 });
 
-test('the first receipt includes timing conflicts but no missing-day error while later days are pending',async()=>{
+test('fitting a provisional transfer happens before the first saved receipt, without a prompt or extra turn',async()=>{
+  const input=brief(1),draft=day(1),saved=[];
+  draft.events.push(['09:45','10:15','walk','沿江步行','白塔公园','河口','','']);
+  let calls=0;
+  const result=await composeStudio(input,opts(async req=>{
+    calls++;
+    assert.match(req.prompt,/宁可少排/);
+    assert.match(req.prompt,/日本 15:00/);
+    assert.match(req.prompt,/晚上较早到家/);
+    return success(req,{days:[draft]});
+  },{trip:true,progress:p=>{if(p.preview)saved.push(p.preview)}}));
+  assert.equal(calls,1);
+  assert.ok(saved.length);
+  for(const r of [...saved,result]){
+    assert.deepEqual(r.shape.days[0].events[1].slice(0,2),['10:00','10:30']);
+    assert.ok(!r.review.left.some(s=>s.kind==='overlap'));
+  }
+});
+
+test('one automatic repair may remove a detour but cannot drop a named or reserved stop, even with a better score',async()=>{
+  const events=[
+    ['09:00','10:30','visit','白塔公园','','白塔公园','已预约','p1'],
+    ['11:00','12:00','visit','河口博物馆','','河口博物馆','参观','p2'],
+    ['14:00','15:15','visit','顺路小店','','西岸小店','可选',''],
+  ];
+  for(const choice of ['fewer','drop-booked','drop-named','invalid','unchanged']){
+    const input=brief(1);
+    input.question='安排一天，保留河口博物馆。其他顺路就好，不要多排。';
+    let calls=0;
+    const previews=[];
+    const plan=await composeStudio(input,opts(async req=>{
+      if(++calls===1)return success(req,{days:[{...day(1),events}]});
+      assert.equal(calls,2);
+      assert.match(req.prompt,/只调整本段.*超过两个主要停留/);
+      if(choice==='invalid')return success(req,'{"days":[');
+      const rows=choice==='fewer'?events.slice(0,2):choice==='drop-booked'?events.slice(1):
+        choice==='drop-named'?[events[0],events[2]]:events;
+      return success(req,{days:[{...day(1),events:rows}]});
+    },{trip:true,progress:p=>{if(p.preview)previews.push(p.preview)}}));
+    assert.equal(calls,2);
+    assert.ok(previews.length);
+    for(const r of [...previews,plan]){
+      assert.deepEqual(r.shape.days[0].events.map(e=>e[3]),events.slice(0,choice==='fewer'?2:3).map(e=>e[3]));
+      assert.equal(r.shape.days[0].events[0][0],'09:00');
+    }
+  }
+});
+
+test('the first receipt includes fixed timing conflicts but no missing-day error while later days are pending',async()=>{
   const input=brief(3),seen=[];
   const first=day(1);
   first.events.push(['09:30','10:40','walk','沿江步行','白塔公园','河口','','']);
+  input.planBrief.scheduled=first.events.map(e=>[1,...e.slice(0,6),'锁定']);
   const job=composeStudio(input,opts(async req=>{
     if(req.noteThread.channel!=='itinerary-draft')return success(req,{profiles:[],prices:[]});
     return success(req,{days:[req.requestId===input.requestId?first:day(3)]});

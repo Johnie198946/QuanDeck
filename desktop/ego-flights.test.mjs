@@ -236,6 +236,22 @@ test('missing or invalid conditions are handled locally with no search, general 
   await assert.rejects(composeStudio(search(),host({current:()=>valid,lookup:async()=>{valid=false;return {cards,message:''}}})),/更改或移除/);
 });
 
+test('an undated ticket follow-up gives connection windows without interrupting the rough plan',async()=>{
+  for(const patch of [{date:undefined},{returnDate:undefined},{from:[]},{to:[]}]){
+    const input=search({...patch,afterPlan:'draft'});
+    const result=await composeFlights(input,{
+      connection:{connectionId:'example',tool:'codex'},guard:()=>{},progress:()=>{},lookup:unexpected,
+      ask:async guide=>{
+        assert.match(guide,/不追问、不编造日期或价格/);
+        return {answer:'下班后预留至机场的车程，返程选下午落地。'};
+      },
+      readAgentFlightReply:reply=>({reply,flights:[]})
+    });
+    assert.match(result.shape.answer,/预留至机场/);
+    assert.equal(input.flight.assisted,undefined);
+  }
+});
+
 test('airport-local windows apply to previous departures, schedule previews and both sides of a paired fare',async()=>{
   const input={...search({departurePeriod:'晚上',returnPeriod:'下午'}),previousFlightId:randomUUID()};
   const dawn={...first,departure:date+'T05:55',arrival:date+'T08:10',number:'QA333'};

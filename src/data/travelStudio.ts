@@ -694,19 +694,28 @@ export const dayHeading=(day:TripDay,i:number,start?:string)=>{
   const label=date?date.slice(5).replace('-',' 月 ')+' 日':'第 '+(i+1)+' 天';
   return [label,daySubject(day.title,date)].filter(Boolean).join('  ');
 };
-export function dayBody(day:TripDay,i:number,start?:string,ledger?:ReturnType<typeof budgetFor>,result?:StudioResult) {
+// The draft preview and exported handbook share the same fields. A title
+// or note with intentional spaces must never shift a later stop's time.
+export function dayDetails(day:TripDay,i:number,ledger?:ReturnType<typeof budgetFor>,result?:StudioResult) {
   const {base,food}=day.advice??{},tip=currentReminder(day,i,result);
-  return ['## '+dayHeading(day,i,start),...day.items.map(r=>{
+  const rows=day.items.map(r=>{
     const range=timeWindow(r,'');
     const j=r.journey;
     const transit=j&&j.mode!=='visit'?[j.from,j.to].filter(Boolean).join(' → '):'';
     const quote=ledger?.prices.find(expenseMatches(r,i,result));
     const warning=ledger?.missing.find(expenseMatches(r,i,result))?.lead;
     const fare=quote?money(quote)+' / '+priceBasis[quote.unit]:warning?.includes('超过原票')?warning:j?.fare;
-    return [range,r.title,transit,r.confirmedBooking?'已确认预订':r.timeLocked?'时间已锁定':'',r.reviewTime?'原备注及报价需按新时间核实':'',ledger?.remarks.get(r.id)??travelRemark(r),fare,j?.backup&&'备选 · '+j.backup,r.travelerNote&&'我的备注 · '+r.travelerNote.replace(/\s+/g,' ')].filter(Boolean).join('  ');
-  }),...ledger?.prices.filter(x=>x.i===i&&dailyExpense(x)).map(x=>
+    const notes=[transit,r.confirmedBooking?'已确认预订':r.timeLocked?'时间已锁定':'',r.reviewTime?'原备注及报价需按新时间核实':'',ledger?.remarks.get(r.id)??travelRemark(r),fare,j?.backup&&'备选 · '+j.backup,r.travelerNote&&'我的备注 · '+r.travelerNote.replace(/\s+/g,' ')].filter((s):s is string=>!!s);
+    return {time:range,title:r.title,notes};
+  });
+  const extra=[...ledger?.prices.filter(x=>x.i===i&&dailyExpense(x)).map(x=>
     expenseType[x.category]+'参考 · '+money(x)+' / '+priceBasis[x.unit]+' · '+x.note)??[],
-    food&&'餐饮 · '+food,base&&'落脚 · '+base,tip&&'提醒 · '+tip].filter(Boolean).join('\n\n');
+    food&&'餐饮 · '+food,base&&'落脚 · '+base,tip&&'提醒 · '+tip].filter((s):s is string=>!!s);
+  return {rows,extra};
+}
+export function dayBody(day:TripDay,i:number,start?:string,ledger?:ReturnType<typeof budgetFor>,result?:StudioResult) {
+  const {rows,extra}=dayDetails(day,i,ledger,result);
+  return ['## '+dayHeading(day,i,start),...rows.map(r=>[r.time,r.title,...r.notes].filter(Boolean).join('  ')),...extra].filter(Boolean).join('\n\n');
 }
 export function dateNotice(plan:TripPlan,result?:StudioResult){
   if(!result||!plan.schedule?.startDate)return '';

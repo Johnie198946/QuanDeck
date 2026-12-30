@@ -7,8 +7,8 @@ import {outlineRequest,travelRequest,travelTopics} from './app/travel-topics.mjs
 import {fixtureCatalog,fixturePage,fixtureRows} from '../tests/fixtures/atlas/catalog.mjs';
 import {routeReceipt,withTripOutline} from './app/travel-outline.mjs';
 
-const first='日本春节旅行，从香港往返大阪，十一天，留几天去京都？';
-const more='京都只做短暂观光，主要在山里玩雪和泡温泉。';
+const first='日本春节旅行，从香港往返大阪，十一天，留几天去京都？请推荐沿线地点。';
+const more='京都只做短暂观光，主要在山里玩雪和泡温泉。请再推荐。';
 const input=(question=first)=>({question,requestId:randomUUID(),noteId:'test',revision:4,dialogue:true,mode:'ideas'});
 const options=(extra={})=>({trip:true,signal:new AbortController().signal,current:()=>true,...extra});
 
@@ -100,8 +100,23 @@ test('home discovery hands explicit recommendations and guides to the approved c
   }
 });
 
-test('an undated holiday idea uses the server without an agent or invented dates',async()=>{
-  const q=input('我想过年去日本玩');
+test('a guest preference alone never reads places, even with a known itinerary or a cached holiday page',async()=>{
+  for(const question of ['我想过年去日本玩','日本十一天，京都两晚','计划去日本，不需要推荐']){
+    const q=input(question);
+    let reads=0;
+    const catalog={search(){reads++;return {items:[]}}};
+    const result=await composeStudio(q,options({route:{discovery:true,statements:[question],catalog},
+      discovery:{question,catalog},assist(){assert.fail('a guest preference needs no Agent')}}));
+    assert.equal(reads,0);
+    assert.match(result.shape.answer,/记下/);
+    assert.equal(result.shape.places.length,0);
+    assert.equal(result.shape.days.length,0);
+    assert.equal(result.catalog,undefined);
+  }
+});
+
+test('an explicit undated holiday recommendation uses the server without an agent or invented dates',async()=>{
+  const q=input('我想过年去日本玩，请推荐几个景点');
   const result=await composeStudio(q,options({route:{discovery:true,statements:[q.question],catalog:fixtureCatalog},
     assist(){assert.fail('plain discovery should not wait for a provider')}}));
   assert.equal(result.stats.length,0);
@@ -110,14 +125,14 @@ test('an undated holiday idea uses the server without an agent or invented dates
   assert.equal(result.catalog.outline,undefined);
   assert.match(result.shape.answer,/地图/);
   const {discoverPlaces}=await import('./app/travel-outline.mjs');
-  for(const text of ['我不想去日本','春节去日本航班多少钱？','我想去日本11天','我想查日本的交通']){
+  for(const text of ['我想过年去日本玩','我不想去日本','春节去日本航班多少钱？','我想去日本11天','我想查日本的交通']){
     assert.equal(await discoverPlaces(input(text),fixtureCatalog),undefined);
   }
 });
 
 test('unreachable servers never synthesize a guest itinerary or a broad first page',async t=>{
   t.mock.timers.enable({apis:['setTimeout']});
-  for(const route of [{days:11,statements:[first]},{discovery:true,statements:['我想去日本']}]){
+  for(const route of [{days:11,statements:[first]},{discovery:true,statements:['我想去日本，请推荐景点']}]){
     let pending;
     const slow=Promise.withResolvers();
     const request=composeStudio(input(route.statements[0]),options({

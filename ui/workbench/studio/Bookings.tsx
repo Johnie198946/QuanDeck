@@ -110,9 +110,9 @@ function Transport({rows,memory}:{rows:BookingRow[];memory:BookingView}){
     {route&&selected.needsChoice&&!options.length&&<Ticket leg={route} lookup={()=>chooseLeg(route.item.id,route.day)}/>}
     {flights[0]?<><div className="qds-heading"><h3>航班方案</h3></div>
       {studio.turns.some(t=>t.id===flights[0].requestId&&sameTripRequest(studio,t))&&<TripRecheck scope="flights" rows={flightChecks(flights[0])}/>}
-      <FlightReplies result={flights[0]}/>
+      <FlightReplies result={flights[0]} turn={studio.turns.find(t=>t.id===flights[0].requestId)}/>
       {flights.length>1&&<details className="qds-sources"><summary>之前的航班查询 · {flights.length-1}</summary>
-        {flights.slice(1).map(r=><FlightReplies key={r.requestId} result={r}/>)}</details>}</>:
+        {flights.slice(1).map(r=><FlightReplies key={r.requestId} result={r} turn={studio.turns.find(t=>t.id===r.requestId)}/>)}</details>}</>:
       <p className="qds-meta">查找航班后可比较时刻和票价，选定后再查看供应商页面。</p>}
   </>;
 }

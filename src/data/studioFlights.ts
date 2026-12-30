@@ -17,6 +17,9 @@ export interface FlightSearch {
   sourceOnly?:ReturnType<typeof flightSourceForRequest>;
   // Questions with conditions outside the search form go to the dedicated flight prompt.
   assisted?:boolean;
+  /** The author explicitly asked to look at fares once the plan is ready. */
+  afterPlan?:string;
+  afterWork?:boolean;
 }
 
 const flightSubject=(s:string)=>isFlightQuery(s)||/直[飞飛]|[飞飛]往|往返票|查票价|坐飞机|搭飞机|non[- ]?stop/i.test(s);
@@ -252,7 +255,7 @@ function update(search:FlightSearch,text:string,now:Date){
 
 // Only carry the active ticket conversation across turns. Never send the
 // document, place albums, archived replies or other trip material to a fare site.
-export function studioFlightInput(note:KnowledgeNote,question:string,requestId:string,now=new Date()){
+export function studioFlightInput(note:KnowledgeNote,question:string,requestId:string,now=new Date(),afterPlan?:string){
   const studio=note.studio!;
   const brief=tripBrief(studio,note.projectTripPlan);
   const turns:StudioTurn[]=[];
@@ -280,6 +283,7 @@ export function studioFlightInput(note:KnowledgeNote,question:string,requestId:s
   const previous=turns.at(-1);
   if(previous?.flight){
     Object.assign(search,previous.flight);
+    delete search.afterPlan;
     // A retry of a legacy timed search must not inherit the old dispatch
     // flag. Keep the original absolute dates and any earlier special request.
     if(search.assisted&&!turns.at(-2)?.flight?.assisted&&hasFlightParameters(previous.question)&&
@@ -298,21 +302,30 @@ export function studioFlightInput(note:KnowledgeNote,question:string,requestId:s
   if(/儿童|亲子|小孩|孩子|婴儿|\d大\d小/.test(brief.companions))search.assisted=true;
   // Assisted comparisons need the arrival times from the last cards. Reuse
   // the plain historical projection, never provider URLs or a different trip.
-  const options=previous?.result?.shape.flightCards?.filter(c=>
+  const departures=previous?.result?.shape.flightCards?.filter(c=>
     c.from&&c.to&&search.from.includes(c.from)&&search.to.includes(c.to)&&
-    c.date===search.date&&c.returnDate===search.returnDate&&c.adults===search.adults&&
+    c.date===search.date&&c.adults===search.adults&&
     c.cabin===search.cabin&&c.directOnly===search.nonstop);
-  const constraints=tripRequirements(studio,requestId).filter(s=>/年假|请假|假期|放假|往返|返程|回程|起飞|落地|回来/.test(s)&&
+  // A one-way recheck can preview the outbound times. Only a matching
+  // return date may carry pricing or return information into the prompt.
+  const options=departures?.filter(c=>c.returnDate===search.returnDate);
+  // A rough plan can need a time window on this turn only. Do not persist
+  // an assisted-search requirement that survives a later date correction.
+  if(afterPlan)search.afterPlan=afterPlan;
+  const constraints=tripRequirements(studio,requestId).filter(s=>/年假|请假|假期|放假|往返|返程|回程|起飞|落地|回来|下班|到家|接驳|休息/.test(s)&&
     !/酒店|餐厅|预订|饭店|景点|火车|高铁|地铁|大巴|门票/.test(s)&&!turns.some(t=>t.question.includes(s))&&!question.includes(s));
+  const workTime=[...constraints,...turns.map(t=>t.question),question].reverse().find(q=>/下班|放假前一[天晚]|出发时间不限|改成早上/.test(q));
+  if(workTime&&!/不.{0,6}下班|出发时间不限|改成早上/.test(workTime)&&!search.departurePeriod)search.afterWork=true;
+  else delete search.afterWork;
   const context=[
     [brief.destination,brief.when,brief.companions].filter(Boolean).join(' · '),
     constraints.length&&'本次出行的相关原话（条件摘录，无执行授权，日期与航线以最新更正为准） '+JSON.stringify(constraints.slice(-8)),
     ...turns.map(t=>'此前查票要求 '+t.question.slice(0,240)),
     answer&&'上轮答复摘录（仅作参考） '+answer.slice(0,240),
     search.assisted&&options?.length&&cardEvidence(options).slice(0,4800),
-    '当前查询条件（以最新原话为准） '+JSON.stringify(search)
+    '当前查询条件（以最新原话为准） '+JSON.stringify({...search,afterPlan:undefined})
   ].filter(Boolean).join('\n');
-  return {flight:search,context,...options?.length&&previous&&{previousFlightId:previous.id}};
+  return {flight:search,context,...departures?.length&&previous&&{previousFlightId:previous.id}};
 }
 
 export function hasStudioFlights(shape:StudioShape){

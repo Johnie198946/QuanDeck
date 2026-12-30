@@ -70,6 +70,8 @@ assert.match(comparison.context,/历史候选航班，未核价.*QA123.*11:45/);
 assert.doesNotMatch(comparison.context,/个人工作|个人备注|私人记录|example.org/);
 assert.doesNotMatch(input('三人，下午以前能到吗').context,/QA123/);
 assert.doesNotMatch(input('只看单程').context,/QA123/);
+assert.equal(input('只看单程').previousFlightId,offers.id);
+assert.equal(input('改去东京').previousFlightId,undefined);
 studio.turns.push({...ask('去机场后要预留多少时间赶航班','','consult'),resolved:true});
 assert.deepEqual(search('查机票').from,[]);
 assert.doesNotMatch(input('下午以前能到吗').context,/QA123/);

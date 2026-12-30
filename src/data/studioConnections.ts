@@ -1,4 +1,5 @@
 import {activeReview,passageAt} from './tripReview';
+import {airportArrival,metroTransfer} from '../../desktop/app/travel-timing.mjs';
 import type {TripDay,TripItem,TripPlan} from './tripPlan';
 import {boardingWindow,isBoardingWait,ticketWaitCredit,platformChange} from './studioSchedule';
 import {pendingArrival} from './travelTime';
@@ -95,7 +96,7 @@ export function tripChecks(plan:TripPlan,result?:StudioResult){
 export function onward(day:TripDay,index:number,options:RailOffer[]=[]){
   const first=day.items[index],start=first?.visitTime;
   if(!first||!start||!transit(first)||pendingArrival(first))return;
-  let work=0,lastWalk:TripItem|undefined,lastStop:TripItem|undefined;
+  let work=0,arrival=0,lastWalk:TripItem|undefined,lastStop:TripItem|undefined;
   for(const next of day.items.slice(index+1)){
     const at=next.visitTime;
     if(!at||!next.journey)return;
@@ -110,12 +111,19 @@ export function onward(day:TripDay,index:number,options:RailOffer[]=[]){
         if(at.minutes>90||/拍摄|观景|温泉|购物|住宿|入住/.test(next.title))return;
       }
       work+=at.minutes;
-      if(!stop||platformChange(next))lastWalk=next;
+      if(stop&&first.journey?.mode==='flight'&&airportArrival(next.title))arrival+=at.minutes;
+      if(!stop||platformChange(next)||metroTransfer(next.title))lastWalk=next;
       continue;
     }
     const interval=clockMinutes(at.start)-end;
     if(interval<0||interval>240)return;
-    const {minimum:margin,goal,important}=boardingWindow(lastWalk||first,next);
+    // Immigration and baggage already consume the landing allowance.
+    // Protect both the remaining airport time and the onward platform
+    // minimum without charging the whole 90 minutes twice.
+    const ground=first.journey?.mode==='flight'&&next.journey.mode!=='flight';
+    const rule=boardingWindow(lastWalk||(ground&&arrival?lastStop:undefined)||first,next);
+    const airport=ground?Math.max(0,90-arrival):0;
+    const margin=Math.max(rule.minimum,airport),goal=Math.max(rule.goal,margin),important=rule.important;
     const included=lastStop?ticketWaitCredit(lastStop,next):0;
     work-=included;
     const slack=interval-work-margin;

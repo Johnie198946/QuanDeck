@@ -464,7 +464,7 @@ async function run(){
   const trip={...current,projectTripPlan:ticketPlan,studio:{...current.studio!,activePlanId:sample.requestId,turns:[{...turn,result:sample}]}};
   const changing=structuredClone(ticketPlan);
   const connect=changing.days[0];
-  const leg=(id:string,time:string,minutes:number,mode:'train'|'walk'|'car'|'visit',title:string,body='')=>({
+  const leg=(id:string,time:string,minutes:number,mode:'train'|'walk'|'car'|'visit'|'flight',title:string,body='')=>({
     ...structuredClone(ride),id,visitTime:{start:time,minutes},journey:{...ride.journey!,mode,basis:'plan' as const},title,body
   });
   connect.items=[ride,leg('gate','10:00',12,'walk','步行换站'),leg('wait','10:12',18,'visit','进站候车'),
@@ -491,6 +491,14 @@ async function run(){
   assert.equal(express.alternate?.dep,'09:35');
   assert.equal(express.remaining,4);
   assert.equal(onward(connect,0,[{...offer,dep:'23:45',arr:'00:10'}])?.alternate,undefined);
+  const landing=leg('landing','00:30',300,'flight','抵达机场');
+  const arrival=leg('arrival','05:30',90,'visit','入境取行李');
+  const onwardTrain=leg('express','08:00',90,'train','前往市区');
+  const airportDay={...connect,items:[landing,arrival,onwardTrain]};
+  assert.equal(onward(airportDay,0)?.slack,45);
+  assert.equal(onward({...airportDay,items:[landing,leg('bags','05:30',30,'visit','入境取行李'),
+    leg('short','06:30',90,'train','前往市区')]},0)?.slack,-30);
+  assert.equal(onward({...airportDay,items:[landing,leg('short','06:30',60,'train','前往市区')]},0)?.slack,-30);
   const waiting=leg('pickup','10:00',31,'visit','出站及等待出租车');
   const vehicle=leg('taxi','10:31',20,'car','去旅馆');
   const pickup={...connect,items:[ride,waiting,vehicle]};

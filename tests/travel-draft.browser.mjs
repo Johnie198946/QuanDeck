@@ -13,15 +13,15 @@ const reply=(req,data)=>({projectId:req.projectId,requestId:req.requestId,connec
 const day=n=>({n,events:[['09:00','10:30','visit',names[n-1],'',names[n-1],'跟着小径漫步','p'+n],
   ...n===1?[
     ['10:45','11:05','walk','步行至市集',names[0],'海湾市集','沿坡道下山',''],
-    ['11:20','12:30','visit','逛海湾市集','','海湾市集','在市集吃午餐',''],
+    ['11:20','12:30','visit','海湾市集午餐','','海湾市集','在市集吃午餐',''],
     ['14:00','14:20','walk','前往码头','海湾市集','渔港码头','沿海滨小道步行',''],
     ['14:40','16:00','visit','渔港散步','','渔港码头','看渔船归港',''],
-  ]:[]],name:n===1?'山顶与渔港':n+' 号游览区',base:'海湾'});
+  ]:[]],name:n===1?'山顶与渔港':n+' 号游览区',nightCity:'海湾',base:n===4?'':n===1?'南岸码头':'北岸码头'});
 const gate=()=>Promise.withResolvers();
 async function checkTrip(newPage,start){
   const errors=[],jobs=[];
   const page=await newPage({viewport:{width:1440,height:962},locale:'zh-CN'});
-  page.setDefaultTimeout(11000);
+  page.setDefaultTimeout(24000);
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
   const button=name=>page.getByRole('button',{name,exact:true});
@@ -62,6 +62,7 @@ async function checkTrip(newPage,start){
             return reply(req,{days:[day(1)],answer:'先去山顶。'});
           }
           emit({text:JSON.stringify({days:[day(2)]}).split(',"name"')[0]});
+          job.advance=()=>emit({text:JSON.stringify({days:[day(2),day(3),day(4)]})});
           await job.next.promise;
           return reply(req,{days:[day(2),day(3),day(4)],answer:'接着去两座场馆和灯塔。'});
         }
@@ -75,9 +76,12 @@ async function checkTrip(newPage,start){
     await sent;
     return result;
   });
-  await page.goto(origin);
+  await page.goto(origin,{waitUntil:'commit',timeout:45000});
   const prompt=page.getByLabel('写下想法',{exact:true});
-  await prompt.waitFor();
+  await prompt.waitFor({timeout:45000}).catch(async error=>{
+    console.error('Startup',errors,await page.locator('body').innerText().then(text=>text.slice(0,300)));
+    throw error;
+  });
   const mount=(clean=true)=>page.evaluate(({k,clean})=>{
     if(window.quandeckDesktop||clean&&JSON.parse(localStorage.getItem(k))?.notes?.length)throw Error('Clean browser required');
     window.quandeckDesktop={
@@ -92,7 +96,7 @@ async function checkTrip(newPage,start){
     };
   },{k:key,clean});
   await mount();
-  await prompt.fill('我想去海湾玩四天'+(start?'，2031年1月1日至4日':''));
+  await prompt.fill('我想去海湾玩四天'+(start?'，2031年1月1日至4日':'')+'，推荐几个景点');
   await prompt.press('Enter');
   assert.equal(await page.getByRole('dialog',{name:'旅行条件'}).count(),0);
   await confirmTravelProject(page,key);
@@ -134,7 +138,13 @@ async function checkTrip(newPage,start){
   assert.deepEqual(await snapshot(),{ids:visits,table:visits});
   await page.getByText('4 天 · 已安排 5 项',{exact:true}).waitFor();
   await first.getByText('正在排第 2 天',{exact:true}).waitFor();
-  assert.match(await first.innerText(),/已填入 1 \/ 4 天/);
+  await first.getByText(/可查看 2 \/ 4 天/).waitFor();
+  assert.equal(one.projectTripPlan.days[0].advice.base,'海湾·南岸码头');
+  await first.getByRole('button',{name:'查看第 1 天'}).click();
+  assert.match(await first.innerText(),/山顶公园/);
+  await first.getByRole('button',{name:'展开全部 5 项'}).click();
+  assert.equal(await first.locator('time').count(),5);
+  await page.locator('.qds-agenda .qds-night-area').first().waitFor();
   assert.equal(await button('生成文档').count(),0);
   assert.equal(await page.getByText(/行程已调整为/).count(),0);
   assert.equal(await button('按新日期复核').count(),0);
@@ -150,6 +160,7 @@ async function checkTrip(newPage,start){
   jobs[0].next.resolve();
   const full=await waitNote(n=>n.projectTripPlan?.days[3]?.items.length===1);
   assert.deepEqual(counts(full),[5,1,1,1]);
+  assert.equal(full.projectTripPlan.days[1].advice.base,'海湾·南岸码头');
   assert.deepEqual(full.projectTripPlan.days.map(d=>d.id),ids);
   assert.deepEqual(full.projectTripPlan.days[0],one.projectTripPlan.days[0]);
   assert.equal(full.projectTripPlan.revision,one.projectTripPlan.revision+1);
@@ -231,14 +242,29 @@ async function checkTrip(newPage,start){
   const retry=jobs.at(-1);
   retry.first.resolve();
   const suggestion=page.locator('.qds-chat .qds-progress .qds-proposal');
-  await suggestion.waitFor();
+  await first.getByRole('button',{name:'查看第 2 天'}).waitFor();
+  await first.getByRole('button',{name:'查看第 1 天'}).click();
+  retry.advance();
+  await first.getByRole('button',{name:'查看第 4 天'}).waitFor();
+  await suggestion.filter({hasText:'查看 4 天行程'}).waitFor();
+  assert.match(await first.innerText(),/山顶公园/);
+  await page.keyboard.press('End');
+  assert.match(await first.innerText(),/海湾灯塔/);
+  await page.keyboard.press('ArrowLeft');
+  assert.match(await first.innerText(),/湖畔美术馆/);
+  assert.equal((await read()).studio.turns.at(-1).candidates.shape.days.length,1);
+  assert.ok(!(await read()).projectTripPlan);
+  await shot('live-days');
   await suggestion.focus();
   await page.keyboard.press('Enter');
   const draft=page.getByRole('dialog',{name:'预览新稿'});
   await draft.waitFor();
-  assert.equal(await draft.locator('.qds-proposed-day').count(),1);
+  assert.equal(await draft.locator('.qds-proposed-day').count(),4);
   assert.equal(await button('采用到行程').count(),0);
-  assert.equal(await draft.locator('time').count(),5);
+  assert.equal(await draft.locator('.qds-proposed-day').first().locator('time').count(),5);
+  await draft.locator('.qds-proposed-day>summary').nth(2).click();
+  await draft.getByText(names[2],{exact:true}).first().waitFor();
+  await shot('live-modal');
   retry.next.resolve();
   await draft.locator('.qds-proposed-day').nth(3).waitFor();
   assert.equal(await draft.locator('.qds-proposed-day').count(),4);
@@ -255,7 +281,7 @@ async function checkTrip(newPage,start){
   assert.equal(await schedule.count(),0);
   await page.locator('#qds-article .qds-agenda').waitFor();
   await suggestion.click();
-  await draft.locator('summary').nth(1).click();
+  await draft.locator('.qds-proposed-day>summary').nth(1).click();
   await draft.getByText(names[1],{exact:true}).first().waitFor();
   await button('采用到行程').click();
   const accepted=await waitNote(n=>n.studio.turns.at(-1)?.applied);

@@ -95,13 +95,15 @@ test('two sets of native questions steer one turn, followed by scoped resume for
   assert.deepEqual(result.answers,[{question:'喜欢什么？',answer:'自然和温泉'},{question:'从哪里出发？',answer:'海港，两个人'}]);
   assert.equal(result.followUp,undefined);
   assert.equal(result.shape.answer,'适合边走边看雪。');
+  assert.deepEqual(result.shape.places,[]);
   assert.equal(result.stats.length,1);
   assert.equal(result.stats[0].policy,'agent-defaults');
   assert.deepEqual(wire.calls.map(c=>c.method),['config/read','thread/start','turn/start','turn/steer','turn/steer']);
   assert.deepEqual(Object.keys(wire.calls[1].params.config).sort(),['mcp_servers.quandeck_places','mcp_servers.quandeck_tripadvisor']);
   const turn=wire.calls[2].params;
   assert.ok(turn.input[0].text.startsWith(first.question));
-  assert.match(turn.input[0].text,/首轮直接给一组具体/);
+  assert.match(turn.input[0].text,/没有要求推荐时，不主动推荐/);
+  assert.doesNotMatch(turn.input[0].text,/首轮直接给一组具体/);
   assert.match(turn.input[0].text,/优先用你可用的交互提问功能/);
   assert.match(turn.input[0].text,/等用户要求排程再排/);
   assert.doesNotMatch(turn.input[0].text,/后台补|默认.*3处|仅类型不明|先给具体玩法|是否搜索网页/);
@@ -772,13 +774,13 @@ test('only a pending publication read is shared and the next turn rechecks the s
 // A delayed provider is intentional here. A catalogue hit must not be
 // terminal or wait for the recommendation, and no private data is published.
 test('one live public page follows the Agent decision across travel entry points',async()=>{
-  for(const [mode,question,dialogue] of [['consult','小众温泉',true],['explore','小众温泉',false],['ideas','我想去日本',true],['ideas','我想去日本找些小众温泉',true]]){
+  for(const [mode,question,dialogue] of [['consult','小众温泉',true],['explore','小众温泉',false],['ideas','我想去日本找些小众温泉',true]]){
     const req=query({mode,question,dialogue});
     const events=[],sent=[],reads=[];
     const deferred=Promise.withResolvers(),started=Promise.withResolvers();
     const catalog={search(keys,signal,page){assert.equal(sent.length,1);reads.push(keys);return fixtureCatalog.search(keys,signal,page)}};
     const discovery={question,area:'日本',catalog};
-    const final=composeStudio(req,options({discovery,...question==='我想去日本'&&{route:{discovery:true,statements:[question],catalog}},
+    const final=composeStudio(req,options({discovery,
       progress:event=>{events.push(event);if(event.preview)started.resolve(event.preview)},assist:async(r,progress)=>{
         sent.push(r);assert.equal(reads.length,0);
         const mark='[[qd:places|日本]]\n';

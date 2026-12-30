@@ -11,18 +11,23 @@ import {displayFlights,flightChoice,previewFlights,type FlightChoice,type Flight
 
 type Fields=Record<string,string>;
 
-export function TravelFlightList({cards,inline=false,preference}:{cards:AgentFlightCard[];inline?:boolean;preference?:FlightPreference}){
-  const choice=inline?undefined:flightChoice(cards,preference);
-  const first=choice&&cards.find(card=>card.offers.includes(choice.pick));
+export function TravelFlightList({cards,inline=false,preference,recommend=false,afterWork=false}:{
+  cards:AgentFlightCard[];inline?:boolean;preference?:FlightPreference;recommend?:boolean;afterWork?:boolean;
+}){
+  const ranked=inline?undefined:flightChoice(cards,preference,afterWork);
+  const choice=recommend?ranked:undefined;
+  const first=ranked&&cards.find(card=>card.offers.includes(ranked.pick));
   const ordered=inline?previewFlights(cards):first?[first,...cards.filter(c=>c!==first)]:cards;
   return <div className="qfc-travel-list">
     {choice&&<FlightAdvice choice={choice}/>}
     {ordered.map((card,index)=><ReceiptFlightCards key={[card.from,card.to,card.date,index].join('-')} choice={choice}
+      first={ranked?.pick} preference={preference} afterWork={afterWork}
       limit={4} inline={inline} result={{...card,directOnly:!!card.directOnly}}/>)}
   </div>;
 }
 
-export function ReceiptFlightCards({result,receipt,onSave,inline=false,savedQuery=false,choice,limit}:{result:ReceiptFlightResults;receipt?:FlightReceipt;
+export function ReceiptFlightCards({result,receipt,onSave,inline=false,savedQuery=false,choice,limit,first,preference,afterWork}:{result:ReceiptFlightResults;receipt?:FlightReceipt;
+  first?:FlightChoice['pick'];preference?:FlightPreference;afterWork?:boolean;
   inline?:boolean;savedQuery?:boolean;choice?:FlightChoice;limit?:number;onSave?:(fields:Fields)=>Promise<boolean>}) {
   const [page,setPage]=useState<{selection?:ReferenceSelection;manual?:Fields}>();
   const [expanded,setExpanded]=useState(false);
@@ -39,7 +44,7 @@ export function ReceiptFlightCards({result,receipt,onSave,inline=false,savedQuer
       (!segments || (segments[0]?.from===fields.from && segments.at(-1)?.to===fields.to)) &&
       (!returnSegments || (fields.end && returnSegments[0]?.from===fields.to && returnSegments.at(-1)?.to===fields.from)));
   const openManual=onSave?(fields:Fields)=>setPage({manual:fields}):undefined;
-  const rows=limit&&!inline?displayFlights(result,choice?.pick):result.offers;
+  const rows=limit&&!inline?displayFlights(result,first,preference,afterWork):result.offers;
   const extra=limit?Math.max(0,rows.length-limit):0;
   const options=<ReceiptFlightOptions result={{...result,offers:extra&&!expanded?rows.slice(0,limit):rows}} receipt={receipt}
     tagFor={o=>choice?.pick===o?'推荐':choice?.lowest?.has(o)?'最低价':undefined}
