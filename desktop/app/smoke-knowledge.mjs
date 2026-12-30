@@ -102,6 +102,14 @@ export async function checkKnowledge(store, webContents, toolbarHost) {
   if (!directSelection) throw new Error('草稿选区未送达 Agent 连接入口');
   await wait(() => navigate('帮你记'), '打开帮你记');
   await openNote(legacyTitle);
+  // The first-launch guide can finish opening during scripted navigation.
+  // Dismiss only that guide in the fresh test profile before checking real hits.
+  await wait(async () => {
+    const welcome = 'dialog.qd-agent-welcome[open]';
+    if (!await webContents.executeJavaScript(`!!document.querySelector('${welcome}')`)) return true;
+    await click('关闭快速开始', welcome);
+    return false;
+  }, '关闭首次启动的 Agent 快速开始');
   // A hidden installer window can still be painting the first scrolled frame
   // when the DOM hit test succeeds. Measure on consecutive polls before the
   // native click. Do not focus the input in script or retry a missed click.
