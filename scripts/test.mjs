@@ -41,6 +41,7 @@ try {
     'scripts/runtime/codex-conversations.test.mjs','scripts/runtime/native-conversations.test.mjs',
     'scripts/runtime/system-assistance.test.mjs','desktop/note-project-research.test.mjs','desktop/travel-studio.test.mjs',
     'desktop/travel-draft.test.mjs','desktop/travel-route-policy.test.mjs','desktop/travel-draft-fit.test.mjs','desktop/travel-agent-first.test.mjs',
+    'desktop/travel-fusion.test.mjs','desktop/travel-mcp.test.mjs','desktop/map-service.test.mjs',
   ] : ['scripts', 'scripts/runtime', 'desktop'].flatMap(directory => testsIn(directory, 'mjs'));
   run(['--test', ...nativeTests]);
 } finally {

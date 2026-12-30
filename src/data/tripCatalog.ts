@@ -7,6 +7,15 @@ import {hasSecret} from './chat/privacy';
 import {selectedPlace} from './tripEdits';
 import type {StudioPlace,StudioResult} from './travelStudio';
 
+export function catalogSource(c:NonNullable<StudioResult['catalog']>){
+  if(c.providers?.includes('open'))return c.providers.includes('cloud')?'共享地点库与本机地图':'本机 OpenStreetMap';
+  return c.local?'本机地点库':c.outline?.local?'地点库及本机快照':'共享地点库';
+}
+
+export function catalogSummary(c:NonNullable<StudioResult['catalog']>){
+  return (c.providers?.length===2?catalogSource(c)+'合并后共 ':'从'+catalogSource(c)+'取回 ')+c.reused+' 张卡片';
+}
+
 // Keep the server's order across the map and the gallery. A name alone
 // might recur in more than one city. Only project the selected turn.
 export function searchRound(places:StudioPlace[],batch:StudioResult){

@@ -1,3 +1,4 @@
+import {GooglePlaces} from './GooglePlaces';
 import {LoadingState} from '../../../src/components/ui/LoadingState';
 import {placeIcon} from '../../../src/data/maps/placeSymbol';
 import {PlaceTime} from './TimeRail';
@@ -48,6 +49,7 @@ export function PlaceTile({place,choose}:{place:StudioPlace;choose?:{label:strin
   const visit=plannedVisits(plan,place.key)[0];
   const fit=placeFit(place,studio,plan);
   const info=place.profile;
+  const osm=place.sources.some(([,label,url])=>url.startsWith('https://www.openstreetmap.org/')&&label.includes('© OpenStreetMap'));
   const dialogue=place.fromAnswer||studio.turns.some(t=>t.id===place.turn&&t.dialogue);
   const fee=info.fee?.trim(),hours=publicHours(info)?.trim();
   const showVisit=place.suggested&&!placeService(place,plan)&&(fee||hours||!place.capture&&!dialogue&&info.ideaProof!==undefined);
@@ -68,10 +70,11 @@ export function PlaceTile({place,choose}:{place:StudioPlace;choose?:{label:strin
       {fit&&<span className="qds-fit">{(fit.label||showVisit||info.catalogAt)&&<em>{fit.label||'推荐理由'}</em>}{fit.reason}</span>}
       {summary&&<span className="qds-summary">{summary}</span>}
       {showVisit&&<span className="qds-visit">
-        {(fee||!place.capture)&&<span><span>门票</span><span>{fee||'待核实'}</span></span>}
-        {(hours||!place.capture)&&<span><span>开放时间</span><span>{hours||'待核实'}</span></span>}
+        {(fee||!place.capture&&!osm)&&<span><span>门票</span><span>{fee||'待核实'}</span></span>}
+        {(hours||!place.capture&&!osm)&&<span><span>开放时间</span><span>{hours||'待核实'}</span></span>}
       </span>}
     </button>
+    {osm&&<a className="qds-meta qds-map-credit" target="_blank" rel="noreferrer" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>}
     <Favorite place={place}/>
     {place.capture&&!choose&&<button type="button" className="qds-text qds-card-edit" aria-label={'编辑卡片 · '+title}
       onClick={()=>capturePlace({place})}><Icon name="pencil" size={13}/>编辑卡片</button>}
@@ -180,6 +183,7 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
     </TripRecheck>
     <div className="qds-grid" ref={grid} data-rows={rows||undefined}>{list.map(place=><PlaceTile key={place.key} place={place}/>)}
     </div>
+    {!saved&&!filter&&!group&&(!current||current.id===last?.id)&&<GooglePlaces request={last?.id}/>}
     {searching&&!saved&&!list.length&&<LoadingState>正在查找旅行地点</LoadingState>}
     {visible.length>shown&&<button type="button" className="qds-more qds-action" onClick={()=>{firstNew.current=shown;more(shown+6)}}>再看 {Math.min(visible.length-shown,6)} 处<Icon name="chevron-down" size={14}/></button>}
     {!list.length&&(saved||!searching)&&<div className="qds-empty">

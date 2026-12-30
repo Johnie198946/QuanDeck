@@ -27,7 +27,7 @@ import type {PlaceSearchResult} from '../../../src/data/noteMap';
 export type {ViewPhoto} from './placeCovers';
 function areaImage(place:StudioPlace):ViewPhoto|undefined{
   const {point,capture}=place;
-  if(capture?.album?.hidden.length||!areaKind(point.kind))return;
+  if(place.profile.localPicturesOnly||capture?.album?.hidden.length||!areaKind(point.kind))return;
   const ref=areaLandmark({...point,locationType:point.kind});
   if(ref)return {url:ref.url,caption:ref.caption,credit:ref.credit,page:ref.source,license:ref.licenseUrl,lic:ref.license};
 }
@@ -37,7 +37,7 @@ function useCoverScope(place:StudioPlace){
   const {note,studio,jobs}=useStudio();
   const turn=studio.turns.find(t=>t.id===place.turn);
   const job=jobs?.find(j=>j.id===place.turn);
-  const watch=!place.point.personalPin&&!job?.cancelled&&!turn?.stopped&&!turn?.dismissed&&
+  const watch=!place.profile.localPicturesOnly&&!place.point.personalPin&&!job?.cancelled&&!turn?.stopped&&!turn?.dismissed&&
     (!turn||sameTripRequest(studio,turn));
   const marker=place.profile.mapMarker;
   const matched=!!(turn?.dialogue&&turn.result?.noteId===note.id&&turn.result.requestId===place.turn&&
@@ -201,6 +201,7 @@ export function PlaceCover({place,children,count,compact,preview,placeArt,fallba
 
 function SourceImage(props:ImageProps){
   if(props.photo.fileId)return <SavedImage {...props}/>;
+  if(props.photo.localOnly)return <RemoteImage {...props}/>;
   return <PublishedImage {...props}/>;
 }
 

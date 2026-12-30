@@ -162,6 +162,90 @@ test('both settings contracts rotate and clear the same key, passive Mac reads c
   assert.deepEqual(await readdir(profileDir), []);
 });
 
+test('automatic Places queries require opt-in, send bounded public fields and drop revoked in-flight results',async t=>{
+  const profileDir=await mkdtemp(path.join(tmpdir(),'qd-places-synthetic-'));
+  t.after(()=>rm(profileDir,{recursive:true,force:true}));
+  const safeStorage={
+    isAsyncEncryptionAvailable:async()=>true,
+    encryptStringAsync:async value=>Buffer.from(value).reverse(),
+    decryptStringAsync:async bytes=>({result:Buffer.from(bytes).reverse().toString()})
+  };
+  const prefs=new Map(),calls=[],query='日本 京都 餐厅';
+  const pending=Promise.withResolvers(),started=Promise.withResolvers();
+  let hold=false;
+  t.mock.method(globalThis,'fetch',async(url,init)=>{
+    calls.push({url,init});
+    assert.equal(url,'https://places.googleapis.com/v1/places:searchText');
+    assert.equal(init.method,'POST');
+    assert.equal(init.cache,'no-store');
+    assert.equal(init.credentials,'omit');
+    assert.equal(init.redirect,'error');
+    assert.equal(init.referrerPolicy,'no-referrer');
+    assert.equal(init.headers['X-Goog-Api-Key'],'synthetic-test');
+    const base='places.id,places.displayName,places.formattedAddress,places.location,places.attributions,places.primaryTypeDisplayName,places.businessStatus,places.accessibilityOptions.wheelchairAccessibleEntrance';
+    const higher=',places.rating,places.userRatingCount,places.priceLevel,places.currentOpeningHours.openNow,places.regularOpeningHours.weekdayDescriptions';
+    assert.equal(init.headers['X-Goog-FieldMask'],base+(calls.length===2?higher:''));
+    assert.deepEqual(JSON.parse(init.body),{textQuery:query,languageCode:'zh-CN',pageSize:5});
+    if(hold){started.resolve();await pending.promise}
+    return Response.json({places:[{id:'testId',displayName:{text:'合成商店'},formattedAddress:'示例地址',
+      primaryTypeDisplayName:{text:'茶铺'},businessStatus:'OPERATIONAL',accessibilityOptions:{wheelchairAccessibleEntrance:true},
+      rating:4.5,userRatingCount:23,priceLevel:'PRICE_LEVEL_MODERATE',currentOpeningHours:{openNow:true},
+      regularOpeningHours:{weekdayDescriptions:Array(7).fill('测试时间')},
+      location:{latitude:35,longitude:135},attributions:[{provider:'出处样例'}],reviews:['never requested']}]});
+  });
+  function start(macMaps=false){
+    const handlers=new Map();
+    const preferences={read:(key,fallback)=>prefs.get(key)??fallback,write:(key,value)=>prefs.set(key,value)};
+    const service=registerMapService((key,fn)=>handlers.set(key,fn),{profileDir,safeStorage,preferences,macMaps});
+    t.after(service.close);
+    return {call:(key,...args)=>handlers.get(key)(...args),enabled:service.googleEnabled,
+      query:()=>service.googlePlaces(query,new AbortController().signal)};
+  }
+  const fresh=start();
+  assert.deepEqual(await fresh.query(),{issue:'unconfigured'});
+  await assert.rejects(fresh.call('google-place-fusion',true));
+  await fresh.call('google-maps-save','synthetic-test');
+  assert(!fresh.enabled());
+  assert.deepEqual(await fresh.query(),{issue:'disabled'});
+  assert.equal(calls.length,0);
+  await assert.rejects(fresh.call('google-place-fusion','ratings'));
+  await assert.rejects(fresh.call('google-place-fusion','test'));
+  assert.equal(await fresh.call('google-place-fusion',true),true);
+  const mac=start(true);
+  assert.deepEqual(await mac.query(),{issue:'denied'});
+  assert.equal(calls.length,0);
+  const resumed=start();
+  const r=await resumed.query();
+  assert.equal(r.rows[0].label,'合成商店');
+  assert.deepEqual(r.rows[0].attributions,[{provider:'出处样例'}]);
+  assert.equal(r.rows[0].category,'茶铺');
+  assert.equal(r.rows[0].accessible,true);
+  assert.doesNotMatch(JSON.stringify(r),/never requested|synthetic-test|rating|测试时间/);
+  await assert.rejects(mac.call('google-place-fusion','ratings'));
+  assert.equal(await resumed.call('google-place-fusion','ratings'),'ratings');
+  const rich=await start().query();
+  assert.equal(rich.rows[0].rating,4.5);
+  assert.equal(rich.rows[0].openNow,true);
+  assert.equal(rich.rows[0].hours.length,7);
+  assert.doesNotMatch(JSON.stringify(rich),/never requested|synthetic-test/);
+  assert.equal(await resumed.call('google-place-fusion',true),true);
+  hold=true;
+  const late=resumed.query();
+  await started.promise;
+  await resumed.call('google-place-fusion',false);
+  assert(calls.at(-1).init.signal.aborted);
+  pending.resolve();
+  assert.deepEqual(await late,{issue:'disabled'});
+  await resumed.call('google-place-fusion',true);
+  await resumed.call('google-maps-save','synthetic-replacement');
+  assert(!resumed.enabled());
+  assert.deepEqual(await resumed.query(),{issue:'disabled'});
+  await resumed.call('google-maps-clear');
+  assert.deepEqual(await resumed.query(),{issue:'unconfigured'});
+  assert.equal(calls.length,3);
+  assert.doesNotMatch(JSON.stringify([...prefs]),/synthetic-|合成商店|示例地址|testId/);
+});
+
 test('map operations normalize once and preserve historical single-purpose frames and waypoint order', () => {
   const points = ['西站','公园','东站'].map(label => ({label}));
   const request = {from:points[0], to:points[2], stops:points, mode:'walking'};

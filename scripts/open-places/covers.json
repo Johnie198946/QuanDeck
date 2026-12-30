@@ -1,0 +1,899 @@
+{
+  "https://www.openstreetmap.org/way/37278116": {
+    "name": "新京極通",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Shinkyogoku_street_by_matsuyuki_in_Kyoto.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/68/Shinkyogoku_street_by_matsuyuki_in_Kyoto.jpg/500px-Shinkyogoku_street_by_matsuyuki_in_Kyoto.jpg",
+      "credit": "matsuyuki from Nakagyo, Kyoto",
+      "caption": "新京極通",
+      "lic": "CC BY-SA 2.0",
+      "license": "https://creativecommons.org/licenses/by-sa/2.0"
+    },
+    "preview": "10e43212a43a6e1f584014726117819a61258055c82dca60577927de5ff52239"
+  },
+  "https://www.openstreetmap.org/way/359896810": {
+    "name": "東寺",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Toji_2015.JPG",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1f/Toji_2015.JPG/960px-Toji_2015.JPG",
+      "credit": "Kakidai",
+      "caption": "東寺",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    },
+    "preview": "b47064ae16b341ab32884a92c2ab0f9dc3dff6edb97589cc4f2825a101ee758d"
+  },
+  "https://www.openstreetmap.org/way/290375264": {
+    "name": "京都鉄道博物館",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Kyoto_Railway_Museum,_enkei.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Kyoto_Railway_Museum%2C_enkei.jpg/960px-Kyoto_Railway_Museum%2C_enkei.jpg",
+      "credit": "Saigen Jiro",
+      "caption": "京都鉄道博物館",
+      "lic": "CC0",
+      "license": "https://creativecommons.org/publicdomain/zero/1.0"
+    },
+    "preview": "2e492e792069f8532f13f343f335281b37daba478d3091f2f438383662f8d3a5"
+  },
+  "https://www.openstreetmap.org/way/554879249": {
+    "name": "京都御所",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Kyoto-gosho_Kenreimon_(open).JPG",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/55/Kyoto-gosho_Kenreimon_%28open%29.JPG/960px-Kyoto-gosho_Kenreimon_%28open%29.JPG",
+      "credit": "Saigen Jiro",
+      "caption": "京都御所",
+      "lic": "CC0",
+      "license": "https://creativecommons.org/publicdomain/zero/1.0"
+    },
+    "preview": "cebf52baa46c8d46444d9acfe2822934aaf59e7706c4a94143d981a6bb0e7544"
+  },
+  "https://www.openstreetmap.org/node/4424871889": {
+    "name": "がんこ高瀬川二条苑",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Takasegawa_Nijoen_Kyoto_Japan04s3.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/29/Takasegawa_Nijoen_Kyoto_Japan04s3.jpg/960px-Takasegawa_Nijoen_Kyoto_Japan04s3.jpg",
+      "credit": "663highland",
+      "caption": "がんこ高瀬川二条苑",
+      "lic": "CC BY 2.5",
+      "license": "https://creativecommons.org/licenses/by/2.5/"
+    },
+    "preview": "ef6bcd0335cd1e058c3c5a6c8f3e8f3a757c758f0354cee00a14ebce6516ef76"
+  },
+  "https://www.openstreetmap.org/way/162038406": {
+    "name": "東華菜館",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:%E5%8C%97%E4%BA%AC%E6%96%99%E7%90%86_%E6%9D%B1%E8%8F%AF%E8%8F%9C%E9%A4%A8_%E6%9C%AC%E5%BA%972.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1b/%E5%8C%97%E4%BA%AC%E6%96%99%E7%90%86_%E6%9D%B1%E8%8F%AF%E8%8F%9C%E9%A4%A8_%E6%9C%AC%E5%BA%972.jpg/500px-%E5%8C%97%E4%BA%AC%E6%96%99%E7%90%86_%E6%9D%B1%E8%8F%AF%E8%8F%9C%E9%A4%A8_%E6%9C%AC%E5%BA%972.jpg",
+      "credit": "Yanajin33",
+      "caption": "東華菜館",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    },
+    "preview": "1e5845acc9df553cca067051485ccf9cc9611bf34a23f58b3c70db50d8f91642"
+  },
+  "https://www.openstreetmap.org/way/289633031": {
+    "name": "懐石料理 瓢亭",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Hyotei_Kaiseki.jpg",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/d/dd/Hyotei_Kaiseki.jpg",
+      "credit": "Kykk wiki",
+      "caption": "懐石料理 瓢亭",
+      "lic": "CC0",
+      "license": "https://creativecommons.org/publicdomain/zero/1.0"
+    },
+    "preview": "405d93799ec91b5e46686ca783b666792aa8d9b3cd98e8ed44ba69fdb9855bba"
+  },
+  "https://www.openstreetmap.org/node/2274779753": {
+    "name": "一保堂茶舗 京都本店",
+    "photo": {
+      "page": "https://www.ippodo-tea.co.jp/pages/store-kyoto",
+      "url": "https://www.ippodo-tea.co.jp/cdn/shop/files/img-kyoto-03_dda8a6cf-932a-438d-a99e-40711b5171e9.jpg",
+      "credit": "一保堂茶舗",
+      "caption": "一保堂茶舗 京都本店"
+    }
+  },
+  "https://www.openstreetmap.org/node/7162168485": {
+    "name": "虎屋 京都一条店",
+    "photo": {
+      "page": "https://www.toraya-group.co.jp/shops/shop-55",
+      "url": "https://cdn.shopify.com/s/files/1/0641/4503/1410/files/55_1.jpg",
+      "credit": "株式会社 虎屋",
+      "caption": "虎屋 京都一条店"
+    }
+  },
+  "https://www.openstreetmap.org/node/5753718418": {
+    "name": "Blue Bottle Coffee",
+    "photo": {
+      "page": "https://store.bluebottlecoffee.jp/pages/kyoto",
+      "url": "https://i.shgcdn.com/2fd28c37-3d48-45e3-a7e6-7caaf97e4cdb/-/format/auto/-/preview/3000x3000/-/quality/lighter/",
+      "credit": "Blue Bottle Coffee Japan",
+      "caption": "Blue Bottle Coffee"
+    }
+  },
+  "https://www.openstreetmap.org/way/31840918": {
+    "name": "渉成園",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Shoseien6.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/53/Shoseien6.jpg/960px-Shoseien6.jpg",
+      "credit": "Fg2",
+      "caption": "渉成園",
+      "lic": "Public domain",
+      "license": "https://creativecommons.org/publicdomain/mark/1.0"
+    },
+    "preview": "4194c9c1554ea9302aef7cd439da28ff02674daccec3e7b4ba43d86ce20c19e7"
+  },
+  "https://www.openstreetmap.org/node/1494857741": {
+    "name": "京都タワー",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Kyoto_Tower_2023-12_ac_(1).jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/89/Kyoto_Tower_2023-12_ac_%281%29.jpg/500px-Kyoto_Tower_2023-12_ac_%281%29.jpg",
+      "credit": "Asturio Cantabrio",
+      "caption": "京都タワー",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    },
+    "preview": "ad91f95cdd6fd1c970b209d39ae1d77d751b190a9897ecf4737718bccb6ebed1"
+  },
+  "https://www.openstreetmap.org/way/98106488": {
+    "name": "下鴨神社",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Shimogamo_01.jpg",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/6/64/Shimogamo_01.jpg",
+      "credit": "Mochi at Japanese Wikipedia",
+      "caption": "下鴨神社",
+      "lic": "CC BY-SA 3.0",
+      "license": "https://creativecommons.org/licenses/by-sa/3.0"
+    },
+    "preview": "48df5402178f485084beedc45b044ab84e2adf85026622fd8629e8653f931511"
+  },
+  "https://www.openstreetmap.org/way/31843043": {
+    "name": "京都国立博物館",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:260214_Kyoto_National_Museum_Kyoto_Japan04bs4.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ca/260214_Kyoto_National_Museum_Kyoto_Japan04bs4.jpg/960px-260214_Kyoto_National_Museum_Kyoto_Japan04bs4.jpg",
+      "credit": "663highland",
+      "caption": "京都国立博物館",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    },
+    "preview": "38fcbb7d5fefbd172b18e6b12332b41007711ff0499452f0e017928b90703a9e"
+  },
+  "https://www.openstreetmap.org/way/57111281": {
+    "name": "二条城",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Nijo_Castle.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4e/Nijo_Castle.jpg/960px-Nijo_Castle.jpg",
+      "credit": "Keith Pomakis",
+      "caption": "二条城",
+      "lic": "CC BY-SA 2.5",
+      "license": "https://creativecommons.org/licenses/by-sa/2.5"
+    },
+    "preview": "4dca6bfe280176a938025d4f36768bb1c8cf0dec136279a12e4b46ce0398563e"
+  },
+  "https://www.openstreetmap.org/way/98106475": {
+    "name": "京都府立植物園",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:KyotoBotanicalGarden.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fd/KyotoBotanicalGarden.jpg/960px-KyotoBotanicalGarden.jpg",
+      "credit": "PlusMinus",
+      "caption": "京都府立植物園",
+      "lic": "CC BY-SA 3.0",
+      "license": "https://creativecommons.org/licenses/by-sa/3.0"
+    },
+    "preview": "b57b9240f9a2c95a31a7bc164b69b82dc0d415d7428feb5d3909fbad58ff0081"
+  },
+  "https://www.openstreetmap.org/way/519319727": {
+    "name": "渡月橋",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Togetsukyo_in_Kyoto_Arashiyama.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/df/Togetsukyo_in_Kyoto_Arashiyama.jpg/960px-Togetsukyo_in_Kyoto_Arashiyama.jpg",
+      "credit": "Blue Lotus from Arashiyama, Kyoto",
+      "caption": "渡月橋",
+      "lic": "CC BY 2.0",
+      "license": "https://creativecommons.org/licenses/by/2.0"
+    },
+    "preview": "d47362faa57449bf2756a768bd218378aaf2cb114dc9ebf2433d8adc26bda035"
+  },
+  "https://www.openstreetmap.org/way/121131295": {
+    "name": "梅小路公園",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:250503_Suzaku-no-niwa_in_Umekoji_Park_Kyoto_Japan01s3.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/41/250503_Suzaku-no-niwa_in_Umekoji_Park_Kyoto_Japan01s3.jpg/960px-250503_Suzaku-no-niwa_in_Umekoji_Park_Kyoto_Japan01s3.jpg",
+      "credit": "663highland",
+      "caption": "梅小路公園",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    },
+    "preview": "94744209ef06adfbaf8d68a4e70a98b8a2283c5279660e15c22ee3428227a4f9"
+  },
+  "https://www.openstreetmap.org/way/54170783": {
+    "name": "円山公園",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:251213_Maruyama_Park_Kyoto_Japan08s3.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2c/251213_Maruyama_Park_Kyoto_Japan08s3.jpg/960px-251213_Maruyama_Park_Kyoto_Japan08s3.jpg",
+      "credit": "663highland",
+      "caption": "円山公園",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    },
+    "preview": "3b648db2566c213aecf19ec2f2680d395c90a9d261149d93bbd7e5ff754e686d"
+  },
+  "https://www.openstreetmap.org/node/5340504323": {
+    "name": "Bar Rocking Chair",
+    "photo": {
+      "page": "https://bar-rockingchair.jp/",
+      "url": "https://bar-rockingchair.jp/wp/wp-content/uploads/2021/03/cropped-7540-main-1-1024x615.jpg",
+      "credit": "Bar Rocking Chair",
+      "caption": "Bar Rocking Chair"
+    }
+  },
+  "https://www.openstreetmap.org/node/7157820385": {
+    "name": "Kyoto Brewing Company",
+    "photo": {
+      "page": "https://kyotobrewing.com/pages/taproom_r",
+      "url": "https://cdn.shopify.com/s/files/1/0259/1080/4560/files/TOP_AOUT_T_9f436c10-98df-4ee1-b4cd-5d3eb7a73311.png",
+      "credit": "京都醸造",
+      "caption": "Kyoto Brewing Company"
+    }
+  },
+  "https://www.openstreetmap.org/node/13087272413": {
+    "name": "外",
+    "photo": {
+      "page": "https://soto-kyoto.jp/about/",
+      "url": "https://soto-kyoto.jp/index/wp-content/uploads/2017/01/DSC_1373.jpg",
+      "credit": "外 soto",
+      "caption": "外"
+    }
+  },
+  "https://www.openstreetmap.org/way/441352467": {
+    "name": "京都アバンティ",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Avanti_-_panoramio.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/23/Avanti_-_panoramio.jpg/960px-Avanti_-_panoramio.jpg",
+      "credit": "DVMG",
+      "caption": "京都アバンティ",
+      "lic": "CC BY 3.0",
+      "license": "https://creativecommons.org/licenses/by/3.0"
+    },
+    "preview": "35f3a8242325dee854fd7a306f6e14de6791c7c7a2f2e9a8e2b2f87c49accc97"
+  },
+  "https://www.openstreetmap.org/way/344481002": {
+    "name": "髙島屋",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Kyoto_Takashimaya_-_panoramio.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f5/Kyoto_Takashimaya_-_panoramio.jpg/960px-Kyoto_Takashimaya_-_panoramio.jpg",
+      "credit": "DVMG",
+      "caption": "髙島屋",
+      "lic": "CC BY 3.0",
+      "license": "https://creativecommons.org/licenses/by/3.0"
+    },
+    "preview": "b8ab53c35defc839cec141887046159d9abe1b115e8f94caafc65e56f9f906bd"
+  },
+  "https://www.openstreetmap.org/node/3321027366": {
+    "name": "ロク (roku)",
+    "photo": {
+      "page": "https://hanako.tokyo/food/82024/",
+      "url": "https://img.hanako.tokyo/2019/03/19203631/DMA-IMG_2760.jpg",
+      "credit": "Hanako Web · Noriko Yoshimura, Hiroshi Matsui",
+      "caption": "ロク (roku)"
+    }
+  },
+  "https://www.openstreetmap.org/way/279961174": {
+    "name": "京都水族館",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Kyoto_Aquarium_in_2013-5-2_No,27.JPG",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/51/Kyoto_Aquarium_in_2013-5-2_No%2C27.JPG/960px-Kyoto_Aquarium_in_2013-5-2_No%2C27.JPG",
+      "credit": "Mti",
+      "caption": "京都水族館",
+      "lic": "CC BY-SA 3.0",
+      "license": "https://creativecommons.org/licenses/by-sa/3.0"
+    },
+    "preview": "7e541aef3f8ab3e5005c6dc2bb5eb851bc866eed67ce1f15a1f8ca917fd07a14"
+  },
+  "https://www.openstreetmap.org/way/1343714212": {
+    "name": "嵐山モンキーパークいわたやま",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Iwatayama_Monkey_Park.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c1/Iwatayama_Monkey_Park.jpg/960px-Iwatayama_Monkey_Park.jpg",
+      "credit": "Minseong Kim",
+      "caption": "嵐山モンキーパークいわたやま",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    },
+    "preview": "3ec698c171fbc4113ac3c7210e392c4434cb04ad12693f369f832ec4ea779d3e"
+  },
+  "https://www.openstreetmap.org/way/609354602": {
+    "name": "観空台遊園地",
+    "photo": {
+      "page": "https://www.parkway-hankyu.com/facilities/kankudai-amusement-park/",
+      "url": "https://www.parkway-hankyu.com/nishiyamadw/wp-content/themes/nishiyamadw_2022/img/facilities/260625/kankudai_carnival02.jpg",
+      "credit": "嵐山–高雄パークウエイ",
+      "caption": "観空台遊園地"
+    }
+  },
+  "https://www.openstreetmap.org/way/98106482": {
+    "name": "上賀茂神社",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Kamo-wakeikazuchi-jinja24n3200.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f9/Kamo-wakeikazuchi-jinja24n3200.jpg/960px-Kamo-wakeikazuchi-jinja24n3200.jpg",
+      "credit": "663highland",
+      "caption": "上賀茂神社",
+      "lic": "CC BY 2.5",
+      "license": "https://creativecommons.org/licenses/by/2.5"
+    },
+    "preview": "4e28c8288b196e9146c1090c0917ee939a88507c07808992738944e64d6b5da6"
+  },
+  "https://www.openstreetmap.org/way/314446153": {
+    "name": "京都国際マンガミュージアム",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:%E4%BA%AC%E9%83%BD%E5%9B%BD%E9%9A%9B%E3%83%9E%E3%83%B3%E3%82%AC%E3%83%9F%E3%83%A5%E3%83%BC%E3%82%B8%E3%82%A2%E3%83%A0.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/75/%E4%BA%AC%E9%83%BD%E5%9B%BD%E9%9A%9B%E3%83%9E%E3%83%B3%E3%82%AC%E3%83%9F%E3%83%A5%E3%83%BC%E3%82%B8%E3%82%A2%E3%83%A0.jpg/960px-%E4%BA%AC%E9%83%BD%E5%9B%BD%E9%9A%9B%E3%83%9E%E3%83%B3%E3%82%AC%E3%83%9F%E3%83%A5%E3%83%BC%E3%82%B8%E3%82%A2%E3%83%A0.jpg",
+      "credit": "ja:利用者:珈琲ルンバ",
+      "caption": "京都国際マンガミュージアム",
+      "lic": "CC BY-SA 3.0",
+      "license": "https://creativecommons.org/licenses/by-sa/3.0"
+    },
+    "preview": "031660f87f4c2a07aaac3acbe6edf163747005dabe20dbc146b00e573f5463a1"
+  },
+  "https://www.openstreetmap.org/way/300891384": {
+    "name": "無鄰菴",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Murinan01r.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3a/Murinan01r.jpg/960px-Murinan01r.jpg",
+      "credit": "Oilstreet",
+      "caption": "無鄰菴",
+      "lic": "CC BY 2.5",
+      "license": "https://creativecommons.org/licenses/by/2.5"
+    },
+    "preview": "1a9ef4c7db176584053a97bfdcc4556e978787a02f719ef410a282f447f675e3"
+  },
+  "https://www.openstreetmap.org/node/3259459464": {
+    "name": "柳月堂",
+    "photo": {
+      "page": "https://kyotopi.jp/articles/ZEQGO",
+      "url": "https://cdn.clipkit.co/tenants/7986/item_images/images/000/007/221/medium/fd37a6f7-16cc-490a-a3bd-bad6819dac02.jpg",
+      "credit": "Kyotopi",
+      "caption": "柳月堂"
+    }
+  },
+  "https://www.openstreetmap.org/node/4775571731": {
+    "name": "Nakamura Tokichi, Kyoto Station Store",
+    "photo": {
+      "page": "https://tokichi.jp/pages/kyoto-station-store-page",
+      "url": "https://tokichi.jp/cdn/shop/files/kyoto-top_02.jpg",
+      "credit": "中村藤吉本店 京都店",
+      "caption": "Nakamura Tokichi, Kyoto Station Store"
+    }
+  },
+  "https://www.openstreetmap.org/way/497325737": {
+    "name": "極鶏",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:%E9%BA%B5%E5%B1%8B%E6%A5%B5%E9%B6%8F%E3%83%BB%E5%A4%96%E8%A6%B3.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/47/%E9%BA%B5%E5%B1%8B%E6%A5%B5%E9%B6%8F%E3%83%BB%E5%A4%96%E8%A6%B3.jpg/500px-%E9%BA%B5%E5%B1%8B%E6%A5%B5%E9%B6%8F%E3%83%BB%E5%A4%96%E8%A6%B3.jpg",
+      "credit": "水原奏空",
+      "caption": "極鶏",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    },
+    "preview": "8c0214a41817fb284e311316f2c216d8348d0cdddd1434738def3a15d7870b3a"
+  },
+  "https://www.openstreetmap.org/node/1532508309": {
+    "name": "天下一品",
+    "photo": {
+      "page": "https://www.tenkaippin.co.jp/shop/733/",
+      "url": "https://www.tenkaippin.co.jp/wp-content/uploads/2022/03/%E7%99%BD%E6%A2%85%E7%94%BA%E5%BA%97-scaled.jpeg",
+      "credit": "天下一品 白梅町店",
+      "caption": "天下一品"
+    }
+  },
+  "https://www.openstreetmap.org/way/162038405": {
+    "name": "菊水",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Kikusui_Restaurant_Kyoto.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a1/Kikusui_Restaurant_Kyoto.jpg/500px-Kikusui_Restaurant_Kyoto.jpg",
+      "credit": "User:Sushiya",
+      "caption": "菊水",
+      "lic": "CC BY 3.0",
+      "license": "https://creativecommons.org/licenses/by/3.0"
+    },
+    "preview": "ff04f3f98007a91c635e72ea7faf8c0e51f79697f15716ca5278d78340ae6f8a"
+  },
+  "https://www.openstreetmap.org/way/220210595": {
+    "name": "承天閣美術館",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:150815_Jotenkaku_Museum_Kyoto_Japan01s3.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/53/150815_Jotenkaku_Museum_Kyoto_Japan01s3.jpg/960px-150815_Jotenkaku_Museum_Kyoto_Japan01s3.jpg",
+      "credit": "663highland",
+      "caption": "承天閣美術館",
+      "lic": "CC BY 2.5",
+      "license": "https://creativecommons.org/licenses/by/2.5"
+    },
+    "preview": "eca16d0e4f80f8ac1528a72d3c2e6e499e0286d359dfc60758d873edecaaecf9"
+  },
+  "https://www.openstreetmap.org/way/198767161": {
+    "name": "蛇塚古墳",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Hebizuka_Kofun-2.JPG",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2f/Hebizuka_Kofun-2.JPG/960px-Hebizuka_Kofun-2.JPG",
+      "credit": "Saigen Jiro",
+      "caption": "蛇塚古墳",
+      "lic": "CC0",
+      "license": "https://creativecommons.org/publicdomain/zero/1.0"
+    },
+    "preview": "283126b5439911fcd4f2e97764b6eebf549535b3b7dc442e670b3db72bc11233"
+  },
+  "https://www.openstreetmap.org/node/928666925": {
+    "name": "西陣織会館",
+    "photo": {
+      "page": "https://nishijin.or.jp/nishijin_textile_center/",
+      "url": "https://nishijin.or.jp/wp-content/uploads/2020/09/outside-1024x768.jpg",
+      "credit": "西陣織会館",
+      "caption": "西陣織会館"
+    }
+  },
+  "https://www.openstreetmap.org/node/6126022593": {
+    "name": "京都御所",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Kyoto-gosho_Kenreimon_(open).JPG",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/55/Kyoto-gosho_Kenreimon_%28open%29.JPG/960px-Kyoto-gosho_Kenreimon_%28open%29.JPG",
+      "credit": "Saigen Jiro",
+      "caption": "京都御所",
+      "lic": "CC0",
+      "license": "https://creativecommons.org/publicdomain/zero/1.0"
+    },
+    "preview": "cebf52baa46c8d46444d9acfe2822934aaf59e7706c4a94143d981a6bb0e7544"
+  },
+  "https://www.openstreetmap.org/node/3265440969": {
+    "name": "愛宕山",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Atago01.JPG",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/09/Atago01.JPG/960px-Atago01.JPG",
+      "credit": "Mass Ave 975",
+      "caption": "愛宕山",
+      "lic": "CC BY-SA 3.0",
+      "license": "https://creativecommons.org/licenses/by-sa/3.0"
+    },
+    "preview": "a27f5f64a3914571291fcfec63d751a50fc09fae0ba51f8499d704c6080313fd"
+  },
+  "https://www.openstreetmap.org/way/268192643": {
+    "name": "ANAクラウンプラザホテル京都",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:ANA_Crowne_Plaza_Kyoto_20210620-001.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9e/ANA_Crowne_Plaza_Kyoto_20210620-001.jpg/960px-ANA_Crowne_Plaza_Kyoto_20210620-001.jpg",
+      "credit": "J o",
+      "caption": "ANAクラウンプラザホテル京都",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    },
+    "preview": "ec1a23da431341eba7f0fe727719bbf7e6cc5f42c61287eaae69204b33a9540c"
+  },
+  "https://www.openstreetmap.org/node/1914029682": {
+    "name": "Gojo Guest House",
+    "photo": {
+      "page": "https://note.com/gojoguesthouse/n/n239e81ebbcaa",
+      "url": "https://assets.st-note.com/production/uploads/images/52653728/rectangle_large_type_2_fc1317c9f710eb6795dcc41c84b0b681.jpg",
+      "credit": "Gojo Guest House",
+      "caption": "Gojo Guest House"
+    }
+  },
+  "https://www.openstreetmap.org/way/267341529": {
+    "name": "戎橋",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Ebisubashi2017.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/71/Ebisubashi2017.jpg/960px-Ebisubashi2017.jpg",
+      "credit": "Takesi0705",
+      "caption": "戎橋",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    },
+    "preview": "55070a2777f81a40a15bb07a4ee9f88b0c9675af60ce8a27424e6f1e9e7346c4"
+  },
+  "https://www.openstreetmap.org/way/1093296634": {
+    "name": "豊国神社",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:H%C5%8Dkoku_Shrine_(Osaka).jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/85/H%C5%8Dkoku_Shrine_%28Osaka%29.jpg/960px-H%C5%8Dkoku_Shrine_%28Osaka%29.jpg",
+      "credit": "Kakidai",
+      "caption": "豊国神社",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    },
+    "preview": "2c363d10d1cf63917054370966ea336a02b1618303a5ce36d141e105c0c31391"
+  },
+  "https://www.openstreetmap.org/node/4419665990": {
+    "name": "大阪くらしの今昔館",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:-_panoramio_-_jetsun_(64).jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/64/-_panoramio_-_jetsun_%2864%29.jpg/500px--_panoramio_-_jetsun_%2864%29.jpg",
+      "credit": "jetsun",
+      "caption": "大阪くらしの今昔館",
+      "lic": "CC BY-SA 3.0",
+      "license": "https://creativecommons.org/licenses/by-sa/3.0"
+    },
+    "preview": "6293af223147a6b8ae7fb1a30aa4fd08673cc96c053efca128823e54af195a11"
+  },
+  "https://www.openstreetmap.org/way/34619038": {
+    "name": "大阪城",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Osaka_Castle_02bs3200.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e4/Osaka_Castle_02bs3200.jpg/960px-Osaka_Castle_02bs3200.jpg",
+      "credit": "663highland",
+      "caption": "大阪城",
+      "lic": "CC BY 2.5",
+      "license": "https://creativecommons.org/licenses/by/2.5"
+    },
+    "preview": "ed921e540303123927d2087c374e5dcbbc48c214e52608bf2189d7e3536577fb"
+  },
+  "https://www.openstreetmap.org/node/4920617728": {
+    "name": "大阪歴史博物館",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:140923_Osaka_Museum_of_History_Osaka_Japan02s3.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4f/140923_Osaka_Museum_of_History_Osaka_Japan02s3.jpg/500px-140923_Osaka_Museum_of_History_Osaka_Japan02s3.jpg",
+      "credit": "663highland",
+      "caption": "大阪歴史博物館",
+      "lic": "CC BY 2.5",
+      "license": "https://creativecommons.org/licenses/by/2.5"
+    },
+    "preview": "378b3eca06986bf9e8bbcdd7f07a0dcb7dd47387782b1f10c08afb0ac730b0c6"
+  },
+  "https://www.openstreetmap.org/way/173693696": {
+    "name": "大阪市立美術館",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Osaka_municipal_museum_of_art01s3200.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2e/Osaka_municipal_museum_of_art01s3200.jpg/960px-Osaka_municipal_museum_of_art01s3200.jpg",
+      "credit": "663highland",
+      "caption": "大阪市立美術館",
+      "lic": "CC BY 2.5",
+      "license": "https://creativecommons.org/licenses/by/2.5"
+    },
+    "preview": "1a0c0922e2e1a4cc16f12778ab6df20e30d80c4496031a8274ef442052783c6e"
+  },
+  "https://www.openstreetmap.org/way/288269147": {
+    "name": "東京スカイツリー",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Tokyo_Skytree_2023.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/64/Tokyo_Skytree_2023.jpg/500px-Tokyo_Skytree_2023.jpg",
+      "credit": "Akonnchiroll",
+      "caption": "東京スカイツリー",
+      "lic": "CC0",
+      "license": "https://creativecommons.org/publicdomain/zero/1.0"
+    },
+    "preview": "ec2b38e7832836963b66eba8a1bb85941bb7c2b59ab85e01d771dbda7ae04dfe"
+  },
+  "https://www.openstreetmap.org/way/173154847": {
+    "name": "金龍山 浅草寺",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Sensoji_2023.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/43/Sensoji_2023.jpg/960px-Sensoji_2023.jpg",
+      "credit": "Akonnchiroll",
+      "caption": "金龍山 浅草寺",
+      "lic": "CC0",
+      "license": "https://creativecommons.org/publicdomain/zero/1.0"
+    },
+    "preview": "303cd4a6b2b9cd7e26efcd4affcfad3500ca8ef457170a2780629bc1cb17de2f"
+  },
+  "https://www.openstreetmap.org/way/43898324": {
+    "name": "科学技術館",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Science_Museum,Tokyo.JPG",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/30/Science_Museum%2CTokyo.JPG/960px-Science_Museum%2CTokyo.JPG",
+      "credit": "Kakidai",
+      "caption": "科学技術館",
+      "lic": "CC BY-SA 3.0",
+      "license": "https://creativecommons.org/licenses/by-sa/3.0"
+    },
+    "preview": "33873a0c0e593243710e823e313da73b89bb611eb5e89815dd911c2d4a6f51f7"
+  },
+  "https://www.openstreetmap.org/node/10839804180": {
+    "name": "柳桜園",
+    "photo": {
+      "page": "https://www.kyoto-tea.net/membersindex/ryuouen",
+      "url": "https://www.kyoto-tea.net/wp/wp-content/uploads/2019/09/c00b0682848ba6fecaa05c7f3228fc6e-1024x715.jpg",
+      "credit": "京都市茶業組合",
+      "caption": "柳桜園"
+    }
+  },
+  "https://www.openstreetmap.org/node/3668881125": {
+    "name": "阪急三番街 南館",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Hankyu3bangai.JPG",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/e/e9/Hankyu3bangai.JPG",
+      "credit": "＋－",
+      "caption": "阪急三番街 南館",
+      "lic": "CC BY-SA 3.0",
+      "license": "https://creativecommons.org/licenses/by-sa/3.0"
+    },
+    "preview": "70655304634720f2eb31cef069a4a22c08b05cfcc45effeb4597d239660ccdd3"
+  },
+  "https://www.openstreetmap.org/way/161450583": {
+    "name": "NU茶屋町",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:NU_Chayamachi_Osaka_Japan01-r.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b4/NU_Chayamachi_Osaka_Japan01-r.jpg/500px-NU_Chayamachi_Osaka_Japan01-r.jpg",
+      "credit": "Oilstreet",
+      "caption": "NU茶屋町",
+      "lic": "CC BY-SA 3.0",
+      "license": "https://creativecommons.org/licenses/by-sa/3.0"
+    },
+    "preview": "ddf3c05533241763645815a1f4a2c29dfe99172fe45f5b0051b9b5e5dad3ea4d"
+  },
+  "https://www.openstreetmap.org/way/1029554610": {
+    "name": "アジア太平洋トレードセンター",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Atc_osaka03s3200.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/ff/Atc_osaka03s3200.jpg/500px-Atc_osaka03s3200.jpg",
+      "credit": "663highland",
+      "caption": "アジア太平洋トレードセンター",
+      "lic": "CC BY-SA 3.0",
+      "license": "https://creativecommons.org/licenses/by-sa/3.0"
+    },
+    "preview": "15934807f611372b09cf3514b8268120af081a5c2acd135d4005c94bbdeb3c4c"
+  },
+  "https://www.openstreetmap.org/way/192625337": {
+    "name": "イオンモール 京都五条",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:%C3%86ON_MALL_Kyoto-Gojo.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bd/%C3%86ON_MALL_Kyoto-Gojo.jpg/960px-%C3%86ON_MALL_Kyoto-Gojo.jpg",
+      "credit": "Tokumeigakarinoaoshima",
+      "caption": "イオンモール 京都五条",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    },
+    "preview": "4ee8b22f9856a7f4429da9f639987223cc3387e460f032e47d1c99557f5edea5"
+  },
+  "https://www.openstreetmap.org/node/7321694978": {
+    "name": "ラクセーヌ",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:%E3%83%A9%E3%82%AF%E3%82%BB%E3%83%BC%E3%83%8C_02.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0a/%E3%83%A9%E3%82%AF%E3%82%BB%E3%83%BC%E3%83%8C_02.jpg/960px-%E3%83%A9%E3%82%AF%E3%82%BB%E3%83%BC%E3%83%8C_02.jpg",
+      "credit": "経済特区",
+      "caption": "ラクセーヌ",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    },
+    "preview": "4606ca333b6f98d06d3fec98569df0909a16a0ba68fda9b99c8c156de6585217"
+  },
+  "https://www.openstreetmap.org/way/429329452": {
+    "name": "平安神宮神苑",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:%E5%B9%B3%E5%AE%89%E7%A5%9E%E5%AE%AE_%E7%A5%9E%E8%8B%91_%E6%B3%B0%E5%B9%B3%E9%96%A3.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/62/%E5%B9%B3%E5%AE%89%E7%A5%9E%E5%AE%AE_%E7%A5%9E%E8%8B%91_%E6%B3%B0%E5%B9%B3%E9%96%A3.jpg/960px-%E5%B9%B3%E5%AE%89%E7%A5%9E%E5%AE%AE_%E7%A5%9E%E8%8B%91_%E6%B3%B0%E5%B9%B3%E9%96%A3.jpg",
+      "credit": "＋－",
+      "caption": "平安神宮神苑",
+      "lic": "CC BY-SA 3.0",
+      "license": "https://creativecommons.org/licenses/by-sa/3.0"
+    },
+    "preview": "48e8b540637763d513249625be6a3779992146a20694c05b4969f819e6556977"
+  },
+  "https://www.openstreetmap.org/way/99270201": {
+    "name": "浅草花やしき",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Asakusa_Hanayashiki_-01.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1c/Asakusa_Hanayashiki_-01.jpg/960px-Asakusa_Hanayashiki_-01.jpg",
+      "credit": "Aimaimyi",
+      "caption": "浅草花やしき",
+      "lic": "CC BY-SA 3.0",
+      "license": "https://creativecommons.org/licenses/by-sa/3.0"
+    },
+    "preview": "8a85ba7fb7baee57a32ca2f10913305d743fab19b52060f6f90be0e498013977"
+  },
+  "https://www.openstreetmap.org/way/328162162": {
+    "name": "ジョイポリス",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Tokyo_Joypolis.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ac/Tokyo_Joypolis.jpg/960px-Tokyo_Joypolis.jpg",
+      "credit": "ITA-ATU",
+      "caption": "ジョイポリス",
+      "lic": "CC BY-SA 3.0",
+      "license": "https://creativecommons.org/licenses/by-sa/3.0"
+    },
+    "preview": "3e8861d394cbc20cba027fa00f267023816a55add80a1df4048d26360443dda5"
+  },
+  "https://www.openstreetmap.org/way/103509469": {
+    "name": "和光",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:170312_Ginza_Tokyo_Japan01s3.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b7/170312_Ginza_Tokyo_Japan01s3.jpg/960px-170312_Ginza_Tokyo_Japan01s3.jpg",
+      "credit": "663highland",
+      "caption": "和光",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    },
+    "preview": "de034a5aab2e0f5c91f2895390130459c23bd262d20caee9f01360b50927dfc0"
+  },
+  "https://www.openstreetmap.org/way/103509470": {
+    "name": "松屋銀座",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Matsuya_Ginza_2012.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5f/Matsuya_Ginza_2012.jpg/960px-Matsuya_Ginza_2012.jpg",
+      "credit": "Kakidai",
+      "caption": "松屋銀座",
+      "lic": "CC BY-SA 3.0",
+      "license": "https://creativecommons.org/licenses/by-sa/3.0"
+    },
+    "preview": "545467a80e687117b9b21155e4dcd21ed880e669fa73ee0ffa10c30681a85cb1"
+  },
+  "https://www.openstreetmap.org/way/149586580": {
+    "name": "新宿マルイ本館",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:%E6%96%B0%E5%AE%BF%E3%83%9E%E3%83%AB%E3%82%A4_%E6%9C%AC%E9%A4%A8_-_panoramio.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/62/%E6%96%B0%E5%AE%BF%E3%83%9E%E3%83%AB%E3%82%A4_%E6%9C%AC%E9%A4%A8_-_panoramio.jpg/960px-%E6%96%B0%E5%AE%BF%E3%83%9E%E3%83%AB%E3%82%A4_%E6%9C%AC%E9%A4%A8_-_panoramio.jpg",
+      "credit": "gogo_tank",
+      "caption": "新宿マルイ本館",
+      "lic": "CC BY 3.0",
+      "license": "https://creativecommons.org/licenses/by/3.0"
+    },
+    "preview": "a25ef727fbfd623c47c3b49da479132e8fad8e20615176f3fa269b35c292b608"
+  },
+  "https://www.openstreetmap.org/relation/5695002": {
+    "name": "ユニバーサル・スタジオ・ジャパン",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Universal_Studios_Japan_2019%2C08.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4d/Universal_Studios_Japan_2019%2C08.jpg/960px-Universal_Studios_Japan_2019%2C08.jpg",
+      "credit": "Rebirth10",
+      "caption": "ユニバーサル・スタジオ・ジャパン",
+      "lic": "CC0",
+      "license": "https://creativecommons.org/publicdomain/zero/1.0"
+    },
+    "preview": "b84379bc081180aebf7def3dee030eb7b610f07339c8382e8d8fc4b5e0dc8248"
+  },
+  "https://www.openstreetmap.org/relation/11500276": {
+    "name": "東映太秦映画村",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Toei_Kyoto_Studio_Park.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/96/Toei_Kyoto_Studio_Park.jpg/960px-Toei_Kyoto_Studio_Park.jpg",
+      "credit": "Kotaro - User: (WT-shared) 耕太郎 at wts wikivoyage",
+      "caption": "東映太秦映画村",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    },
+    "preview": "507d18f1379eeab0ef252133b40d775de02b0edaa8e6be2423f1b580f89c6395"
+  },
+  "https://www.openstreetmap.org/node/1906505143": {
+    "name": "キッズプラザ大阪",
+    "photo": {
+      "page": "https://www.kidsplaza.or.jp/",
+      "url": "https://www.kidsplaza.or.jp/assets/files/hero4.jpg",
+      "credit": "キッズプラザ大阪",
+      "caption": "キッズプラザ大阪"
+    }
+  },
+  "https://www.openstreetmap.org/node/5824777961": {
+    "name": "レゴランド・ディスカバリー・センター大阪",
+    "photo": {
+      "page": "https://www.legolanddiscoverycenter.com/osaka/",
+      "url": "https://www.legolanddiscoverycenter.com/osaka/media/zjmjqu1c/_mg_6485.jpg",
+      "credit": "LEGOLAND Discovery Center Osaka",
+      "caption": "レゴランド・ディスカバリー・センター大阪"
+    }
+  },
+  "https://www.openstreetmap.org/node/12946146782": {
+    "name": "うさぎとぼく",
+    "photo": {
+      "page": "https://usaboku-coffee.com/access",
+      "url": "https://usaboku-coffee.com/images/media/01M5NHFVYSGN1NVZDYQRMWSGSK-960.webp",
+      "credit": "うさぎとぼく",
+      "caption": "うさぎとぼく"
+    }
+  },
+  "https://www.openstreetmap.org/node/7108663186": {
+    "name": "Sfera",
+    "photo": {
+      "page": "https://201-weblike-satonaka.ssl-chicappa.jp/info.html",
+      "url": "https://201-weblike-satonaka.ssl-chicappa.jp/img_content/bar_photo.jpg",
+      "credit": "Sfera Bar SATONAKA",
+      "caption": "Sfera"
+    }
+  },
+  "https://www.openstreetmap.org/node/5123253922": {
+    "name": "開化堂",
+    "photo": {
+      "page": "https://www.kaikado-cafe.jp/",
+      "url": "https://www.kaikado-cafe.jp/images/header_img01.jpg",
+      "credit": "Kaikado Café",
+      "caption": "開化堂"
+    }
+  },
+  "https://www.openstreetmap.org/node/7012998620": {
+    "name": "ポケモンカフェ",
+    "photo": {
+      "page": "https://shop.pokemon.co.jp/ja/shop/pokemoncafe-osaka/",
+      "url": "https://shop.pokemon.co.jp/ja/shop/pokemoncafe-osaka/images/mv/mv-pokemoncafe-osaka-001.webp",
+      "credit": "ポケモンカフェ OSAKA",
+      "caption": "ポケモンカフェ"
+    }
+  },
+  "https://www.openstreetmap.org/way/175673126": {
+    "name": "カフェギャラリーきのね",
+    "photo": {
+      "page": "https://kinone.gallery/gallery/",
+      "url": "https://kinone.gallery/wp-content/uploads/2023/01/%E5%86%99%E7%9C%9F-2023-01-13-13-31-10-1024x1024.jpg",
+      "credit": "カフェギャラリーきのね",
+      "caption": "カフェギャラリーきのね"
+    }
+  },
+  "https://www.openstreetmap.org/node/12224082601": {
+    "name": "京都和傘屋辻倉",
+    "photo": {
+      "page": "https://www.kyoto-tsujikura.com/",
+      "url": "https://www.kyoto-tsujikura.com/cdn/shop/files/01_top2_1440x960_39e7efd7-d356-4376-b6c6-7b0d0b1f1170.jpg",
+      "credit": "和傘屋辻倉",
+      "caption": "京都和傘屋辻倉"
+    }
+  },
+  "https://www.openstreetmap.org/node/5158749023": {
+    "name": "レゴランド・ディスカバリー・センター",
+    "photo": {
+      "page": "https://www.legolanddiscoverycenter.com/tokyo/",
+      "url": "https://www.legolanddiscoverycenter.com/tokyo/media/qhrlyvcs/%E3%83%87%E3%83%A5%E3%83%97%E3%83%AD.jpg",
+      "credit": "LEGOLAND Discovery Center Tokyo",
+      "caption": "レゴランド・ディスカバリー・センター"
+    }
+  },
+  "https://www.openstreetmap.org/node/4548107995": {
+    "name": "レスカモトゥール バー",
+    "photo": {
+      "page": "https://www.drinkplanet.jp/bartenders/view/114",
+      "url": "https://www.drinkplanet.jp/files/cache/1350x900_f63c316b47aef3b9310d56641e9fae6f.jpg",
+      "credit": "SADAHO NAITO · DRINK PLANET",
+      "caption": "レスカモトゥール バー"
+    }
+  },
+  "https://www.openstreetmap.org/node/11258872748": {
+    "name": "ギャラリー幹",
+    "photo": {
+      "page": "https://sanjokai.kyoto.jp/",
+      "url": "https://sanjokai.kyoto.jp/wp/wp-content/uploads/2015/02/gallery-miki-main.jpg",
+      "credit": "京都三条会商店街 · ギャラリー幹",
+      "caption": "ギャラリー幹"
+    }
+  },
+  "https://www.openstreetmap.org/relation/17656638": {
+    "name": "嵐山竹林",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Bamboo_Park%2C_Kyoto_Japan%3B_by_Don_Ramey_Logan.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/83/Bamboo_Park%2C_Kyoto_Japan%3B_by_Don_Ramey_Logan.jpg/960px-Bamboo_Park%2C_Kyoto_Japan%3B_by_Don_Ramey_Logan.jpg",
+      "credit": "Don Ramey Logan",
+      "caption": "嵐山竹林",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    },
+    "preview": "f0e77ba8f2130ada57fa98bad66ec073b5d7657e5152a3e2eeb5adf51b062972"
+  },
+  "https://www.openstreetmap.org/relation/7925368": {
+    "name": "京都御苑",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:Sakaimachi-gomon_003.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1e/Sakaimachi-gomon_003.jpg/960px-Sakaimachi-gomon_003.jpg",
+      "credit": "Brakeet",
+      "caption": "京都御苑",
+      "lic": "CC0",
+      "license": "https://creativecommons.org/publicdomain/zero/1.0"
+    },
+    "preview": "3a567aa0636c5a2625038282aa18e3102a4b0e00dd33d45468c3017649d249b6"
+  },
+  "https://www.openstreetmap.org/relation/19967474": {
+    "name": "イオンモール京都桂川",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:%C3%86ON_MALL_Ky%C5%8Dto-Katsuragawa.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/61/%C3%86ON_MALL_Ky%C5%8Dto-Katsuragawa.jpg/960px-%C3%86ON_MALL_Ky%C5%8Dto-Katsuragawa.jpg",
+      "credit": "Tokumeigakarinoaoshima",
+      "caption": "イオンモール京都桂川",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    },
+    "preview": "05ef3f345687b37fbfb2cd3cc246810c4dc03f82e77cb55626d5b6ecd31ea541"
+  },
+  "https://www.openstreetmap.org/relation/1616212": {
+    "name": "キタオオジタウン",
+    "photo": {
+      "page": "https://commons.wikimedia.org/wiki/File:%C3%86ON_MALL_Kita-%C5%8Dji.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ea/%C3%86ON_MALL_Kita-%C5%8Dji.jpg/960px-%C3%86ON_MALL_Kita-%C5%8Dji.jpg",
+      "credit": "Tokumeigakarinoaoshima",
+      "caption": "キタオオジタウン",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0"
+    },
+    "preview": "660b3314079572de2d807defd84aa2a6b1396dc4fa9d661b57a25d684663dbe5"
+  }
+}

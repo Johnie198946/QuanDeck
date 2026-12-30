@@ -1,3 +1,4 @@
+import {GooglePlaces} from './GooglePlaces';
 import {LoadingState} from '../../../src/components/ui/LoadingState';
 import {LoadingDots} from '../../../src/components/ui/LoadingDots';
 import {routeQuery} from '../../../desktop/app/travel-query.mjs';
@@ -207,6 +208,7 @@ export function Ideas(){
       {studio.seed.length>140?<details><summary>最初想法</summary><p>{studio.seed}</p></details>:<p>{studio.seed}</p>}
     </div>}
     <TripFeedback view="ideas"/>
+    <GooglePlaces request={latest?.id}/>
     {busy&&!ideas&&!latest?.dialogue&&!latest?.updateView&&!job?.progress.planning&&<div className="qds-gather" role="status"><LoadingDots/>
       {latest?.mode==='plan'?'正在核对已选地点和旅行条件…':
         latest?.candidates?'可以先选想去的地点，实景图会陆续补齐。':'正在核对资料与地点…'}</div>}

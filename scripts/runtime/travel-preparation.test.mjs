@@ -3,10 +3,8 @@ import {existsSync} from 'node:fs';
 import test from 'node:test';
 import {createSystemAssistant} from './system-assistance.mjs';
 
-const config={
-  'mcp_servers.quandeck_places':{url:'https://www.t-react.com/quandeck/v1/travel/mcp',required:false,startup_timeout_sec:2},
-  'mcp_servers.quandeck_tripadvisor':{url:'https://docs.terra.tripadvisor.com/mcp',required:false,startup_timeout_sec:2},
-};
+import {codexTravelServers} from '#travel-mcp';
+const config=codexTravelServers({});
 
 const idea=(requestId,channel='travel-ideas')=>({
   requestId,connectionId:'current',tool:'codex',kind:'note-question',agentRelay:true,

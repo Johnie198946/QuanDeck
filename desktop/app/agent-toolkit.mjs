@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import {openPlaceCommand} from './travel-open-config.mjs';
 import {matchesTravelServer} from './travel-mcp.mjs';
 import {hasTripFlights,tripServicePaused} from './trip-mcp.mjs';
 import { tools, locateTool, verifyTool, reportedMissing, toolRequest, parseFeedback } from './agent-tool-library.mjs';
@@ -16,7 +17,7 @@ const active = new Set(['sending','running','permission','checking','stopping'])
 const staleRemote=(row,now)=>row.stamp!=='agent:'+row.toolId+':1'||!row.finishedAt||now-row.finishedAt>=86400000;
 const scope = (target, toolId) => JSON.stringify([target.agentId,target.connectionId,toolId]);
 function publicTool({id,name,summary,icon,url,check,note,remote,existingOnly,sessionDefault}, found) {
-  return {id,name,summary,icon,url,check,note,present:!!found,...sessionDefault&&{sessionDefault:true},...(remote?{remote:true,existingOnly:!!existingOnly}:{})};
+  return {id,name,summary,icon,url,check,note,present:id==='openstreetmap-mcp'?!!openPlaceCommand():!!found,...sessionDefault&&{sessionDefault:true},...(remote?{remote:true,existingOnly:!!existingOnly}:{})};
 }
 
 export function createAgentToolkit({runtime,store,profiles,connections,notify,configureBrowser,locate=locateTool,verify=verifyTool,
@@ -176,8 +177,10 @@ export function createAgentToolkit({runtime,store,profiles,connections,notify,co
           return settle(job,'user','无法核对当前 Agent 的工具清单，请确认连接后重新测试。');
         }
       }
-      if(job.tool.id==='tripadvisor-mcp')return settle(job,'connected',
-        '已核对 Terra 开发者工具。尚未验证合作方地点数据权限。',{stamp:'agent:'+job.tool.id+':1'});
+      if(job.tool.id==='google-maps-mcp')return settle(job,'connected',
+        '已发现 Google Maps 地点工具，尚未发起计费查询。',{stamp:'agent:'+job.tool.id+':1'});
+      if(job.tool.id==='openstreetmap-mcp')return settle(job,'ready',
+        '已核对本机 OpenStreetMap 只读检索和详情工具。',{version:'只读',stamp:'agent:'+job.tool.id+':1'});
       if(job.tool.id==='quandeck-places-mcp')return settle(job,'ready',
         'Agent 已核对公开地点检索和分页工具。',{version:'只读',stamp:'agent:'+job.tool.id+':1'});
       const label={'HOTELS+FLIGHTS':'酒店与机票',STAYS:'住宿',FLIGHTS:'机票',DINING:'餐厅'}[result.version];

@@ -1,3 +1,5 @@
+import {additionalPlaceTopics} from './travel-sources.mjs';
+
 // Labels shared with the read-only public atlas. Only public geography is
 // canonicalised. An unrecognised qualifier must survive and force a miss.
 // Provinces and their public subregions form a closed set. A province
@@ -754,10 +756,24 @@ export const requestedArea=value=>value.normalize('NFKC').trim()
 // A destination and a duration establish context only. A submitted search
 // box is a separate command. For dialogue, examine the author's words only,
 // before the model can request a category page or attach generated picks.
+// A promise to look later is not permission for a read now, even when
+// the Agent appends a valid public place command or structured picks.
+function recordOnly(q){
+  if(/(?:只|仅)(?:想|要|需)?(?:帮我)?(?:记一?下|记录|记住|保存)|记下就好/u.test(q))return true;
+  if(!/(?:记一?下|记住|做个记录|先收着|先记录)/u.test(q))return false;
+  const now=q.replace(/(?:禁止|先不|暂不|不必|无需|不要|别|不用)(?:再|现在)?(?:推荐|找|查|搜|安排|规划|核实|看)/gu,'')
+    .replace(/(?:下次|改天|以后|回头|晚点|等会儿?|过几天|稍后)(?:再|再来|再帮我|再去)?(?:找|查|搜|推荐|安排|规划|核实|看)/gu,'');
+  return !/(?:顺便|现在|同时|也请|帮我|请|给我|直接|还要).{0,8}(?:找|查|搜|推荐|安排|规划|核实|看看)|推荐|有哪些|有什么|哪里有/u.test(now);
+}
+export function travelRecordOnly(value){
+  return recordOnly(requestText(value));
+}
+
 export function travelDiscussionOnly(value,web=false){
   return discussionOnly(requestText(value),web);
 }
 function discussionOnly(q,web=false){
+  if(recordOnly(q))return true;
   if(/(?:先不|暂不|不再|不必|无需|不用|不想|不需要|不要|别|禁止|不让你|不许|停止|取消|不)[^,。;!?\n]{0,10}(?:推荐|推[送荐]|另找|加景点|添景点|找地点|找景点|给.{0,4}(?:地点|景点))|只(?:想|要|需)?(?:记下|记录|讨论|聊聊|按原|用已有|排已选)|\b(?:without|no|don.t|do not)\s+(?:any\s+)?(?:suggest|recommend)/iu.test(q))return true;
   // Nearby, a district, a route, or a question mark alone are not requests
   // for places. Factual questions about a connection stay in the discussion.
@@ -766,6 +782,7 @@ function discussionOnly(q,web=false){
   // A sightseeing walk can ask for stops. The Agent still has to choose
   // a route and return its public stops before any of them can be read.
   if(sightseeingRoute(q))return false;
+  if(/(?:有啥|有什么|有哪些|哪里有|哪几家|能逛|可以逛)/u.test(q)&&additionalPlaceTopics(q).length)return false;
   if(/推荐|好去处|有哪些值得|哪里好玩|攻略|玩法|看点|游玩地|去哪[儿里]?玩|怎么[玩逛]|玩什么|玩啥|看什么|吃什么|住哪|哪里住|带我逛|想找|找(?:找|一|几|些|下|温泉|餐厅|酒店|景点)|换一批|再来[几一]|(?:去|逛|玩)哪[里儿]|(?:都|还)想看$|(?:帮我|给我|想|再|请|^)(?:看一?下|看看|介绍|找|搜|列出|查找)(?!.*(?:接驳|到站|时刻|时间|换乘|怎么走|怎么去))|(?:安排行程|行程建议|按天|逐日|游览顺序|如何安排|怎么排)|\b(?:suggest|recommend|find|show|things to do|places to)\b/iu.test(q))return false;
   if(/(?:有什么|有啥|有哪些|哪[儿里个些家]|哪里有|还有|有没有|有什么可|给我(?:几个|一些)|来几个|更多|哪些值得|哪.*适合|值得去|可以去).{0,15}(?:好玩|好吃|吃|去|玩|逛|看|地方|地点|值得|适合|景点|推荐|温泉|旅馆|小吃|酒店|餐厅|公园|庭园|徒步|商店|古街|路线|美食|风景)|(?:附近|周边|沿途).{0,6}(?:还有什么|有啥|去哪|值得一去)|(?:有什么|有哪些|有啥)[?。!]*$/u.test(q))return false;
   // A noun phrase such as “小众温泉” is a search. “想去…泡温泉”

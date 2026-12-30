@@ -1,3 +1,4 @@
+import {LivePlaces} from './GooglePlaces';
 import {placeIcon} from '../../../src/data/maps/placeSymbol';
 import {ChatAgentScope,useStudioRecipient} from '../../../src/components/chat/ChatAgent';
 import {useConversationEntry} from '../../../src/components/chat/ConversationAccess';
@@ -383,7 +384,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
         ...(canFinish?[{icon:'document' as const,name:completed?'查看文档':'生成文档',run:finish}]:[])
       ]}/>:<ComposeAs/>}
     </div>;
-  return <ReceiptNote.Provider value={note}><StudioContext.Provider value={tools}><NoteSidebar.Provider value={side}><FollowContext value={travel?undefined:following.controls}>{!travel&&following.dialog}
+  return <ReceiptNote.Provider value={note}><StudioContext.Provider value={tools}><LivePlaces><NoteSidebar.Provider value={side}><FollowContext value={travel?undefined:following.controls}>{!travel&&following.dialog}
     {output&&<Organize kind={output.kind||'study'} note={note} text={output.text} close={()=>chooseOutput(undefined)} openNote={openNote} sent={output.sent}
       flush={format?async()=>(await formatting.flush())||note:undefined}/>}
     <section ref={panel} className="qds-work" aria-label="一起梳理与笔记" data-focus={focus||undefined} data-folded={folded||undefined} data-compact={compact||undefined}
@@ -498,5 +499,5 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
           else if(!picker.item||picker.prefill||tab==='ideas')go('schedule');
         }}/>}
     </section>
-  </FollowContext></NoteSidebar.Provider></StudioContext.Provider></ReceiptNote.Provider>;
+  </FollowContext></NoteSidebar.Provider></LivePlaces></StudioContext.Provider></ReceiptNote.Provider>;
 }

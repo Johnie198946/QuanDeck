@@ -1,0 +1,50 @@
+// The installed revision is a digest, never a shell argument, URL or path
+// chosen by a renderer, model, note or downloaded MCP tool description.
+import {homedir} from 'node:os';
+import {join,dirname} from 'node:path';
+import {createHash} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import {lstatSync,readFileSync} from 'node:fs';
+
+function owned(path,directory=false){
+  const s=lstatSync(path);
+  return (directory?s.isDirectory():s.isFile())&&
+    (!process.getuid||s.uid===process.getuid()&&!(s.mode&0o022));
+}
+export function openPlaceCommand(){
+  try{
+    const base=join(homedir(),'.local','share','quandeck','open-places-v1');
+    const pointer=join(base,'current');
+    if(!owned(base,true)||!owned(pointer)||lstatSync(pointer).size>66)return;
+    const version=readFileSync(pointer,'ascii').trim();
+    if(!/^[0-9a-f]{64}$/.test(version))return;
+    const dir=join(base,version);
+    const binary=process.platform==='win32'?'node.exe':'node';
+    if(!owned(dir,true)||!owned(join(dir,'node_modules'),true)||
+      ![binary,'server.mjs','overpass.mjs','covers.json','package-lock.json','places.sqlite','DATA.json'].every(n=>owned(join(dir,n))))return;
+    return {command:join(dir,binary),args:['--no-warnings',join(dir,'server.mjs')]};
+  }catch{return undefined}
+}
+
+// Only the licensed, reviewed version of the exact Commons URL may satisfy
+// a preview. No renderer-supplied filenames, paths, MIME types or bytes.
+export async function openPlacePreview(url,signal){
+  if(typeof url!=='string'||!/^https:\/\/(?:thumb|upload)\.wikimedia\.org\/wikipedia\/commons\//.test(url))return;
+  const config=openPlaceCommand();
+  if(!config)return;
+  const root=dirname(config.command),manifest=join(root,'covers.json');
+  try{
+    if(lstatSync(manifest).size>256*1024)return;
+    const covers=JSON.parse(await readFile(manifest,{encoding:'utf8',signal}));
+    const item=Object.values(covers).find(row=>row.photo?.url===url);
+    if(!item?.photo.credit||!item.photo.license?.startsWith('https://creativecommons.org/')||
+       !/^[0-9a-f]{64}$/.test(item.preview))return;
+    const file=join(root,item.preview+'.preview');
+    if(!owned(file)||lstatSync(file).size>7*1024*1024)return;
+    const bytes=await readFile(file,{signal});
+    if(createHash('sha256').update(bytes).digest('hex')!==item.preview)return;
+    const type=bytes.subarray(0,3).toString('hex')==='ffd8ff'?'image/jpeg':
+      bytes.subarray(0,4).toString('ascii')==='RIFF'&&bytes.subarray(8,12).toString('ascii')==='WEBP'?'image/webp':'';
+    if(type)return 'data:'+type+';base64,'+bytes.toString('base64');
+  }catch{signal?.throwIfAborted()}
+}

@@ -275,6 +275,7 @@
 .qds-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,max(192px,calc((100% - 44px)/3))),1fr))}
 .qds-tile{position:relative;min-width:0;animation:qds-appear .34s var(--qds-ease) both}
 .qds-tile:nth-child(3n+2){animation-delay:55ms}.qds-tile:nth-child(3n){animation-delay:110ms}
+.qds-tile .qds-map-credit{display:inline-block;margin-top:6px;font-size:11px;line-height:1.5;color:var(--qr-muted);text-decoration:underline;text-underline-offset:2px}
 .qds-tile-open{text-align:left;display:block;width:100%}
 .qds-tile-open .qds-visual,.qds-inspiration .qds-visual{border-radius:16px;aspect-ratio:1.42;width:100%;margin-bottom:11px}
 .qds-tile-open .qds-visual :is(small,b){position:absolute;left:9px;font-size:11px;line-height:1.4;font-variant-numeric:tabular-nums;display:inline-flex;gap:4px;align-items:center;border-radius:99px;padding:4px 9px}

@@ -15,7 +15,7 @@ import jq from '../../assets/tools/jq.svg';
 import './agent-toolkit.css';
 
 const artwork:Record<string,string>={'ego-lite':ego,ffmpeg,pandoc,jq};
-const badges:Record<string,string>={'tripadvisor-mcp':'TA','trip-mcp':'T.', 'booking-mcp':'B.', 'ctrip-business-mcp':'携', 'agoda-partner':'a', 'tabelog-restaurant':'食'};
+const badges:Record<string,string>={'openstreetmap-mcp':'OSM','google-maps-mcp':'G','trip-mcp':'T.', 'booking-mcp':'B.', 'ctrip-business-mcp':'携', 'agoda-partner':'a', 'tabelog-restaurant':'食'};
 function ToolLogo({tool}:{tool:ToolkitItem}) {
   return <span className="qd-toolkit-logo" data-tool={tool.id} aria-hidden="true">
     {tool.id==='quandeck-places-mcp' ? <QuanDeckMark size={25}/> : artwork[tool.id] ? <img src={artwork[tool.id]} alt="" draggable={false}/> :
@@ -25,7 +25,7 @@ function ToolLogo({tool}:{tool:ToolkitItem}) {
 
 const status:Record<ToolResult['stage'],string> = {
   sending:'正在发送',running:'等待回复',permission:'待你确认',checking:'本机复测中',stopping:'正在停止',
-  failed:'未通过',interrupted:'待核对',ready:'可用',connected:'开发工具已连接',user:'需你操作',stale:'待复测',unavailable:'服务暂不可用'
+  failed:'未通过',interrupted:'待核对',ready:'可用',connected:'已发现工具',user:'需你操作',stale:'待复测',unavailable:'服务暂不可用'
 };
 const identity=(target:ToolTarget)=>configuredAgentIdentity(target.tool,target);
 const errorText=(err:unknown)=>err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/,'') : '操作失败，请稍后再试。';
@@ -163,7 +163,8 @@ export function AgentToolkit({onAgents,onPermissions,selected,setSelected}:{
         {data.tools.map(tool=>{
           const result=rows.find(r=>r.toolId===tool.id);
           const running=data.active.includes(tool.id), mine=running && result && !result.finishedAt && result.stage!=='interrupted';
-          const initial=tool.sessionDefault?
+          const initial=tool.id==='google-maps-mcp'?'需授权连接':tool.id==='openstreetmap-mcp'?
+            (tool.present?'本机已安装':'尚未安装'):tool.sessionDefault?
             (target?.tool==='dsh'?'由 Agent 配置':['hermes','antigravity'].includes(target?.tool??'')?'支持 HTTP 时自动配置':'随会话自动配置'):
             tool.existingOnly?'需授权连接':tool.present?'待测试':'';
           const state=running&&!mine?'其他 Agent 正在处理':result?(tool.remote&&result.stage==='ready'?'Agent 已验证':status[result.stage]):initial;

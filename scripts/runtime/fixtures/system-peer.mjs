@@ -24,8 +24,11 @@ readline.createInterface({input:process.stdin}).on('line', line => {
     if (nativeRelay) {
       if (['approvalPolicy','approvalsReviewer','sandbox','environments','selectedCapabilityRoots','developerInstructions'].some(k=>k in p) || process.argv.includes('-c')) throw Error('native agent configuration overridden');
       const entries=Object.entries(p.config??{});
-      if(entries.length!==2 || entries.some(([key,value])=>!['mcp_servers.quandeck_places','mcp_servers.quandeck_tripadvisor'].includes(key)||
-          value.required!==false || !value.url?.startsWith('https://')))throw Error('unexpected MCP settings');
+      if(!p.config?.['mcp_servers.quandeck_places']||entries.some(([key,value])=>value.required!==false||
+          (key==='mcp_servers.quandeck_open_places'?!value.command||value.url:
+            key==='mcp_servers.quandeck_places'?value.url!=='https://www.t-react.com/quandeck/v1/travel/mcp':
+            key!=='mcp_servers.quandeck_google_maps'||value.url!=='https://mapstools.googleapis.com/mcp'||!value.env_http_headers)))
+        throw Error('unexpected MCP settings');
       session=p.threadId || randomUUID();
       send({id:m.id,result:{thread:{id:session},model:sessionModel}});
       return;

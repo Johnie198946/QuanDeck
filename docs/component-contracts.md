@@ -692,6 +692,6 @@ NoteReading 展示预计段数、归属项目、选段及节选范围。展开�
 
 ### 旅行 MCP 与工具库
 
-`AgentToolkit` 从原生工具目录读取 QuanDeck 云库 MCP 与 Tripadvisor MCP，云库标识使用 `QuanDeckMark`。两个条目都提供「测试」，没有下载安装动作。普通读取不打开网站、不自动发模型消息。会话默认项不等于已验证。结果按 Agent、连接和工具隔离，过期后要求复测。云库的 `ready` 只证明读工具可用。Tripadvisor 的 `connected` 只证明发现官方开发工具，不计入可用地点源。
+`AgentToolkit` 登记 QuanDeck 云库 MCP、本机 OpenStreetMap MCP 和 Google Maps MCP。云库标识使用 `QuanDeckMark`。三个条目提供「测试」，不在设置页下载安装。普通查看不打开网页或发模型消息。按 Agent、连接和工具分别记录发现状态，过期后要求复测。云库核对两项读工具，本机核对主题、全称和编号三项只读工具，Google 核对官方来源和 `search_places` 的字段。发现和业务命中分开验收。
 
-`travel-mcp.mjs` 提供固定的公开地址。交互 Codex 线程只添加缺失名称，无法核对配置时保留原行为。Claude 和 WorkBuddy 使用原生会话选项。ACP 仅在明确声明 HTTP 时附加，未提供此能力的连接使用源端配置。保留原生授权、用户工具及独立的系统助手隔离。Codex 测试要验证当前执行的原生服务来源、发现的工具和参数，拒绝其他域名、空清单和与本次请求不符的回执。
+`travel-mcp.mjs` 固定公开地址与本地安装根。交互 Codex 只补缺失的服务名，无法核对配置时保留原行为。Claude 和 WorkBuddy 用原生会话选项。ACP 可传本地 stdio，仅当连接声明支持 HTTP 才附加云库。隔离探测不注入。Google 官方 MCP 的请求头引用和「地图服务」里主动开启 Places 自动融合分开管理。保存密钥、基础检索与 Enterprise 评分档位分别授权。变更档位、停用或换钥会中止旧请求。来源校验、密钥轮转与展示寿命见[融合检索架构](travel-search.md)。

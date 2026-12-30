@@ -1,0 +1,13 @@
+{
+  "name": "quandeck-open-places",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@cyanheads/mcp-ts-core": "0.13.29",
+    "@cyanheads/openstreetmap-mcp-server": "0.7.7"
+  }
+}

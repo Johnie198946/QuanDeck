@@ -3,8 +3,9 @@ import {acceptanceConflict,previewWork,repairAcceptance,workReply} from './workn
 import {readStudioImages} from './note-question-images.mjs';
 import {composePhotoBrief} from './photo-brief.mjs';
 import {agentFirst} from './travel-agent-first.mjs';
+import {placeSources} from './travel-sources.mjs';
 import {comparableRoute,corridorHint,fixedOrder,proposedRoute,requestsRouteAdvice,routeConflict} from './travel-route-policy.mjs';
-import {travelDiscussionOnly} from './travel-query.mjs';
+import {travelDiscussionOnly,travelRecordOnly} from './travel-query.mjs';
 import {draftItinerary} from './travel-draft.mjs';
 import {reviewRoute,estimatePlan} from './travel-plan-checks.mjs';
 import {channelGuide,intentGuide,readIntent,validOperation} from './chat-channels.mjs';
@@ -53,8 +54,10 @@ export async function composeStudio(input,options) {
     !input.operation&&!input.planBrief&&!input.flight&&!input.workspace&&!input.imageIds;
   const eligible=travel&&options.discovery;
   const connected=!!options.connection?.connectionId;
-  const web=options.trip&&requestsTravelWeb(input.question);
-  if(travel&&input.dialogue&&!input.expandIdeas&&travelDiscussionOnly(input.question,web)){
+  const sources=placeSources(options.discovery?.question??input.question);
+  const record=travel&&!input.expandIdeas&&travelRecordOnly(input.question);
+  const web=options.trip&&!record&&sources.web&&requestsTravelWeb(input.question);
+  if(record||travel&&input.dialogue&&!input.expandIdeas&&travelDiscussionOnly(input.question,web)){
     // A model marker must never override a discussion or a refusal, even on
     // a guest client with a warm catalogue and no connected provider.
     if(!connected&&!web&&input.mode==='ideas'&&!/[?？]|怎么|如何|哪里|几天|多久|多少|能否|是否|吗/.test(input.question)){
@@ -65,7 +68,7 @@ export async function composeStudio(input,options) {
       return {mode,requestId,noteId,revision,at:new Date().toISOString(),stats:[],raw:answer,
         shape:readTravelReceipt({answer}),coverOnly:true};
     }
-    return composeWithAgent(input,{...options,catalogJob:{discussionOnly:true,web}});
+    return composeWithAgent(record&&!input.dialogue?{...input,dialogue:true}:input,{...options,catalogJob:{discussionOnly:true,record:record&&!/[?？]|怎么|如何|几天|多久|多少|是否|吗/u.test(input.question),web}});
   }
   if(connected&&travel){
     // A web-only question keeps the normal citation flow. For a mixed
@@ -76,7 +79,8 @@ export async function composeStudio(input,options) {
     return agentFirst(input,options,composeWithAgent,web);
   }
   if(connected&&options.trip&&input.mode==='plan'&&input.planBrief&&!input.work)
-    return composeWithAgent(input,{...options,...!web&&{draftLookup:{catalog:options.route?.catalog||options.planCatalog}}});
+    return composeWithAgent(input,{...options,...!web&&sources.cloud&&{draftLookup:{catalog:options.route?.catalog||options.planCatalog}}});
+  if(travel&&!sources.cloud)return composeWithAgent(input,{...options,catalogJob:{discussionOnly:true,web}});
   if(eligible){
     options.signal.throwIfAborted();
     if(!options.current(input.noteId,input.revision,true))throw Error('旅行条件已更新，请按最新条件继续。');
@@ -312,6 +316,7 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
                   answerIssue=e.answerIssue;
                   report(stage,{answerIssue});
                 }else if(e?.commentary){
+                  if(catalogJob?.resultsOnly)return;
                   if(catalogJob?.discussionOnly&&/\[\[qd:|\x60{3}|^\s*\{|推荐|值得一去|可以去|建议去/.test(e.commentary))return;
                   const update=catalogJob?.agentFirst?dialogueStart(e.commentary).text:e.commentary;
                   if(update)report(stage,{update});
@@ -328,7 +333,7 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
                   }
                   if(stage==='rechecking')return;
                   if(start.decision)catalogJob.decide(start.decision);
-                  if(!start.text)return;
+                  if(!start.text||catalogJob?.resultsOnly)return;
                   if(routeTurn(start)&&routeConflict(proposedRoute(start.text))){
                     if(lastPreview!=='checking-route')report(stage,{text:'',ideas:[],update:'正在比较跨城交通和返程方向'});
                     lastPreview='checking-route';
@@ -451,7 +456,7 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
     const {sourceIds}=output;
     const answer=start.text;
     const routeWarning=unresolved&&'**路线待调整**　'+unresolved.why+'还需对照换乘和到达时间，暂不采用这份逐日顺序。';
-    if(!answer.trim()&&!followUp)throw Error('未收到旅行建议，请重试。');
+    if(!answer.trim()&&!followUp&&!catalogJob?.resultsOnly)throw Error('未收到旅行建议，请重试。');
     if(catalogJob?.discussionOnly){
       const reply=dialogueShape(answer);
       const declined=reply.places.some(p=>p[1]&&reply.answer.includes(p[1]))||['places','picks','route'].includes(start.decision?.kind)||
@@ -463,8 +468,15 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
         ...answers.length&&{answers},...answerIssue&&{answerIssue},...followUp&&{followUp}};
     }
     const attachments=[];
+    // With an exclusive source, prose and proposed names are unverified.
+    // Only the current turn's explicit picks can be used as lookup inputs.
+    // Never give the renderer or a saved note a copy of those suggestions.
+    if(catalogJob?.sourceOnly&&!followUp&&start.decision?.kind==='picks')
+      catalogJob.select?.(dialogueShape(answer).places);
+    const limited=catalogJob?.sourceOnly||catalogJob?.resultsOnly&&start.decision?.kind!=='answer';
+    const text=limited?followUp?'请先确认查询条件。':'本轮仅显示符合条件的地点。':answer;
     const result={mode,requestId,noteId,revision,at:new Date().toISOString(),stats,sourceIds,
-      raw:answer,shape:dialogueShape(answer,attachments),coverOnly:true,
+      raw:text,shape:limited?readTravelReceipt({answer:text}):dialogueShape(answer,attachments),coverOnly:true,
       ...answers.length&&{answers},...answerIssue&&{answerIssue},...followUp&&{followUp}};
     if(unresolved){
       // Keep the raw receipt for provenance and the individual place cards

@@ -23,10 +23,10 @@ const reply=(req,answer)=>({projectId:req.projectId,requestId:req.requestId,conn
   contextPolicy:'new-agent-session',toolPolicy:'agent-defaults',sourceSessionId:'fixture',output:{answer}});
 await fixtureCatalog.search(travelTopics('岐阜旅行攻略').map(t=>t.key));
 await withBrowser(async newPage=>{
-  for(const scenario of ['kyoto','agent-first','cloud-first','route','advice','offline','timeout']){
+  for(const scenario of ['kyoto','fusion','agent-first','cloud-first','route','advice','offline','timeout']){
     const page=await newPage({viewport:{width:1440,height:930},locale:'zh-CN',reducedMotion:'reduce'});
     const errors=[],events=[],writes=[];
-    const kyoto=scenario==='kyoto',route=scenario==='route',quick=scenario==='cloud-first'||kyoto;
+    const fusion=scenario==='fusion',kyoto=scenario==='kyoto'||fusion,route=scenario==='route',quick=scenario==='cloud-first'||kyoto;
     const release=Promise.withResolvers();
     let epoch,calls=0,reads=0;
     const record=name=>events.push([name,Math.round(performance.now()-epoch)]);
@@ -60,6 +60,20 @@ await withBrowser(async newPage=>{
           signal:new AbortController().signal,current:()=>true,
           discovery:{question:input.question,area:'日本',catalog},
           recommendationCatalog:createRecommendationCatalog(()=>catalog),
+          ...fusion&&{placeProviders:{open:{async search({area,topic}){
+            record('open '+topic);assert.equal(area,'京都');
+            await release.promise;
+            return {city:'京都市',credit:'© OpenStreetMap contributors · ODbL 1.0',
+              license:'https://www.openstreetmap.org/copyright',status:'ok',timestamp:'2025-01-01T00:00:00Z',
+              items:[{type:'node',id:42,source:'https://www.openstreetmap.org/node/42',
+                lat:35.01,lon:135.72,tags:{name:'合成茶铺',shop:'tea',opening_hours:'10:00-16:00'}}]};
+          }},googleEnabled:()=>true,async google(query){
+            record('google '+query);
+            return {rows:[{label:'清水寺',lat:34.995,lon:135.785,placeId:'sampleT',attributions:[]},
+              {label:'实时独立样例',address:'不会写入的合成地址',category:'咖啡馆',rating:4.7,count:83,openNow:true,
+               hours:Array.from({length:7},(_,i)=>'合成营业时间'+i),lat:35.014,lon:135.716,placeId:'sampleX',
+               attributions:[{provider:'出处样例',providerUri:'https://www.example.org/source'}]}]};
+          }}},
           progress:event=>{
             if(!seed&&event.preview)record('preview');
             reports.push(page.evaluate(({event,input})=>window.notify({stage:'responding',requestId:input.requestId,
@@ -130,6 +144,16 @@ await withBrowser(async newPage=>{
       if(kyoto){
         const star=page.getByRole('button',{name:'想去 · 奥丹清水',exact:true}).first();
         await star.waitFor();record('first actionable');
+        if(fusion){
+          const chat=page.locator('.qds-chat .qds-suggestion .qds-fave');
+          await chat.first().waitFor();
+          const hit=await chat.evaluateAll(hearts=>hearts.map(b=>{
+            const r=b.getBoundingClientRect();
+            return getComputedStyle(b).opacity==='1'&&b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+          }));
+          assert.deepEqual(hit,[true,true,true],'all three favorites are live without hovering');
+          await chat.first().click({trial:true});
+        }
         assert.equal(reads,3);
         assert(!events.some(([k])=>k==='cloud end'||k==='agent text'));
         await star.press('Enter');
@@ -156,10 +180,27 @@ await withBrowser(async newPage=>{
       if(kyoto){
         assert.equal(current.result.shape.places[0][1],'奥丹清水');
         assert.equal(current.result.shape.places.filter(p=>p[1]==='清水寺').length,1);
-        assert.equal(current.result.shape.places.length,10);
+        assert.equal(current.result.shape.places.length,fusion?11:10);
         await page.getByRole('button',{name:'取消想去 · 奥丹清水',exact:true}).first().waitFor();
         await page.getByRole('tab',{name:'探索',exact:true}).click();
         await page.locator('.qds-explore .qds-tile').filter({hasText:'奥丹清水'}).first().waitFor();
+        if(fusion){
+          const explore=page.locator('.qds-explore');
+          const live=explore.getByRole('region',{name:'Google Maps'});
+          await live.waitFor();
+          assert.equal(await live.getByText('实时独立样例',{exact:true}).count(),1);
+          assert.equal(await live.getByText('出处样例').count(),1);
+          assert.equal(await live.getByText(/咖啡馆.*4\.7.*83.*查询时营业中/).count(),1);
+          assert.equal(await live.locator('details').count(),2);
+          await live.getByText('每周营业时间').click();
+          await live.getByText('合成营业时间6').waitFor();
+          assert.equal(await live.getByText('清水寺',{exact:true}).isVisible(),false);
+          assert.equal(await explore.locator('.qds-map-credit').count(),1);
+          assert.match(await page.locator('.qds-chat').innerText(),/共享地点库与本机地图合并后共 11 张卡片/);
+          assert.doesNotMatch(JSON.stringify(current),/实时独立样例|不会写入的合成地址|出处样例|合成营业时间|sampleX/);
+          assert.equal(events.filter(([k])=>k.startsWith('google ')).length,2);
+          assert.equal(events.filter(([k])=>k.startsWith('open ')).length,3);
+        }
       }else{
         assert.equal(current.result.shape.places[0][1],'白川乡');
         assert.equal(current.result.shape.places.filter(p=>p[1]==='白川乡').length,1);

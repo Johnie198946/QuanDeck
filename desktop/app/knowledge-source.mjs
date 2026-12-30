@@ -2,6 +2,7 @@ import { projectResearchPrompt, projectEvidenceReceipt } from './note-project-re
 import { hasSelectedNotePictures, imageType, readNoteQuestionAttachments, requestsNoteImages } from './note-question-images.mjs';
 import { lookup as resolveDns } from 'node:dns/promises';
 import { request } from 'node:https';
+import { createHash } from 'node:crypto';
 import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib';
 import { BlockList, isIP } from 'node:net';
 import { formatWorkspaceEvidence, storedMethodBoards } from './workspace-evidence.mjs';
@@ -266,8 +267,11 @@ export async function readPhotoPage(value,signal) {
 export async function readPublicStoryImage(value, limit = maximum, options={}) {
   const {response:{bytes,type}} = await readPublicResource(value,waitForAddress,(url,addresses,signal) =>
     getTextPage(url,addresses,signal,true,limit),options);
-  if (imageType(bytes) !== type) throw Error('远程图片格式无法识别');
-  return 'data:' + type + ';base64,' + bytes.toString('base64');
+  const detected=imageType(bytes);
+  if (detected !== type && !(options.pngDigest && type==='image/jpeg' && detected==='image/png' &&
+      createHash('sha256').update(bytes).digest('hex')===options.pngDigest))
+    throw Error('远程图片格式无法识别');
+  return 'data:' + detected + ';base64,' + bytes.toString('base64');
 }
 
 function urlsIn(text) {

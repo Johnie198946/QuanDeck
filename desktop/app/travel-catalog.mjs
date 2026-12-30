@@ -250,7 +250,7 @@ function sameVenue(a,b){
     !!a.local&&!!b.local&&fold(a.local)===fold(b.local)||
     fold(a.name)===fold(b.name)&&(!a.local||!b.local||a.source===b.source);
 }
-function alreadySeen(card,seen){
+export function alreadySeen(card,seen){
   return seen.some(r=>Array.isArray(r)&&typeof r[0]==='string'&&typeof r[1]==='string'&&
     (matchesCity(card.region,r[1])||fold(r[1])===fold(card.region))&&
     (fold(card.name)===fold(r[0])||sameVenue(card,{key:card.key,region:card.region,name:r[0],local:typeof r[2]==='string'?r[2]:''})));
@@ -287,21 +287,28 @@ export function selection(items,topics,limit,seen){
   return cards;
 }
 
-export function recalled(input,topics,cards){
+export function recalled(input,topics,cards,sourceIds=new Map()){
   const {noteId,revision,requestId,mode}=input;
   const rows=[],sources=[],profiles=[];
   for(const [i,card] of cards.entries()){
     const id='venue'+(i+1);
     const refs=[];
     for(const [ref,title] of [[card.source,card.name],[card.feeSource,'门票 · '+card.name],[card.hoursSource,'开放时间 · '+card.name],
-      ...timeRefs(card.timing).map(ref=>[ref,'时间依据 · '+card.name])]){
+      ...timeRefs(card.timing).map(ref=>[ref,'时间依据 · '+card.name]),...(card.refs??[]).map(ref=>[ref,card.name])]){
       if(!ref)continue;
       let s=sources.find(r=>r[2]===ref);
-      if(!s){s=['venueRef'+(sources.length+1),title,ref];sources.push(s)}
+      if(!s){
+        if(!sourceIds.has(ref))sourceIds.set(ref,'venueRef'+(sourceIds.size+1));
+        const label=card.open&&ref.startsWith('https://www.openstreetmap.org/')?
+          card.name+' · © OpenStreetMap contributors · ODbL 1.0':title;
+        s=[sourceIds.get(ref),label,ref];sources.push(s);
+      }
       if(!refs.includes(s[0]))refs.push(s[0]);
     }
     rows.push([id,card.name,card.region,card.kind,card.play,refs.join(','),card.local]);
-    profiles.push({id,play:card.play,hours:card.hours,fee:card.fee});
+    profiles.push({id,play:card.play,hours:card.hours,fee:card.fee,...card.open&&{
+      address:card.address,links:card.open.links,aliases:card.open.aliases,tips:card.tips
+    }});
   }
   const shape=readTravelReceipt({places:rows,sources,profiles,area:topics.map(t=>t.city).join('、'),
     answer:cards.map(c=>c.name+' · '+c.play).join('\n')});
@@ -309,11 +316,11 @@ export function recalled(input,topics,cards){
     const card=cards[i];
     if(card.photo)profile.photos=[card.photo];
     if(card.timing)profile.timing=card.timing;
-    profile.fit={reason:card.reason};
+    if(!card.open||card.refs?.length)profile.fit={reason:card.reason};
     profile.catalogAt=new Date(card.recorded*1000).toISOString();
   }
   const points=cards.flatMap((c,i)=>c.point?[{id:rows[i][0],name:c.name,labels:[c.local||c.name],matched:c.local||c.name,
-    region:c.region,reference:c.source,xy:c.point}]:[]);
+    region:c.region,reference:c.pointSource||c.source,xy:c.point}]:[]);
   return {mode,noteId,revision,requestId,sourceIds:[noteId+'@'+revision],raw:'',stats:[],
     ...points.length&&{ground:{points,media:[],rail:[],windows:[],shuttles:[],holidays:[]}},
     at:new Date().toISOString(),shape,catalog:{reused:cards.length,saved:0}};

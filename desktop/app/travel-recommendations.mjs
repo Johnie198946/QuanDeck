@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import publications from './travel-publications.json' with {type:'json'};
 import {readTravelPage} from './online-client.mjs';
+import {alreadySeen,venuePhotoCandidate} from './travel-catalog.mjs';
 import {matchesCity} from './travel-query.mjs';
 
 export const checked='2026-12-28';
@@ -10,6 +11,17 @@ const normalize=s=>s.normalize('NFKC').toLowerCase().replace(/\s+/gu,'');
 // routing aliases only. No card is constructed unless its fields were returned
 // by the server for the current request and match a reviewed publication.
 const checks=new Map(publications.checks.map(([digest,aliases,listing])=>[digest,{aliases:aliases.map(normalize),listing}]));
+// Images are guest-editable independently of the listing. Pin exactly the
+// reviewed image and credit to the original venue, never to a shared host.
+const photoChecks=new Set(publications.photoChecks);
+function reviewedPhoto({key,name,source,photo}){
+  if(typeof photo?.url!=='string')return;
+  const safe=venuePhotoCandidate(photo,name);
+  if(!safe||safe.license||safe.url!==photo.url||photo.caption!==name)return;
+  const {url,page,credit,caption}=safe;
+  const pin=createHash('sha256').update(JSON.stringify([key,name,source,url,page,credit,caption])).digest('hex');
+  if(photoChecks.has(pin))return safe;
+}
 function verified(reply){
   if(!Array.isArray(reply?.items)||reply.local||reply.items.length>24)return [];
   const results=new Map();
@@ -18,7 +30,9 @@ function verified(reply){
     const {key,name,local,region,kind,reason,play,source}=row;
     if(![name,local,region,kind,reason,play,source].every(v=>typeof v==='string'))continue;
     const id=createHash('sha256').update(JSON.stringify([key,name,local,region,kind,reason,play,source])).digest('hex');
-    if(checks.has(id))results.set(id,{...checks.get(id),card:{name,local,region,kind,reason,play,source}});
+    if(!checks.has(id))continue;
+    const photo=reviewedPhoto(row);
+    results.set(id,{...checks.get(id),card:{name,local,region,kind,reason,play,source,...photo&&{photo}}});
   }
   return [...checks.keys()].flatMap(id=>results.get(id)??[]);
 }
@@ -79,14 +93,15 @@ async function readSuggestions(question,catalog,signal,onLookup){
   return select(q,verified(reply));
 }
 
-export async function publicationCards(question,catalog,signal,onLookup,choice){
+export async function publicationCards(question,catalog,signal,onLookup,choice,seen){
   if(!catalog)return [];
   let entries;
   if(choice){
     // A typed publication request never reinterprets the user's text.
     onLookup();
     const reply=await readTravelPage(signal,stop=>catalog.search(publications.keys,stop),850);
-    entries=verified(reply).filter(({card})=>card.kind===choice.publication&&matchesCity(choice.city,card.region)).slice(0,4);
+    entries=verified(reply).filter(({card})=>card.kind===choice.publication&&matchesCity(choice.city,card.region)&&
+      (!seen||!alreadySeen(card,seen))).slice(0,4);
   }else{
     // A hot spring is also a destination. Legacy responses must not wait
     // for an unrelated hotel catalogue just because the trip mentions it.

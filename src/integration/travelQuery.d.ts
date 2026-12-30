@@ -1,3 +1,9 @@
+declare module '*/travel-sources.mjs' {
+  export function additionalPlaceTopics(question:string):string[];
+  export function placeSources(question?:string):{
+    cloud:boolean;open:boolean;google:boolean;web:boolean;localOnly:boolean;explicit:boolean;wantsGoogle:boolean;
+  };
+}
 declare module '*/travel-query.mjs' {
   export function textKey(value?:string):string;
   export function articleAlias(url:URL):string;

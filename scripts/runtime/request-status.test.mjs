@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {codexTravelServers} from '#travel-mcp';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { PassThrough, Writable } from 'node:stream';
@@ -172,10 +173,7 @@ test('a note relay forwards the original prompt and resumes only the live reques
   try {
     const turns = () => h.writes.filter(message => message.method === 'turn/start');
     assert.equal(turns()[0].params.input[0].text, 'Create the requested guide');
-    assert.deepEqual(h.writes.find(message=>message.method==='thread/start').params,{cwd:'/test/project',config:{
-      'mcp_servers.quandeck_places':{url:'https://www.t-react.com/quandeck/v1/travel/mcp',required:false,startup_timeout_sec:2},
-      'mcp_servers.quandeck_tripadvisor':{url:'https://docs.terra.tripadvisor.com/mcp',required:false,startup_timeout_sec:2},
-    }});
+    assert.deepEqual(h.writes.find(message=>message.method==='thread/start').params,{cwd:'/test/project',config:codexTravelServers({})});
     assert.deepEqual(Object.keys(turns()[0].params).sort(),['input','threadId']);
     h.send({method:'item/completed',params:{threadId:'thread',item:{type:'agentMessage',id:'message',text:'浏览器可能会提示是否允许定位。'}}});
     assert.equal(h.read().status,'running');

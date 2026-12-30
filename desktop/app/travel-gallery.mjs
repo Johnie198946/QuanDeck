@@ -1,3 +1,4 @@
+import {openPlacePreview} from './travel-open-config.mjs';
 import {diningPoint} from './travel-directory.mjs';
 import {readPhotoPage,readPublicStoryImage,decodeText} from './knowledge-source.mjs';
 import {eatery,bathArticle,bathPhotos,propertyGallery,propertyPhotos,readPropertyGallery,offTopicPhoto,subjectPhotos} from './travel-albums.mjs';
@@ -270,13 +271,18 @@ async function commonsPreview(url,signal){
 }
 const memory = new Map();
 let bytesHeld=0;
+// One reviewed PNG is served with an incorrect JPEG content type.
+// An edited file, a different URL or an unknown format still fails closed.
+const verifiedPng=new Map([['https://www2.myjcom.jp/special/jch/fukuaji/shop/upimage/kansai17_okaru_main.jpg',
+  'e7cd3647ab0ec3d143d38178c2be58b4510c3a39af0290585452adc9d55dd2cb']]);
+
 export async function travelPicture(value,signal) {
   const url=publicLink(value);
   if(!url||reject.test(url))throw Error('未找到可公开阅读的照片。');
   const prior=memory.get(url);
   if(prior && prior.expires>Date.now())return prior.data;
-  const data=safePhoto(url) ? await commonsPreview(url,signal) :
-    await readPublicStoryImage(url,6*1024*1024,{signal,agentReference:true});
+  const data=safePhoto(url) ? await openPlacePreview(url,signal)||await commonsPreview(url,signal) :
+    await readPublicStoryImage(url,6*1024*1024,{signal,agentReference:true,pngDigest:verifiedPng.get(url)});
   if(data.length<4000)throw Error('照片过小。');
   bytesHeld+=data.length-(memory.get(url)?.data?.length||0);
   memory.set(url,{expires:Date.now()+600000,data});

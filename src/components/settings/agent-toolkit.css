@@ -15,7 +15,7 @@
   display: grid; place-items: center; width: 32px; height: 32px; max-width: 100%; border-radius: 9px;
   background: var(--qd-blue-deep); color: white; font: 800 21px/1 system-ui,sans-serif; letter-spacing: -.04em;
 }
-.qd-toolkit-logo[data-tool="tripadvisor-mcp"] i { background: var(--qd-brand); font-size: 15px; }
+.qd-toolkit-logo[data-tool="openstreetmap-mcp"] i { background: var(--qd-brand); font-size: 10px; }
 .qd-toolkit-logo[data-tool="quandeck-places-mcp"] svg { max-width: 100%; }
 .qd-toolkit-logo[data-tool="booking-mcp"] i { background: var(--qd-blue-ink); }
 .qd-toolkit-logo[data-tool="ctrip-business-mcp"] i { background: var(--qd-blue); font-size: 18px; }

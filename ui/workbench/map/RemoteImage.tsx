@@ -19,12 +19,40 @@ function thumbnail(url:string){
 }
 export type ImageProps={searchThumb?:boolean;dialogue?:boolean;shared?:boolean;photo:ViewPhoto;alt:string;full?:boolean;zoom?:boolean;fail:()=>void;cover?:boolean;onReady?:()=>void};
 
-export function RemoteImage({photo,alt,full,fail,cover,onReady,dialogue,shared,searchThumb}:ImageProps){
+export function RemoteImage(props:ImageProps){
+  return props.photo.localOnly?<LocalPreview {...props}/>:<PublishedPreview {...props}/>;
+}
+
+// The verified store may be missing in another installation. In particular
+// never fall through to a remote URL, a map guide, or the network loader.
+function LocalPreview({photo,alt,cover,full,fail,onReady}:ImageProps){
+  const [data,setData]=useState('');
+  const failure=useRef(fail);
+  failure.current=fail;
+  useEffect(()=>{
+    if(cover===false&&!full)return;
+    let live=true;
+    const read=desktopHost()?.travelPicture?.(photo.url,'local');
+    void Promise.resolve(read).catch(()=>'').then(value=>{
+      if(!live)return;
+      if(value&&/^data:image\/(?:jpeg|webp);base64,/.test(value))setData(value);
+      else failure.current();
+    });
+    return ()=>{live=false};
+  },[photo.url,full,cover]);
+  return data?<img src={data} decoding="async" alt={alt} onLoad={e=>{
+    e.currentTarget.dataset.ready='true';onReady?.();
+  }} onError={fail}/>:null;
+}
+
+function PublishedPreview({photo,alt,full,fail,cover,onReady,dialogue,shared,searchThumb}:ImageProps){
   const failure=useRef(fail);
   failure.current=fail;
   const url=publicImageLink(photo.url);
   const atlas=!!(shared&&!full&&!photo.cached&&!photo.google&&url&&url===photo.url&&atlasCover(url)&&desktopHost()?.travelPicture);
-  const [rescue,load]=useState<string|undefined>(()=>(photo.cached&&!full||atlas)?undefined:'');
+  const local=!!(shared&&!full&&!photo.google&&photo.license&&url&&
+    /^https:\/\/(?:thumb|upload)\.wikimedia\.org\/wikipedia\/commons\//.test(url));
+  const [rescue,load]=useState<string|undefined>(()=>(photo.cached&&!full||atlas||local)?undefined:'');
   const [ready,show]=useState(false);
   const attempt=useRef<ReturnType<typeof readAtlas>|undefined>(undefined);
   useEffect(()=>{
@@ -36,13 +64,16 @@ export function RemoteImage({photo,alt,full,fail,cover,onReady,dialogue,shared,s
   },[atlas,cover,url]);
   useEffect(()=>{
     if(!url){fail();return}
-    if(atlas||rescue!==undefined)return;
+    if(atlas||rescue!==undefined||local&&!cover)return;
     let live=true;
+    // Visible open-data covers can use a verified on-device copy. A missing
+    // install must never hold up the publisher's original in the renderer.
+    const timer=local?setTimeout(()=>{if(live)load('')},160):undefined;
     const task=thumbnail(url);
     if(task)void task.then(data=>{if(live)load(data||'')});
     else load('');
-    return ()=>{live=false};
-  },[url,rescue,atlas]);
+    return ()=>{live=false;clearTimeout(timer)};
+  },[url,rescue,atlas,local,cover]);
   // Keep fast originals. If the publisher stalls, Chat and Ideas share
   // one native thumbnail request. Never replace a photo already displayed.
   useEffect(()=>{

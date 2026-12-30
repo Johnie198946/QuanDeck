@@ -32,6 +32,7 @@ export interface MapBridge {
   noteRouteChoices?(input:JourneyQuery):Promise<JourneyReply>;
   googleNoteMapFrame?(input:GoogleNoteFrameRequest):Promise<string>;
   searchEgoNotePlaces?(query:string):Promise<PlaceSearchResult[]>;
+  googlePlaceFusion?(enabled?:boolean|'ratings'):Promise<boolean|'ratings'>;
   googleMapsStatus?(): Promise<MapAccessStatus>;
   authorizeGoogleMaps?(): Promise<MapAccessStatus>;
   saveGoogleMapsKey?(key: string): Promise<MapAccessStatus>;

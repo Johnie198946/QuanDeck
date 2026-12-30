@@ -156,13 +156,17 @@ await withBrowser(async newPage=>{
         continue;
       }
       const seed=page.getByLabel('写下想法',{exact:true});
-      await seed.fill('我想去日本');
+      const request='我想去日本，帮我推荐几个景点';
+      await seed.fill(request);
       const began=performance.now();
       await seed.press('Enter');
       await page.locator('.qds-suggestions .qds-suggestion').first().hover();
       await b('聊天中想去 · 清水寺').click({trial:true});
       const initial=performance.now()-began;
-      assert.equal((await data()).length,0);
+      const admitted=await data();
+      assert.equal(admitted.length,1);
+      assert.equal(admitted[0].studio.turns[0].question,request);
+      assert.equal(admitted[0].studio.turns[0].result,undefined);
       assert.equal(calls.length,1);
       const chat=page.locator('textarea[placeholder*="继续说"]:visible').first();
       const explore=page.locator('.qds-explore');
@@ -172,7 +176,7 @@ await withBrowser(async newPage=>{
         assert.equal(await input.count(),0);
         await page.getByRole('button',{name:/收起侧栏|收起一起梳理/}).first().click();
       }
-      await input.fill('小众温泉');
+      await input.fill('帮我推荐小众温泉');
       const follow=performance.now();
       await input.press('Enter');
       if(entry==='notes-explore')await b('展开一起梳理').click();

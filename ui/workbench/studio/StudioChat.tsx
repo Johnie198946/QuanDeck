@@ -1,8 +1,9 @@
+import {GooglePlaces} from './GooglePlaces';
 import {ChatAgent,useChatConnection} from '../../../src/components/chat/ChatAgent';
 import {PlaceTime} from './TimeRail';
 import {useFollowing} from '../worknote/FollowContext';
 import {routeLeaders} from '../../../src/data/tripRouteCards';
-import {tripShare} from '../../../src/data/tripCatalog';
+import {catalogSource,catalogSummary,tripShare} from '../../../src/data/tripCatalog';
 import {mapShareOnly} from '../../../src/data/tripPlaceCapture';
 import {WrittenQuestion} from '../../../src/components/runtime/QuestionSteps';
 import {StudioQuestionSlot} from '../../../src/components/runtime/AgentQuestions';
@@ -161,17 +162,17 @@ function CatalogStatus({result}:{result:NonNullable<StudioTurn['result']>}) {
   const c=result.catalog;
   const issue=c?.partial??c?.lookup;
   const text=[
-    c?.reused&&(c.local?'从本机地点库取回 ':c.outline?.local?'从地点库及本机快照取回 ':'从共享地点库取回 ')+c.reused+' 张卡片',
+    c?.reused&&catalogSummary(c),
     c?.advice==='failed'&&'Agent 未能补充建议，地点已保留',
     c?.advice==='stopped'&&'已停止补充建议',
     c?.saved&&'共享地点库已新增或补全 '+c.saved+' 张公开卡片',
     c?.offline==='connection'&&'共享地点库连接未完成，回复已保存在笔记中',
     c?.offline==='signed-out'&&'这次历史推荐仅保存在本机',
-    c?.lookup==='empty'&&'云端地点库暂无匹配',
-    issue==='timeout'&&'云端地点查询超时，已保留建议',
-    issue==='denied'&&'云端地点库未允许本次查询，已保留建议',
+    c?.lookup==='empty'&&'所选来源暂无匹配',
+    issue==='timeout'&&'地点查询超时，已保留建议',
+    issue==='denied'&&'地点来源未允许本次查询，已保留建议',
     issue==='limited'&&'地点查询过于频繁，已保留建议，请稍后再试',
-    issue==='unavailable'&&(c?.partial?'部分地点暂时无法读取，已保留其余结果':'暂时无法连接云端地点库，已保留建议'),
+    issue==='unavailable'&&(c?.partial?'部分地点暂时无法读取，已保留其余结果':'暂时无法连接所选地点来源，已保留建议'),
     c&&!c.lookup&&!c.reused&&!c.saved&&!c.offline&&'本次未向共享地点库写入新资料',
     result.reviewTimedOut&&'已结束自动核对，未确认的项目仍标为待核实',
   ].filter(Boolean).join(' · ');
@@ -249,7 +250,8 @@ function Responses({result,turn}:{result:StudioResult;turn:StudioTurn}){
   const matches=[...leaders,...options.map(place=>places.find(p=>p.capture?.parent&&p.key===place.key&&p.turn===place.turn)||findVenue(places,place)||place)]
     .filter((p,i,all)=>all.findIndex(x=>x.key===p.key)===i);
   return <>
-    {matches.length>0&&<div className="qds-suggestions" data-capsules={studio.kind==='travel'&&matches.length>=3||undefined}>
+    {matches.length>0&&<div className="qds-suggestions" data-capsules={studio.kind==='travel'&&
+      (result.catalog?.search?'search':matches.length>=3)||undefined}>
       <SavedSuggestions matches={matches} ideas={ideas} selectable={studio.kind==='travel'&&!!(turn.result||turn.candidates)}/>
       {latest&&<MoreIdeas/>}
     </div>}
@@ -417,6 +419,11 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
   const doc=!!s&&(!!s.document||!!s.days.length);
   const written=!doc&&s&&note.projectTripPlan&&sameTripRequest(studio,turn)&&(!turn.operation||currentOperation(note,turn))?writtenOptions(turn):[];
   const checks=s?.check.filter(text=>!written.some(o=>o.original===text));
+  // Keep live search controls above the growing text so the first button
+  // stays under the pointer, even if prose arrives one token at a time.
+  const hits=receipt??turn.candidates;
+  const pinned=hits?.catalog?.search&&turn.dialogue&&turn.mode==='ideas'&&!doc&&!written.length&&!outline&&
+    <Responses result={hits} turn={turn}/>;
   const flightSearch=turn.mode==='flights'&&!!p?.flightSummary&&!live?.cancelled;
   const active=turn.applied&&(turn.mode==='plan'?studio.activePlanId===turn.id:
     [...studio.turns].reverse().find(t=>t.applied)?.id===turn.id);
@@ -535,6 +542,7 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
           label={activity?.looking?[activity.label,activity.detail].filter(Boolean).join(' · '):undefined}/>}
       {flightSearch&&!!p.flightCards?.length&&<TravelFlightList cards={p.flightCards} inline/>}
       {p.update&&!p.text&&!live.cancelled&&<p className="qds-meta" role="status">{p.update}</p>}
+      {pinned}
       {!p.text&&early&&<ResultMarkdown text={early.shape.answer}/>}
       {p.text&&<StreamingResponse text={p.text} className="qds-stream" active={!live.cancelled&&!live.background}><ResultMarkdown text={streamingMarkdownPreview(p.text)}/></StreamingResponse>}
       {early&&latest&&!turn.stopped&&!live.cancelled&&<ChatOutline turnId={turn.id}/>}
@@ -542,7 +550,7 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
       {live.background&&turn.mode==='plan'?
         active&&<button type="button" className="qds-text" onClick={()=>go(studio.planning?'schedule':'body')}>
           {studio.planning?'行程已采用，可继续查交通':'查看正文'} <Icon name="arrow-right" size={14}/></button>:
-        turn.candidates&&(live.background||turn.mode==='ideas'||turn.dialogue)?<Responses result={turn.candidates} turn={turn}/>:turn.mode==='ideas'&&(!turn.dialogue||!p.text)&&<IdeaText/>}
+        pinned?null:turn.candidates&&(live.background||turn.mode==='ideas'||turn.dialogue)?<Responses result={turn.candidates} turn={turn}/>:turn.mode==='ideas'&&(!turn.dialogue||!p.text)&&<IdeaText/>}
       {!flightSearch&&(!activity?.looking||live.background)&&<div className={live.background?'qds-status qds-actions':'qds-status'}>{!activity?.looking&&<StudioStatus job={live} turn={turn}/>}
         {live.background&&<button type="button" className="qds-text" disabled={live.cancelled}
           onClick={()=>void stopStudio(note.id,turn.id).catch(e=>notify(message(e),true))}>{turn.candidates?.catalog?.ready?'停止建议':turn.dialogue?'停止同步':'停止补充'}</button>}
@@ -553,8 +561,9 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
         <summary>{draftDayLabel(p)}</summary>
         {p.outline.map((v,i)=><p key={i}>{i+1}　{v}</p>)}</details>}
     </div>:receipt&&s?<div className="qds-answer" data-fresh={fresh.current||undefined}>
-      <Author name={receipt.stats[0]?.provider??(receipt.catalog?.local?'本机地点库':receipt.catalog?.reused?'共享地点库':receipt.mode==='flights'&&s.flightCards?.length?'Ego Lite':undefined)} turn={turn}/>
+      <Author name={receipt.stats[0]?.provider??(receipt.catalog?.local||receipt.catalog?.reused?catalogSource(receipt.catalog):receipt.mode==='flights'&&s.flightCards?.length?'Ego Lite':undefined)} turn={turn}/>
       {s.flightCards?.length?<FlightWebSearch rows={s.sources} cards={s.flightCards}/>:!receipt.catalog?.outline&&<WebSearch rows={s.sources}/>}
+      {pinned}
       {pendingDays?<><p>本轮只填入了前 {turn.filledDays} 天。后续安排保留为建议，当前行程不变。</p>
         <details className="qds-sources"><summary>查看建议说明和核对进度</summary>
           {replyText}{receipt.planning&&<PlanChecks value={receipt.planning}/>}
@@ -573,7 +582,7 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
         <span><small>{s.days.length?'行程建议 · '+s.days.length+' 天 · '+s.days.reduce((n,d)=>n+d.events.length,0)+' 项活动':'可编辑文档'}</small>
           <b>{s.title||note.title}</b>{!pendingDays&&(!s.days.length||!s.answer)&&<span className="qds-brief">{s.answer||s.document?.slice(0,88)}</span>}
           <em>{pendingDays?'查看建议':active?turn.mode==='plan'&&studio.planning?'查看行程':'打开正文':turn.applied?'回看这版':s.days.length?'查看并选择':'预览新稿'} <Icon name="external" size={12}/></em></span>
-      </button>:receipt.catalog?.outline?null:written.length&&(s.places.length||s.legs.length)?<details className="qds-sources">
+      </button>:receipt.catalog?.outline||pinned?null:written.length&&(s.places.length||s.legs.length)?<details className="qds-sources">
         <summary>参考地点与交通</summary><Responses result={receipt} turn={turn}/></details>:<Responses result={receipt} turn={turn}/>}
       {(receipt.catalog||receipt.reviewTimedOut)&&<CatalogStatus result={receipt}/>}
       {!doc&&!!remainingReview(receipt).length&&<button className="qds-text" type="button" onClick={()=>go('sources')}><Icon name="clock" size={13}/>查看时段依据</button>}
@@ -605,6 +614,7 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
           const text=values.map(v=>v.value).join('\n');
           ask('consult',text,undefined,{replyTo:{turnId:turn.id,formId:followUp.id,indices:values.map(v=>v.index)}});
         }}/>}
+    {latest&&turn.dialogue&&<GooglePlaces request={turn.id}/>}
     {showFollowUp&&replyTools}
     {review&&<Draft turn={turn} close={()=>show(false)}/>}
   </article>;

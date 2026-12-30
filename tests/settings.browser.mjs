@@ -122,9 +122,14 @@ async function installBridge() {
       externalSelectionAccessibility:async prompt=>{record('access',prompt);return state.access;},
       listPendingPermissionRuns:async()=>{record('requests');return [];},
       googleMapsStatus:async()=>{record('maps');return state.maps;},
+      googlePlaceFusion:async value=>{
+        record(value===undefined?'readFusion':'saveFusion',value);
+        if(value!==undefined)state.fusion=value;
+        return state.fusion??false;
+      },
       saveGoogleMapsKey:async key=>{record('saveMap',key.length);return state.maps={configured:!!key,automatic:false};},
       authorizeGoogleMaps:async()=>{record('mapAuth');return state.maps={configured:true,automatic:true};},
-      clearGoogleMapsKey:async()=>{record('clearMap');return state.maps={configured:false,automatic:false};},
+      clearGoogleMapsKey:async()=>{record('clearMap');state.fusion=false;return state.maps={configured:false,automatic:false};},
       openGoogleMapsPilot:async()=>record('pilot'),
       atlasArtStatus:async()=>{record('art');return state.art;},
       configureAtlasArt:async key=>{record('configureArt',key.length);return state.art={enabled:!!key||!!state.external,stored:!!key,external:state.external};},
@@ -296,6 +301,7 @@ async function maps() {
   await fail('mapAuth','pilot');
   await click('保存密钥',map);
   await shown('自动加载尚未开启',map);
+  assert(await button('启用地点检索',map).isDisabled());
   await click('授权自动加载',map);
   await shown('未能启用',map);
   await click('打开试跑页',map);
@@ -303,6 +309,25 @@ async function maps() {
   await fail();
   await click('授权自动加载',map);
   await shown('已启用自动加载地图',map);
+  assert.equal(await button('启用地点检索',map).getAttribute('aria-pressed'),'false');
+  assert.deepEqual(await calls('saveFusion'),[]);
+  await fail('saveFusion');
+  await click('启用地点检索',map);
+  await shown('地点检索偏好未能更新',map);
+  await fail();
+  await click('启用地点检索',map);
+  await shown('Google Places 会参与旅行地点检索',map);
+  assert.equal(await button('停用地点检索',map).getAttribute('aria-pressed'),'true');
+  assert.equal(await button('启用评分与营业时间',map).getAttribute('aria-pressed'),'false');
+  await click('启用评分与营业时间',map);
+  await shown('已启用 Google 评分与营业时间查询',map);
+  assert.equal(await button('仅查基础信息',map).getAttribute('aria-pressed'),'true');
+  await click('仅查基础信息',map);
+  await shown('已恢复基础地点检索',map);
+  await click('停用地点检索',map);
+  await shown('已停止自动查询 Google Places',map);
+  assert.deepEqual(await calls('saveFusion'),[true,true,'ratings',true,false]);
+  assert.equal(await button('启用评分与营业时间',map).count(),0);
   await click('打开试跑页',map);
   await shown('试跑页已在浏览器打开',map);
   await click('保存密钥',art);
@@ -324,6 +349,7 @@ async function maps() {
     assert.equal(await button('清除密钥',scope).count(),0);
   }
   assert.equal((await calls('clearMap')).length,1);
+  assert(await button('启用地点检索',map).isDisabled());
   assert(await button('打开试跑页',map).isDisabled());
   await summary('密钥与 Google API 配置说明');
   assert.equal(await map.getByRole('link').count(),2);

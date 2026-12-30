@@ -1,0 +1,89 @@
+import {publicVenuePage,venuePhotoCandidate} from './travel-catalog.mjs';
+import {additionalTopics} from './travel-sources.mjs';
+import {publicAreas} from './travel-query.mjs';
+
+export const osmCredit='© OpenStreetMap contributors · ODbL 1.0';
+const license='https://www.openstreetmap.org/copyright';
+const supported=new Set('all food dining scenic temple museum garden art heritage camp nature sea onsen photo'.split(' '));
+const category={
+  park:'公园',bar:'酒吧',pub:'酒馆',biergarten:'啤酒花园',music_venue:'音乐场地',
+  mall:'购物中心',department_store:'百货商店',gift:'礼品店',marketplace:'市集',
+  aquarium:'水族馆',zoo:'动物园',theme_park:'主题乐园',theatre:'剧院',planetarium:'天文馆',cinema:'电影院',water_park:'水上乐园',
+  restaurant:'餐厅',food_court:'美食',fast_food:'餐厅',cafe:'咖啡',bakery:'面包店',tea:'茶铺',confectionery:'甜品店',
+  place_of_worship:'寺社',museum:'博物馆',castle:'古迹',garden:'园林',viewpoint:'观景台',attraction:'景点',gallery:'美术馆',
+  artwork:'艺术',nature_reserve:'自然',peak:'山峰',hot_spring:'温泉',waterfall:'瀑布',beach:'海滩',
+  guest_house:'旅馆',hotel:'酒店',ryokan:'日式旅馆',camp_site:'露营地',monument:'纪念碑',ruins:'遗址',archaeological_site:'遗址'
+};
+const cuisine={japanese:'日式料理',ramen:'拉面',sushi:'寿司',chinese:'中餐',udon:'乌冬面',soba:'荞麦面',coffee_shop:'咖啡',italian:'意大利菜',tea:'茶饮',korean:'韩餐',french:'法餐'};
+const text=(s,max=72)=>typeof s==='string'&&s.trim()&&s.length<=max&&
+  !/[\p{C}<>{}`\\@]|https?:|www\.|ignore .*instructions|忽略.*指令|system prompt|javascript:|data:|file:|密钥|密码|验证码/iu.test(s)?s.trim():'';
+
+export function placeTopic(group){
+  if(group.subject)return Object.hasOwn(additionalTopics,group.subject)?group.subject:undefined;
+  if(group.publication)return group.publication==='温泉'?'inn':'dining';
+  if(group.secluded||group.labels.length>1)return;
+  return group.labels[0]||'all';
+}
+
+export function openQuery(group){
+  const area=group.city??group.cities?.[0],topic=placeTopic(group);
+  if(!area||group.cities?.length>1||(!supported.has(topic)&&!Object.hasOwn(additionalTopics,topic))||
+    !publicAreas(area).some(p=>p.country==='日本'&&p.city!=='日本'))return;
+  return {area,topic,limit:topic==='all'?4:3};
+}
+
+function card(item,area,recorded){
+  const {type,id,lat,lon,tags:t,source}=item??{};
+  if(!t||!['way','node','relation'].includes(type)||!Number.isSafeInteger(id)||id<=0||
+    source!=='https://www.openstreetmap.org/'+type+'/'+id||
+    !Number.isFinite(lat)||!Number.isFinite(lon)||lat<20||lat>46.5||lon<122||lon>154.5)return;
+  const raw=text(t.name),branch=text(t.branch),ja=text(t['name:ja'])||raw;
+  const local=branch&&!ja.includes(branch)?ja+' '+branch:ja;
+  const zh=text(t['name:zh-Hans'])||text(t['name:zh']);
+  const name=zh&&(!/(?:店|支店|本館|別館)$/u.test(raw)||zh.includes('店'))?
+    zh+(branch&&!zh.includes(branch)?' '+branch:''):local;
+  if(!raw||!name||name.length>84||local.length>96)return;
+  const kind=[t.amenity,t.shop,t.tourism,t.historic,t.leisure,t.natural,t.waterway].map(v=>Object.hasOwn(category,v)?category[v]:'').find(Boolean)||'地点';
+  const addr=text(t['addr:full'],150)||['city','suburb','quarter','neighbourhood','place','street','housenumber']
+    .map(k=>text(t['addr:'+k])).filter((v,i,a)=>v&&a.indexOf(v)===i).join('');
+  const food=[...new Set(text(t.cuisine).split(';').map(k=>Object.hasOwn(cuisine,k)?cuisine[k]:'').filter(Boolean))].join('、');
+  const website=publicVenuePage(t.website||t['contact:website']);
+  const links=[['© OpenStreetMap contributors · ODbL',license]];
+  if(website?.startsWith('https://')&&!website.includes('?'))links.push(['地图所列网站',website]);
+  if(/^Q[1-9]\d{0,11}$/.test(t.wikidata))links.push(['Wikidata','https://www.wikidata.org/wiki/'+t.wikidata]);
+  const details=[food&&food!==kind&&food,t.wheelchair==='yes'&&'轮椅可通行',t.outdoor_seating==='yes'&&'有户外座位',
+    t.takeaway==='yes'&&'可外带',t.reservation==='required'&&'需预约'].filter(Boolean);
+  const facts=[area+' · '+kind,...details].join(' · ');
+  const schedule=text(t.opening_hours,160);
+  const image=item.photo;
+  const photo=image?.caption===raw&&typeof image.url==='string'&&image.url.startsWith('https://')&&
+    (publicVenuePage(image.page)||image.lic&&image.license&&
+      /^https:\/\/commons\.wikimedia\.org\/wiki\/File:[^?#]+$/u.test(image.page)&&
+      /^https:\/\/creativecommons\.org\//u.test(image.license)&&
+      /^https:\/\/(?:thumb|upload)\.wikimedia\.org\/wikipedia\/commons\//u.test(image.url))&&venuePhotoCandidate(image,name);
+  return {name,local,region:'日本·'+area,kind,source,recorded,point:[lon,lat],branch,address:addr,...photo&&{photo},
+    play:[...details,addr].filter(Boolean).join(' · ')||text(t['name:en'])||'地图标记可供定位，出发前请核对入口。',
+    reason:facts,open:{links,aliases:[text(t['name:en']),text(t['name:ja-Hira'])].filter(Boolean)},
+    hours:schedule?'地图记录 '+schedule+'，出发前请复核':'',
+    tips:'© OpenStreetMap contributors · '+new Date(recorded*1000).toISOString().slice(0,10)+' 快照'+
+      (type!=='node'?'。地图标记为范围中心，入口请另核实。':'。')};
+}
+
+export async function openCards(service,query,signal){
+  const data=await (query.name?service.find(query,signal):service.search(query,signal));
+  signal.throwIfAborted();
+  if(data?.status==='unconfigured')return {rows:[],unconfigured:true};
+  if(data?.credit!==osmCredit||data.license!==license||!Array.isArray(data.items)||data.items.length>query.limit)
+    throw Error('本机地图回执无效。');
+  if(data.status==='outside'||data.status==='empty')return {rows:[]};
+  const time=Date.parse(data.timestamp)/1000;
+  // A stale/misrouted reply for another known municipality must never
+  // silently acquire the request's city label.
+  const resolved=publicAreas(data.city??'').filter(p=>p.country==='日本');
+  const expected=publicAreas(query.area).filter(p=>p.country==='日本');
+  if(resolved.length&&expected.length&&!expected.some(a=>resolved.some(b=>a.city===b.city)))
+    throw Error('本机地图返回了不同地区。');
+  if(data.status!=='ok'||!text(data.city)||!Number.isSafeInteger(time)||time<1||time>Date.now()/1000+300)
+    throw Error('本机地图快照无效。');
+  return {rows:data.items.map(item=>card(item,query.area,time)).filter(Boolean)};
+}

@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import {advisorService,placeService} from './travel-mcp.mjs';
+import {googleService,placeService} from './travel-mcp.mjs';
 import {missingTripMcp,tripSetup} from './trip-mcp.mjs';
 
 const run = promisify(execFile);
@@ -21,12 +21,20 @@ const travelConnections = [
     setup:'核对当前会话中 '+placeService+' 的 search_places（area、topics）与 read_place_page（keys）。只读，禁止写入或上传。'
   },
   {
-    id:'tripadvisor-mcp', name:'Tripadvisor MCP', names:/tripadvisor[- _]?mcp|quandeck_tripadvisor/iu,
-    summary:'Terra 接口查询，商户与景点数据需合作方授权', icon:'search',
-    url:advisorService, sessionDefault:true, existingOnly:true, capability:'TERRA',
-    check:'核对官方开发者 MCP 的接口清单和参数',
-    note:'支持的 Agent 在会话初始化时连接。测试仅确认开发者工具可用。实际地点查询须另有合作方权限。',
-    setup:'核对当前会话中 '+advisorService+' 的 list-endpoints（title）、get-endpoint（path、method）与 execute-request（harRequest）。不调用 execute-request，不提交密钥，不查地点，不报告已获数据权限。'
+    id:'openstreetmap-mcp',name:'OpenStreetMap MCP',names:/openstreetmap[- _]?mcp|quandeck_open_places/iu,
+    summary:'日本本机索引 · 景点、餐饮、地名和可用的营业资料',icon:'search',
+    url:'https://github.com/cyanheads/openstreetmap-mcp-server',sessionDefault:true,existingOnly:true,capability:'OPENPLACES',
+    check:'核对本机主题检索、全称查询与编号详情工具',
+    note:'安装日本数据后随会话加载。只读本机快照，非实时。© OpenStreetMap contributors · ODbL 1.0',
+    setup:'仅核对当前会话的 quandeck_open_places 本地 stdio 服务，须有 search_open_places（area、topic）、find_open_place（area、name）和 lookup_open_place（area、type、id）。不要安装或执行查询。'
+  },
+  {
+    id:'google-maps-mcp',name:'Google Maps MCP',names:/google[- _]?maps[- _]?mcp|quandeck_google_maps/iu,
+    summary:'按公开地点检索 · 需要 Google Maps Platform 授权',icon:'search',
+    url:googleService,sessionDefault:true,existingOnly:true,capability:'GOOGLEMAPS',
+    check:'核对 Google Maps 官方地点检索工具',
+    note:'仅使用源 Agent 已授权的连接。查地点可能计费。客户端融合另用地图设置中的 Places 授权，测试工具不会消费查询额度。',
+    setup:'只核对 '+googleService+' 的 search_places（text_query、page_size）。禁止调用业务接口、提交密钥、查询地点或报告数据权限已经验证。'
   },
   {
     id:'trip-mcp', name:'Trip.com', names:/trip(?:\.com)?[- ]?mcp|trip-mcp-server/iu,

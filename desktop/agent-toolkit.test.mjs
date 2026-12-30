@@ -308,19 +308,22 @@ test('Ego Lite configuration requires explicit intent, live connection, local ve
   }
 });
 
-test('travel defaults are test-only, connection-specific and do not turn Terra documentation into inventory',async()=>{
+test('travel defaults are test-only, connection-specific and distinguish discovery from authorized data',async()=>{
   const schema=(name,...keys)=>({name,inputSchema:{type:'object',properties:Object.fromEntries(keys.map(k=>[k,{}]))}});
   const places={httpOrigin:'https://www.t-react.com',tools:{
     search_places:schema('search_places','area','topics'),read_place_page:schema('read_place_page','keys'),
   }};
-  const terra={httpOrigin:'https://docs.terra.tripadvisor.com',tools:{
-    list:schema('list-endpoints','title'),get:schema('get-endpoint','path','method'),execute:schema('execute-request','harRequest'),
+  const open={name:'quandeck_open_places',tools:{
+    search:schema('search_open_places','area','topic'),find:schema('find_open_place','area','name'),lookup:schema('lookup_open_place','area','type','id')
   }};
+  const google={httpOrigin:'https://mapstools.googleapis.com',tools:{search:schema('search_places','text_query','page_size')}};
   for(const [toolId,capability,server,expected] of [
-    ['quandeck-places-mcp','PLACES',places,'ready'],['tripadvisor-mcp','TERRA',terra,'connected'],
-    ['tripadvisor-mcp','TERRA',places,'user'],['quandeck-places-mcp','PLACES',{...places,tools:{}},'user'],
-    ['tripadvisor-mcp','TERRA',{...terra,httpOrigin:'https://example.org'},'user'],
-    ['tripadvisor-mcp','PLACES',terra,'failed'],['tripadvisor-mcp','TERRA',{...terra,runtimeStatus:'failed'},'user'],
+    ['openstreetmap-mcp','OPENPLACES',open,'ready'],['openstreetmap-mcp','OPENPLACES',{...open,name:'foreign'},'user'],
+    ['openstreetmap-mcp','OPENPLACES',{...open,httpOrigin:'https://example.org'},'user'],
+    ['quandeck-places-mcp','PLACES',places,'ready'],['google-maps-mcp','GOOGLEMAPS',google,'connected'],
+    ['google-maps-mcp','GOOGLEMAPS',places,'user'],['quandeck-places-mcp','PLACES',{...places,tools:{}},'user'],
+    ['google-maps-mcp','GOOGLEMAPS',{...google,httpOrigin:'https://example.org'},'user'],
+    ['google-maps-mcp','PLACES',google,'failed'],['google-maps-mcp','GOOGLEMAPS',{...google,runtimeStatus:'failed'},'user'],
     ['quandeck-places-mcp','PLACES',{...places,tools:{...places.tools,search_places:schema('search_places','query')}},'user']
   ]){
     const f=fake({codex:async(_id,_dispatch,has)=>has(server)});

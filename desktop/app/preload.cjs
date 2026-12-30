@@ -160,6 +160,7 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   atlasArtImage: input => ipcRenderer.invoke('route-art-image',input),
   atlasArtStatus: () => ipcRenderer.invoke('route-art-status'),
   configureAtlasArt: key => ipcRenderer.invoke('route-art-configure',key),
+  googlePlaceFusion: value => ipcRenderer.invoke('google-place-fusion',value),
   googleMapsStatus: () => ipcRenderer.invoke('google-maps-status'),
   authorizeGoogleMaps: () => ipcRenderer.invoke('google-maps-authorize'),
   saveGoogleMapsKey: key => ipcRenderer.invoke('google-maps-save', key),

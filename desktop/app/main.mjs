@@ -5,6 +5,7 @@ import {createAgentToolkit} from './agent-toolkit.mjs';
 import { installedVersionNotice, windowUpdates } from './window-updates.mjs';
 import {createRedNoteReader} from './share-browser.mjs';
 import {createMarkdownVault} from './markdown-vault.mjs';
+import {createOpenPlaces} from './travel-open-mcp.mjs';
 import { registerMapService } from './map-service.mjs';
 import {createTripMapSync} from './trip-map-sync.mjs';
 import {createCoverSearch,createVenueSearch} from './travel-cover-browser.mjs';
@@ -737,7 +738,7 @@ if (ownsInstance) app.whenReady().then(async () => {
   mapService = registerMapService(handle, {
     routeMapHelper:app.isPackaged&&process.platform==='darwin'&&!smokeTest&&!process.env.QUANDECK_TEST_DATA
       ? path.join(path.dirname(process.execPath),'QuanDeckRouteMap') : undefined,
-    rememberVenue:mapSync.rememberVenue,catalog:online.travelCatalog,
+    rememberVenue:mapSync.rememberVenue,catalog:online.travelCatalog,preferences:store,
     profileDir: app.getPath('userData'), safeStorage: electron.safeStorage,
     nativeKeyPath: app.isPackaged && process.platform === 'darwin'
       ? path.join(process.resourcesPath, 'QuanDeckMapKey.node') : undefined,
@@ -1716,6 +1717,10 @@ if (ownsInstance) app.whenReady().then(async () => {
     return readPlaces({kind,question,center,area,nearPage});
   });
   handle('knowledge-travel-picture', async (url,full=false) => {
+    if(full==='local'){
+      const {openPlacePreview}=await import('./travel-open-config.mjs');
+      return await openPlacePreview(url)||'';
+    }
     const serverImage=typeof url==='string'&&/^https:\/\/www\.t-react\.com\/quandeck\/v1\/travel\/media\/[a-f0-9]{64}\.(?:jpg|webp|png)$/.test(url);
     if(!full&&!serverImage){
       const {readCardThumbnail}=await import('./card-pictures.mjs');
@@ -1792,6 +1797,8 @@ if (ownsInstance) app.whenReady().then(async () => {
     });
   });
   const searchCovers=createCoverSearch({BrowserWindow,session:electron.session});
+  const openPlaces=createOpenPlaces();
+  app.once('will-quit',()=>openPlaces.close());
   const recommendationCatalog=createRecommendationCatalog(()=>online.travelCatalog());
   const searchVenues=createVenueSearch({BrowserWindow,session:electron.session});
   const turnCovers=createTurnCovers();
@@ -1980,7 +1987,7 @@ if (ownsInstance) app.whenReady().then(async () => {
         methodGuide:!input.direct&&!input.interpret&&input.work?.action!=='study'&&savedTurn&&
           savedTurn.question===input.question&&savedTurn.channel===input.channel&&
           methodGuidance(savedTurn.methodPlan),
-        recommendationCatalog,
+        recommendationCatalog,placeProviders:{open:openPlaces,google:mapService.googlePlaces,googleEnabled:mapService.googleEnabled},
         dialogueScope:input.dialogue?JSON.stringify([owner?.project,owner?.sub,scopeRevision,briefRevision]):undefined,
         discovery:discovery&&{...discovery,catalog},
         route:route&&{...route,catalog},
