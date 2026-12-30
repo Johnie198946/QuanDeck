@@ -29,9 +29,3 @@
 }
 .qsb-plan .qsb-before small{display:block;line-height:1.5;font-size:12px;color:var(--qr-note,#646464);overflow-wrap:anywhere}
 .qsb-plan .qsb-before button{display:flex;align-items:center;gap:6px;background:var(--qr-soft,#f7f7f6);width:fit-content;color:var(--qr-sienna,var(--qd-blue));font-size:13px;border-radius:8px;padding:7px 9px}
-.qsb-recent-tasks { min-width:0; }
-.qsb-plan .qsb-recent-tasks button { width:100%; justify-content:space-between; background:transparent; color:inherit; padding:5px 7px; border:0; }
-.qsb-recent-tasks button span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-.qsb-recent-tasks button small { flex:none; }
-.qsb-plan .qsb-recent-tasks button:hover { background:var(--qr-hover); }
-.qsb-plan .qsb-recent-tasks button[aria-pressed=true] { background:var(--qd-blue-soft); color:var(--qd-blue); }

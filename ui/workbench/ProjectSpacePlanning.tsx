@@ -27,10 +27,8 @@ export function ProjectSpacePlanning({branch,onClose,proposed,onSaved}:{
   const tasks=snapshot.collaboration?.tasks??{};
   const parents=tasks[key]?planningParents(snapshot,tasks[key],null):[];
   const candidates=useMemo(()=>schedulePredecessors(snapshot,key),[snapshot,key]);
-  const recent=candidates.slice(0,3);
   const parent=candidates.find(t=>t.key===after);
   const until=dateDay(parent?.end);
-  const selectAfter=(value:string|null)=>{follow(value);setError('')};
   const first=until==null?undefined:dayText(until+1);
   const length=Math.max(0,(dateDay(plan.end)??0)-(dateDay(plan.start)??dateDay(plan.end)??0));
   const [picker,setPicker]=useState<{field:'start'|'end';anchor:HTMLButtonElement}>();
@@ -76,23 +74,16 @@ export function ProjectSpacePlanning({branch,onClose,proposed,onSaved}:{
         <div className="qsb-plan-field qsb-before">
           <span>排期前置任务</span>
           {parents.filter(k=>tasks[k]&&!tasks[k].archived).map(k=><small key={k}>已关联 · {tasks[k].title}</small>)}
-          <select aria-label="排期前置任务" value={after??''} disabled={busy||!candidates.length&&!after} onChange={e=>selectAfter(e.target.value||null)}>
+          <select aria-label="排期前置任务" value={after??''} disabled={busy||!candidates.length&&!after} onChange={e=>{follow(e.target.value||null);setError('')}}>
             <option value="">{candidates.length?'不额外关联 · 可选 '+candidates.length+' 项':'暂无可选的项目任务'}</option>
             {after&&!parent&&<option value={after} disabled>原任务已不可用</option>}
             {candidates.map(t=><option value={t.key} key={t.key}>{t.status} · {t.title}{t.detail&&' · '+t.detail}</option>)}
           </select>
-          {recent.length>0&&<div className="qsb-recent-tasks" role="group" aria-label="最近的项目任务">
-            <small>最近的项目任务</small>
-            {recent.map(t=><button type="button" key={t.key} disabled={busy} aria-pressed={t.key===after}
-              onClick={()=>selectAfter(t.key===after?null:t.key)}>
-              <span title={t.title}>{t.title}</span><small>{t.status}</small>
-            </button>)}
-          </div>}
           {first&&until!=null&&plan.start!==first&&<button type="button" disabled={busy} onClick={()=>setPlan({...plan,start:first,end:dayText(until+1+length)})}>
             <Icon name="calendar" size={14}/>排到下一天 · {first}
           </button>}
-          <small>{!candidates.length&&!after?'仅可关联本项目的其他任务，独立日程和对话不在列表中。':
-            (parent&&!first?'前置任务尚无计划结束日期。':'')+'调整前置任务时会提示顺延，派工方式保持不变。'}</small>
+          {!candidates.length&&!after&&<small>仅可关联本项目的其他任务，独立日程和对话不在列表中。</small>}
+          {parent&&!first&&<small>前置任务尚无计划结束日期。</small>}
         </div>
         <label className="qsb-milestone"><input type="checkbox" checked={!!plan.milestone} onChange={e=>setPlan({...plan,milestone:e.target.checked})}/>设为项目里程碑</label>
       </div>

@@ -48,8 +48,11 @@ await withIsolatedPage({viewport:{width:1440,height:880},timezoneId:'Asia/Shangh
   const edit=sheet.getByRole('button',{name:'编辑排期：'+title,exact:true});
   const dialog=page.getByRole('dialog',{name:'任务排期',exact:true});
   const select=dialog.getByRole('combobox',{name:'排期前置任务'});
-  const recent=dialog.getByRole('group',{name:'最近的项目任务'});
-  const quick=recent.getByRole('button',{name:new RegExp(prior)});
+  const checkCompact=async()=>{
+    assert.equal(await dialog.getByText('最近的项目任务',{exact:true}).count(),0);
+    assert.equal(await dialog.getByText('调整前置任务时会提示顺延，派工方式保持不变').count(),0);
+    assert.equal(await dialog.getByRole('button',{name:new RegExp(prior)}).count(),0);
+  };
   const read=()=>page.evaluate(async({task,done})=>{
     const snapshot=await window.noteDispatchStore.load();
     return {link:snapshot.projectPlanning?.scheduleAfter?.[task]??null,
@@ -68,21 +71,23 @@ await withIsolatedPage({viewport:{width:1440,height:880},timezoneId:'Asia/Shangh
   await open();
   assert.equal(await select.inputValue(),'');
   assert.deepEqual(await select.locator('option').evaluateAll(nodes=>nodes.map(node=>node.value)),['',ids.done,ids.pending]);
-  assert.match(await quick.innerText(),/已手动完成/);
+  await checkCompact();
+  assert.match(await select.locator('option').nth(1).innerText(),new RegExp('已手动完成.*'+prior));
   await dialog.screenshot({path:join(out,'schedule-history.png'),animations:'disabled'});
-  await quick.press('Enter');
+  await select.selectOption(ids.done);
   assert.equal(await select.inputValue(),ids.done);
   assert.equal((await read()).link,null,'choosing a source does not save it');
-  await dialog.getByRole('button',{name:'取消',exact:true}).click();
+  await dialog.getByRole('button',{name:'取消',exact:true}).press('Enter');
   await dialog.waitFor({state:'hidden'});
   await edit.press('Enter');
   assert.equal(await select.inputValue(),'');
-  await quick.click();
+  await select.selectOption(ids.done);
   await save();
   assert.deepEqual(await read(),{link:ids.done,deps:[],manual:'complete'});
   await open();
   assert.equal(await select.inputValue(),ids.done);
-  assert.equal(await quick.getAttribute('aria-pressed'),'true');
+  await checkCompact();
+  assert(await dialog.getByText('前置任务尚无计划结束日期。',{exact:true}).isVisible());
   await page.setViewportSize({width:390,height:680});
   assert(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await dialog.screenshot({path:join(out,'schedule-history-narrow.png'),animations:'disabled'});
