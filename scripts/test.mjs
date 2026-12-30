@@ -25,7 +25,8 @@ function testsIn(directory, extension) {
 try {
   run(['scripts/check-architecture.mjs']);
   const domainTests = memoryOnly ? [
-    'memory-architecture','conversation-memory','chat-agent-handoff','request-routing','workspace-chat','ledger-autofill',
+    'memory-architecture','conversation-memory','temporary-conversation','chat-agent-handoff','request-routing','workspace-chat','ledger-autofill',
+    'requirement-consistency','conversation-constraints',
     'memory-consumption','dispatch-history','memory-workflow-regression','project-memory-governance','progress-project-memory',
     'task-handoff','task-handoff-transfer','task-reply-history','runtime-data','agent-decisions','task-input-delivery','trip-continuity',
     'trip-planning-flow','studio-flights','trip-bookings','trip-operations',

@@ -1,4 +1,6 @@
 export {studioChatHandoff,projectChatHandoff} from './chat/handoff';
+export {admitTemporary,temporarySourceText,temporaryReply,projectEntry} from './temporaryConversation';
+export {temporaryReportText} from './projections/temporaryReport';
 export {methodGuidance} from './requestMethods';
 export {guidePhotoQuery,venuePhotoRequest,readVenuePhotos} from './projections/guidePlaces';
 export { tripPlanningInstruction, savedTripOutline, projectPlaceAnswer } from './tripChatContext';

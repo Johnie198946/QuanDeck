@@ -10,7 +10,7 @@ import {scopeKey,type WorkScope,type WorkReference} from '../../../src/data/work
 import {foldName} from '../../../src/data/noteTaskIdentity';
 import {visibleWork} from '../../../src/data/projections/visibleWork';
 import {writingDirectory,requireWorkScope} from '../../../src/data/projections/workWriting';
-import {conversationInputs} from '../../../src/data/projections/conversationMemory';
+import {conversationInputs,transferSummary} from '../../../src/data/projections/conversationMemory';
 import type {Studio} from '../../../src/data/travelStudio';
 import {writingWeek} from '../../../src/data/projections/writingWeek';
 import {readKnowledge} from '../../../src/data/knowledgeStore';
@@ -19,7 +19,8 @@ import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {LoadingState} from '../../../src/components/ui/LoadingState';
 
 export const message=(e:unknown)=>e instanceof Error?e.message:String(e);
-export function Projects({current,references,initialScope,close,save,skip,conversation,source,schedules,navigate}:{
+export function Projects({current,references,initialScope,close,save,skip,conversation,source,schedules,navigate,projectOnly}:{
+ projectOnly?:boolean;
  current:Membership;references?:boolean;initialScope?:WorkScope;skip?:string;conversation?:Studio;source?:KnowledgeNote;schedules?:boolean;
  navigate?:(target:NoteDestination)=>void;close:()=>void;save:(v:Membership,links?:ConnectionEdit)=>Promise<void>|void
 }){
@@ -83,14 +84,20 @@ export function Projects({current,references,initialScope,close,save,skip,conver
  },[api,skip,retry]);
  const [lastWeek,filterWeek]=useState(false);
  const count=useMemo(()=>conversation&&owner&&!mode?conversationInputs(conversation,owner).length:0,[conversation,owner,mode]);
+ const fixed=projectOnly&&!!current.owner;
+ const preview=useMemo(()=>{
+   const parent=projectOnly&&ready&&owner&&projects.find(p=>p.project.id===owner.project);
+   if(parent&&conversation)return transferSummary(conversation,owner,parent,notes);
+ },[projectOnly,ready,owner,projects,notes,conversation]);
  const changed=scopeKey(opened.current.owner)!==scopeKey(owner);
- const hint=mode?'只带入选中的摘录，保留笔记原来的归属。已发送的对话不会随移除而删除。':
-   !changed||!conversation?'把这篇笔记放进一个项目、子项目，或先保存为个人笔记。':
+ const hint=projectOnly&&!owner?'选择项目或子项目。确认后整段对话会保存为项目笔记，不会派发任务。':
+   mode?'只带入选中的摘录，保留笔记原来的归属。已发送的对话不会随移除而删除。':
+   !changed&&!fixed||!conversation?'把这篇笔记放进一个项目、子项目，或先保存为个人笔记。':
    !owner?'改为个人笔记后，原项目将不再引用本次会话摘要。已发送的消息保持原样。':
    (count?'确认后，项目可从 '+count+' 轮问答中提取你的要求，未答请求会单独标明。'+
      (conversation.kind==='travel'?'带入旅行条件、已有答复的出处和当前安排。':'助手建议会标为未确认。'):
      conversation.kind==='travel'?'确认后，项目可读取本次可用的旅行条件和安排。':'确认后，后续对话将使用这个项目的记忆。')+
-     (current.owner?'原项目的对话不会转入。':'');
+     (current.owner&&!fixed?'原项目的对话不会转入。':'');
  const directory=useMemo(()=>writingDirectory(projects,notes,skip),[projects,notes,skip]);
  const choices=useMemo(()=>source&&ready?noteConnections(source,projects,notes):[],[source,projects,notes,ready]);
  const linkChanges=JSON.stringify(links.map(connectionId))!==JSON.stringify(opened.links.map(connectionId));
@@ -98,6 +105,8 @@ export function Projects({current,references,initialScope,close,save,skip,conver
  const visit=navigate&&!dirty&&!busy?(target:NoteDestination)=>{close();navigate(target)}:undefined;
  function prefer(scope:WorkScope){select(scope);tab(false);viewLinks(false);search('');filterWeek(false);create(false)}
  async function confirm(){
+   if(projectOnly&&!owner)throw Error('请先选择项目。');
+   if(fixed&&changed)throw Error('参考了项目资料，只能保存到原项目。');
    if(source&&!dirty){close();return}
    if(scopeKey(current.owner)!==scopeKey(opened.current.owner)||JSON.stringify(current.refs)!==JSON.stringify(opened.current.refs)||
      linkChanges&&JSON.stringify(opened.links.map(connectionId))!==JSON.stringify((source?.relatedWork??[]).map(connectionId)))
@@ -170,21 +179,28 @@ export function Projects({current,references,initialScope,close,save,skip,conver
    projects={projects} parent={parent} under={id=>{under(id);warn('')}} title={title}
    edit={value=>{edit(value);warn('')}} error={error} busy={busy} submit={()=>void run(add)} cancel={cancel}/>;
  const dismiss=()=>{if(!lock.current){if(creating)cancel();else close()}};
- return <Modal title="项目与参考资料" onClose={dismiss} foot={<>
-   <small role="status">{creating?'创建后立即加入项目列表':linkChanges?'确认后保存关联':showLinks?'原任务与日期保持不变':mode?'已选 '+refs.length+' 份材料':'归属和参考资料分别保存'}</small>
+ return <Modal title={projectOnly?'转入项目':'项目与参考资料'} onClose={dismiss} foot={<>
+   <small role="status">{creating?'创建后立即加入项目列表':projectOnly?'确认后结束临时问答':linkChanges?'确认后保存关联':showLinks?'原任务与日期保持不变':mode?'已选 '+refs.length+' 份材料':'归属和参考资料分别保存'}</small>
    <span className="grow"/>
    {(!showLinks||dirty)&&<button type="button" onClick={dismiss} disabled={busy}>取消</button>}
    {creating?<button key="create" type="submit" form={formId} className="primary" disabled={busy||!title.trim()}>创建并选中</button>:
-    <button key="confirm" type="button" className="primary" disabled={busy||!ready||!!initialScope&&!refs.length} onClick={()=>void run(confirm)}>{showLinks&&!dirty?'完成':'确认'}</button>}
+    <button key="confirm" type="button" className="primary" disabled={busy||!ready||!!initialScope&&!refs.length||projectOnly&&!selected} onClick={()=>void run(confirm)}>{showLinks&&!dirty?'完成':'确认'}</button>}
  </>}>
-   {!initialScope&&<div className="seg" role="group" aria-label="项目与参考" data-segment-control="">
+   {!initialScope&&!projectOnly&&<div className="seg" role="group" aria-label="项目与参考" data-segment-control="">
     <button disabled={busy} aria-pressed={!mode&&!showLinks} onClick={()=>{viewLinks(false);tab(false);search('')}}>所属项目</button>
     {source&&<button disabled={busy} aria-pressed={showLinks} onClick={()=>{viewLinks(true);tab(false);search('');create(false)}}>任务与日程</button>}
     <button disabled={busy} aria-pressed={mode} onClick={()=>{viewLinks(false);tab(true);search('');create(false)}}>参考项目{refs.length?' · '+refs.length:''}</button></div>}
    <p className="helper" aria-live="polite">{showLinks?dirty?'确认保存后即可打开原记录。关联不会派发任务或发送正文。':'点标题打开原记录。新增关联只保存链接，不会派发任务或发送正文。':hint}</p>
+   {preview&&selected&&<p className="helper" role="status">
+     保存到「{[selected.group,selected.title].filter(Boolean).join(' / ')}」。已答 {preview.answered} 轮，未答 {preview.unanswered} 轮。
+     {!!preview.excluded&&<>另有 {preview.excluded} 轮只保留在笔记中。</>}
+     {!!preview.review&&<>有 {preview.review} 轮条件待核对，不会替换已确认的决定。</>}
+     不派发任务。
+   </p>}
    {!creating&&error&&<p className="warn" role="alert">{error}</p>}
    {readError&&<p className="warn" role="alert">{readError} <button type="button" onClick={()=>reload(n=>n+1)}>重新读取</button></p>}
-   {source&&showLinks?(ready?<NoteConnections rows={choices} owner={owner} links={links} initial={source.relatedWork??[]} noteId={source.id}
+   {fixed?(!ready&&!readError?<LoadingState>正在核对项目</LoadingState>:ready&&!selected&&<p className="warn" role="alert">原项目或子项目已不可用。</p>):
+    source&&showLinks?(ready?<NoteConnections rows={choices} owner={owner} links={links} initial={source.relatedWork??[]} noteId={source.id}
       created={day=>{close();toast('已加入 '+day+' 的日程')}} change={updateLinks} open={visit} chooseOwner={prefer}/>:!readError&&<LoadingState>正在读取任务与日程</LoadingState>):<>
    {!mode&&!query&&!week&&creating!=='any'&&source&&<RelatedProjects rows={choices.filter(row=>row.intrinsic||links.some(l=>connectionId(l)===row.id))} owner={owner} chooseOwner={prefer}/>}
    {!mode&&owner&&ready&&!selected&&<p className="warn" role="status">原项目或子项目已不可用，请重新选择归属。</p>}
@@ -195,7 +211,7 @@ export function Projects({current,references,initialScope,close,save,skip,conver
     <button type="button" aria-pressed={lastWeek} disabled={!!creating||busy} onClick={()=>{filterWeek(!lastWeek);browse('')}}>上周有记录</button></div>
    {week&&<small>{week.start} 至 {week.end}</small>}
    <div className="tree">
-    {!mode&&!query&&!week&&<button disabled={busy} aria-pressed={!owner} onClick={()=>{select(undefined);create(false);warn('')}}><I n="user"/>个人笔记<span className="grow"/>{!owner&&<I n="check"/>}</button>}
+    {!projectOnly&&!mode&&!query&&!week&&<button disabled={busy} aria-pressed={!owner} onClick={()=>{select(undefined);create(false);warn('')}}><I n="user"/>个人笔记<span className="grow"/>{!owner&&<I n="check"/>}</button>}
     {!ready&&!readError&&<LoadingState size="inline">{mode?'正在读取参考资料':'正在读取项目'}</LoadingState>}
     {(!mode||ready)&&visible.map(p=>{
       const open=active===p.id||!!query&&visible.length===1;

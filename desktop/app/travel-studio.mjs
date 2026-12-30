@@ -152,7 +152,7 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
   if(controller)signal=AbortSignal.any([signal,controller.signal]);
   // A new writing topic must never select, or append to, a structured travel contract.
   const writing=mode==='write'||mode==='note'?input.channel:undefined;
-  if(writing!==undefined&&!['research','briefing','management'].includes(writing))throw Error('本轮问题类型无效，请重新提问。');
+  if(writing!==undefined&&!(input.temporary&&writing==='travel')&&!['research','briefing','management'].includes(writing))throw Error('本轮问题类型无效，请重新提问。');
   // Structured editor actions already supply their own guide and schema.
   const direction=input.work&&input.work.action!=='talk'?'':channelGuide(writing);
   if(!['note','write','ideas','consult','explore','plan','pictures','flights'].includes(mode) ||
@@ -219,11 +219,12 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
         // Quick recommendations already include the trip brief and recent interests.
         // A previous flight or itinerary session can contain a long research task.
         const channel=references?'idea-sources':dialogue?'travel-dialogue':direct?'direct':interpret?.scope==='note'||interpret?.scope==='work'?'studio-intent':
-          draft?'itinerary-draft':progressive?'itinerary-check':ideas?'travel-ideas':mode==='flights'?'flights':writing?'studio-'+writing:trip?'travel-consult':undefined;
+          draft?'itinerary-draft':progressive?'itinerary-check':ideas?'travel-ideas':mode==='flights'?'flights':writing==='travel'?'travel-consult':writing?'studio-'+writing:trip?'travel-consult':undefined;
         const inApp=photoBrief||!!input.work&&(input.work.adviceOnly===true||['briefing','management','study','review','draft','rewrite'].includes(input.work.action));
-        const outgoing={...request,reportSentPrompt:true,...(channel||scopedWriting||inApp)&&{
+        const temporary=input.discovery===true||!!input.temporary;
+        const outgoing={...request,reportSentPrompt:!temporary,...(temporary||channel||scopedWriting||inApp)&&{
           noteThread:{...request.noteThread,...channel&&{channel},...dialogue&&!references&&{dialogueScope},
-            ...input.discovery===true&&{temporary:true},...(scopedWriting||photoBrief)&&{scopedWriting:true},...inApp&&{inApp:true}}},
+            ...temporary&&{temporary:true},...(scopedWriting||photoBrief)&&{scopedWriting:true},...inApp&&{inApp:true}}},
           ...images?.length&&{noteImages:images}};
         let receipt,lastPreview,source;
         const observe=dialogue||mode==='note'||mode==='write'||!!interpret&&!trip;
@@ -362,9 +363,9 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
     return {mode,requestId,noteId,revision,at:new Date().toISOString(),stats,sourceIds,
       raw:answer,shape:readTravelReceipt({answer:text})};
   }
-  if(direct){
+  if(direct||input.temporary){
     report('searching');
-    const {answer,sourceIds}=await ask('');
+    const {answer,sourceIds}=await ask(input.temporary?'在对话中直接回答，不要返回编辑器操作或结构化命令。':'');
     // The reply may itself be code, JSON or itinerary text. It is never a
     // command to change this note and is not a bounded travel-card field.
     return {mode,requestId,noteId,revision,at:new Date().toISOString(),stats,sourceIds,

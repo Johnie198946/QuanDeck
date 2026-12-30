@@ -30,7 +30,8 @@ import {currentUpdate,updateTitle} from '../../../src/data/projections/tripUpdat
 import {FoldActions} from '../../../src/components/ui/FoldActions';
 import {Organize,type OutputType} from '../worknote/Organize';
 import {isTripFlightSearch} from '../../../src/data/studioFlights';
-import {useConversationEntry} from '../../../src/components/chat/ConversationAccess';
+import {useConversationEntry,useOpenTemporary} from '../../../src/components/chat/ConversationAccess';
+import {projectEntry} from '../../../src/data/temporaryConversation';
 import {TripSetup} from './TripSetup';
 import {suggestBrief,type TripBrief} from '../../../src/data/tripBrief';
 import {type StudioMode} from '../../../src/data/travelStudio';
@@ -128,7 +129,7 @@ export function StudioStart({homeDraft,open,openGuide,dispatch,onNotes,notes,onA
     };
   },[writer]);
   const field=useRef<HTMLTextAreaElement>(null),menu=useRef<HTMLDivElement>(null),menuId=useId();
-  useConversationEntry('start',field);
+  const temporary=useOpenTemporary();
   const lock=useRef(false);
   const composing=useRef(false);
   const {api,toast,projectSnapshots,refreshProjects,snap}=useWorkdeck();
@@ -138,6 +139,10 @@ export function StudioStart({homeDraft,open,openGuide,dispatch,onNotes,notes,onA
   const work=draft.work||{refs:[]};
   const {agentConnectionId}=draft;
   const recipient=useChatRecipient(key,agentConnectionId,snap.defaultAgent,!!work.owner);
+  useConversationEntry('start',field,undefined,field,()=>{
+    const project=work.owner&&projectSnapshots.find(s=>s.project.id===work.owner?.project);
+    return project?projectEntry(project,recipient.connection,work.owner?.sub):{agentConnectionId:recipient.connection};
+  });
   const name=work.owner?workScopePath(projectSnapshots,work.owner)||'重新选择项目':undefined;
   const value=text.trim();
   const raw=!compact&&draft.direct===true&&intent===-1&&!clips.length;
@@ -432,6 +437,7 @@ export function StudioStart({homeDraft,open,openGuide,dispatch,onNotes,notes,onA
           {label:'待办',icon:'calendar-plus',run:()=>capture('schedule')},
           {label:'发任务',icon:'send',run:()=>inferred==='manage'?capture('manage'):dispatch(payload,work.owner?.project,work.owner?.sub)},
           {label:'记下',icon:'pencil',run:()=>capture('record')},
+          ...temporary?[{label:'临时问问',icon:'message-question' as const,run:()=>temporary()}]:[],
         ]}/>:<CardButton open={()=>makeCard(true)} disabled={pending}/>)}
         <CaptureButton follow={!!followRequest} inferred={local&&!keepPhotos?'ask':inferred} local={local} recordOnly={keepPhotos} choice={choice} media={pasted.has} busy={pending}
           discovering={discovering} submit={submitCapture}

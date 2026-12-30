@@ -33,7 +33,7 @@ function sanitize(text:string,answer:boolean){
 }
 export const clamp=(text:string,max:number)=>text.length<=max?text:text.slice(0,max-1)+'…';
 
-export const localPrefix=/^(?:\/本机\s+|(?:请|这次|这轮|本次)?(?:仅|只)(?:用|使用|查|在)?本机(?:模式|记录|数据|处理|回答|查询)?[\s，,：:。]*)/u;
+export const localPrefix=/^(?:\/本机\s+|(?:请|这次|这轮|本次)?(?:仅限|仅|只)(?:用|使用|查|在)?本机(?:模式|记录|数据|处理|回答|查询)?[\s，,：:。]*)/u;
 export function isLocalOnly(text:string){return localPrefix.test(text.trim())}
 
 // Personal tasks can subsequently be delegated. Check every new project

@@ -13,6 +13,12 @@ React + Vite + Tailwind CSS application, originally created in Figma Make, with 
 5. **交接有依据。** 领域记录生成台账，黑板从同一记录投影。登记完成项及证据、决定和确认人、未决项、下一步与成果版本，回读核对后释放执行资源。停止回执可先取得，记账失败须能恢复，状态未知先对账。禁止另建可编辑的记忆副本，禁止把建议、查到、填好或 Agent 自述当成已提交或已验收。
 6. **把每次漏记变成回归。** 改动后运行 `pnpm memory:check` 和完整交付检查。覆盖临时丢弃、首次关联、项目内发起、长对话、跨能力追问、换人、切页重开、完成后再问、跨项目、撤回、重复和迟到回执。验证实际发出的内容、写入回执和重载后的台账与黑板。新入口、动作或例外须同步更新专题、覆盖清单和对应测试，区分已验证行为与待补缺口。
 
+### 临时问答与长对话
+
+- 洞察研究、旅行规划、工作汇报和项目管理统一使用 [临时问问协议](docs/memory-architecture.md#临时问问)。进入方式由 `ConversationAccess` 管理，保留方式与业务频道分开。遵守 `admitTemporary`、`temporarySession`、`temporaryConversations` 和已有会话策略。新增页面、查询或填表能力不得自行建会话缓存、复制频道规则、默认勾选资料或把临时答复当成执行回执。
+- 在调用 Agent 前登记本轮用户输入。临时内容只留在本窗口内存，每轮从有效输入重建交接。主动保留才复用原笔记写入器。先核对范围、关闭与撤回、写入和回读失败、重载后状态。需跑 `tests/temporary-conversation.browser.mjs` 与 `tests/conversation-access.browser.mjs`，任何正式写入路径仍受相应的授权和验收约束。
+- 修改记忆提取、截断、排序、合并或交接必须分别检查原文、项目摘要、实际发送和回读。在 `tests/conversation-constraints.test.ts` 保留中段条件、多主体、否定和条件替换反例，并复跑 `tests/requirement-consistency.test.ts` 的正式任务链路。
+
 ## 浏览器与 Agent 工具配置
 
 网页走查与页面验收统一使用 Ego Lite。开始前运行 `ego-browser skill`，使用独立任务空间。页面测试和截图采用一次性隔离实例、测试数据、新的临时目录和服务名，启用 `--use-mock-keychain` 与 `--password-store=basic`，结束后关闭并清理。不得导入个人资料、读取凭据或替用户授予系统权限。

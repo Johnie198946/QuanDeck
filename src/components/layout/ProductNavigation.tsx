@@ -1,5 +1,5 @@
 import {WorkspaceDrawer,type DeskActions} from '../../../ui/workbench/WorkspaceDrawer';
-import {useOpenConversation} from '../chat/ConversationAccess';
+import {useOpenConversation,useOpenTemporary} from '../chat/ConversationAccess';
 import {ObsidianLogo} from '../ui/ObsidianLogo';
 import { useState } from 'react';
 import { settingsSections } from '../../data/chat/catalog';
@@ -36,6 +36,7 @@ export function ProductNavigation({ actions, page, onOpenTask, onNavigate, onSet
 }) {
   const { preferences } = usePreferences();
   const enter=useOpenConversation();
+  const ask=useOpenTemporary();
   const [drawer,show]=useState<'nav'|'add'>();
   const dock = { 'data-dock': 'start', 'data-qd-press': 'off' };
   const reportButton=<button {...dock} className="qd-rail-report" type="button" data-work-report-nav data-activity-control="action.report"
@@ -55,6 +56,10 @@ export function ProductNavigation({ actions, page, onOpenTask, onNavigate, onSet
       {enter&&<button {...dock} type="button" className="qr-rail-conversation" aria-label="打开对话"
         aria-keyshortcuts="Meta+J Control+J" title="打开对话 · ⌘ / Ctrl + J" onClick={enter}>
         <Icon name="message" size={19}/><span>打开对话</span>
+      </button>}
+      {ask&&<button {...dock} type="button" className="qr-rail-conversation" aria-label="临时问问"
+        aria-keyshortcuts="Meta+Shift+J Control+Shift+J" title="临时问问 · ⌘ / Ctrl + Shift + J" onClick={()=>ask()}>
+        <Icon name="message-question" size={19}/><span>临时问问</span>
       </button>}
       <button {...dock} aria-expanded={drawer==="add"} type="button" className="qr-rail-new" aria-label="新建" onClick={()=>show('add')}>
       <Icon name="add-square" size={19}/><span>新建</span></button>

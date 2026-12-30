@@ -13,6 +13,8 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN'},async p
   await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
   const button=name=>page.getByRole('button',{name,exact:true});
   const rail=button('打开对话');
+  const temporary=page.locator('aside.qd-product-navigation').getByRole('button',{name:'临时问问',exact:true});
+  const ask=page.getByRole('dialog',{name:'临时问问',exact:true});
   const start=page.getByRole('textbox',{name:'写下想法',exact:true});
   const read=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k))?.notes??[],key);
   const focused=async node=>{
@@ -25,6 +27,10 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN'},async p
   };
   try{
     await seedManagePrototype(page,origin);
+    // The seed fixture reloads the page. Wait for the lazy workbench entry
+    // before applying the normal interaction timeout to its composer.
+    const nav=page.getByRole('navigation',{name:'主导航',exact:true});
+    await nav.waitFor({timeout:60000});
     await start.waitFor();
     await rail.click();await focused(start);
     await start.fill('未发送的首页输入');
@@ -34,11 +40,13 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN'},async p
     for(const name of ['帮你找','帮你盯','帮你想','帮你管']){
       await navigate(name);
       await start.waitFor({state:'hidden'});
+      await temporary.click();await focused(ask.getByLabel('临时提问',{exact:true}));
+      assert.equal(await ask.getByRole('checkbox').count(),0);
+      await page.keyboard.press('Escape');await ask.waitFor({state:'hidden'});
       await rail.click();await focused(start);
       assert.equal(await start.inputValue(),'');
       assert.equal((await read()).length,0);
     }
-    const nav=page.getByRole('navigation',{name:'主导航'});
     await nav.getByRole('button',{name:'首页'}).click();
     assert.equal(await start.inputValue(),'未发送的首页输入');
 
@@ -46,6 +54,11 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN'},async p
     await open(true);
     await field.fill('不自动发送的笔记草稿');
     const before=await read();
+    await page.keyboard.press('Meta+Shift+j');await focused(ask.getByLabel('临时提问',{exact:true}));
+    assert.equal(await ask.getByRole('checkbox',{name:/参考笔记正文/}).isChecked(),false);
+    assert.equal(await ask.getByLabel('临时提问',{exact:true}).inputValue(),'');
+    await page.keyboard.press('Escape');await ask.waitFor({state:'hidden'});
+    assert.equal(await field.inputValue(),'不自动发送的笔记草稿');
     await button('收起侧栏').first().click();
     await rail.click();await focused(field);
     assert.equal(await field.inputValue(),'不自动发送的笔记草稿');

@@ -1,0 +1,36 @@
+dialog.qds-modal.qd-temporary[open] {
+  width:min(680px,calc(100vw - 28px));height:min(620px,90dvh);
+}
+.qd-temporary .qt-head {padding-bottom:6px;min-height:53px}
+.qd-temporary .qt-save {display:flex;align-items:center;gap:4px}
+.qd-temporary .qt-policy {
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 16px;
+  padding:4px 23px 14px;border-bottom:1px solid var(--qr-line);font-size:13px;color:var(--qr-muted)
+}
+.qd-temporary .qt-policy label {display:flex;align-items:center;gap:6px;min-width:0;max-width:100%;cursor:pointer}
+.qd-temporary .qt-policy input {appearance:auto;accent-color:var(--qr-ink);margin:0}
+.qd-temporary .qt-policy label span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.qd-temporary .qpc-chat {flex:1;height:auto;padding-bottom:18px;--qcm-gutter:18px}
+.qd-temporary .qpc-thread {padding:0 24px 14px;scrollbar-gutter:stable both-edges;overflow-wrap:anywhere}
+.qd-temporary .qt-start {min-height:100%;display:grid;place-content:center;gap:16px;padding-block:20px;text-align:center}
+.qd-temporary .qt-start h3 {margin:0;font-size:21px;font-weight:620;letter-spacing:-.02em}
+.qd-temporary .qt-start>div {display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.qd-temporary .qt-start .qds-action[aria-pressed=true] {background:var(--qr-ink);color:var(--qr-surface)}
+.qd-temporary .qt-question {
+  width:fit-content;max-width:87%;margin:22px 0 14px auto;padding:9px 14px;
+  border-radius:17px;background:var(--qr-hover);white-space:pre-wrap;font-size:15px;line-height:1.65
+}
+.qd-temporary .qt-issue {font-size:13px;color:var(--qr-muted)}
+.qd-temporary .qt-error {padding:4px 22px;font-size:13px}
+.qd-temporary .qpc-composer-actions :is(.qpc-send,.qt-stop) {margin-inline-start:auto}
+.qd-temporary .qpc-composer textarea:focus-visible {outline:none}
+.qd-temporary .qpc-composer-actions .qds-channel {display:flex;align-items:center}
+.qd-temporary .qpc-composer-actions .qds-channel:hover {background:var(--qr-hover)}
+.qd-writing.qt-projects {display:contents}
+@media(max-width:480px) {
+  .qd-temporary .qt-head {padding:12px 14px 4px;gap:5px;flex-wrap:wrap}
+  .qd-temporary .qt-head .qt-save {order:1;width:100%;justify-content:flex-end}
+  .qd-temporary .qt-policy {padding:4px 14px 10px}
+  .qd-temporary .qpc-chat {--qcm-gutter:10px;padding-bottom:10px}
+  .qd-temporary .qpc-thread {padding-inline:10px}
+}

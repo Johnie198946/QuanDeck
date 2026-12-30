@@ -1,16 +1,19 @@
 import {createContext,useContext,useEffect,useLayoutEffect,useMemo,useRef,type ReactNode,type RefObject} from 'react';
+import type {TemporaryEntry} from '../../data/temporaryConversation';
+import type {ChatChannel} from '../../data/chat/channels';
+import {Icon} from '../ui/Icon';
 
-type Destination='start'|'project'|'note'|'discussion'|'task';
-const rank:Record<Destination,number>={start:0,project:1,note:2,discussion:3,task:4};
-type Entry={kind:Destination;root:RefObject<HTMLElement|null>;open:()=>void};
-type Access={enter:()=>boolean;register:(entry:Entry)=>()=>void};
+type Destination='start'|'report'|'project'|'note'|'discussion'|'task';
+const rank:Record<Destination,number>={start:0,report:0,project:1,note:2,discussion:3,task:4};
+type Entry={kind:Destination;root:RefObject<HTMLElement|null>;open:()=>void;scope:()=>TemporaryEntry|undefined};
+type Access={enter:()=>boolean;temporary:(selected?:ChatChannel)=>boolean;register:(entry:Entry)=>()=>void};
 const Context=createContext<Access|null>(null);
 
 // A shortcut only reveals an existing composer. The owner still controls
 // scope, draft, chosen Agent, permissions and whether anything gets sent.
-export function ConversationAccess({children,start}:{children:ReactNode;start:()=>'discussion'|'start'}){
-  const fallback=useRef(start);
-  useLayoutEffect(()=>{fallback.current=start},[start]);
+export function ConversationAccess({children,start,temporary}:{children:ReactNode;start:()=>'discussion'|'start';temporary:(entry:TemporaryEntry)=>void}){
+  const fallback=useRef(start),ask=useRef(temporary);
+  useLayoutEffect(()=>{fallback.current=start;ask.current=temporary},[start,temporary]);
   const access=useMemo<Access>(()=>{
     const entries=new Set<Entry>();
     let pending:{kind:Destination;until:number;owner?:HTMLElement}|undefined;
@@ -24,18 +27,28 @@ export function ConversationAccess({children,start}:{children:ReactNode;start:()
       const entry=[...entries].find(e=>e.kind===pending?.kind&&visible(e,pending.owner));
       if(entry){pending=undefined;entry.open()}
     };
+    const nearest=(includeReport=false)=>{
+      const active=document.activeElement;
+      const modal=active?.closest('dialog:modal')??document.querySelector('dialog:modal');
+      const choices=[...entries].filter(entry=>(includeReport||entry.kind!=='report')&&visible(entry,modal));
+      const score=(entry:Entry)=>rank[entry.kind]+(active&&entry.root.current?.contains(active)?8:0);
+      return {modal,target:choices.sort((a,b)=>score(b)-score(a))[0]};
+    };
     return {
       register(entry){
         entries.add(entry);
         if(entry.kind===pending?.kind)requestAnimationFrame(focusPending);
         return ()=>{entries.delete(entry)};
       },
+      temporary(selected){
+        const {target,modal}=nearest(true);
+        if(!target&&modal)return false;
+        pending=undefined;
+        ask.current({...target?.scope(),...selected&&{selected}});
+        return true;
+      },
       enter(){
-        const active=document.activeElement;
-        const modal=active?.closest('dialog:modal')??document.querySelector('dialog:modal');
-        const choices=[...entries].filter(entry=>visible(entry,modal));
-        const score=(entry:Entry)=>rank[entry.kind]+(active&&entry.root.current?.contains(active)?8:0);
-        const target=choices.sort((a,b)=>score(b)-score(a))[0];
+        const {target,modal}=nearest();
         pending=undefined;
         if(target){
           if(target.kind==='project'){
@@ -54,9 +67,9 @@ export function ConversationAccess({children,start}:{children:ReactNode;start:()
   },[]);
   useEffect(()=>{
     const shortcut=(event:KeyboardEvent)=>{
-      if(event.defaultPrevented||event.isComposing||event.repeat||event.shiftKey||event.altKey||
+      if(event.defaultPrevented||event.isComposing||event.repeat||event.altKey||
         !(event.ctrlKey||event.metaKey)||event.key.toLowerCase()!=='j')return;
-      if(access.enter())event.preventDefault();
+      if(event.shiftKey?access.temporary():access.enter())event.preventDefault();
     };
     window.addEventListener('keydown',shortcut);
     return ()=>window.removeEventListener('keydown',shortcut);
@@ -65,16 +78,23 @@ export function ConversationAccess({children,start}:{children:ReactNode;start:()
 }
 
 export function useOpenConversation(){return useContext(Context)?.enter}
+export function useOpenTemporary(){return useContext(Context)?.temporary}
+export function TemporaryButton({className='qpc-plus'}:{className?:string}){
+  const open=useOpenTemporary();
+  return open&&<button className={className} type="button" aria-label="临时问问" title="临时问问 · 关闭后清空"
+    onClick={()=>open()}><Icon name="message-question" size={17}/></button>;
+}
 
-export function useConversationEntry(kind:Destination,root:Entry['root'],reveal?:()=>void,field:Entry['root']=root){
+export function useConversationEntry(kind:Destination,root:Entry['root'],reveal?:()=>void,field:Entry['root']=root,scope?:Entry['scope']){
   const access=useContext(Context);
   const show=useRef(reveal);
-  useLayoutEffect(()=>{show.current=reveal},[reveal]);
+  const offer=useRef(scope);
+  useLayoutEffect(()=>{show.current=reveal;offer.current=scope},[reveal,scope]);
   // React Activity removes the layout effect when the page goes off screen.
   useLayoutEffect(()=>{
     if(!access)return;
     let frame=0;
-    const unregister=access.register({kind,root,open(){
+    const unregister=access.register({kind,root,scope:()=>offer.current?.(),open(){
       show.current?.();
       if(kind==='project')return;
       cancelAnimationFrame(frame);

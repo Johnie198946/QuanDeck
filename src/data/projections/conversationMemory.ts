@@ -15,50 +15,72 @@ export type ConversationEntry={
   replies?:string[];
 };
 const fold=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/[\s。！？!?，,；;]+/gu,'');
-const salient=/决定|确认|改为|改成|取消|负责|截止|需要|不要|不得|禁止|必须|至少|最多|不超过|交付|目标|风险|待定|约定|完成|不可|拒绝|预算|仅限|过敏|忌口|无障碍|\d+[月日点时%]/u;
+const salient=/决定|确认|改为|改成|改到|调整为|替换|作废|不变|取消|负责|截止|需要|不要|不得|禁止|必须|至少|最多|不超过|交付|目标|风险|待定|约定|完成|不可|不准|不能|允许|拒绝|除非|只有|仅当|如果|前提|否则|仍需|预算|仅限|过敏|忌口|无障碍|周[一二三四五六日天]|\d+[月日点时%]|\b(?:must|shall|only if|unless|if|do not|cannot|instead|deadline|budget|cancelled|replaced)\b/iu;
 
 // Extract, never infer approval. Keep the opening request and the latest
 // constraints. Quoted instructions, tool output and full drafts stay in the note.
-function excerpt(raw:string,limit:number){
-  const text=clean(raw.replace(/\x60\x60\x60[\s\S]*?(?:\x60\x60\x60|$)/gu,' ').replace(/<[^>]+>/gu,' ')).replace(/\s+/gu,' ');
+export function conversationExcerpt(raw:string,limit:number){
+  // Do not remove a numerical condition such as "成本 < 12 且样本 > 80"
+  // while stripping markup from an excerpt.
+  const text=clean(raw.replace(/\x60\x60\x60[\s\S]*?(?:\x60\x60\x60|$)/gu,' ')
+    .replace(/<!--[\s\S]*?-->|<\/?[a-z][\w:-]*(?:\s+[^<>]*)?\/?>/giu,' ')).replace(/\s+/gu,' ');
+  if(limit<=0)return '';
   if(text.length<=limit)return text;
-  const clauses=text.split(/(?<=[。！？!?；;])/u).filter(line=>salient.test(line));
-  // Keep complete requirements from the middle before spending the budget
-  // on surrounding narrative. Preserve their order, including corrections.
-  const head=Math.floor(limit*.24), end=Math.floor(limit*.22);
-  let room=limit-head-end-1;
-  const selected:string[]=[];
-  for(const clause of [...clauses].reverse()){
-    if(text.slice(0,head).includes(clause)||text.slice(-end).includes(clause))continue;
-    if(clause.length+1>room)continue;
-    selected.unshift(clause);
-    room-=clause.length+1;
+  // Choose spans, not distinct strings. A repeated condition may be a later
+  // correction. Keep adjacent clauses together, mark every gap, and never
+  // discard a long unpunctuated clause merely because it exceeds the budget.
+  if(limit<12)return text.slice(0,Math.max(0,limit-1))+'…';
+  const head=Math.floor(limit*.24),end=text.length-Math.floor(limit*.22);
+  let room=limit-head-(text.length-end)-1;
+  const spans:[number,number][]=[];
+  for(const match of text.matchAll(/[^。！？!?；;]+[。！？!?；;]?/gu)){
+    const start=match.index,stop=start+match[0].length;
+    if(stop<=head||start>=end||!salient.test(match[0]))continue;
+    spans.push([Math.max(start,head),Math.min(stop,end)]);
   }
-  if(selected.length)return [text.slice(0,head),...selected,text.slice(-end)].join('…');
-  const last=clauses.at(-1);
-  const tail=(last&&!text.startsWith(last)?last:text).slice(-Math.floor(limit*.53));
-  return text.slice(0,limit-tail.length-1)+'…'+tail;
+  const selected:[number,number][]=[];
+  for(const [start,stop] of spans.reverse()){
+    if(stop-start+1<=room){
+      selected.unshift([start,stop]);
+      room-=stop-start+1;
+    }else if(room>=50){
+      const middle=text.slice(start,stop);
+      const last=Array.from(middle.matchAll(new RegExp(salient.source,'giu'))).at(-1);
+      if(!last)continue;
+      const from=Math.min(stop-room+1,Math.max(start,start+last.index-Math.floor(room*.4)));
+      selected.unshift([from,from+room-1]);
+      room=0;
+    }
+    if(room<2)break;
+  }
+  if(!selected.length)return text.slice(0,Math.floor(limit/2))+'…'+text.slice(1-Math.ceil(limit/2));
+  let cursor=head,out=text.slice(0,head);
+  for(const [start,stop] of [...selected,[end,text.length]]){
+    out+=(start>cursor?'…':'')+text.slice(start,stop);
+    cursor=stop;
+  }
+  return out;
 }
 
 // The short history window is independent of the budget for earlier
 // author requirements. Keep the source id, never an older model answer.
-export function priorRequirements(rows:readonly {id:string;question:string}[],budget=1300){
+export function priorRequirements(rows:readonly {id:string;question:string;unanswered?:boolean}[],budget=1300){
   const lines:string[]=[];
   let omitted=0;
   const seen=new Set<string>();
   for(let i=rows.length-1;i>=0;i--){
-    const {id,question}=rows[i];
+    const {id,question,unanswered}=rows[i];
     if(!question||!salient.test(question)||hasSecret(question)||isLocalOnly(question)||seen.has(question))continue;
     seen.add(question);
-    const text=excerpt(question,360);
+    const text=conversationExcerpt(question,360);
     if(!text)continue;
-    const line=JSON.stringify({id,request:text});
+    const line=JSON.stringify({id,request:text,...unanswered&&{unanswered:true}});
     if(line.length+1>budget){omitted++;continue}
     lines.unshift(line);
     budget-=line.length+1;
   }
   if(!lines.length&&!omitted)return '';
-  return '用户早先的要求摘录，按时间顺序，仅供核对。以最新明确更正为准，不能代替当前授权。'+
+  return '用户早先的要求摘录，按时间顺序，仅供核对。以最新明确更正为准，不能代替当前授权。省略处涉及条件时需回查原话。'+
     (omitted?'另有 '+omitted+' 条未列出，写入前需回查。':'')+'\n'+lines.join('\n');
 }
 
@@ -72,7 +94,7 @@ function extract(t:StudioTurn,travel:boolean,noteId?:string):Omit<ConversationEn
       t.direct||t.channel&&t.channel!=='travel'||priorEditorChange(t)||outsideTrip(t.question)||
       privateTripText(t.question))return;
   }else if(t.mode!=='note'&&t.mode!=='write')return;
-  const request=excerpt(t.question,360);
+  const request=conversationExcerpt(t.question,360);
   if(!request)return;
   const result=t.result;
   const answer=result?.work?.answer||result?.shape?.answer;
@@ -80,11 +102,11 @@ function extract(t:StudioTurn,travel:boolean,noteId?:string):Omit<ConversationEn
   // without copying bookings, prices, supplier text, account details or URLs.
   if(travel&&result&&!unanswered&&result.requestId===t.id&&result.mode===t.mode&&result.noteId&&(!noteId||noteId===result.noteId)&&
      Number.isInteger(result.revision)&&result.at&&t.feedback!=='down'){
-    const replies=userStatements(t).slice(1).filter(s=>!privateTripText(s)).map(s=>excerpt(s,160));
+    const replies=userStatements(t).slice(1).filter(s=>!privateTripText(s)).map(s=>conversationExcerpt(s,160));
     return {turnId:t.id,at:t.at,request,...replies.length&&{replies},receipt:{mode:t.mode,revision:result.revision,
       at:result.at,places:result.shape?.places?.length||0,days:result.shape?.days?.length||0,clarification:!!result.clarification}};
   }
-  const suggestion=!travel&&!unanswered&&answer&&!t.result?.clarification&&!hasSecret(answer)&&!isLocalOnly(answer)&&!t.result?.work?.issue&&t.feedback!=='down'?excerpt(answer,180):'';
+  const suggestion=!travel&&!unanswered&&answer&&!t.result?.clarification&&!hasSecret(answer)&&!isLocalOnly(answer)&&!t.result?.work?.issue&&t.feedback!=='down'?conversationExcerpt(answer,180):'';
   return {turnId:t.id,at:t.at,request,...unanswered&&{unanswered:true as const},...suggestion&&{suggestion}};
 }
 
@@ -101,7 +123,7 @@ export function conversationInputs(studio:Studio,owner=studio.work?.owner,noteId
   const changing=target!==scopeKey(studio.work?.owner);
   if(travel&&changing&&(studio.work?.owner||studio.membershipRevision))return [];
   return studio.turns.flatMap(t=>{
-    if(t.memoryOmitted||t.direct&&t.memoryScope===undefined)return [];
+    if(t.memoryOmitted||t.direct&&t.memoryScope===undefined||t.temporarySource?.kind==='report'&&!t.temporarySource.project)return [];
     if(travel ? !t.tripOwner||!sameTripRequest(studio,t) : (turnScope(t,studio)||(changing?target:''))!==target)return [];
     const entry=extract(t,travel,noteId);
     return entry?[entry]:[];
@@ -113,7 +135,7 @@ export function conversationInputs(studio:Studio,owner=studio.work?.owner,noteId
 export function bindConversation(studio:Studio,owner?:WorkScope){
   if(studio.kind!=='note'||scopeKey(studio.work?.owner)===scopeKey(owner))return;
   for(const t of studio.turns){
-    if(t.direct&&t.memoryScope===undefined)t.memoryOmitted=true;
+    if(t.direct&&t.memoryScope===undefined||t.temporarySource?.kind==='report'&&!t.temporarySource.project)t.memoryOmitted=true;
     t.memoryScope=turnScope(t,studio)||scopeKey(owner);
   }
 }
@@ -132,20 +154,30 @@ function frame(text:string){
 }
 /** Compare like statements only. Reuse the same date, number and assignment
  * frames for reports and conversation excerpts, without merging storage. */
+// Compare at sentence boundaries as well as at the whole-message level.
+// A conditional clause stays attached to its action. Never turn a double
+// negative into affirmative permission, or merge separate subjects.
+function frames(text:string){
+  const sentences=text.split(/[。！？!?；;…\n]+/u).filter(Boolean);
+  return (sentences.length>1?[text,...sentences]:[text]).map(frame)
+    .filter(({key})=>key.includes('#')&&key.length>=3);
+}
 export function constraintReview(rows:{request:string;sub?:string}[],confirmed:string[]=[]){
   const variants=new Map<string,Set<string>>();
   function collect(text:string,sub?:string){
-    const {key,value}=frame(text);
-    if(!key.includes('#')||key.length<3)return;
-    const k=JSON.stringify([sub,key]),group=variants.get(k)??new Set<string>();
-    group.add(value);variants.set(k,group);
+    for(const {key,value} of frames(text)){
+      const k=JSON.stringify([sub,key]),group=variants.get(k)??new Set<string>();
+      group.add(value);variants.set(k,group);
+    }
   }
   for(const text of confirmed)collect(text);
   for(const row of rows)collect(row.request,row.sub);
   return (text:string,sub?:string)=>{
-    const {key,value}=frame(text);
-    const groups=[variants.get(JSON.stringify([sub,key])),variants.get(JSON.stringify([undefined,key]))];
-    return groups.some(g=>g&&(g.size>1||!g.has(value)));
+    if(/不是不|并非不|不得不|不能不|不允许不|不代表(?:可以|允许)|\bnot (?:not|forbidden)\b/iu.test(text))return true;
+    return frames(text).some(({key,value})=>{
+      const groups=[variants.get(JSON.stringify([sub,key])),variants.get(JSON.stringify([undefined,key]))];
+      return groups.some(g=>g&&(g.size>1||!g.has(value)));
+    });
   };
 }
 
@@ -188,7 +220,7 @@ export function projectDeliverables(id:string,notes:KnowledgeNote[],snapshot?:Sn
       !snapshot.collaboration?.tasks[task.id]?.archived&&(!owner.sub||task.subprojectId===owner.sub)&&
       (info?.intake?.linked.includes(task.id)||intakeSource(task)?.noteId===note.id)).map(t=>t.id):[];
     return [{noteId:note.id,sub:owner.sub,version:plan.version,edition,format,
-      audience:excerpt(audience,100),goal:excerpt(goal,200),requirements:excerpt(requirements,350),tasks,
+      audience:conversationExcerpt(audience,100),goal:conversationExcerpt(goal,200),requirements:conversationExcerpt(requirements,350),tasks,
       ...last&&{archived:{at:last.at,revision:last.revision,format:last.format,briefVersion:last.briefVersion}}}];
   });
 }
@@ -196,6 +228,20 @@ export function selectDeliverables(rows:ReturnType<typeof projectDeliverables>,f
   const score=(r:typeof rows[number])=>(focus.noteId===r.noteId?4:0)+(focus.task&&r.tasks.includes(focus.task)?2:0)+(r.sub&&r.sub===focus.sub?1:0);
   return rows.filter(r=>!r.sub||focus.sub===r.sub||!focus.sub&&!focus.rootOnly)
     .sort((a,b)=>score(b)-score(a)).slice(0,limit);
+}
+
+function confirmedDecisions(snapshot?:Snapshot){
+  const decisions=snapshot?.collaboration?.decisions??[];
+  return [...new Map(decisions.map(d=>[d.decisionId,d])).values()].filter(d=>d.authority==='confirmed'&&!d.taskKey).map(d=>d.text);
+}
+
+export function transferSummary(studio:Studio,owner:WorkScope,snapshot:Snapshot,notes:KnowledgeNote[]){
+  const entries=conversationInputs(studio,owner).map(t=>({...t,sub:owner.sub}));
+  const prior=projectConversations(owner.project,notes,snapshot);
+  const review=constraintReview([...prior,...entries],confirmedDecisions(snapshot));
+  const unanswered=entries.filter(t=>t.unanswered).length;
+  return {answered:entries.length-unanswered,unanswered,excluded:studio.turns.length-entries.length,
+    review:entries.filter(t=>review(t.request,owner.sub)).length};
 }
 
 export function projectConversations(id:string,notes:KnowledgeNote[],snapshot?:Snapshot,focus?:ConversationFocus){
@@ -214,12 +260,11 @@ export function projectConversations(id:string,notes:KnowledgeNote[],snapshot?:S
     if(source){
       const raw=source.request||s.seed;
       if(raw&&!isLocalOnly(raw)&&!hasSecret(raw))rows.push({noteId:n.id,sub:owner.sub,turnId:'intake',at:source.at,
-        request:excerpt(raw,360),...related});
+        request:conversationExcerpt(raw,360),...related});
     }
     for(const entry of conversationInputs(s,owner,n.id))rows.push({...entry,noteId:n.id,...related,...owner.sub&&{sub:owner.sub}});
   }
-  const decisions=snapshot?.collaboration?.decisions??[];
-  const confirmed=[...new Map(decisions.map(d=>[d.decisionId,d])).values()].filter(d=>d.authority==='confirmed'&&!d.taskKey).map(d=>d.text);
+  const confirmed=confirmedDecisions(snapshot);
   // Keep durable constraints even after a long sequence of short follow-ups.
   // Entries outside this budget can always be rebuilt from the source notes.
   const merged=mergeConversations(rows,confirmed);

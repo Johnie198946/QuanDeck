@@ -1,5 +1,9 @@
 # 桌面组件及交互协议
 
+## 工作台临时问答
+
+侧栏、快捷操作、笔记频道、项目和汇报控件均请求 `ConversationAccess.temporary`。Cmd/Ctrl + Shift + J 打开同一个临时对话框，保留原输入框和焦点返回位置。普通 Cmd/Ctrl + J 继续原对话。`TemporaryConversation` 复用 `ModalDialog`、`ChatComposer`、`ChatAgent` 和 `ChannelPicker`。选频道只影响本轮。勾选参考在首次发送后锁定。保存前处理未发内容，等待在途答复结束。转入用 `Projects` 核对已答、未答、排除项和原项目限制。只在主动保留并核实后退出，关闭未保存内容会放弃本次问答。回归入口见 `tests/temporary-conversation.browser.mjs`。
+
 ## 派任务与日程回看
 
 排期弹窗用 `schedulePredecessors` 从当前项目的任务分支读取标题、状态、实际结束日和计划结束日。最近三项和下拉框共用选择，保存前可取消。排期关系和执行条件独立校验。用 `tests/schedule-predecessors.browser.mjs` 检查手动完成、废止、键盘、窄窗、重开与解除关联。

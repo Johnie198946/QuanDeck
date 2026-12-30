@@ -1,5 +1,6 @@
 import {ChatAgent} from '../../src/components/chat/ChatAgent';
-import {useConversationEntry} from '../../src/components/chat/ConversationAccess';
+import {TemporaryButton,useConversationEntry} from '../../src/components/chat/ConversationAccess';
+import {projectEntry} from '../../src/data/temporaryConversation';
 import {AgentLogo} from '../../src/components/ui/AgentLogo';
 import {isLocalOnly} from '../../src/data/chat/privacy';
 import {PromptButton} from '../../src/components/ui/ai/PromptButton';
@@ -44,7 +45,7 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,sele
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const fileInput=useRef<HTMLInputElement>(null),locked=useRef(false),alive=useRef(true);
   const latest=useRef(draft),field=useRef<HTMLTextAreaElement>(null);
-  useConversationEntry('task',field);
+  useConversationEntry('task',field,undefined,field,()=>projectEntry(branch.row.snapshot,undefined,branch.task.subprojectId));
   const [experience,setExperience]=useState<{id:string;label:string}>();
   async function rememberInput(id:string,text:string) {
     try {
@@ -181,7 +182,7 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,sele
         if(!busy){update(newTaskInputDraft(following,draft.attachments));field.current?.focus();}
       }}/>}<HtmlAnnotationChips disabled={busy}/>{attachments}</>}
       actions={<>
-        <ChatAgent/>
+        <ChatAgent/><TemporaryButton/>
         <input hidden ref={fileInput} type="file" multiple onChange={e=>{const files=Array.from(e.target.files??[]);e.target.value='';void attach(files);}}/>
         <button type="button" className="qpc-plus" aria-label="添加附件" title="添加附件" disabled={busy}
           onClick={()=>fileInput.current?.click()}><Icon name="plus" size={17}/></button>
@@ -223,7 +224,7 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,sele
     <div className="qps-task-compose-actions" onKeyDown={e=>{
       if(choosing && e.key==='Escape'){e.stopPropagation();e.preventDefault();choose(false);field.current?.focus();}
     }}><input hidden ref={fileInput} type="file" multiple onChange={e=>{const files=Array.from(e.target.files??[]);e.target.value='';void attach(files);}}/>
-      <ChatAgent/>
+      <ChatAgent/><TemporaryButton/>
       <button type="button" aria-label="添加附件" title="添加附件" disabled={busy} onClick={()=>fileInput.current?.click()}><Icon name="attachment" size={16}/></button>
       {sources.length>1 && <select aria-label="写回目标笔记" value={destination} onChange={e=>setDestination(e.target.value)} disabled={busy}>
         <option value="">选择来源笔记</option>{sources.map(id=><option key={id} value={id}>{library.notes.find(note=>note.id===id)?.title || '来源笔记已不可用'}</option>)}

@@ -20,6 +20,8 @@
 
 ## 代码地图与职责
 
+保留方式与频道分开。主工作台的[临时问问](memory-architecture.md#临时问问)沿用 `studioInput` 和 `studioMethodPlan`，与首页、笔记共享四种业务目标。`admitTemporary` 只允许本轮文字、显式频道、连接和可核对的来源身份。问答可以讨论怎么排期或填表，业务对象、写入命令和执行回执仍由正式入口校验。参见 `tests/request-routing.test.ts` 和 `tests/temporary-conversation.test.ts`。
+
 ```mermaid
 flowchart TD
   A[首页和帮你记] --> S[studioInput]

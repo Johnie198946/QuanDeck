@@ -84,6 +84,7 @@ export interface AssistantQuestionBridge {
   onNoteAnswerProgress?(callback: (event: NoteProgress) => void): () => void;
   onProjectChatProgress?(callback: (event: ProjectProgress) => void): () => void;
   stopAssistant?(requestId:string): Promise<{requestId:string; stopped:boolean}>;
+  endTemporary?(id:string):Promise<boolean>;
 }
 
 // An input hint carries no keystrokes, note content, path or permissions.

@@ -15,6 +15,7 @@ import {ReceiptNote} from '../../../src/components/results/receiptMarkdownSectio
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import type {KnowledgeLibrary,KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {saveDiscovery} from '../../../src/data/discoveryStore';
+import {noteEntry} from '../../../src/data/temporaryConversation';
 import type {TripItem} from '../../../src/data/tripPlan';
 import {planResult,studioPlaces,type StudioMode,type StudioPlace,type StudioTurn} from '../../../src/data/travelStudio';
 import {previousAdjustment} from '../../../src/data/dayReflow';
@@ -222,7 +223,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
       locate:line=>{openEdit();locateFormat({line:line-1})}},
     revealEditor:compact?()=>hide(true):undefined,
     empty:!formatting.hasWork&&tab==='body',startInChat:!!job||travel||!formatting.hasWork});
-  useConversationEntry('note',panel,side.chat,side.field);
+  useConversationEntry('note',panel,side.chat,side.field,()=>discovery?undefined:noteEntry(note,recipient.connection));
   const ask=(mode:StudioMode,q:string,pics?:string[],submission?:StudioSubmission)=>{
     if(!submission?.impact&&recipient.connection)submission={...submission,agentConnectionId:recipient.connection};
     if(!submission?.updateView)side.chat();

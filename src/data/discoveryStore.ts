@@ -3,17 +3,29 @@ import {mutateKnowledge} from './knowledgeStore';
 import {discoveryNote} from './tripDiscovery';
 import {desktopHost} from '../integration/desktop';
 
-// A destination preview belongs to one open editor, never the library or draft
-// list. Keep the same ID when the traveller actually chooses to keep it.
-type Preview={note:KnowledgeNote;visits:number;saving?:Promise<KnowledgeLibrary>;saved?:boolean};
+// One in-memory owner for both destination previews and explicit temporary
+// conversations. Keep the identity on first deliberate save, never on send.
+type Preview={note:KnowledgeNote;visits:number;saving?:Promise<KnowledgeLibrary>;saved?:boolean;beforeSave?:Edit};
 const previews=new Map<string,Preview>();
 const listeners=new Set<()=>void>();
 export const watchDiscovery=(notify:()=>void)=>{listeners.add(notify);return ()=>{listeners.delete(notify)}};
 export const readDiscovery=(id?:string)=>id?previews.get(id)?.note:undefined;
-export function beginDiscovery(question:string){
-  const note=discoveryNote(crypto.randomUUID(),question);
-  previews.set(note.id,{note,visits:0});
+export function beginPreview(note:KnowledgeNote,beforeSave?:Edit){
+  if(previews.has(note.id))throw Error('临时记录已打开。');
+  previews.set(note.id,{note,visits:0,beforeSave});
   return note;
+}
+export function beginDiscovery(question:string){
+  return beginPreview(discoveryNote(crypto.randomUUID(),question));
+}
+
+// A late reply to an ended conversation must not fall through to mutateKnowledge.
+export function replacePreview(note:KnowledgeNote){
+  const preview=previews.get(note.id);
+  if(!preview||preview.saving||preview.saved)return false;
+  preview.note=note;
+  for(const cb of listeners)cb();
+  return true;
 }
 
 export function visitDiscovery(id:string,stop:()=>void){
@@ -56,6 +68,7 @@ export async function mutateStudio(id:string,change:Edit,passive=false,mapSave=f
   // edit or conflicting window cannot leave behind a half-created note.
   preview.saving=mutateKnowledge(library=>{
     if(library.deletedNoteIds?.includes(id)||library.notes.some(n=>n.id===id))throw Error('笔记已变化，请重新打开。');
+    preview.beforeSave?.(library);
     library.notes.unshift(structuredClone(preview.note));
     change(library);
   },id,mapSave?{mapSave:id}:undefined);

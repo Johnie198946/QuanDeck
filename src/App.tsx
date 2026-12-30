@@ -1,5 +1,7 @@
 import {OutlineCenter} from './components/projects/OutlineReview';
 import {ConversationAccess} from './components/chat/ConversationAccess';
+import {TemporaryConversation} from '../ui/workbench/studio/TemporaryConversation';
+import {projectEntry,type TemporaryEntry} from './data/temporaryConversation';
 import {useExperienceLearning} from './state/useExperienceLearning';
 import { readNoteAnswerHref } from './data/noteAnswerHref';
 import { taskKey } from './data/collaboration';
@@ -93,6 +95,7 @@ function Workbench({ offerAgentWelcome }: { offerAgentWelcome: boolean }) {
   const [noteDestination,showNotes]=useState<NoteDestination>({view:'start'});
   const [agendaVisit,visitAgenda]=useState(0);
   const [reportOpen, setReportOpen] = useState(false);
+  const [temporary,askTemporary]=useState<TemporaryEntry>();
   const [homeRequest,setHomeRequest]=useState<ToolCall>();
   const [askedTask,setAskedTask]=useState<LinkedTask>();
   const [spaceRequest,setSpaceRequest]=useState<{discussion?:boolean;view:'summary'|'guide'|'collection'|'overview'|'documents';actionKey?:string;itemId?:string;presentation?:boolean}>();
@@ -514,7 +517,10 @@ function Workbench({ offerAgentWelcome }: { offerAgentWelcome: boolean }) {
                 renderEditor={(note,library)=><ProjectWorkingEditor embedded key={note.id} note={note} isSaved library={library} projects={[snap]} onOpenReceipt={openReceipt} onOpenWorkspaceSource={openWorkspaceSource}/>}
                 />;
   return <WorkspaceAssistantProvider projects={projects} openSource={openWorkspaceSource} navigate={openChatTool}>
-    <ConversationAccess start={()=>{
+    <ConversationAccess temporary={entry=>askTemporary({
+      ...activePage==='home'&&reportOpen&&{selected:'briefing'},
+      ...activePage==='projects'&&projectView!=='hub'&&snap.project.id&&projectEntry(snap),...entry,
+    })} start={()=>{
       if(activePage==='projects'&&snap.project.id&&(workspace||projectView==='journal'||projectView==='results')){
         void openProject(snap.project.id,'analysis');return 'discussion';
       }
@@ -583,6 +589,7 @@ function Workbench({ offerAgentWelcome }: { offerAgentWelcome: boolean }) {
     <ScheduleSheet key={snap.project.id} open={scheduleOpen} onClose={() => setScheduleOpen(false)} />
     <MergeFxLayer />
     <AgentToolPrompts/>
+    {temporary&&<TemporaryConversation entry={temporary} close={()=>askTemporary(undefined)}/>}
     {offerAgentWelcome && <AgentWelcomeOnLaunch homeDraft={homeDraft}/>}
     <Toasts projectSpace={activePage==='projects' && projectView==='space'}/>
   </div></OutlineCenter></ConversationAccess></WorkspaceAssistantProvider>;

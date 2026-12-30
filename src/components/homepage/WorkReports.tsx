@@ -1,4 +1,6 @@
 import {reportNoteBodyAt} from '../../data/weeklyNoteChanges';
+import {TemporaryButton,useConversationEntry} from '../chat/ConversationAccess';
+import {reportReference} from '../../data/projections/temporaryReport';
 import {ReportRecords,recordTime,recordLabel} from './ReportRecords';
 import {type ReadNote,recordExcerpt,recordSummary,recordText,relatedRecords,writtenUpdate} from '../../data/reportRecords';
 import {reportCover} from './reportCover';
@@ -106,6 +108,10 @@ export function WorkReports({ today, chatDraft, initialDate, initialPeriod, proj
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const { start, end } = reportRange(date, period);
   const through = end > today ? today : end;
+  useConversationEntry('report',tabs,undefined,tabs,()=>{
+    const ref=reportReference(projects,period,start,through);
+    return {selected:'briefing',source:ref?.source,label:ref?.label};
+  });
   const facts = useMemo(() => workReport(projects, notes, archive, start, through, zone, period === 'day'), [period, projects, notes, archive, start, through, zone]);
   const weeklyFacts = useMemo(() => period === 'week'
     ? weeklyWorkFacts(projects, notes, archive, start, through, zone)
@@ -191,6 +197,7 @@ export function WorkReports({ today, chatDraft, initialDate, initialPeriod, proj
                 tabs.current?.querySelectorAll<HTMLButtonElement>('[role=tab]')[target]?.focus();
               }}>{periodNames[item]}</button>)}
           </div>
+          <TemporaryButton className="qr-report-back qd-header-end"/>
         </header>
         <div className="qr-report-page">
           <h1>{period === 'month' ? '工作月报' : '工作汇报'}</h1>

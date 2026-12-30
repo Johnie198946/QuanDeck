@@ -2,7 +2,7 @@ import {researchContext,researchStep,type ResearchCommand} from './researchOutli
 import {discussionStage,outlineStage,routeRequest} from './requestRouting';
 import {outlineExcerpt,studyLens} from './requestMethods';
 import {currentProduction,productionContext} from './workProduction';
-import {priorRequirements,turnScope} from './projections/conversationMemory';
+import {conversationExcerpt,priorRequirements,turnScope} from './projections/conversationMemory';
 import {documentImpact} from './projections/documentImpact';
 import {photoContext} from './photoBrief';
 import {missedContinuation} from './noteContinuation';
@@ -111,7 +111,8 @@ export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string
      [b.text,...b.items||[],...(b.cells||[]).map(row=>row.join(' | '))].join('\n')).join('\n');
    const answer=result.work?.answer||result.shape.answer;
    const priorText=t===prior&&outlineStage(t.methodPlan?.stage)?outlineExcerpt(trimText(answer,answer.length),3000):trimText(answer,820);
-   return JSON.stringify([trimText(t.question,340),content?trimText(content,3000):priorText,result.shape.sources.slice(0,7).map(([,t,u])=>[t,u])]);
+   const request=t.memoryInput&&t.question.length>340?conversationExcerpt(t.question,340):trimText(t.question,340);
+   return JSON.stringify([request,content?trimText(content,3000):priorText,result.shape.sources.slice(0,7).map(([,t,u])=>[t,u])]);
  });
  const max=12000-(extras.referenceChars||0);
  if(parts.length>max)throw Error('引用和参考材料过长，请缩短选段或减少参考材料。');

@@ -34,6 +34,7 @@ import { createProjectFileAccess } from './note-project-source.mjs';
 import { planNoteSubprojects, createNoteTaskAnalyzer, intakeAttachments, previewIntakeImage, selectTaskIntakeSource } from './note-task-intake.mjs';
 import { projectResearchPrompt, relayProjectChat } from './note-project-research.mjs';
 import {travelMemoryPacket,studioWritingMemory} from './note-project-research.mjs';
+import {temporaryConversations} from './temporary-conversation.mjs';
 import { changedTodoProgress, changedRecordProjects, changedAnalysisNotes, projectMemoryLocations, readSelectedGitOrigin, syncNotebookMemory } from './project-memory-sync.mjs';
 import { relayNoteQuestion } from './knowledge-source.mjs';
 import { createTaskWebPreview } from './task-web-preview.mjs';
@@ -1546,6 +1547,15 @@ if (ownsInstance) app.whenReady().then(async () => {
     return savedProjectDiscussion(snapshot, readKnowledge().notes,undefined,typeof focus==='object'?focus:undefined);
   }
   const assistantRequests = createAssistantRequests();
+  const temporary=temporaryConversations({readKnowledge,discussion:readQuestionProject,connection:studioConnection,
+    available:()=>!maintenanceActive&&!quitting,
+    projects:()=>liveProjectIds().map(id=>store.readProject(id)).filter(Boolean),
+    project:id=>!deletingProjects.has(id)&&store.hasLiveProject(id)?store.readProject(id):undefined,
+    assist:(...args)=>service.runtime.assist(...args)});
+  ipcMain.handle('temporary-end',(event,id)=>{
+    requireTrusted(event);
+    return temporary.end(event.sender,id);
+  });
   const previewAlbums=discoveryAlbums();
   const interactionFor = event => (data,signal) => showAgentRequest(data,signal,event);
   askAgentPermission = interactionFor();
@@ -1585,6 +1595,7 @@ if (ownsInstance) app.whenReady().then(async () => {
   }
   ipcMain.handle('assistant-stop', (event, id) => {
     requireTrusted(event);
+    temporary.stop(event.sender,id);
     previewAlbums.close(event.sender,id);
     return assistantRequests.stop(event.sender.id, id);
   });
@@ -1832,6 +1843,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     const askAgentPermission=interactionFor(event);
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
     return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
+      if(input?.temporary!==undefined)return temporary.ask(event.sender,input,signal,askAgentPermission);
       const [{composeStudio},{resolveTripMaterial,reusableAgentProfiles,studioChatHandoff,checkResearchRequest,parseWorkAnswer,readCardMedia,readAgentFlightReply,tripFlightInstructions,itineraryBrief,operationContext,tripOperationContext,readAlternatives,attachDirectNoteReply,studioClock,projectFollowUp,isLocalOnly,previousClarification,checkNoteContinuation,outlineScope,tripPlaceScope,tripStopScope,methodGuidance,admitDiscovery,discoverySource}]=await Promise.all([
         import('./travel-studio.mjs'),import('./workdeck-core.mjs')]);
       if(isLocalOnly(input?.question||''))throw Error('这条消息要求仅在本机处理，已停止发送。');

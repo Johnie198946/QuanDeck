@@ -84,6 +84,8 @@ Mac 首页和笔记对话通过同一条 `note-photos:pick` 通道选择照片�
 
 ### 会话接手和项目记忆
 
+主工作台由 `ConversationAccess` 定位当前可见入口，`TemporaryConversation` 提供统一临时问答。`temporarySession` 把发送前的输入与主动保留交给 `discoveryStore`，通过既有 `knowledge-studio` 调用桌面。`temporary-conversation.mjs` 按窗口维护当前临时范围，核对身份和来源后再交给 `composeStudio`。`temporary-end`、导航和窗口销毁均可结束范围。`session-memory.mjs` 的临时策略避免保存执行绑定。详见[临时问问](memory-architecture.md#临时问问)。
+
 - `StudioTurn` 和 `ProjectChatTurn` 在保存问题时可记录用户明确选择的 `agentConnectionId`。主进程依据原记录、请求编号和当前连接重新核对，再交给对应工具。连接已断开时提示重新选择。原生会话仍按连接隔离，切换不改变默认 Agent 或历史作者。
 - `src/data/chat/handoff.ts` 在发送时从当前记录之前重建至多六轮近期问答。工作笔记核对项目与子项目，旅行核对归属、条件版本和目的地，项目对话核对任务、子项和资料范围。停止或失败的提问标为未答。仅本机、明确只发原话、附件与受限引用、凭据、撤销内容、过程输出和权限请求不进入这段交接记录。历史答复只作引用，不能改变执行授权。
 - 接手者同时沿用现有项目记忆读取流程。工作笔记和旅行按当前归属读取，项目对话首次建立会话时载入当前项目记录，继续已有连接时检查变化。局部地点核实和素材提取保留原来的窄范围。选段追问继续沿用同一回答链和原项目。来源编号仅在同一对话中明确换人并复核来源后可继续使用。

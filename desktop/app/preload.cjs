@@ -195,6 +195,7 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   openWorkspaceDestination: target => ipcRenderer.invoke('workspace-destination',target),
   askWorkspaceChat: input => ipcRenderer.invoke('workspace-chat',input),
   stopAssistant: requestId => ipcRenderer.invoke('assistant-stop', requestId),
+  endTemporary: id => ipcRenderer.invoke('temporary-end', id),
   planNoteSubprojects: input => ipcRenderer.invoke('note-task:plan',input),
   retryNoteTaskAnalysis: (projectId,taskId) => ipcRenderer.invoke('note-task:analyze',projectId,taskId),
   answerProjectChat: input => ipcRenderer.invoke('project-chat:ask', input),

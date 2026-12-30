@@ -1,5 +1,6 @@
 import {ChatAgent,ChatAgentScope,useChatRecipient} from '../../src/components/chat/ChatAgent';
-import {useConversationEntry} from '../../src/components/chat/ConversationAccess';
+import {TemporaryButton,useConversationEntry} from '../../src/components/chat/ConversationAccess';
+import {projectEntry} from '../../src/data/temporaryConversation';
 import {asksToContinue} from '../../src/data/noteContinuation';
 import {currentTaskExecution,transferTaskConversation} from '../../src/data/projectTaskInput';
 import {sameDiscussion} from '../../src/data/chat/handoff';
@@ -210,7 +211,8 @@ export function ProjectAnalysisChat({ snapshot, ready, inspect,historyOpen,hideH
   const mounted=useRef(true),follow=useRef(true),loadedNote=useRef('');
   const [awayFromLatest,setAwayFromLatest]=useState(false);
   const thread=useRef<HTMLDivElement>(null),input=useRef<HTMLTextAreaElement>(null);
-  useConversationEntry('discussion',input,()=>{if(historyOpen)hideHistory()});
+  useConversationEntry('discussion',input,()=>{if(historyOpen)hideHistory()},input,
+    ()=>projectEntry(snapshot,agentConnectionId,scope?.taskId?snapshot.tasks[scope.taskId]?.subprojectId:undefined));
   const busy=!!generation || !!live || mutating || uploading;
   useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;void sending.current?.controller.stop().catch(()=>{});};},[]);
   useLayoutEffect(()=>{
@@ -668,7 +670,7 @@ export function ProjectAnalysisChat({ snapshot, ready, inspect,historyOpen,hideH
         if (event.key==='Escape' && quote) {event.preventDefault();changeQuote();}
       },
     }} actions={<>
-      <ChatAgent/>
+      <ChatAgent/><TemporaryButton/>
       <ComposerAddMenu project={id} disabled={!ready||busy} add={materials.add} setLoading={setUploading} onIssue={setError}/>
       <ComposerDictation disabled={!ready||busy} onIssue={setError} onText={words=>{
         const field=input.current,start=field?.selectionStart??draft.length,end=field?.selectionEnd??draft.length;

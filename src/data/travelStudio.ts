@@ -7,7 +7,7 @@ import {editContext,withPlaceDetails} from './tripEdits';
 import {tripWindow} from './tripBrief';
 import {unscheduledIdeas} from './projections/tripInputs';
 import {sameNotebook} from './chat/handoff';
-import {priorRequirements} from './projections/conversationMemory';
+import {conversationExcerpt,priorRequirements} from './projections/conversationMemory';
 import {failedNoteTurn} from './noteContinuation';
 import {whereSummary} from './maps/tripWhere';
 import {diningActivity,venueCategory} from './tripBookings';
@@ -41,6 +41,7 @@ export type StudioDecision=Pick<StudioResult,'requestId'|'noteId'|'revision'|'so
 export interface StudioRequest {
   agentConnectionId?:string;
   discovery?:true;
+  temporary?:import('./temporaryConversation').TemporaryOptions;
   photoBrief?:import('./photoBrief').PhotoPurpose;
   dialogue?:boolean;
   recognizeOriginal?:boolean;
@@ -236,6 +237,8 @@ export interface StudioResult extends StudioAnswers {
 }
 export interface StudioTurn {
   agentConnectionId?:string;
+  /** Reference identity at origin, never a grant to read the source again. */
+  temporarySource?:import('./temporaryConversation').TemporarySource;
   methodPlan?:import('./requestMethods').MethodPlan;
   /** The command shown in chat and the failed turn explicitly requested by the user. */
   continuation?:{turnId:string;text:string};
@@ -863,7 +866,7 @@ export function studioContext(note:KnowledgeNote,mode?:StudioMode,channel?:ChatC
   const rows=[head&&'最初想法：'+one(head,950),brief,
     earlier,
     failed&&failed.memoryInput&&!failed.direct&&!failed.memoryOmitted&&!failed.reference&&!failed.media&&sameNotebook(studio,failed)&&
-      '上一条未答的要求，仅作引文，不代表已执行或授权重试。'+JSON.stringify(one(failed.question,800)),
+      '上一条未答的要求，仅作引文，不代表已执行或授权重试。'+JSON.stringify(conversationExcerpt(failed.question,800)),
     !writing&&studio.kind==='travel'&&mode!=='explore'&&mode!=='flights'&&mode!=='pictures'&&editContext(plan,studio,mode==='consult'?question:''),
     ideas,travel&&studio.kind==='travel'&&tripMemory(studio,all),
     trip&&'当前在共同规划。按本轮需求给出可选建议，想去和待选不代表已排或已订。注意锁定项、转乘余量与日期，冲突时列出可选解法，由旅行者决定是否采用。',format&&'用户选择的成稿类型：'+format,date&&'已选日期 '+date+' 起 '+(plan?.days.length||studio.dates?.days)+' 天',
@@ -904,9 +907,10 @@ export function studioContext(note:KnowledgeNote,mode?:StudioMode,channel?:ChatC
     const s=(t.result??t.candidates??t.outline)!.shape;
     const names=t.mode==='ideas'?s.places.map(p=>p[1]).join('、'):'';
     const source=reuse&&t===replies.at(-1)&&s.document;
+    const request=t.memoryInput&&t.question.length>160?conversationExcerpt(t.question,160):one(t.question,160);
     if(reuse&&t===replies.at(-1)&&outlineStage(t.methodPlan?.stage))
-      return one(t.question,160)+' → '+outlineExcerpt(t.result?.work?.answer||s.answer,2900);
-    return one(t.question,160)+' → '+(source?one(source,2100):one([names,s.answer].filter(Boolean).join(' · '),210));
+      return request+' → '+outlineExcerpt(t.result?.work?.answer||s.answer,2900);
+    return request+' → '+(source?one(source,2100):one([names,s.answer].filter(Boolean).join(' · '),210));
   }).join('\n');
   const rest=12000-context.length-48;
   // A fresh notebook initially mirrors the opening message into its body.

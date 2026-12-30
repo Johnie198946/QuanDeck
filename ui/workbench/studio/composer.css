@@ -178,6 +178,9 @@ dialog.qds-add-source[open]{width:min(430px,93vw);padding:22px}
 @container (max-width:398px){
  .qds-start .qds-prompt .qds-actions button.qds-action:not(.qds-attach)>svg{display:none}
  .qds-start.compact .qds-prompt{padding:10px}
+ .qds-start.compact .qd-fold .qd-fold-track{flex-shrink:1;min-width:0;gap:2px;overflow-x:auto;scrollbar-width:none}
+ .qds-start.compact .qd-fold button.qd-fold-item{flex-shrink:1;min-width:26px}
+ .qds-start.compact .qd-fold button.qd-fold-item:first-child{margin-left:3px}
 }
 
 .qds-start:not(.compact) .qds-actions .qsentence-trigger{margin-inline-start:auto;flex:none}

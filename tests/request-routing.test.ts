@@ -5,6 +5,7 @@ import {methodGuidance,methodLabel,projectRequest,selectMethod,studioMethodPlan,
 import {intentChannel,plainStudioChat,studioInput,studioIntent,studioRoute} from '../src/data/studioIntents';
 import {homeAction} from '../src/data/studioCapture';
 import {admitDiscovery,discoverySource} from '../src/data/tripDiscovery';
+import {admitTemporary} from '../src/data/temporaryConversation';
 import {turnOffer,writingIntent} from '../src/data/workRequest';
 import {suggestBriefing} from '../src/data/workProduction';
 import {suggestsWork} from '../src/data/workBrief';
@@ -71,6 +72,13 @@ for(const [text,channel,stage,id] of grid){
   assert.deepEqual(projectRequest(text),{channel,methodPlan:plan},text);
   const input=studioInput(text);
   assert.equal(input.route.channel,channel,text);
+  const temporary=admitTemporary({mode:'note',noteId:crypto.randomUUID(),requestId:crypto.randomUUID(),revision:1,question:text,temporary:{}});
+  assert.equal(temporary.turn.channel,channel,text);
+  assert.equal(temporary.turn.methodPlan?.method,id,text);
+  assert.equal(temporary.turn.methodPlan?.stage,stage,text);
+  assert.equal(temporary.request.mode,'note');
+  assert.equal(temporary.request.work,undefined);
+  assert.equal(temporary.request.question,text);
   if(stage==='draft'){
     assert.equal(input.route.mode,'write',text);
     assert.equal(writingIntent(text),route.edition,text);
