@@ -6,7 +6,7 @@ import { createRuntimeDriver } from './driver.mjs';
 
 // A silent App Server peer: after an answer it deliberately emits no progress event.
 // This reproduces the native UI bug that ordinary fast-finishing fixtures conceal.
-async function harness({relay=false, failure, expectFailure=false, modelProvider, reasoningEffort, catalogEntry, onModelFallback}={}) {
+async function harness({relay=false, toolkitId, failure, expectFailure=false, modelProvider, reasoningEffort, catalogEntry, onModelFallback}={}) {
   const writes = [];
   let child, onAnswer;
   const driver = createRuntimeDriver({
@@ -46,7 +46,7 @@ async function harness({relay=false, failure, expectFailure=false, modelProvider
     },
   });
   function send(message) { child.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n'); }
-  const attempt = driver.run({ relay, dispatchId: 'dispatch', connectionId: 'connection', projectId: 'project', taskId: 'task', prompt: 'Create the requested guide' });
+  const attempt = driver.run({ relay, ...(toolkitId&&{toolkitId}), dispatchId: 'dispatch', connectionId: 'connection', projectId: 'project', taskId: 'task', prompt: 'Create the requested guide' });
   if (expectFailure) {
     try {
       await assert.rejects(attempt);
@@ -65,6 +65,30 @@ async function harness({relay=false, failure, expectFailure=false, modelProvider
     close: () => driver.close(),
   };
 }
+
+test('manual tool verification accepts a slow first inventory without delaying chat or replaying a turn',async t=>{
+  const h=await harness({relay:true,toolkitId:'quandeck-places-mcp'});
+  try{
+    const inventories=()=>h.writes.filter(m=>m.method==='mcpServerStatus/list');
+    assert.equal(inventories().length,0);
+    h.send({method:'turn/completed',params:{threadId:'thread',turn:{id:'turn',status:'completed'}}});
+    assert.equal(await h.driver.hasToolkitMcp(h.runId,'different',()=>true),false);
+    assert.equal(inventories().length,0);
+    t.mock.timers.enable({apis:['setTimeout']});
+    const checking=h.driver.hasToolkitMcp(h.runId,'dispatch',s=>s.name==='quandeck_places');
+    assert.equal(inventories().length,1);
+    const first=inventories()[0];
+    assert.deepEqual(first.params,{threadId:'thread',detail:'toolsAndAuthOnly',limit:100});
+    t.mock.timers.tick(9200);
+    h.send({id:first.id,result:{data:[{name:'quandeck_places'}]}});
+    assert.equal(await checking,true);
+    const expired=assert.rejects(h.driver.hasToolkitMcp(h.runId,'dispatch',()=>true),/超时/);
+    t.mock.timers.tick(15001);
+    await expired;
+    assert.equal(h.writes.filter(m=>m.method==='turn/start').length,1);
+    assert.equal(h.read().acceptance,'acknowledged');
+  }finally{t.mock.timers.reset();await h.close()}
+});
 
 const timeout = {code:-32000, message:'workspace routing discovery timed out'};
 test('startup corrects only matching, stopped preflight diagnostics without changing the historical event', async () => {

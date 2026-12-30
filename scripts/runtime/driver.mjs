@@ -894,9 +894,15 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
       if (!run?.input.toolkitId || run.input.dispatchId!==dispatchId || !run.sessionId ||
           run.connection.tool!=='codex' || !run.rpc) return false;
       const {rpc,sessionId}=run;
+      // A cold native inventory can take more than five seconds while
+      // remote servers connect. Share one budget across pages, only for
+      // an explicit toolkit check. Chat and place reads never wait here.
+      const deadline=performance.now()+15000;
       let cursor;
       for(let page=0;page<5;page++){
-        const result=await rpc.call('mcpServerStatus/list',{threadId:sessionId,detail:'toolsAndAuthOnly',limit:100,cursor},5000);
+        const remaining=Math.ceil(deadline-performance.now());
+        if(remaining<=0)return false;
+        const result=await rpc.call('mcpServerStatus/list',{threadId:sessionId,detail:'toolsAndAuthOnly',limit:100,cursor},remaining);
         if (run.rpc!==rpc || sessionId!==run.sessionId || !Array.isArray(result?.data)) return false;
         if (result.data.some(matches)) return true;
         if (!result.nextCursor) return false;
