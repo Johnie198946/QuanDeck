@@ -47,8 +47,16 @@ html[data-workbench=desktop] .qd-product-shell.qd-home-shell .qd-product-home[da
   .qh-home-heading-row .qh-home-controls .qh-home-add span{display:inline}
   .qr-agenda .qh-home-toolbar{margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--qr-hairline)}
   .qr-agenda .qh-home-heading-row .qh-home-view-switch,.qr-schedule-add span{display:none}
-  .qr-agenda .qh-home-heading-row h2 svg{color:var(--qd-blue);width:19px;height:19px}
-  .qh-panel-projects h2 button svg{color:var(--qd-violet);width:19px;height:19px}
+  .qh-home-heading-row .qd-header-start{flex:none}
+  .qh-home-heading-row :is(h2,h2 button){
+    font-size:20px;line-height:1.38;letter-spacing:-.45px;font-weight:710;color:var(--heading-ink)
+  }
+  .qr-agenda .qh-home-heading-row{--heading-ink:var(--qd-blue-ink);--qd-marker:#bcd9ff}
+  .qh-panel-projects .qh-home-heading-row{--heading-ink:var(--qd-violet-ink);--qd-marker:#d4c3fb}
+  .qh-panel-projects .qh-home-heading-row .qd-header-start{margin-right:8px}
+  .qh-home-heading-row h2 svg{display:block;width:26px;height:26px;stroke-width:1.9}
+  .qr-agenda .qh-home-heading-row h2 svg{color:var(--qd-blue);fill:var(--qd-blue-soft);transform:rotate(-5deg)}
+  .qh-panel-projects .qh-home-heading-row h2 svg{color:var(--qd-violet);fill:var(--qd-violet-soft);transform:rotate(4deg)}
   .qh-project-notes h2 svg{color:var(--qd-blue-deep)}
   .qh-agenda-week-heading{min-height:31px;padding:0;margin:0 0 13px}
   .qh-agenda-date-label time{font-size:16px;font-weight:615;line-height:1.45}
@@ -71,6 +79,15 @@ html[data-workbench=desktop] .qd-product-shell.qd-home-shell .qd-product-home[da
   .qh-briefs em[data-response]{font-weight:600}
   .qh-panel-projects .qh-home-heading-row{flex-wrap:wrap}
   .qh-toolbar-modes .qh-quick-state{max-width:100%;flex-wrap:wrap}
+  @container home-toolbar (max-width:495px){
+    .qh-home-heading-row :is(h2,h2 button){font-size:18px;gap:7px}
+    .qh-panel-projects .qh-home-heading-row .qd-header-start{margin-right:2px}
+  }
+  @container home-toolbar (max-width:360px){
+    .qh-home-heading-row :is(h2,h2 button){font-size:16px;gap:5px}
+    .qh-home-heading-row h2 svg{width:22px;height:22px}
+    .qh-panel-projects .qh-toolbar-modes{order:2;flex-basis:100%}
+  }
   @container home-toolbar (max-width:665px){
     .qh-toolbar-modes:has(.qf-center) .qh-quick-state button{padding-inline:7px}
   }
@@ -211,7 +228,7 @@ html[data-workbench=desktop] .qd-product-shell.qd-home-shell .qd-product-home[da
     .qh-project-notes{min-height:209px}
     .qh-project-notes>div{height:136px;flex:none}
     .qr-agenda .qh-week button{min-height:59px}
-    .qh-home-heading-row :is(h1,h2,h2 button),.qh-project-notes h2{font-size:17px}
+    .qh-project-notes h2{font-size:17px}
     .qh-resume{display:grid;gap:0}
   }
   @media(min-width:861px) and (max-width:980px){
@@ -222,7 +239,6 @@ html[data-workbench=desktop] .qd-product-shell.qd-home-shell .qd-product-home[da
   }
   @media(max-width:540px){
     .qh-quick-state button{padding:5px 7px;font-size:12px}
-    .qh-home-heading-row :is(h1,h2,h2 button){font-size:15px}
     .qh-briefs,.qh-project-notes>div{grid-template-columns:1fr}
   }
 }

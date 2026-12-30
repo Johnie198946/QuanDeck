@@ -362,9 +362,9 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
     await refreshProjects().catch(()=>toast('请重新打开项目查看最新进展。','error'));
   }
   return <section className={'qds-start'+(compact?' compact':'')} aria-label="帮你记">
-    {!compact&&<h1><span className="qds-quill"><InkArt/></span>今天想记点什么？</h1>}
+    {!compact&&<h1><span className="qds-quill"><InkArt/></span><span>今天想<span className="qd-ink-label">记点什么</span>？</span></h1>}
     <div className="qds-prompt" data-slot="prompt-box" data-trip={discovering||undefined} {...pasted.drop}>
-      {compact&&<button type="button" className="qds-home-notes" aria-label="打开帮你记" onClick={onNotes}><InkArt/>帮你记</button>}
+      {compact&&<button type="button" className="qds-home-notes" aria-label="打开帮你记" onClick={onNotes}><InkArt/><span className="qd-ink-label">帮你记</span></button>}
       {(compact||intent===-1&&!images.length)&&<div className="qds-capture-tools">
         {compact?<><button type="button" title={name||'选择所属项目'} aria-label={'所属项目'+(name?' · '+name:'')} className="qds-inline-owner" onClick={()=>show('owner')}>
           <Icon name="folder" size={15}/>{name&&<span>{name}</span>}</button>
@@ -455,8 +455,11 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
     {!!clips.length&&<div className="qds-attached">{clips.map(c=><button type="button" key={c.id} title={'移除 '+c.title}
       onClick={()=>edit({clips:clips.filter(v=>v.id!==c.id)})}>{c.title}<Icon name="close" size={13}/></button>)}</div>}
     {!compact&&!pasted.has&&<><nav className="qds-start-options" aria-label="笔记类型">
-      {organized.map(i=><button type="button" key={options[i].label} aria-pressed={i===intent}
-        onClick={()=>choose(i)}><InkArt index={i===4?1:i+1}/><span><b>{options[i].label}</b><small>{options[i].hint}</small></span><Icon name="diagonal-arrow" size={15}/></button>)}
+      {organized.map(i=><button type="button" key={options[i].label} data-output={options[i].output}
+        aria-pressed={i===intent} onClick={()=>choose(i)}>
+        <i className="qds-option-art qr-still-life" aria-hidden="true"/>
+        <b>{options[i].label}</b><small>{options[i].hint}</small><Icon name="diagonal-arrow" size={16}/>
+      </button>)}
     </nav>
     <div className="qds-inspire-prompt">试试看{prompts.map(s=><button type="button" key={s} onClick={()=>{edit({text:s,intent:-1});field.current?.focus()}}>{s}<Icon name="diagonal-arrow" size={13}/></button>)}</div></>}
     {output&&<Organize kind={output} autoCreate={!!options[intent]?.output} scope={draft.work} clips={clips} text={value} close={()=>chooseOutput(undefined)} openNote={open} sent={reset}/>}

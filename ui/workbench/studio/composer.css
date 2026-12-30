@@ -1,12 +1,22 @@
 .qds-start{
   --qds-ease:var(--qr-in);container-type:inline-size;min-width:0;width:100%;color:var(--qr-copy);
+  --qds-ink:#354f95;--qd-marker:#ffda71;--qds-pencil-line:#e9a936;
   font:400 14px/1.55 var(--qr-studio-font)
 }
 .qd-knowledge-page .qds-start h1{
-  margin:0 0 clamp(23px,3.7vh,44px);display:flex;align-items:center;justify-content:center;gap:10px;
-  line-height:1.34;font-size:clamp(27px,2.4vw,36px);letter-spacing:-1.5px;font-weight:665;color:var(--qr-copy)
+  margin:0 0 clamp(23px,3.7vh,44px);display:flex;align-items:center;justify-content:center;gap:12px;
+  line-height:1.26;font-size:clamp(30px,2.66vw,39px);letter-spacing:-1.4px;font-weight:700;color:#202738
 }
-.qds-quill{display:flex;width:56px;transform:rotate(-5deg)}
+.qds-start h1 .qd-ink-label{color:var(--qds-ink)}
+.qds-start h1 .qd-ink-label::before{
+  inset:auto -3% .04em -2%;height:.31em;transform:rotate(-1.5deg);opacity:.96;
+  clip-path:polygon(0 47%,9% 31%,19% 21%,32% 11%,61% 4%,83% 10%,96% 22%,100% 43%,98% 64%,99% 84%,83% 65%,59% 65%,38% 75%,13% 87%,1% 100%,2% 67%)
+}
+.qds-start h1 .qd-ink-label::after{
+  content:"";position:absolute;right:1%;bottom:-.09em;height:.19em;width:57%;border-top:.05em solid var(--qds-pencil-line);
+  transform:rotate(-1.2deg);border-radius:50%;pointer-events:none;z-index:-1
+}
+.qds-quill{display:flex;width:60px;flex:none;transform:rotate(-5deg)}
 .qds-quill svg{width:100%;height:auto}
 .qds-prompt{
   background:white;border-radius:23px;border:1px solid #dededc;
@@ -56,18 +66,49 @@
 
 .qds-start-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:20px}
 .qds-start-options>button{
-  --mid:var(--qd-violet);display:flex;align-items:center;text-align:left;position:relative;gap:12px;border-radius:16px;
-  min-height:87px;padding:17px 14px;color:var(--qr-copy);background:var(--qd-violet-wash);line-height:1.35;justify-content:start;overflow:hidden;
+  --paper:#fcf5e8;--ink:#392c22;--caption:#6d5645;--arrow:#886039;
+  display:grid;grid-template-columns:max-content max-content 1fr;align-content:center;align-items:center;
+  position:relative;isolation:isolate;overflow:hidden;gap:5px 6px;min-height:96px;padding:15px 18px;
+  border-radius:16px;text-align:left;color:var(--ink);background:var(--paper);
+  outline:1px solid color-mix(in srgb,var(--arrow) 22%,transparent);outline-offset:-1px
 }
-.qds-start-options>button:nth-child(2){background:#eff4ff;--mid:var(--qd-blue)}
-.qds-start-options>button:nth-child(3){background:var(--qd-violet-soft);--mid:var(--qd-violet)}
-.qds-start-options>button:nth-child(4){background:var(--qd-soft-gradient);--mid:var(--qd-blue-deep)}
-.qds-start-options>button>svg:first-child{width:clamp(36px,3.25vw,50px);height:auto}
-.qds-start-options>button>svg:last-child{position:absolute;top:12px;right:11px;color:var(--mid);opacity:.76}
-.qds-start-options>button:is(:hover,:focus-visible,[aria-pressed=true]){box-shadow:0 0 0 1px color-mix(in srgb,var(--mid) 35%,transparent) inset}
-.qds-start-options b,.qds-start-options small{display:block}
-.qds-start-options b{font-size:15px;font-weight:640;letter-spacing:-.14px}
-.qds-start-options small{font-size:12px;margin-top:5px;color:#65635f}
+.qds-start-options>[data-output=travel]{
+  --paper:#edf6fc;--ink:#1c3b59;--caption:#47637b;--arrow:#325e91;--desk-x:0%;--desk-y:100%
+}
+.qds-start-options>[data-output=briefing]{
+  --paper:#eef1fb;--ink:#283655;--caption:#525e7f;--arrow:#4d6192;--desk-x:100%
+}
+.qds-start-options>[data-output=management]{
+  --paper:#fbf2e9;--ink:#422f2a;--caption:#74594a;--arrow:#926149;--desk-x:0%
+}
+.qds-start-options .qds-option-art{
+  position:absolute;inset:0 0 0 auto;width:min(56%,174px);z-index:-1;--qr-cover-bg:transparent;
+  mix-blend-mode:multiply;mask-image:linear-gradient(90deg,transparent,#0002 14%,#000b 41%,#000 64%)
+}
+.qds-start-options>[data-output=travel] .qds-option-art{
+  --qr-cover-top:0;width:min(51%,166px);mask-image:linear-gradient(90deg,transparent,#0007 16%,#000 34%)
+}
+/* Anchor the lighthouse to the top of the square illustration even in wide, short cards. */
+.qds-start-options>[data-output=travel] .qds-option-art::before{translate:0 47%}
+.qds-start-options>:is([data-output=briefing],[data-output=management]) .qds-option-art{width:min(51%,168px)}
+.qds-start-options b{font-size:16px;font-weight:680;letter-spacing:-.18px;line-height:1.43}
+.qds-start-options small{grid-column:1/-1;grid-row:2;font-size:12px;line-height:1.48;font-weight:450;color:var(--caption)}
+.qds-start-options button>svg{grid-column:2;grid-row:1;color:var(--arrow)}
+.qds-start-options button:hover{outline-color:var(--arrow);box-shadow:0 5px 13px rgb(34 48 79 / 9%)}
+.qds-start-options button[aria-pressed=true]{outline:2px solid var(--arrow);outline-offset:-2px}
+.qds-start-options button:focus-visible{outline:2px solid var(--qd-focus);outline-offset:3px}
+@media(prefers-reduced-motion:no-preference){
+  html:not([data-motion=reduced]) .qds-start-options>button{
+    transition:translate var(--qd-t-state) ease-out,box-shadow var(--qd-t-state) ease-out;
+    &:hover{translate:0 -2px}
+    &:active{translate:0 0}
+  }
+}
+@media(forced-colors:active){
+  .qds-start-options .qds-option-art{display:none}
+  .qds-start-options button{outline-color:ButtonText}
+  .qds-start-options button[aria-pressed=true],.qds-start-options button:focus-visible{outline-color:Highlight}
+}
 .qds-inspire-prompt,.qds-attached{display:flex;align-items:center;gap:7px;margin-top:14px;min-height:32px;color:#858482;font-size:13px;line-height:1.5;flex-wrap:wrap}
 .qds-inspire-prompt button,.qds-attached button{display:flex;align-items:center;gap:7px;border-radius:23px;color:#656463;padding:7px 10px;background:#f7f7f6;font-size:13px;line-height:1.35}
 .qds-inspire-prompt button:hover,.qds-attached button:hover{background:#f1f1ee;color:#21211e}
@@ -83,8 +124,8 @@ dialog.qds-add-source[open]{width:min(430px,93vw);padding:22px}
   box-shadow:0 1px 3px #29211902;border-color:var(--qr-hairline);
 }
 .qds-start.compact .qds-prompt:focus-within{border-color:#c1bfba;box-shadow:0 3px 9px #19181107}
-.qds-prompt>.qds-home-notes{display:inline-flex;background:none;color:inherit;align-items:center;gap:7px;flex:none;font-size:19px;letter-spacing:-.65px;font-weight:615;line-height:1.45;padding:2px 15px 2px 0;border-right:1px solid var(--qr-hairline)}
-.qds-prompt>.qds-home-notes svg{width:31px;height:28px}
+.qds-prompt>.qds-home-notes{display:inline-flex;background:none;color:#222c44;align-items:center;gap:7px;flex:none;font-size:20px;letter-spacing:-.45px;font-weight:710;line-height:1.38;padding:0 17px 0 0;border-right:1px solid var(--qr-hairline)}
+.qds-prompt>.qds-home-notes svg{width:35px;height:31px}
 .qds-start.compact .qds-prompt textarea{flex:1;width:auto;min-height:28px;line-height:24px;max-height:112px;font-size:15px;padding:2px 3px}
 .qds-start.compact .qds-actions{margin-top:0;gap:7px}
 
@@ -95,9 +136,14 @@ dialog.qds-add-source[open]{width:min(430px,93vw);padding:22px}
 
 
 }
+@container (808px <= width <= 990px) or (max-width:600px){
+ .qds-start-options>button{min-height:84px;padding:12px 10px;gap:4px}
+ .qds-start-options b{font-size:14px}
+ .qds-start-options small{font-size:11px}
+ .qds-start-options>button:not([data-output=travel]) .qds-option-art{mask-image:linear-gradient(90deg,transparent 8%,#0002 28%,#000c 65%,#000 90%)}
+}
 @container (max-width:807px){
  .qds-start-options{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
- .qds-start-options>button{min-height:74px;padding:12px 16px}
 }
 @container (max-width:600px){
 
@@ -106,27 +152,31 @@ dialog.qds-add-source[open]{width:min(430px,93vw);padding:22px}
  .qds-start .qds-prompt button.qds-action:not(.qds-attach),.qds-start.compact .qds-actions button.qds-action:not(.qds-attach){padding:0 7px;font-size:12px}
  .qds-start .qds-prompt .qr-primary-action{font-size:14px;min-width:0;gap:6px;padding-inline:10px}
  .qds-start.compact .qds-actions .qr-primary-action{font-size:13px;min-width:0;gap:4px;padding-inline:10px}
- .qd-knowledge-page .qds-start h1{font-size:25px;letter-spacing:-.5px;justify-content:flex-start;margin:3px 0 22px;gap:8px}
+ .qd-knowledge-page .qds-start h1{font-size:clamp(21px,6.5cqw,28px);letter-spacing:-.5px;justify-content:flex-start;margin:3px 0 22px;gap:6px}
+ .qds-prompt>.qds-home-notes{font-size:17px;gap:5px;padding-right:9px}
  .qds-start:not(.compact) .qds-prompt{padding:15px 11px 11px;border-radius:18px}
  .qds-start:not(.compact) .qds-prompt .qds-actions{gap:4px}
  .qds-start:not(.compact) .qds-prompt .qr-primary-action{gap:5px}
  .qds-start:not(.compact) .qds-prompt textarea{font-size:16px;min-height:70px;padding:0 5px}
  .qds-start:not(.compact) .qds-prompt button.qds-action:not(.qds-attach){font-size:13px}
- .qds-quill{width:41px}
+ .qds-quill{width:38px}
  .qds-start:not(.compact) .qds-put>svg:first-child{display:none}
  .qds-inspire-prompt{gap:5px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;white-space:nowrap;flex-wrap:nowrap}
  .qds-inspire-prompt button{font-size:12px;flex:none;padding:6px 9px}
  .qds-start-options{margin-top:15px}
- .qds-start-options>button>svg:first-child{width:30px}
-
- .qds-start-options>button{padding:11px 10px;gap:9px}
- .qds-start-options b{font-size:14px}
- .qds-start-options small{font-size:11px;margin-top:3px}
- .qds-start-options>button>svg:last-child{display:none}
+ .qds-start-options>button{min-height:80px;padding:11px}
+}
+@container (min-width:329px) and (max-width:420px){
+ .qds-start-options>button>svg{display:none}
+ .qds-start-options .qds-option-art{opacity:.68}
+}
+@container (max-width:328px){
+ .qds-start-options{grid-template-columns:1fr}
+ .qds-start-options>button{min-height:74px;padding-inline:15px}
+ .qds-start-options small{font-size:12px}
 }
 @container (max-width:398px){
  .qds-start .qds-prompt .qds-actions button.qds-action:not(.qds-attach)>svg{display:none}
- .qds-start-options>button>svg:first-child{width:27px}
  .qds-start.compact .qds-prompt{padding:10px}
 }
 

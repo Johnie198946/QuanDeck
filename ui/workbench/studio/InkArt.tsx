@@ -2,14 +2,14 @@ import './ink-motion.css';
 
 // The five small pen-and-ink illustrations belong to the QuanDeck composer.
 const art=[
-  <svg width="60" height="46" viewBox="0 0 66 52" fill="none" aria-hidden="true"><g stroke="#1f2221" strokeLinecap="round" strokeLinejoin="round">
-      <path className="qds-ink-line" pathLength="1" d="M6 35c17-11 34-14 24-6-5 4-21 12-21 15 0 4 20-7 29-8" strokeWidth="2.1"/><g className="qds-ink-pen"><g transform="translate(33 38) rotate(-53)">
-      <path d="M-2 0l10-4.9h29c3 0 3 9.8 0 9.8H8Z" fill="var(--qd-violet-line)" strokeWidth="1.8"/>
+  <svg width="60" height="46" viewBox="0 0 66 52" fill="none" aria-hidden="true"><g stroke="var(--qd-blue-ink)" strokeLinecap="round" strokeLinejoin="round">
+      <path className="qds-ink-line" pathLength="1" d="M6 35c17-11 34-14 24-6-5 4-21 12-21 15 0 4 20-7 29-8" stroke="var(--qds-ink)" strokeWidth="2.45"/><g className="qds-ink-pen"><g transform="translate(33 38) rotate(-53)">
+      <path d="M-2 0l10-4.9h29c3 0 3 9.8 0 9.8H8Z" fill="var(--qd-marker)" strokeWidth="1.8"/>
       <path d="M9-4.9l-3 9.1-8-4Z" fill="white" strokeWidth="1.4"/>
       <path d="M3-2.5 2 2-2 0Z" fill="#181a19"/>
-      <path d="M32-4.9h5q4 0 4 4.9t-4 4.9h-5Z" fill="#232422" strokeWidth="1.7"/>
+      <path d="M32-4.9h5q4 0 4 4.9t-4 4.9h-5Z" fill="var(--qd-blue-ink)" strokeWidth="1.7"/>
       <path d="M29-4v8M12 1h14" strokeWidth="1.1"/></g></g></g>
-      <path className="qds-ink-rule" pathLength="1" d="M5 47c8-3 27-5 40-3" stroke="var(--qd-violet-mist)" strokeWidth="2.5" strokeLinecap="round"/></svg>,
+      <path className="qds-ink-rule" pathLength="1" d="M5 47c8-3 27-5 40-3" stroke="var(--qds-pencil-line)" strokeWidth="3.3" strokeLinecap="round"/></svg>,
   <svg width="41" height="41" viewBox="0 0 42 42" fill="none" stroke="#252723" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
       <path fill="#fff" d="M10 6h20a3 3 0 0 1 3 3v25H10Z"/>
       <path d="M9 10h4m-4 5h4m-4 5h4m-4 5h4m4-12h10m-10 5h6"/>

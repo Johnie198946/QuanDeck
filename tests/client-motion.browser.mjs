@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 
 // Exercise only the local browser profile. No native bridge, real projects or connected tools.
-const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const url = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
-const browser = await chromium.launch({headless:true, channel:'chrome'});
-const context = await browser.newContext({viewport:{width:1440, height:900}, reducedMotion:'no-preference', locale:'zh-CN'});
+assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/);
+await withIsolatedPage({viewport:{width:1440, height:900}, reducedMotion:'no-preference', locale:'zh-CN'}, async page => {
+const context = page.context();
+await context.route('**/*', route => new URL(route.request().url()).origin === url ? route.continue() : route.abort());
 const errors = [];
+page.on('pageerror', e => errors.push(e.message));
 context.on('page', page => page.on('pageerror', e => errors.push(e.message)));
 await context.addInitScript(() => {
   // Observe rendered frames instead of calling the production motion helpers.
@@ -32,7 +35,6 @@ await context.addInitScript(() => {
   }
   requestAnimationFrame(sample);
 });
-const page = await context.newPage();
 page.setDefaultTimeout(10000);
 const button = name => page.getByRole('button', {name, exact:true}).first();
 const tab = name => page.getByRole('tab', {name, exact:true});
@@ -112,13 +114,19 @@ try {
   await saw('qds-signature');
   await saw('qds-ink-trace');
   const cards = page.locator('.qds-start-options button');
-  for (const [i, name] of ['qds-data-rise','qds-pin-land','translate','qds-pencil-write'].entries()) {
+  for (const card of await cards.all()) {
     await clear();
-    await cards.nth(i).hover();
-    await saw(name, i === 2 ? 'qds-ink-slice' : '');
+    await card.hover();
+    await saw('transform', 'qds-option-art');
   }
   await click('整理成');
-  await page.locator('[popover]:popover-open').first().waitFor();
+  const picker = page.locator('.qds-output-picker:popover-open');
+  await picker.waitFor();
+  for (const [i, name] of ['qds-data-rise','qds-pin-land','translate','qds-pencil-write'].entries()) {
+    await clear();
+    await picker.getByRole('button').nth(i).hover();
+    await saw(name, i === 2 ? 'qds-ink-slice' : '');
+  }
   await press('Escape');
   await click('笔记库');
   await saw('qd-change-page','qr-library-page');
@@ -326,6 +334,5 @@ try {
 } catch (error) {
   console.error('Last animation frames', (await frames()).slice(-12), errors);
   throw error;
-} finally {
-  await browser.close();
 }
+});

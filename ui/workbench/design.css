@@ -211,17 +211,28 @@ html[data-workbench="desktop"] :is(.qd-home-shell,.qd-notes-shell:has(.qr-librar
   top: var(--review-actions-y, auto) !important;
 }
 
+/* A short marker stroke behind the title. The stroke isn't a control or status. */
+.qd-ink-label{position:relative;isolation:isolate;display:inline-block;white-space:nowrap}
+.qd-ink-label::before{
+  content:"";position:absolute;pointer-events:none;z-index:-1;inset:auto -5% .13em -4%;height:.48em;
+  background:var(--qd-marker);opacity:.88;transform:rotate(-2deg);
+  clip-path:polygon(1% 25%,15% 13%,32% 9%,58% 4%,83% 4%,97% 9%,100% 25%,99% 43%,100% 65%,97% 86%,84% 80%,61% 83%,37% 87%,15% 93%,0 100%,1% 76%,0 56%);
+}
+@media(forced-colors:active){
+  .qd-ink-label::before,.qd-ink-label::after{display:none}
+}
+
 /* Six original, square watercolours in a three-by-two sheet. Never use
    them as sourced destination photos. */
 :is(.qr-still-life,.qr-ink-cards li[data-art] .qd-note-thumbnail:not(.has-picture)){
-  overflow:hidden;pointer-events:none;background:var(--qd-violet-wash);
+  overflow:hidden;pointer-events:none;background:var(--qr-cover-bg,var(--qd-violet-wash));
 }
 /* Library covers are always landscape. Only the free-form project artwork
    needs a size container to fit the longer of its two dimensions. */
 .qh-project-art.qr-still-life{container-type:size;--qr-cover-edge:max(103.5cqw,103.5cqh)}
 .qr-ink-cards li[data-art] .qd-note-thumbnail:not(.has-picture){position:relative}
 :is(.qr-still-life,.qr-ink-cards li[data-art] .qd-note-thumbnail:not(.has-picture))::before{
-  content:"";position:absolute;width:var(--qr-cover-edge,103.5%);aspect-ratio:1;top:50%;left:50%;
+  content:"";position:absolute;width:var(--qr-cover-edge,103.5%);aspect-ratio:1;top:var(--qr-cover-top,50%);left:50%;
   transform:translate(-50%,-50%);background-image:url("../../src/assets/studio-covers.png");background-size:300% 200%;
   background-position:var(--desk-x,50%) var(--desk-y,0%);transition:transform .34s;
 }

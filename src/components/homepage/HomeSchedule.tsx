@@ -427,7 +427,7 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
   return <section ref={panel} className='qh-schedule qh-panel qr-agenda' aria-label="日程" data-empty={ready && !error && !showResults && !total && !monthReport && !otherDrafts.length || undefined} inert={inactive}>
     <HomePanelToolbar heading={<Heading>
       <Icon name={showResults ? 'box' : 'calendar'} size={19}/>
-      <span>{compact?'我的日程':showResults ? '成果库' : isToday ? '今天的日程' : date === nextDate(today) ? '明天的日程' : '当天的日程'}</span>
+      <span className={compact?'qd-ink-label':undefined}>{compact?'我的日程':showResults ? '成果库' : isToday ? '今天的日程' : date === nextDate(today) ? '明天的日程' : '当天的日程'}</span>
     </Heading>} label="日程视图"
       views={[{value:'agenda',label:'日程'}, {value:'results',label:'成果库',count:resultCount}]}
       value={showResults ? 'results' : 'agenda'} select={view => setShowResults(view === 'results')}

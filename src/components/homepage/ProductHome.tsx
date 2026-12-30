@@ -176,7 +176,7 @@ export function ProductHome({ onManageAgents, onNotes, onProjects,agendaVisit,re
           inert={!!expanded && expanded !== 'projects'}>
           <HomeProjects key={taskListRevision} initialView={taskView}
             heading={<h2><button type="button" aria-expanded={expanded === 'projects'} onClick={() => toggle('projects')}>
-              <Icon name="check-square" size={19}/>{expanded?'任务管理':'项目任务'}
+              <Icon name="check-square" size={19}/>{expanded?'任务管理':<span className="qd-ink-label">项目任务</span>}
             </button></h2>} expandControl={expandButton('projects', '任务管理')}
             onOpenMonitor={onOpenMonitor} taskFocus={taskFocus} focusAgenda={focusAgenda} onAgendaFocused={() => setFocusAgenda(undefined)} onOpenSchedule={openSchedule} {...boardData} onOpenNote={onOpenNoteTodo} onOpenBoardTask={onOpenBoardTask} onCreateTask={project=>setTaskDialog({project})} onOpenProject={onOpenProject} onCreateProject={onCreateProject} expanded={expanded === 'projects'}/>
         </section>

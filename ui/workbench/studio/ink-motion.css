@@ -38,7 +38,7 @@
       }
       & .qds-ink-rule { animation-duration: 210ms; animation-delay: 400ms; }
     }
-    & .qds-start-options {
+    & .qds-output-picker {
       & .qds-ink-pin, & .qds-pencil, & .qds-ink-bars path {
         transform-box: fill-box;
         transform-origin: center bottom;
