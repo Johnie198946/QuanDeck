@@ -94,6 +94,96 @@ await withIsolatedPage({viewport:{width:1440,height:880},timezoneId:'Asia/Shangh
   await select.selectOption('');
   await save();
   assert.deepEqual(await read(),{link:null,deps:[],manual:'complete'});
+
+  // The note may supply an initial deadline. Clear it before using the weekly range picker.
+  await page.setViewportSize({width:1440,height:880});
+  await open();
+  const button=name=>dialog.getByRole('button',{name,exact:true});
+  const days=dialog.locator('.qsb-week [data-date]');
+  const dates=()=>days.evaluateAll(nodes=>nodes.map(node=>node.dataset.date));
+  const priority=name=>dialog.getByRole('radio',{name,exact:true});
+  const milestone=dialog.getByRole('checkbox',{name:'设为项目里程碑',exact:true});
+  const readPlan=()=>page.evaluate(async task=>{
+    const snapshot=await window.noteDispatchStore.load();
+    const {start,end,priority,milestone}=snapshot.projectPlanning?.tasks[task]??{};
+    return {start,end,priority,milestone:!!milestone};
+  },ids.task);
+  const original=await readPlan();
+  for(const label of ['开始日期','结束日期']){
+    const clear=button('清除'+label);
+    if(await clear.count())await clear.click();
+    assert.match(await button(label).innerText(),/选择日期/);
+  }
+  await button('本周').click();
+  const current=await dates();
+  assert.equal(current.length,7);
+  assert.equal(new Date(current[0]).getUTCDay(),1);
+  assert.equal(await dialog.locator('.qsb-week [aria-current="date"]').count(),1);
+  const shifted=n=>current.map(day=>new Date(Date.parse(day)+n*86400000).toISOString().slice(0,10));
+  await button('上一周').press('Enter');
+  assert.deepEqual(await dates(),shifted(-7));
+  await button('本周').click();
+  assert.deepEqual(await dates(),current);
+  await button('下一周').click();
+  const next=await dates();
+  assert.deepEqual(next,shifted(7));
+  await days.first().click();
+  assert.ok((await button('开始日期').innerText()).includes(next[0]));
+  await days.nth(3).hover();
+  assert.equal(await days.nth(2).evaluate(day=>getComputedStyle(day,'::before').content),'""');
+  assert.equal(await days.nth(2).getAttribute('aria-pressed'),'false','hover does not select');
+  assert.match(await button('结束日期').innerText(),/选择日期/);
+  await days.nth(3).click();
+  const checkRange=async()=>{
+    assert.ok((await button('开始日期').innerText()).includes(next[0]));
+    assert.ok((await button('结束日期').innerText()).includes(next[3]));
+    assert.equal(await dialog.locator('.qsb-duration').innerText(),'4 天');
+    assert.deepEqual(await days.evaluateAll(nodes=>nodes.filter(node=>node.getAttribute('aria-pressed')==='true')
+      .map(node=>node.dataset.date)),next.slice(0,4));
+  };
+  await checkRange();
+  for(const label of ['开始日期','结束日期']){
+    await button(label).click();
+    const month=page.locator('dialog.qr-board-calendar:modal');
+    await month.locator('button[data-day]:enabled:not([aria-pressed=true])').first().click();
+    await month.getByRole('button',{name:'取消',exact:true}).click();
+    await month.waitFor({state:'hidden'});
+    assert(await button(label).evaluate(node=>node===document.activeElement));
+    await checkRange();
+  }
+  for(const label of ['未设置','P0','P1','P2','P3','P4','P5']){
+    assert.equal(await priority(label).count(),1);
+  }
+  await dialog.getByText('P1',{exact:true}).click();
+  assert(await priority('P1').isChecked());
+  await dialog.getByText('设为项目里程碑',{exact:true}).click();
+  assert(await milestone.isChecked());
+  assert.deepEqual(await readPlan(),original,'draft changes must not reach the project before save');
+  await page.mouse.move(1,1);
+  await page.evaluate(()=>document.fonts.ready);
+  await dialog.screenshot({path:join(out,'schedule-range.png'),animations:'disabled'});
+  await page.setViewportSize({width:390,height:760});
+  await checkRange();
+  assert.deepEqual(await dialog.evaluate(root=>[root,...root.querySelectorAll('.qh-task-fields,.qsb-plan-dates,.qsb-week,.qsb-priorities,footer')]
+    .filter(node=>node.scrollWidth>node.clientWidth+1).map(node=>node.className||node.tagName)),[]);
+  await dialog.screenshot({path:join(out,'schedule-range-narrow.png'),animations:'disabled'});
+  await save();
+  const expected={start:next[0],end:next[3],priority:'P1',milestone:true};
+  assert.deepEqual(await readPlan(),expected);
+  await page.setViewportSize({width:1440,height:880});
+  await open();
+  await checkRange();
+  assert(await priority('P1').isChecked());
+  assert(await milestone.isChecked());
+  await button('清除结束日期').click();
+  await dialog.getByText('未设置',{exact:true}).click();
+  await dialog.getByText('设为项目里程碑',{exact:true}).click();
+  assert(await priority('未设置').isChecked());
+  assert(!await milestone.isChecked());
+  await button('取消').click();
+  await dialog.waitFor({state:'hidden'});
+  assert.deepEqual(await readPlan(),expected,'cancel must keep the last saved range, priority and milestone');
+  assert.deepEqual(await read(),{link:null,deps:[],manual:'complete'});
   assert.deepEqual(errors,[]);
-  console.log('PASS project schedule history · note task, keyboard, pointer, cancel, save, reload, narrow window and unlink');
+  console.log('PASS project schedule history, week navigation, date range, month picker, priority, milestone, cancel, save, reload, narrow window and unlink');
 });
