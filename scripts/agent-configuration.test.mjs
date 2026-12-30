@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 const require = createRequire(import.meta.url);
 const dir = mkdtempSync(path.join(tmpdir(), 'quandeck-config-test-'));
-execFileSync(process.execPath, [require.resolve('typescript/bin/tsc'), 'src/integration/configuredAgents.ts', 'src/integration/connectionDiagnostics.ts', '--rootDir', '.', '--outDir', dir, '--module', 'commonjs', '--target', 'ES2022', '--lib', 'ES2022,DOM', '--skipLibCheck']);
+execFileSync(process.execPath, [require.resolve('typescript/bin/tsc'), 'src/integration/configuredAgents.ts', 'src/integration/connectionDiagnostics.ts',
+  'src/integration/travelQuery.d.ts', '--resolveJsonModule', '--esModuleInterop', '--rootDir', '.', '--outDir', dir, '--module', 'commonjs', '--target', 'ES2022', '--lib', 'ES2022,DOM', '--skipLibCheck']);
 mkdirSync(path.join(dir, 'node_modules'));
 symlinkSync(path.dirname(require.resolve('react/package.json')), path.join(dir, 'node_modules/react'));
 const { applicationAgentEntries, persistAgentConfiguration, getConfiguredAgents, removeConfiguredAgent, replaceConfiguredAgentConnection, restoreConfiguredAgentConnection, CONFIGURED_AGENTS_KEY } = require(path.join(dir, 'src/integration/configuredAgents.js'));

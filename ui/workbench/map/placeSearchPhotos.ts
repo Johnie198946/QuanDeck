@@ -22,6 +22,14 @@ const thumbnails=import.meta.glob<string>('./landmarks/*.jpg',{eager:true,import
 const bundledPhotos=new Set([mosqueUrl,...Object.values(thumbnails)]);
 export const packagedPhoto=(url:string)=>bundledPhotos.has(url);
 const names=new Map(photos.flatMap(p=>[p.label,...p.aliases].map(name=>[normal(name),p] as const)));
+// Name and municipality have already been matched to a unique subject.
+// Coordinates, when present, must still agree with that landmark.
+export function subjectPhoto(name:string,point:{lat?:number;lon?:number}){
+  const photo=names.get(normal(name));
+  if(!photo)return;
+  const pinned=point.lat!=null||point.lon!=null;
+  return landmarkPhoto(pinned?{label:name,lat:point.lat,lon:point.lon}:photo);
+}
 export function landmarkPhoto(place:ReadingPlace):PlacePhoto|undefined {
   const photo=names.get(normal(place.label));
   if(photo && distance(place,photo.lat,photo.lon)<.014){

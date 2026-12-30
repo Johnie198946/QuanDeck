@@ -5,7 +5,7 @@ import {lookupStops} from './travel-search.mjs';
 import {readPlaceGroups} from './travel-place-groups.mjs';
 import {placeCommands} from './travel-place-command.mjs';
 import {placeReadIssue,TravelPageTimeout} from './online-client.mjs';
-import {areaOf,atlasLabel,broad,normalizeScope,publicAreas,requestedArea,samePrefecturalStop,stopName} from './travel-query.mjs';
+import {alongRouteIdeas,areaOf,atlasLabel,broad,normalizeScope,publicAreas,requestedArea,samePrefecturalStop,stopName} from './travel-query.mjs';
 import {publicName} from './travel-locations.mjs';
 
 // These are ceilings on optional I/O, never deadlines for an Agent answer.
@@ -35,7 +35,7 @@ export function supplementPlaces(result,batch,{onlyStops=false,cloudFirst=false,
   const shape=result.shape,cloud=batch.shape;
   const used=new Set(),ids=new Map(),places=[],profiles=[];
   const add=(row,profile)=>{places.push(row);profiles.push(profile)};
-  const take=(verified,old,fit)=>{
+  const take=(verified,old,fit,agentId)=>{
     const id=old?.[0]??verified[0];
     const row=old?[...old]:[...verified];
     const source=cloud.profiles.find(p=>p.id===verified[0]);
@@ -43,6 +43,7 @@ export function supplementPlaces(result,batch,{onlyStops=false,cloudFirst=false,
     const profile={...source,id,...fit&&{fit}};
     add(row,profile);
     ids.set(verified[0],id);
+    if(result.routePicks&&cloudFirst&&agentId)result.routePicks=result.routePicks.map(key=>key===agentId?id:key);
     used.add(verified[0]);
   };
   for(const row of shape.places){
@@ -57,15 +58,16 @@ export function supplementPlaces(result,batch,{onlyStops=false,cloudFirst=false,
       if(onlyStops)add(row,profile);
       continue;
     }
-    take(verified,cloudFirst?undefined:row,profile?.fit);
+    take(verified,cloudFirst?undefined:row,profile?.fit,row[0]);
   }
   if(!onlyStops)for(const row of cloud.places){
-    if(!keepOrder&&places.length>=36)break;
+    if((!keepOrder||result.routePicks)&&places.length>=36)break;
     if(!used.has(row[0]))take(row);
   }
   if(!used.size)return 0;
   if(keepOrder&&cloudFirst){
-    // Once visible, a card keeps both its ordinal and its provider reference.
+    // The receipt keeps stable provider references and arrival order.
+    // A route recommendation has a separate presentation order.
     const order=new Map(cloud.places.map(([id],i)=>[id,i]));
     const pairs=places.map((row,i)=>({row,profile:profiles[i]}));
     pairs.sort((a,b)=>(order.get(a.row[0])??Infinity)-(order.get(b.row[0])??Infinity));
@@ -246,7 +248,8 @@ export async function agentFirst(input,options,generate,web=false){
   if(!options.current(input.noteId,input.revision,true))throw Error('旅行条件已更新，请按最新条件继续。');
   const scope=discovery||publicTrip&&{question:input.question,catalog:publicTrip.catalog};
   const commands=placeCommands(scope);
-  const guide=[route?.days&&'如果本轮在排路线，按本趟 '+route.days+' 天给出顺序，地点卡用 D1、D2 等对应每一天。',
+  const along=alongRouteIdeas(input.question);
+  const guide=[along&&'沿途推荐时，正文、表格和分城市清单里建议游览的每个地点，都须在 picks 中按首次推荐顺序各列一次。不要只列途经城市或挑几个示例。多站线路可用一条 places.v1 指令同时列出本轮可选的沿线地区。仅作为备选的景点不标天序，不改变原行程。',route?.days&&'如果本轮在排路线，按本趟 '+route.days+' 天给出顺序，地点卡用 D1、D2 等对应每一天。',
     discovery?.more&&'延续上一轮问题「'+discovery.question+'」，避开已有地点。'].filter(Boolean).join('\n');
   let decision,page,extra,publication=false,visible=false,finished=false,closed=false;
   let grouped=false,agentResult;
@@ -329,6 +332,7 @@ export async function agentFirst(input,options,generate,web=false){
     signal.throwIfAborted();
     if(!options.current(input.noteId,input.revision))throw Error('旅行条件已更新，请按最新条件继续。');
     if(result.followUp||decision?.kind==='answer')return result;
+    if(along)result.routePicks=result.shape.places.map(row=>row[0]);
     const {shape}=result;
     const itinerary=decision?.kind==='route'||!decision&&!!route?.days;
     if(result.review?.left.some(issue=>issue.kind==='backtrack'))return result;

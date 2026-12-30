@@ -1,6 +1,7 @@
 import {ChatAgent,useChatConnection} from '../../../src/components/chat/ChatAgent';
 import {PlaceTime} from './TimeRail';
 import {useFollowing} from '../worknote/FollowContext';
+import {routeLeaders} from '../../../src/data/tripRouteCards';
 import {tripShare} from '../../../src/data/tripCatalog';
 import {mapShareOnly} from '../../../src/data/tripPlaceCapture';
 import {WrittenQuestion} from '../../../src/components/runtime/QuestionSteps';
@@ -240,11 +241,12 @@ function PreviousIdeas({question}:{question:string}){
 function Responses({result,turn}:{result:StudioResult;turn:StudioTurn}){
   const {places,studio}=useStudio();
   const s=result.shape;
-  const ideas=isPlaceRecommendation(turn);
+  const leaders=routeLeaders(places,turn);
+  const ideas=!!leaders.length||isPlaceRecommendation(turn);
   const latest=ideas&&studio.turns.at(-1)?.id===result.requestId;
   const found=resultPlaces(result);
   const options=turn.dialogue||result.catalog?.search?found:turn.mode==='consult'||ideas?discoveryOrder(found,turn.question):found;
-  const matches=options.map(place=>places.find(p=>p.capture?.parent&&p.key===place.key&&p.turn===place.turn)||findVenue(places,place)||place)
+  const matches=[...leaders,...options.map(place=>places.find(p=>p.capture?.parent&&p.key===place.key&&p.turn===place.turn)||findVenue(places,place)||place)]
     .filter((p,i,all)=>all.findIndex(x=>x.key===p.key)===i);
   return <>
     {matches.length>0&&<div className="qds-suggestions" data-capsules={studio.kind==='travel'&&matches.length>=3||undefined}>

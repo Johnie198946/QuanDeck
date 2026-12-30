@@ -1,6 +1,7 @@
 // The optional live path uses only the desktop's public catalogue search and
 // content-addressed image reader. No sign-in, contribution or map API key.
 import {strict as assert} from 'node:assert';
+import {openWorkspace} from './fixtures/workspace-ready.mjs';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
@@ -64,7 +65,7 @@ await withIsolatedPage({viewport:{width:1400,height:930},locale:'zh-CN',reducedM
       return data;
     });
     await installTravelRenderer(page,key,shape,{publicTiles});
-    await page.goto(origin,{timeout:60000});
+    await openWorkspace(page,origin);
     const start=page.getByLabel('写下想法',{exact:true});
     await start.fill('我想去日本');await start.press('Enter');
     await page.getByText('可以先选城市，再安排到访时间。',{exact:false}).first().waitFor();

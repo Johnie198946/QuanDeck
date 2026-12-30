@@ -1,6 +1,7 @@
 // Real travel chat, store and native orchestration. The only providers are
 // local fixtures, with deliberately opposite first-response orders.
 import assert from 'node:assert/strict';
+import {openWorkspace} from './fixtures/workspace-ready.mjs';
 import {setTimeout as delay} from 'node:timers/promises';
 import {composeStudio} from '../desktop/app/travel-studio.mjs';
 import {batches} from './fixtures/atlas/publications.mjs';
@@ -100,7 +101,7 @@ await withBrowser(async newPage=>{
           travelPicture:async()=>'',composeStudio:input=>window.composeFixture(input)
         };
       },key);
-      await page.goto(origin);
+      await openWorkspace(page,origin);
       await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你记',exact:true}).click();
       await page.getByLabel('写下想法',{exact:true}).fill('我过年想去日本');
       await page.getByRole('button',{name:'一起梳理',exact:true}).click();

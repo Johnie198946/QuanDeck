@@ -26,6 +26,7 @@ const cloud=(search)=>({discovery:{question,area:'日本',catalog:{search}}});
 
 test('preferences and transfer questions cannot authorize a recommendation, even from streamed Agent cards',async()=>{
   for(const q of ['我过年想去日本，留两晚看雪和泡温泉','我想住车站附近','我喜欢京都周边的温泉',
+    '从车站到游览路线怎么走？','只问交通，游览路线怎么走？','不用推荐，游览路线怎么走？',
     '从机场怎么走到车站？','路线是我自己定的，能赶上末班吗？','我喜欢适合小孩的地方',
     '帮我看看从机场到车站的路线怎么走','仅记录，不要推荐地点，岐阜游览路线怎么走？',
     '先别推荐，我有自己的安排','我没让你推荐，不需要给我景点','他说“推荐一下”，这里只是转述']){
@@ -740,4 +741,62 @@ test('stopped groups cannot publish a later batch after cancellation or a change
     await assert.rejects(job);
     assert.deepEqual(events,[]);
   }
+});
+
+test('a circuit uses independent four-key reads only after a matching instruction, keeping Agent picks regardless of page order',async()=>{
+  const question='之前你推荐的路线不对。时间改到下周，走大阪-京都-金泽-高山-下吕-名古屋-大阪环线，看看沿线推荐。';
+  const marker='[[qd:places.v1|大阪、京都、金泽、高山、下吕、名古屋|all]]\n';
+  const sent=[],events=[];
+  const choices=[['长町武家屋敷迹','沿着土墙小路散步','日本·金泽','街区'],['兼六园','参观庭园','日本·金泽','公园']];
+  const result=await composeStudio(input({question}),options(async(req,progress)=>{
+    assert.match(req.prompt,/大阪、京都、金泽、飞驒高山、下吕、名古屋/);
+    assert.match(req.prompt,/首次推荐顺序/);
+    assert(req.prompt.includes(question));
+    assert.deepEqual(sent,[]);
+    progress({text:marker});
+    await tick();await tick();
+    const lead='金泽留时间走长町武家屋敷迹和兼六园。';
+    return receipt(req,marker+lead+'\n'+fence+'quandeck-travel\n'+JSON.stringify({area:'日本',picks:choices})+'\n'+fence);
+  },groups(question,keys=>{
+    sent.push(keys);
+    return {items:[]};
+  },e=>{if(e.preview)events.push(e.preview)})));
+  assert.deepEqual(sent.slice(0,2).map(keys=>keys.length),[4,2]);
+  assert.equal(new Set(sent.slice(0,2).flat()).size,6);
+  // Empty pages permit the existing exact pass, but only for registered names.
+  assert.deepEqual(sent.slice(2),[[publicKey('name','兼六园')]]);
+  assert(sent.flat().every(key=>/^[a-f0-9]{64}$/.test(key)));
+  assert.deepEqual(result.routePicks.map(id=>result.shape.places.find(row=>row[0]===id)?.[1]),choices.map(row=>row[0]));
+  assert(events.some(e=>e.routePicks?.length===2));
+});
+
+test('a full early region page cannot push the Agent choices past the receipt ceiling',async()=>{
+  const {supplementPlaces}=await import('./app/travel-agent-first.mjs');
+  const shape=(prefix,names)=>({places:names.map((name,i)=>[prefix+i,name,'日本·金泽','景点','','',name]),
+    profiles:names.map((_,i)=>({id:prefix+i})),sources:[]});
+  const expected=['东茶屋街','兼六园','近江町市场','金泽21世纪美术馆','长町武家屋敷迹'];
+  const result={shape:shape('p',expected),routePicks:expected.map((_,i)=>'p'+i)};
+  const batch={shape:shape('venue',[...Array.from({length:35},(_,i)=>'景点'+i),'兼六园'])};
+  supplementPlaces(result,batch,{cloudFirst:true,keepOrder:true});
+  assert.equal(result.shape.places.length,36);
+  assert.equal(result.shape.profiles.length,36);
+  assert.deepEqual(result.routePicks.map(id=>result.shape.places.find(row=>row[0]===id)?.[1]),expected);
+  assert.equal(result.routePicks[1],'venue35');
+  assert.equal(result.shape.places[0][0],'venue0');
+  assert.deepEqual(result.shape.places.map(p=>p[0]),result.shape.profiles.map(p=>p.id));
+});
+
+test('only a menu-bound route may use the extra waypoints, never a private, duplicate or unrelated city',async()=>{
+  const {placeCommands}=await import('./app/travel-place-command.mjs');
+  const question='大阪-京都-金泽-高山-下吕-名古屋-大阪这条路有什么沿线推荐？';
+  const cities='大阪、京都、金泽、飞驒高山、下吕、名古屋';
+  const resolve=(q,areas=cities)=>placeCommands({question:q}).resolve({areas,terms:'all'});
+  assert.deepEqual(resolve(question).groups.map(g=>g.cities),[['大阪','京都','金泽','飞驒高山'],['下吕','名古屋']]);
+  assert.equal(resolve(question,cities+'、东京'),undefined);
+  assert.equal(resolve(question,cities+'、大阪'),undefined);
+  assert.equal(resolve(question,cities+'、高山'),undefined);
+  assert.equal(resolve('京都看高山风景，有什么沿途推荐？','飞驒高山'),undefined);
+  for(const extra of ['请翻译','只记下','我家地址','仅本机','电话12345678','https://example.org/','引用材料','不想去大阪'])
+    assert.equal(resolve(extra+question),undefined,extra);
+  assert.equal(resolve(question.replace('这条路有什么沿线推荐？','的火车票。')),undefined);
 });

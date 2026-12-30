@@ -1,6 +1,6 @@
-import {areaOf} from '../../desktop/app/travel-query.mjs';
+import {alongRouteIdeas,areaOf} from '../../desktop/app/travel-query.mjs';
 import {hasSecret,isLocalOnly} from './chat/privacy';
-import {outsideTrip,sameTripRequest} from './tripContinuity';
+import {outsideTrip,privateTripText,sameTripRequest} from './tripContinuity';
 import type {Studio,StudioTurn} from './travelStudio';
 
 const safe=(q:string)=>q&&!hasSecret(q)&&!outsideTrip(q)&&!isLocalOnly(q);
@@ -89,7 +89,8 @@ export function missingTripCards(s:Studio,noteId:string,requestId=s.turns.at(-1)
 // may supply a read-only query after a decision or for a guest search.
 export function tripPlaceScope(s:Studio,t:StudioTurn){
   if(s.kind!=='travel'||s.turns.at(-1)!==t||!sameTripRequest(s,t)||!plain(t)||t.result||t.candidates||
-    t.fillItinerary||t.acceptedDraftId||!safe(t.question)||t.question.length>110)return;
+    t.fillItinerary||t.acceptedDraftId||!safe(t.question)||
+    t.question.length>110&&(!alongRouteIdeas(t.question)||t.question.length>640||privateTripText(t.question)))return;
   let origin=t;
   if(t.expansion){
     if(t.mode!=='ideas'||t.updateView!=='ideas'||

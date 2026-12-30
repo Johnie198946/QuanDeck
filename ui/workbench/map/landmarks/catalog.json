@@ -76,7 +76,9 @@
       "关西机场",
       "KIX",
       "関西国際空港",
-      "Kansai International Airport"
+      "Kansai International Airport",
+      "関西空港",
+      "大阪关西国际机场"
     ]
   },
   {
@@ -139,7 +141,10 @@
     "region": "京都",
     "aliases": [
       "京都駅",
-      "Kyoto Station"
+      "Kyoto Station",
+      "京都车站",
+      "京都車站",
+      "JR京都站"
     ]
   },
   {
@@ -311,6 +316,97 @@
     "aliases": [
       "Arashiyama",
       "嵐山"
+    ]
+  },
+  {
+    "label": "大阪城公园",
+    "lat": 34.68197222,
+    "lon": 135.53105556,
+    "source": "https://commons.wikimedia.org/wiki/File:Osaka_Castle_Park_20071230.jpg",
+    "credit": "PekePON",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "image": "osaka-castle-park.jpg",
+    "region": "大阪",
+    "aliases": [
+      "大阪城公園",
+      "Osaka Castle Park"
+    ]
+  },
+  {
+    "label": "心斋桥",
+    "lat": 34.6725,
+    "lon": 135.5,
+    "source": "https://commons.wikimedia.org/wiki/File:Shinsaibashisuji_Gate_Night_View_201407.jpg",
+    "credit": "Wing1990hk",
+    "license": "CC BY 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+    "image": "shinsaibashi.jpg",
+    "region": "大阪",
+    "aliases": [
+      "心斎橋",
+      "心齋橋",
+      "Shinsaibashi",
+      "心斋桥筋商店街",
+      "心斎橋筋商店街",
+      "Shinsaibashi-suji"
+    ]
+  },
+  {
+    "label": "东茶屋街",
+    "lat": 36.57245278,
+    "lon": 136.66716389,
+    "source": "https://commons.wikimedia.org/wiki/File:Higashiyamahigashi_2015.JPG",
+    "credit": "Kakidai",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "image": "higashi-chaya.jpg",
+    "region": "金泽",
+    "aliases": [
+      "東茶屋街",
+      "ひがし茶屋街",
+      "东山茶屋街",
+      "東山ひがし",
+      "Higashi Chaya District",
+      "Higashi Chaya-gai"
+    ]
+  },
+  {
+    "label": "近江町市场",
+    "lat": 36.57111111,
+    "lon": 136.65638889,
+    "source": "https://commons.wikimedia.org/wiki/File:Omicho-ichiba_%E8%BF%91%E6%B1%9F%E7%94%BA%E5%B8%82%E5%A0%B4_A091185.JPG",
+    "credit": "松岡明芳",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "image": "omicho-market.jpg",
+    "region": "金泽",
+    "aliases": [
+      "近江町市場",
+      "Omicho Market",
+      "Omi-cho Market",
+      "Ōmichō Market",
+      "Omicho Ichiba"
+    ]
+  },
+  {
+    "label": "长町武家屋敷迹",
+    "lat": 36.563627,
+    "lon": 136.65129,
+    "source": "https://commons.wikimedia.org/wiki/File:Nagamachi_samurai_district_in_Kanazawa_-_July_2025.jpg",
+    "credit": "Tetiana Stepanets",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "image": "nagamachi.jpg",
+    "region": "金泽",
+    "aliases": [
+      "長町武家屋敷跡",
+      "长町武家屋敷跡",
+      "长町武家屋敷遗址",
+      "长町武家屋敷",
+      "長町武家屋敷",
+      "Nagamachi Samurai District",
+      "Nagamachi Bukeyashiki"
     ]
   }
 ]

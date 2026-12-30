@@ -6,6 +6,7 @@ import {PrivateMaterials} from '../../../src/components/settings/PrivateMaterial
 import {coverList} from '../../../src/data/placePreview';
 import {proposalPrompt} from './SuggestRoute';
 import {centerNewRow} from './IdeaBatch';
+import {routeLeaders} from '../../../src/data/tripRouteCards';
 import {searchRound} from '../../../src/data/tripCatalog';
 import {TripFeedback,TripRecheck} from './TripUpdate';
 import {venueChecks} from '../../../src/data/tripRecheck';
@@ -47,7 +48,7 @@ export function PlaceTile({place,choose}:{place:StudioPlace;choose?:{label:strin
   const visit=plannedVisits(plan,place.key)[0];
   const fit=placeFit(place,studio,plan);
   const info=place.profile;
-  const dialogue=studio.turns.some(t=>t.id===place.turn&&t.dialogue);
+  const dialogue=place.fromAnswer||studio.turns.some(t=>t.id===place.turn&&t.dialogue);
   const fee=info.fee?.trim(),hours=publicHours(info)?.trim();
   const showVisit=place.suggested&&!placeService(place,plan)&&(fee||hours||!place.capture&&!dialogue&&info.ideaProof!==undefined);
   const title=placeTitle(place);
@@ -85,8 +86,9 @@ export interface ExploreState {latest?:string;word?:string;group?:string;limit?:
 export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState}){
   const {places,studio,ask,busy,go,job,travelPrompt}=useStudio();
   const last=studio.turns.at(-1);
+  const latestRoute=routeLeaders(places,last);
   const searchTurn=last&&!last.stopped&&!last.dismissed&&!last.operation&&!last.originalId&&
-    (last.mode==='explore'||(last.result??last.candidates)?.catalog?.search)?last:undefined;
+    (latestRoute.length||last.mode==='explore'||(last.result??last.candidates)?.catalog?.search)?last:undefined;
   const searching=!!job&&searchTurn?.id===job.id&&!searchTurn.result&&!searchTurn.candidates?.catalog?.ready;
   const latest=searchTurn?.id;
   // A completed lookup is its own round. Navigation, photo updates and
@@ -98,7 +100,9 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
   const [narrow,show]=useState(!!filter);
   const [round,pick]=useState(memory.round||'');
   const catalog=useCatalogSearch(PlaceTile);
-  const rounds=[...studio.turns].reverse().filter(t=>!t.dismissed&&!t.stopped&&(t.result?.shape.places.length||t.candidates?.catalog?.ready));
+  const routes=new Set(places.flatMap(p=>p.routeRanks?.map(([id])=>id)??[]));
+  const rounds=[...studio.turns].reverse().filter(t=>!t.dismissed&&!t.stopped&&
+    (t.result?.shape.places.length||t.candidates?.catalog?.ready||routes.has(t.id)));
   const current=rounds.find(t=>t.id===round)??(round===latest?searchTurn:undefined);
   useLayoutEffect(()=>{
     if(saved||!latest||seen.current===latest)return;
@@ -115,7 +119,9 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
     return discoveryOrder(places,current?.question||studio.seed).sort((a,b)=>Number(added(b))-Number(added(a))||
       (added(a)?b.at.localeCompare(a.at):0));
   },[places,current,studio]);
-  const active=saved?places.filter(p=>studio.favorites.includes(p.key)):current?ranked.filter(p=>p.turn===round||p.rounds?.includes(round)):ranked;
+  const leaders=saved?[]:current?routeLeaders(places,current):latestRoute;
+  const pool=saved?places.filter(p=>studio.favorites.includes(p.key)):current?ranked.filter(p=>p.turn===round||p.rounds?.includes(round)):ranked;
+  const active=leaders.length?[...leaders,...pool.filter(p=>!leaders.includes(p))]:pool;
   const regions=[...new Set(active.map(p=>p.region).filter(Boolean))];
   const groups=regions.length>4?[...new Set(active.map(p=>p.kind).filter(Boolean))]:regions;
   const query=filter.trim().toLocaleLowerCase();
@@ -125,7 +131,8 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
   // without changing the user's filters or counting it as a search result.
   const imported=current&&!saved&&!query&&!group?places.filter(p=>p.capture?.url&&studio.favorites.includes(p.key)&&
     !active.some(a=>a.key===p.key)&&mapLink(p.capture.url)).sort((a,b)=>b.at.localeCompare(a.at)):[];
-  const list=visible.slice(0,limit);
+  const shown=Math.max(limit,leaders.filter(p=>visible.includes(p)).length);
+  const list=visible.slice(0,shown);
   const grid=useRef<HTMLDivElement>(null),firstNew=useRef<number|undefined>(undefined);
   useLayoutEffect(()=>{
     if(firstNew.current===undefined)return;
@@ -174,7 +181,7 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
     <div className="qds-grid" ref={grid} data-rows={rows||undefined}>{list.map(place=><PlaceTile key={place.key} place={place}/>)}
     </div>
     {searching&&!saved&&!list.length&&<LoadingState>正在查找旅行地点</LoadingState>}
-    {visible.length>limit&&<button type="button" className="qds-more qds-action" onClick={()=>{firstNew.current=limit;more(limit+6)}}>再看 {Math.min(visible.length-limit,6)} 处<Icon name="chevron-down" size={14}/></button>}
+    {visible.length>shown&&<button type="button" className="qds-more qds-action" onClick={()=>{firstNew.current=shown;more(shown+6)}}>再看 {Math.min(visible.length-shown,6)} 处<Icon name="chevron-down" size={14}/></button>}
     {!list.length&&(saved||!searching)&&<div className="qds-empty">
       {saved?<Mark name="saved" size={23}/>:<Icon name="map" size={26}/>}
       <h3>{active.length||!saved&&current?'没找到匹配的地点':saved?'把心动的地方先存起来':'先说说你期待的体验'}</h3>
@@ -197,7 +204,7 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
   const visits=plannedVisits(plan,place.key);
   const scheduled=visits.length>0;
   const pass=scheduled?undefined:routeArrival(plan,place.key);
-  const ideas=place.added?.lookup||studio.turns.some(t=>t.id===place.turn&&!t.dialogue&&coverList(t.result??t.candidates));
+  const ideas=place.added?.lookup||!place.fromAnswer&&studio.turns.some(t=>t.id===place.turn&&!t.dialogue&&coverList(t.result??t.candidates));
   const [fetching,setFetching]=useState(false);
   useEffect(()=>{
     const work=ideas&&openIdeaAlbum(note.id,place);

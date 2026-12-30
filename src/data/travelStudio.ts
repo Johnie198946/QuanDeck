@@ -4,6 +4,7 @@ import {asksForPlaces} from '../../desktop/app/travel-query.mjs';
 import {outlineExcerpt,sameMethodScope} from './requestMethods';
 import {outlineStage} from './requestRouting';
 import {editContext,withPlaceDetails} from './tripEdits';
+import {includeRouteCards} from './tripRouteCards';
 import {tripWindow} from './tripBrief';
 import {unscheduledIdeas} from './projections/tripInputs';
 import {sameNotebook} from './chat/handoff';
@@ -208,6 +209,8 @@ export type Expense={key:string;i:number;k:number;day:string;category:VisitCost|
 export type QuotedExpense=Expense&{low:number;high:number;unit:'person'|'car'|'room';currency:string;note:string;source:string};
 export type RailPass={name:string;length:number;cost:number;currency:string;source:string;detail:string;rides:[number,number][]};
 export interface StudioResult extends StudioAnswers {
+  /** Agent choices in this receipt, independent of public page arrival order. */
+  routePicks?:string[];
   photoPages?:import('./photoBrief').PhotoPage[];
   clarification?:boolean;lookup?:string;
   catalog?:{reused:number;saved:number;lookup?:'hit'|'empty'|import('./tripAtlas').AtlasIssue;partial?:import('./tripAtlas').AtlasIssue;
@@ -322,6 +325,10 @@ export type StudioPlace={
   earlierIdea?:{key:string;turn:string};
   /** The original advice can outlive the photo or itinerary response displaying it. */
   fitTurn?:string;
+  /** Computed from finished replies only, never part of a provider receipt. */
+  routeRanks?:[turn:string,position:number][];
+  /** Displayed from prose, with no source record for automatic lookups. */
+  fromAnswer?:true;
   suggested?:boolean;
   key:string; name:string; local:string; region:string; kind:string; summary:string;
   pinLabel?:string; tripMonth?:number; profile:TravelProfile; point:GoogleNotePoint; sources:TravelSource[]; turn:string; at:string; rounds?:string[];
@@ -565,6 +572,7 @@ export function studioPlaces(studio:Studio):StudioPlace[] {
       unique.set(place.key,place);
     }
   }
+  includeRouteCards(studio,unique);
   // A map selection owns its exact pin. Never let a later name-only
   // recommendation silently redirect the traveller to another branch.
   for(const p of studio.userPlaces??[])if(!p.added?.hidden)unique.set(p.key,withPlaceDetails(unique.get(p.key),p));

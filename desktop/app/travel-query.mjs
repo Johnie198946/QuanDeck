@@ -381,6 +381,48 @@ export function routeQuery(value){
   if(cities.length>=2&&new Set(cities).size<=4)return cities;
 }
 
+// This describes the requested presentation. It never authorizes a read.
+// The strict routeQuery above still owns direct, anonymous guest searches.
+// Route feedback may refer to the last answer without asking for history.
+// Strip it only for intent checks. The full message still reaches the Agent.
+export const withoutRouteFeedback=value=>value.replace(/(?:(?:上次|上回|之前|原来|刚才|刚刚)(?:你(?:给的|推荐的|排的|设计的)?|的)?|你(?:的|给的|推荐的|排的|设计的))(?:这条|那条)?路线(?=不对|有误|不合理|错了|没(?:有)?形成环线)/u,'路线');
+
+function requestText(value){
+  const q=String(value||'').normalize('NFKC')
+    .replace(/\x60{3}[\s\S]*?(?:\x60{3}|$)|\x60[^\x60\n]*\x60|^[ \t]*>[^\n]*|https?:\/\/[^\s，。]+|[《「“‘"][^》」”’"\n]+[》」”’"]/gmu,' ')
+    .trim();
+  return withoutRouteFeedback(q);
+}
+
+// Asking how to tour an area is different from asking how to get
+// from one stop to the next. Keep transfer-only questions in chat.
+function sightseeingRoute(q){
+  return /(?:游览|游玩|观光)(?:路线|线路)(?:应该|可以|一般|要)?(?:怎么走|怎样走|怎么安排|怎么排|怎么逛|如何走)(?:好|合适|比较好|呢|啊|呀)?[?。!]*$/u.test(q)&&
+    !/换乘|转车|接驳|末班|公交|地铁|机场|车站|时刻|步行|导航|交通|从.{1,20}到/u.test(q);
+}
+
+export function alongRouteIdeas(value){
+  if(typeof value!=='string'||value.length>2800)return false;
+  const q=requestText(value);
+  if(discussionOnly(q))return false;
+  if(/(?:别|不(?:要|用|必|想|需要)?|无需|禁止|取消|只做翻译|仅记录|只记下)[^,。;!?\n]{0,8}(?:推荐|找景点|列景点)|(?:翻译|改写|润色).{0,12}(?:沿线|沿途|沿路)/u.test(q))return false;
+  if(sightseeingRoute(q))return true;
+  const path=/沿[途线線路]|顺路|一路上|(?:这条|环)(?:路?线|線)|途中|途经|on the way|along (?:the |this )?route/iu;
+  const sights=/推荐|好玩|可玩|景[点點]|值得|去哪|看什么|玩什么|怎么玩|哪些地方|去处|停留|游览|打卡|吃喝|sights?|recommend|things to (?:do|see)|stops?/iu;
+  return sights.test(q)&&(path.test(q)||/(?:[\p{L}]{2,14}\s*(?:→|⇒|[-—–]+>?)\s*){2}[\p{L}]{2,14}/u.test(q));
+}
+
+// "高山" by itself can describe the scenery. Only a waypoint in an
+// explicitly Japanese circuit has the same meaning as 飞驒高山.
+export function routeWaypoints(value){
+  const line=normalizeScope(value);
+  if(!line.includes('高山')||!alongRouteIdeas(value))return line;
+  const cities=publicAreas(line);
+  if(cities.length&&cities.every(a=>a.country==='日本'))
+    return line.replace(/([-—–→⇒、>]\s*)高山(?=\s*[-—–→⇒、])/gu,'$1飞驒高山');
+  return line;
+}
+
 export function publicQuery(value){
   if(typeof value!=='string'||value.length>110)return;
   let q=normalizeScope(value);
@@ -713,9 +755,9 @@ export const requestedArea=value=>value.normalize('NFKC').trim()
 // box is a separate command. For dialogue, examine the author's words only,
 // before the model can request a category page or attach generated picks.
 export function travelDiscussionOnly(value,web=false){
-  const q=String(value||'').normalize('NFKC')
-    .replace(/\x60{3}[\s\S]*?(?:\x60{3}|$)|\x60[^\x60\n]*\x60|^[ \t]*>[^\n]*|https?:\/\/[^\s，。]+|[《「“‘"][^》」”’"\n]+[》」”’"]/gmu,' ')
-    .trim();
+  return discussionOnly(requestText(value),web);
+}
+function discussionOnly(q,web=false){
   if(/(?:先不|暂不|不再|不必|无需|不用|不想|不需要|不要|别|禁止|不让你|不许|停止|取消|不)[^,。;!?\n]{0,10}(?:推荐|推[送荐]|另找|加景点|添景点|找地点|找景点|给.{0,4}(?:地点|景点))|只(?:想|要|需)?(?:记下|记录|讨论|聊聊|按原|用已有|排已选)|\b(?:without|no|don.t|do not)\s+(?:any\s+)?(?:suggest|recommend)/iu.test(q))return true;
   // Nearby, a district, a route, or a question mark alone are not requests
   // for places. Factual questions about a connection stay in the discussion.
@@ -723,7 +765,7 @@ export function travelDiscussionOnly(value,web=false){
   if(/(?:之前|刚才|上次|前面|已经|刚刚|曾经|你|他|她)推荐的|只(?:讲|问|查|说).{0,6}(?:交通|时间|接驳|换乘)/u.test(q)&&!/(?:请|帮我|再|继续|现在)推荐/u.test(q))return true;
   // A sightseeing walk can ask for stops. The Agent still has to choose
   // a route and return its public stops before any of them can be read.
-  if(/(?:游览|游玩|观光)(?:路线|线路)(?:怎么|如何)走[呢啊]?[?。!]*$/u.test(q))return false;
+  if(sightseeingRoute(q))return false;
   if(/推荐|好去处|有哪些值得|哪里好玩|攻略|玩法|看点|游玩地|去哪[儿里]?玩|怎么[玩逛]|玩什么|玩啥|看什么|吃什么|住哪|哪里住|带我逛|想找|找(?:找|一|几|些|下|温泉|餐厅|酒店|景点)|换一批|再来[几一]|(?:去|逛|玩)哪[里儿]|(?:都|还)想看$|(?:帮我|给我|想|再|请|^)(?:看一?下|看看|介绍|找|搜|列出|查找)(?!.*(?:接驳|到站|时刻|时间|换乘|怎么走|怎么去))|(?:安排行程|行程建议|按天|逐日|游览顺序|如何安排|怎么排)|\b(?:suggest|recommend|find|show|things to do|places to)\b/iu.test(q))return false;
   if(/(?:有什么|有啥|有哪些|哪[儿里个些家]|哪里有|还有|有没有|有什么可|给我(?:几个|一些)|来几个|更多|哪些值得|哪.*适合|值得去|可以去).{0,15}(?:好玩|好吃|吃|去|玩|逛|看|地方|地点|值得|适合|景点|推荐|温泉|旅馆|小吃|酒店|餐厅|公园|庭园|徒步|商店|古街|路线|美食|风景)|(?:附近|周边|沿途).{0,6}(?:还有什么|有啥|去哪|值得一去)|(?:有什么|有哪些|有啥)[?。!]*$/u.test(q))return false;
   // A noun phrase such as “小众温泉” is a search. “想去…泡温泉”

@@ -1,9 +1,9 @@
-import {routeQuery} from '../../desktop/app/travel-query.mjs';
+import {alongRouteIdeas,routeQuery,withoutRouteFeedback} from '../../desktop/app/travel-query.mjs';
 import {followIntent,planningTopic,requestedEdition,outlineStage,type DeliveryStage} from './requestRouting';
 import {sameMethodScope,studioRequest} from './requestMethods';
 import {photoPurpose,type PhotoFile} from './photoBrief';
 import {scopeKey} from './workNote';
-import {itineraryAction,tripCollection} from './tripContinuity';
+import {itineraryAction,outsideTrip,sameTripRequest,tripCollection} from './tripContinuity';
 import {singleStopRequest} from './tripOperations';
 import {channelFormat,intentText,namedDraft,previousChannel,requestedChannel,turnChannel,usesPriorMaterial,type ChatChannel} from './chat/channels';
 import {referenceIntent,refersToSavedItems,relativeTripReference,summaryIntent,asksProjectMemory,projectFollowUp} from './chat/query';
@@ -47,7 +47,15 @@ export function usesCurrentTrip(studio:Studio,text:string,mode?:StudioMode){
   if(mode==='flights'&&!referenceIntent(text))return true;
   if(studio.favorites.length&&refersToSavedItems(text))return true;
   const last=studio.turns.at(-1);
-  if(last?.dialogue&&(mode==='ideas'||mode==='consult')&&!referenceIntent(text))return true;
+  if(last?.dialogue&&(mode==='ideas'||mode==='consult')){
+    if(!referenceIntent(text))return true;
+    // Feedback on the proposed route alone is not a request to search
+    // previous trips. A separate reference to history must still win.
+    if(last.result&&!last.stopped&&!last.dismissed&&!last.error&&!last.memoryOmitted&&sameTripRequest(studio,last)&&
+      alongRouteIdeas(text)&&!outsideTrip(text)&&!/记录|笔记|资料|查找|搜索|回顾|参考|对比|结合|之前去|去过|住过/u.test(text)){
+      if(!referenceIntent(withoutRouteFeedback(text)))return true;
+    }
+  }
   return last?.mode==='flights'&&!!last.result&&!last.dismissed&&!last.stopped&&!last.error&&
     (last.basedOnBrief==null||last.basedOnBrief===(studio.briefRevision||0))&&isFlightQuery(text)&&relativeTripReference(text);
 }

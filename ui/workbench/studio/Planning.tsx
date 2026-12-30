@@ -6,6 +6,8 @@ import {Activity,Component,createRef,useEffect,useLayoutEffect,useRef,useState} 
 import {Icon} from '../../../src/components/ui/Icon';
 import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDialog';
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
+import {useGridFavorites} from './favoriteMotion';
+import {routeLeaders} from '../../../src/data/tripRouteCards';
 import {recommendedPlaces} from '../../../src/data/tripBookings';
 import {dayHeading} from '../../../src/data/travelStudio';
 import {publishGuide,canSync} from '../../../src/data/studioStore';
@@ -26,7 +28,7 @@ import {TripFeedback} from './TripUpdate';
 import {SuggestRoute} from './SuggestRoute';
 import {TripFinder} from './TripFinder';
 
-type DiscoveryProps={places:StudioPlace[];favorites:string[];total:number;showAll:()=>void};
+type DiscoveryProps={places:StudioPlace[];favorites:ReadonlySet<string>;total:number;showAll:()=>void;featured?:boolean};
 type ReadingPosition={slot:number;top:number;focus:boolean};
 
 // Saving an idea moves a tile between two grids in the same commit. Measure
@@ -44,13 +46,15 @@ class DiscoveryGrid extends Component<DiscoveryProps,{keys:string[]},ReadingPosi
 
   getSnapshotBeforeUpdate(before:DiscoveryProps):ReadingPosition|null{
     const grid=this.grid.current,frame=grid?.closest('.qds-scroll')?.getBoundingClientRect();
-    if(!grid||!frame||before.favorites.length>=this.props.favorites.length)return null;
+    if(!grid||!frame||before.favorites.size>=this.props.favorites.size)return null;
+    // Only the grid that lost a card may adjust the shared scroll position.
+    if(!before.places.some(p=>!before.favorites.has(p.key)&&this.props.favorites.has(p.key)))return null;
     const bounds=grid.getBoundingClientRect();
     if(bounds.bottom<=frame.top||bounds.top>=frame.bottom)return null;
     const focused=document.activeElement;
     const slots=Array.from(grid.children);
     const active=slots.findIndex(tile=>tile.contains(focused));
-    const focus=active>=0&&!!focused?.matches('.qds-fave')&&this.props.favorites.includes(before.places[active]?.key);
+    const focus=active>=0&&!!focused?.matches('.qds-fave')&&this.props.favorites.has(before.places[active]?.key);
     const slot=focus?active:slots.findIndex(tile=>tile.getBoundingClientRect().bottom>frame.top);
     if(slot<0)return null;
     const top=slots[slot].getBoundingClientRect().top;
@@ -78,13 +82,15 @@ class DiscoveryGrid extends Component<DiscoveryProps,{keys:string[]},ReadingPosi
   }
 
   render(){
-    const {places,total,showAll,favorites}=this.props;
-    if(!places.length&&(!this.state.keys.length||!this.state.keys.every(key=>favorites.includes(key))))return null;
+    const {places,total,showAll,favorites,featured}=this.props;
+    if(!places.length&&(!this.state.keys.length||!this.state.keys.every(key=>favorites.has(key))))return null;
     return <>
-      <div className="qds-heading"><h3>探索地点</h3>
-        <button type="button" className="qds-text" ref={this.all} onClick={showAll}>查看全部 {total} 处<Icon name="chevron-right" size={13}/></button>
+      <div className="qds-heading"><h3>{featured?'这次推荐 · '+places.length:'探索地点'}</h3>
+        <button type="button" className="qds-text" ref={this.all} onClick={showAll}>
+          {featured?<><Icon name="map" size={15}/>在地图上看</>:<>查看全部 {total} 处<Icon name="chevron-right" size={13}/></>}
+        </button>
       </div>
-      <div className="qds-grid" ref={this.grid} role="group" aria-label="探索地点">
+      <div className="qds-grid" ref={this.grid} role="group" aria-label={featured?'这次推荐':'探索地点'}>
         {places.length?places.map(p=><PlaceTile key={p.key} place={p}/>):<p className="qds-meta" role="status">这批地点都已加入想去。</p>}
       </div>
     </>;
@@ -92,7 +98,7 @@ class DiscoveryGrid extends Component<DiscoveryProps,{keys:string[]},ReadingPosi
 }
 
 export function Ideas(){
-  const {places,studio,plan,go,ask,busy,job,jobs,mapPlaces,capturePlace}=useStudio();
+  const {note,places,studio,plan,go,ask,busy,job,jobs,mapPlaces,capturePlace}=useStudio();
   const catalog=useCatalogSearch(PlaceTile);
   const panel=useRef<HTMLElement>(null);
   const [created,reveal]=useState<StudioPlace>();
@@ -124,20 +130,44 @@ export function Ideas(){
   },[created,places]);
   const setup=tripBrief(studio,plan);
   const change=studio.trip&&tripDateChange(studio.seed,setup);
-  const saved=places.filter(p=>studio.favorites.includes(p.key));
+  const inGrid=useGridFavorites(note.id,studio.favorites);
+  const saved=places.filter(p=>inGrid.has(p.key));
   // A new card must be visible even if six places were already saved.
   const top=created&&saved.find(p=>p.key===created.key);
-  const visible=[...top?[top]:[],...saved.filter(p=>p!==top&&p.capture).reverse(),...saved.filter(p=>p!==top&&!p.capture)];
+  const savedGrid=[...top?[top]:[],...saved.filter(p=>p!==top&&p.capture).reverse(),...saved.filter(p=>p!==top&&!p.capture)];
   const {batch,latest:round}=recommendedPlaces(studio,places);
-  const fresh=plan?.days.some(d=>d.items.length)&&round&&!round.expansion&&
-    studio.turns.indexOf(round)>studio.turns.findIndex(t=>t.id===studio.activePlanId)?batch.filter(p=>!studio.favorites.includes(p.key)):[];
-  const more=orderedIdeas(studio,places).filter(p=>!studio.favorites.includes(p.key)&&!fresh.includes(p));
+  const latest=studio.turns.at(-1);
+  const leaders=routeLeaders(places,latest);
+  const featured=leaders.length?leaders:plan?.days.some(d=>d.items.length)&&round&&!round.expansion&&
+    studio.turns.indexOf(round)>studio.turns.findIndex(t=>t.id===studio.activePlanId)?batch:[];
+  const fresh=featured.filter(p=>!inGrid.has(p.key));
+  // Recommendations already in the wishlist must remain reachable even
+  // when there were six or more older saves. Render each key only once.
+  const picked=leaders.filter(p=>inGrid.has(p.key));
+  const visible=[...picked,...savedGrid.filter(p=>!picked.includes(p))].slice(0,Math.max(6,picked.length));
+  const more=orderedIdeas(studio,places).filter(p=>!inGrid.has(p.key)&&!fresh.includes(p));
+  if(leaders.length&&latest){
+    const recent=(p:StudioPlace)=>Number(p.turn===latest.id||!!p.rounds?.includes(latest.id));
+    more.sort((a,b)=>recent(b)-recent(a));
+  }
+  // Reveal a newly completed answer once. Restoring the tab, favouriting
+  // a card or decoding a late image must not move the reader again.
+  const lead=leaders.length?latest?.id:undefined;
+  const seen=useRef(lead);
+  useLayoutEffect(()=>{
+    if(lead&&seen.current!==lead){
+      const heading=panel.current?.querySelector('[data-route-lead]');
+      const pane=heading?.closest('.qds-scroll');
+      if(heading&&pane&&heading.getBoundingClientRect().top<pane.getBoundingClientRect().top)
+        heading.scrollIntoView({block:'start',behavior:'instant'});
+    }
+    seen.current=lead;
+  },[lead]);
   const route=routeQuery(studio.seed);
   const title=setup.destination||'我的旅行';
   const scheduled=plan?.days.some(d=>d.items.length);
   const idea=studio.seed.replace(/^我?(想去|打算去|想逛逛|准备去|计划去)\s*/u,'').replace(/[。！!？?]+$/u,'').trim();
   const original=change||idea!==title&&idea!==title+'玩';
-  const latest=studio.turns.at(-1);
   const ideas=latest?.mode==='ideas'&&latest.id===job?.id;
   const firstIdeas=ideas&&!places.length&&!scheduled&&!latest.outline&&!latest.updateView&&!latest.candidates&&
     !latest.stopped&&!latest.error&&!latest.result&&job&&!job.cancelled&&!job.progress.ideas?.length;
@@ -182,22 +212,19 @@ export function Ideas(){
         latest?.candidates?'可以先选想去的地点，实景图会陆续补齐。':'正在核对资料与地点…'}</div>}
     <TripOriginals compact/>
     <MapRouteCards/>
-    {!!fresh.length&&<section aria-label="最新推荐">
-      <div className="qds-heading"><h3>这次推荐 · {fresh.length}</h3>
-        <button className="qds-text" type="button" onClick={()=>mapPlaces(batch)}><Icon name="map" size={15}/>在地图上看</button>
-      </div>
-      <div className="qds-grid">{fresh.map(p=><PlaceTile key={p.key} place={p}/>)}</div>
+    {!!fresh.length&&<section aria-label="最新推荐" data-route-lead={lead}>
+      <DiscoveryGrid featured places={fresh} favorites={inGrid} total={fresh.length} showAll={()=>mapPlaces(featured)}/>
     </section>}
     {!!saved.length&&<>
-      <div className="qds-heading"><h3>想去</h3>
+      <div className="qds-heading"><h3 data-favorite-target="">想去</h3>
         <div className="qds-actions">
           {!scheduled&&<button type="button" className="qds-action" onClick={()=>go('schedule')}><Icon name="list-bullets" size={14}/>去排行程 · {saved.length}</button>}
           <button className="qds-text" type="button" onClick={()=>go('saved')}>查看全部<Icon name="chevron-right" size={13}/></button>
         </div>
       </div>
-      <div className="qds-grid">{visible.slice(0,6).map(p=><PlaceTile key={p.key} place={p}/>)}</div>
+      <div className="qds-grid">{visible.map(p=><PlaceTile key={p.key} place={p}/>)}</div>
     </>}
-    {!!places.length&&<DiscoveryGrid places={more} favorites={studio.favorites} total={places.length} showAll={()=>go('explore')}/>}
+    {!!places.length&&<DiscoveryGrid places={more} favorites={inGrid} total={places.length} showAll={()=>go('explore')}/>}
     {firstIdeas?<LoadingState>正在寻找适合这趟旅行的地点</LoadingState>:ideas&&!latest?.dialogue&&<>{!latest?.updateView&&<div className="qds-gather" role="status"><LoadingDots/>
       {job?.progress.text||'正在推荐地点和玩法…'}</div>}<IdeaText/></>}
     {!busy&&!!supplements?.length&&<div className="qds-gather" role="status">

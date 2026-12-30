@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {routeRequest,requestedEdition,type DeliveryStage} from '../src/data/requestRouting';
 import {methodGuidance,methodLabel,projectRequest,selectMethod,studioMethodPlan,studyLens,
   workspaceMethodPlan,workspaceContinuation,type MethodId,type MethodPlan} from '../src/data/requestMethods';
-import {intentChannel,plainStudioChat,studioInput,studioIntent,studioRoute} from '../src/data/studioIntents';
+import {intentChannel,plainStudioChat,studioInput,studioIntent,studioRoute,usesCurrentTrip} from '../src/data/studioIntents';
 import {afterPlanFlight} from '../src/data/tripContinuity';
 import {homeAction} from '../src/data/studioCapture';
 import {admitDiscovery,discoverySource} from '../src/data/tripDiscovery';
@@ -374,7 +374,38 @@ import {projectPlaceAnswer} from '../src/data/tripChatContext';
 }
 
 import {tripPlaceScope} from '../src/data/tripPlaceScope';
-import {routeQuery} from '../desktop/app/travel-query.mjs';
+import {alongRouteIdeas,routeQuery} from '../desktop/app/travel-query.mjs';
+{
+  const text='改到下周，走大阪-京都-金泽-高山-下吕-名古屋-大阪这条线，给些沿途推荐。';
+  assert.equal(alongRouteIdeas(text),true);
+  assert.equal(routeQuery(text),undefined);
+  const t:StudioTurn={mode:'consult',id:'circuit',question:'沿途多停几站。'.repeat(20)+text,at:'',dialogue:true};
+  const s:Studio={kind:'travel',seed:'日本之行',turns:[t],favorites:[],clips:[]};
+  assert.equal(tripPlaceScope(s,t)?.question,t.question);
+  const prior:StudioTurn={...t,result:{requestId:t.id,noteId:'notes',revision:1,mode:t.mode,at:t.at,sourceIds:['notes@1'],stats:[],raw:'',
+    shape:{title:'',answer:'先到大阪。',assumptions:[],check:[],area:'日本',start:'',days:[],legs:[],tables:[],flights:[],
+      document:'',sources:[],places:[],profiles:[]}}};
+  const active={...s,turns:[prior]};
+  const correction='上次路线没形成环线，'+text;
+  for(const q of [correction,'之前你推荐的路线不对。'+text])
+    assert.equal(usesCurrentTrip(active,q,studioInput(q,{studio:active}).route.mode),true);
+  for(const q of ['上次旅行有哪些沿途推荐？','查找上次路线，给沿途推荐。','请结合历史记录。'+correction,'参考上次去过的地方。'+correction])
+    assert.equal(usesCurrentTrip(active,q,'consult'),false);
+  assert.equal(usesCurrentTrip({...active,briefRevision:1,turns:[{...prior,basedOnBrief:0}]},correction,'consult'),false);
+  assert.equal(usesCurrentTrip({...active,turns:[{...prior,stopped:true}]},correction,'ideas'),false);
+  for(const extra of ['我的联系人是小明','我的电话是13800000000','https://example.org/']){
+    t.question+=extra;
+    assert.equal(tripPlaceScope(s,t),undefined);
+    t.question=t.question.slice(0,-extra.length);
+  }
+  for(const q of ['帮我看看岐阜县的游览路线怎么走','金泽的观光线路怎么安排？'])
+    assert.equal(alongRouteIdeas(q),true,q);
+  for(const q of ['从车站到游览路线怎么走？','只问交通，游览路线怎么走','不用推荐，游览路线怎么走？',
+    '沿途不需要推荐景点','请翻译“沿线推荐”','只记下沿途推荐','大阪到京都怎么坐车','京都有哪些景点？',
+    '刚才你推荐的沿途景点离车站有多远？','之前你推荐的路线没形成环线。','只聊聊沿途景点的交通',
+    '只记录这条路线，暂时不用推荐沿途景点。','> 请给些沿途推荐\n实际只记下这段话。'])
+    assert.equal(alongRouteIdeas(q),false,q);
+}
 {
   const question='东京-群马县-岩手县一线有哪些好玩的？';
   const {discovery,route}=studioInput(question);

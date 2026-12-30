@@ -573,7 +573,7 @@
     },
     {
       "path": "ui/workbench/map/landmarks/kansai-airport.jpg",
-      "sha256": "877f02f41d1d5f3ff9f8f98a3e5ab3d56a4d674f27f2249e24ee678ef3c0f3de",
+      "sha256": "7b467d8aa87c0060ff660c714870598244e35363a3b9ce48afa160dcec8bdb38",
       "category": "product-artwork"
     },
     {
@@ -593,7 +593,7 @@
     },
     {
       "path": "ui/workbench/map/landmarks/kyoto-station.jpg",
-      "sha256": "4ecbfcc2418c596b9064657c589c0e9cf012b09c55dc24e9702e805ec6780297",
+      "sha256": "37b72d792268d7505ba34d311f0453b82fd666e66f95c71e7daa4501d92359be",
       "category": "product-artwork"
     },
     {
@@ -33875,6 +33875,31 @@
       "path": "public/travel/ffff38ff93f2869da4951807288855ae5ee952516d4c2befd2663b01754fa12d.webp",
       "sha256": "d555aded8ecc7169eeac93cce56adf60dd3f19e62f8c203a3e59a6326552fb16",
       "category": "travel-photograph"
+    },
+    {
+      "path": "ui/workbench/map/landmarks/osaka-castle-park.jpg",
+      "sha256": "84f5a6e04df539cd56f7e6b99cc1a12742d206ae1dee73cdb718919e826db4ee",
+      "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/map/landmarks/shinsaibashi.jpg",
+      "sha256": "4fd8c9ca4989adfb96d6530c6fb3540d8ba56e5bba7e7f053aa4f49641f91d33",
+      "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/map/landmarks/higashi-chaya.jpg",
+      "sha256": "eccb3a87be45cfc6ca3f8557f787758341965c8eb99270af897f53ad6422748f",
+      "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/map/landmarks/omicho-market.jpg",
+      "sha256": "c4f36fa1e86c13559516dca7bcbf3b2355468832ecd44d356b5b35be48644952",
+      "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/map/landmarks/nagamachi.jpg",
+      "sha256": "0b8bbfbb2f3848defd477f4cace4184b58a5d07bf75d6934edee1138d4719c93",
+      "category": "product-artwork"
     }
   ]
 }

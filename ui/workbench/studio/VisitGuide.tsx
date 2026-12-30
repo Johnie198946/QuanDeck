@@ -1,6 +1,9 @@
 import {useEffect,useState,type ReactNode} from 'react';
 import {atlasGuideKey,guideForPlace,type AtlasGuide,type GuidePage} from '../../../src/data/atlasGuide';
 import {useTripPlaces} from '../useTripPlaces';
+import {placeSubject} from '../../../src/data/tripSubjects';
+import {subjectPhoto} from '../map/placeSearchPhotos';
+import {publicCover} from '../../../src/data/placePreview';
 import type {StudioPlace} from '../../../src/data/travelStudio';
 import {visitMapUrl} from '../../../src/data/maps/readingPlace';
 import {Icon} from '../../../src/components/ui/Icon';
@@ -9,8 +12,7 @@ import './visit-guide.css';
 // Existing offline pages remain available if a supplement cannot be read.
 const pages=import.meta.glob<GuidePage>('../../../src/data/atlasGuides/*.json',{import:'default'});
 const opened=new Map<string,GuidePage>();
-export function useVisitGuide(place:StudioPlace){
-  const bucket=atlasGuideKey(place)?.[0];
+function useGuidePage(bucket?:string){
   const [,show]=useState<GuidePage>();
   useEffect(()=>{
     if(!bucket)return;
@@ -24,7 +26,28 @@ export function useVisitGuide(place:StudioPlace){
     },()=>{/* The original place and its sources are still usable. */});
     return ()=>{live=false};
   },[bucket]);
-  return bucket?guideForPlace(place,opened.get(bucket)):undefined;
+  return bucket?opened.get(bucket):undefined;
+}
+
+export function useVisitGuide(place:StudioPlace){
+  return guideForPlace(place,useGuidePage(atlasGuideKey(place)?.[0]));
+}
+
+// Name-only replies may use a licensed photograph for the exact subject.
+// The offline photo confers no guide, address, catalog date or map pin.
+export function useSubjectPhoto(place:StudioPlace,enabled:boolean){
+  const subject=enabled?placeSubject(place):undefined;
+  const page=useGuidePage(subject?.bucket);
+  if(!subject)return;
+  if(!subject.bucket){
+    const photo=subjectPhoto(subject.name,place.point);
+    if(photo)return {url:photo.url,caption:photo.caption,credit:photo.credit,page:photo.source,license:photo.licenseUrl,lic:photo.license};
+    return;
+  }
+  if(!page)return;
+  const rows=Object.values(page).filter(g=>g.name===subject.name&&g.region===subject.region&&
+    (!place.point.openSource||place.point.openSource===g.source));
+  if(rows.length===1)return rows[0].photos.find(p=>p.preview&&p.credit&&p.license&&publicCover(p));
 }
 
 const mapLabels={site:'地点位置',gate:'入口位置',area:'区域参考',access:'接驳参考',context:'周边地标'};

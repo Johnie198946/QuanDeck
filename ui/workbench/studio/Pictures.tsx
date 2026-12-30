@@ -14,6 +14,7 @@ import {useStudio} from './context';
 import {useOnline} from '../../../src/components/layout/useOnline';
 import {sameTripRequest} from '../../../src/data/tripContinuity';
 import {usePlannedPlace} from './PlannedPlace';
+import {useSubjectPhoto} from './VisitGuide';
 import {sceneHint} from '../../../src/data/placeContinuity';
 import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import {useReducedEffects} from '../../../src/components/ui/useReducedEffects';
@@ -52,7 +53,7 @@ export function useGuide(place:StudioPlace,enabled=true,first?:string){
   const {key,cover,online,repair,read}=usePlaceCover(note.id,place,available?'observe':false);
   const [attempt,retry]=useState<{key:string}>();
   const manual=attempt?.key===key;
-  const lookup=available&&(!turn?.dialogue||manual||!!place.capture?.google||matchedPin);
+  const lookup=available&&(!turn?.dialogue&&!place.fromAnswer||manual||!!place.capture?.google||matchedPin);
   useEffect(()=>{
     if(online&&lookup&&(enabled||manual))read(manual);
   },[online,enabled,lookup,read,manual,attempt]);
@@ -69,6 +70,9 @@ export function useGuide(place:StudioPlace,enabled=true,first?:string){
   // Loading Maps must not displace a photo the reader explicitly opened.
   const chosen=place.profile.photos.find(p=>p.url===first);
   if(chosen&&!photos.some(p=>p.url===first))photos.splice(7,1,chosen);
+  const subject=useSubjectPhoto(place,watch&&!place.capture?.album?.photos.length&&
+    (!photos.length||!!place.profile.photoLinks?.length||!place.profile.catalogAt&&photos.length<8&&!google.length));
+  if(subject&&photos.length<8&&!photos.some(p=>p.url===subject.url))photos.push(subject);
   const area=!photos.length&&!place.capture?.album?.photos.length&&areaImage(place);
   if(area)photos.push(area);
   const album=placeAlbum(place,photos);
@@ -129,7 +133,7 @@ export function PlaceCover({place,children,count,compact,preview,placeArt,fallba
     return ()=>observer.disconnect();
   },[visible]);
   const serverCover=!!place.profile.catalogAt&&place.profile.photos.some(p=>atlasCover(p.url));
-  const eligible=watch&&(!serverCover&&!turn?.dialogue||!!place.capture?.google);
+  const eligible=watch&&(!serverCover&&!turn?.dialogue&&!place.fromAnswer||!!place.capture?.google);
   const enabled=watch&&!fallback&&(eligible||matched)&&(!place.added||place.added.lookup);
   const {key,cover,online,fail,repair}=usePlaceCover(note.id,place,enabled&&visible?'lookup':watch?'observe':false);
   const [broken,skip]=usePhotoFailures(place,key,cover?.full);
@@ -142,8 +146,6 @@ export function PlaceCover({place,children,count,compact,preview,placeArt,fallba
   const linked=place.profile.photoLinks?.filter(p=>!broken.includes(p.url)&&!album?.hidden.includes(p.url)&&!!publicCover(p));
   const selected=album?.cover&&linked?.find(p=>p.url===album.cover);
   const attached=turn?.dialogue&&!turn.stopped&&!turn.dismissed&&linked?.[0];
-  const ref=areaImage(place);
-  const area=ref&&!broken.includes(ref.url)&&ref;
   const saved=selected||local[0]||attached;
   const details=cover?.full?.photos.filter(p=>!broken.includes(p.url)&&!album?.hidden.includes(viewPhotoId(p)));
   const chosen=album?.cover&&details?.find(p=>viewPhotoId(p)===album.cover);
@@ -151,6 +153,9 @@ export function PlaceCover({place,children,count,compact,preview,placeArt,fallba
   const map=detail?.google?detail:cover?.google;
   const showMapPhoto=map&&(!saved||eligible||!!chosen)&&(!album?.photos.length&&!album?.cover||viewPhotoId(map)===album?.cover);
   const google=showMapPhoto&&!broken.includes(map.url)?map:recent;
+  const subject=useSubjectPhoto(place,visible&&watch&&!google&&!saved&&!detail);
+  const ref=subject||areaImage(place);
+  const area=ref&&!broken.includes(ref.url)&&ref;
   const original=detail&&!detail.google?detail:saved||area||cover?.wiki||cover?.preview;
   const extra=usePlannedPlace(place,visible&&enabled&&!original&&!google)?.photo;
   const backup=original||extra&&!broken.includes(extra.url)&&extra;
@@ -171,8 +176,8 @@ export function PlaceCover({place,children,count,compact,preview,placeArt,fallba
   const waiting=!active&&!(backup&&displayed===backup.url)&&!turn?.stopped&&!turn?.dismissed&&
     !lookup?.cancelled&&!!(backup||google||online&&!album?.hidden.length&&!place.point.personalPin&&
       (awaitingCover||cover?.reading||enabled&&(cover?.searching||cover?.repairing)));
-  if(fallback&&!google&&!detail&&!cover?.preview&&!cover?.wiki)return fallback;
-  const category=turn?.dialogue&&!placeArt;
+  if(fallback&&!google&&!detail&&!cover?.preview&&!cover?.wiki&&(!subject||!area))return fallback;
+  const category=(turn?.dialogue||place.fromAnswer)&&!placeArt;
   const credit=active&&<span className="qds-photo-credit"><span translate="no">Google Maps</span>
     {google.authors?.filter(a=>a.name!=='Google Maps').map(a=><span key={a.name+a.url}>{a.name}</span>)}</span>;
   const visual=<span ref={node} className="qds-visual" data-place-cover="" data-map-photo={active||undefined} aria-busy={waiting||undefined}>

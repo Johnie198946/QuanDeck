@@ -1,6 +1,7 @@
 // Real composer, Agent receipt, recovery gate and both travel surfaces. Use
 // only public test fixtures, including when re-opening an earlier notebook.
 import assert from 'node:assert/strict';
+import {openWorkspace} from './fixtures/workspace-ready.mjs';
 import {createHash} from 'node:crypto';
 import {loadReferencePicture} from '../desktop/app/card-pictures.mjs';
 import {createOnlineClient} from '../desktop/app/online-client.mjs';
@@ -117,7 +118,9 @@ await withIsolatedPage({viewport:{width:1440,height:892},locale:'zh-CN',reducedM
   const saved=i=>page.waitForFunction(([k,i])=>JSON.parse(localStorage.getItem(k))?.notes[0]?.studio?.turns[i]?.result,[key,i]);
   const decoded=async slot=>{
     await slot.scrollIntoViewIfNeeded();
-    const img=slot.locator('img[data-ready]').first();
+    // The local landmark can render before the recovered catalogue photo.
+    // Only the decoded catalogue source proves the public lookup succeeded.
+    const img=slot.locator('img[data-ready][src^="data:image/"]').first();
     await img.waitFor();
     assert(await img.evaluate(async i=>{
       await i.decode();
@@ -131,7 +134,7 @@ await withIsolatedPage({viewport:{width:1440,height:892},locale:'zh-CN',reducedM
     await decoded(conversation.filter({hasText:first[0][0]}).first());
     await grid.first().scrollIntoViewIfNeeded();
   };
-  await page.goto(origin);
+  await openWorkspace(page,origin);
   await nav.click();
   if(!live)await page.evaluate(()=>{window.slow={reads:0}});
   await page.getByLabel('写下想法',{exact:true}).fill(seed);
@@ -171,7 +174,7 @@ await withIsolatedPage({viewport:{width:1440,height:892},locale:'zh-CN',reducedM
     localStorage.setItem(k,JSON.stringify(lib));
     return lib.notes[0].studio;
   },key);
-  await page.reload();
+  await openWorkspace(page);
   await nav.waitFor();
   if(!await grid.first().isVisible()){
     await nav.click();

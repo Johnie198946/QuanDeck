@@ -1,4 +1,4 @@
-import {catalogQuery,interests,normalizeScope,publicAreas,queryAreas} from './travel-query.mjs';
+import {alongRouteIdeas,catalogQuery,interests,publicAreas,queryAreas,routeWaypoints} from './travel-query.mjs';
 
 // This vocabulary is the intersection supported by the read-only index.
 // Calendar dates, prices, provider keys and URLs are never parameters.
@@ -8,10 +8,12 @@ const vocabulary=[...filters].map(([id,name])=>id+'='+name).join('，');
 
 function permittedAreas(scope){
   const q=scope?.question;
-  if(typeof q!=='string'||q.length<2||q.length>110||
+  const along=alongRouteIdeas(q)&&!scope.more;
+  if(typeof q!=='string'||q.length<2||q.length>(along?640:110)||
     /[\r\n@]|https?:|个人资料|密码|验证码|密钥|电话|住址|我家|[0-9]{7}|只记|仅记|记下就好|只保存|不用推荐|无需推荐|不要|不想去|不去|别去|排除|避开|除了|禁止|不推荐/iu.test(q))return [];
-  const cities=queryAreas(normalizeScope(q));
-  if(cities.length)return cities.length<=4?cities:[];
+  if(along&&/[「」“”"‘’]|翻译|改写|引用|复制|提醒|仅本机|护照|订单号|联系人|公司地址|私人/u.test(q))return [];
+  const cities=queryAreas(routeWaypoints(q));
+  if(cities.length)return cities.length<=(along?8:4)?cities:[];
   // Inherit only a recognised local follow-up. An unknown destination
   // must not silently become the country on the cover of a trip.
   return catalogQuery(q,scope.area)?.cities??[];
@@ -43,11 +45,15 @@ export function placeCommands(scope){
     }
     if(japan.includes(areas)&&['inn','dining'].includes(terms))
       return {city:areas,publication:terms==='inn'?'温泉':'餐厅'};
-    const cities=areas.split('、');
+    const cities=areas.split('、').map(city=>city==='高山'&&permitted.includes('飞驒高山')&&alongRouteIdeas(scope?.question)?'飞驒高山':city);
     const codes=terms==='all'?[]:terms.split(',');
-    if(cities.length>4||new Set(cities).size!==cities.length||cities.some(city=>!permitted.includes(city))||
+    if(new Set(cities).size!==cities.length||cities.some(city=>!permitted.includes(city))||
       codes.length>3||new Set(codes).size!==codes.length||codes.some(code=>!filters.has(code)))return;
-    return {cities,labels:codes.filter(t=>t!=='quiet'),secluded:codes.includes('quiet')};
+    const choice={cities,labels:codes.filter(t=>t!=='quiet'),secluded:codes.includes('quiet')};
+    // Keep the four-key wire limit. The two pages share the original
+    // deadline and progressive rendering path, not a second model call.
+    if(cities.length>4)return {city:areas,groups:[{...choice,cities:cities.slice(0,4)},{...choice,cities:cities.slice(4)}]};
+    return choice;
   }
   return {guide,resolve};
 }
