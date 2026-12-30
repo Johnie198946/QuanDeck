@@ -29,7 +29,7 @@ import {
 } from "./discussionAuthority";
 import { currentDeliverySlots } from "./deliveryContract";
 import type { ChatNote } from "./projectChatRecords";
-import {clean,hasSecret,isLocalOnly} from './chat/privacy';
+import {clean,excludedFromContext,hasSecret,isLocalOnly} from './chat/privacy';
 import type { KnowledgeNote } from "./knowledgeNotes";
 import { markdownFileReferences, projectFilePath } from "./projectFilePath";
 import { hashText } from "./contentHash";
@@ -807,8 +807,13 @@ export function agentProjectRecords({ledger,blackboard}:ReturnType<typeof buildP
   delete notebook.todoUpdates;
   const decisions=blackboard.confirmedDecisions??[];
   const focus=blackboard.focus;
+  // A local task remains visible on this device. Exclude its whole branch
+  // from Agent context before selecting related records or budgeting titles.
+  const withheld=new Set(ledger.tasks.filter(row=>
+    [row.title,row.originalTitle,row.requestTitle,row.subproject?.name].some(excludedFromContext)).map(row=>row.key));
+  for(const row of ledger.tasks)if(withheld.has(row.taskId))withheld.add(row.key);
   const visible=ledger.tasks.filter(row=>{
-    if(row.reviewRequired)return false;
+    if(row.reviewRequired||withheld.has(row.key))return false;
     if(!focus||row.scope!=='reference')return true;
     if(row.archived||row.missingSubproject||row.subproject&&row.subproject.id!==focus.subprojectId)return false;
     return row.manualClosure?row.manualClosure.manual==='complete':row.recordedOutcome!=='cancelled';
@@ -818,7 +823,7 @@ export function agentProjectRecords({ledger,blackboard}:ReturnType<typeof buildP
     focus.key.startsWith(key+'::') || focus.dependencies.includes(key));
   const current=decisions.filter(item=>applies(item.taskKey));
   const relevant=new Set(ledger.tasks.filter(t=>applies(t.key)).map(t=>t.key));
-  const currentTask=ledger.tasks.find(t=>t.key===focus?.key);
+  const currentTask=visible.find(t=>t.key===focus?.key);
   // A task can have a short calendar title. Rank the saved project memory
   // with its actual source, subproject and latest input, never a prior answer.
   const source=currentTask?.inputs?.find(input=>input.sourceNoteId);
@@ -826,13 +831,15 @@ export function agentProjectRecords({ledger,blackboard}:ReturnType<typeof buildP
     query:currentTask && [currentTask.subproject?.name,currentTask.title,currentTask.inputs?.at(-1)?.text,
       ...currentTask.criterionNotes?.flatMap(c=>[c.title,c.summary,c.detail,...c.tags??[]])??[]].filter(Boolean).join(' ')};
   if(focus&&notebook.projectPlan?.sub&&notebook.projectPlan.sub!==context.sub)delete notebook.projectPlan;
-  const related=(row:{tasks?:string[]})=>!focus || !row.tasks?.length || row.tasks.some(id=>relevant.has(id));
+  const related=(row:{tasks?:string[]})=>!row.tasks?.some(id=>withheld.has(id))&&
+    (!focus || !row.tasks?.length || row.tasks.some(id=>relevant.has(id)));
   if(notebook.conversations){
     notebook.conversations=selectConversations(notebook.conversations.filter(related),context,32);
   }
   if(notebook.deliverables)notebook.deliverables=selectDeliverables(notebook.deliverables.filter(related),context);
   if(notebook.chat)notebook.chat=notebook.chat.filter(row=>
-    (row.status==='answered'||row.unanswered)&&(!focus || !row.scope || relevant.has(taskKey(row.scope.taskId,row.scope.itemId))))
+    (row.status==='answered'||row.unanswered)&&(!row.scope||!withheld.has(taskKey(row.scope.taskId,row.scope.itemId))&&
+      (!focus||relevant.has(taskKey(row.scope.taskId,row.scope.itemId)))))
     .map(row=>row.unanswered?{...row,question:clean(row.question),partial:undefined,answer:undefined,
       source:undefined,connectionId:undefined,applied:undefined,proposedRevision:undefined,materials:undefined,quote:undefined}:row);
   if(notebook.taskIntakes)notebook.taskIntakes=notebook.taskIntakes.filter(row=>relevant.has(row.taskId));
@@ -908,6 +915,7 @@ export function agentProjectRecords({ledger,blackboard}:ReturnType<typeof buildP
   for(const row of ledger.checkpoints)if(relevant.has(row.key))checkpoints.set(row.key,row);
   return {
     ledger:{...ledger,origins:undefined,fieldsHistory:undefined,useHistory:undefined,
+      subprojects:ledger.subprojects?.filter(row=>!excludedFromContext(row.name)),
       automatic:ledger.automatic.filter(row=>applies(row.key)&&(!inline||row.key!==inline.key||!!row.inputId)&&Object.keys(row.values).length+row.metrics.length>0)
         .map(({key,inputId,values,metrics,basis})=>({key,inputId,basis,
           values:Object.fromEntries(Object.entries(values).map(([k,v])=>[fieldNames.get(k)??k,v])),metrics})),
@@ -931,7 +939,7 @@ export function agentProjectRecords({ledger,blackboard}:ReturnType<typeof buildP
       handoffs:handoffs.map(item=>relevant.has(item.key)?item:{
         ...item,content:{summary:item.content.summary},
       }),
-      lessons:ledger.lessons.filter(item=>item.status==='confirmed' && !item.stale && (!focus||active.has(item.source.taskKey))),
+      lessons:ledger.lessons.filter(item=>item.status==='confirmed' && !item.stale && !withheld.has(item.source.taskKey) && (!focus||active.has(item.source.taskKey))),
       observations:undefined,
       submissions:submissions.map(item=>relevant.has(item.key)?item:{
         ...item,unresolved:undefined,nextSteps:undefined,
@@ -940,13 +948,14 @@ export function agentProjectRecords({ledger,blackboard}:ReturnType<typeof buildP
       checkpoints:[...checkpoints.values()],
       recentNoteReplies:ledger.recentNoteReplies?.filter(item=>relevant.has(item.taskId)),
       agendaProgress:focus?undefined:ledger.agendaProgress,
-      appointments:focus?ledger.appointments?.filter(r=>r.association.taskId===focus.key):ledger.appointments,
+      appointments:ledger.appointments?.filter(r=>(!r.association.taskId||!withheld.has(r.association.taskId))&&
+        (!focus||r.association.taskId===focus.key)),
       notebook,
     },
     blackboard:{...blackboard,confirmedDecisions:current,
       openDecisions:blackboard.openDecisions.filter(id=>sharedIds.has(id)),
       chosenOptions:blackboard.chosenOptions?.filter(item=>sharedIds.has(item.id)),
-      tasks:blackboard.tasks.filter(row=>!focus||active.has(row.key)).map(row=>relevant.has(row.key)? row :
+      tasks:blackboard.tasks.filter(row=>!withheld.has(row.key)&&(!focus||active.has(row.key))).map(row=>relevant.has(row.key)? row :
         {...row,question:undefined,progress:undefined,progressRef:undefined,nextStep:undefined,replyRef:undefined,intakeAnalysis:undefined})},
   };
 }

@@ -18,6 +18,8 @@ React + Vite + Tailwind CSS application, originally created in Figma Make, with 
 - 洞察研究、旅行规划、工作汇报和项目管理统一使用 [临时问问协议](docs/memory-architecture.md#临时问问)。进入方式由 `ConversationAccess` 管理，保留方式与业务频道分开。遵守 `admitTemporary`、`temporarySession`、`temporaryConversations` 和已有会话策略。新增页面、查询或填表能力不得自行建会话缓存、复制频道规则、默认勾选资料或把临时答复当成执行回执。
 - 在调用 Agent 前登记本轮用户输入。临时内容只留在本窗口内存，每轮从有效输入重建交接。主动保留才复用原笔记写入器。先核对范围、关闭与撤回、写入和回读失败、重载后状态。需跑 `tests/temporary-conversation.browser.mjs` 与 `tests/conversation-access.browser.mjs`，任何正式写入路径仍受相应的授权和验收约束。
 - 修改记忆提取、截断、排序、合并或交接必须分别检查原文、项目摘要、实际发送和回读。在 `tests/conversation-constraints.test.ts` 保留中段条件、多主体、否定和条件替换反例，并复跑 `tests/requirement-consistency.test.ts` 的正式任务链路。
+- 用不含命令词的原话跨过最近回复窗口，检查四类业务实际发给 Agent 的内容。关键词只参与排序。保留合规的开场事实，按原顺序交接更正和未答要求，超限标明省略。另测撤回、结束、新开和跨范围隔离。
+- 同一条仅限本机的资料须在汇报、台账、黑板和交接中一致排除，验证本机原记录仍可用。手工保存日程的测试要包含写入后刷新项目索引，核对首次进展前的实际注入及同日跨项目隔离。
 
 ## 浏览器与 Agent 工具配置
 

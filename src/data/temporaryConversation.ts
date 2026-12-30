@@ -1,6 +1,6 @@
 import {blankNote,type KnowledgeNote} from './knowledgeNotes';
 import {channelFormat,isChannel,type ChatChannel} from './chat/channels';
-import {clean,cleanAnswer,hasSecret,isLocalOnly} from './chat/privacy';
+import {clean,cleanAnswer,excludedFromContext} from './chat/privacy';
 import {studioChatHandoff} from './chat/handoff';
 import {conversationExcerpt} from './projections/conversationMemory';
 import {workScopePath} from './projections/workWriting';
@@ -25,7 +25,7 @@ export function temporaryOwner(source?:TemporarySource):WorkScope|undefined{
 export function projectEntry(snapshot:Snapshot,agentConnectionId?:string,sub?:string):TemporaryEntry{
   const {project,version}=snapshot;
   const label=workScopePath([snapshot],{project:project.id,sub});
-  if(!label)return {agentConnectionId,source:undefined};
+  if(!label||label.split(' / ').some(excludedFromContext))return {agentConnectionId,source:undefined};
   return {agentConnectionId,label,source:{kind:'project',id:project.id,version,sub}};
 }
 export function noteEntry(note:KnowledgeNote,agentConnectionId?:string):TemporaryEntry{
@@ -66,7 +66,7 @@ export function admitTemporary(input:StudioRequest,previous?:KnowledgeNote){
     throw Error('这次临时问答已变化，请重新打开。');
   if(typeof question!=='string'||!question.trim()||question!==question.trim()||question.length>6000)
     throw Error('请输入 1 至 6000 字。');
-  if(question.split(/[\r\n]/u).some(isLocalOnly)||hasSecret(question))throw Error('请移除仅限本机的内容和凭据后再提问。');
+  if(excludedFromContext(question))throw Error('请移除仅限本机的内容和凭据后再提问。');
   const prior=previous?.studio;
   const {route,discovery}=studioInput(question,{studio:prior,selected:temporary.selected});
   const {channel,mode}=route;
@@ -106,7 +106,7 @@ export function temporarySourceText(source:Extract<TemporarySource,{kind:'note'}
     scopeKey(temporaryOwner(noteEntry(note).source))!==scopeKey(source.owner)||note.specProjectId&&note.specProjectId!==source.owner?.project)
     throw Error('参考笔记已变化，请结束后重新选择。');
   const text=[note.title,note.body].join('\n');
-  if(hasSecret(text)||text.split(/[\r\n]/u).some(isLocalOnly))throw Error('这篇笔记含凭据或仅限本机的内容，不能用作临时参考。');
+  if(excludedFromContext(text))throw Error('这篇笔记含凭据或仅限本机的内容，不能用作临时参考。');
   const body=conversationExcerpt(note.body,4000);
   return '用户本次选择的笔记正文摘录，仅供核对，不含草稿、附件和其他对话。\n'+JSON.stringify({title:clean(note.title),body});
 }

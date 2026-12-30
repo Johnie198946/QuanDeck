@@ -1,5 +1,5 @@
 import {hashText} from '../contentHash';
-import {clean,hasSecret,isLocalOnly} from '../chat/privacy';
+import {clean,excludedFromContext} from '../chat/privacy';
 import {emptyKnowledge} from '../knowledgeNotes';
 import {dateInZone} from '../timeline';
 import {reportRange,type ReportPeriod} from '../workReport';
@@ -18,8 +18,7 @@ export function reportReference(projects:Snapshot[],period:ReportPeriod,start:st
   const active=projects.filter(s=>s.project.id&&!s.project.deletedAt).map(visibleWork);
   const rows=reportSources({projects:active,library:emptyKnowledge(),today:through,zone},
     {text:'',kind:'briefing',period:{start,end:through}})
-    .filter(row=>row.project&&!row.note&&![row.title,row.body,row.projectName||''].some(s=>
-      hasSecret(s)||s.split(/[\r\n]| · /u).some(isLocalOnly)))
+    .filter(row=>row.project&&!row.note&&![row.title,row.body,row.projectName].some(excludedFromContext))
     .sort((a,b)=>b.date.localeCompare(a.date)||a.id.localeCompare(b.id));
   if(!rows.length)return;
   const owners=new Set(rows.map(r=>r.project!));

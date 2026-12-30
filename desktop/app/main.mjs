@@ -2702,6 +2702,10 @@ if (ownsInstance) app.whenReady().then(async () => {
       if(panel.querySelector('.qchat-inline,.qchat-results')||document.querySelector('.qd-chat-open'))
         throw Error('Unexpected additional chat surface');
     })()`);
+    const { checkIntegration, checkProjectWorkspaceFromInbox, checkTemporaryStartup } = await import('./smoke-integration.mjs');
+    const beforeTemporary = store.storage.getItem(knowledgeKey);
+    const temporaryStartup = await checkTemporaryStartup(window.webContents);
+    if (store.storage.getItem(knowledgeKey) !== beforeTemporary) throw Error('Temporary startup changed the knowledge library');
     const reportNav = await window.webContents.executeJavaScript(`(async () => {
       const trigger = document.querySelector('.qd-product-navigation .qd-product-brand');
       trigger.click();
@@ -2747,7 +2751,6 @@ if (ownsInstance) app.whenReady().then(async () => {
     if (unauthorized.status !== 401 || tools.status !== 200) throw new Error('Local authentication check failed');
     const { checkCollaboration } = await import('./smoke-collaboration.mjs');
     const collaboration = await checkCollaboration(core, store);
-    const { checkIntegration, checkProjectWorkspaceFromInbox } = await import('./smoke-integration.mjs');
     await checkProjectWorkspaceFromInbox(window.webContents, (await core.load()).project.id, {task:'核对人工成果',criterion:'保留用户条件',delivery:'保留预算 5000 元'});
     const projectWorkspace = await window.webContents.executeJavaScript(`(async () => {
       for (let attempt = 0; attempt < 100; attempt++) {
@@ -2788,7 +2791,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     const maintenance = await checkMaintenance(core, store, window.webContents);
     if (process.env.QUANDECK_SMOKE_SCREENSHOT) await writeFile(process.env.QUANDECK_SMOKE_SCREENSHOT, (await window.webContents.capturePage()).toPNG());
     collaboration.rendered = true;
-    const result = { ok: true, version: app.getVersion(), platform: process.platform, arch: process.arch, renderer: window.webContents.getURL(), rendered: true, cleanStartup: true, localStorage: true, projectWorkspace, collaboration, intelligence, taskAttachments, integration, knowledge, goalDelivery, maintenance, bridge: { authorized: tools.status, unauthorized: unauthorized.status } };
+    const result = { ok: true, version: app.getVersion(), platform: process.platform, arch: process.arch, renderer: window.webContents.getURL(), rendered: true, cleanStartup: true, localStorage: true, temporaryStartup, projectWorkspace, collaboration, intelligence, taskAttachments, integration, knowledge, goalDelivery, maintenance, bridge: { authorized: tools.status, unauthorized: unauthorized.status } };
     if (process.env.QUANDECK_SMOKE_OUTPUT) await writeFile(process.env.QUANDECK_SMOKE_OUTPUT, JSON.stringify(result, null, 2) + '\n');
     console.log(JSON.stringify(result)); app.quit(); return;
   }

@@ -36,6 +36,12 @@ export const clamp=(text:string,max:number)=>text.length<=max?text:text.slice(0,
 export const localPrefix=/^(?:\/本机\s+|(?:请|这次|这轮|本次)?(?:仅限|仅|只)(?:用|使用|查|在)?本机(?:模式|记录|数据|处理|回答|查询)?[\s，,：:。]*)/u;
 export function isLocalOnly(text:string){return localPrefix.test(text.trim())}
 
+// A displayed title can combine a project, task and update. Check the
+// original fields before shortening them or adding them to an Agent packet.
+export function excludedFromContext(text?:string){
+  return !!text&&(hasSecret(text)||text.split(/[\r\n]| · /u).some(isLocalOnly));
+}
+
 // Personal tasks can subsequently be delegated. Check every new project
 // input before creating a project, and again at the transaction boundary.
 export function checkWorkContent(fields:string[]){

@@ -52,9 +52,10 @@ export function temporaryConversations({readKnowledge,project,projects,discussio
         if(!available()||sender.isDestroyed()||windows.get(sender)!==state||library.deletedNoteIds?.includes(state.id)||
           library.notes.some(n=>n.id===state.id))throw Error('临时问答已结束或已保存。');
         check?.();
-        if(source?.kind==='note'&&source.owner){
-          const parent=project(source.owner.project);
-          if(!parent||!domain.projectEntry(parent,undefined,source.owner.sub).source)throw Error('参考项目或子项目已移除。');
+        const owner=source?.kind==='project'?{project:source.id,sub:source.sub}:source?.kind==='note'?source.owner:undefined;
+        if(owner){
+          const parent=project(owner.project);
+          if(!parent||!domain.projectEntry(parent,undefined,owner.sub).source)throw Error('参考项目或子项目已移除或不可用于问答。');
         }
         return true;
       };

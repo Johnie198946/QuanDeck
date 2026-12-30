@@ -46,6 +46,24 @@ for(const subject of subjects){
     assert.ok(text.includes(required),scope+' missed: '+required);
   assert.equal(note.studio.turns[0].question,question);
 }
+// Earlier input is still usable after the reply window has moved. Keywords
+// rank the limited space, never decide which explicit facts exist.
+const facts=priorRequirements([
+  {id:'private',question:'仅限本机参考 PRIVATE'},
+  {id:'first',question:'二十位学员分两班'},
+  {id:'reader',question:'读者是筹备组'},
+  {id:'repeat',question:'二十位学员分两班',unanswered:true},
+  {id:'update',question:'第二班改为八人'},
+  {id:'mixed',question:'背景说明\n仅限本机参考 PRIVATE'},
+]);
+assert.match(facts,/读者是筹备组.*\n.*repeat.*二十位学员分两班.*unanswered.*\n.*第二班改为八人/);
+assert.doesNotMatch(facts,/PRIVATE|"first"/);
+const tight=priorRequirements([{id:'opening',question:'北组做草图，南组做校对'},
+  ...Array.from({length:30},(_,i)=>({id:'q'+i,question:'比较方案'+i})),
+  {id:'change',question:'北组改为校对'},{id:'pending',question:'南组呢',unanswered:true}],185);
+assert.match(tight,/未列出.*回查/);
+assert.match(tight,/北组做草图.*\n(?:.*\n)*.*北组改为校对.*\n.*南组呢.*unanswered/);
+assert.ok(tight.slice(tight.indexOf('\n')).length<=185);
 const grouped=['甲组必须提交报告。乙组不得提交报告。','甲组不得提交报告。乙组不得提交报告。'];
 const review=constraintReview(grouped.map(request=>({request})));
 assert.ok(grouped.every(text=>review(text)));

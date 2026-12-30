@@ -1,3 +1,57 @@
+// A fresh desktop may still be presenting the first-run guide. Go through
+// its normal dismissal before using the rail, just as a first-time user does.
+export async function checkTemporaryStartup(webContents) {
+  webContents.setBackgroundThrottling(false);
+  return webContents.executeJavaScript(`(async () => {
+    const wait = async (read, label) => {
+      for (let i = 0; i < 100; i++) {
+        const value = read();
+        if (value) return value;
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      throw Error('Temporary conversation: ' + label);
+    };
+    const button = (root, label) => Array.from(root.querySelectorAll('button'))
+      .find(b => !b.disabled && (b.getAttribute('aria-label') || b.textContent.trim()) === label);
+    await wait(() => !document.querySelector('.qd-launch'), 'first launch did not finish');
+    const guide = document.querySelector('dialog[open][aria-label="Agent 快速开始"]');
+    if (guide) {
+      (await wait(() => button(guide, '先逛逛'), 'welcome action unavailable')).click();
+      await wait(() => !guide.open || !guide.isConnected, 'welcome still open');
+    }
+    const open = async () => {
+      const trigger = await wait(() => {
+        const entry = document.querySelector('.qd-product-navigation button[aria-label="临时问问"]');
+        if (!entry || entry.disabled) return;
+        const rect = entry.getBoundingClientRect();
+        return entry.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)) && entry;
+      }, 'entry obstructed');
+      trigger.click();
+      const panel = await wait(() => document.querySelector('dialog[open][aria-label="临时问问"]'), 'entry did not open');
+      const field = await wait(() => panel.querySelector('textarea[aria-label="临时提问"]'), 'missing composer');
+      if (field.value || panel.querySelector('article')) throw Error('Temporary conversation restored discarded content');
+      for (const name of ['洞察研究', '旅行规划', '工作汇报', '项目管理']) {
+        if (!button(panel, name)) throw Error('Missing temporary channel: ' + name);
+      }
+      return {panel, field};
+    };
+    const end = async panel => {
+      button(panel, '结束并清空').click();
+      await wait(() => !panel.isConnected, 'temporary panel did not close');
+    };
+    const {panel, field} = await open();
+    // No Agent is configured on this isolated installation. An unanswered
+    // request must stay local to this dialog and disappear on dismissal.
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(field, '安装检查用的临时问题');
+    field.dispatchEvent(new Event('input', {bubbles:true}));
+    (await wait(() => button(panel, '发送临时提问'), 'send unavailable')).click();
+    await wait(() => button(panel, '重新提问'), 'missing unanswered turn');
+    await end(panel);
+    await end((await open()).panel);
+    return {channels:4, cleared:true, welcomeDismissed:!!guide};
+  })()`);
+}
+
 /** Verify the desktop project route and the Home task composer. */
 export async function checkProjectWorkspaceFromInbox(webContents, projectId, expected) {
   await webContents.executeJavaScript(`(async () => {

@@ -5,7 +5,7 @@ import * as domain from '../src/data/temporaryConversation';
 import {temporarySession} from '../src/data/temporaryStore';
 import {blankNote,emptyKnowledge,type KnowledgeNote} from '../src/data/knowledgeNotes';
 import {readDiscovery} from '../src/data/discoveryStore';
-import {readKnowledge} from '../src/data/knowledgeStore';
+import {createScheduleTodo,readKnowledge} from '../src/data/knowledgeStore';
 import {linkStudioProject} from '../src/data/studioStore';
 import {reportReference,temporaryReportText} from '../src/data/projections/temporaryReport';
 import {reportRange} from '../src/data/workReport';
@@ -23,6 +23,7 @@ import {studioContext,type StudioRequest} from '../src/data/travelStudio';
 const native=(name:string)=>require(path.resolve('desktop/app/'+name+'.mjs'));
 const {temporaryConversations}=native('temporary-conversation');
 const {createAssistantRequests}=native('assistant-protocol');
+const {changedTodoProgress}=native('project-memory-sync');
 const {composeStudio}=native('travel-studio');
 const {routePriorities}=native('travel-timing');
 const storage=new Map<string,string>();
@@ -60,12 +61,12 @@ const calls:{requestId:string;prompt:string;connectionId:string;reportSentPrompt
 const jobs=createAssistantRequests();
 let failure=false,hold:((value:void)=>void)|undefined;
 let wait=false;
-const api=new LocalWorkdeckDataSource();
+const api=new LocalWorkdeckDataSource({progressNotes:()=>library().notes});
 const records=new Map();
 const host=temporaryConversations({
   readKnowledge:library,project:(id:string)=>records.get(id),available:()=>true,
   load:async()=>[{...domain,temporaryReportText},{composeStudio}],projects:()=>[...records.values()],
-  discussion:async(id:string)=>savedProjectDiscussion(records.get(id),library().notes),
+  discussion:async(id:string,focus:Parameters<typeof savedProjectDiscussion>[3])=>savedProjectDiscussion(records.get(id),library().notes,undefined,focus),
   connection:(_:unknown,name?:string)=>({tool:'codex',connectionId:name||'alpha'}),
   assist:async(request:typeof calls[number])=>{
     calls.push(request);
@@ -82,7 +83,10 @@ page.quandeckDesktop={
   readKnowledge:async()=>{if(readError)throw Error('回读失败');return payload},
   compareKnowledge:async(before:string|null,next:string)=>{
     if(failWrites||before!==payload)return false;
-    writes++;payload=next;readError=failReadback;return true;
+    const previous=library().notes;
+    writes++;payload=next;readError=failReadback;
+    if(changedTodoProgress(previous,library().notes))api.refreshTodoProgress();
+    return true;
   },
   composeStudio:(input:StudioRequest)=>ask(sender,input),
   endTemporary:async(id:string)=>{closed.push(id);return host.end(sender,id)},
@@ -100,6 +104,14 @@ const now=()=>new Promise<void>(resolve=>setImmediate(resolve));
   const stored=()=>library().notes as KnowledgeNote[];
   let latest:KnowledgeNote|undefined;
   const open=()=>temporarySession(note=>latest=note);
+  const restricted={...snapshot,project:{...snapshot.project,name:'仅限本机：内部计划'}};
+  assert.equal(domain.projectEntry(restricted).source,undefined);
+  records.set(project,restricted);
+  const stale=open();
+  await stale.send('试读',{source:domain.projectEntry(snapshot).source});
+  assert.equal(calls.length,0);
+  stale.end();
+  records.set(project,snapshot);
   const a=open(),prompt='甲组必须提交完整样稿，乙组不得提交样稿。';
   const waiting=a.send(prompt,{selected:'research'});
   assert.equal(readDiscovery(a.id)?.studio?.turns[0].question,prompt);
@@ -139,6 +151,26 @@ const now=()=>new Promise<void>(resolve=>setImmediate(resolve));
   assert.equal(sender.listenerCount('destroyed'),0);
   assert.equal(closed.filter(x=>x===a.id).length,1);
   assert.equal(writes,0);
+  // A short declaration must reach the actual request even after the last
+  // six replies roll off. No imperative or routing word is required.
+  const openings=[['research','东区和西区两组各十一人'],['briefing','读者是设计评审会成员'],
+    ['management','北组做草图，南组做校对'],['travel','南京福冈往返']] as const;
+  for(const [selected,fact] of openings){
+    const temp=open();
+    const start=calls.length;
+    await temp.send(fact,{selected});
+    for(const q of ['先概括','换个角度','举例','展开说明','继续','再具体一些','回到开头']){
+      await temp.send(q,{selected});
+      assert.ok(last().prompt.includes(fact),selected+' lost the opening at '+q);
+    }
+    assert.equal(calls.length,start+8);
+    for(const [other,prior] of openings)if(other!==selected)assert.ok(!last().prompt.includes(prior));
+    temp.end();
+    await now();
+    assert.equal(readDiscovery(temp.id),undefined);
+    assert.equal(writes,0);
+  }
+  console.log('Temporary handoff passed · four unmarked facts beyond the six-reply window');
   const b=open();
   await b.send('仅供个人参考的结论',{});
   assert.doesNotMatch(last().prompt,/甲组|渲染性能调查|建议核对样本/);
@@ -268,5 +300,37 @@ const now=()=>new Promise<void>(resolve=>setImmediate(resolve));
   assert.doesNotMatch(JSON.stringify(kept),/第二组打样|本期样品验收|未公开样本/);
   await linkStudioProject(kept,{owner,refs:[]});
   assert.ok(!projectConversations(project,stored()).some(t=>t.noteId===kept.id));
+
+  // A single calendar page can contain several projects and private items.
+  // Their original checkboxes exist before any progress or Agent reply.
+  const day='2031-04-14',zone=records.get(project).project.timeZone;
+  const {noteId}=await createScheduleTodo('复核展架样稿',day,'13:30',zone,'sample',45,{association:{projectId:project}});
+  await createScheduleTodo('另一组场地踏勘',day,'15:00',zone,'survey',30,{association:{projectId:second}});
+  await createScheduleTodo('家庭聚会',day,'17:30',zone,'private',45);
+  assert.equal(stored().find(n=>n.id===noteId)?.todos?.length,3);
+  await refresh();
+  const baseline=payload;
+  const calendar=open();
+  const appointmentRef=domain.projectEntry(records.get(project)).source;
+  await calendar.send('还有什么日程？',{selected:'management',source:appointmentRef});
+  assert.equal(latest!.studio!.turns[0].error,undefined,latest!.studio!.turns[0].error);
+  assert.match(last().prompt,/复核展架样稿/);
+  assert.match(last().prompt,/2031-04-14 13:30/);
+  assert.doesNotMatch(last().prompt,/另一组场地踏勘|家庭聚会|未公开样本/);
+  assert.match(last().prompt,/本期样品验收/);
+  const packet=savedProjectDiscussion(records.get(project),stored());
+  const local=Object.values((await api.getProjectSnapshot(project)).tasks).find(t=>t.title.includes('未公开样本'));
+  assert.ok(local);
+  assert.doesNotMatch(JSON.stringify(packet),/未公开样本/);
+  assert.ok(!packet.ledger.tasks.some(t=>t.key===local.id));
+  assert.ok(!packet.blackboard.tasks.some(t=>t.key===local.id));
+  calendar.end();
+  const blank=open();
+  await blank.send('还有什么日程？',{selected:'management'});
+  assert.equal(latest!.studio!.turns[0].error,undefined,latest!.studio!.turns[0].error);
+  assert.doesNotMatch(last().prompt,/复核展架样稿|另一组场地踏勘|家庭聚会/);
+  blank.end();
+  assert.equal(payload,baseline);
+  console.log('Before first progress · selected appointment only, local task retained outside both Agent views');
   console.log('Temporary conversations passed · four channels, isolated windows, handoff, source withdrawal, races, retry, promotion, reload and scoped report records');
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -1,6 +1,6 @@
 import {intakeSource} from '../noteTaskSource';
 import {contextSearchTerms} from '../collaboration';
-import {clean,hasSecret,isLocalOnly} from '../chat/privacy';
+import {clean,excludedFromContext,hasSecret,isLocalOnly} from '../chat/privacy';
 import type {KnowledgeNote} from '../knowledgeNotes';
 import type {Studio,StudioTurn} from '../travelStudio';
 import {scopeKey,type WorkScope} from '../workNote';
@@ -65,20 +65,31 @@ export function conversationExcerpt(raw:string,limit:number){
 // The short history window is independent of the budget for earlier
 // author requirements. Keep the source id, never an older model answer.
 export function priorRequirements(rows:readonly {id:string;question:string;unanswered?:boolean}[],budget=1300){
-  const lines:string[]=[];
+  // Callers have already checked scope and authorship. A route, sample size
+  // or audience can be a complete fact without any imperative keywords.
+  // Preserve the first eligible question and use the latest copy on repeats.
+  const latest=new Map<string,number>();
+  rows.forEach(({question},i)=>{
+    if(question?.trim()&&!excludedFromContext(question))latest.set(question,i);
+  });
+  const order=Array.from(latest.values());
+  if(!order.length)return '';
+  const priority=order.filter(i=>rows[i].unanswered||salient.test(rows[i].question)).sort((a,b)=>b-a);
+  const chosen=new Map<number,string>();
   let omitted=0;
-  const seen=new Set<string>();
-  for(let i=rows.length-1;i>=0;i--){
+  for(const i of new Set([order[0],...priority,...order])){
     const {id,question,unanswered}=rows[i];
-    if(!question||!salient.test(question)||hasSecret(question)||isLocalOnly(question)||seen.has(question))continue;
-    seen.add(question);
+    if(budget<=0){omitted++;continue}
     const text=conversationExcerpt(question,360);
     if(!text)continue;
     const line=JSON.stringify({id,request:text,...unanswered&&{unanswered:true}});
     if(line.length+1>budget){omitted++;continue}
-    lines.unshift(line);
+    chosen.set(i,line);
     budget-=line.length+1;
   }
+  // Priority decides what fits. Always deliver in source order so later
+  // corrections and the status of a repeated request remain unambiguous.
+  const lines=Array.from(chosen).sort(([a],[b])=>a-b).map(([,line])=>line);
   if(!lines.length&&!omitted)return '';
   return '用户早先的要求摘录，按时间顺序，仅供核对。以最新明确更正为准，不能代替当前授权。省略处涉及条件时需回查原话。'+
     (omitted?'另有 '+omitted+' 条未列出，写入前需回查。':'')+'\n'+lines.join('\n');
@@ -88,7 +99,7 @@ function extract(t:StudioTurn,travel:boolean,noteId?:string):Omit<ConversationEn
   const unanswered=!t.result||!!t.error;
   if((unanswered||travel)&&!t.memoryInput||t.stopped||t.dismissed||t.workspace||t.reference||t.imageCount||t.media||t.impact||t.originalId||
     t.work?.refs?.length||t.work?.remarks?.length||t.work?.guided||t.work?.feedback||t.work?.action==='review'||!t.question?.trim()||
-    hasSecret(t.question)||isLocalOnly(t.question))return;
+    excludedFromContext(t.question))return;
   if(travel){
     if(!['ideas','consult','plan','flights'].includes(t.mode)||t.work||t.operation||t.bookingFor||t.expansion||
       t.direct||t.channel&&t.channel!=='travel'||priorEditorChange(t)||outsideTrip(t.question)||
@@ -106,7 +117,7 @@ function extract(t:StudioTurn,travel:boolean,noteId?:string):Omit<ConversationEn
     return {turnId:t.id,at:t.at,request,...replies.length&&{replies},receipt:{mode:t.mode,revision:result.revision,
       at:result.at,places:result.shape?.places?.length||0,days:result.shape?.days?.length||0,clarification:!!result.clarification}};
   }
-  const suggestion=!travel&&!unanswered&&answer&&!t.result?.clarification&&!hasSecret(answer)&&!isLocalOnly(answer)&&!t.result?.work?.issue&&t.feedback!=='down'?conversationExcerpt(answer,180):'';
+  const suggestion=!travel&&!unanswered&&answer&&!t.result?.clarification&&!excludedFromContext(answer)&&!t.result?.work?.issue&&t.feedback!=='down'?conversationExcerpt(answer,180):'';
   return {turnId:t.id,at:t.at,request,...unanswered&&{unanswered:true as const},...suggestion&&{suggestion}};
 }
 

@@ -3,7 +3,7 @@ import type {ProjectChatTurn} from '../projectChatRecords';
 import {scopeKey} from '../workNote';
 import {sameTripOwner} from '../tripContinuity';
 import {conversationExcerpt,priorRequirements,turnScope} from '../projections/conversationMemory';
-import {clamp,clean,hasSecret,isLocalOnly} from './privacy';
+import {clamp,clean,excludedFromContext} from './privacy';
 
 export function sameNotebook(studio:Studio,row:StudioTurn){
   return studio.kind==='travel'
@@ -29,7 +29,7 @@ export function studioChatChoice(studio:Studio){
 
 type Excerpt={question:string;answer?:string;unanswered?:boolean};
 function excerpt(question:string,answer?:string,unanswered=false):Excerpt|undefined{
-  if(!question?.trim()||isLocalOnly(question)||hasSecret(question)||answer&&(hasSecret(answer)||isLocalOnly(answer)))return;
+  if(!question?.trim()||excludedFromContext(question)||excludedFromContext(answer))return;
   const text=clean(question);
   if(!text)return;
   return {question:text,...answer&&{answer:clamp(clean(answer),1600)},...unanswered&&{unanswered:true}};
