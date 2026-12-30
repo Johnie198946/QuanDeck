@@ -41,6 +41,7 @@ import {WorkArrangementDialog} from '../worknote/WorkArrangementDialog';
 import {requestWork} from '../../../src/data/workRequest';
 import {channelEdition} from '../../../src/data/chat/channels';
 import {writingDirectory,workScopePath} from '../../../src/data/projections/workWriting';
+import {scheduleConversation,scheduleNoteProjects} from '../../../src/data/projections/scheduleNoteProjects';
 import {StudioChat,Draft} from './StudioChat';
 import {NoteSidebar,useNoteSidebar} from './StudioInspector';
 import type {StudioSubmission} from '../../../src/data/studioStore';
@@ -93,7 +94,8 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   const studio=useSavedTripCards(note.studio!,note.id,!!jobs?.length),plan=note.projectTripPlan;
   const travel=studio.kind==='travel',result=planResult(studio);
   const {toast,projectSnapshots,snap}=useWorkdeck();
-  const recipient=useStudioRecipient(note.id,studio,snap.defaultAgent);
+  const calendar=useMemo(()=>scheduleNoteProjects(note,projectSnapshots),[note,projectSnapshots]);
+  const recipient=useStudioRecipient(note.id,scheduleConversation(studio,calendar?.binding),snap.defaultAgent);
   const [arrangement,setArrangement]=useState<{request:string;source:KnowledgeNote}>();
   function manage(request:string){
     void (async()=>{const source=format?await formatting.flush():note;if(source)setArrangement({request,source})})().catch(e=>notice(message(e),true));
@@ -238,7 +240,11 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
         const linked=await linkStudioProject(target,{refs:[]});
         const input=requestWork(linked,writingDirectory(projectSnapshots,[]),q,edition);
         await submitStudio(linked,'note',q,pics,input,submission);
-      }else await submitStudio(target,mode,q,pics,undefined,submission);
+      }else{
+        if(calendar?.binding&&!submission?.direct&&!submission?.impact)
+          submission={...submission,calendar:{binding:calendar.binding,projects:projectSnapshots}};
+        await submitStudio(target,mode,q,pics,undefined,submission);
+      }
     })().catch(e=>notice(message(e),true));
   };
   const resolved=useMemo(()=>currentVenues(note.projectTripPlan,studioPlaces(studio),studio.favorites),[studio,note.projectTripPlan]);
@@ -338,7 +344,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   };
   const table=useMemo(()=>tripRows(note),[note]);
   const entries=useMemo(()=>byItem(table),[table]);
-  const tools={travelPrompt:travel&&!folded&&!side.selected,note,studio,library,range,closedDays,foldDay,plan,result,places,pace,services,entries,ledger:table.ledger,go,tab,day,selectDay,legId,chooseLeg,busy:!!job,job,jobs,ask,
+  const tools={scheduleBinding:calendar?.binding,travelPrompt:travel&&!folded&&!side.selected,note,studio,library,range,closedDays,foldDay,plan,result,places,pace,services,entries,ledger:table.ledger,go,tab,day,selectDay,legId,chooseLeg,busy:!!job,job,jobs,ask,
     exploreRound:(id:string)=>{
       filters.current.explore={round:id,latest:studio.turns.at(-1)?.id,rows:filters.current.explore.rows};
       savedPositions.current.explore=0;
@@ -399,8 +405,9 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
         {backLabel?<BackButton label={backLabel} onClick={back}/>:<><button className="qds-text" type="button" onClick={back}>帮你记</button>
           <Icon name="chevron-right" size={12}/></>}
         <button className="qds-name" type="button" onClick={()=>travel&&!completed?configure(note):openEdit()} title={name}>{name}<Icon name="chevron-down" size={12}/></button>
-        <button disabled={!travel&&!!job} className="qds-text qds-trip-owner" type="button" aria-label={'所属项目'+(project?' · '+project:'')} title={project||'关联项目'} onClick={()=>chooseProject(true)}>
-          <Icon name="folder" size={14}/><span>{project||'关联项目'}</span></button>
+        <button disabled={!travel&&!!job} className="qds-text qds-trip-owner" type="button" aria-haspopup="dialog"
+          aria-label={calendar?.title||'所属项目'+(project?' · '+project:'')} title={calendar?.title||project||'关联项目'} onClick={()=>chooseProject(true)}>
+          <Icon name="folder" size={14}/><span>{project||calendar?.label||'关联项目'}</span></button>
         {!travel&&<FollowStatus note={note} open={following.controls.manage}/>}
         {!travel&&<PrepareTask notes={notes} disabled={!!job} flush={format?formatting.flush:async()=>note}/>}
         {!travel&&<div className="qd-impact-actions">

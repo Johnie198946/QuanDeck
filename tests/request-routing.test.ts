@@ -17,6 +17,32 @@ import {initialPhotoBody,photoKnowledge,photoPurpose} from '../src/data/photoBri
 import {scopeKey} from '../src/data/workNote';
 import {emptyKnowledge,type KnowledgeNote} from '../src/data/knowledgeNotes';
 import {studioContext,type Studio,type StudioShape,type StudioTurn} from '../src/data/travelStudio';
+import {scheduleConversation} from '../src/data/projections/scheduleNoteProjects';
+
+{
+  const q='这个项目之前有哪些约定？',owner={project:'fair',sub:'east'};
+  const studio={kind:'note',seed:'引用资料中提到其他项目的安排',fromExisting:true,favorites:[],clips:[],turns:[
+    {id:'earlier',mode:'note',question:'其他范围的要求',memoryScope:scopeKey({project:'other'}),scheduleStamp:'old'},
+  ]} as Studio;
+  const view=scheduleConversation(studio,{scope:owner,stamp:'current'});
+  const {route}=studioInput(q,{studio:view});
+  assert.equal(route.mode,'note');
+  assert.equal(studioIntent(q,view,route),undefined,'scoped follow-up goes to the active project memory');
+  const check='按这个项目的约定还需要确认什么？';
+  assert.equal(workspaceIntent(check,'note',false,undefined,false,undefined,owner.project),undefined);
+  assert.equal(studioIntent(check,view,studioInput(check,{studio:view}).route),undefined);
+  assert.ok(workspaceIntent('/工作台 '+check,'note',false,undefined,false,undefined,owner.project));
+  assert.equal(workspaceIntent('/本机 '+check,'note',false,undefined,false,undefined,owner.project)?.localOnly,true);
+  assert.equal(workspaceIntent(q,'note',false,undefined,false,undefined,owner.project),undefined);
+  assert.equal(plainStudioChat(q,view,route),false);
+  assert.equal(view.turns.length,0);
+  assert.equal(studio.turns.length,1);
+  assert.equal(studio.work,undefined);
+  assert.equal(studioInput(q,{studio:view,selected:'research'}).route.channel,'research');
+  assert.equal(studioInput(q,{studio:view,direct:true}).follow,undefined);
+  assert.ok(workspaceIntent('/工作台 查看所有项目','note',false,undefined,false,undefined,owner.project));
+  assert.equal(workspaceIntent('/本机 查找之前的记录','note',false,undefined,false,undefined,owner.project)?.localOnly,true);
+}
 import type {ChatChannel} from '../src/data/chat/channels';
 import type {ChatTurn,Reading} from '../src/data/chat/catalog';
 import type {ProjectChatTurn} from '../src/data/projectChatRecords';

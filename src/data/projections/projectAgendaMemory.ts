@@ -3,7 +3,7 @@ import {sameAssociation} from '../noteTodos';
 import {newestProgress} from './projectProgress';
 import {calendarInstant} from '../agentScheduleTime';
 import {progressIdentity,projectUpdates,supersededProgress,type MemoryProgress,type TodoUpdate} from '../projectMemoryFacts';
-import {todoEvidence} from '../projectTodoMemory';
+import {todoEvidence,type Appointment} from '../projectTodoMemory';
 import {planFinished} from '../timeline';
 import {whenLabel} from './progressTargets';
 import {previousContext,progressStreams} from './projectProgressRecall';
@@ -25,7 +25,7 @@ export function currentTodoUpdates(updates:TodoUpdate[],live:Map<string,Knowledg
     if(!note||note.archivedAt)continue;
     for(const todo of note.todos??[]){
       const item=rows.get(todo.id);
-      if(item&&sameAssociation(todo.association,item.association))
+      if(item&&sameAssociation(todo.association,item.association)&&todo.associationRevision===item.associationRevision)
         visible.push(...todoEvidence(note,todo,item.taskId));
     }
   }
@@ -43,7 +43,7 @@ export function projectAgendaProgress(snapshot:Snapshot,updates:TodoUpdate[]=[])
     if(point.text.trim()&&Number.isFinite(Date.parse(point.at)))points.set(progressIdentity(point),point);
   }
   for(const item of updates){
-    const {association,taskId,title,done,...point}=item;
+    const {association,associationRevision:_,taskId,title,done,...point}=item;
     if(taskId||!title||association?.projectId!==snapshot.project.id||association.taskId)continue;
     const sub=association.subprojectId;
     if(sub&&!snapshot.projectPlanning?.subprojects?.some(s=>s.id===sub))continue;
@@ -87,9 +87,24 @@ export function agendaRows(points:AgendaPoint[],groups?:{id:string;name:string}[
   return progressStreams(points).slice(0,8).map(({key,point,prior})=>{
     const group=point.sub&&groups?.find(g=>g.id===point.sub)?.name;
     const schedule=point.scheduledAt&&whenLabel({at:Date.parse(point.scheduledAt),dayEnd:point.dayEnd},zone);
-    return {key,at:point.at,schedule,title:point.title,group,done:point.done,text:point.text,nextStep:point.nextStep,
+    return {key,noteId:point.noteId,todoId:point.todoId,at:point.at,schedule,title:point.title,group,done:point.done,text:point.text,nextStep:point.nextStep,
       prior:previousContext(point,prior,zone)};
   });
+}
+
+/** Keep the calendar's time separate from the time someone reported progress.
+ * A project-only appointment already shown with its update needs no second row. */
+export function appointmentRows(rows:Appointment[],progress:ReturnType<typeof agendaRows>,groups?:{id:string;name:string}[],zone?:string){
+  return rows.filter(r=>!progress.some(p=>p.noteId===r.noteId&&p.todoId===r.todoId))
+    .sort((a,b)=>Number(a.done)-Number(b.done)||a.scheduledAt.localeCompare(b.scheduledAt))
+    .map(r=>({key:JSON.stringify([r.noteId,r.todoId]),title:r.title,done:r.done,
+      group:r.sub&&groups?.find(g=>g.id===r.sub)?.name,
+      schedule:whenLabel({at:Date.parse(r.scheduledAt),dayEnd:r.dayEnd},zone)}));
+}
+
+export function appointmentSections(rows:ReturnType<typeof appointmentRows>){
+  return rows.length?['## 关联日程',...rows.map(r=>
+    [r.group,r.title,r.schedule,r.done?'日程已完成':'待办'].filter(Boolean).join(' · '))]:[];
 }
 
 export function agendaSections(rows:ReturnType<typeof agendaRows>){

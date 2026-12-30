@@ -185,7 +185,7 @@ export function changedAnalysisNotes(before, after) {
 export function syncNotebookMemory(snapshot, notes, projectDiscussionRecords, mutate) {
   const {id, notebookMemory} = snapshot.project;
   const records = projectDiscussionRecords(id, notes, snapshot);
-  const next = records.taskRequirements || records.deliverables?.length || records.conversations?.length || records.quotes.length || records.discussions.length || records.chat?.length || records.analysis || records.savedFlights?.length || records.projectPlan || records.taskIntakes?.length || records.todoUpdates?.length ? records : undefined;
+  const next = records.taskRequirements || records.deliverables?.length || records.conversations?.length || records.quotes.length || records.discussions.length || records.chat?.length || records.analysis || records.savedFlights?.length || records.projectPlan || records.taskIntakes?.length || records.todoUpdates?.length || records.appointments?.length ? records : undefined;
   if (JSON.stringify(notebookMemory) === JSON.stringify(next)) return;
   mutate(id, draft => {
     if (next) draft.project.notebookMemory = next;
@@ -196,7 +196,7 @@ export function syncNotebookMemory(snapshot, notes, projectDiscussionRecords, mu
 // Note typing and cover edits do not invalidate task progress.
 export function changedTodoProgress(before,after) {
   const progress=notes=>JSON.stringify(notes.flatMap(note=>note.archivedAt ? [] :
-    (note.todos??[]).flatMap(todo=>todo.progress?.length ? [[note.id,todo.id,todo.association,todo.dueAt,todo.dayEnd,
+    (note.todos??[]).flatMap(todo=>todo.progress?.length||todo.association ? [[note.id,todo.id,todo.association,todo.associationRevision,todo.dueAt,todo.dayEnd,todo.reservedMinutes,
       todo.scheduleTitle??todo.text,!!todo.completedAt,todo.progress]] : [])));
   return progress(before)!==progress(after);
 }

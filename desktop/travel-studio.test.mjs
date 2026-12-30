@@ -1698,6 +1698,39 @@ test('day advice, a chosen option, external facts, transport and galleries keep 
   assert.ok(facts.shape.sources.length);
 });
 
+test('the originating calendar note outranks other appointments and never sends sibling, private or direct context',async()=>{
+  const {studioWritingMemory,travelMemoryPacket}=await import('./app/note-project-research.mjs');
+  const q=input('note','结合这个项目的安排，下一步核对什么？');
+  const owner={project:'fair',sub:'east'},subproject={id:owner.sub,name:'东区'};
+  const appointment={noteId:q.noteId,todoId:'proof',association:{projectId:'fair',subprojectId:'east'},sub:'east',
+    title:'核对展架样稿',scheduledAt:'2031-04-09T16:00:00.000Z',scheduled:'2031-04-09 全天',dayEnd:true,done:false};
+  const project={id:'fair',ledger:{project:{id:'fair',name:'春季展览',timeZone:'Asia/Shanghai'},subprojects:[subproject],
+    tasks:[{key:'real',subproject}],appointments:[
+      ...Array.from({length:13},(_,i)=>({...appointment,noteId:'other',todoId:'other-'+i,title:'另一日程'+i})),
+      {...appointment,title:'不可见的西区事项',sub:'west'},
+      {...appointment,title:'已移除任务',association:{projectId:'fair',taskId:'missing'}},
+      {...appointment,title:'其他项目事项',association:{projectId:'different'}},
+      appointment,
+    ]},blackboard:{tasks:[]}};
+  const sent=[];
+  for(const direct of [false,true]){
+    const reply=await composeStudio({...q,direct},deps(req=>{
+      sent.push(req);
+      return success(req,direct?'仅原话答复':{answer:'对照预约时间核对。'});
+    },{scopedWriting:!direct,projectMemory:direct?assert.fail:async()=>studioWritingMemory(project,owner,q.noteId)}));
+    assert.equal(reply.requestId,q.requestId);
+  }
+  assert.equal(sent.length,2);
+  const {prompt,noteThread}=sent[0];
+  assert.equal(noteThread.scopedWriting,true);
+  assert.match(prompt,/关联日程.*本篇日程.*核对展架样稿.*2031-04-09 全天.*proof/);
+  assert.ok(prompt.indexOf('核对展架样稿')<prompt.indexOf('另一日程'));
+  assert.match(prompt,/未列出的日程数":2/);
+  assert.doesNotMatch(prompt,/西区事项|已移除任务|其他项目事项|2031-04-10/);
+  assert.doesNotMatch(sent[1].prompt,/春季展览|核对展架样稿|另一日程/);
+  assert.doesNotMatch(travelMemoryPacket(project,owner,q.noteId),/核对展架样稿|另一日程/);
+});
+
 test('saved acceptance details outrank prior drafts in both document and structured writing',async()=>{
   const {studioWritingMemory}=await import('./app/note-project-research.mjs');
   const subproject={id:'east'},owner={project:'fair',sub:'east'};

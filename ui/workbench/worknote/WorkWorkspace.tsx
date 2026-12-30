@@ -1,4 +1,5 @@
 import {ChatAgentScope,useStudioRecipient} from '../../../src/components/chat/ChatAgent';
+import {scheduleNoteProjects} from '../../../src/data/projections/scheduleNoteProjects';
 import {useConversationEntry} from '../../../src/components/chat/ConversationAccess';
 import {noteEntry} from '../../../src/data/temporaryConversation';
 import {useChatDraft} from './useChatDraft';
@@ -437,7 +438,8 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
  const sourceStamp=studio.turns.find(t=>t.id===(job?.id||info.pending))?.work?.assignmentStamp;
  const updates=useMemo(()=>assignmentChanges(sourceStamp,related),[sourceStamp,related]);
  const changed=updates.size>0;
- const ownerName=owner?[owner.group,owner.title].filter(Boolean).join(' / '):'关联项目';
+ const calendar=useMemo(()=>scheduleNoteProjects(note,projectSnapshots),[note,projectSnapshots]);
+ const ownerName=owner?[owner.group,owner.title].filter(Boolean).join(' / '):calendar?.label||'关联项目';
  const retries=locked?[]:Object.entries(info.deliveries||{}).filter(([,d])=>!d.done&&!d.cancelled);
  return <NoteSidebar.Provider value={side}><FollowContext value={following.controls}>{following.dialog}<section className="qds-work qdw-root" aria-label="工作笔记" data-focus={focus||undefined}>
   <div ref={ref} className={'qd-writing app'+(focus?' zen':'')+(solo?' folded':'')+(showChat?' showChat':'')} style={{'--chat':width?width+'px':undefined} as CSSProperties}>
@@ -445,8 +447,8 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
    <header className="top">
     {focus?<Btn i="panel" label="退出专注并展开对话" run={returnChat}/>:<button className="crumb" aria-label={backLabel??'帮你记'} title={backLabel??'返回帮你记'} onClick={()=>leave(back)}><I n="chevron-left" size={16}/><span>{backLabel??'帮你记'}</span></button>}
     <I n="chevron-right" size={13}/>
-    <button className="breadcrumb projectName" aria-label={'所属项目'+(owner?' · '+ownerName:'')} title={owner?ownerName:'选择所属项目'} aria-haspopup="dialog" onClick={()=>open('project')}>
-     <I n="folder"/><span>{owner?.group&&<span className="ownerGroup">{owner.group} / </span>}{owner?.title||'关联项目'}</span><I n="chevron-down" size={13}/>
+    <button className="breadcrumb projectName" aria-label={calendar?.title||'所属项目'+(owner?' · '+ownerName:'')} title={calendar?.title||(owner?ownerName:'选择所属项目')} aria-haspopup="dialog" onClick={()=>open('project')}>
+     <I n="folder"/><span>{owner?.group&&<span className="ownerGroup">{owner.group} / </span>}{owner?.title||ownerName}</span><I n="chevron-down" size={13}/>
     </button>
     <WorkTracking note={note} rows={related} updates={updates} disabled={!!job||locked||!!pending||!!info.pending}
       locked={locked} show={hasAssignments&&tracking} view={track}

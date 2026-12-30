@@ -42,7 +42,7 @@ export type MemoryProgress = Pick<ProgressPoint,'id'|'at'|'text'|'origin'|'nextS
   /** Calendar instant, distinct from the instant the user recorded the update. */
   scheduledAt?:string;dayEnd?:boolean;
 };
-export type TodoUpdate = MemoryProgress & {todoId:string;association?:ScheduleAssociation} & (
+export type TodoUpdate = MemoryProgress & {todoId:string;association?:ScheduleAssociation;associationRevision?:number} & (
   {taskId:string;title?:never;done?:never}|{taskId?:never;title:string;done:boolean}
 );
 export {progressIdentity,supersededProgress};
@@ -100,7 +100,7 @@ export function projectWorkFacts(snapshot:Snapshot, rows:LedgerRow[], todos=snap
     for(const {id,at,text,nextStep,correctsProgressId} of plan.progress??[])
       add(key,{id,at,text,nextStep:plan.completedAt?undefined:nextStep,correctsProgressId,planId:plan.id,origin:'schedule',...schedule});
   }
-  for (const {taskId,todoId,association,...point} of todos??[]) {
+  for (const {taskId,todoId,association,associationRevision:_,...point} of todos??[]) {
     if (!taskId||!snapshot.tasks[taskId])continue;
     const current=association ? association.projectId===snapshot.project.id&&association.taskId===taskId :
       snapshot.tasks[taskId].inputs?.some(i=>i.noteSource?.noteId===point.noteId && i.noteSource?.todoId===todoId);

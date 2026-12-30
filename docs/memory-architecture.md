@@ -125,6 +125,7 @@ flowchart TD
 | 项目分析和任务讨论先提问，Agent 尚未答复 | 以前讨论记录有原文，派发只看已回答。现在普通新请求可带未答标记，禁止携带半截模型回复。重试检查尝试 ID，任务、子项和比较对象分开 | 回放 · `projectChatStore.beginChatTurn`、`projectRelayMemory.agentProjectRecords`、`note-project-research.mjs` |
 | 项目手填名称、目标、交付、验收标准、范围、说明、子项目和资料 | 从项目、任务规格、原始输入、明确选择和成果读取。修改规格时需要重新判定旧交付及来源是否仍有效。不能拿旧模型答复填补已清除的字段 | 既有 · `projectMemoryFacts`、`taskRequirements`、`ledger-autofill.test.ts`、`task-handoff.test.ts` |
 | 个人待办、项目日程、进展、排期、补记、移交和撤回 | 日程时间、进展时间、实际完成和验收分开。进展按来源关联，撤回后重新投影。独立日程首次转入要核对可共享的进展 | 既有 · `projectAgendaMemory`、`projectTodoMemory`、`progress-project-memory.test.ts` |
+| 日程待办笔记的项目、选段和追问 | 按日程和任务的原始编号回读。独立预约在首条进展前就能查到。仅在所有日程明确指向同一范围时为本篇问答读取项目记忆。整篇归档须另行确认，改绑和撤回后拒收旧回执 | `scheduleNoteProjects`、`schedule-project-memory.test.ts`、`schedule-project-memory.browser.mjs`、`desktop/travel-studio.test.mjs` |
 | 派工、子项、并行、接手、评审、重新打开 | 输入先存到任务。旧流程在业务完成后仍会连回原生会话。现在完成后封存执行，重开时保留进展、旧交付和验收链，再派发使用新执行。等待核对与未完成的返工保持原身份 | 回放 · `sessionHistory`、`runtimeDataSource`、`runtime-data.test.ts`、`task-handoff-transfer.test.ts` |
 | 地点、玩法、酒店、餐厅、营业时间和路线 | 以前日期表单、同行人和手工想去可以保存在本篇，却不在接手资料中。现在明确条件、想去和人工固定的安排按当前计划和版本读取。选择题补充只取用户实际回答 | 回放 · `tripInputs`、`projectPlanContext`、`tripContinuity`、`memory-architecture.test.ts` |
 | 查交通、跨步骤追问、从查票回到排程 | 往返口岸、假期、请假天数、总天数下限和一地停留分别处理。只取当前旅程中用户的相关条件，排程也能读到返程时段。禁止把过期价格、助手建议或私人正文当作筛选条件 | 回放 · `studioFlights`、`tripBrief`、`travel-timing.mjs`、`studio-flights.test.ts`、`travel-studio.test.mjs` |

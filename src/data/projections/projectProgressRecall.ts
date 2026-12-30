@@ -35,7 +35,7 @@ export function previousContext(point:MemoryProgress,prior?:MemoryProgress,zone?
 /** Only the scoped, current relay can supply evidence. Group a task's direct
  * updates together and keep each of its appointments separate. Never join
  * on a title, calendar day or a name found in the user's prose. */
-export function projectProgressRecall(ledger:Ledger,focus:{sub?:string;query?:string;task?:string;rootOnly?:boolean}={},
+export function projectProgressRecall(ledger:Ledger,focus:{sub?:string;query?:string;task?:string;rootOnly?:boolean;noteId?:string}={},
   zone?:string,confirmed:string[]=[]){
   const allows=(sub?:string)=>focus.sub?sub===focus.sub:!focus.rootOnly||!sub;
   const streams:Stream[]=[];
@@ -61,7 +61,7 @@ export function projectProgressRecall(ledger:Ledger,focus:{sub?:string;query?:st
     const prior=previous&&terms.some(t=>previous.includes(t))
       ? previousContext(row.point,row.prior,zone) : undefined;
     const text=terms.length?[row.title,row.point.text,row.point.nextStep,prior?.text].join(' ').toLowerCase():'';
-    const weight=index<2?Infinity:terms.reduce((n,t)=>n+Number(text.includes(t)),0);
+    const weight=focus.noteId&&row.point.noteId===focus.noteId?Infinity:index<2?100:terms.reduce((n,t)=>n+Number(text.includes(t)),0);
     return {row,index,weight};
   });
   const selected=ranked.sort((a,b)=>b.weight-a.weight||a.index-b.index).slice(0,8).sort((a,b)=>a.index-b.index);

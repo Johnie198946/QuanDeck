@@ -286,6 +286,28 @@ test('only the saved travel turn supplies the current project itinerary to the c
   }
 });
 
+test('appointment-only memory refreshes on binding and schedule edits before any progress',()=>{
+  const todo={id:'t',text:'预约核对',dueAt:'2031-04-09T01:00:00Z',association:{projectId:'p'}};
+  const note={id:'calendar',todos:[todo]};
+  assert.equal(changedTodoProgress([],[note]),true);
+  assert.equal(changedTodoProgress([note],[{...note,body:'私人段落'}]),false);
+  assert.equal(changedTodoProgress([note],[{...note,archivedAt:'today'}]),true);
+  for(const change of [{association:undefined},{association:{projectId:'b'}},{associationRevision:2},{text:'重新核对'},
+    {reservedMinutes:45},{dueAt:'2031-04-09T11:00:00Z'},{dayEnd:true},{completedAt:'2031-04-09T11:20:00Z'}]){
+    assert.equal(changedTodoProgress([note],[{...note,todos:[{...todo,...change}]}]),true);
+  }
+  const snapshot={project:{id:'p'}},row={noteId:note.id,todoId:todo.id,title:todo.text};
+  let changes=0;
+  const sync=notes=>syncNotebookMemory(snapshot,notes,(_id,rows)=>({
+    quotes:[],discussions:[],...rows.length&&{appointments:[row]},
+  }),(id,mutate)=>{assert.equal(id,'p');changes++;mutate(snapshot)});
+  sync([note]);sync([note]);
+  assert.equal(changes,1);
+  assert.deepEqual(snapshot.project.notebookMemory.appointments,[row]);
+  sync([]);
+  assert.equal(snapshot.project.notebookMemory,undefined);
+});
+
 test('progress memory sync ignores unrelated edits and clears archived or unbound checkbox sources',()=>{
   const todo={id:'t',progress:[{id:'p',text:'一次核对'}]};
   const before=[{id:'note',todos:[todo]}];

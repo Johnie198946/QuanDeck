@@ -10,7 +10,7 @@ import { buildProjectBriefs } from './projections/projectBriefs';
 import type { KnowledgeNote } from './knowledgeNotes';
 import { buildProjectRelayMemory, projectDiscussionRecords, agentProjectRecords } from './projectRelayMemory';
 import { legacyNoteSources } from './noteTaskSource';
-import { projectTodoUpdates } from './projectTodoMemory';
+import { projectTodoRecords } from './projectTodoMemory';
 import { briefInsightInput } from './projectBriefInsight';
 import type { Snapshot } from './types';
 
@@ -40,6 +40,9 @@ function writingTasks(snapshot:Snapshot,records:ReturnType<typeof agentProjectRe
   const work=note?.studio?.kind==='note'?note.studio.work:undefined;
   const linked=new Set(work?.owner?.project===snapshot.project.id && work.owner.sub===focus.sub && !work.intake?.pending
     ? work.intake?.linked : []);
+  for(const row of ledger.appointments??[]){
+    if(row.noteId===focus.noteId&&row.association.taskId)linked.add(row.association.taskId);
+  }
   const handoffs=new Map(ledger.handoffs.map(h=>[h.artifactId,h.content.summary]));
   const accepted=new Map(ledger.artifacts.filter(a=>a.authority==='accepted')
     .map(a=>[a.key,writingExcerpt(handoffs.get(a.id)||a.summary,320)]));
@@ -84,8 +87,8 @@ function writingTasks(snapshot:Snapshot,records:ReturnType<typeof agentProjectRe
  * globally and rebuild from source just as a fresh project discussion does. */
 export function previewProjectMemory(snapshot:Snapshot,projects:Snapshot[],notes:KnowledgeNote[]){
   const id=snapshot.project.id;
-  const todoUpdates=projectTodoUpdates(projects,notes).get(id);
-  const current={...snapshot,project:{...snapshot.project,notebookMemory:{quotes:[],discussions:[],todoUpdates}}};
+  const calendar=projectTodoRecords(projects,notes).get(id);
+  const current={...snapshot,project:{...snapshot.project,notebookMemory:{quotes:[],discussions:[],...calendar}}};
   return {...current,project:{...current.project,notebookMemory:projectDiscussionRecords(id,notes,current)}};
 }
 
@@ -102,6 +105,7 @@ export function savedProjectDiscussion(snapshot: Snapshot, notes: KnowledgeNote[
     records.blackboard.confirmedDecisions?.filter(d=>!d.taskKey).map(d=>d.text)):undefined;
   const liveNoteIds = new Set(notes.filter(note => !note.archivedAt).map(note => note.id));
   const sourceNoteIds = [...new Set([
+    ...(notebook.appointments??[]).map(row=>row.noteId),
     ...(recentProgress?recentProgress.flatMap(row=>row.source.note?[row.source.note]:[]):
       (notebook.todoUpdates??[]).flatMap(row=>row.noteId?[row.noteId]:[])),
     ...(memory.ledger.recentNoteReplies ?? []).map(row=>row.sourceNoteId),

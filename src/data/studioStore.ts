@@ -27,6 +27,7 @@ import {checkReference,referenceContext,type NoteReference} from './noteDiscussi
 import {scopeKey,type WorkAction,type WorkInfo,type WorkBlock} from './workNote';
 import {switchWorkBinding} from './workProduction';
 import {bindConversation,conversationInputs,turnScope} from './projections/conversationMemory';
+import {checkScheduleBinding,scheduleConversation,type ScheduleBinding} from './projections/scheduleNoteProjects';
 import {publicImageLink} from './outcomePictures';
 import {desktopHost} from '../integration/desktop';
 import {watchNoteProgress} from '../integration/assistantQuestions';
@@ -1124,6 +1125,7 @@ export function openIdeaAlbum(noteId:string,place:StudioPlace,coverSignal?:Abort
 // Requests live outside React so switching tabs, opening another note and Activity
 // remounts can never submit a second run or deliver to the selected note by mistake.
 export interface StudioSubmission {
+  calendar?:{binding:ScheduleBinding;projects:import('./types').Snapshot[]};
   agentConnectionId?:string;
   continuation?:StudioTurn['continuation'];
   photoBrief?:PhotoPurpose;
@@ -1187,6 +1189,11 @@ async function runStudioTurn(note:KnowledgeNote,mode:StudioMode,question:string,
   const resume=submission?.resumePlan;
   const id=note.id,requestId=resume??crypto.randomUUID(),host=desktopHost();
   const direct=submission?.direct===true;
+  const calendar=!direct&&!work&&!impact&&!submission?.workspace&&!original&&
+    (mode==='note'||mode==='write'||submission?.interpret?.scope==='note')?submission?.calendar:undefined;
+  const binding=calendar?.binding;
+  const forContext=(source:KnowledgeNote)=>binding&&source.studio?
+    {...source,studio:scheduleConversation(source.studio,binding)}:source;
   const clock=studioClock();
   let operation=submission?.operation;
   if(operation&&(direct||mode!=='consult'||note.studio?.kind!=='travel'||work||reference||pictures||
@@ -1215,7 +1222,7 @@ async function runStudioTurn(note:KnowledgeNote,mode:StudioMode,question:string,
   const channel=writing?(editionChannel(work?.selection.action)??submission?.channel??(work?.selection.action==='research'?'research':
     work&&!work.selection.noteAction&&['draft','talk','table'].includes(work.selection.action)?requestedChannel(user):undefined)):undefined;
   let profile=photoBrief?submission?.channel:interpret||channel==='travel'?undefined:channel;
-  const context=reference?referenceContext(work?.context??studioContext(inStudio(note),mode,profile,user),reference,work?.requiredContextChars):undefined;
+  const context=reference?referenceContext(work?.context??studioContext(forContext(inStudio(note)),mode,profile,user),reference,work?.requiredContextChars):undefined;
   let tickets=mode==='flights'?studioFlightInput(inStudio(note),user,requestId,new Date(),afterPlan):undefined;
   let completed:KnowledgeNote|undefined;
   const publish=(job?:Job)=>announce(id,requestId,job);
@@ -1254,8 +1261,9 @@ async function runStudioTurn(note:KnowledgeNote,mode:StudioMode,question:string,
   const agentConnectionId=submission?.agentConnectionId;
   const initial:StudioTurn={id:requestId,...agentConnectionId&&{agentConnectionId},...submission?.continuation&&{continuation:submission.continuation},...replyTo&&{replyTo},...impact&&{impact:{revision:note.revision,stamp:impact.stamp,from:impact.from,through:impact.through},memoryOmitted:true},...original&&{originalId:original.id},...direct&&{direct:true},
     ...note.studio?.kind==='travel'&&submission?.updateView&&{updateView:submission.updateView},
-    ...note.studio?.kind==='note'&&{memoryScope:scopeKey(note.studio.work?.owner),
-      ...direct&&(submission?.explicitDirect||note.studio.work?.owner)&&{memoryOmitted:true}},question:query&&hasSecret(user)?'已隐藏可能包含凭据的消息':user,...query&&{workspace:query.scope},
+    ...binding&&{scheduleStamp:binding.stamp},
+    ...(binding||note.studio?.kind==='note')&&{memoryScope:scopeKey(binding?.scope??note.studio?.work?.owner),
+      ...direct&&(submission?.explicitDirect||note.studio?.work?.owner)&&{memoryOmitted:true}},question:query&&hasSecret(user)?'已隐藏可能包含凭据的消息':user,...query&&{workspace:query.scope},
     at:now(),imageCount:pictures?.length,reference,interpret,reuse:submission?.reuse,resolved:submission?.reuse!==undefined||undefined,...fields()};
   const checkWork=(s:Studio)=>{
     if(impact&&(s.kind!=='note'||JSON.stringify(s.work?.refs)!==JSON.stringify(note.studio?.work?.refs)))
@@ -1339,6 +1347,7 @@ async function runStudioTurn(note:KnowledgeNote,mode:StudioMode,question:string,
           throw Error('这组问题已经变化，请回到最新对话。');
       }
       checkWork(s);
+      if(calendar)checkScheduleBinding(current,calendar.projects,initial);
       if(work)checkResearchStep(current,work.selection);
       if(!interpret)setKind(s);
       if(mode==='ideas'){
@@ -1373,7 +1382,7 @@ async function runStudioTurn(note:KnowledgeNote,mode:StudioMode,question:string,
          !initial.memoryOmitted&&!submission?.explicitDirect&&!submission?.bookingFor&&!submission?.expandIdeas&&
          !hasSecret(user)&&!isLocalOnly(user))initial.memoryInput=true;
       s.turns.push({...initial});
-      checkNoteContinuation(s,initial);
+      checkNoteContinuation(scheduleConversation(s,binding),initial);
     }));
     active=true;
     submission?.onSaved?.();
@@ -1416,7 +1425,7 @@ async function runStudioTurn(note:KnowledgeNote,mode:StudioMode,question:string,
       const source=original&&saved.studio?.collected?.find(c=>c.id===original.id&&!c.archived);
       if(original&&!source)throw Error('素材已移除，请重新选择。');
       const background=source&&original?{recognizeOriginal:true,context:recognitionContext(source,original.excerpt,!!pictures?.length)}:direct?{}:operation?{operation,context:tripOperationContext(saved,initial)}:
-        tickets??{context:impact?.context??context??work?.context??studioContext(saved,mode,profile,user,initial.reuse)};
+        tickets??{context:impact?.context??context??work?.context??studioContext(forContext(saved),mode,profile,user,initial.reuse)};
       const reply=await run({channel:profile,...workspace&&{workspace},...background,
         ...initial.expansion&&saved.studio&&{expandIdeas:{
           seen:studioPlaces(saved.studio).slice(0,240).map(p=>[p.name,p.region,p.local] as [string,string,string])}},
@@ -1461,6 +1470,7 @@ async function runStudioTurn(note:KnowledgeNote,mode:StudioMode,question:string,
           if(current.revision!==saved.revision||s.briefRevision!==saved.studio?.briefRevision||
             current.projectTripPlan?.revision!==saved.projectTripPlan?.revision)throw Error('笔记或行程已更新，请从最新版本继续。');
           checkWork(s);
+          if(calendar)checkScheduleBinding(current,calendar.projects,initial);
           if(work)checkResearchStep(current,work.selection);
           if(!sameTripRequest(s,initial))throw Error('旅行条件或归属已变化，请重新发送。');
           if(transfer){
@@ -1500,6 +1510,7 @@ async function runStudioTurn(note:KnowledgeNote,mode:StudioMode,question:string,
     completed=await editTurn((current,s,library)=>{
       const turn=s.turns.find(t=>t.id===requestId);
       if(!turn||turn.result||stopped())throw Error('本次整理已停止。');
+      if(calendar&&s.kind==='note')checkScheduleBinding(current,calendar.projects,turn);
       if(!sameTripRequest(s,turn))throw Error('旅行条件或归属已变化，请在当前项目重新提问。');
       if(turn.operation&&!currentOperation(current,turn))throw Error('行程已更新，请按最新安排重新核对。');
       if(interpret&&turn.interpret){

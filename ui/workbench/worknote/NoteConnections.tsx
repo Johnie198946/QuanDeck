@@ -15,7 +15,7 @@ export function RelatedProjects({rows,owner,chooseOwner}:Pick<Props,'rows'|'owne
   const projects=new Map(rows.filter(row=>row.scope).map(row=>[JSON.stringify(row.scope),row]));
   if(!projects.size)return null;
   return <div className="qnc-projects"><small>相关项目 · 整篇笔记仍属个人</small>
-    {Array.from(projects,([id,{path,scope}])=><button type="button" key={id}
+    {Array.from(projects,([id,{path:detail,scopePath:path=detail,scope}])=><button type="button" key={id}
       aria-label={'选择已有项目 '+path} onClick={()=>chooseOwner(scope!)}>
       <I n="folder"/><strong>{path}</strong><span>选为所属项目</span><I n="chevron-right" size={13}/>
     </button>)}</div>;

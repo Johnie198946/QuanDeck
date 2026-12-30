@@ -29,6 +29,9 @@ export interface TodoFollowup {
 /** An extra appointment keeps its own completion and reminder. A task created
  * from a checkbox instead owns its state via TaskInput.noteSource. */
 export type ScheduleAssociation={projectId:string;taskId?:string;subprojectId?:string};
+export function scheduleNoteDate(id:string) {
+  return /^schedule-note-(\d{4}-\d\d-\d\d)-.+/.exec(id)?.[1];
+}
 export function validAssociation(value:unknown):value is ScheduleAssociation {
   const ref=value as Partial<ScheduleAssociation>|undefined;
   const id=(v:unknown)=>typeof v==='string'&&!!v.trim()&&v.length<=256;
@@ -41,6 +44,8 @@ export function sameAssociation(a?:ScheduleAssociation,b?:ScheduleAssociation){
 
 export interface NoteTodo {
   association?: ScheduleAssociation;
+  /** Changes even when the same appointment is moved away and then back. */
+  associationRevision?: number;
   sourceNoteId?: string;
   /** Exact backing line generated for a standalone Home schedule, never ordinary note prose. */
   scheduleLine?: string;
@@ -110,6 +115,7 @@ export function validNoteTodos(value: unknown, body: string): value is NoteTodo[
     if (!item || typeof item.id !== 'string' || !item.id || ids.has(item.id) || (!item.follows && rows.has(item.lineIndex)) ||
       !Number.isSafeInteger(item.lineIndex) || item.lineIndex < 0 || item.lineIndex >= lines.length ||
       (item.association !== undefined && !validAssociation(item.association)) ||
+      (item.associationRevision !== undefined && (!Number.isSafeInteger(item.associationRevision)||item.associationRevision<0)) ||
       (item.sourceNoteId !== undefined && (typeof item.sourceNoteId !== 'string'||!item.sourceNoteId.trim()||item.sourceNoteId.length>256)) ||
       (item.scheduleLine !== undefined && typeof item.scheduleLine !== 'string') ||
       (item.scheduleTitle !== undefined && (typeof item.scheduleTitle !== 'string' || !item.scheduleTitle.trim())) ||

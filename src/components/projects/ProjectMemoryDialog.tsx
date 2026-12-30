@@ -156,6 +156,14 @@ export function ProjectMemoryDialog({snapshot:initial,taskId,onClose}:{snapshot:
           })}
           {!brief.entries.length && <p className="qm-ctx-muted">{brief.counts.total?'当前任务都已处理。':'从笔记或项目库创建任务后，分工会显示在这里。'}</p>}
         </section>
+        {!!brief.appointments.length&&<section className="qm-ctx-section" aria-label="关联日程">
+          <h3>关联日程</h3>
+          {brief.appointments.map(p=><div className="qm-ctx-line" key={p.key}>
+            <span><span className="qm-ctx-kicker">{[p.group,p.schedule].filter(Boolean).join(' · ')}</span>
+              <strong>{p.title}</strong></span>
+            <span className="qm-ctx-badge">{p.done?'日程已完成':'待办'}</span>
+          </div>)}
+        </section>}
         {!!brief.agendaProgress.length&&<section className="qm-ctx-section" aria-label="日程进展">
           <h3>日程进展</h3>
           {brief.agendaProgress.map(p=><details key={p.key}>

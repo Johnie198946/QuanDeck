@@ -1,4 +1,5 @@
 import type {KnowledgeNote} from '../knowledgeNotes';
+import {scheduleNoteDate} from '../noteTodos';
 import type {NoteSourceRef} from '../noteTaskSource';
 import type {Snapshot} from '../types';
 import {scopeKey,type WorkScope} from '../workNote';
@@ -33,7 +34,7 @@ export function dispatchProjects(active:Snapshot,others:Snapshot[]){
 // request. Never pick the first line of a normal note or another day's item.
 export function arrangementAppointment(note:KnowledgeNote){
   const todo=note.todos?.length===1?note.todos[0]:undefined;
-  const date=/^schedule-note-(\d{4}-\d{2}-\d{2})-/.exec(note.id)?.[1];
+  const date=scheduleNoteDate(note.id);
   if(!date||note.title!=='日程待办 · '+date||!todo?.scheduleLine||todo.completedAt||todo.follows||
     !todo.text.trim()||todo.text.length>160||!Number.isFinite(Date.parse(todo.dueAt))||
     note.body.split('\n')[todo.lineIndex]!==todo.scheduleLine)return;

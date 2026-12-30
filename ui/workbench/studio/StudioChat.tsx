@@ -29,6 +29,7 @@ import {ProjectChoice,type ProjectReply} from './ProjectChoice';
 import type {FormatSource} from './FormatPane';
 import {methodLabel} from '../../../src/data/requestMethods';
 import {plainStudioChat,studioIntent,studioRoute,studioInput,usesCurrentTrip} from '../../../src/data/studioIntents';
+import {scheduleConversation} from '../../../src/data/projections/scheduleNoteProjects';
 import {channelNames,channelSwitch,turnChannel,type ChatChannel} from '../../../src/data/chat/channels';
 import {ChannelPicker} from './ChannelPicker';
 import {failedNoteTurn,missedContinuation} from '../../../src/data/noteContinuation';
@@ -396,7 +397,7 @@ function DraftReceipt({turn,close}:{turn:StudioTurn;close:()=>void}){
 }
 
 function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:boolean;onWrite:()=>void}){
-  const {busy,ask,go,note,notify,studio,preview}=useStudio();
+  const {busy,ask,go,note,notify,studio,preview,scheduleBinding}=useStudio();
   const {api}=useWorkdeck();
   const side=useSidebar();
   const following=useFollowing();
@@ -452,7 +453,10 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
   // Older versions saved both setup and typed discovery as consultations.
   const retry=()=>{
     if(turn.impact){void side?.check.run();return}
-    const failed=latest&&missedContinuation(turn)?failedNoteTurn(studio,turn.question):undefined;
+    if(turn.scheduleStamp&&turn.scheduleStamp!==scheduleBinding?.stamp){
+      notify('日程的关联项目已变化，请在当前笔记重新提问。',true);return;
+    }
+    const failed=latest&&missedContinuation(turn)?failedNoteTurn(scheduleConversation(studio,scheduleBinding),turn.question):undefined;
     if(failed){ask(failed.mode,failed.question,undefined,resumeSubmission(failed,turn.question));return}
     if(turn.media){
       ask('note',turn.question,undefined,{media:turn.media,reference:turn.reference,channel:turn.channel,direct:turn.direct,explicitDirect:turn.memoryOmitted});return;
@@ -489,13 +493,13 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
     let workspace;
     try{
       if(turn.workspace&&!(studio.kind==='travel'&&!turn.workspace.localOnly&&tripCollection(turn.question)))workspace=prepareQuestion({area:'note',handoff:!!agentConnectionId,text:turn.question,retry:turn.id,retryScope:turn.workspace,channel:turn.channel,
-        origin:{noteId:note.id,projectId:studio.work?.owner?.project||note.specProjectId,agentConnectionId},context:referenceContext('',turn.reference)});
+        origin:{noteId:note.id,projectId:studio.work?.owner?.project||note.specProjectId||scheduleBinding?.scope.project,agentConnectionId},context:referenceContext('',turn.reference)});
     }catch(error){notify(message(error),true);return}
     const first=!workspace&&!turn.workspace&&!turn.reference&&!studio.work&&!turn.expansion&&turn.question===studio.seed&&
       studio.turns.at(-1)?.id===turn.id&&!studio.turns.some(t=>t.result);
     ask(flight?'flights':quick?'ideas':turn.workspace&&!workspace&&studio.kind==='travel'?'consult':turn.mode,turn.question,undefined,{
       reference:turn.reference,channel:turn.channel,workspace,interpret:turn.interpret,reuse:turn.reuse,
-      updateView:turn.updateView,expandIdeas:turn.expansion,suggestProject:first?suggestProject(api):undefined});
+      updateView:turn.updateView,expandIdeas:turn.expansion,suggestProject:first&&!scheduleBinding?suggestProject(api):undefined});
   };
   const vote=(v:'up'|'down')=>void editStudio(note.id,(_,s)=>{
     const t=s.turns.find(t=>t.id===turn.id);
@@ -608,7 +612,8 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
   </article>;
 }
 export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,openNote}:{openNote:(id:string,guide?:string)=>void;flush:FormatSource['flush'];manage:(q:string)=>void;notes:KnowledgeNote[];hidden:boolean;job:Job;close:()=>void;quote:string;clear:()=>void}){
-  const {studio,ask,go,notify,note,addMaterial,collectText,jobs}=useStudio();
+  const {studio,ask,go,notify,note,addMaterial,collectText,jobs,scheduleBinding}=useStudio();
+  const projectId=studio.work?.owner?.project||note.specProjectId||scheduleBinding?.scope.project;
   const [text,change]=useState('');
   const {api,projectSnapshots,refreshProjects,toast}=useWorkdeck();
   const [channel,setChannel]=useState<ChatChannel>();
@@ -624,7 +629,8 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
   const prepareQuestion=useWorkspaceRequest();
   const agentConnectionId=useChatConnection();
   const following=useFollowing();
-  const {auto,route,purpose,reuse,follow}=studioInput(text,{studio,selected:channel,images:!quote&&!reference?pasted.draft?.images:undefined,direct});
+  const conversation=useMemo(()=>scheduleConversation(studio,scheduleBinding),[studio,scheduleBinding]);
+  const {auto,route,purpose,reuse,follow}=studioInput(text,{studio:conversation,selected:channel,images:!quote&&!reference?pasted.draft?.images:undefined,direct});
   const travel=!direct&&route.channel==='travel',busy=!!job;
   const {thread,latest,jump}=useReplyScroll(studio.turns.at(-1)?.id,hidden||!!side?.selected);
   const visible=!hidden&&!side?.selected;
@@ -680,7 +686,7 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
       following.start({intent:follow,saved:()=>change(current=>current===text?'':current)});
       return;
     }
-    const prior=onlyText&&!direct&&!channel?failedNoteTurn(studio,q):undefined;
+    const prior=onlyText&&!direct&&!channel?failedNoteTurn(conversation,q):undefined;
     if(prior){
       latest();
       ask(prior.mode,prior.question,undefined,{...resumeSubmission(prior,q),
@@ -695,20 +701,20 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
     const currentTrip=usesCurrentTrip(studio,q,choice);
     let workspace;
     try{
-      workspace=prepareQuestion({area:'note',handoff:!!agentConnectionId,text:q,origin:{noteId:note.id,projectId:studio.work?.owner?.project||note.specProjectId,agentConnectionId},
-        parent:studio.turns.at(-1)?.id,channel,context:referenceContext(quote,reference),
-        explicitOnly:!!action||!!reference||currentTrip||reuse});
+      workspace=prepareQuestion({area:'note',handoff:!!agentConnectionId,text:q,origin:{noteId:note.id,projectId,agentConnectionId},
+        parent:conversation.turns.at(-1)?.id,channel,context:referenceContext(quote,reference),
+        explicitOnly:!!action||!!reference||!!quote&&!!scheduleBinding||currentTrip||reuse});
     }catch(error){notify(message(error),true);return}
-    const sources=currentTrip?undefined:writingSources(api,text,studio.work?.owner?.project||note.specProjectId);
-    const plain=onlyText&&!channel&&!workspace&&!sources&&!needsGuidance(q)&&plainStudioChat(q,studio,route);
+    const sources=currentTrip?undefined:writingSources(api,text,projectId);
+    const plain=!scheduleBinding&&onlyText&&!channel&&!workspace&&!sources&&!needsGuidance(q)&&plainStudioChat(q,studio,route);
     if(plain&&!agentConnectionId)return replyDirect();
     const content=[quote&&'引用正文「'+quote+'」',q].filter(Boolean).join('\n');
     if(content.length>6000){notify('引用和问题合计请控制在 6000 字以内。',true);return}
     latest();
-    const interpret=onlyText&&!workspace&&!plain?studioIntent(q,studio,route,channel):undefined;
+    const interpret=onlyText&&!workspace&&!plain?studioIntent(q,conversation,route,channel,projectId):undefined;
     ask(workspace?'note':choice,content,undefined,{reference,workspace,interpret,channel:onlyText?route.channel:undefined,
       ...onlyText&&!workspace&&reuse&&{reuse:true},
-      suggestProject:onlyText&&!workspace&&!studio.work&&!sources?suggestProject(api):undefined,
+      suggestProject:onlyText&&!workspace&&!studio.work&&!scheduleBinding&&!sources?suggestProject(api):undefined,
       sources,onSaved:()=>{
       change(current=>current===text?'':current);
       side?.attach(current=>current===reference?undefined:current);
@@ -770,7 +776,7 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
         onChange={e=>{
           change(e.target.value);
           if(!travel&&!busy&&e.target.value.trim()&&!isLocalOnly(e.target.value)&&!(plainTrip&&mapShareOnly(e.target.value)))
-            prepareConversation(studio.work?.owner?.project||note.specProjectId,'studio',agentConnectionId);
+            prepareConversation(projectId,'studio',agentConnectionId);
         }} rows={1} maxLength={6000}
         placeholder={direct&&!quote&&!reference?'只发原话，沿用本篇直接对话…':reference?.kind==='annotation'?'围绕这条批注，问问 Agent…':reference?.kind==='message'?'围绕这段对话追问…':reference?'想怎么修改这段原文？':side?.selected?'直接提问，或选中正文带到对话…':studio.kind==='travel'?'继续说说你的想法…':'选一段修改，或补充新想法…'} aria-label="继续梳理"
         onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)send()}}}/>

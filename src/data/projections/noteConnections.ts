@@ -42,7 +42,7 @@ export type NoteDestination=
   | {page:'home';key:string;at:number;detail:true};
 export type ConnectionChoice={
   id:string;link:NoteConnection;title:string;path:string;status:string;done:boolean;intrinsic:boolean;
-  target:NoteDestination;assignee?:string;changeReason?:string;scope?:WorkScope;when?:string;parentTask?:string;stamp:string;
+  target:NoteDestination;assignee?:string;changeReason?:string;scope?:WorkScope;scopePath?:string;when?:string;parentTask?:string;stamp:string;
 };
 
 export function noteConnections(note:KnowledgeNote,projects:Snapshot[],notes:KnowledgeNote[]){
@@ -75,6 +75,7 @@ export function noteConnections(note:KnowledgeNote,projects:Snapshot[],notes:Kno
     const intrinsic=slot.noteId===note.id||entry.sourceNoteId===note.id||!!row.task&&directTasks.has(row.task);
     const scope=project?{project,sub:slot.subprojectId}:undefined;
     choices.push({id:connectionId(link),link,scope,title:slot.title,path:row.task&&path.endsWith(' / '+slot.title)?path.slice(0,-slot.title.length-3):path,
+      scopePath:row.scopePath,
       status:entry.done?'已完成':agendaStatus(entry),done:entry.done,when:whenLabel(slot),intrinsic,parentTask:row.task||undefined,
       target:{page:'home',key:slot.key,at:slot.at,detail:true},stamp:JSON.stringify([slot,entry.done,path])});
   }

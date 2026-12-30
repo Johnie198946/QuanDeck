@@ -1844,7 +1844,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
     return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
       if(input?.temporary!==undefined)return temporary.ask(event.sender,input,signal,askAgentPermission);
-      const [{composeStudio},{resolveTripMaterial,reusableAgentProfiles,studioChatHandoff,checkResearchRequest,parseWorkAnswer,readCardMedia,readAgentFlightReply,tripFlightInstructions,itineraryBrief,operationContext,tripOperationContext,readAlternatives,attachDirectNoteReply,studioClock,projectFollowUp,isLocalOnly,previousClarification,checkNoteContinuation,outlineScope,tripPlaceScope,tripStopScope,methodGuidance,admitDiscovery,discoverySource}]=await Promise.all([
+      const [{composeStudio},{resolveTripMaterial,reusableAgentProfiles,studioChatHandoff,checkResearchRequest,parseWorkAnswer,readCardMedia,readAgentFlightReply,tripFlightInstructions,itineraryBrief,operationContext,tripOperationContext,readAlternatives,attachDirectNoteReply,studioClock,projectFollowUp,isLocalOnly,previousClarification,checkNoteContinuation,outlineScope,tripPlaceScope,tripStopScope,methodGuidance,admitDiscovery,discoverySource,checkScheduleBinding,scheduleConversation}]=await Promise.all([
         import('./travel-studio.mjs'),import('./workdeck-core.mjs')]);
       if(isLocalOnly(input?.question||''))throw Error('这条消息要求仅在本机处理，已停止发送。');
       const directClock=input.direct===true?studioClock():undefined;
@@ -1863,12 +1863,27 @@ if (ownsInstance) app.whenReady().then(async () => {
       if(savedTurn?.agentConnectionId!==input.agentConnectionId||input.agentConnectionId!==undefined&&
         (!savedTurn||savedTurn.question!==input.question||savedTurn.stopped||savedTurn.dismissed||savedTurn.result))
         throw Error('原提问或接手 Agent 已变化，请从最新对话重新发送。');
-      if(savedTurn?.continuation)checkNoteContinuation(studio,savedTurn,input);
+      // A calendar reference is read-only. Rebuild it from committed IDs, not
+      // a renderer-supplied project. watchDocument invalidates on any DB write.
+      const calendar=studio?.kind==='note'&&savedTurn?.scheduleStamp&&!input.direct;
+      let checkedNote,binding;
+      const checkCalendar=latest=>{
+        if(!calendar||latest&&latest===checkedNote)return;
+        const turn=latest?.studio?.turns.find(t=>t.id===input.requestId);
+        if(!turn||turn.stopped||turn.dismissed||turn.result||turn.question!==input.question||
+          turn.scheduleStamp!==savedTurn.scheduleStamp||turn.memoryScope!==savedTurn.memoryScope)
+          throw Error('日程提问已变化，请从原笔记重新发送。');
+        binding=checkScheduleBinding(latest,store.projectIds().map(id=>store.readProject(id)).filter(Boolean),turn);
+        checkedNote=latest;
+      };
+      checkCalendar(note);
+      const conversation=scheduleConversation(studio,binding);
+      if(savedTurn?.continuation)checkNoteContinuation(conversation,savedTurn,input);
       const checkStudy=checkResearchRequest(note,savedTurn,input);
       if(savedTurn?.media?.photoBrief!==input.photoBrief)
         throw Error('照片整理方式已变化，请重新发送。');
       if(input.interpret?.clarification){
-        const prior=previousClarification(studio,input.requestId);
+        const prior=previousClarification(conversation,input.requestId);
         if(!prior||!savedTurn||savedTurn.question!==input.question||savedTurn.stopped||savedTurn.result||
           prior.question!==input.interpret.clarification.question||prior.ask!==input.interpret.clarification.ask)
           throw Error('待补充的问题已有变化，请在原笔记中继续。');
@@ -1918,7 +1933,7 @@ if (ownsInstance) app.whenReady().then(async () => {
         JSON.stringify(savedTurn.interpret)===JSON.stringify(input.interpret);
       const writing=studio?.kind==='note'&&!input.direct&&(['note','write'].includes(input.mode)||
         selectedIntent&&['work','note'].includes(input.interpret.scope));
-      const owner=trip||writing?studio.work?.owner:undefined;
+      const owner=trip||writing?studio.work?.owner??binding?.scope:undefined;
       if(writing&&owner){
         const turn=studio.turns.find(t=>t.id===input.requestId);
         if(!turn||turn.question!==input.question||turn.stopped||turn.result||turn.direct||
@@ -1930,11 +1945,13 @@ if (ownsInstance) app.whenReady().then(async () => {
         throw Error('项目追问不能附加工作台记录，请从当前项目重新提问。');
       const briefRevision=studio?.briefRevision??0;
       const checkOwner=()=>{
-        if(!trip&&!writing)return;
+        if(!trip&&!writing&&!calendar)return;
         const latest=readTrip(),current=latest?.studio;
+        checkCalendar(latest);
         if(focused&&latest?.projectTripPlan?.revision!==note.projectTripPlan?.revision)
           throw Error('行程已更新，请按最新安排重新核对。');
-        if(current?.kind!==studio.kind||current.work?.owner?.project!==owner?.project||current.work?.owner?.sub!==owner?.sub||
+        if(current?.kind!==studio.kind||current.work?.owner?.project!==studio.work?.owner?.project||
+          current.work?.owner?.sub!==studio.work?.owner?.sub||
           (current.membershipRevision??0)!==scopeRevision||(current.briefRevision??0)!==briefRevision||
           owner?.sub&&!store.readProject(owner.project)?.projectPlanning?.subprojects?.some(s=>s.id===owner.sub)||
           owner&&(!store.hasLiveProject(owner.project)||deletingProjects.has(owner.project)))
@@ -1977,7 +1994,7 @@ if (ownsInstance) app.whenReady().then(async () => {
         readLibrary:readKnowledge,readAttachment:id=>store.attachment(knowledgeFiles,id),
         photoContext:query=>markdownVault.context(query),
         handoff:savedTurn&&!input.direct&&(!input.interpret||selectedIntent)&&!focused&&!review&&(trip||writing)
-          ? studioChatHandoff(studio,savedTurn):undefined,
+          ? studioChatHandoff(conversation,savedTurn):undefined,
         trip,projectMemory,impactCheck:!!review,readAlternatives,scopedWriting:writing&&!!(owner||scopeRevision||studio.work?.intake||studio.work?.production),
         findBrowser:()=>findBinary('ego-browser'),readAgentFlightReply,tripFlightInstructions,
         tripStatus:input.mode==='flights'?toolkit.tripStatus(connection):undefined,

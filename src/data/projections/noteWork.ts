@@ -15,9 +15,7 @@ import {TASK_TITLE_LIMIT} from '../taskTitlePolicy';
 import type {Snapshot} from '../types';
 import type {ProjectCollectionItem} from './projectSpaceCollection';
 
-export function scheduleNoteDate(id:string) {
-  return /^schedule-note-(\d{4}-\d\d-\d\d)-.+/.exec(id)?.[1];
-}
+export {scheduleNoteDate} from '../noteTodos';
 
 export interface WorkDocument {name:string; path:string; runId:string}
 export interface WorkText extends ProjectCollectionItem {document?:WorkDocument}

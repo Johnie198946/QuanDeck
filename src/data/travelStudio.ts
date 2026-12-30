@@ -261,6 +261,8 @@ export interface StudioTurn {
   timing?:import('./studioProgress').StudioTiming;
   /** Captured at admission, or by an explicit import of a personal conversation. */
   memoryScope?:string; memoryOmitted?:boolean;
+  /** Read-only calendar reference, never a grant to file the whole note. */
+  scheduleStamp?:string;
   /** Original user input admitted before dispatch. Never implies a reply or approval. */
   memoryInput?:true;
   operation?:import('./tripOperations').TripOperation;

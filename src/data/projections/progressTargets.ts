@@ -12,7 +12,7 @@ export type ProgressSlot={
   key:string;at:number;dayEnd?:true;title:string;projectId?:string;subprojectId?:string;taskId?:string;
   planId?:string;noteId?:string;todoId?:string;
 };
-export type Occurrence={workItemId?:string;slot:ProgressSlot;entry:AgendaEntry;path:string;task:string;label:string};
+export type Occurrence={workItemId?:string;slot:ProgressSlot;entry:AgendaEntry;path:string;scopePath?:string;task:string;label:string};
 export function whenLabel(entry:{at:number;dayEnd?:boolean},zone=Intl.DateTimeFormat().resolvedOptions().timeZone){
   const dayEnd=entry.dayEnd||undefined;
   return scheduleDate({at:entry.at,dayEnd},zone)+' '+(dayEnd?'全天':timeInZone(entry.at,zone));
@@ -45,11 +45,12 @@ export function occurrenceResolver(projects:Snapshot[],zone=Intl.DateTimeFormat(
     const scope=snapshot&&task?taskScope(snapshot,task):undefined;
     const subprojectId=scope?.subproject??(!taskId?entry.association?.subprojectId:undefined);
     const sub=scope?.subprojectName??snapshot?.projectPlanning?.subprojects?.find(p=>p.id===subprojectId)?.name;
-    const path=entry.unavailable?'原关联已不可用':snapshot?[snapshot.project.name,sub,scope?.taskTitle??'仅项目日程'].filter(Boolean).join(' / '):
+    const scopePath=snapshot&&[snapshot.project.name,sub].filter(Boolean).join(' / ');
+    const path=entry.unavailable?'原关联已不可用':snapshot?[scopePath,scope?.taskTitle??'仅项目日程'].filter(Boolean).join(' / '):
       entry.splitStatus?'原待办 · 已拆分为多项任务':'个人日程';
     const slot:ProgressSlot={key:entry.key,at:entry.at,dayEnd:entry.dayEnd,title:entry.title,projectId,subprojectId,taskId,planId,
       ...('noteId' in entry&&{noteId:entry.noteId,todoId:entry.todoId})};
-    return {slot,entry,path,...(plan?.workItemId&&{workItemId:plan.workItemId}),task:projectId&&taskId?taskKey(projectId,taskId):'',label:slotLabel(slot,zone)};
+    return {slot,entry,path,scopePath,...(plan?.workItemId&&{workItemId:plan.workItemId}),task:projectId&&taskId?taskKey(projectId,taskId):'',label:slotLabel(slot,zone)};
   };
 }
 export function progressOccurrences(projects:Snapshot[],notes:KnowledgeNote[],now=Date.now(),zone?:string){

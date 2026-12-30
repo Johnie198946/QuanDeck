@@ -11,6 +11,7 @@ import {foldName} from '../../../src/data/noteTaskIdentity';
 import {visibleWork} from '../../../src/data/projections/visibleWork';
 import {writingDirectory,requireWorkScope} from '../../../src/data/projections/workWriting';
 import {conversationInputs,transferSummary} from '../../../src/data/projections/conversationMemory';
+import {scheduleNoteProjects} from '../../../src/data/projections/scheduleNoteProjects';
 import type {Studio} from '../../../src/data/travelStudio';
 import {writingWeek} from '../../../src/data/projections/writingWeek';
 import {readKnowledge} from '../../../src/data/knowledgeStore';
@@ -90,8 +91,11 @@ export function Projects({current,references,initialScope,close,save,skip,conver
    if(parent&&conversation)return transferSummary(conversation,owner,parent,notes);
  },[projectOnly,ready,owner,projects,notes,conversation]);
  const changed=scopeKey(opened.current.owner)!==scopeKey(owner);
+ const calendar=useMemo(()=>!projectOnly&&source?scheduleNoteProjects(source,projects):undefined,[projectOnly,source,projects]);
  const hint=projectOnly&&!owner?'选择项目或子项目。确认后整段对话会保存为项目笔记，不会派发任务。':
    mode?'只带入选中的摘录，保留笔记原来的归属。已发送的对话不会随移除而删除。':
+   !changed&&calendar?.binding?'日程已关联「'+calendar.label+'」。本篇提问可参考项目记忆。选择所属项目并确认后，整篇笔记才会加入项目文档。':
+   !changed&&calendar?'日程各自保留原关联。选择所属项目并确认后，整篇笔记会加入该项目。':
    !changed&&!fixed||!conversation?'把这篇笔记放进一个项目、子项目，或先保存为个人笔记。':
    !owner?'改为个人笔记后，原项目将不再引用本次会话摘要。已发送的消息保持原样。':
    (count?'确认后，项目可从 '+count+' 轮问答中提取你的要求，未答请求会单独标明。'+

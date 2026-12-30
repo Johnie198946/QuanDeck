@@ -28,6 +28,7 @@ try {
     'memory-architecture','conversation-memory','temporary-conversation','chat-agent-handoff','request-routing','workspace-chat','ledger-autofill',
     'requirement-consistency','conversation-constraints',
     'memory-consumption','dispatch-history','memory-workflow-regression','project-memory-governance','progress-project-memory',
+    'schedule-project-memory',
     'task-handoff','task-handoff-transfer','task-reply-history','runtime-data','agent-decisions','task-input-delivery','trip-continuity',
     'trip-planning-flow','trip-writeback','studio-flights','flight-choices','trip-bookings','trip-operations',
   ].map(name=>'tests/'+name+'.test.ts') : testsIn('tests', 'ts');

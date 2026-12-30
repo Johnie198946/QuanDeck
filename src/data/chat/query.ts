@@ -56,7 +56,7 @@ export function asksProjectMemory(text:string){
     wantsDocument(text))return false;
   return (relativeProject.test(s)||/(?:这篇|本篇|当前)(?:笔记|会话)(?:所属|关联)/u.test(s)||
     /项目记忆/u.test(s)&&!projectSubject(text))&&
-    /记忆|记得|还记|已知|先前的约定|之前说过|当时约定/u.test(s);
+    /记忆|记得|还记|已知|先前的约定|之前说过|当时约定|项目的?(?:既有|已有|已确认的?)?(?:约定|约束|要求|决定)/u.test(s);
 }
 export function projectSubject(text:string){
   const quotedName=text.match(/(?:项目\s*[《「“"]([^》」”"]+)[》」”"]|[《「“"]([^》」”"]+)[》」”"]\s*项目)/u);

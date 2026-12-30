@@ -254,6 +254,7 @@ export async function editScheduleTodo(noteId: string, todoId: string, edit: Sch
         throw Error('日程进展或归属已变化，请重新打开后核对。');
       if(!sameAssociation(todo.association,link.expected)||todo.completedAt||todo.follows||todo.outcome||
         link.association&&!validAssociation(link.association))throw Error('日程或归属已变化，请重新选择。');
+      if(!sameAssociation(todo.association,link.association))todo.associationRevision=(todo.associationRevision??0)+1;
       if(link.association)todo.association=link.association;
       else delete todo.association;
     }
@@ -437,7 +438,10 @@ export async function createScheduleTodo(title: string, date: string, time: stri
       noteId=existing.id;
       return;
     }
-    const index = library.notes.findIndex(n => n.id.startsWith(group) && !n.archivedAt);
+    // Once someone filed the whole day note, appending a later personal or
+    // unrelated appointment would also add its text to that project's document.
+    const index = library.notes.findIndex(n => n.id.startsWith(group) && !n.archivedAt &&
+      !n.studio?.work?.owner&&!n.specProjectId&&!n.projectTripPlan&&n.studio?.kind!=='travel');
     const previous = library.notes[index];
     const body = previous?.body ? previous.body + '\n\n' + title : title;
     const note: KnowledgeNote = previous ? updateNote(previous, { title: previous.title, body }, createdAt) :

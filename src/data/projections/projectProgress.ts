@@ -49,7 +49,8 @@ export function associationScope(projects:Snapshot[],ref?:ScheduleAssociation){
   if(!snapshot)return;
   if(ref.taskId){
     const task=snapshot.tasks[ref.taskId];
-    if(!task||snapshot.deletedTasks?.[task.id]||!isBusinessTask(snapshot,task.id)||isDiscarded(task.manualClosure))return;
+    if(!task||snapshot.deletedTasks?.[task.id]||!isBusinessTask(snapshot,task.id)||isDiscarded(task.manualClosure)||
+      task.subprojectId&&!snapshot.projectPlanning?.subprojects?.some(g=>g.id===task.subprojectId))return;
     return taskScope(snapshot,task);
   }
   const group=snapshot.projectPlanning?.subprojects?.find(row=>row.id===ref.subprojectId);
@@ -63,13 +64,14 @@ export function ownerForTodo(projects:Snapshot[],legacy?:ReadonlyMap<string,{not
   for(const project of projects){
     if(project.project.deletedAt)continue;
     for(const task of Object.values(project.tasks)){
-      if(task.id.startsWith('planning:')||project.deletedTasks?.[task.id]||project.collaboration?.tasks[task.id]?.archived||isDiscarded(task.manualClosure))continue;
+      if(project.deletedTasks?.[task.id]||isDiscarded(task.manualClosure)||!task.inputs?.length)continue;
       for(const input of task.inputs??[]){
         const ref=input.noteSource??legacy?.get(input.id);
-        if(!ref?.todoId)continue;
+        if(!ref?.todoId||!isBusinessTask(project,task.id))continue;
         const key=JSON.stringify([ref.noteId,ref.todoId]);
         const previous=refs.get(key);
-        if(previous===undefined)refs.set(key,taskScope(project,task));
+        if(task.subprojectId&&!project.projectPlanning?.subprojects?.some(g=>g.id===task.subprojectId))refs.set(key,null);
+        else if(previous===undefined)refs.set(key,taskScope(project,task));
         else if(previous && (!('task' in previous)||previous.project!==project.project.id||previous.task!==task.id))refs.set(key,null);
       }
     }
