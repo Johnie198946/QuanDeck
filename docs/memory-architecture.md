@@ -141,9 +141,9 @@ flowchart TD
 
 ## 5. 记忆注入协议
 
-派发和接手时，`agentProjectRecords` 先按当前子项目及项目公共范围筛选历史任务。保留任务索引，另外为最多八个历史主任务附上最新有效进展和公开回复摘录。优先保留最近两项，其余按本次要求的相关性排序。其他任务的输入、验收卡、私密备忘、已替换进展及失效回复不作为背景。手动完成只保留状态和标题。排期选择不会扩大执行依赖或读取权限。
+派发和接手时，`agentProjectRecords` 先按当前子项目及项目公共范围筛选历史任务。保留任务索引，另外为最多八个历史主任务附上最新有效进展和公开回复摘录。优先保留最近两项，其余按本次要求的相关性排序。从任务回复派新工作时，前置任务的回复由用户选定的轮次和材料决定。项目历史不再追加该来源的最新答复，未勾选附上回复时也遵守这一点。前置任务的独立进展、其他任务的相关摘要和显式执行依赖沿用原规则。其他任务的输入、验收卡、私密备忘、已替换进展及失效回复不作为背景。手动完成只保留状态和标题。排期选择不会扩大执行依赖或读取权限。
 
-`dispatchMemory` 只对本次实际发送的资料生成摘要。旧回执仅在原发台账与黑板的哈希、项目和任务均匹配时补充当时已有的信息。用 `tests/dispatch-history.test.ts` 核对派发、重读、变更、旧记录及范围隔离，用 `tests/project-memory-governance.test.ts` 覆盖进展更正、公开回复失效和验收，用 `tests/acceptance-memory.browser.mjs` 检查抽屉与转交。
+`dispatchMemory` 只对本次实际发送的资料生成摘要。旧回执仅在原发台账与黑板的哈希、项目和任务均匹配时补充当时已有的信息。用 `tests/task-reply-history.test.ts` 和 `tests/task-follow-up.browser.mjs` 核对指定旧版、取消附带回复、历史阅读和实际派发内容，用 `tests/dispatch-history.test.ts` 核对派发、重读、变更、旧记录及范围隔离，用 `tests/project-memory-governance.test.ts` 覆盖进展更正、公开回复失效和验收，用 `tests/acceptance-memory.browser.mjs` 检查抽屉与转交。
 
 ### 每次读取顺序
 

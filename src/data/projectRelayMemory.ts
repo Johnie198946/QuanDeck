@@ -387,12 +387,17 @@ export function buildProjectRelayMemory(
   // Project discussions have a synthetic planning key and no task scope.
   if(focusKey && !focus && !focusKey.startsWith('planning:'))throw Error('任务已移除，请重新打开当前项目。');
   const focusKeys=new Set(focus ? [focus.key,focus.taskId,...focus.dependencies] : []);
+  const followUp=focus ? snapshot.tasks[focus.taskId]?.followUp : undefined;
   const readScope=(key:string)=>!focus ? 'project' : focusKeys.has(key) ? 'task' : 'reference';
   const intakes=new Map(notebook?.taskIntakes?.map(item=>[item.taskId,item]));
   const tasks = rows.map((row) => {
     const task = snapshot.tasks[row.taskId];
     const root = row.key === row.taskId ? task : undefined;
-    const readable=!held.has(row.key)&&!row.archived&&row.status!=='cancelled'&&!task.manualClosure&&readScope(row.key)!=='reference';
+    const scope=readScope(row.key);
+    const readable=!held.has(row.key)&&!row.archived&&row.status!=='cancelled'&&!task.manualClosure&&scope!=='reference';
+    // Follow-up materials already pin the chosen edition (or omit it).
+    // Never add the predecessor's latest answer through background recall.
+    const isFollowUpSource=scope==='reference' && followUp?.projectId===projectId && followUp.taskId===row.taskId;
     const saved=!readable ? undefined : row.key===focusKey && liveRequirements!==undefined ? liveRequirements : notebook?.taskRequirements?.[row.key];
     // A spec edit can precede the next notebook save. Do not resurrect removed cards.
     const requirements=readable?resolveRequirements(snapshot,row.taskId,row.workItemId,row.spec,saved,root?intakes.get(row.key)?.report:undefined):undefined;
@@ -447,10 +452,10 @@ export function buildProjectRelayMemory(
       taskVersion:row.version, settled:fact.settled, delivery:requirements?.deliverable??(root?.brief?.deliverable ||
         (root && snapshot.projectPlanning?.tasks[row.taskId]?.deliverable) || undefined),
       nextStep:fact.nextStep, latestSubmissionId:row.latestSubmissionId, blocker:row.blockReason,
-      state:fact.state, scope:readScope(row.key),
+      state:fact.state, scope,
       ...(fact.plans.length && {schedule:fact.plans}),
       ...(fact.updates.length && {progress:fact.updates}),
-      ...(fact.reply && {publicReply:fact.reply}),
+      ...(fact.reply && !isFollowUpSource && {publicReply:fact.reply}),
       ...(row.requiresRevalidation && {requiresRevalidation:true}),
       ...(fact.accepted && {accepted:true}),
       goal: row.spec.goal === row.title ? undefined : row.spec.goal,

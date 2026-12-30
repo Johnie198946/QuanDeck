@@ -3,6 +3,7 @@ import {mkdir} from 'node:fs/promises';
 import {installNoteBridge} from './note-dispatch-fixture.mjs';
 
 import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+import {openWorkspace} from './fixtures/workspace-ready.mjs';
 const base=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
 const output=process.env.QUANDECK_UI_OUTPUT || 'output/parallel-task';
 await mkdir(output,{recursive:true});
@@ -60,8 +61,7 @@ try {
     ]}));
   },{noteTitle,action,secret});
   await installNoteBridge(page,{projectName,relayTasks:true,parallel:true});
-  await page.goto(base);
-  await nav.waitFor({timeout:45000});
+  await openWorkspace(page,base);
   await openNote();
   const dialog=page.locator('dialog.qd-handoff-dialog');
   await dialog.getByRole('button',{name:'发送任务',exact:true}).waitFor();
@@ -175,26 +175,50 @@ try {
   await complete(0,'东厅 3,600 元，西厅 3,200 元。');
   await page.waitForFunction(()=>window.noteDispatchCalls.length===3);
   await drawer.locator('[data-collecting=true]').waitFor();
+  assert.equal(await drawer.locator('.qr-reply-actions').count(),0);
   await capture(drawer,'auto-merge');
   assert.equal(await button(drawer,'合并结果').count(),0);
   const result=await page.evaluate(()=>window.noteDispatchCalls.at(-1));
   assert(!result.workItemId && result.agentId==='antigravity');
   assert(result.prompt.indexOf('3,600 元')<result.prompt.indexOf('50 人'));
-  await complete(2,'推荐东厅，容量多 10 人，费用增加 400 元。');
+  await complete(2,'推荐东厅，容量多 10 人，费用增加 400 元。'+
+    Array.from({length:28},(_,i)=>'\n\n第 '+(i+1)+' 项会场服务对比，详见报价附件。').join(''));
   await drawer.getByText(/推荐东厅，容量多/).first().waitFor();
   assert.equal(await button(drawer,'确认回复').count(),0);
+  const confirm=button(drawer,'确认并完成');
+  await confirm.waitFor();
+  assert.equal(await button(drawer,'废止任务').count(),0);
   await capture(drawer,'home-summary');
   await page.keyboard.press('Escape');
   await drawer.waitFor({state:'hidden'});
   await project();
   await progress.getByRole('button',{name:/查看任务 .*研讨会/}).click();
+  await drawer.getByRole('tab',{name:/任务成果/}).click();
+  await drawer.getByText('回复待确认',{exact:true}).waitFor();
+  assert.equal(await button(drawer,'任务设置').getAttribute('aria-expanded'),'false');
+  await confirm.waitFor();
   await button(drawer,'任务设置').click();
   assert.equal(await drawer.getByRole('button',{name:/^完成任务/}).count(),0);
-  await button(drawer,'确认并完成').click();
+  assert.equal(await confirm.count(),1);
+  await button(drawer,'废止任务').waitFor();
+  await button(drawer,'任务设置').click();
+  await page.setViewportSize({width:360,height:650});
+  await button(drawer,'定位进展记录').scrollIntoViewIfNeeded();
+  assert(await drawer.locator('.qps-task-drawer-body').evaluate(el=>el.scrollTop>0));
+  assert(await confirm.evaluate(el=>{
+    const r=el.getBoundingClientRect();
+    return r.left>=0 && r.right<=innerWidth && el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+  }));
+  await capture(drawer,'confirm-result-360');
+  await page.setViewportSize({width:1440,height:930});
+  await capture(drawer,'confirm-result');
+  await confirm.press('Enter');
   await drawer.locator('.qps-task-status').filter({hasText:'已完成'}).waitFor();
+  await drawer.getByText('已确认回复',{exact:true}).waitFor();
+  assert.equal(await confirm.count(),0);
   assert.equal(await page.evaluate(()=>window.noteDispatchCalls.length),3);
   await page.keyboard.press('Escape');
-  await page.reload();
+  await openWorkspace(page);
   await board.waitFor({timeout:60000});
   const restored=await page.evaluate(async()=>{
     const [project]=await window.noteDispatchRuntime.listProjects();
@@ -278,6 +302,8 @@ try {
   assert(!partial.prompt.includes('东厅 3,600 元，西厅 3,200 元。'));
   await complete(4,'有两份报价，第一份已取消。');
   await drawer.getByText(/有两份报价，第一份已取消/).first().waitFor();
+  await button(drawer,'确认回复').waitFor();
+  assert.equal(await confirm.count(),0);
   assert.deepEqual(errors,[]);
   console.log('PASS note dispatch, independent public replies, home merge, project confirmation, durable receipts');
 } catch(error) {

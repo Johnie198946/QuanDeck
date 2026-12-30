@@ -486,8 +486,9 @@ function TaskExecutionButton({snapshot,branch,agentChoice,agents,onSetup,onExecu
   </>;
 }
 
-function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,selectedArtifact,onError,replyOnly}:{
+function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,selectedArtifact,onError,replyOnly,confirmOnly}:{
   replyOnly?:boolean;
+  confirmOnly?:boolean;
   snapshot:Snapshot;branch:ProjectBranch;reportTab:boolean;reportId?:string;selectedArtifact?:string;onError:(text:string)=>void;
 }) {
   const {api,refreshProjects,toast}=useWorkdeck();
@@ -501,11 +502,11 @@ function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,selectedArtifa
   const artifactId=reportTab ? report?.record.artifactId ?? report?.delivery.artifact?.id : selectedArtifact ?? submission?.artifactId;
   const view=deliveryReview(snapshot,replyOnly?undefined:artifactId);
   const reply = !selectedArtifact && (!reportTab || !report) && (replyOnly || !view?.reviewable) && (replyOnly || branch.task.parallel || branch.node.query || branch.status==='回复待确认' || branch.status==='已确认回复') ? currentRelayReply(snapshot,branch.taskId,branch.itemId) : undefined;
-  if (isDiscarded(branch.task.manualClosure) || replyOnly && !reply) return null;
+  if (isDiscarded(branch.task.manualClosure) || (replyOnly || confirmOnly) && !reply) return null;
   const interrupted=!branch.itemId && !view?.reviewable && interruptedDispatch(snapshot,branch.taskId);
   if (interrupted) return <TaskReplyActions project={snapshot} taskId={branch.taskId} interrupted={interrupted} surface="task" onError={onError}/>;
   if (reply) return <TaskReplyActions project={snapshot} taskId={branch.taskId} itemId={branch.itemId}
-    reply={reply} surface="task" onError={onError}/>;
+    reply={reply} surface="task" confirmOnly={confirmOnly} onError={onError}/>;
   if (!view) return null;
   const disabled=busy || !!branch.task.manualClosure || !view?.reviewable;
   async function accept() {
@@ -670,6 +671,9 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
   // renderer and identities for annotations, resources and earlier rounds.
   const finalEvent=teamResult && events.find(event=>event.replySource?.sessionId===teamResult.session.id &&
     event.replySource.roundId===teamResult.round.id);
+  const compactTeam=!!teamResult && !moreTaskControls;
+  const showAcceptance=started && !pendingTeam && !readOnlyReply && !(decision && active===2) &&
+    (!compactTeam || !!readingReply || active===0 && !!finalEvent);
   const renderActivity=(rows:TaskActivity[],part?:'result'|'history')=><ActivityList stream={stream}
     recipient={available.has(selectedAgent) ? snapshot.agents.find(a=>a.id===selectedAgent) : undefined}
     key={branch.key} snapshot={snapshot} branch={branch} events={rows} prefix={prefix} onMark={setMarkedEvent}
@@ -769,7 +773,9 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
       </div>
       <div className="qps-task-title-line">
         <h2 id={title} tabIndex={-1}>{branch.title}</h2>
-        {started&&!pendingTeam&&!readOnlyReply&&(!teamResult||moreTaskControls)&&!(decision&&active===2)&&<TaskAcceptanceButton snapshot={snapshot} branch={branch} replyOnly={!!readingReply} reportTab={active===1 && !readingReply} reportId={reportId} selectedArtifact={active===3?managementArtifact:undefined} onError={setSetupMessage}/>}
+        {showAcceptance && <TaskAcceptanceButton snapshot={snapshot} branch={branch} replyOnly={!!readingReply}
+          confirmOnly={compactTeam} reportTab={active===1 && !readingReply} reportId={reportId}
+          selectedArtifact={active===3?managementArtifact:undefined} onError={setSetupMessage}/>}
         {personal&&<TaskDispositionButton snapshot={snapshot} taskId={task.id} action="complete" disabled={executing||edits.blocked}/>}
         {!personal&&(!pendingTeam||collecting) && !teamResult && !isDiscarded(task.manualClosure) && <TaskExecutionButton key={branch.key} agents={available} editing={edits.blocked} snapshot={snapshot} branch={branch} agentChoice={selectedAgent} onExecuting={setExecuting} clearAgentChoice={()=>setAgentChoice('')} onSetup={setup}/>}
       </div>

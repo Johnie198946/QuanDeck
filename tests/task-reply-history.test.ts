@@ -14,6 +14,8 @@ import {currentRelayReply} from '../src/data/relayReply';
 import {confirmRelayReplyCommand} from '../src/data/collaboration';
 import {emptyMaterials,materialText} from '../src/data/taskPreparation';
 import {taskObjective} from '../src/data/taskRouting';
+import {projectDispatchRecords} from '../src/data/projectRelayMemory';
+import {dispatchMemory} from '../src/data/projections/dispatchMemory';
 
 const memory=new Map<string,string>();
 Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
@@ -160,6 +162,16 @@ async function exercise() {
     assert.deepEqual(after.collaboration?.tasks[next].dependencies,[]);
     assert.equal(taskConnections(after,next)[0].target.replyId,v1.id);
     assert.equal(taskConnections(after,taskId)[0].target.taskId,next);
+    // The task stores the selected first edition. Project history must not append
+    // a newer edition on reload or after confirmation.
+    const context=(s:Snapshot,key:string)=>{
+      const packet=projectDispatchRecords(s,key);
+      return JSON.stringify([packet,dispatchMemory(packet)]);
+    };
+    assert(!context(after,next).includes(history[1].text));
+    const unrelated=structuredClone(after);
+    delete unrelated.tasks[next].followUp;
+    assert(context(unrelated,next).includes(history[1].text));
     const constrained=structuredClone(after);
     constrained.collaboration!.tasks[next].dependencies=[taskId];
     assert.equal(taskConnections(constrained,next).length,1);
@@ -193,9 +205,11 @@ async function exercise() {
     assert(!linked.followUp?.reply && !linked.brief?.preparation);
     assert(!JSON.stringify(linked).includes('实际到场'));
     const snapshot=await read();
+    assert(!context(snapshot,linked.id).includes(history[1].text));
     const confirmed=await api.collaborate(confirmRelayReplyCommand(snapshot,taskId,undefined,currentRelayReply(snapshot,taskId)!));
     assert(confirmed.ok,confirmed.message);
     assert.deepEqual(taskReplyHistory(await read(),taskId).map(r=>r.confirmed),[false,true]);
+    assert(!context(await read(),next).includes(history[1].text));
     console.log('PASS task history, live/confirmed separation, immutable quotes, routing and idempotent task creation');
   }finally{api.dispose();}
 }
