@@ -51,19 +51,33 @@ export function tripStopScope(s:Studio,t:StudioTurn){
     !s.clips?.length&&!s.collected?.length&&!s.work?.refs?.length;
 }
 
-// Restore an empty or partial public read when revisiting a saved response.
-// Both processes check the saved scope. IPC carries IDs, never place labels.
-export function missingTripCards(s:Studio,noteId:string){
-  const t=s.turns.at(-1),r=t?.result;
-  if(s.kind!=='travel'||!t?.dialogue||!r||!plain(t)||!sameTripRequest(s,t)||!safe(t.question)||
-    !r.catalog?.lookup||r.requestId!==t.id||r.noteId!==noteId||r.mode!==t.mode||
-    !r.sourceIds?.includes(noteId+'@'+r.revision)||s.clips?.length||s.collected?.length||s.work?.refs?.length||
-    !r.shape.places.length||r.shape.places.length>36)return;
-  const places=r.shape.places.filter(row=>{
-    const profile=r.shape.profiles.find(p=>p.id===row[0]);
-    return !row[5]&&profile&&!profile.catalogAt&&!profile.photos.length&&!profile.address&&!profile.mapMarker;
-  });
-  if(places.length)return {result:r,places};
+// The grid can still show earlier picks after a follow-up. Only consecutive
+// completed public lookups for this trip qualify, with one receipt's total
+// place budget. Crossing a private or unrelated turn ends the scan.
+export function savedTripCardBatches(s:Studio,noteId:string){
+  type Result=NonNullable<StudioTurn['result']>;
+  const batches:{result:Result;places:Result['shape']['places']}[]=[];
+  if(s.kind!=='travel'||s.clips?.length||s.collected?.length||s.work?.refs?.length)return batches;
+  let remaining=36;
+  for(let i=s.turns.length-1;i>=0&&remaining>0;i--){
+    const t=s.turns[i],r=t.result;
+    if(!t.dialogue||!r||!plain(t)||!sameTripRequest(s,t)||!safe(t.question)||
+      !r.catalog?.lookup||r.requestId!==t.id||r.noteId!==noteId||r.mode!==t.mode||
+      !r.sourceIds?.includes(noteId+'@'+r.revision)||!r.shape.places.length||r.shape.places.length>remaining)break;
+    remaining-=r.shape.places.length;
+    const places=r.shape.places.filter(row=>{
+      const profile=r.shape.profiles.find(p=>p.id===row[0]);
+      return !row[5]&&profile&&!profile.catalogAt&&!profile.photos.length&&!profile.photoLinks?.length&&
+        !profile.address&&!profile.mapMarker;
+    });
+    if(places.length)batches.push({result:r,places});
+  }
+  return batches;
+}
+
+// The itinerary action without an explicit ID still requires the last turn.
+export function missingTripCards(s:Studio,noteId:string,requestId=s.turns.at(-1)?.id){
+  return savedTripCardBatches(s,noteId).find(b=>b.result.requestId===requestId);
 }
 
 // This gate authorizes no network operation. Only the committed latest turn

@@ -296,6 +296,27 @@ class AtlasTest(unittest.IsolatedAsyncioTestCase):
                 self.publish([{**p, **change}])
         self.publish([p])
 
+    def test_operator_reference_is_bound_to_a_single_reviewed_way(self):
+        p = self.place(5)
+        p["id"] = "W190871337"
+        p.update(lat=35.0105936, lon=135.7940772)
+        way = "https://www.openstreetmap.org/way/190871337"
+        p["card"].update(source=way, local="南禅寺水路閣")
+        p["topics"][guide_key(p["card"])] = 1
+        p["guide"] = self.notes()
+        refs = p["guide"]["references"] = [
+            ["地图", way],
+            ["许可", "https://www.openstreetmap.org/copyright"],
+            ["现场", "https://nanzenji.or.jp/equipment/sosui"],
+        ]
+        for other in ("https://nanzenji.or.jp/", "https://www.hirayunomori.com/",
+                      "https://www.kyoto-uji-kankou.or.jp/sample"):
+            with self.assertRaises(Problem):
+                self.publish([{**p, "guide": {**p["guide"], "references": refs[:2] + [["其他", other]]}}])
+        with self.assertRaises(Problem):
+            self.publish([{**p, "card": {**p["card"], "local": "南禅寺"}}])
+        self.publish([p])
+
     def test_reviewed_camps_can_share_a_listing_without_a_guessed_pin(self):
         self.publish([self.place(1)])
         places = []

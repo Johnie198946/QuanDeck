@@ -1688,7 +1688,7 @@ if (ownsInstance) app.whenReady().then(async () => {
       const current=store.watchDocument(knowledgeKey,library=>library?.notes.find(n=>n.id===noteId&&!n.archivedAt));
       return restoreTripCards({noteId,requestId},()=>{
         const note=!maintenanceActive&&current();
-        return note?.studio&&missingTripCards(note.studio,noteId);
+        return note?.studio&&missingTripCards(note.studio,noteId,requestId);
       },online.travelCatalog());
     }
     if(input.kind==='visit'){

@@ -367,7 +367,7 @@ import {routeQuery} from '../desktop/app/travel-query.mjs';
   assert.deepEqual(saved.favorites,[]);
 }
 
-import {missingTripCards,tripStopScope} from '../src/data/tripPlaceScope';
+import {missingTripCards,savedTripCardBatches,tripStopScope} from '../src/data/tripPlaceScope';
 {
   const question='岐阜县有什么好玩的';
   const turn={mode:'ideas',id:'gifu-request',question,dialogue:true} as StudioTurn;
@@ -406,9 +406,26 @@ import {missingTripCards,tripStopScope} from '../src/data/tripPlaceScope';
   const studio={kind:'travel',seed:question,turns:[turn],clips:[],favorites:[]} as Studio;
   assert.equal(missingTripCards(studio,'n')?.places.length,1);
   assert.equal(missingTripCards(studio,'other'),undefined);
+  const follow={...turn,id:'second',question:'附近还有哪些庭园？',result:{
+    ...result,requestId:'second',revision:5,sourceIds:['n@5'],catalog:{lookup:'hit'}
+  }} as unknown as StudioTurn;
+  const continued={...studio,turns:[turn,follow]};
+  assert.deepEqual(savedTripCardBatches(continued,'n').map(b=>b.result.requestId),['second','route']);
+  assert.equal(missingTripCards(continued,'n')?.result,follow.result);
+  assert.equal(missingTripCards(continued,'n','route')?.result,turn.result);
+  assert.equal(missingTripCards(continued,'n','unrelated'),undefined);
+  const full={...follow,result:{...follow.result!,shape:{...follow.result!.shape,
+    places:Array(36).fill(result.shape.places[0])}}};
+  assert.equal(missingTripCards({...studio,turns:[turn,full]},'n','route'),undefined);
+  const complete={...follow,result:{...follow.result!,shape:{...follow.result!.shape,
+    profiles:[{id:'p',photos:['verified']}]}}} as unknown as StudioTurn;
+  assert.equal(missingTripCards({...studio,turns:[turn,complete]},'n'),undefined);
+  assert.equal(missingTripCards({...studio,turns:[turn,complete]},'n','route')?.result,turn.result);
   assert.equal(missingTripCards({...studio,turns:[turn,{...turn,id:'follow',question:'那大阪呢？',result:undefined}]},'n'),undefined);
   for(const change of [{channel:'research'},{reference:{}},{question:'仅本机：给我一条京都两天的路线'},
     {workspace:{}},{stopped:true},{dismissed:true},{basedOnBrief:3},{result:{...result,sourceIds:['n@3']}}]){
     assert.equal(missingTripCards({...studio,turns:[{...turn,...change} as StudioTurn]},'n'),undefined);
+    const barrier={...turn,id:'middle',...change} as StudioTurn;
+    assert.equal(missingTripCards({...studio,turns:[turn,barrier,follow]},'n','route'),undefined);
   }
 }

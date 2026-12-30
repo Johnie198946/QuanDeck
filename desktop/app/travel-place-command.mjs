@@ -1,0 +1,40 @@
+import {catalogQuery,interests,normalizeScope,queryAreas} from './travel-query.mjs';
+
+// This vocabulary is the intersection supported by the read-only index.
+// Calendar dates, prices, provider keys and URLs are never parameters.
+const {lunar,...activities}=interests;
+const filters=new Map(Object.entries({...activities,shortwalk:'少走路',quiet:'小众'}));
+const vocabulary=[...filters].map(([id,name])=>id+'='+name).join('，');
+
+function permittedAreas(scope){
+  const q=scope?.question;
+  if(typeof q!=='string'||q.length<2||q.length>110||
+    /[\r\n@]|https?:|个人资料|密码|验证码|密钥|电话|住址|我家|[0-9]{7}|不要|不想去|不去|别去|排除|避开|除了|禁止|不推荐/iu.test(q))return [];
+  const cities=queryAreas(normalizeScope(q));
+  if(cities.length)return cities.length<=4?cities:[];
+  // Inherit only a recognised local follow-up. An unknown destination
+  // must not silently become the country on the cover of a trip.
+  return catalogQuery(q,scope.area)?.cities??[];
+}
+
+// Build the prompt and validate the reply against the exact same menu.
+// A later turn or a different note cannot reuse or enlarge this authority.
+export function placeCommands(scope){
+  const permitted=permittedAreas(scope);
+  const guide=[
+    '先结合上下文判断意图。首行只写一个标记，下一行立即给用户正文。只核对你明确推荐的地点用 [[qd:picks]]，按地区找地点才使用下列只读查询。排路线或问走法用 [[qd:route]]，其他咨询或追问用 [[qd:answer]]。',
+    permitted.length?
+      '本轮可选地区：'+permitted.join('、')+'。只读查询 [[qd:places.v1|地区|条件]]，地区只能照抄上列一项或多项，以顿号分开。条件为 all 或最多三个同时满足的主题代码，以英文逗号分开。'+
+      '例如 [[qd:places.v1|'+permitted[0]+'|all]]。问某个季节有什么好玩的用 all，明确只想赏樱才用 sakura。没有花期或实时数据。条件无法准确表达时用 [[qd:picks]]。可用代码为 '+vocabulary+'。':
+      '本轮没有可用地区，给出具体地点时用 [[qd:picks]]。',
+    '标记中不得放原话、私人信息、坐标、网址或检索键。'
+  ].join('\n');
+  function resolve({areas,terms}){
+    const cities=areas.split('、');
+    const codes=terms==='all'?[]:terms.split(',');
+    if(cities.length>4||new Set(cities).size!==cities.length||cities.some(city=>!permitted.includes(city))||
+      codes.length>3||new Set(codes).size!==codes.length||codes.some(code=>!filters.has(code)))return;
+    return {cities,labels:codes.filter(t=>t!=='quiet'),secluded:codes.includes('quiet')};
+  }
+  return {guide,resolve};
+}

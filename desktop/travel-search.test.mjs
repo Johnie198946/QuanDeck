@@ -375,6 +375,34 @@ test('manual catalogue search understands requests for more places without relax
   assert.deepEqual(sent.at(-1).keys,[filterKey({city:'北京',labels:['garden']})]);
 });
 
+test('a travel season in the search box keeps the whole destination unless an activity is requested',async()=>{
+  const sent=[];
+  const db={search(keys,signal,page){
+    sent.push({keys,page});
+    return fixtureCatalog.search(keys,signal,page);
+  }};
+  const find=(question,page=0)=>queryPlaces(db,{kind:'catalog',area:'京都',question,page});
+  const city=venueTopic('京都',[]);
+  for(const question of ['樱花季京都有什么好玩的','京都樱花季有什么好去处？','枫叶季京都怎么玩','赏樱季当地还有什么好玩的','京都の桜シーズン','cherry blossom season in Kyoto']){
+    const batch=await find(question);
+    assert.deepEqual(sent.at(-1),{keys:[city],page:0},question);
+    assert.equal(batch.rows.length,6,question);
+    assert.equal(batch.nextPage,1);
+    assert.deepEqual(batch.labels,[]);
+  }
+  await find('樱花季京都有什么好玩的',1);
+  assert.deepEqual(sent.at(-1),{keys:[city],page:1});
+  for(const [question,label] of [['京都只想赏樱','sakura'],['樱花季在京都看樱花','sakura'],['京都樱花季有哪些寺庙','temple'],['京都赏枫去哪里','autumn'],['京都滑雪场','snow']]){
+    await find(question);
+    assert.deepEqual(sent.at(-1),{keys:[filterKey({city:'京都',labels:[label]})],page:0},question);
+  }
+  const prior=sent.length;
+  for(const question of ['樱花季火星有什么好玩的','京都樱花季不要去清水寺','京都樱花季我家附近','京都验证码 123456']){
+    assert.equal((await find(question)).unrecognized,true);
+  }
+  assert.equal(sent.length,prior);
+});
+
 test('manual search distinguishes a local follow-up, an exclusion and the area around a public landmark',async()=>{
   const sent=[];
   const db={search(keys,signal,page){

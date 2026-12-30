@@ -537,6 +537,7 @@ const stopAliases=new Map([
   ['白川乡合掌村','白川乡'],['白川郷荻町合掌造り集落','白川郷'],
   ['三町传统建筑群','高山三町老街'],['三町伝統的建造物群保存地区','三町'],
   ['二宁坂','二年坂'],
+  ['京都岚山','岚山'],['京都嵐山','嵐山'],['琵琶湖山谷','琵琶湖谷'],
 ].map(([name,alias])=>[textKey(name),textKey(alias)]));
 export function stopName(name){
   const key=textKey(name);
@@ -547,19 +548,28 @@ export function stopName(name){
 // never be widened to its parent. Keep conflicting municipalities apart.
 function prefecturalStop(value){
   const line=clean(value).replace(/^日本·?/u,'');
-  const parent=prefectures.find(([name])=>line.startsWith(name))?.[0];
+  const label=line.split(/[县県縣府市·]/u,1)[0];
+  const parent=prefectureNames.get(label);
   if(!parent||!publicAreas(value).every(p=>p.country==='日本'))return;
-  const tail=line.slice(parent.length);
+  const tail=line.slice(label.length);
   if(tail==='市')return {parent,area:parent};
   if(tail&&!/^(?:[县県縣府]·?|·)[\p{Script=Han}ヶ]{0,14}$/u.test(tail))return;
   const local=tail.replace(/^[县県縣府]?·?/u,'').replace(/[市村]$/u,'');
+  // The atlas groups some stops by resort, whereas a recommendation
+  // often uses the municipality. Keep distinct resorts distinct.
+  if(parent==='兵库'){
+    if(/^(丰冈|豊岡)$/u.test(local))return {parent,area:'丰冈'};
+    if(/^(城崎町?|神[锅鍋]高原)$/u.test(local))
+      return {parent,area:'丰冈',resort:local.replace(/町$/u,'').replace('鍋','锅')};
+  }
   const area=local==='白川乡'?'白川':/^(飞驒高山|奥飞驒)$/u.test(local)?'高山':local;
   return {parent,area};
 }
 export function samePrefecturalStop(left,right){
   const a=prefecturalStop(left),b=prefecturalStop(right);
   if(!a||!b)return;
-  return a.parent===b.parent&&(!a.area||!b.area||a.area===b.area);
+  return a.parent===b.parent&&(!a.area||!b.area||a.area===b.area)&&
+    (!a.resort||!b.resort||a.resort===b.resort);
 }
 
 export function articleAlias(url){
@@ -633,21 +643,34 @@ export function catalogTraits(row){
     secluded:row.tags?row.tags.includes('quiet'):scenic.test(text)};
 }
 
-// Only the explicit catalogue search accepts conversational filler around
-// a known area. Do not relax the classifiers for chat or contribution.
-export function catalogQuery(value,scope=''){
-  const line=normalizeScope(value).replace(/^[^,。!?]{2,24}(?:往返|来回|进出)[,。]\s*/u,
-    (leg,_,whole)=>publicAreas(whole.slice(leg.length)).length?'':leg);
+// Shared geography only. The manual field and the Agent choose activities
+// independently, and neither may mint a new destination key.
+export function queryAreas(line){
   const areas=publicAreas(line);
   const cities=[...new Set(areas.filter(a=>a.city!==a.country||!areas.some(b=>b.country===a.country&&b.city!==a.city))
     .map(a=>a.city))].filter(city=>!areas.some(a=>localParents.get(a.city)===city));
   const exact=atlasLabel(line);
   if(exact)cities.splice(0,cities.length,canonical(broad.get(exact)??exact));
+  return cities;
+}
+
+// The public index has activity tags, not a calendar of blossom dates.
+// In the search box a season describes when to go. Keep a separately
+// stated activity ("樱花季去京都赏樱") as a real filter.
+const travelSeason=/(?:赏樱花?|樱花|櫻花|赏枫|红叶|紅葉|枫叶|楓葉|滑雪|玩雪|雪景)(?:时节|季节?|シーズン)|桜(?:の季節|シーズン)|\b(?:cherry blossoms?|autumn leaves|ski) season\b/giu;
+
+// Only the explicit catalogue search accepts conversational filler around
+// a known area. Do not relax the classifiers for chat or contribution.
+export function catalogQuery(value,scope=''){
+  const line=normalizeScope(value).replace(/^[^,。!?]{2,24}(?:往返|来回|进出)[,。]\s*/u,
+    (leg,_,whole)=>publicAreas(whole.slice(leg.length)).length?'':leg);
+  const cities=queryAreas(line);
   if(cities.length>4)return;
+  const explicit=!!cities.length;
 
   // Resolve subjects separately so “京都还有没有更多小众寺院” keeps
   // both the explicit destination and the same filters as the map.
-  const subject=line.replace(placePattern,' ').replace(/滑雪场?|雪场/gu,'玩雪')
+  const subject=line.replace(placePattern,' ').replace(travelSeason,' ').replace(/滑雪场?|雪场/gu,'玩雪')
     .replace(/不太热门|不那么热门|没那么热门|不太出名|人少一点|人比较少|更小众/gu,'小众')
     .replace(/好吃的餐厅|好吃的?|地道(?:的)?美食|餐厅|餐馆|当地美食/gu,'美食')
     .replace(/泡湯|溫泉|秘[汤湯]/gu,'温泉').replace(/庭院|庭园/gu,'园林');
@@ -674,7 +697,7 @@ export function catalogQuery(value,scope=''){
     if(!city)return;
     cities.push(city);
   }
-  return {cities,labels,secluded,explicit:!!areas.length};
+  return {cities,labels,secluded,explicit};
 }
 
 // A bare subject can be an ordinary note. Require an expressed search or

@@ -78,6 +78,13 @@ test('public aliases match complete names; known conflicting municipalities do n
   assert.equal(samePrefecturalStop('日本·岐阜市','日本·岐阜县高山市'),false);
   assert.equal(samePrefecturalStop('日本·岐阜县高山市','日本·岐阜县白川村'),false);
   assert.equal(samePrefecturalStop('日本·岐阜','日本·岐阜县白川村'),true);
+  assert.equal(samePrefecturalStop('日本·兵库县·丰冈市','日本·兵库·城崎'),true);
+  assert.equal(samePrefecturalStop('日本·兵庫県豊岡市','日本·兵库·城崎'),true);
+  assert.equal(samePrefecturalStop('日本·兵库县·神户市','日本·兵库·城崎'),false);
+  assert.equal(samePrefecturalStop('日本·兵库·神锅高原','日本·兵库·城崎'),false);
+  assert.notEqual(stopName('神锅高原滑雪场'),stopName('神锅高原'));
+  assert.notEqual(stopName('平汤温泉滑雪场'),stopName('平汤温泉'));
+  assert.notEqual(stopName('京都岚山酒店'),stopName('岚山'));
 });
 
 test('restore exact saved rows without changing the original answer or accepting a superseded receipt',async()=>{

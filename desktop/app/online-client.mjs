@@ -1,3 +1,4 @@
+import {createPlaceReads} from './online-place-reads.mjs';
 import {randomUUID} from 'node:crypto';
 import {createMaterialSession,maxBytes} from './online-materials.mjs';
 
@@ -38,32 +39,6 @@ export async function readTravelPage(signal,search,waitMs=2200){
   }
 }
 
-// Only the public, read-only Atlas query uses this transport. A normal
-// request is sent once. If even the headers of page one are still missing,
-// allow one identical attempt inside the original deadline. The first HTTP
-// response wins, including refusal or throttling. Never race a write.
-async function searchHeaders(fetcher,url,init,firstPage){
-  const {signal}=init;
-  const first=new AbortController();
-  const attempt=controller=>fetcher(url,{...init,signal:AbortSignal.any([signal,controller.signal])});
-  let timer,original,early;
-  try{
-    original=Promise.resolve(attempt(first));
-    early=firstPage?await Promise.race([original,new Promise(resolve=>{timer=setTimeout(resolve,800)})]):await original;
-  }catch(error){
-    signal.throwIfAborted();
-    if(!['ECONNREFUSED','ECONNRESET','EPIPE','UND_ERR_SOCKET','EAI_AGAIN'].includes(error?.cause?.code))throw error;
-    return fetcher(url,init);
-  }finally{clearTimeout(timer)}
-  if(early!==undefined)return early;
-  signal.throwIfAborted();
-  const second=new AbortController();
-  const winner=await Promise.any([original.then(response=>({response,other:second})),
-    Promise.resolve().then(()=>{signal.throwIfAborted();return attempt(second)}).then(response=>({response,other:first}))]);
-  winner.other.abort();
-  return winner.response;
-}
-
 const phone=value=>{
   if (typeof value!=='string' || !/^(?:\+86)?1[3-9]\d{9}$/.test(value.trim())) throw Error('请输入有效的中国大陆手机号。');
   return value.trim();
@@ -101,7 +76,8 @@ export function createOnlineClient({devices,dialogs,project,openExternal,fetcher
   function logout(){
     session?.controller.abort();
     session?.materials?.clear();
-    session={controller:new AbortController()};
+    const controller=new AbortController();
+    session={controller,reads:createPlaceReads(controller.signal,signedOut)};
   }
   logout();
   function status() {
@@ -112,7 +88,7 @@ export function createOnlineClient({devices,dialogs,project,openExternal,fetcher
     function active() {
       if(state!==session || state.controller.signal.aborted)throw signedOut();
     }
-    async function request(path,{method='GET',body,revision,anonymous=false,signal}={},limit=384*1024) {
+    async function request(path,{method='GET',body,revision,anonymous=false,signal,firstPage}={},limit=384*1024) {
       const headers={Accept:'application/json'};
       if(!anonymous) {
         if(!state.token)throw signedOut();
@@ -130,7 +106,7 @@ export function createOnlineClient({devices,dialogs,project,openExternal,fetcher
             referrerPolicy:'no-referrer',redirect:'error',
             signal:AbortSignal.any([state.controller.signal,signal??AbortSignal.timeout(transfer?90000:16000)])};
           response=anonymous&&path===base+'/travel/search'&&method==='POST'?
-            await searchHeaders(fetcher,platform+path,init,!body.page&&!!signal):
+            await state.reads.fetch(fetcher,platform+path,init,firstPage):
             await fetcher(platform+path,init);
           if(response.ok) data=await limited(response,limit);
           else await response.body?.cancel();
@@ -162,13 +138,16 @@ export function createOnlineClient({devices,dialogs,project,openExternal,fetcher
   // lifetime so logout/shutdown cancels pending work, even for a guest. No
   // operation ever sends a bearer, even while an account is connected.
   function travelCatalog(){
+    const {reads}=session;
     const {request,active}=transport(session);
     const post=(path,body,signal)=>request(base+'/travel/'+path,{method:'POST',body,signal,anonymous:true});
     return {
       async search(keys,signal,page=0){
         active();
-        signal?.throwIfAborted();
-        return post('search',page?{keys,page}:{keys},signal);
+        const body={keys:[...keys],...page&&{page}};
+        return reads.read(body,signal,stop=>request(base+'/travel/search',{
+          method:'POST',body,signal:stop,anonymous:true,firstPage:!page&&!!signal
+        }));
       },
       publish:(items,signal)=>post('cards',{items},signal),
       saveVenue:(venue,signal)=>post('cards',{venue},signal),

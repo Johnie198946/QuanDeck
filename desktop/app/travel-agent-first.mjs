@@ -2,6 +2,7 @@ import {recalled} from './travel-catalog.mjs';
 import {discoverPlaces,searchPlaces} from './travel-outline.mjs';
 import {publicationCards} from './travel-recommendations.mjs';
 import {lookupStops} from './travel-search.mjs';
+import {placeCommands} from './travel-place-command.mjs';
 import {areaOf,atlasLabel,broad,normalizeScope,publicAreas,samePrefecturalStop,stopName} from './travel-query.mjs';
 import {publicName} from './travel-locations.mjs';
 
@@ -223,6 +224,7 @@ export async function agentFirst(input,options,generate){
   signal.throwIfAborted();
   if(!options.current(input.noteId,input.revision,true))throw Error('旅行条件已更新，请按最新条件继续。');
   const scope=discovery||publicTrip&&{question:input.question,catalog:publicTrip.catalog};
+  const commands=placeCommands(scope);
   const guide=[route?.days&&'如果本轮在排路线，按本趟 '+route.days+' 天给出顺序，地点卡用 D1、D2 等对应每一天。',
     discovery?.more&&'延续上一轮问题「'+discovery.question+'」，避开已有地点。'].filter(Boolean).join('\n');
   let decision,page,extra,visible=false,finished=false,closed=false;
@@ -232,7 +234,14 @@ export async function agentFirst(input,options,generate){
     if(finished||decision||signal.aborted)return;
     decision=next;
     show(input,options,{stage:'searching',travelStep:'understood'});
-    if(next.kind!=='places'||!scope&&!route?.discovery||!options.current(input.noteId,input.revision))return;
+    if(next.kind!=='places')return;
+    const choice=next.instruction&&commands.resolve(next.instruction);
+    if(next.instruction&&!choice){
+      // An invalid command cannot authorize a second, implicit name read.
+      decision={kind:'answer'};
+      return;
+    }
+    if(!scope&&!route?.discovery||!options.current(input.noteId,input.revision))return;
     const q=scope?.question??input.question;
     const target=areaOf(q)||areaOf(scope?.area);
     if(next.area&&(!atlasLabel(next.area)||target&&!matchingRegion(next.area,target)))return;
@@ -243,6 +252,9 @@ export async function agentFirst(input,options,generate){
         started();
         show(input,options,{stage:'searching',travelStep:'matching',update:'正在匹配云端地点'});
       };
+      // A typed request is complete. Never reinterpret the prose, or
+      // substitute an inn list for a requested activity or an empty page.
+      if(choice)return searchPlaces(input,{...scope,onLookup,choice},stop);
       const initial=!discovery?.more&&introductoryArea(q,next.area);
       const hit=scope&&await searchPlaces(input,{...scope,onLookup,initial},stop);
       if(!sent&&scope&&!discovery?.more&&options.recommendationCatalog){
@@ -263,7 +275,7 @@ export async function agentFirst(input,options,generate){
   }
   try{
     let result;
-    try{result=await generate(input,{...options,catalogJob:{agentFirst:true,guide,decide}})}
+    try{result=await generate(input,{...options,catalogJob:{agentFirst:true,commands:commands.guide,guide,decide}})}
     catch(error){
       signal.throwIfAborted();
       if(!page?.active)throw error;
@@ -289,23 +301,33 @@ export async function agentFirst(input,options,generate){
       show(input,options,{text:shape.answer,...actionable&&{preview:structuredClone(result)}});
       signal.throwIfAborted();
     }
-    page?.limit(actionable?cardBudget:textBudget);
-    let {value,status}=await page?.pending??{};
+    const budget=actionable?cardBudget:textBudget;
+    const deadline=performance.now()+budget;
+    page?.limit(budget);
+    const {value,status:pageStatus}=await page?.pending??{};
     signal.throwIfAborted();
-    if(!page?.active&&mayMatch){
+    if(!options.current(input.noteId,input.revision))throw Error('旅行条件已更新，请按最新条件继续。');
+    let status=pageStatus;
+    let reused=value?.shape?supplementPlaces(result,value,{cloudFirst:visible}):0;
+    // A region or publication page answers a different question from an
+    // exact lookup. Even a successful page can miss some or all of the
+    // Agent's picks. Only bind missing rows, inside the same final budget.
+    const remaining=deadline-performance.now();
+    if(mayMatch&&remaining>0&&(!page?.active||actionable&&pageStatus==='empty')){
       const catalog=discovery?.catalog||route?.catalog||publicTrip?.catalog;
       const stops=actionable?shape.places:itinerary&&routeLine(shape.answer,areaOf(input.question)||areaOf(scope?.area));
       if(stops?.length)extra=readStops(input,stops,catalog,signal);
       if(extra?.active){
-        extra.limit(actionable?cardBudget:textBudget);
+        extra.limit(remaining);
         show(input,options,{travelStep:'matching',update:'正在匹配云端地点'});
-        ({value,status}=await extra.pending);
+        const exact=await extra.pending;
         show(input,options,{travelStep:'received',update:undefined});
+        status=exact.status;
+        if(exact.value?.shape)reused+=supplementPlaces(result,exact.value,{onlyStops:actionable});
       }
     }
     signal.throwIfAborted();
     if(!options.current(input.noteId,input.revision))throw Error('旅行条件已更新，请按最新条件继续。');
-    const reused=value?.shape?supplementPlaces(result,value,{onlyStops:!!extra&&actionable,cloudFirst:visible}):0;
     if(status||reused)result.catalog={...result.catalog,reused,saved:0,lookup:reused?'hit':status,
       ...!itinerary&&value?.catalog?.search&&{search:true}};
     return result;

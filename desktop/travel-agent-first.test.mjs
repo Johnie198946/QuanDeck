@@ -5,6 +5,9 @@ import {setImmediate as tick} from 'node:timers/promises';
 import {composeStudio} from './app/travel-studio.mjs';
 import {dialogueStart,requestsTravelWeb} from './app/travel-dialogue.mjs';
 import {travelTopics} from './app/travel-topics.mjs';
+import {createRecommendationCatalog} from './app/travel-recommendations.mjs';
+import {batches} from '../tests/fixtures/atlas/publications.mjs';
+import {filterKey,publicKey} from './app/travel-place-keys.mjs';
 import {fixtureCatalog} from '../tests/fixtures/atlas/catalog.mjs';
 
 const question='岐阜县有什么好玩的';
@@ -62,12 +65,15 @@ test('only after the places decision can a public page arrive before the Agent f
   resume.resolve();
   const result=await task;
   assert.equal(result.shape.answer,intro);
-  assert.equal(result.catalog.reused,6);
+  assert.equal(result.catalog.reused,7);
   assert.equal(result.shape.places.length,7);
   assert.deepEqual(result.shape.places.slice(0,3).map(r=>r[1]),['白川乡','高山阵屋','宫川朝市']);
   assert.equal(result.shape.places[1][0],preview.shape.places[3][0]);
   assert.equal(result.shape.profiles[1].fit.reason,'适合第二天');
-  assert.equal(result.ground.points.length,6);
+  assert.equal(result.ground.points.length,7);
+  assert.equal(result.shape.profiles[2].photos[0]?.caption,'宫川朝市');
+  assert.equal(reads.length,2);
+  assert.deepEqual(reads[1],[publicKey('name','宫川朝市')]);
   assert(events.every(e=>!e.text?.includes('[[qd:')));
   assert(!result.raw.includes('[[qd:'));
 });
@@ -138,6 +144,107 @@ test('providers without streaming use a bound decision or named stops, never a p
   }
 });
 
+test('an empty inn selection still resolves the confirmed public sights, without searching the web',async()=>{
+  const q='日本冬季想去关西，京都住两晚，再去玩雪看温泉';
+  const rows=[
+    ['城崎温泉','沿河散步','日本·兵库县·丰冈市','温泉','城崎温泉','夜晚看灯'],
+    ['清水寺','参观舞台','日本·京都府·京都市','寺院','清水寺','沿坡道走'],
+    ['琵琶湖山谷','上山','日本·滋贺县·大津市','赏雪','','看湖'],
+    ['京都岚山','逛竹林','日本·京都府·京都市','景区','','适合散步'],
+    ['雄琴温泉','休息','日本·滋贺县·大津市','温泉','おごと温泉','温泉体验'],
+    ['我的住处','回家','日本·京都','其他','','休息'],
+    ['白川乡合掌村','看街景','日本·岐阜县·白川村','村落','','看民居'],
+  ];
+  let bound=false,calls=0;
+  const reads=[],events=[];
+  const catalog={search(keys,...rest){
+    if(keys[0]===batches[0][0].key){
+      assert(!bound);events.push('inns');return {items:batches.flat()};
+    }
+    assert(bound);events.push('exact');reads.push(...keys);
+    assert(keys.length<=4);
+    return fixtureCatalog.search(keys,...rest);
+  }};
+  const result=await composeStudio(input({question:q}),options(async(req,p)=>{
+    calls++;
+    const frame='[[qd:places]]\n';
+    p({text:frame+intro});
+    await tick();
+    bound=true;
+    return receipt(req,frame+body(rows));
+  },{discovery:{question:q,area:'日本',catalog},recommendationCatalog:createRecommendationCatalog(()=>catalog),
+    progress:e=>{if(e.preview?.shape.places.length)events.push('visible')},
+    page:()=>assert.fail('unexpected web lookup'),findBrowser:()=>assert.fail('unexpected browser')}));
+  assert.equal(calls,1);
+  assert.deepEqual(events,['inns','visible','exact','exact']);
+  assert.equal(reads.length,6);
+  assert.equal(new Set(reads).size,6);
+  assert(reads.every(k=>/^[a-f0-9]{64}$/.test(k)));
+  assert.deepEqual(result.shape.places.map(p=>p[0]),['p1','p2','p3','p4','p5','p7']);
+  assert.equal(result.catalog.reused,6);
+  assert.equal(result.catalog.lookup,'hit');
+  assert.equal(result.ground.points.length,6);
+  for(const [index,p] of result.shape.profiles.entries()){
+    const row=result.shape.places[index];
+    assert(p.photos[0]?.credit&&p.photos[0].license&&p.photos[0].page,row[1]);
+    assert.equal(p.fit.reason,rows[Number(p.id.slice(1))-1][5]);
+    assert.equal(p.sources,row[5]);
+    assert(result.shape.sources.some(s=>s[0]===p.sources.split(',')[0]));
+  }
+});
+
+test('a partial page supplements only missing picks and preserves the first page and its sources',async()=>{
+  const q='京都有什么好玩的',reads=[];
+  const rows=[['清水寺','逛古寺','日本·京都府·京都市','寺院','','看建筑'],
+    ['南禅寺','逛庭院','日本·京都府·京都市','寺院','','看庭院']];
+  const catalog={search(keys,...rest){reads.push(keys);return fixtureCatalog.search(keys,...rest)}};
+  const result=await composeStudio(input({question:q}),options(async(req,p)=>{
+    const marker='[[qd:places|京都]]\n';
+    p({text:marker+intro});await tick();
+    return receipt(req,marker+body(rows));
+  },{discovery:{question:q,area:'日本',catalog}}));
+  assert.deepEqual(reads,[travelTopics('京都旅行攻略').map(t=>t.key),[publicKey('name','南禅寺')]]);
+  assert.equal(result.catalog.reused,7);
+  assert(result.catalog.search);
+  assert.deepEqual(result.shape.places.slice(0,2).map(p=>p[1]),['清水寺','南禅寺']);
+  assert.equal(result.shape.places[1][0],'p2');
+  assert.equal(new Set(result.shape.sources.map(s=>s[0])).size,result.shape.sources.length);
+  for(const [id,name,,,,refs] of result.shape.places){
+    assert(result.shape.sources.some(s=>s[0]===refs.split(',')[0]&&s[1]===name));
+    assert(result.shape.profiles.find(p=>p.id===id)?.photos[0]);
+    assert(result.ground.points.some(p=>p.id===id&&p.name===name));
+  }
+});
+
+test('a delayed exact lookup cannot remove a partial page or write after cancellation',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  for(const cancelled of [false,true]){
+    const stop=new AbortController(),late=Promise.withResolvers(),reads=[];
+    const rows=[...picks,['宫川朝市','看早市','日本·岐阜','市场','','挑选蔬果']];
+    const task=composeStudio(input(),options(async(req,p)=>{
+      p({text:header});await tick();
+      return receipt(req,header+body(rows));
+    },{...cloud((keys,signal)=>{
+      reads.push({keys,signal});
+      return reads.length===1?fixtureCatalog.search(keys,signal):late.promise;
+    }),signal:stop.signal}));
+    await tick();await tick();
+    assert.deepEqual(reads[1].keys,[publicKey('name','宫川朝市')]);
+    if(cancelled)stop.abort();
+    else t.mock.timers.tick(1400);
+    assert(reads[1].signal.aborted);
+    if(cancelled)await assert.rejects(task,{name:'AbortError'});
+    else{
+      const result=await task;
+      assert.equal(result.catalog.reused,6);
+      assert.equal(result.catalog.lookup,'hit');
+      assert.equal(result.shape.profiles.filter(p=>p.photos.length).length,6);
+      late.resolve(fixtureCatalog.search(reads[1].keys));await tick();
+      assert.equal(result.shape.profiles.filter(p=>p.photos.length).length,6);
+    }
+  }
+});
+
 test('offline, empty and unresponsive transports retain the response and never invite a browser fallback',async t=>{
   t.mock.timers.enable({apis:['setTimeout']});
   for(const status of ['empty','unavailable','timeout']){
@@ -156,7 +263,7 @@ test('offline, empty and unresponsive transports retain the response and never i
     const result=await task;
     assert.equal(result.catalog.lookup,status);
     assert.equal(result.shape.answer,intro);
-    assert.equal(calls,1);assert.equal(reads,1);
+    assert.equal(calls,1);assert.equal(reads,status==='empty'?2:1);
     if(status==='timeout')assert(pending.aborted);
   }
 });
@@ -279,6 +386,91 @@ test('a text-only response closes the optional page after 350ms without waiting 
   assert(signal.aborted);
   assert.equal(r.shape.answer,intro);
   assert.equal(r.catalog.lookup,'timeout');
+});
+
+test('the Agent can choose a typed read after interpreting the question, with no second prompt or text on the wire',async()=>{
+  const question='京都第一次带家人去，想看看有禅意的地方，樱花季也能去的。';
+  for(const [filter,expected] of [
+    ['all',travelTopics('京都旅行攻略')[0].key],
+    ['temple',filterKey({city:'京都',labels:['temple']})],
+    ['temple,quiet',filterKey({city:'京都',labels:['temple'],secluded:true})],
+  ]){
+    const marker='[[qd:places.v1|京都|'+filter+']]';
+    const sent=[],events=[];
+    const result=await composeStudio(input({question}),options(async(req,progress)=>{
+      assert.match(req.prompt,/qd:places\.v1/);
+      assert.match(req.prompt,/本轮可选地区：京都/);
+      assert.match(req.prompt,/temple=寺庙/);
+      assert.match(req.prompt,/qd:picks/);
+      for(let i=1;i<marker.length;i++)progress({text:marker.slice(0,i)});
+      await tick();assert.equal(sent.length,0);
+      progress({text:marker+'\n'});
+      await tick();assert.deepEqual(sent,[[expected]]);
+      return receipt(req,marker+'\n可以从这里慢慢走。');
+    },{discovery:{question,area:'日本',catalog:{search(keys,...args){
+      sent.push(keys);return fixtureCatalog.search(keys,...args);
+    }}},progress:e=>events.push(e)}));
+    assert.equal(result.stats.length,1);
+    assert.equal(result.shape.answer,'可以从这里慢慢走。');
+    assert(result.shape.places.length&&result.shape.places.every(p=>p[2].includes('京都')));
+    assert.equal(result.catalog.search,true);
+    assert.equal(sent.length,1);
+    assert(!JSON.stringify(events).includes('[[qd:'));
+  }
+});
+
+test('a v1 request cannot invent a scope, change methods, inject terms or fall back to a different query',async()=>{
+  const question='岐阜县有什么好玩的';
+  for(const frame of ['京都|all','日本|all','岐阜|未知主题','岐阜|temple,temple','岐阜|all,food','岐阜|food,art,photo,snow',
+    '岐阜|https://invalid.test','私人住址|all','岐阜|','岐阜|constructor','岐阜|__proto__','岐阜|all|extra']){
+    const sent=[];
+    const result=await composeStudio(input({question}),options(async req=>
+      receipt(req,'[[qd:places.v1|'+frame+']]\n'+body()),{
+      ...cloud(keys=>{sent.push(keys);return {items:[]}}),
+      recommendationCatalog:{search(){sent.push('publication')}}
+    }));
+    assert.equal(result.shape.answer,intro);
+    assert.deepEqual(sent,[],frame);
+  }
+});
+
+test('a multi-area instruction shares one bounded read, honours the chosen order and checks the actual trip',async()=>{
+  const cases=[
+    ['从东京出发，京都和大阪哪里适合散步？','大阪、京都',['大阪','京都']],
+    ['京都和大阪哪里适合散步？','京都、京都',[]],
+    ['京都和大阪哪里适合散步？','东京、京都',[]],
+    ['除了京都还有哪里好玩？','京都',[]],
+    ['火星有哪些好玩的地方？','京都',[]],
+    ['当地有什么好玩的？','京都',['京都']],
+  ];
+  for(const [question,areas,cities] of cases){
+    const sent=[];
+    const result=await composeStudio(input({question}),options(async req=>
+      receipt(req,'[[qd:places.v1|'+areas+'|all]]\n先看几处。'),{
+      discovery:{question,area:'京都',catalog:{search(keys,...args){
+        sent.push(keys);return fixtureCatalog.search(keys,...args);
+      }}}
+    }));
+    assert.deepEqual(sent,cities.length?[cities.map(city=>travelTopics(city+'旅行攻略')[0].key)]:[],question);
+    if(cities.length)assert(result.shape.places[0][2].includes(cities[0]));
+  }
+});
+
+test('an explicit picks instruction bypasses category and publication pages and resolves only the final stops',async()=>{
+  const question='岐阜温泉附近还可以去哪里';
+  const marker='[[qd:picks]]\n';
+  const sent=[];
+  const result=await composeStudio(input({question}),options(async(req,progress)=>{
+    progress({text:marker+intro});
+    await tick();assert.equal(sent.length,0);
+    return receipt(req,marker+body());
+  },{discovery:{question,area:'日本',catalog:{search(keys,...args){
+    sent.push(keys);return fixtureCatalog.search(keys,...args);
+  }}},recommendationCatalog:{search(){sent.push('publication')}}}));
+  assert.deepEqual(sent,[[publicKey('name','白川乡'),publicKey('name','高山阵屋')]]);
+  assert.equal(result.catalog.reused,2);
+  assert.equal(result.shape.places.length,2);
+  assert(!result.catalog.outline);
 });
 
 test('a provider can emit an intent as a split prefix without leaking control text',async()=>{

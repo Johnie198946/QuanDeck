@@ -103,6 +103,9 @@ await withBrowser(async newPage=>{
       await nav.waitFor();
       if(!home)await nav.getByRole('button',{name:'帮你记',exact:true}).click();
       const prompt=page.getByLabel('写下想法',{exact:true});
+      // On cold desktop launches the Home form mounts behind the intro.
+      // Wait for a real pointer interaction before entering the question.
+      if(home)await prompt.click();
       await prompt.fill('我过年想去日本');
       if(home)await prompt.press('Enter');else await button('一起梳理').click();
       const panel=page.locator('.qd-studio-question-slot .qd-runtime-request');

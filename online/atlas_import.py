@@ -116,6 +116,15 @@ MAP_SOURCE = re.compile(
     r"|www\.openstreetmap\.org/(?:way|node|relation)/[1-9][0-9]*)"
 )
 
+# An operator page is evidence for one reviewed map feature only. Never
+# promote its entire domain to the public submission or guide allowlist.
+WAY_EVIDENCE = {
+    "W1220491455": ("平湯温泉スキー場", "https://www.hirayunomori.com/"),
+    "W191018153": ("ひらゆの森", "https://www.hirayunomori.co.jp/"),
+    "W190871337": ("南禅寺水路閣", "https://nanzenji.or.jp/equipment/sosui"),
+    "W179736228": ("祇園白川", "https://www.city.kyoto.lg.jp/tokei/page/0000281763.html"),
+}
+
 
 def guide_page(value):
     # These public attraction pages require an article number and language.
@@ -350,7 +359,11 @@ def checked_item(item, root, now):
         sources = {ref for _, ref in guide["references"]}
         require(row["source"] in sources)
         require("https://www.openstreetmap.org/copyright" in sources)
-        require(any(urlsplit(ref).hostname == "www.kyoto-uji-kankou.or.jp" for ref in sources))
+        if uid in WAY_EVIDENCE:
+            local, page = WAY_EVIDENCE[uid]
+            require(row["local"] == local and page in sources)
+        else:
+            require(any(urlsplit(ref).hostname == "www.kyoto-uji-kankou.or.jp" for ref in sources))
     elif camp:
         require(source.hostname in CAMP_SOURCES and uid == "C" + guide_key(row))
         row["kind"] = "露营地"

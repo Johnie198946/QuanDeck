@@ -114,6 +114,14 @@ await withIsolatedPage({viewport:{width:1440,height:872},locale:'zh-CN'},async p
     console.log('fresh places',names);
     if(live)await page.waitForFunction(()=>[...document.querySelectorAll('.qds-catalog-hits > .qds-grid img')].some(el=>el.naturalWidth>80));
     await shot('results');
+    const fieldQuestion='樱花季京都有什么好玩的';
+    await field.fill(fieldQuestion);
+    await field.press('Enter');
+    await cards.first().waitFor();
+    assert.deepEqual(await cards.allTextContents(),names);
+    assert.deepEqual(reads.slice(-2).map(r=>[r.question,r.page]),[[fieldQuestion,0],[fieldQuestion,1]]);
+    assert.equal(agent.length,0);
+    await shot('season');
     if(await button('查看更多地点',hits).count()){
       await button('查看更多地点',hits).click();
       await hits.locator('xpath=self::*[@aria-busy="false"]').waitFor();

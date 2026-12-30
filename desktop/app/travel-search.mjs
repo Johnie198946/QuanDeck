@@ -30,10 +30,13 @@ function catalogPlan(question,area){
     return {keys:names,city,named:true,preferred:areaOf(area),nearby,exclude};
   }
   if(!query)return;
-  const {cities,labels,secluded}=query;
+  return {...areaPlan(query),exclude};
+}
+
+function areaPlan({cities,labels,secluded}){
   const topics=cities.map(city=>({city,key:labels.length||secluded?
     filterKey({city,labels,secluded}):venueTopic(city,[])}));
-  return {keys:topics.map(t=>t.key),topics,city:cities.join('、'),labels,secluded,exclude};
+  return {keys:topics.map(t=>t.key),topics,city:cities.join('、'),labels,secluded};
 }
 
 function plan({question,area='',kind='chat',center}){
@@ -175,15 +178,17 @@ async function alongRoute(catalog,{route,topics,keys},stop,seen){
 // Public search is a read-only operation. No profile, bearer, labels of
 // seen places or text is posted. Abort limits the whole lookup including
 // additional pages. Distinguish a miss from loss of connectivity.
-export async function queryPlaces(catalog,request,signal,seen,onLookup){
+export async function queryPlaces(catalog,request,signal,seen,onLookup,choice){
   signal?.throwIfAborted();
   const page=request?.page;
   if(page!==undefined&&(request.kind!=='catalog'||!Number.isInteger(page)||page<0||page>31))return {rows:[]};
   const labels=request?.kind==='visit'&&stopLabels(request);
   if(request?.kind==='visit'&&!labels)return {rows:[]};
-  if(labels)permissions();
+  if(labels||choice)permissions();
   const approved=labels&&gate.approved('visit',labels);
-  const spec=approved?{keys:[approved]}:request&&plan(labels?{...request,kind:'suggest'}:request);
+  // A resolved Agent choice is passed separately by the main process.
+  // A renderer-supplied request cannot insert a command or a raw key.
+  const spec=choice?areaPlan(choice):approved?{keys:[approved]}:request&&plan(labels?{...request,kind:'suggest'}:request);
   if(!spec?.keys.length)return request?.kind==='catalog'?{rows:[],unrecognized:true}:{rows:[]};
   onLookup?.();
   const {keys,limit=6}=spec;
@@ -193,6 +198,10 @@ export async function queryPlaces(catalog,request,signal,seen,onLookup){
   if(!catalog)return failure;
   try{
     return await readTravelPage(signal,async stop=>{
+      if(choice?.cities.length>1){
+        const {rows}=await alongRoute(catalog,{...spec,route:choice.cities},stop,seen);
+        return {rows,city:spec.city,labels:spec.labels,secluded:spec.secluded};
+      }
       if(request.kind==='catalog')return catalogPage(catalog,spec,stop,page??0);
       if(labels){
         const batch=keys.slice(0,4);
