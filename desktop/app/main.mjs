@@ -677,6 +677,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     try { requireTrusted(event); event.returnValue=protectDraft(protection,operation,name,value); }
     catch { event.returnValue=null; }
   });
+  handle('seal-draft', (name,value) => protectDraft(protection,'seal',name,value));
   const online=createOnlineClient({devices,dialogs:dialog,openExternal:url=>shell.openExternal(url),
     project:async id=>{
       if(maintenanceActive || typeof id!=='string' || !id || deletingProjects.has(id) || !store.hasLiveProject(id))throw Error('请先选择有效的本机项目。');

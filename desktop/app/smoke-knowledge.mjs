@@ -74,6 +74,11 @@ export async function checkKnowledge(store, webContents, toolbarHost) {
   const openCanvas = () => wait(() => click('打开画布：我的画布', '.qi-flow-directory'), '从目录打开现有画布');
   await webContents.executeJavaScript(`(async () => {
     const host = window.quandeckDesktop;
+    const draftKey = 'quandeck.pending-capture.v1.home';
+    const draft = JSON.stringify({text:'展览记录',intent:-1,clips:[]});
+    const envelope = await host.sealDraft(draftKey,draft);
+    if (!envelope.startsWith('qdv1:') || host.protectDraft('open',draftKey,envelope)!==draft)
+      throw new Error('首页异步草稿无法用原保存格式恢复');
     const previous = await host.readKnowledge();
     const library = previous ? JSON.parse(previous) : { schema:1, notes:[], decisions:[] };
     library.notes.push({

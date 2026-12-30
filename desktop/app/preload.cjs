@@ -244,6 +244,7 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   onTripMapSync: callback => on('trip-map-sync-changed',callback),
   onlineCommand: action => ipcRenderer.invoke('online-command', action),
   protectDraft: (operation,name,value) => ipcRenderer.sendSync('protect-draft', operation,name,value),
+  sealDraft: (name,value) => ipcRenderer.invoke('seal-draft', name,value),
   agentGateway: (route, input) => ipcRenderer.invoke('agent-gateway', route, input),
   getConnection: () => ipcRenderer.invoke('connection'),
   bootstrap: values => ipcRenderer.invoke('bootstrap', values),

@@ -91,6 +91,12 @@ export function keepPromptsClear(stack: HTMLElement) {
   function queue() {
     if (!frame) frame = requestAnimationFrame(() => { frame = 0; place(); });
   }
+  // Native field-sizing changes the box without mutating its inline height.
+  // Queue the check before the first frame of a paste, only while notices exist.
+  function input(event: Event) {
+    const field = event.target;
+    if (field instanceof HTMLTextAreaElement && !field.style.height && field.closest(prompt)) queue();
+  }
   // ResizeObserver already runs before paint. Scheduling another frame here
   // would briefly leave the notice on top of a growing editor. Observe each
   // row, not the stack whose max-height we change during placement.
@@ -104,8 +110,7 @@ export function keepPromptsClear(stack: HTMLElement) {
     }
     mutation.disconnect();
     mutation.observe(document.body, {childList: true, subtree: true});
-    // PromptField fits a pasted draft synchronously, even with motion off.
-    // Keep the next pointer hit correct before the resize notification.
+    // The JS sizing fallback changes inline height synchronously.
     for (const el of inputs) {
       const field = el.querySelector('textarea');
       if (field) mutation.observe(field, {attributeFilter: ['style']});
@@ -119,12 +124,14 @@ export function keepPromptsClear(stack: HTMLElement) {
     else if (records.some(r => r.type === 'attributes')) place();
   });
   bind();
+  document.addEventListener('input', input, true);
   window.addEventListener('resize', queue);
   window.addEventListener('scroll', queue, true);
   return () => {
     cancelAnimationFrame(frame);
     mutation.disconnect();
     resize.disconnect();
+    document.removeEventListener('input', input, true);
     window.removeEventListener('resize', queue);
     window.removeEventListener('scroll', queue, true);
   };

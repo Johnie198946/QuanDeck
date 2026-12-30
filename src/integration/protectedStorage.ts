@@ -34,6 +34,54 @@ export const sessionValues = {
   setItem:(key:string,value:string)=>writeProtected(sessionStorage,key,value),
 };
 
+// One writer per mounted composer. Only the newest unsaved edit waits behind
+// an in-flight seal. Clearing or flushing invalidates even an identical edit.
+export function sessionDraftWriter(key:string,report:(saved:boolean)=>void) {
+  let pending:{value:string}|undefined;
+  let busy=false;
+  function saveNow(value:string|null) {
+    const requireCodec=!!pending;
+    pending=undefined;
+    try{
+      if(value===null)sessionStorage.removeItem(key);
+      else if(requireCodec&&!codec())throw Error('无法保护桌面草稿');
+      else sessionValues.setItem(key,value);
+      report(true);
+    }catch{report(false)}
+  }
+  async function drain(seal:(name:string,value:string)=>Promise<string>) {
+    busy=true;
+    while(pending){
+      const edit=pending;
+      try{
+        const encrypted=await seal(key,edit.value);
+        if(edit!==pending)continue;
+        if(!encrypted.startsWith(marker))throw Error('草稿保护失败');
+        sessionStorage.setItem(key,encrypted);
+        pending=undefined;
+        report(true);
+      }catch{
+        if(edit!==pending)continue;
+        // Keep the last good envelope. Retry the live edit on blur or exit.
+        report(false);
+        break;
+      }
+    }
+    busy=false;
+  }
+  function write(value:string|null) {
+    if(value===null)return saveNow(null);
+    const seal=desktopHost()?.sealDraft;
+    if(!seal)return saveNow(value);
+    pending={value};
+    if(!busy)void drain(seal);
+  }
+  function flush(){
+    if(pending)saveNow(pending.value);
+  }
+  return {write,flush};
+}
+
 export function protectLegacyDrafts() {
   if(!codec())return;
   for(const storage of [localStorage,sessionStorage]){

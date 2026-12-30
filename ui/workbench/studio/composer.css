@@ -21,7 +21,7 @@
 .qds-start .qds-return b{font-weight:530;color:var(--qr-sienna);white-space:nowrap}
 .qds-start .qds-return svg{flex:none}
 .qds-start .qds-prompt textarea{
-  display:block;outline:none;border:none;resize:none;width:100%;padding:0 8px;border-radius:0;overflow-y:auto;
+  display:block;outline:none;border:none;resize:none;width:100%;padding:0 8px;border-radius:0;overflow-y:auto;field-sizing:content;
   min-height:60px;max-height:180px;line-height:1.7;font-size:17px;font-weight:420;color:var(--qr-copy);box-shadow:none;background:none;
 }
 .qd-product-shell :is(.qds-start .qds-prompt,.qds-chat .qds-compose) textarea:focus-visible{outline:none}

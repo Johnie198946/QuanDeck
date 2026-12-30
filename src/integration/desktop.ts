@@ -137,6 +137,7 @@ export interface DesktopHost extends AssistantQuestionBridge, MapBridge, AgentTo
   onTripMapSync?(callback:()=>void):()=>void;
   onlineCommand?(action:import('./online').OnlineAction):Promise<import('./online').OnlineResult>;
   protectDraft?(operation:'seal'|'open', name:string, value:string):string|null;
+  sealDraft?(name:string,value:string):Promise<string>;
   agentGateway?(route:string, input?:unknown): Promise<unknown>;
   getConnection(): Promise<GatewaySettings>;
   agentSetupDirectory?(): Promise<string>;

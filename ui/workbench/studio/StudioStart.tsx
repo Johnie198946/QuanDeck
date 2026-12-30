@@ -1,10 +1,10 @@
 import {ChatAgent,useChatRecipient} from '../../../src/components/chat/ChatAgent';
-import { sessionValues } from '../../../src/integration/protectedStorage';
+import { sessionDraftWriter,sessionValues } from '../../../src/integration/protectedStorage';
 import {asksForCard} from '../../../src/data/sentenceProjection';
 import {prepareConversation} from '../../../src/integration/assistantQuestions';
 import {CardButton,SentenceMaker} from '../../../src/components/knowledge/SentenceMaker';
 import {PromptField} from '../../../src/components/ui/ai/PromptField';
-import {useState,useRef,useId,useMemo,useEffect,useSyncExternalStore} from 'react';
+import {useState,useRef,useId,useMemo,useEffect,useLayoutEffect,useSyncExternalStore} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {writingSources} from '../../../src/state/workspaceChat';
@@ -116,9 +116,21 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
   const [draft,update]=useState<Draft>(()=>readDraft(key));
   const {text,intent,clips}=draft;
   const [pending,busy]=useState(false),[adding,attach]=useState(false),[saved,cache]=useState(true);
+  const writer=useMemo(()=>sessionDraftWriter(key,cache),[key]);
+  useLayoutEffect(()=>{
+    const hide=()=>{if(document.hidden)writer.flush()};
+    document.addEventListener('visibilitychange',hide);
+    window.addEventListener('pagehide',writer.flush);
+    return ()=>{
+      document.removeEventListener('visibilitychange',hide);
+      window.removeEventListener('pagehide',writer.flush);
+      writer.flush();
+    };
+  },[writer]);
   const field=useRef<HTMLTextAreaElement>(null),menu=useRef<HTMLDivElement>(null),menuId=useId();
   useConversationEntry('start',field);
   const lock=useRef(false);
+  const composing=useRef(false);
   const {api,toast,projectSnapshots,refreshProjects,snap}=useWorkdeck();
   const pasted=useNotePaste(field,s=>toast(s,'error'),pending);
   const prepare=useWorkspaceRequest();
@@ -136,11 +148,12 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
   function edit(patch:Partial<Draft>){
     const next={...draft,...patch};
     update(next);
-    try{
-      if(next.text||next.direct||next.clips.length||next.intent!==-1||next.work||next.channel||next.action)sessionValues.setItem(key,JSON.stringify(next));
-      else sessionStorage.removeItem(key);
-      cache(true);
-    }catch{cache(false)}
+    const keep=next.text||next.direct||next.clips.length||next.intent!==-1||next.work||next.channel||next.action;
+    writer.write(keep?JSON.stringify(next):null);
+  }
+  // The browser owns provisional text and the caret until a candidate commits.
+  function input(next:string){
+    if(next!==text)edit({text:next,...value&&!next.trim()&&{action:undefined}});
   }
   const reset=()=>edit({agentConnectionId:undefined,text:'',intent:-1,clips:[],work:undefined,channel:undefined,direct:undefined,action:undefined});
   const choose=(i:number)=>{edit({intent:i===intent?-1:i,channel:undefined,direct:undefined,action:undefined});menu.current?.hidePopover();field.current?.focus()};
@@ -268,17 +281,18 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
     !pasted.has||draft.action==='ask'||draft.action==='record'?draft.action:undefined;
   const followRequest=automatic&&!pasted.has&&!requiresLocalHandling(value)?follow:undefined;
   const primary=choice||(local?'ask':inferred);
-  // Use the action inferred from the current text. The previous keystroke
-  // could still have selected a local note, a schedule or a different project.
+  // A short prefix can look like a question before it becomes a record,
+  // schedule or trip. Only speculative preparation waits, never submission.
   useEffect(()=>{
     if(!value||pending||primary!=='ask'||field.current!==document.activeElement||requiresLocalHandling(value))return;
-    if(travel){
-      if(!work.owner&&!clips.length)prepareConversation(undefined,'dialogue',agentConnectionId);
-      return;
-    }
-    if(compact&&automatic&&!route.channel&&!clips.length&&!work.owner)prepareConversation(undefined,'intent',agentConnectionId);
-    else prepareConversation(work.owner?.project,'studio',agentConnectionId);
-  },[value,pending,primary,travel,compact,automatic,route.channel,clips.length,work.owner]);
+    if(travel&&(work.owner||clips.length))return;
+    const kind=travel?'dialogue':compact&&automatic&&!route.channel&&!clips.length&&!work.owner?'intent':'studio';
+    const timer=window.setTimeout(()=>{
+      if(composing.current||document.hidden||field.current!==document.activeElement||field.current?.value.trim()!==value)return;
+      prepareConversation(work.owner?.project,kind,agentConnectionId);
+    },320);
+    return ()=>window.clearTimeout(timer);
+  },[value,pending,primary,travel,compact,automatic,route.channel,clips.length,work.owner,agentConnectionId]);
   const discovering=!pasted.has&&travel&&primary==='ask'&&!draft.action&&/^我?(?:想去|准备去|打算去|想逛逛)/.test(value);
   async function captureMedia(record:boolean){
     if(!pasted.draft||lock.current)return;
@@ -374,11 +388,12 @@ export function StudioStart({open,openGuide,dispatch,onNotes,notes,onAgenda}:{op
       </div>}
       {pasted.tray}
       <PromptField onPaste={pasted.paste} hints={intent<0&&!images.length ? compact?['写下笔记标题，或直接问 Agent…','我想去旅行，沿海边慢慢走几天…','明天下午三点开评审会…']:['给我一份旅行计划，想慢慢逛几天…','帮我把零散的进展整理成汇报…']:undefined} ref={field} rows={1} maxLength={6000} value={text} aria-label="写下想法" disabled={pending}
-        onChange={e=>{
-          const next=e.target.value;
-          edit({text:next,...value&&!next.trim()&&{action:undefined}});
-        }} onKeyDown={e=>{
-          if(e.key==='Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode!==229){e.preventDefault();if(!e.repeat)submitCapture()}
+        nativeDraft onBlur={writer.flush}
+        onCompositionStart={()=>{composing.current=true}}
+        onCompositionEnd={e=>{composing.current=false;input(e.currentTarget.value)}}
+        onChange={e=>{if(!composing.current)input(e.currentTarget.value)}}
+        onKeyDown={e=>{
+          if(e.key==='Enter' && !e.shiftKey && !composing.current && !e.nativeEvent.isComposing && e.keyCode!==229){e.preventDefault();if(!e.repeat)submitCapture()}
         }}
         placeholder={raw?'只发原话，不附加笔记或格式要求…':images.length?'补充背景和要求，例如图 3 是修订版，请提炼明年重点…':options[intent]?.placeholder||(compact?'写下想法，或交代一件事…':'写下一闪而过的想法，或告诉我你想做什么…')}/>
       <div className="qds-actions">
