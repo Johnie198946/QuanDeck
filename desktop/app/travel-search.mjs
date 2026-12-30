@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {readTravelPage} from './online-client.mjs';
 import {publicVenuePage,selection,visitNotes} from './travel-catalog.mjs';
-import {filterKey,permitSearch,venueIdentity} from './travel-place-keys.mjs';
+import {catalogPageSize,catalogWindowKey,catalogWindowPages,filterKey,permitSearch,venueIdentity} from './travel-place-keys.mjs';
 import {freshPlace,areaOf,atlasLabel,browseQuery,catalogQuery,catalogTraits,destinationArea,stopName,textKey,routeQuery} from './travel-query.mjs';
 import {stopLabels,visitCard} from './travel-visit.mjs';
 import {travelTopics,venueTopic,wantsPlaces} from './travel-topics.mjs';
@@ -122,7 +122,6 @@ async function catalogPage(catalog,spec,stop,page){
   if(!spec.nearby)return catalogRows(catalog,spec,stop,page);
   // Resolve the public landmark first. Never pick a centre when a name
   // describes multiple branches. Nearby pages use the map's existing keys.
-  if(page>3)return {rows:[]};
   const found=await catalogRows(catalog,spec,stop,0);
   const center=found.rows.length===1&&!found.nextPage&&found.rows[0];
   const key=center?.point&&gate.approved('near',center.source);
@@ -137,17 +136,20 @@ async function catalogPage(catalog,spec,stop,page){
     const traits=catalogTraits(row);
     return (!filters.secluded||traits.secluded)&&filters.labels.every(t=>traits.labels.includes(t));
   });
-  return {rows,city,around:center.name,named:true,nextPage:page<3?nearby.nextPage:undefined};
+  return {rows,city,around:center.name,named:true,nextPage:nearby.nextPage};
 }
 
 async function catalogRows(catalog,spec,stop,page){
-  const {keys,topics,city,named,preferred,labels,secluded,exclude}=spec;
-  const result=await catalog.search(keys,stop,page);
-  if(result?.local||!Array.isArray(result?.items)||result.items.length>keys.length*6)throw Error('Invalid catalogue');
+  const {topics,city,named,preferred,labels,secluded,exclude}=spec;
+  const keys=spec.keys.map(key=>catalogWindowKey(key,page));
+  const result=await catalog.search(keys,stop,page%catalogWindowPages);
+  if(result?.local||!Array.isArray(result?.items)||result.items.length>keys.length*catalogPageSize)throw Error('Invalid catalogue');
   const groups=keys.map((key,i)=>reviewed(result.items,[key],topics?.[i].city||city));
   const rows=[];
-  for(let i=0;i<6;i++)for(const group of groups)if(group[i])rows.push(group[i]);
-  const more=page<31&&keys.some(key=>result.items.filter(r=>r?.atlas===1&&r.key===key).length===6);
+  for(let i=0;i<catalogPageSize;i++)for(const group of groups)if(group[i])rows.push(group[i]);
+  // Check raw counts. A page containing only excluded or already seen
+  // records says nothing about whether the next one has new places.
+  const more=keys.some(key=>result.items.filter(r=>r?.atlas===1&&r.key===key).length===catalogPageSize);
   const allowed=exclude?rows.filter(r=>![r.name,r.local].some(s=>s&&gate.approved('name',stopName(s))===exclude)):rows;
   const scoped=preferred&&allowed.filter(row=>row.region.split('·').includes(preferred));
   const found=scoped?.length?scoped:allowed;
@@ -181,7 +183,7 @@ async function alongRoute(catalog,{route,topics,keys},stop,seen){
 export async function queryPlaces(catalog,request,signal,seen,onLookup,choice){
   signal?.throwIfAborted();
   const page=request?.page;
-  if(page!==undefined&&(request.kind!=='catalog'||!Number.isInteger(page)||page<0||page>31))return {rows:[]};
+  if(page!==undefined&&(request.kind!=='catalog'||!Number.isSafeInteger(page)||page<0))return {rows:[]};
   const labels=request?.kind==='visit'&&stopLabels(request);
   if(request?.kind==='visit'&&!labels)return {rows:[]};
   if(labels||choice)permissions();

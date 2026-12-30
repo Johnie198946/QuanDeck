@@ -433,8 +433,43 @@ test('manual search distinguishes a local follow-up, an exclusion and the area a
   const count=sent.length;
   assert((await find('除了火星以外还有哪里值得去？')).unrecognized);
   assert((await find('附近有哪些温泉？','')).unrecognized);
-  assert.equal((await find('清水寺附近还有哪些景点','京都',4)).rows.length,0);
   assert.equal(sent.length,count);
+  const farther=await find('清水寺附近还有哪些景点','京都',4);
+  assert.equal(farther.around,'清水寺');
+  assert(farther.rows.length&&farther.rows.every(row=>!near.rows.some(p=>p.source===row.source)));
+  assert.deepEqual(sent.at(-1),{keys:[publicKey('near',landmark.rows[0].source)],page:4});
+});
+
+test('manual search continues across full public topics without sending a page over 31',async()=>{
+  const key=venueTopic('京都',[]);
+  const item=fixtureCatalog.search([key]).items[0];
+  const venues=Array.from({length:391},(_,i)=>{
+    const id=String(i).padStart(3,'0'),name='演示公园'+id;
+    return {...item,id,name,local:name,region:'日本·京都',source:'https://ja.wikipedia.org/wiki/Park_'+id,
+      tags:['scenic'],point:undefined,guide:undefined};
+  });
+  const {entries}=buildTopics(venues);
+  const sent=[];
+  const db={search(keys,signal,page){
+    sent.push({keys,page});
+    const [topic]=keys;
+    const group=entries.filter(([k])=>k===topic).sort((a,b)=>b[2]-a[2]);
+    return {items:group.slice(page*6,page*6+6).map(([,id])=>({...venues[Number(id)],key:topic,point:item.point}))};
+  }};
+  const names=[];
+  for(let page=0;page!==undefined;){
+    assert(page<70);
+    const result=await queryPlaces(db,{kind:'catalog',question:'京都还有哪些景点？',page});
+    assert(!result.unavailable);
+    names.push(...result.rows.map(r=>r.name));
+    page=result.nextPage;
+  }
+  assert.deepEqual(names,venues.map(v=>v.name));
+  assert.equal(sent.length,66);
+  for(const [i,call] of sent.entries()){
+    const window=Math.floor(i/32);
+    assert.deepEqual(call,{keys:[window?publicKey('catalog-window',key,window):key],page:i%32});
+  }
 });
 
 test('manual catalogue pages cannot forward text, invent a place, reuse a stale response or escape the service bounds',async()=>{
@@ -444,7 +479,7 @@ test('manual catalogue pages cannot forward text, invent a place, reuse a stale 
   for(const question of ['火星还有什么好玩的？','不想去京都','https://example.org/京都','仅在本机查京都','我家附近的京都清水寺','京都验证码 123456','京都\n清水寺','京','京'.repeat(111)]){
     assert.deepEqual((await queryPlaces(db,{...base,question})).rows,[],question);
   }
-  for(const page of [-1,32,0.1,'1',true,null]){
+  for(const page of [-1,Number.MAX_SAFE_INTEGER+1,Infinity,0.1,'1',true,null]){
     assert.deepEqual((await queryPlaces(db,{...base,page})).rows,[]);
   }
   assert.deepEqual((await queryPlaces(db,{...base,kind:'suggest',page:1})).rows,[]);

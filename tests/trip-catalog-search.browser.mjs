@@ -12,18 +12,26 @@ const service=live?createOnlineClient({fetcher:fetch}).travelCatalog():fixtureCa
 const storage='quandeck.personal-knowledge.v1';
 const initial=await queryPlaces(service,{kind:'catalog',question:'京都'});
 assert.equal(initial.rows.length,6);
+// Seed a separate, synthetic conversation. Never read a user's notes.
+const seen=live&&process.env.QUANDECK_TEST_SEEN==='23'?23:6;
+for(let page=1;initial.rows.length<seen;page++){
+  const result=await queryPlaces(service,{kind:'catalog',question:'京都',page});
+  assert(result.rows.length);
+  initial.rows.push(...result.rows);
+}
+initial.rows.length=seen;
 const shape=readTravelReceipt({area:'京都',answer:'这几处可以慢慢逛。',
   sources:initial.rows.map((row,i)=>['s'+i,row.name,row.source]),
   places:initial.rows.map((row,i)=>{
     const prefixed=!live&&row.name==='岚山';
     return ['p'+i,prefixed?'京都岚山':row.name,'日本·京都府·京都市',row.kind,'看看当地风景。','s'+i,prefixed?'京都岚山':row.local||row.name];
   })});
-assert.equal(shape.places.length,6);
+assert.equal(shape.places.length,seen);
 
 await withIsolatedPage({viewport:{width:1440,height:872},locale:'zh-CN'},async page=>{
   page.setDefaultTimeout(15000);
   page.setDefaultNavigationTimeout(60000);
-  const problems=[],reads=[],agent=[],external=[];
+  const problems=[],reads=[],successful=[],agent=[],external=[];
   const panel=page.locator('#qds-article');
   const hits=panel.getByRole('region',{name:'地点库搜索结果'});
   const pill=panel.getByRole('search',{name:'地点库'});
@@ -34,7 +42,9 @@ await withIsolatedPage({viewport:{width:1440,height:872},locale:'zh-CN'},async p
   const settle=()=>page.evaluate(async()=>{
     await document.fonts.ready;
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-    await Promise.allSettled(document.getAnimations().filter(a=>a.effect?.getComputedTiming().endTime<700).map(a=>a.finished));
+    const active=document.getAnimations().filter(a=>a.playState==='running'&&a.effect?.getComputedTiming().endTime<700);
+    // Scrolling can pause offscreen artwork. Never wait for a hidden tile.
+    if(active.length)await Promise.race([Promise.allSettled(active.map(a=>a.finished)),new Promise(r=>setTimeout(r,750))]);
   });
   const shot=async name=>{
     if(!process.env.QUANDECK_UI_OUTPUT)return;
@@ -68,8 +78,10 @@ await withIsolatedPage({viewport:{width:1440,height:872},locale:'zh-CN'},async p
     if(request.kind!=='catalog')return {rows:[]};
     reads.push(request);
     if(offline)return {rows:[],unavailable:true};
-    if(delay&&request.question==='东京'){delay.called.resolve();await delay.resume.promise}
-    return queryPlaces(service,request);
+    if(delay&&request.question===delay.question){delay.called.resolve();await delay.resume.promise}
+    const result=await queryPlaces(service,request);
+    if(!result.unavailable)successful.push({page:request.page,result});
+    return result;
   });
   try{
     await page.goto(origin);
@@ -108,27 +120,99 @@ await withIsolatedPage({viewport:{width:1440,height:872},locale:'zh-CN'},async p
     await field.press('Enter');
     await cards.first().waitFor();
     assert.deepEqual(reads.slice(0,2).map(r=>[r.page,r.area]),[[0,'京都'],[1,'京都']]);
-    assert.equal(await hits.locator('details .qds-tile').count(),6);
+    assert.equal(await hits.locator('details .qds-tile').count(),0);
+    assert.equal(await hits.locator('details[open]').count(),0);
     const names=await cards.allTextContents();
     assert(names.length>0&&names.every(name=>!initial.rows.some(r=>r.name===name)));
-    console.log('fresh places',names);
+    const counts=[names.length];
+    const firstPages=reads.length;
     if(live)await page.waitForFunction(()=>[...document.querySelectorAll('.qds-catalog-hits > .qds-grid img')].some(el=>el.naturalWidth>80));
     await shot('results');
+    await settle();
+    // No eager walk through subsequent pages just because the panel is open.
+    assert.equal(reads.length,firstPages);
+    assert.equal(firstPages,Math.ceil((seen+6)/6));
+    const more=button('查看更多地点',hits);
+    const down=async()=>{
+      await panel.hover({position:{x:40,y:200}});
+      await page.mouse.wheel(0,4000);
+    };
+    const done=hits.getByText(/已显示全部 .* 处新地点/);
+    assert(await more.count());
+    if(!live){
+      offline=true;
+      await down();await button('重试',hits).waitFor();
+      assert.deepEqual(await cards.allTextContents(),names);
+      await down();await settle();
+      assert.equal(reads.length,firstPages+1);
+      offline=false;
+      await button('重试',hits).click();
+      await hits.locator('xpath=self::*[@aria-busy="false"]').waitFor();
+      assert.equal(reads.at(-1).page,reads.at(-2).page);
+      counts.push(await cards.count());
+    }
+    while(await more.count()){
+      const before=await cards.allTextContents();
+      assert(counts.length<100);
+      await down();
+      await page.waitForFunction(n=>{
+        const hits=document.querySelector('.qds-catalog-hits');
+        return hits?.getAttribute('aria-busy')==='false'&&
+          (hits.querySelectorAll(':scope > .qds-grid .qds-tile').length>n||!hits.querySelector('.qds-catalog-tail button'));
+      },before.length);
+      await settle();
+      const all=await cards.allTextContents();
+      assert.equal(new Set(all).size,all.length);
+      assert.deepEqual(all.slice(0,before.length),before);
+      assert(all.length-before.length<=6);
+      if(all.length>before.length)counts.push(all.length);
+    }
+    await done.waitFor();
+    assert.deepEqual(successful.map(s=>s.page),successful.map((_,i)=>i));
+    const expected=successful.flatMap(s=>s.result.rows.map(r=>r.name)).filter(n=>!initial.rows.some(r=>r.name===n));
+    assert.deepEqual(await cards.allTextContents(),[...new Set(expected)]);
+    assert.equal(successful.at(-1).result.nextPage,undefined);
+    const end=reads.length;
+    await down();await settle();
+    assert.equal(reads.length,end);
+    assert.equal(await done.innerText(),'已显示全部 '+expected.length+' 处新地点');
+    assert.deepEqual((await data()).studio.favorites,before.studio.favorites);
+    console.log('seen',seen,'pages',reads.map(r=>r.page).join(','),'cumulative new places',counts.join(' -> '));
+    await shot('end');
+    const known=hits.locator('summary');
+    assert.equal(await known.innerText(),'本次旅行已有 · '+seen+' 处');
+    await known.click();
+    await hits.locator('details .qds-tile').nth(seen-1).waitFor();
+    assert.equal(await hits.locator('details .qds-tile').count(),seen);
+    await known.click();
     const fieldQuestion='樱花季京都有什么好玩的';
+    const offset=reads.length;
     await field.fill(fieldQuestion);
     await field.press('Enter');
     await cards.first().waitFor();
     assert.deepEqual(await cards.allTextContents(),names);
-    assert.deepEqual(reads.slice(-2).map(r=>[r.question,r.page]),[[fieldQuestion,0],[fieldQuestion,1]]);
+    assert.deepEqual(reads.slice(offset,offset+2).map(r=>[r.question,r.page]),[[fieldQuestion,0],[fieldQuestion,1]]);
     assert.equal(agent.length,0);
     await shot('season');
-    if(await button('查看更多地点',hits).count()){
-      await button('查看更多地点',hits).click();
-      await hits.locator('xpath=self::*[@aria-busy="false"]').waitFor();
-      const all=await cards.allTextContents();
-      assert.equal(new Set(all).size,all.length);
-      assert.deepEqual(all.slice(0,names.length),names);
-      if(!live)assert(all.length>names.length);
+    if(!live){
+      // A rubber-band scroll must not queue another page when the list
+      // grows taller than the pane while the first wheel gesture settles.
+      await page.setViewportSize({width:1650,height:1480});await settle();
+      assert(await panel.evaluate(el=>el.scrollHeight<=el.clientHeight+1));
+      const count=reads.length;
+      delay={question:fieldQuestion,called:Promise.withResolvers(),resume:Promise.withResolvers()};
+      await down();await hits.getByText('正在加载更多地点').waitFor();
+      await delay.called.promise;
+      for(let i=0;i<5;i++)await page.mouse.wheel(0,2100);
+      await settle();
+      assert.deepEqual(await cards.allTextContents(),names);
+      delay.resume.resolve();
+      await cards.nth(names.length).waitFor();await settle();
+      assert.equal(reads.length,count+1);
+      assert.equal(await cards.count(),names.length+6);
+      assert.equal(await panel.evaluate(el=>el.scrollTop),0);
+      delay=undefined;
+      await page.setViewportSize({width:1440,height:872});await settle();
     }
     await button('查看'+names[0],hits).click();
     const sheet=page.getByRole('dialog',{name:names[0]+' · 地点详情'});
@@ -155,6 +239,13 @@ await withIsolatedPage({viewport:{width:1440,height:872},locale:'zh-CN'},async p
     await cards.first().waitFor();
     assert.equal(reads.at(-1).area,'京都');
     assert(!(await cards.allTextContents()).includes(names[0]));
+    if(await more.count()){
+      const pageIndex=reads.at(-1).page+1;
+      await more.evaluate(el=>el.focus({preventScroll:true}));
+      await page.keyboard.press('Enter');
+      await hits.locator('xpath=self::*[@aria-busy="false"]').waitFor();
+      assert.equal(reads.at(-1).page,pageIndex);
+    }
     await field.press('Escape');
     assert.equal(await hits.count(),0);
     assert(await button('搜索地点库').evaluate(el=>el===document.activeElement));
@@ -174,7 +265,7 @@ await withIsolatedPage({viewport:{width:1440,height:872},locale:'zh-CN'},async p
       await field.fill('京都有什么温泉？');await field.press('Enter');
       await button('查看京都全部地点',hits).waitFor();
       await button('查看京都全部地点',hits).click();await cards.first().waitFor();
-      delay={called:Promise.withResolvers(),resume:Promise.withResolvers()};
+      delay={question:'东京',called:Promise.withResolvers(),resume:Promise.withResolvers()};
       await field.fill('东京');await field.press('Enter');
       let timeout;
       try{

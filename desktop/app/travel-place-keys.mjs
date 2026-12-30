@@ -4,6 +4,15 @@ import {articleAlias,textKey} from './travel-query.mjs';
 // Server and index builder use the same public, versioned key space. A
 // user's message, trip id, coordinates or pasted URL are never search keys.
 export const publicKey=(...parts)=>createHash('sha256').update(JSON.stringify(['qd.places.1',...parts])).digest('hex');
+// A public topic can outgrow the service's 32 six-row pages. Keep the
+// existing key for the first window so older snapshots and clients work.
+// Later keys depend only on that public topic and its ordinal.
+export const catalogPageSize=6;
+export const catalogWindowPages=32;
+export function catalogWindowKey(key,page){
+  const window=Math.floor(page/catalogWindowPages);
+  return window?publicKey('catalog-window',key,window):key;
+}
 export const filterKey=({city,labels,secluded})=>publicKey('browse',city||'',[...labels].sort(),!!secluded);
 // A public listing can cover multiple venues. A detail must bind all
 // three fields to the same reviewed card, even for old saved selections.

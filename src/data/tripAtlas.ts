@@ -41,7 +41,7 @@ export type AtlasReply={rows:AtlasRow[];supplement?:VisitCard;guide?:VisitNotes;
 export type AtlasReader=(input:AtlasSearch)=>Promise<AtlasReply>;
 
 export function permittedLookup({kind,question,center,area,page}:AtlasSearch){
-  if(page!==undefined&&(kind!=='catalog'||!Number.isInteger(page)||page<0||page>31))return false;
+  if(page!==undefined&&(kind!=='catalog'||!Number.isSafeInteger(page)||page<0))return false;
   if(kind==='visit')return !!area&&area.length<=64&&!hasSecret(area)&&!isLocalOnly(area)&&
     question.length>=2&&question.length<=64&&!hasSecret(question)&&!isLocalOnly(question)&&
     !/https?:|[\r\n@]/i.test(question+area);

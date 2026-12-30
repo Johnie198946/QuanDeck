@@ -1,4 +1,4 @@
-import {useLayoutEffect,useMemo,useRef,useState,type ComponentType} from 'react';
+import {useEffectEvent,useLayoutEffect,useMemo,useRef,useState,type ComponentType} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {LoadingState} from '../../../src/components/ui/LoadingState';
 import {permittedLookup} from '../../../src/data/tripAtlas';
@@ -11,6 +11,48 @@ import './catalog-search.css';
 
 type Search={question:string;area:string;loading:boolean;batch?:CatalogBatch;issue?:string};
 
+// Only an approach to the end of this pane requests more. Opening a
+// short result set or appending a row must not drain the catalogue.
+function MorePlaces({load}:{load:()=>void}){
+  const next=useRef<HTMLButtonElement>(null);
+  const advance=useEffectEvent(load);
+  useLayoutEffect(()=>{
+    const button=next.current;
+    const pane=button?.closest<HTMLElement>('.qds-scroll');
+    if(!button||!pane)return;
+    let top=pane.scrollTop;
+    const near=()=>{
+      const end=button.getBoundingClientRect(),frame=pane.getBoundingClientRect();
+      return end.top<=frame.bottom+120&&end.bottom>=frame.top;
+    };
+    const scroll=()=>{
+      const down=pane.scrollTop>top;
+      top=pane.scrollTop;
+      if(down&&near())advance();
+    };
+    // A wide pane may fit the whole first batch without a scrollbar.
+    const wheel=(e:WheelEvent)=>{
+      if(e.deltaY>0&&!e.ctrlKey&&pane.scrollHeight-pane.scrollTop<=pane.clientHeight+1&&near())advance();
+    };
+    pane.addEventListener('scroll',scroll,{passive:true});
+    pane.addEventListener('wheel',wheel,{passive:true});
+    return ()=>{
+      pane.removeEventListener('scroll',scroll);
+      pane.removeEventListener('wheel',wheel);
+    };
+  },[]);
+  return <button type="button" className="qds-action" ref={next}
+    onClick={load}>查看更多地点<Icon name="chevron-down" size={14}/></button>;
+}
+
+function KnownPlaces({places,initiallyOpen,Tile}:{places:StudioPlace[];initiallyOpen:boolean;Tile:ComponentType<{place:StudioPlace}>}){
+  const [open,setOpen]=useState(initiallyOpen);
+  return <details open={open} onToggle={e=>setOpen(e.currentTarget.open)}>
+    <summary>本次旅行已有 · {places.length} 处</summary>
+    {open&&<div className="qds-grid">{places.map(place=><Tile key={place.key} place={place}/>)}</div>}
+  </details>;
+}
+
 // This control deliberately lives outside the composer. Submitting it can
 // only read the catalogue, even while a recommendation is still running.
 export function useCatalogSearch(Tile:ComponentType<{place:StudioPlace}>){
@@ -18,30 +60,31 @@ export function useCatalogSearch(Tile:ComponentType<{place:StudioPlace}>){
   const [expanded,expand]=useState(false);
   const [value,edit]=useState('');
   const [search,setSearch]=useState<Search>();
+  const request=useRef<symbol|null>(null);
   const input=useRef<HTMLInputElement>(null);
   const trigger=useRef<HTMLButtonElement>(null);
-  const generation=useRef(0);
   const composing=useRef(false);
   const [lastArea,rememberArea]=useState('');
   const contextArea=useMemo(()=>expanded?catalogArea(studio):'',[expanded,studio]);
   useLayoutEffect(()=>{
     expand(false);edit('');setSearch(undefined);rememberArea('');composing.current=false;
-    return ()=>{generation.current++};
+    return ()=>{request.current=null};
   },[note.id,studio.briefRevision,studio.membershipRevision]);
   useLayoutEffect(()=>{if(expanded)input.current?.focus()},[expanded]);
   function close(focus=true){
-    generation.current++;composing.current=false;rememberArea('');
+    request.current=null;composing.current=false;rememberArea('');
     setSearch(undefined);edit('');expand(false);
     if(focus)trigger.current?.focus({preventScroll:true});
   }
   async function find(question:string,area:string,prior?:CatalogBatch){
-    if(!question||composing.current)return;
-    const id=++generation.current;
-    const active=()=>generation.current===id;
+    if(!question||composing.current||request.current)return;
     if(!permittedLookup({kind:'catalog',question,area})){
       setSearch({question,area,loading:false,issue:'请输入地名或想玩的内容，别附上链接或私人信息。'});
       return;
     }
+    const id=Symbol();
+    request.current=id;
+    const active=()=>request.current===id;
     setSearch({question,area,loading:true,batch:prior});
     try{
       const batch=await searchCatalog(question,area,places,desktopHost()?.travelPlaces,active,prior);
@@ -49,7 +92,9 @@ export function useCatalogSearch(Tile:ComponentType<{place:StudioPlace}>){
       if(batch.city&&!batch.city.includes('、'))rememberArea(batch.city);
       setSearch({question,area,loading:false,batch});
     }catch{
-      if(active())setSearch({question,area,loading:false,batch:prior,issue:'地点库暂时不可用，请稍后重试。'});
+      if(active())setSearch({question,area,loading:false,batch:{fresh:[],known:[],...prior,unavailable:true}});
+    }finally{
+      if(active())request.current=null;
     }
   }
   const batch=search?.batch;
@@ -75,39 +120,41 @@ export function useCatalogSearch(Tile:ComponentType<{place:StudioPlace}>){
       <input ref={input} type="search" aria-label="在地点库搜索" placeholder={(lastArea||contextArea||'京都')+'还有哪些好玩的地方？'} maxLength={110}
         value={value} autoComplete="off" enterKeyHint="search"
         onCompositionStart={()=>{composing.current=true}} onCompositionEnd={()=>{composing.current=false}}
-        onChange={e=>{generation.current++;edit(e.target.value);setSearch(undefined)}}/>
+        onChange={e=>{request.current=null;edit(e.target.value);setSearch(undefined)}}/>
       <button type="button" className="qds-icon" aria-label="关闭地点搜索" onClick={()=>close()}><Icon name="close" size={15}/></button>
       <button type="submit" className="qds-round" aria-label="查找地点" disabled={!value.trim()||search?.loading}>
         <Icon name="arrow-right" size={16}/>
       </button>
     </>}
   </form>;
-  const cards=(list:StudioPlace[])=><div className="qds-grid">{list.map(p=>
-    <Tile key={p.key} place={places.find(item=>item.key===p.key)??p}/>)}</div>;
+  const current=useMemo(()=>new Map(places.map(p=>[p.key,p])),[places]);
+  const resume=()=>{if(search)void find(search.question,search.area,batch)};
   const results=search&&<section className="qds-catalog-hits" aria-label="地点库搜索结果" aria-busy={search.loading}>
     <div className="qds-section-head">
-      <span className="qds-meta" role="status">{batch?.around?batch.around+'附近':city||'地点库'}{!!batch?.fresh.length&&' · '+batch.fresh.length+' 处新地点'}</span>
+      <span className="qds-meta" role="status">{batch?.around?batch.around+'附近':city||'地点库'}{!!batch?.fresh.length&&' · 已加载 '+batch.fresh.length+' 处新地点'}</span>
       <button type="button" className="qds-text" onClick={()=>close()}><Icon name="chevron-left" size={13}/>返回列表</button>
     </div>
-    {!!batch?.fresh.length&&cards(batch.fresh)}
-    {search.loading?<LoadingState>正在查找地点</LoadingState>:
-      search.issue||batch?.unavailable?<div className="qds-empty" role="status">
+    {!!batch?.fresh.length&&<div className="qds-grid">{batch.fresh.map(p=>
+      <Tile key={p.key} place={current.get(p.key)??p}/>)}</div>}
+    {search.loading?(batch?<div className="qds-catalog-tail"><LoadingState size="inline">正在加载更多地点</LoadingState></div>:
+      <LoadingState>正在查找地点</LoadingState>):
+      search.issue||batch?.unavailable?<div className={batch?.fresh.length?'qds-catalog-tail qds-meta':'qds-empty'} role="status">
         <p>{search.issue||'暂时连不上地点库'}</p>
-        {batch?.unavailable&&<button type="button" className="qds-action"
-          onClick={()=>void find(search.question,search.area,batch)}>重试</button>}
+        {batch?.unavailable&&<button type="button" className="qds-action" onClick={resume}>重试</button>}
       </div>:batch?.unrecognized?<div className="qds-empty" role="status">
         <p>没认出地点，试试「京都还有哪些寺庙？」</p>
-      </div>:batch?.nextPage!==undefined?<button type="button" className="qds-more qds-action"
-        onClick={()=>void find(search.question,search.area,batch)}>查看更多地点<Icon name="chevron-down" size={14}/></button>:
-      !batch?.fresh.length&&<div className="qds-empty" role="status">
+      </div>:batch?.nextPage!==undefined?<div className="qds-catalog-tail">
+        {!batch.fresh.length&&<span className="qds-meta">还没找到新地点</span>}
+        <MorePlaces load={resume}/>
+      </div>:batch?.fresh.length?<div className="qds-catalog-tail qds-meta" role="status">
+        已显示全部 {batch.fresh.length} 处新地点
+      </div>:<div className="qds-empty" role="status">
         <p>{batch?.known.length?'找到的地点已在本次旅行中':'地点库里暂时没有匹配的地点'}</p>
         {city&&batch?.filtered&&<button type="button" className="qds-action"
           onClick={()=>{edit(city);void find(city,'')}}>查看{city}全部地点</button>}
       </div>}
-    {!!batch?.known.length&&<details open={!batch.fresh.length&&!search.loading}>
-      <summary>本次旅行已有 · {batch.known.length} 处</summary>
-      {cards(batch.known)}
-    </details>}
+    {!!batch?.known.length&&<KnownPlaces Tile={Tile} places={batch.known.map(p=>current.get(p.key)??p)}
+      initiallyOpen={!batch.fresh.length&&!search.loading&&!batch.unavailable&&batch.nextPage===undefined}/>}
   </section>;
   return {field,expanded,results};
 }

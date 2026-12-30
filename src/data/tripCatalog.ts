@@ -77,22 +77,26 @@ function catalogMatch(row:AtlasRow,places:StudioPlace[]){
 }
 
 export type CatalogBatch={
-  fresh:StudioPlace[];known:StudioPlace[];nextPage?:number;
+  fresh:StudioPlace[];known:StudioPlace[];nextPage?:number;resumeTarget?:number;
   city?:string;around?:string;filtered?:boolean;unavailable?:boolean;unrecognized?:boolean;
 };
 
 export async function searchCatalog(question:string,area:string,places:StudioPlace[],read:AtlasReader|undefined,
   active:()=>boolean,prior?:CatalogBatch):Promise<CatalogBatch>{
+  if(prior&&prior.nextPage===undefined&&!prior.unavailable)return prior;
   const freshPlaces=[...prior?.fresh??[]],known=[...prior?.known??[]];
   let page=prior?.nextPage??0;
-  const target=freshPlaces.length+6;
+  const target=prior?.resumeTarget??freshPlaces.length+6;
   let batch:CatalogBatch={...prior,fresh:freshPlaces,known,unavailable:false};
-  // A whole first page may be in the conversation already. Fetch the
-  // next one directly, bounded by the service's 32-page limit.
-  while(active()&&page<=31){
+  // Skip seen-only pages. Bound the work of one gesture even if the
+  // service keeps repeating a full page, without truncating the search.
+  for(let reads=0;reads<6&&active();reads++){
     const reply:AtlasReply=await lookupTripPlaces({kind:'catalog',question,area,page},read);
     if(!active())break;
-    if(reply.unavailable)return {...batch,nextPage:page,unavailable:true};
+    const {nextPage}=reply;
+    if(reply.unavailable||nextPage!==undefined&&(!Number.isSafeInteger(nextPage)||nextPage!==page+1)){
+      return {...batch,nextPage:page,unavailable:true,resumeTarget:target};
+    }
     if(reply.unrecognized)return {...batch,unrecognized:true};
     for(const row of reply.rows){
       if(!fresh(row)||catalogMatch(row,freshPlaces)||catalogMatch(row,known))continue;
@@ -100,7 +104,6 @@ export async function searchCatalog(question:string,area:string,places:StudioPla
       if(old)known.push(old);
       else freshPlaces.push(fromRow(row));
     }
-    const nextPage=page<31&&reply.nextPage===page+1?page+1:undefined;
     batch={fresh:freshPlaces,known,nextPage,city:reply.city,around:reply.around,
       filtered:!!(reply.labels?.length||reply.secluded||reply.named)};
     if(nextPage===undefined||freshPlaces.length>=target)break;

@@ -18,8 +18,12 @@
 .qds-work .qds-catalog-search button.qds-icon{background:none;color:var(--qr-muted)}
 .qds-work .qds-catalog-search button.qds-round{min-height:30px;width:30px;background:var(--qr-ink);color:var(--qr-surface)}
 .qds-work .qds-catalog-search button.qds-round:disabled{color:var(--qr-muted);background:var(--qr-line)}
+/* Prevent overscroll rebound from advancing again when a short first
+   batch becomes taller than the panel while a wheel gesture is settling. */
+.qds-scroll:has(.qds-catalog-hits){overscroll-behavior-y:none}
 .qds-catalog-hits>.qds-section-head{margin-bottom:12px}
-.qds-catalog-hits details{margin-top:20px}
+.qds-catalog-tail{display:flex;align-items:center;justify-content:center;min-height:42px;gap:12px;margin-top:22px;overflow-anchor:none}
+.qds-catalog-hits details{margin-top:20px;overflow-anchor:none}
 .qds-catalog-hits summary{color:var(--qr-muted);font-size:13px;padding:8px 0}
 @container(max-width:575px){
   .qds-work .qds-ideas .qds-trip-start.qds-catalog-head{flex-wrap:wrap}

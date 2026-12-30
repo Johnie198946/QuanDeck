@@ -3,7 +3,7 @@ import {writeFileSync,readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {catalogTraits,interests,textKey} from '../desktop/app/travel-query.mjs';
 import {venueTopic} from '../desktop/app/travel-topics.mjs';
-import {publicKey,filterKey,mark,spelling,venueIdentity} from '../desktop/app/travel-place-keys.mjs';
+import {catalogPageSize,catalogWindowKey,catalogWindowPages,publicKey,filterKey,mark,spelling,venueIdentity} from '../desktop/app/travel-place-keys.mjs';
 
 function distance([x,y],[u,v]){
   const rad=Math.PI/180;
@@ -60,7 +60,9 @@ export function buildTopics(venues){
       const near=allow('near',path);
       const close=mapped.filter(p=>p.id!==row.id).map(p=>({p,km:distance(row.point,p.point)}))
         .filter(({km})=>km<=50).sort((a,b)=>a.km-b.km);
-      for(const {p,km} of close.slice(0,24))index(near,p,-km);
+      // The map still reads its four nearest pages. Manual searches may
+      // continue through the rest of the same 50 km area.
+      for(const {p,km} of close)index(near,p,-km);
     }
     const text=[row.kind,row.name,row.play,row.reason].join('·');
     const {labels,secluded:quiet}=catalogTraits(row);
@@ -87,7 +89,10 @@ export function buildTopics(venues){
       (diverse&&areas.has(row.region)?more:first).push(row);
       areas.add(row.region);
     }
-    for(const [i,row] of [...first,...more].slice(0,192).entries())entries.push([key,row.id,1000000-i]);
+    for(const [i,row] of [...first,...more].entries()){
+      const topic=catalogWindowKey(key,Math.floor(i/catalogPageSize));
+      entries.push([topic,row.id,1000000-i%(catalogWindowPages*catalogPageSize)]);
+    }
   }
   return {entries,permits:{allowed:[...allowed].sort(),hints:[...hints].sort((a,b)=>a-b)}};
 }
