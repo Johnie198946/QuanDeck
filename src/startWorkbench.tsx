@@ -58,7 +58,7 @@ export async function startWorkbench(applyMotion: () => void) {
   const disposeSegments = installSegmentMotion();
   import.meta.hot?.dispose(disposeSegments);
   ReactDOM.hydrateRoot(document.getElementById('root')!, <React.StrictMode>
-    <LaunchBoundary>
+    <LaunchBoundary mainWindow={!!host && !run}>
       {host && <AgentQuestions/>}
       {run && host ? <RuntimeConsole runId={run} /> : <App />}
     </LaunchBoundary>
