@@ -36,16 +36,22 @@ type HomeDraft = RefObject<((text: string) => boolean) | null>;
 
 // Decide once, after the actual launch artwork has left the screen. A window
 // opened behind another one must not take focus or interrupt an ongoing action.
-export function AgentWelcomeOnLaunch({homeDraft}: {homeDraft: HomeDraft}) {
+export function AgentWelcomeOnLaunch({homeDraft, atHome}: {homeDraft: HomeDraft; atHome: boolean}) {
   const ready = useLaunchComplete();
   const [state, setState] = useState<'waiting' | 'open' | 'done'>('waiting');
   const { toast } = useWorkdeck();
   useLayoutEffect(() => {
+    // Tray actions and native deep links can change the active destination
+    // even while a modal is open. Give it up without recording a user skip.
+    if (!atHome) {
+      setState('done');
+      return;
+    }
     if (!ready || state !== 'waiting') return;
     function considerOpening() {
-      if (document.hidden) return;
-      const home = document.querySelector('.qd-home-shell .qd-product-home');
-      const available = home && !document.querySelector('dialog[open], [aria-modal="true"]') &&
+      if (document.hidden || !document.hasFocus()) return;
+      const available = document.querySelector('.qd-product-home')?.getClientRects().length &&
+        !document.querySelector('dialog[open], [aria-modal="true"]') &&
         !document.activeElement?.matches('input, textarea, [contenteditable=true]');
       try {
         setState(available && !readPreferences().agentWelcomeDismissed &&
@@ -54,10 +60,14 @@ export function AgentWelcomeOnLaunch({homeDraft}: {homeDraft: HomeDraft}) {
     }
     considerOpening();
     document.addEventListener('visibilitychange', considerOpening);
-    return () => document.removeEventListener('visibilitychange', considerOpening);
-  }, [ready, state]);
+    window.addEventListener('focus', considerOpening);
+    return () => {
+      document.removeEventListener('visibilitychange', considerOpening);
+      window.removeEventListener('focus', considerOpening);
+    };
+  }, [ready, state, atHome]);
 
-  if (state !== 'open') return null;
+  if (!atHome || state !== 'open') return null;
   return <AgentWelcome homeDraft={homeDraft} onClose={dismissed => {
     setState('done');
     if (!dismissed) return;

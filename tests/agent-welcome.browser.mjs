@@ -68,11 +68,13 @@ await withBrowser(async newPage => {
           if (window.blockSave) await new Promise(resolve => { window.finishSave = resolve; });
           return !window.rejectSave && !reject && (localStorage.getItem(key) ?? (key === prefsKey ? '{}' : '[]')) === expected;
         },
-        onStorageError:() => () => {}, onNavigate:() => () => {}, onRunEvent:() => () => {},
+        onStorageError:() => () => {}, onRunEvent:() => () => {},
+        onAgendaReminderClick:callback => { window.showAgenda=callback; return () => { delete window.showAgenda; }; },
+        onNavigate:callback => { window.nativeNavigate=callback; return () => { delete window.nativeNavigate; }; },
         onSnapshot:fn => repository.subscribe(fn),
         command:(name,args) => { calls.push(name); return repository[name](...args); },
-        readKnowledge:async () => note ? {schema:1,decisions:[],notes:[{id:'known',title:'已有笔记',body:'合成笔记',
-          createdAt:at,updatedAt:at,revision:1,attachments:[],expansions:[],history:[]}]} : null,
+        readKnowledge:async () => note ? JSON.stringify({schema:1,decisions:[],notes:[{id:'known',title:'已有笔记',body:'合成笔记',
+          createdAt:at,updatedAt:at,revision:1,attachments:[],expansions:[],history:[]}]}) : null,
       };
     }, {agents, preferences, note, reject, draft, buddy});
     await page.goto(origin);
@@ -179,6 +181,8 @@ await withBrowser(async newPage => {
   const key = 'quandeck.preferences.v1';
   const skip = await desktop({note:true, agents:'[]', preferences:JSON.stringify({name:'保留原名',compact:true})});
   await heading('连接你的第一个 Agent',skip);
+  await skip.locator('.qh-start h1.qd-visually-hidden').waitFor({state:'attached'});
+  assert.equal(await skip.locator('.qh-start-art').count(),0,'a returning workspace still gets first Agent setup');
   await skip.keyboard.press('End');
   await heading('从一句话开始',skip);
   await skip.keyboard.press('ArrowRight');
@@ -259,5 +263,39 @@ await withBrowser(async newPage => {
   assert.deepEqual(await configs(conflict),[offline]);
   await conflict.close();
   console.log('Checked a concurrent configuration never gets overwritten');
+
+  // Native navigation can arrive while the first-run dialog owns focus.
+  // A note requested by the user must be clickable immediately.
+  const navigation = await desktop();
+  await guide(navigation).waitFor();
+  await navigation.evaluate(()=>window.dispatchEvent(new CustomEvent('quandeck:show-notes',
+    {detail:{text:'外部笔记',files:[]}})));
+  await navigation.locator('.qd-notes-shell').waitFor();
+  assert.equal(await guide(navigation).count(),0);
+  assert.equal(await navigation.evaluate(k=>localStorage.getItem(k),key),null);
+  const home=navigation.locator('nav[aria-label="主导航"] button[aria-label="首页"]');
+  await home.click();
+  await navigation.locator('.qd-home-shell').waitFor();
+  assert.equal(await guide(navigation).count(),0);
+  assert.ok(!(await navigation.evaluate(()=>window.fixtureCalls)).includes('/v1/tools'));
+  await navigation.close();
+  console.log('Checked native navigation can leave the guide without writing a dismissal');
+  for (const target of ['agenda','schedule','permissions']) {
+    const requested=await desktop();
+    await guide(requested).waitFor();
+    const initial=await requested.locator('.qd-product-home').elementHandle();
+    await requested.evaluate(target => {
+      if (target==='agenda') window.showAgenda();
+      if (target==='schedule') window.dispatchEvent(new Event('quandeck:show-schedule'));
+      if (target==='permissions') window.nativeNavigate({view:'permissions'});
+    },target);
+    if (target==='agenda') await requested.waitForFunction(el=>!el.isConnected,initial);
+    else await requested.locator('dialog[open]:not(.qd-agent-welcome)').waitFor();
+    await guide(requested).waitFor({state:'hidden'});
+    assert.equal(await requested.locator('dialog[open]').count(),target==='agenda' ? 0 : 1);
+    assert.equal(await requested.evaluate(k=>JSON.parse(localStorage.getItem(k) ?? '{}').agentWelcomeDismissed,key),undefined);
+    await requested.close();
+  }
+  console.log('Checked agenda reminders, schedule and permissions without stacking dialogs');
   assert.deepEqual(errors,[]);
 });

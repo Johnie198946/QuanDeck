@@ -331,6 +331,9 @@ function Workbench({ offerAgentWelcome }: { offerAgentWelcome: boolean }) {
   const route = workspace ? 'workspace'
     : activePage === 'projects' ? 'projects/' + projectView
     : activePage === 'home' && reportOpen ? 'report' : activePage;
+  // A reminder can reopen the agenda without changing the route.
+  const welcomeHome = route === 'home' && homeRevision === 0 && !taskListRequested &&
+    !scheduleOpen && !settingsOpen && !linkedTask && !temporary;
   const content = useSurfaceChange<HTMLDivElement>(route, 'page', handlesPageChange);
   useActivityUsage(activePage);
   const [visitedNotes, setVisitedNotes] = useState(false);
@@ -590,7 +593,7 @@ function Workbench({ offerAgentWelcome }: { offerAgentWelcome: boolean }) {
     <MergeFxLayer />
     <AgentToolPrompts/>
     {temporary&&<TemporaryConversation entry={temporary} close={()=>askTemporary(undefined)}/>}
-    {offerAgentWelcome && <AgentWelcomeOnLaunch homeDraft={homeDraft}/>}
+    {offerAgentWelcome && <AgentWelcomeOnLaunch homeDraft={homeDraft} atHome={welcomeHome}/>}
     <Toasts projectSpace={activePage==='projects' && projectView==='space'}/>
   </div></OutlineCenter></ConversationAccess></WorkspaceAssistantProvider>;
 }
