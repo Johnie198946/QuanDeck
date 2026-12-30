@@ -3,6 +3,7 @@ import {discoverPlaces,searchPlaces} from './travel-outline.mjs';
 import {publicationCards} from './travel-recommendations.mjs';
 import {lookupStops} from './travel-search.mjs';
 import {placeCommands} from './travel-place-command.mjs';
+import {TravelPageTimeout} from './online-client.mjs';
 import {areaOf,atlasLabel,broad,normalizeScope,publicAreas,samePrefecturalStop,stopName} from './travel-query.mjs';
 import {publicName} from './travel-locations.mjs';
 
@@ -146,7 +147,7 @@ function optionalRead(signal,read){
   }
   const pending=read(scoped,()=>{started=true;limit(pageBudget)})
     .then(value=>({value,status:!started?undefined:value?.unavailable?'unavailable':'empty'}))
-    .catch(()=>({status:stop.signal.aborted?'timeout':'unavailable'}))
+    .catch(error=>({status:stop.signal.aborted||error instanceof TravelPageTimeout?'timeout':'unavailable'}))
     .finally(()=>{done=true;clearTimeout(timer)});
   return {pending,limit,cancel:()=>stop.abort(),get active(){return started}};
 }
@@ -227,7 +228,7 @@ export async function agentFirst(input,options,generate){
   const commands=placeCommands(scope);
   const guide=[route?.days&&'如果本轮在排路线，按本趟 '+route.days+' 天给出顺序，地点卡用 D1、D2 等对应每一天。',
     discovery?.more&&'延续上一轮问题「'+discovery.question+'」，避开已有地点。'].filter(Boolean).join('\n');
-  let decision,page,extra,visible=false,finished=false,closed=false;
+  let decision,page,extra,publication=false,visible=false,finished=false,closed=false;
   // An area is a consistency check, not authority to invent a search. Only
   // a complete decision from the Agent may start the parallel lookup.
   function decide(next){
@@ -254,13 +255,17 @@ export async function agentFirst(input,options,generate){
       };
       // A typed request is complete. Never reinterpret the prose, or
       // substitute an inn list for a requested activity or an empty page.
-      if(choice)return searchPlaces(input,{...scope,onLookup,choice},stop);
+      if(choice&&!choice.publication)return searchPlaces(input,{...scope,onLookup,choice},stop);
       const initial=!discovery?.more&&introductoryArea(q,next.area);
-      const hit=scope&&await searchPlaces(input,{...scope,onLookup,initial},stop);
+      const hit=!choice&&scope&&await searchPlaces(input,{...scope,onLookup,initial},stop);
       if(!sent&&scope&&!discovery?.more&&options.recommendationCatalog){
-        const cards=await publicationCards(q,options.recommendationCatalog,stop,onLookup);
-        if(cards.length)return recalled(input,[{city:target}],cards);
+        const cards=await publicationCards(q,options.recommendationCatalog,stop,()=>{
+          publication=true;
+          onLookup();
+        },choice);
+        if(cards.length)return recalled(input,[{city:choice?.city||target}],cards);
       }
+      if(choice)return;
       if(!sent&&route?.discovery&&route.statements?.length===1&&route.statements[0]===input.question)
         return discoverPlaces(input,route.catalog,stop,onLookup);
       return hit;
@@ -313,7 +318,10 @@ export async function agentFirst(input,options,generate){
     // exact lookup. Even a successful page can miss some or all of the
     // Agent's picks. Only bind missing rows, inside the same final budget.
     const remaining=deadline-performance.now();
-    if(mayMatch&&remaining>0&&(!page?.active||actionable&&pageStatus==='empty')){
+    // The short publication deadline can expire before this turn's budget.
+    // Never retry it or follow an HTTP rejection with extra requests.
+    const canFill=pageStatus==='empty'||publication&&pageStatus==='timeout';
+    if(mayMatch&&remaining>0&&(!page?.active||actionable&&canFill)){
       const catalog=discovery?.catalog||route?.catalog||publicTrip?.catalog;
       const stops=actionable?shape.places:itinerary&&routeLine(shape.answer,areaOf(input.question)||areaOf(scope?.area));
       if(stops?.length)extra=readStops(input,stops,catalog,signal);

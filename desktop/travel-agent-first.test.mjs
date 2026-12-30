@@ -144,8 +144,65 @@ test('providers without streaming use a bound decision or named stops, never a p
   }
 });
 
+test('legacy hot spring sightseeing does not start a hotel read even if the query mentions overnight stays',async()=>{
+  const q='日本冬天想去关西，京都住两晚，再看温泉';
+  const requests=[];
+  const catalog={search(keys,...args){
+    requests.push(keys);
+    return fixtureCatalog.search(keys,...args);
+  }};
+  const result=await composeStudio(input({question:q}),options(async req=>
+    receipt(req,'[[qd:places]]\n'+body([['清水寺','参观舞台','日本·京都府·京都市','寺院','清水寺','沿坡道走']])),{
+    discovery:{question:q,area:'日本',catalog},recommendationCatalog:createRecommendationCatalog(()=>catalog)
+  }));
+  assert.deepEqual(requests,[[publicKey('name','清水寺')]]);
+  assert.equal(result.catalog.reused,1);
+});
+
+test('a publication deadline leaves the remaining time for stops, while an HTTP rejection never triggers more traffic',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  for(const error of [0,401,429,503]){
+    const q='岐阜有温泉旅馆和哪些值得去的地方？';
+    const reads=[];
+    const catalog={search(keys,...args){
+      reads.push(keys);
+      if(keys[0]!==batches[0][0].key)return fixtureCatalog.search(keys,...args);
+      if(error)throw Object.assign(Error('test'),{status:error});
+      return new Promise(()=>{});
+    }};
+    const task=composeStudio(input({question:q}),options(async req=>
+      receipt(req,'[[qd:places.v1|岐阜|inn]]\n'+body()),{
+      discovery:{question:q,area:'日本',catalog},recommendationCatalog:createRecommendationCatalog(()=>catalog)
+    }));
+    await tick();
+    assert.equal(reads.length,1);
+    assert.equal(reads[0][0],batches[0][0].key);
+    t.mock.timers.tick(850);
+    const result=await task;
+    assert.equal(reads.length,error?1:2);
+    assert.equal(result.catalog.lookup,error?'unavailable':'hit');
+    assert.equal(result.catalog.reused,error?0:2);
+    if(!error)assert.deepEqual(reads[1],[publicKey('name','白川乡'),publicKey('name','高山阵屋')]);
+  }
+});
+
+test('the typed hotel and restaurant read stays inside the chosen Japanese region and publication type',async()=>{
+  for(const [city,code,kind] of [['秋田','inn','温泉'],['京都','dining','餐厅'],['巴黎','inn',''],['秋田','inn,quiet','']]){
+    const q=city+'有哪些值得去的地方？',reads=[];
+    const catalog={search(keys){reads.push(keys);return {items:batches.flat()}}};
+    const result=await composeStudio(input({question:q}),options(async req=>
+      receipt(req,'[[qd:places.v1|'+city+'|'+code+']]\n先看这几处。'),{
+      discovery:{question:q,area:'日本',catalog},recommendationCatalog:createRecommendationCatalog(()=>catalog)
+    }));
+    assert.equal(reads.length,kind?1:0);
+    const expected=kind?batches.flat().filter(c=>c.region.includes(city)&&c.kind===kind).slice(0,4):[];
+    assert.deepEqual(result.shape.places.map(r=>r[1]),expected.map(c=>c.name));
+    assert(result.shape.places.every(row=>row[2].includes(city)&&row[3]===kind));
+  }
+});
+
 test('an empty inn selection still resolves the confirmed public sights, without searching the web',async()=>{
-  const q='日本冬季想去关西，京都住两晚，再去玩雪看温泉';
+  const q='日本冬季想去关西，京都住两晚，再去玩雪找温泉旅馆';
   const rows=[
     ['城崎温泉','沿河散步','日本·兵库县·丰冈市','温泉','城崎温泉','夜晚看灯'],
     ['清水寺','参观舞台','日本·京都府·京都市','寺院','清水寺','沿坡道走'],

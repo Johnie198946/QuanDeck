@@ -19,6 +19,10 @@ const errors={
 };
 const unavailable='连接失败，请检查网络。上传或移除遇到中断时，请刷新列表核对结果。';
 
+// The caller may need to distinguish its own deadline from a server
+// rejection, loss of connectivity or cancellation of the whole turn.
+export class TravelPageTimeout extends Error {}
+
 // Bound the wait even for transports which ignore abort during connection.
 export async function readTravelPage(signal,search,waitMs=2200){
   signal?.throwIfAborted();
@@ -29,7 +33,7 @@ export async function readTravelPage(signal,search,waitMs=2200){
     interrupt=()=>reject(stop.reason);
     stop.addEventListener('abort',interrupt,{once:true});
   });
-  const timer=setTimeout(()=>deadline.abort(Error(unavailable)),waitMs);
+  const timer=setTimeout(()=>deadline.abort(new TravelPageTimeout(unavailable)),waitMs);
   try{
     const pending=Promise.resolve().then(()=>{stop.throwIfAborted();return search(stop)});
     return await Promise.race([pending,stopped]);

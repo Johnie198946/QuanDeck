@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import publications from './travel-publications.json' with {type:'json'};
 import {readTravelPage} from './online-client.mjs';
+import {matchesCity} from './travel-query.mjs';
 
 export const checked='2026-12-28';
 const normalize=s=>s.normalize('NFKC').toLowerCase().replace(/\s+/gu,'');
@@ -24,6 +25,7 @@ function verified(reply){
 
 const meal=/餐厅|餐馆|饭店|吃什么|吃饭|美食|料理|拉面|沾面|寿司|乌冬|荞麦|咖喱|咖哩|豆腐|大阪烧|玉子|午餐|晚餐|早餐|午饭|晚饭|早饭|食べログ|tabelog|restaurant|ramen|sushi/iu;
 const stay=/秘汤|秘湯|泡汤|住宿|旅馆|旅店|酒店|民宿|住哪|温泉|溫泉|和室|汤宿|汤屋|hitou|onsen|ryokan|hotel/iu;
+const lodging=/秘汤|秘湯|住宿|旅馆|旅館|旅店|酒店|民宿|住哪|和室|汤宿|汤屋|温泉宿|溫泉宿|hitou|ryokan|hotel/iu;
 const live=/机票|航班|房价|空房|空室|余房|可订|订房|查价|比价|订票|订餐|预订|订座|订位|book(?:ing)?|flights?/iu;
 const interest=/拉面|寿司|乌冬|咖喱|咖哩|豆腐|大阪烧|玉子|沾面/gu;
 
@@ -77,8 +79,20 @@ async function readSuggestions(question,catalog,signal,onLookup){
   return select(q,verified(reply));
 }
 
-export async function publicationCards(question,catalog,signal,onLookup){
-  const entries=await readSuggestions(question,catalog,signal,onLookup);
+export async function publicationCards(question,catalog,signal,onLookup,choice){
+  if(!catalog)return [];
+  let entries;
+  if(choice){
+    // A typed publication request never reinterprets the user's text.
+    onLookup();
+    const reply=await readTravelPage(signal,stop=>catalog.search(publications.keys,stop),850);
+    entries=verified(reply).filter(({card})=>card.kind===choice.publication&&matchesCity(choice.city,card.region)).slice(0,4);
+  }else{
+    // A hot spring is also a destination. Legacy responses must not wait
+    // for an unrelated hotel catalogue just because the trip mentions it.
+    if(!meal.test(question)&&!lodging.test(question))return [];
+    entries=await readSuggestions(question,catalog,signal,onLookup);
+  }
   return entries.map(({card})=>({...card,recorded:Date.parse(checked)/1000}));
 }
 

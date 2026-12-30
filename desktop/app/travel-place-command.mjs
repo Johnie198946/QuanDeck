@@ -1,4 +1,4 @@
-import {catalogQuery,interests,normalizeScope,queryAreas} from './travel-query.mjs';
+import {catalogQuery,interests,normalizeScope,publicAreas,queryAreas} from './travel-query.mjs';
 
 // This vocabulary is the intersection supported by the read-only index.
 // Calendar dates, prices, provider keys and URLs are never parameters.
@@ -21,15 +21,19 @@ function permittedAreas(scope){
 // A later turn or a different note cannot reuse or enlarge this authority.
 export function placeCommands(scope){
   const permitted=permittedAreas(scope);
+  const japan=permitted.filter(city=>publicAreas(city).some(a=>a.country==='日本'));
   const guide=[
     '先结合上下文判断意图。首行只写一个标记，下一行立即给用户正文。只核对你明确推荐的地点用 [[qd:picks]]，按地区找地点才使用下列只读查询。排路线或问走法用 [[qd:route]]，其他咨询或追问用 [[qd:answer]]。',
     permitted.length?
       '本轮可选地区：'+permitted.join('、')+'。只读查询 [[qd:places.v1|地区|条件]]，地区只能照抄上列一项或多项，以顿号分开。条件为 all 或最多三个同时满足的主题代码，以英文逗号分开。'+
       '例如 [[qd:places.v1|'+permitted[0]+'|all]]。问某个季节有什么好玩的用 all，明确只想赏樱才用 sakura。没有花期或实时数据。条件无法准确表达时用 [[qd:picks]]。可用代码为 '+vocabulary+'。':
       '本轮没有可用地区，给出具体地点时用 [[qd:picks]]。',
+    japan.length&&'在'+japan.join('、')+'查具体温泉旅馆或餐厅可分别单用 inn 或 dining。单选一个地区。看温泉风景或泡汤用 onsen，不查旅馆。',
     '标记中不得放原话、私人信息、坐标、网址或检索键。'
-  ].join('\n');
+  ].filter(Boolean).join('\n');
   function resolve({areas,terms}){
+    if(japan.includes(areas)&&['inn','dining'].includes(terms))
+      return {city:areas,publication:terms==='inn'?'温泉':'餐厅'};
     const cities=areas.split('、');
     const codes=terms==='all'?[]:terms.split(',');
     if(cities.length>4||new Set(cities).size!==cities.length||cities.some(city=>!permitted.includes(city))||
