@@ -1,3 +1,5 @@
+import {codexTravelServers} from '#travel-mcp';
+
 // These preferences are read from the desktop host. Dispatch payloads and project
 // imports cannot select a broader permission policy.
 export function codexApprovalPolicy(mode) {
@@ -30,7 +32,16 @@ export function checkCodexApprovalReceipt(mode, response) {
 
 // Apply an explicit host choice at the provider boundary. Even in full mode
 // a live source request still needs its own response from the user.
-export async function openCodexThread(rpc, method, params, mode) {
+export async function openCodexThread(rpc, method, params, mode, settings) {
+  // Only user sessions come through this boundary. Passive connectivity and
+  // isolated system probes keep their existing empty server sets.
+  if(params.cwd){
+    const {config}=await (settings??rpc.call('config/read',{includeLayers:false,cwd:params.cwd},900).catch(()=>null))??{};
+    if(config&&typeof config==='object'&&!Array.isArray(config)&&
+        (config.mcp_servers==null||typeof config.mcp_servers==='object'&&!Array.isArray(config.mcp_servers))){
+      params={...params,config:{...codexTravelServers(config.mcp_servers),...params.config}};
+    }
+  }
   if (mode === undefined) return rpc.call(method, params);
   let session;
   try {

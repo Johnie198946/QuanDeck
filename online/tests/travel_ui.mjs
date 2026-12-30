@@ -108,7 +108,8 @@ export async function exercise(question,ask,holiday=false){
         await page.getByRole('tab',{name:'探索',exact:true}).click();
         await checkCards('.qds-explore');
         if(index){
-          const explore=page.getByLabel('说说想玩什么',{exact:true});
+          // The active trip composer owns follow-ups while Explore is open.
+          const explore=page.getByLabel('继续梳理',{exact:true});
           await explore.fill('曼谷和大城，推荐高棉风格建筑');
           await explore.press('Enter');
           await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].studio.turns[1]?.result,key);

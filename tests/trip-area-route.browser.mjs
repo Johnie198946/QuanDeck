@@ -14,10 +14,10 @@ import {loadReferencePicture} from '../desktop/app/card-pictures.mjs';
 const live=process.env.QUANDECK_TEST_LIVE_ATLAS==='1';
 const publicTiles=process.env.QUANDECK_LIVE_TILES==='1';
 const api=live?createOnlineClient({fetcher:async(url,init)=>{
-  assert.equal(url,'https://www.t-react.com/quandeck/v1/travel/search');
+  assert.equal(url,'https://www.t-react.com/quandeck/v1/travel/mcp');
   assert.equal(init.credentials,'omit');
   assert.ok(!init.headers.Authorization);
-  assert.ok(Object.keys(JSON.parse(init.body)).every(k=>['keys','page'].includes(k)));
+  assert.ok(Object.keys(JSON.parse(init.body).params.arguments).every(k=>['keys','page'].includes(k)));
   return fetch(url,init);
 }}).travelCatalog():fixtureCatalog;
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';

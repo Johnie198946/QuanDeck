@@ -94,12 +94,12 @@ export function asyncAnswers(questions,value){
 // A conversation may use native prompts in Default mode when this build
 // supports them. The opt-in belongs to this thread only. Leave a configured
 // value, a managed preference, and an unknown provider untouched.
-export async function codexQuestionConfig(rpc,cwd){
+export async function codexQuestionConfig(rpc,cwd,read){
   const key='default_mode_request_user_input';
   try{
     const [features,settings]=await Promise.all([
       rpc.call('experimentalFeature/list',{names:[key],limit:1},900),
-      rpc.call('config/read',{includeLayers:false,cwd},900),
+      read??rpc.call('config/read',{includeLayers:false,cwd},900),
     ]);
     const option=features?.data?.find(item=>item.name===key);
     if(option?.enabled!==false||option.defaultEnabled!==false||!plain(settings?.config)||

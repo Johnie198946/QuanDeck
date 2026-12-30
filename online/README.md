@@ -22,6 +22,7 @@
 | GET /health | 检查资料库可读、构建提交与交易关闭状态 | 依赖故障时检查容器健康、磁盘与当前版本 |
 | GET /session | 返回账号范围、文件上限和交易关闭状态 | 401 重新登录，403 检查权限，428 阅读并确认协议 |
 | POST /inspiration、/explore | 只接收 query，在原账号权限下查询知识，最多返回 4 或 12 条 | 权限或上游异常时不给出替代结果 |
+| POST /travel/mcp | 无状态 Streamable HTTP，提供 `search_places` 和 `read_place_page` 两个只读工具 | 限 16 KiB，请求不带凭据、浏览器 Origin 或查询串，拒绝越界条件及写工具 |
 | POST /travel/search | 无需登录，接收 1 至 4 个地区与主题索引值，可选整数 page 为 0 至 31，默认 0。每项每页最多返回 6 张公开卡片 | 无匹配时返回空列表，拒绝原文、额外字段或网页请求 |
 | GET、HEAD /travel/media/{file} | 按 SHA-256 和扩展名读取有效地点照片，保留来源页、作者与许可信息在地点卡中 | 未收录、过期或无关联时返回 404 |
 | POST /travel/cards | 无需登录，每批最多 6 张公开卡片，逐字段校验名称、类别、看点、玩法、图片署名、票价、时间与出处 | 不接受提问、账号、笔记、订单、签名网址或额外字段，整批非法时拒绝写入 |
@@ -70,6 +71,15 @@
 本地运行 `python3 -m unittest discover -s online/tests` 和 `node online/tests/map_interop.mjs`。后者只使用临时数据库和合成身份，涵盖跨账号隔离、断线重放、照片复用、路线修改和删除。
 
 部署验收时使用合成地点的测试仅连接临时库。用户授权积累的真实公开地点可通过正式接口贡献，随后用全新未登录会话按主题读回，对照地点原名、来源和照片，重提验证无重复。不能上传测试标识、原始提问、笔记或未核实资料。
+
+## 公开地点 MCP
+
+固定地址为 `https://www.t-react.com/quandeck/v1/travel/mcp`。服务复用 `TravelCatalog.search` 和原有索引。没有账号会话、写工具、原始 SQL、任意网址、文件读取或工具代理。旧客户端的 `/travel/search` 和独立投稿路由继续保留。查询不调用投稿接口。
+
+- `search_places` 接受 `area`、`topics` 和可选 `page`。按 `tools/list` 公布的地区和主题枚举校验，主题为 1 到 4 项且不能重复。例子为 `{"area":"京都","topics":["all","food","dining"]}`。结果 `groups` 保留主题顺序及空组。普通主题每页至多 6 个已审地点，`dining` 与 `inn` 按地区、类型和名录校验值匹配，只在首页返回最多 4 处。没有营业状态或库存保证。
+- `read_place_page` 的 `keys` 为 1 到 4 个不同的公开索引值。页码均为 0 到 31 的整数。客户端只从 `structuredContent` 读取已核对请求编号的 `items` 与可选 `mapVenues`，保持原资料结构、译名、出处、图像许可与坐标。每批单独发出，已开始的相同读取共享传输。客户端负责新鲜度、适用范围和展示校验。
+- 新客户端采用 [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) 的单次 `tools/call`，按协议同步版本、方法、工具名和元数据。接受 JSON 与事件流，当前只返回 JSON。支持 `server/discover`，并兼容 2025-11-25、2025-06-18、2025-03-26 的 `initialize`、`notifications/initialized`、`ping`、`tools/list` 与 `tools/call`。匿名服务拒绝用户凭据，网关仅转发必要协议头。
+- `node scripts/build-travel-mcp.mjs` 从客户端公共词表和名录校验值生成 `travel_mcp_menu.json`。只包含公开枚举和校验值。更新后用 `--check` 核对，运行 `python3 -B -m unittest online.tests.test_travel_mcp` 和 `node --test desktop/travel-mcp.test.mjs`。部署时先验证兼容接口再升级桌面端。
 
 ## 服务器操作
 

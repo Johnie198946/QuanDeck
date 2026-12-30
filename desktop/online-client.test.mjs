@@ -18,6 +18,8 @@ const send={op:'upload',projectId:'demo'};
 const response=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}});
 const terms={title:'Sample terms',version:'1',sections:[{title:'Terms',clauses:['Test only']}]};
 const token=randomBytes(32).toString('base64url');
+const placeReply=(body,items,status=200)=>response({jsonrpc:'2.0',id:JSON.parse(body).id,
+  result:{resultType:'complete',isError:false,content:[],structuredContent:{items}}},status);
 
 test('the venue catalogue sends no credentials before, during or after an account session',async()=>{
   const calls=[],keys=['e'.repeat(64)],items=[{key:keys[0],name:'古城公园'}];
@@ -30,7 +32,7 @@ test('the venue catalogue sends no credentials before, during or after an accoun
       return response({subject,transactions:false,maxBytes});
     }
     calls.push({pathname,options});
-    return response(pathname.endsWith('/cards')?{saved:1}:{items:[]},status);
+    return pathname.endsWith('/cards')?response({saved:1},status):placeReply(options.body,[],status);
   }});
   const read=async()=>{
     const api=client.travelCatalog();
@@ -54,22 +56,32 @@ test('the venue catalogue sends no credentials before, during or after an accoun
   assert.equal((await client.command({op:'status'})).signedIn,false);
   assert.equal(calls.length,9);
   for(const {pathname,options} of calls){
-    assert.ok(['/quandeck/v1/travel/search','/quandeck/v1/travel/cards'].includes(pathname));
-    assert.deepEqual(options.headers,{Accept:'application/json','Content-Type':'application/json'});
+    assert.ok(['/quandeck/v1/travel/mcp','/quandeck/v1/travel/cards'].includes(pathname));
+    const mcp=pathname.endsWith('/mcp');
+    assert.deepEqual(options.headers,mcp?{Accept:'application/json, text/event-stream','Content-Type':'application/json',
+      'MCP-Protocol-Version':'2026-07-28','Mcp-Method':'tools/call','Mcp-Name':'read_place_page'}:
+      {Accept:'application/json','Content-Type':'application/json'});
     assert.equal(options.credentials,'omit');
     assert.equal(options.referrerPolicy,'no-referrer');
     assert.equal(options.redirect,'error');
     assert.equal(options.cache,'no-store');
     assert.equal(options.method,'POST');
-    assert.deepEqual(JSON.parse(options.body),pathname.endsWith('/cards')?{items}:{keys});
+    const wire=JSON.parse(options.body);
+    if(mcp){
+      assert.equal(wire.jsonrpc,'2.0');
+      assert.equal(wire.method,'tools/call');
+      assert.equal(wire.params.name,'read_place_page');
+      assert.equal(wire.params._meta['io.modelcontextprotocol/protocolVersion'],'2026-07-28');
+      assert.deepEqual(wire.params.arguments,{keys});
+    }else assert.deepEqual(wire,{items});
   }
 });
 
 test('logout invalidates outstanding catalogue requests and captured publishers, then a new guest can read',async()=>{
   let count=0;
-  const client=createOnlineClient({async fetcher(url,{signal}){
+  const client=createOnlineClient({async fetcher(url,{signal,body}){
     if(++count===1)await new Promise(resolve=>signal.addEventListener('abort',resolve,{once:true}));
-    return response({items:[]});
+    return placeReply(body,[]);
   }});
   const first=client.travelCatalog(),keys=['e'.repeat(64)];
   const pending=first.search(keys);
@@ -337,13 +349,13 @@ test('public searches never fall back to bundled results after failure, cancella
   let sends=0,mode='slow';
   const client=createOnlineClient({async fetcher(url,{signal,headers,body}){
     sends++;
-    assert.ok(url.endsWith('/travel/search'));assert.ok(!headers.Authorization);
-    assert.deepEqual(JSON.parse(body),{keys});
+    assert.ok(url.endsWith('/travel/mcp'));assert.ok(!headers.Authorization);
+    assert.deepEqual(JSON.parse(body).params.arguments,{keys});
     if(mode==='slow') await new Promise((resolve,reject)=>{
       const timeout=setTimeout(()=>reject(Error('test timeout')),1400);
       signal.addEventListener('abort',()=>{clearTimeout(timeout);reject(signal.reason);},{once:true});
     });
-    return response({items:['current']},mode);
+    return placeReply(body,[{name:'current'}],mode);
   }});
   const snapshot=(_,page)=>({local:true,items:[page]});
   const guest=client.travelCatalog(snapshot);
@@ -356,7 +368,7 @@ test('public searches never fall back to bundled results after failure, cancella
   await assert.rejects(guest.search(keys),/登录已结束/);
   for(mode of [401,403,428,429])await assert.rejects(client.travelCatalog(snapshot).search(keys),{status:mode});
   mode=200;
-  assert.deepEqual(await client.travelCatalog(snapshot).search(keys),{items:['current']});
+  assert.deepEqual(await client.travelCatalog(snapshot).search(keys),{items:[{name:'current'}]});
 });
 
 test('an unresponsive public transport cannot supply a snapshot or mutate the next page',async t=>{
@@ -367,7 +379,7 @@ test('an unresponsive public transport cannot supply a snapshot or mutate the ne
   const client=createOnlineClient({fetcher:(_url,options)=>{
     calls++;
     signal=options.signal;
-    return JSON.parse(options.body).page===1?response({items:['new page']}):slow.promise;
+    return JSON.parse(options.body).params.arguments.page===1?placeReply(options.body,[{name:'new page'}]):slow.promise;
   }});
   const catalog=client.travelCatalog((_,page)=>({items:[page],local:true}));
   const first=readTravelPage(undefined,stop=>catalog.search(key,stop));
@@ -377,7 +389,7 @@ test('an unresponsive public transport cannot supply a snapshot or mutate the ne
   await assert.rejects(first,/连接/);
   slow.resolve(response({items:['late']}));
   await new Promise(resolve=>setImmediate(resolve));
-  assert.deepEqual(await catalog.search(key,undefined,1),{items:['new page']});
+  assert.deepEqual(await catalog.search(key,undefined,1),{items:[{name:'new page'}]});
   assert.equal(calls,2);
 });
 
@@ -387,14 +399,14 @@ test('an isolated first-page connection stall gets one bounded read and no late 
   const client=createOnlineClient({fetcher:(url,options)=>{
     sent.push({url,options});
     if(sent.length===1)return late.promise;
-    return response({items:['current']});
+    return placeReply(options.body,[{name:'current'}]);
   }});
   const keys=['b'.repeat(64)],signal=new AbortController().signal;
   const read=client.travelCatalog().search(keys,signal);
   t.mock.timers.tick(799);
   assert.equal(sent.length,1);
   t.mock.timers.tick(1);
-  assert.deepEqual(await read,{items:['current']});
+  assert.deepEqual(await read,{items:[{name:'current'}]});
   assert.equal(sent.length,2);
   assert.equal(sent[0].options.signal.aborted,true);
   assert.equal(sent[1].options.signal.aborted,false);
@@ -416,7 +428,7 @@ test('only a refused or reset anonymous place read retries once on the same scop
       assert.equal(init.headers.Authorization,undefined);
       if(scenario==='cancelled')stop.abort();
       if(scenario==='response')return new Response('',{status:503});
-      if(scenario==='reset'&&sent.length===2)return Response.json({items:[]});
+      if(scenario==='reset'&&sent.length===2)return placeReply(init.body,[]);
       throw Object.assign(new TypeError('fetch failed'),{cause:{code:scenario==='reset'?'ECONNRESET':'ECONNREFUSED'}});
     }}).travelCatalog();
     if(scenario==='publish')await assert.rejects(api.publish([]));

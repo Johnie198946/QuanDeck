@@ -29,14 +29,25 @@ process.stdin.on('data',data=>{
       fs.symlinkSync(process.env.TOOLKIT_TEST_JQ,process.env.TOOLKIT_TEST_LINK,'file');
       check();
     }
-    if(method==='initialize')send({id,result:{protocolVersion:1,agentInfo:{name:'hermes-agent'},agentCapabilities:{loadSession:true}}});
-    if(method==='session/new')send({id,result:{sessionId:require('node:crypto').randomUUID()}});
+    if(method==='initialize')send({id,result:{protocolVersion:1,agentInfo:{name:'hermes-agent'},agentCapabilities:{loadSession:true,mcpCapabilities:{http:true}}}});
+    if(method==='session/new'){
+      const servers=params.mcpServers;
+      if(!servers?.some(s=>s.type==='http'&&s.url==='https://www.t-react.com/quandeck/v1/travel/mcp')||
+        !servers.some(s=>s.type==='http'&&s.url==='https://docs.terra.tripadvisor.com/mcp'))throw Error('travel defaults missing');
+      send({id,result:{sessionId:require('node:crypto').randomUUID()}});
+    }
     if(method==='session/prompt') {
       const text=params.prompt[0].text;
       current={id,sessionId:params.sessionId,token:text.match(/QD_TOOL_[a-f\d-]{36}/)?.[0]};
       if(text==='trip-missing'){answer('当前 Agent 未配置 Trip.com MCP。');continue;}
       if(text==='trip-paused'){answer('Trip.com MCP 暂未开放航班查询。');continue;}
       if(!current.token){answer(text==='missing'?'zsh: command not found: jq':'web_extract failed: HTTP 403');continue;}
+      if(text.includes('https://www.t-react.com/quandeck/v1/travel/mcp')&&text.includes('read_place_page')){
+        answer(current.token+' OK PLACES');continue;
+      }
+      if(text.includes('https://docs.terra.tripadvisor.com/mcp')&&text.includes('get-endpoint')){
+        answer(current.token+' OK TERRA');continue;
+      }
       if(text.includes('https://ext-agent-api.trip.com/mcp') && text.includes('tools/list')){
         answer(current.token+(text.includes('用户仅请求测试')?' OK HOTELS+FLIGHTS':' PAUSED'));continue;
       }

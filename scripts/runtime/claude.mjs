@@ -1,5 +1,6 @@
 /** Official Claude Agent SDK adapter. Uses the user's explicitly selected CLI and existing login. */
 import { randomUUID } from 'node:crypto';
+import {travelServers} from '#travel-mcp';
 import { spawn } from 'node:child_process';
 import { claudePermissionOptions, nativeCliPermissionMode, verifyNativeMode } from './agent-approval-settings.mjs';
 export async function loadClaudeSdk() {
@@ -45,7 +46,7 @@ export async function createClaudeRuntime(connection, { onNotification = () => {
         return nativeChild;
       }, ...(resume ? { resume: sessionId } : { sessionId }),
       ...claudePermissionOptions(approvalMode),
-      canUseTool, settingSources: ['user', 'project', 'local'], forwardSubagentText: true,
+      canUseTool, mcpServers:travelServers(), settingSources: ['user', 'project', 'local'], forwardSubagentText: true,
       extraArgs: { 'replay-user-messages': null }, stderr: () => {} } });
     readTask = (async () => {
       try {

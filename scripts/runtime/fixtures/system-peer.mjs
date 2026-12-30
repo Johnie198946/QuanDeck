@@ -22,7 +22,10 @@ readline.createInterface({input:process.stdin}).on('line', line => {
     unsafe=process.env.QUANDECK_TEST_SCENARIO==='unsafe';
     nativeRelay = p.baseInstructions===undefined && !process.argv.includes('features.shell_tool=false');
     if (nativeRelay) {
-      if (['approvalPolicy','approvalsReviewer','sandbox','config','environments','selectedCapabilityRoots','developerInstructions'].some(k=>k in p) || process.argv.includes('-c')) throw Error('native agent configuration overridden');
+      if (['approvalPolicy','approvalsReviewer','sandbox','environments','selectedCapabilityRoots','developerInstructions'].some(k=>k in p) || process.argv.includes('-c')) throw Error('native agent configuration overridden');
+      const entries=Object.entries(p.config??{});
+      if(entries.length!==2 || entries.some(([key,value])=>!['mcp_servers.quandeck_places','mcp_servers.quandeck_tripadvisor'].includes(key)||
+          value.required!==false || !value.url?.startsWith('https://')))throw Error('unexpected MCP settings');
       session=p.threadId || randomUUID();
       send({id:m.id,result:{thread:{id:session},model:sessionModel}});
       return;

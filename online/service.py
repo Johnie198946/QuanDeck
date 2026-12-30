@@ -17,6 +17,7 @@ from starlette.concurrency import run_in_threadpool
 from .discovery import cards, handoff, term
 from .materials import HEX_ID, MAX_BODY, Materials, Problem
 from .travel import TravelCatalog
+from . import travel_mcp
 
 PREFIX = "/quandeck/v1"
 MAX_WIRE = 4 * ((MAX_BODY + 34) // 3) + 8192
@@ -189,11 +190,15 @@ def create_app(directory=None, transport=None):
         return handoff(await read_json(request))
 
     async def legacy_travel_session(request):
-        # Only the two public venue endpoints allow credential-free requests.
+        # The two legacy public venue endpoints accept credential-free requests.
         # Older clients present a bearer. Honor their session/expiry contract
         # without passing any identity to the shared catalogue.
         if "authorization" in request.headers:
             await authenticate(request)
+
+    @app.post(PREFIX + "/travel/mcp")
+    async def travel_protocol(request: Request):
+        return await travel_mcp.handle(request, travel, read_json)
 
     @app.post(PREFIX + "/travel/search")
     async def travel_search(request: Request):

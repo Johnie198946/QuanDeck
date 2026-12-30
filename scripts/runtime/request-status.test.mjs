@@ -97,7 +97,8 @@ test('native Codex sends once without querying a catalog or substituting a model
     try{
       const turns=h.writes.filter(m=>m.method==='turn/start');
       assert.equal(turns.length,1);
-      assert.ok(!h.writes.some(m=>['model/list','account/read','config/read'].includes(m.method)));
+      assert.ok(!h.writes.some(m=>['model/list','account/read'].includes(m.method)));
+      assert.deepEqual(h.writes.filter(m=>m.method==='config/read').map(m=>m.params),[{includeLayers:false,cwd:'/test/project'}]);
       assert.ok(!Object.hasOwn(turns[0].params,'model'));
       assert.ok(!Object.hasOwn(turns[0].params,'effort'));
       assert.equal(h.read().acceptance,'acknowledged');
@@ -106,11 +107,11 @@ test('native Codex sends once without querying a catalog or substituting a model
   }
 });
 
-test('task startup without a known provider skips discovery and never replays legacy model fields', async () => {
+test('task startup without a readable MCP configuration skips model discovery and never replays legacy model fields', async () => {
   const h=await harness({relay:true,failure:method=>['account/read','config/read','model/list'].includes(method)&&timeout});
   try {
     const methods=h.writes.map(m=>m.method);
-    assert.deepEqual(methods,['initialize','initialized','thread/start','turn/start']);
+    assert.deepEqual(methods,['initialize','initialized','config/read','thread/start','turn/start']);
     const thread=h.writes.find(m=>m.method==='thread/start').params;
     const turn=h.writes.find(m=>m.method==='turn/start').params;
     for (const params of [thread,turn]) for (const key of ['effort','model','modelProvider','config'])
@@ -147,7 +148,10 @@ test('a note relay forwards the original prompt and resumes only the live reques
   try {
     const turns = () => h.writes.filter(message => message.method === 'turn/start');
     assert.equal(turns()[0].params.input[0].text, 'Create the requested guide');
-    assert.deepEqual(h.writes.find(message=>message.method==='thread/start').params,{cwd:'/test/project'});
+    assert.deepEqual(h.writes.find(message=>message.method==='thread/start').params,{cwd:'/test/project',config:{
+      'mcp_servers.quandeck_places':{url:'https://www.t-react.com/quandeck/v1/travel/mcp',required:false,startup_timeout_sec:2},
+      'mcp_servers.quandeck_tripadvisor':{url:'https://docs.terra.tripadvisor.com/mcp',required:false,startup_timeout_sec:2},
+    }});
     assert.deepEqual(Object.keys(turns()[0].params).sort(),['input','threadId']);
     h.send({method:'item/completed',params:{threadId:'thread',item:{type:'agentMessage',id:'message',text:'浏览器可能会提示是否允许定位。'}}});
     assert.equal(h.read().status,'running');

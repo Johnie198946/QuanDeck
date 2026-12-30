@@ -1,8 +1,9 @@
 {
   "name": "quandeck",
-  "version": "0.34.428",
+  "version": "0.34.429",
   "private": true,
   "type": "module",
+  "imports": { "#travel-mcp": "./desktop/app/travel-mcp.mjs" },
   "scripts": {
     "dev": "vite",
     "build": "vite build",

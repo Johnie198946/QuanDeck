@@ -307,3 +307,38 @@ test('Ego Lite configuration requires explicit intent, live connection, local ve
     f.kit.dispose();
   }
 });
+
+test('travel defaults are test-only, connection-specific and do not turn Terra documentation into inventory',async()=>{
+  const schema=(name,...keys)=>({name,inputSchema:{type:'object',properties:Object.fromEntries(keys.map(k=>[k,{}]))}});
+  const places={httpOrigin:'https://www.t-react.com',tools:{
+    search_places:schema('search_places','area','topics'),read_place_page:schema('read_place_page','keys'),
+  }};
+  const terra={httpOrigin:'https://docs.terra.tripadvisor.com',tools:{
+    list:schema('list-endpoints','title'),get:schema('get-endpoint','path','method'),execute:schema('execute-request','harRequest'),
+  }};
+  for(const [toolId,capability,server,expected] of [
+    ['quandeck-places-mcp','PLACES',places,'ready'],['tripadvisor-mcp','TERRA',terra,'connected'],
+    ['tripadvisor-mcp','TERRA',places,'user'],['quandeck-places-mcp','PLACES',{...places,tools:{}},'user'],
+    ['tripadvisor-mcp','TERRA',{...terra,httpOrigin:'https://example.org'},'user'],
+    ['tripadvisor-mcp','PLACES',terra,'failed'],['tripadvisor-mcp','TERRA',{...terra,runtimeStatus:'failed'},'user'],
+    ['quandeck-places-mcp','PLACES',{...places,tools:{...places.tools,search_places:schema('search_places','query')}},'user']
+  ]){
+    const f=fake({codex:async(_id,_dispatch,has)=>has(server)});
+    const snapshot=await f.kit.read(),entry=snapshot.tools.find(item=>item.id===toolId);
+    assert(entry.remote&&entry.existingOnly&&entry.sessionDefault);
+    assert.equal(snapshot.results.length,0);
+    assert.equal(f.calls.length,0);
+    assert.throws(()=>f.kit.start(request(sample,{toolId})),/工具或 Agent/);
+    f.kit.start(request(sample,{toolId,action:'test'}));await tick();
+    assert.match(f.calls[0].prompt,/只做工具发现/);
+    assert.doesNotMatch(f.calls[0].prompt,/mcp add|npx|access_token/);
+    f.complete('OK '+capability);await tick();
+    const row=(await f.kit.read()).results[0];
+    assert.equal(row.stage,expected);
+    assert.equal(row.connectionId,sample.connectionId);
+    if(['ready','connected'].includes(expected)){
+      f.waitDay();assert.equal((await f.kit.read()).results[0].stage,'stale');
+    }
+    f.kit.dispose();
+  }
+});

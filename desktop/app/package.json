@@ -1,10 +1,11 @@
 {
   "name": "quandeck",
   "productName": "QuanDeck",
-  "version": "0.34.428",
+  "version": "0.34.429",
   "description": "QuanDeck workspace for notes, planning, and tasks",
   "main": "main.mjs",
   "type": "module",
+  "imports": { "#travel-mcp": "./travel-mcp.mjs" },
   "author": "QuanDeck",
   "license": "UNLICENSED",
   "dependencies": {

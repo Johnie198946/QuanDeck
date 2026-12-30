@@ -6,7 +6,9 @@ import {randomUUID} from 'node:crypto';
 import {once} from 'node:events';
 import {createInterface} from 'node:readline';
 import {createOnlineClient} from '../../desktop/app/online-client.mjs';
-import {composeStudio} from '../../desktop/app/travel-studio.mjs';
+// Contribution tests explicitly exercise the standalone workflow. A normal
+// connected conversation is read-only and never implies permission to publish.
+import {composePlaceRequest} from '../../desktop/app/travel-studio.mjs';
 import {travelRequest} from '../../desktop/app/travel-topics.mjs';
 
 const child=spawn(process.env.PYTHON||'python3',['-m','online.tests.interop'],{stdio:['pipe','pipe','inherit']});
@@ -22,8 +24,9 @@ const logs=[];
 async function guest(){
   const online=createOnlineClient({async fetcher(url,{method,headers,body,credentials,referrerPolicy}){
     const path=new URL(url).pathname;
-    assert.ok(['/quandeck/v1/travel/search','/quandeck/v1/travel/cards'].includes(path),path);
-    assert.deepEqual(Object.keys(headers).sort(),['Accept','Content-Type']);
+    assert.ok(['/quandeck/v1/travel/mcp','/quandeck/v1/travel/cards'].includes(path),path);
+    assert.deepEqual(Object.keys(headers).sort(),path.endsWith('/mcp')?
+      ['Accept','Content-Type','MCP-Protocol-Version','Mcp-Method','Mcp-Name']:['Accept','Content-Type']);
     assert.equal(credentials,'omit');
     assert.equal(referrerPolicy,'no-referrer');
     logs.push({path,body:JSON.parse(body)});
@@ -62,7 +65,7 @@ async function ask(client,question,{mode='ideas',interpret,skipAgent=false,withA
   const topics=travelRequest(note,input);
   assert.ok(topics,JSON.stringify([input,note.studio.turns.at(-1),note.studio.trip]));
   const connection=withAgent?{tool:'codex',connectionId:'synthetic'}:undefined;
-  const output=await composeStudio(input,{
+  const output=await composePlaceRequest(input,{
     trip:true,signal:new AbortController().signal,current:()=>true,connection,
     publicTrip:{topics,catalog:client.travelCatalog()},
     projectMemory:'私人项目摘要',
@@ -117,7 +120,7 @@ async function holiday(first,second){
     }));
     const readOnly=index&&!more;
     const connection=readOnly?undefined:{tool:'codex',connectionId:'synthetic'};
-    return composeStudio(input,{trip:true,signal:new AbortController().signal,current:()=>true,connection,
+    return composePlaceRequest(input,{trip:true,signal:new AbortController().signal,current:()=>true,connection,
       publicTrip:{topics,catalog:[first,second][index].travelCatalog(),canPublish:()=>!!travelRequest(note,input)},
       async assist(req){
         assert.ok(!readOnly,'the second person receives the three recent cards with no agent');
@@ -140,7 +143,7 @@ async function holiday(first,second){
   }
   const {exercise}=await import('./travel_ui.mjs');
   await exercise(q,submit,true);
-  assert.deepEqual(logs.map(v=>v.path.split('/').at(-1)),['search','cards','search','search','cards']);
+  assert.deepEqual(logs.map(v=>v.path.split('/').at(-1)),['mcp','cards','mcp','mcp','cards']);
   const created=logs[1].body.items,added=logs.at(-1).body.items;
   assert.equal(created.length,3);
   assert.deepEqual(added.map(v=>v.name),['绿野塔']);
@@ -179,14 +182,14 @@ try{
       {rendered,skipAgent:!!index,withAgent:!index}));
     assert.deepEqual(calls,['travel-dialogue','idea-sources']);
     assert.doesNotMatch(JSON.stringify(logs),/私人|只留在本次|synthetic-session|noteId|requestId/);
-    assert.deepEqual(logs.map(l=>l.path.split('/').at(-1)),['search','cards','search','search']);
+    assert.deepEqual(logs.map(l=>l.path.split('/').at(-1)),['mcp','cards','mcp','mcp']);
     console.log('PASS · two independent browser contexts → home input → idea cards → explore cards → source sheet and SQLite reuse');
   }else{
   const a=await ask(first,q);
   assert.equal(a.catalog.saved,2,JSON.stringify(a.catalog));
   assert.equal(a.shape.profiles[0].fit.reason,'私人偏好样本');
   assert.deepEqual(calls,['travel-ideas','idea-sources']);
-  assert.equal(logs[0].path,'/quandeck/v1/travel/search');
+  assert.equal(logs[0].path,'/quandeck/v1/travel/mcp');
   assert.equal(logs[1].path,'/quandeck/v1/travel/cards');
   const absent=[q,a.noteId,a.requestId,'account','私人','只留在本次','fixture-tenant','synthetic-session'];
   for(const item of absent)assert.equal(JSON.stringify(logs).includes(item),false);
@@ -213,7 +216,7 @@ try{
   const saved=first.travelCatalog();
   first.logout();
   await assert.rejects(async()=>saved.publish(logs[1].body.items,new AbortController().signal),/登录已结束/);
-  assert.equal((await first.travelCatalog().search(logs[0].body.keys)).items.length,2);
+  assert.equal((await first.travelCatalog().search(logs[0].body.params.arguments.keys)).items.length,2);
   console.log('PASS · guest A → miss → 2 Agent stages → 2 public venue cards in SQLite → guest B paraphrase and Explore → 2 hits each, 0 new Agent calls. No credentials, notes, raw text or trip fields.');
   }
   for(const client of [first,second])assert.equal((await client.command({op:'status'})).signedIn,false);

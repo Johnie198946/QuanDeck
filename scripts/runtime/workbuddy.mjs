@@ -1,4 +1,5 @@
 // Use the CLI packaged by WorkBuddy, in its own login and permission context.
+import {travelServers} from '#travel-mcp';
 import { execFile, spawn } from 'node:child_process';
 import { access, stat, mkdtemp, rm, readFile, realpath, open } from 'node:fs/promises';
 import { constants } from 'node:fs';
@@ -176,7 +177,8 @@ export function createWorkBuddyRuntime(connection, { spawnProcess = spawn, onNot
     const invocation = workBuddyInvocation(connection, [
       '--print', '--verbose', '--output-format', 'stream-json', '--input-format', 'stream-json', '--replay-user-messages', '--include-partial-messages',
       '--permission-mode', probe ? 'default' : nativeCliPermissionMode(approvalMode), resume ? '--resume' : '--session-id', sessionId,
-      ...(probe ? ['--tools', '', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', '--no-session-persistence', '--setting-sources', 'user'] : []),
+      ...(probe ? ['--tools', '', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', '--no-session-persistence', '--setting-sources', 'user'] :
+        ['--mcp-config',JSON.stringify({mcpServers:travelServers()})]),
     ]);
     const child = spawnProcess(invocation.binary, invocation.args, { cwd: connection.projectPath, shell: false, stdio: ['pipe','pipe','pipe'], env: { ...process.env, ...invocation.env } });
     let resolveReceipt, rejectReceipt;

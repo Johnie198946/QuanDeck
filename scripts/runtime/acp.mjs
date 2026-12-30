@@ -1,3 +1,4 @@
+import {acpTravelServers} from '#travel-mcp';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -16,15 +17,16 @@ export async function initializeAcp(rpc, tool, timeout) {
   if (info?.protocolVersion !== 1 || info.agentInfo?.name !== agent.name)
     throw new Error('CLI 未返回受支持的 ' + agent.label + ' ACP 协议');
   rpc.protocol = tool + '-acp';
+  rpc.httpMcp = info.agentCapabilities?.mcpCapabilities?.http === true;
   rpc.canLoadSession = info.agentCapabilities?.loadSession === true;
   rpc.turnUsage = tool === 'hermes' || info.agentCapabilities?._meta?.antigravity?.turnUsage === true;
   const version = info.agentInfo.version;
   if (typeof version === 'string' && /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(version)) rpc.cliVersion = version;
 }
 
-export async function openAcpSession(rpc, connection, sessionId, approvalMode) {
+export async function openAcpSession(rpc, connection, sessionId, approvalMode, probe=false) {
   const agent = agents.get(connection.tool);
-  const params = {cwd:connection.projectPath, mcpServers:[]};
+  const params = {cwd:connection.projectPath, mcpServers:!probe&&rpc.httpMcp?acpTravelServers():[]};
   if (sessionId && !rpc.canLoadSession) throw new Error('当前 ' + agent.label + ' 版本不支持恢复会话');
   try {
     const result = sessionId
@@ -82,7 +84,7 @@ export async function probeAntigravity(connection, initialize, options) {
         else rpc?.reject(message.id);
       },
     });
-    session = await openAcpSession(rpc,target);
+    session = await openAcpSession(rpc,target,undefined,undefined,true);
     const result = await rpc.call('session/prompt',{sessionId:session.id,prompt:[
       {type:'text',text:'Connection test from QuanDeck. Reply with exactly {"reply":"hello"}. Do not call any tools or perform other work.'},
     ]},60000);

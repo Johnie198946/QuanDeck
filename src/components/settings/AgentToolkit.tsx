@@ -3,6 +3,7 @@ import type { ToolOffer, ToolResult, ToolSnapshot, ToolTarget, ToolkitItem } fro
 import { configuredAgentIdentity } from '../../integration/configuredAgents';
 import { desktopHost } from '../../integration/desktop';
 import { useWorkdeck } from '../../state/WorkdeckContext';
+import { QuanDeckMark } from '../brand/QuanDeckLogo';
 import { AgentSelect } from '../ui/AgentSelect';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Icon } from '../ui/Icon';
@@ -14,17 +15,17 @@ import jq from '../../assets/tools/jq.svg';
 import './agent-toolkit.css';
 
 const artwork:Record<string,string>={'ego-lite':ego,ffmpeg,pandoc,jq};
-const badges:Record<string,string>={'trip-mcp':'T.', 'booking-mcp':'B.', 'ctrip-business-mcp':'携', 'agoda-partner':'a', 'tabelog-restaurant':'食'};
+const badges:Record<string,string>={'tripadvisor-mcp':'TA','trip-mcp':'T.', 'booking-mcp':'B.', 'ctrip-business-mcp':'携', 'agoda-partner':'a', 'tabelog-restaurant':'食'};
 function ToolLogo({tool}:{tool:ToolkitItem}) {
   return <span className="qd-toolkit-logo" data-tool={tool.id} aria-hidden="true">
-    {artwork[tool.id] ? <img src={artwork[tool.id]} alt="" draggable={false}/> :
+    {tool.id==='quandeck-places-mcp' ? <QuanDeckMark size={25}/> : artwork[tool.id] ? <img src={artwork[tool.id]} alt="" draggable={false}/> :
       tool.id==='ripgrep' ? <b>rg</b> : badges[tool.id] ? <i>{badges[tool.id]}</i> : <Icon name={tool.icon} size={22}/>}
   </span>;
 }
 
 const status:Record<ToolResult['stage'],string> = {
   sending:'正在发送',running:'等待回复',permission:'待你确认',checking:'本机复测中',stopping:'正在停止',
-  failed:'未通过',interrupted:'待核对',ready:'可用',user:'需你操作',stale:'待复测',unavailable:'服务暂不可用'
+  failed:'未通过',interrupted:'待核对',ready:'可用',connected:'开发工具已连接',user:'需你操作',stale:'待复测',unavailable:'服务暂不可用'
 };
 const identity=(target:ToolTarget)=>configuredAgentIdentity(target.tool,target);
 const errorText=(err:unknown)=>err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/,'') : '操作失败，请稍后再试。';
@@ -55,7 +56,7 @@ function ToolAction({choice,agents,onClose,onSubmitted}:{
     } catch(err) { setError(errorText(err));setBusy(false); }
   };
   return <ConfirmDialog title={title} className="qd-tool-confirm" confirmLabel={browser?(installing?'安装并配置':'测试并配置'):installing?(tool.remote?'连接并测试':'安装并测试'):'开始测试'}
-    text={tool.remote?(installing?'让所选 Agent 在自己的环境中配置并检查连接。授权和密钥只在 Agent 端处理。':'让所选 Agent 只检查已有连接和查询权限，不更改配置。') : installing?'Agent 会先检查现有版本，只在缺少时安装到本机。其他 Agent 也可能使用这份安装。':
+    text={tool.sessionDefault?'让所选 Agent 核对当前会话中的工具清单，不修改本机配置。':tool.remote?(installing?'让所选 Agent 在自己的环境中配置并检查连接。授权和密钥只在 Agent 端处理。':'让所选 Agent 只检查已有连接和查询权限，不更改配置。') : installing?'Agent 会先检查现有版本，只在缺少时安装到本机。其他 Agent 也可能使用这份安装。':
       (offerId?'本机已有安装。':'')+'让 Agent 运行工具，再由 QuanDeck 独立复测。不会安装或升级软件。'}
     busy={busy} error={error} confirmDisabled={!target} onConfirm={()=>void submit()} onClose={onClose}>
     {!offerId && <div className="qd-tool-agent"><span>执行 Agent</span>
@@ -162,7 +163,10 @@ export function AgentToolkit({onAgents,onPermissions,selected,setSelected}:{
         {data.tools.map(tool=>{
           const result=rows.find(r=>r.toolId===tool.id);
           const running=data.active.includes(tool.id), mine=running && result && !result.finishedAt && result.stage!=='interrupted';
-          const state=running&&!mine?'其他 Agent 正在处理':result?(tool.remote&&result.stage==='ready'?'Agent 已验证':status[result.stage]):tool.existingOnly?'需授权连接':tool.present?'待测试':'';
+          const initial=tool.sessionDefault?
+            (target?.tool==='dsh'?'由 Agent 配置':['hermes','antigravity'].includes(target?.tool??'')?'支持 HTTP 时自动配置':'随会话自动配置'):
+            tool.existingOnly?'需授权连接':tool.present?'待测试':'';
+          const state=running&&!mine?'其他 Agent 正在处理':result?(tool.remote&&result.stage==='ready'?'Agent 已验证':status[result.stage]):initial;
           const install=!tool.present && !tool.existingOnly && !(tool.remote && (result?.stage==='ready'||result?.stage==='stale'||result?.stage==='unavailable')) &&
             result?.stage!=='user' && result?.stage!=='interrupted';
           const open=()=>{if(target)setChoice({target,tool,action:install?'install':'test'});};

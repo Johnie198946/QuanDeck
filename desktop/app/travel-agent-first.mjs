@@ -2,6 +2,7 @@ import {recalled} from './travel-catalog.mjs';
 import {discoverPlaces,searchPlaces} from './travel-outline.mjs';
 import {publicationCards} from './travel-recommendations.mjs';
 import {lookupStops} from './travel-search.mjs';
+import {readPlaceGroups} from './travel-place-groups.mjs';
 import {placeCommands} from './travel-place-command.mjs';
 import {TravelPageTimeout} from './online-client.mjs';
 import {areaOf,atlasLabel,broad,normalizeScope,publicAreas,samePrefecturalStop,stopName} from './travel-query.mjs';
@@ -30,7 +31,7 @@ function matches(a,b){
 
 // Join by a unique public name AND area, never array position. Keep the
 // identity already shown or saved. Only the vetted row supplies evidence.
-export function supplementPlaces(result,batch,{onlyStops=false,cloudFirst=false,eligible}={}){
+export function supplementPlaces(result,batch,{onlyStops=false,cloudFirst=false,keepOrder=false,eligible}={}){
   const shape=result.shape,cloud=batch.shape;
   const used=new Set(),ids=new Map(),places=[],profiles=[];
   const add=(row,profile)=>{places.push(row);profiles.push(profile)};
@@ -59,10 +60,18 @@ export function supplementPlaces(result,batch,{onlyStops=false,cloudFirst=false,
     take(verified,cloudFirst?undefined:row,profile?.fit);
   }
   if(!onlyStops)for(const row of cloud.places){
-    if(places.length>=36)break;
+    if(!keepOrder&&places.length>=36)break;
     if(!used.has(row[0]))take(row);
   }
   if(!used.size)return 0;
+  if(keepOrder&&cloudFirst){
+    // Once visible, a card keeps both its ordinal and its provider reference.
+    const order=new Map(cloud.places.map(([id],i)=>[id,i]));
+    const pairs=places.map((row,i)=>({row,profile:profiles[i]}));
+    pairs.sort((a,b)=>(order.get(a.row[0])??Infinity)-(order.get(b.row[0])??Infinity));
+    places.splice(0,places.length,...pairs.slice(0,36).map(p=>p.row));
+    profiles.splice(0,profiles.length,...pairs.slice(0,36).map(p=>p.profile));
+  }
   // Existing plan sources may also be called venueRef1. Remap incoming
   // references only; old rows, visit ids and locked times remain unchanged.
   const refs=new Map(),taken=new Set(shape.sources.map(s=>s[0]));
@@ -220,7 +229,7 @@ function introductoryArea(text,decision){
   if(target&&target===atlasLabel(decision)&&target===areaOf(text))return target;
 }
 
-export async function agentFirst(input,options,generate){
+export async function agentFirst(input,options,generate,web=false){
   const {signal,discovery,route,publicTrip}=options;
   signal.throwIfAborted();
   if(!options.current(input.noteId,input.revision,true))throw Error('旅行条件已更新，请按最新条件继续。');
@@ -229,13 +238,25 @@ export async function agentFirst(input,options,generate){
   const guide=[route?.days&&'如果本轮在排路线，按本趟 '+route.days+' 天给出顺序，地点卡用 D1、D2 等对应每一天。',
     discovery?.more&&'延续上一轮问题「'+discovery.question+'」，避开已有地点。'].filter(Boolean).join('\n');
   let decision,page,extra,publication=false,visible=false,finished=false,closed=false;
+  let grouped=false,agentResult;
+  function previewBatch(value){
+    if(closed||signal.aborted||!options.current(input.noteId,input.revision)||!value?.shape)return;
+    if(agentResult){
+      const preview=structuredClone(agentResult);
+      supplementPlaces(preview,structuredClone(value),{cloudFirst:visible,keepOrder:grouped&&visible});
+      show(input,options,{text:preview.shape.answer,preview});
+    }else{
+      show(input,options,{preview:{...structuredClone(value),coverOnly:true,catalog:{...value.catalog,ready:true}}});
+      visible=true;
+    }
+  }
   // An area is a consistency check, not authority to invent a search. Only
   // a complete decision from the Agent may start the parallel lookup.
   function decide(next){
     if(finished||decision||signal.aborted)return;
     decision=next;
     show(input,options,{stage:'searching',travelStep:'understood'});
-    if(next.kind!=='places')return;
+    if(next.kind!=='places'||web&&!next.instruction)return;
     const choice=next.instruction&&commands.resolve(next.instruction);
     if(next.instruction&&!choice){
       // An invalid command cannot authorize a second, implicit name read.
@@ -249,12 +270,17 @@ export async function agentFirst(input,options,generate){
     page=optionalRead(signal,async(stop,started)=>{
       let sent=false;
       const onLookup=()=>{
+        if(sent)return;
         sent=true;
         started();
         show(input,options,{stage:'searching',travelStep:'matching',update:'正在匹配云端地点'});
       };
       // A typed request is complete. Never reinterpret the prose, or
       // substitute an inn list for a requested activity or an empty page.
+      if(choice?.groups){
+        grouped=true;
+        return readPlaceGroups(input,scope,choice,options.recommendationCatalog,stop,onLookup,previewBatch);
+      }
       if(choice&&!choice.publication)return searchPlaces(input,{...scope,onLookup,choice},stop);
       const initial=!discovery?.more&&introductoryArea(q,next.area);
       const hit=!choice&&scope&&await searchPlaces(input,{...scope,onLookup,initial},stop);
@@ -273,14 +299,12 @@ export async function agentFirst(input,options,generate){
     page.pending.then(({value})=>{
       if(closed||!page.active||signal.aborted||!options.current(input.noteId,input.revision))return;
       show(input,options,{stage:finished?'checking':'searching',travelStep:'received',update:undefined});
-      if(finished||!value?.shape)return;
-      show(input,options,{preview:{...structuredClone(value),coverOnly:true,catalog:{...value.catalog,ready:true}}});
-      visible=true;
+      if(!finished&&!grouped)previewBatch(value);
     }).catch(()=>{ /* A closed renderer cannot accept another preview. */ });
   }
   try{
     let result;
-    try{result=await generate(input,{...options,catalogJob:{agentFirst:true,commands:commands.guide,guide,decide}})}
+    try{result=await generate(input,{...options,catalogJob:{agentFirst:true,web,commands:commands.guide,guide,decide}})}
     catch(error){
       signal.throwIfAborted();
       if(!page?.active)throw error;
@@ -299,7 +323,8 @@ export async function agentFirst(input,options,generate){
     const outline=itinerary&&agentOutline(shape,route?.days);
     if(outline)result.catalog={reused:0,saved:0,outline};
     const actionable=!!shape.places.length;
-    const mayMatch=!!(discovery||route||publicTrip)&&!discovery?.more;
+    const mayMatch=!web&&!!(discovery||route||publicTrip)&&!discovery?.more;
+    if(grouped)agentResult=result;
     // Without a decision stream a bound list is still an Agent choice.
     // Never start a speculative lookup from just the question or a delta.
     if(!visible&&(page?.active||mayMatch&&(actionable||itinerary))){
@@ -313,7 +338,7 @@ export async function agentFirst(input,options,generate){
     signal.throwIfAborted();
     if(!options.current(input.noteId,input.revision))throw Error('旅行条件已更新，请按最新条件继续。');
     let status=pageStatus;
-    let reused=value?.shape?supplementPlaces(result,value,{cloudFirst:visible}):0;
+    let reused=value?.shape?supplementPlaces(result,value,{cloudFirst:visible,keepOrder:grouped&&visible}):0;
     // A region or publication page answers a different question from an
     // exact lookup. Even a successful page can miss some or all of the
     // Agent's picks. Only bind missing rows, inside the same final budget.

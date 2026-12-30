@@ -8,10 +8,14 @@ const reply=n=>Response.json({items:[{n}]});
 function stall(){
   const sent=[];
   const client=createOnlineClient({fetcher(url,{body,signal,headers}){
-    assert.equal(url,'https://www.t-react.com/quandeck/v1/travel/search');
+    assert.equal(url,'https://www.t-react.com/quandeck/v1/travel/mcp');
     assert(!headers.Authorization);
     const {resolve,promise}=Promise.withResolvers();
-    sent.push({body:JSON.parse(body),signal,resolve});
+    const rpc=JSON.parse(body);
+    sent.push({body:rpc.params.arguments,signal,resolve:async res=>{
+      resolve(res.ok?Response.json({jsonrpc:'2.0',id:rpc.id,result:{
+        resultType:'complete',content:[],isError:false,structuredContent:await res.json()}}):res);
+    }});
     return promise;
   }});
   return {client,sent};

@@ -363,7 +363,7 @@ test('a cold follow-up recovers a slow or incomplete account read before resumin
       const result=await f.ask('follow-up');
       assert.equal(result.noteConversation,'resumed');
       assert.equal(result.sourceSessionId,initialNoteThreads[0][1].sourceSessionId);
-      assert.deepEqual(calls.slice(0,3),['account/read','account/read','thread/resume']);
+      assert.deepEqual(calls.slice(0,4),['account/read','account/read','config/read','thread/resume']);
       assert.equal(timeouts.length,2);
       assert.ok(Math.max(...timeouts)>3000&&timeouts[0]+timeouts[1]<=12000);
       assert.equal(f.turns.length,1);

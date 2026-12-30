@@ -5,12 +5,29 @@ import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import {advisorService,placeService} from './travel-mcp.mjs';
 import {missingTripMcp,tripSetup} from './trip-mcp.mjs';
 
 const run = promisify(execFile);
 // Travel connections belong to the selected agent. This catalogue contains
 // public setup instructions, never an MCP transport, tokens or API clients.
 const travelConnections = [
+  {
+    id:'quandeck-places-mcp', name:'QuanDeck 云库 MCP', names:/quandeck[_ -]places|quandeck 云库 mcp/iu,
+    summary:'按地区和主题查询公开地点、餐厅与景点资料', icon:'search',
+    url:placeService, sessionDefault:true, existingOnly:true, capability:'PLACES',
+    check:'核对地点搜索和分页读取工具',
+    note:'支持的 Agent 在会话初始化时连接。只读公开地点，不传笔记、账号或私人位置。',
+    setup:'核对当前会话中 '+placeService+' 的 search_places（area、topics）与 read_place_page（keys）。只读，禁止写入或上传。'
+  },
+  {
+    id:'tripadvisor-mcp', name:'Tripadvisor MCP', names:/tripadvisor[- _]?mcp|quandeck_tripadvisor/iu,
+    summary:'Terra 接口查询，商户与景点数据需合作方授权', icon:'search',
+    url:advisorService, sessionDefault:true, existingOnly:true, capability:'TERRA',
+    check:'核对官方开发者 MCP 的接口清单和参数',
+    note:'支持的 Agent 在会话初始化时连接。测试仅确认开发者工具可用。实际地点查询须另有合作方权限。',
+    setup:'核对当前会话中 '+advisorService+' 的 list-endpoints（title）、get-endpoint（path、method）与 execute-request（harRequest）。不调用 execute-request，不提交密钥，不查地点，不报告已获数据权限。'
+  },
   {
     id:'trip-mcp', name:'Trip.com', names:/trip(?:\.com)?[- ]?mcp|trip-mcp-server/iu,
     summary:'酒店与机票 · 官方 MCP，缓存价仅供参考', icon:'search',
@@ -120,6 +137,7 @@ export function reportedMissing(text) {
     if (/(?:没有|缺少|未配置|未安装|找不到)(?:可用的?)?(?:网页|网页浏览|浏览器|联网搜索)(?:工具|能力)|\bno (?:web browsing|browser|web search) tools? (?:available|installed)\b/iu.test(line)) return tools[0];
     if (/https?:\/\//iu.test(line)) continue;
     for (const tool of tools) {
+      if(tool.sessionDefault)continue;
       if(tool.id==='trip-mcp'){
         if(missingTripMcp(line))return tool;
         continue;

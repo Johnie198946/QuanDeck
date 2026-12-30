@@ -9,7 +9,7 @@ const vocabulary=[...filters].map(([id,name])=>id+'='+name).join('，');
 function permittedAreas(scope){
   const q=scope?.question;
   if(typeof q!=='string'||q.length<2||q.length>110||
-    /[\r\n@]|https?:|个人资料|密码|验证码|密钥|电话|住址|我家|[0-9]{7}|不要|不想去|不去|别去|排除|避开|除了|禁止|不推荐/iu.test(q))return [];
+    /[\r\n@]|https?:|个人资料|密码|验证码|密钥|电话|住址|我家|[0-9]{7}|只记|仅记|记下就好|只保存|不用推荐|无需推荐|不要|不想去|不去|别去|排除|避开|除了|禁止|不推荐/iu.test(q))return [];
   const cities=queryAreas(normalizeScope(q));
   if(cities.length)return cities.length<=4?cities:[];
   // Inherit only a recognised local follow-up. An unknown destination
@@ -29,9 +29,18 @@ export function placeCommands(scope){
       '例如 [[qd:places.v1|'+permitted[0]+'|all]]。问某个季节有什么好玩的用 all，明确只想赏樱才用 sakura。没有花期或实时数据。条件无法准确表达时用 [[qd:picks]]。可用代码为 '+vocabulary+'。':
       '本轮没有可用地区，给出具体地点时用 [[qd:picks]]。',
     japan.length&&'在'+japan.join('、')+'查具体温泉旅馆或餐厅可分别单用 inn 或 dining。单选一个地区。看温泉风景或泡汤用 onsen，不查旅馆。',
+    !scope?.more&&permitted.length>0&&'想看同一地区多类地点时用 [[qd:places.v2|地区|主题+主题]]，加号表示分开查、各取候选。选一个地区和两至四个不同主题。吃喝玩乐可用 [[qd:places.v2|'+permitted[0]+'|all+food'+(japan.includes(permitted[0])?'+dining':'')+']]。只记下、排除项和来源限制按原话执行。',
     '标记中不得放原话、私人信息、坐标、网址或检索键。'
   ].filter(Boolean).join('\n');
-  function resolve({areas,terms}){
+  function resolve({areas,terms,parallel}){
+    if(parallel){
+      const parts=terms.split('+');
+      if(scope?.more||!permitted.includes(areas)||parts.length<2||parts.length>4||
+        new Set(parts).size!==parts.length||parts.some(term=>!/^[a-z]+$/.test(term)))return;
+      const groups=parts.map(term=>resolve({areas,terms:term}));
+      if(groups.every(Boolean))return {city:areas,groups};
+      return;
+    }
     if(japan.includes(areas)&&['inn','dining'].includes(terms))
       return {city:areas,publication:terms==='inn'?'温泉':'餐厅'};
     const cities=areas.split('、');

@@ -1,8 +1,10 @@
+import {placeHeaders,placeRequest,placeResult,placeService} from './travel-mcp.mjs';
 import {createPlaceReads} from './online-place-reads.mjs';
 import {randomUUID} from 'node:crypto';
 import {createMaterialSession,maxBytes} from './online-materials.mjs';
 
 const platform='https://www.t-react.com', base='/quandeck/v1';
+const places=new URL(placeService).pathname;
 const invalid=()=>Error('在线服务未返回有效结果，请稍后重试。');
 const signedOut=()=>Error('本次登录已结束，请重新登录。');
 const errors={
@@ -93,7 +95,8 @@ export function createOnlineClient({devices,dialogs,project,openExternal,fetcher
       if(state!==session || state.controller.signal.aborted)throw signedOut();
     }
     async function request(path,{method='GET',body,revision,anonymous=false,signal,firstPage}={},limit=384*1024) {
-      const headers={Accept:'application/json'};
+      const isPlaceRead=anonymous&&method==='POST'&&path===places;
+      const headers=isPlaceRead?{...placeHeaders}:{Accept:'application/json'};
       if(!anonymous) {
         if(!state.token)throw signedOut();
         headers.Authorization='Bearer '+state.token;
@@ -109,7 +112,7 @@ export function createOnlineClient({devices,dialogs,project,openExternal,fetcher
           const init={method,body:payload,headers,cache:'no-store',credentials:'omit',
             referrerPolicy:'no-referrer',redirect:'error',
             signal:AbortSignal.any([state.controller.signal,signal??AbortSignal.timeout(transfer?90000:16000)])};
-          response=anonymous&&path===base+'/travel/search'&&method==='POST'?
+          response=isPlaceRead?
             await state.reads.fetch(fetcher,platform+path,init,firstPage):
             await fetcher(platform+path,init);
           if(response.ok) data=await limited(response,limit);
@@ -148,10 +151,20 @@ export function createOnlineClient({devices,dialogs,project,openExternal,fetcher
     return {
       async search(keys,signal,page=0){
         active();
-        const body={keys:[...keys],...page&&{page}};
-        return reads.read(body,signal,stop=>request(base+'/travel/search',{
-          method:'POST',body,signal:stop,anonymous:true,firstPage:!page&&!!signal
-        }));
+        if(!Array.isArray(keys)||!keys.length||keys.length>4||new Set(keys).size!==keys.length||
+          keys.some(k=>typeof k!=='string'||!/^[a-f0-9]{64}$/.test(k))||
+          !Number.isInteger(page)||page<0||page>31)throw invalid();
+        const args={keys:[...keys],...page&&{page}};
+        // Share by public query. Allocate exactly one RPC id per physical job.
+        return reads.read(args,signal,async stop=>{
+          const id=randomUUID();
+          const reply=await request(places,{
+            method:'POST',body:placeRequest(id,args),signal:stop,anonymous:true,firstPage:!page&&!!signal
+          },512*1024);
+          const data=placeResult(reply,id,args.keys.length);
+          if(!data)throw invalid();
+          return data;
+        });
       },
       publish:(items,signal)=>post('cards',{items},signal),
       saveVenue:(venue,signal)=>post('cards',{venue},signal),

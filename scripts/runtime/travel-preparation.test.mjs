@@ -3,6 +3,11 @@ import {existsSync} from 'node:fs';
 import test from 'node:test';
 import {createSystemAssistant} from './system-assistance.mjs';
 
+const config={
+  'mcp_servers.quandeck_places':{url:'https://www.t-react.com/quandeck/v1/travel/mcp',required:false,startup_timeout_sec:2},
+  'mcp_servers.quandeck_tripadvisor':{url:'https://docs.terra.tripadvisor.com/mcp',required:false,startup_timeout_sec:2},
+};
+
 const idea=(requestId,channel='travel-ideas')=>({
   requestId,connectionId:'current',tool:'codex',kind:'note-question',agentRelay:true,
   noteThread:{noteId:'trip',selectionSession:true,channel},projectId:'personal-knowledge',
@@ -29,7 +34,7 @@ function fixture({pause,failFirst=false,current,burst,catalog}={}){
             return {thread:{id},model:nativeModel,reasoningEffort:current,...catalog&&{modelProvider:'openai'}};
           }
           if(method==='model/list'&&catalog)return {data:catalog};
-          if(method==='config/read'&&catalog)return {config:{}};
+          if(method==='config/read')return {config:{}};
           if(method==='account/read'&&catalog)return {account:{type:'chatgpt'}};
           if(method==='turn/start'){
             for(const delta of burst?.chunks??['首选'])options.onNotification('item/agentMessage/delta',{threadId:id,itemId:'one',delta});
@@ -84,7 +89,7 @@ test('selecting a presentation leaves the prepared trip available and the Agent 
     assert.equal(f.clients.length,3);
     for(const [i,c] of f.clients.entries()){
       const start=c.calls.find(v=>v.method==='thread/start').params;
-      assert.deepEqual(start,{cwd:c.cwd,...i!==2&&{ephemeral:true}});
+      assert.deepEqual(start,{cwd:c.cwd,config,...i!==2&&{ephemeral:true}});
       const turns=c.calls.filter(v=>v.method==='turn/start');
       assert.equal(turns.length,1);
       assert.deepEqual(Object.keys(turns[0].params).sort(),['input','threadId']);
@@ -107,10 +112,10 @@ test('all travel channels inherit the source model and reasoning, with no model 
       }
       assert.equal(f.clients.length,requests.length);
       for(const [i,client] of f.clients.entries()){
-        assert.deepEqual(client.calls.map(c=>c.method),['thread/start','turn/start']);
+        assert.deepEqual(client.calls.map(c=>c.method),['config/read','thread/start','turn/start']);
         const fast=['travel-ideas','itinerary-draft'].includes(requests[i].noteThread.channel);
-        assert.deepEqual(client.calls[0].params,{cwd:client.cwd,...fast&&{ephemeral:true}});
-        assert.deepEqual(client.calls[1].params,{threadId:client.id,input:[{type:'text',text:requests[i].prompt}]});
+        assert.deepEqual(client.calls[1].params,{cwd:client.cwd,config,...fast&&{ephemeral:true}});
+        assert.deepEqual(client.calls[2].params,{threadId:client.id,input:[{type:'text',text:requests[i].prompt}]});
         assert.equal(client.options.configOverrides,undefined);
       }
     }finally{await f.shutdown()}
@@ -144,8 +149,8 @@ test('an empty warmup never sends the draft and only one matching recommendation
     const [idle]=f.clients;
     assert.equal(f.clients.length,1);
     assert.equal(idle.closed,false);
-    assert.deepEqual(idle.calls.map(c=>c.method),['thread/start']);
-    assert.deepEqual(idle.calls.at(-1).params,{cwd:idle.cwd,ephemeral:true});
+    assert.deepEqual(idle.calls.map(c=>c.method),['config/read','thread/start']);
+    assert.deepEqual(idle.calls.at(-1).params,{cwd:idle.cwd,ephemeral:true,config});
     assert.doesNotMatch(JSON.stringify(idle.calls),/山顶花园|首选/);
     assert.equal(idle.options.configOverrides,undefined);
     const background=await f.assist(idea('sources','idea-sources'));
@@ -203,7 +208,7 @@ test('a prepared thread sends exactly once without fetching the model catalog',a
   const catalog=[{model:'chosen'}],f=fixture({catalog});
   try{
     await f.prepareTravelIdeas('current');
-    assert.deepEqual(f.clients[0].calls.map(c=>c.method),['thread/start']);
+    assert.deepEqual(f.clients[0].calls.map(c=>c.method),['config/read','thread/start']);
     catalog[0].model='other';
     await f.assist(idea('unavailable'));
     assert.equal(f.turns().length,1);
@@ -243,14 +248,14 @@ test('itinerary drafts consume an unused thread once, opening a separate session
     assert.equal(f.turns().length,0);
     await f.assist(idea('day1','itinerary-draft'));
     assert.equal(f.clients.length,1);
-    assert.deepEqual(idle.calls.map(c=>c.method),['thread/start','turn/start']);
-    assert.deepEqual(idle.calls[0].params,{cwd:idle.cwd,ephemeral:true});
-    assert.equal(idle.calls[1].params.threadId,idle.id);
+    assert.deepEqual(idle.calls.map(c=>c.method),['config/read','thread/start','turn/start']);
+    assert.deepEqual(idle.calls[1].params,{cwd:idle.cwd,ephemeral:true,config});
+    assert.equal(idle.calls[2].params.threadId,idle.id);
     await f.assist(idea('next','itinerary-draft'));
     await f.assist(idea('price','itinerary-check'));
     assert.equal(f.turns().length,3);
     for(const client of f.clients){
-      assert.equal(client.calls.filter(c=>c.method==='thread/start').at(-1).params.config,undefined);
+      assert.deepEqual(client.calls.filter(c=>c.method==='thread/start').at(-1).params.config,config);
       assert.equal(client.calls.some(c=>c.method==='thread/resume'),false);
     }
     for(const {params} of f.turns()){

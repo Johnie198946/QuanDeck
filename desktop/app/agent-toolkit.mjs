@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import {matchesTravelServer} from './travel-mcp.mjs';
 import {hasTripFlights,tripServicePaused} from './trip-mcp.mjs';
 import { tools, locateTool, verifyTool, reportedMissing, toolRequest, parseFeedback } from './agent-tool-library.mjs';
 
@@ -14,8 +15,8 @@ const feedback = {
 const active = new Set(['sending','running','permission','checking','stopping']);
 const staleRemote=(row,now)=>row.stamp!=='agent:'+row.toolId+':1'||!row.finishedAt||now-row.finishedAt>=86400000;
 const scope = (target, toolId) => JSON.stringify([target.agentId,target.connectionId,toolId]);
-function publicTool({id,name,summary,icon,url,check,note,remote,existingOnly}, found) {
-  return {id,name,summary,icon,url,check,note,present:!!found,...(remote?{remote:true,existingOnly:!!existingOnly}:{})};
+function publicTool({id,name,summary,icon,url,check,note,remote,existingOnly,sessionDefault}, found) {
+  return {id,name,summary,icon,url,check,note,present:!!found,...sessionDefault&&{sessionDefault:true},...(remote?{remote:true,existingOnly:!!existingOnly}:{})};
 }
 
 export function createAgentToolkit({runtime,store,profiles,connections,notify,configureBrowser,locate=locateTool,verify=verifyTool,
@@ -164,16 +165,21 @@ export function createAgentToolkit({runtime,store,profiles,connections,notify,co
         'Agent 未确认可用的查询工具。请检查授权和工具列表，再重新测试。');
       if (![job.tool.capability,...job.tool.alternatives||[]].includes(result.version))
         return settle(job,'failed','源端回执与请求的查询能力不符，请重新测试。');
-      if (job.tool.id==='trip-mcp' && job.target.tool==='codex') {
+      if ((job.tool.id==='trip-mcp'||job.tool.sessionDefault) && job.target.tool==='codex') {
         job.stage('checking');
         try {
-          const native=await runtime.hasToolkitMcp(job.runId,job.dispatchId,hasTripFlights);
+          const matches=job.tool.sessionDefault?server=>matchesTravelServer(job.tool.id,server):hasTripFlights;
+          const native=await runtime.hasToolkitMcp(job.runId,job.dispatchId,matches);
           if(!targetFor(job.target))return settle(job,'failed','Agent 连接已更改，请重新测试。');
-          if(!native)return settle(job,'user','请在源 Agent 中确认 Trip.com 连接已生效，再重新测试。');
+          if(!native)return settle(job,'user','请在源 Agent 中确认 '+job.tool.name+' 连接已生效，再重新测试。');
         } catch {
           return settle(job,'user','无法核对当前 Agent 的工具清单，请确认连接后重新测试。');
         }
       }
+      if(job.tool.id==='tripadvisor-mcp')return settle(job,'connected',
+        '已核对 Terra 开发者工具。尚未验证合作方地点数据权限。',{stamp:'agent:'+job.tool.id+':1'});
+      if(job.tool.id==='quandeck-places-mcp')return settle(job,'ready',
+        'Agent 已核对公开地点检索和分页工具。',{version:'只读',stamp:'agent:'+job.tool.id+':1'});
       const label={'HOTELS+FLIGHTS':'酒店与机票',STAYS:'住宿',FLIGHTS:'机票',DINING:'餐厅'}[result.version];
       return settle(job,'ready','Agent 已核对'+label+'查询工具。实际价格和供应情况在查询时确认。',
         {version:label,stamp:'agent:'+job.tool.id+':1'});
@@ -228,7 +234,7 @@ export function createAgentToolkit({runtime,store,profiles,connections,notify,co
       for (const row of results.values()) {
         if (!agents.some(p=>scope(p,row.toolId)===scope(row,row.toolId))) continue;
         const {stamp,...record}=row;
-        if (row.stage==='ready') {
+        if (row.stage==='ready'||row.stage==='connected') {
           const tool=tools.find(t=>t.id===row.toolId);
           if (tool?.remote) {
             if (staleRemote(row,now())) {

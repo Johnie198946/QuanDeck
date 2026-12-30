@@ -41,6 +41,7 @@ function transport(t,onStart,onSteer){
     const actions={emit,item,finish,request:h.onRequest};
     const rpc={close:async()=>{},call:async(method,params)=>{
       calls.push({method,params});
+      if(method==='config/read')return {config:{}};
       if(method==='thread/start'||method==='thread/resume'){
         threadId=params.threadId??randomUUID();
         return {thread:{id:threadId}};
@@ -96,8 +97,9 @@ test('two sets of native questions steer one turn, followed by scoped resume for
   assert.equal(result.shape.answer,'适合边走边看雪。');
   assert.equal(result.stats.length,1);
   assert.equal(result.stats[0].policy,'agent-defaults');
-  assert.deepEqual(wire.calls.map(c=>c.method),['thread/start','turn/start','turn/steer','turn/steer']);
-  const turn=wire.calls[1].params;
+  assert.deepEqual(wire.calls.map(c=>c.method),['config/read','thread/start','turn/start','turn/steer','turn/steer']);
+  assert.deepEqual(Object.keys(wire.calls[1].params.config).sort(),['mcp_servers.quandeck_places','mcp_servers.quandeck_tripadvisor']);
+  const turn=wire.calls[2].params;
   assert.ok(turn.input[0].text.startsWith(first.question));
   assert.match(turn.input[0].text,/首轮直接给一组具体/);
   assert.match(turn.input[0].text,/优先用你可用的交互提问功能/);
@@ -106,8 +108,8 @@ test('two sets of native questions steer one turn, followed by scoped resume for
   assert.match(turn.input[0].text,/先结合上下文判断意图/);
   assert.equal(turn.outputSchema,undefined);
   assert.equal(turn.sandboxPolicy,undefined);
-  assert.match(wire.calls[2].params.input[0].text,/自然和温泉/);
-  assert.doesNotMatch(wire.calls[2].params.input[0].text,/什么时候/);
+  assert.match(wire.calls[3].params.input[0].text,/自然和温泉/);
+  assert.doesNotMatch(wire.calls[3].params.input[0].text,/什么时候/);
   const next=await composeStudio(query({mode:'consult',question:'还有更近的吗？'}),deps);
   assert.equal(next.stats[0].conversation,'resumed');
   assert.equal(wire.calls.at(-1).params.threadId,turn.threadId);
@@ -130,7 +132,7 @@ test('source RPC questions retain IDs, use the original request, and omit secret
   assert.deepEqual(result.answers,[{question:'从哪出发？',answer:'北港'}]);
   assert.ok(!JSON.stringify(result).includes('hidden'));
   assert.deepEqual(wire.rejects,[]);
-  assert.equal(wire.calls.length,2);
+  assert.deepEqual(wire.calls.map(c=>c.method),['config/read','thread/start','turn/start']);
 });
 
 test('a travel form accepts partial input or an explicit skip without inventing user statements',async t=>{
@@ -199,10 +201,10 @@ test('a completed reply retains unanswered async choices for the next user messa
   assert.deepEqual(JSON.parse(JSON.stringify(result.followUp)).questions[1].options.map(o=>o.label),['自然和温泉','逛街']);
   resolve({answers:{q0:{answers:[]},q1:{answers:['逛街']}}});
   await new Promise(setImmediate);
-  assert.deepEqual(wire.calls.map(c=>c.method),['thread/start','turn/start']);
+  assert.deepEqual(wire.calls.map(c=>c.method),['config/read','thread/start','turn/start']);
   const next=await composeStudio(query({mode:'consult',question:'第 2 题选自然和温泉'}),deps);
   assert.equal(next.stats[0].conversation,'resumed');
-  assert.equal(wire.calls.at(-1).params.threadId,wire.calls[1].params.threadId);
+  assert.equal(wire.calls.at(-1).params.threadId,wire.calls[2].params.threadId);
   assert.equal(wire.calls.filter(c=>c.method==='turn/start').length,2);
   assert.equal(next.followUp,undefined);
 });
@@ -249,7 +251,7 @@ test('explicitly skipped async choices stay skipped when the provider finishes',
   const result=await composeStudio(query(),options({assist:wire.assist,askAgentPermission:async()=>({answers:{q0:{answers:[]},q1:{answers:[]}}})}));
   assert.equal(result.followUp,undefined);
   assert.equal(result.answers,undefined);
-  assert.equal(wire.calls.length,2);
+  assert.deepEqual(wire.calls.map(c=>c.method),['config/read','thread/start','turn/start']);
 });
 
 test('ignore invalid or forged form data',()=>{
@@ -672,8 +674,8 @@ test('partial catalog results appear before questions, and only missing regions 
   assert.equal(result.shape.answer,ordinary);
   assert.equal(result.catalog.reused,1);
   assert.equal(result.shape.places[0][1],'临河古塔');
-  assert.match(wire.calls[1].params.input[0].text,/尚缺大城/);
-  assert.equal(wire.calls.length,2);
+  assert.match(wire.calls[2].params.input[0].text,/尚缺大城/);
+  assert.deepEqual(wire.calls.map(c=>c.method),['config/read','thread/start','turn/start']);
 });
 
 test('source-only cards use only their cited page, without extra calls or a fake photo',async t=>{
@@ -683,7 +685,7 @@ test('source-only cards use only their cited page, without extra calls or a fake
   const pages=[];
   const result=await composeStudio(query({question:city+'，请上官网核实'}),options({assist:wire.assist,page:async value=>{pages.push(value);return article}}));
   assert.deepEqual(pages,[page]);
-  assert.equal(wire.calls.length,2);
+  assert.deepEqual(wire.calls.map(c=>c.method),['config/read','thread/start','turn/start']);
   assert.equal(result.shape.profiles[0].photoLinks[0].url,photo[0]);
   assert.deepEqual(result.shape.profiles[0].photos,[]);
 });

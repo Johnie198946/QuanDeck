@@ -1,6 +1,7 @@
 import { acpAgent } from './acp.mjs';
 import { createNativeConversations } from './native-conversations.mjs';
 import { createCodexConversations, confirmCodexAccount } from './codex-conversations.mjs';
+import {travelServers} from '#travel-mcp';
 import { openCodexThread } from './codex-approval-mode.mjs';
 import { claudePermissionOptions, verifyNativeMode } from './agent-approval-settings.mjs';
 import { providerQuestions, providerAnswer, asyncQuestions, asyncAnswers, openFollowUp, codexQuestionConfig } from './agent-questions.mjs';
@@ -763,7 +764,7 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
         query = sdk.query({ prompt, options: {
           cwd, pathToClaudeCodeExecutable: executable, ...(resumeId ? {resume:resumeId} : {sessionId:randomUUID()}), persistSession:!!chatKey,
           ...(relay ? {
-            settingSources:['user','project','local'],
+            settingSources:['user','project','local'],mcpServers:travelServers(),
             ...(approvalMode && claudePermissionOptions(approvalMode)),
             canUseTool:async (name,args,options) => {
               if(name==='AskUserQuestion'){
@@ -1058,11 +1059,12 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
         if (quickIdeas || presentation || dayDraft) return startTravelSession(rpc,cwd,approvalMode);
         if(codexEntry?.session && resumeId===codexEntry.threadId)
           return {threadId:resumeId,...codexSessionModel(codexEntry.session)};
-        const config=dialogue&&askAgentPermission&&pooledCodex?await codexQuestionConfig(rpc,cwd):undefined;
+        const settings=rpc.call('config/read',{includeLayers:false,cwd},900).catch(()=>null);
+        const config=dialogue&&askAgentPermission&&pooledCodex?await codexQuestionConfig(rpc,cwd,settings):undefined;
         abort.signal.throwIfAborted();
         const session = await openCodexThread(rpc,resumeId ? 'thread/resume' : 'thread/start',{
           cwd,...config&&{config},...(resumeId && {threadId:resumeId}),...(files && {dynamicTools:files.tools}),
-        },approvalMode);
+        },approvalMode,settings);
         const threadId = session.thread?.id;
         if (!threadId || (resumeId && threadId!==resumeId)) throw error('SYSTEM_RECEIPT_INVALID','未恢复当前 Agent 会话。');
         if(legacyDirect && resumeId && (session.cwd??session.thread.cwd)!==cwd)

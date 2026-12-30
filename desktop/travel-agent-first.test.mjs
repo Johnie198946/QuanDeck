@@ -542,3 +542,127 @@ test('a provider can emit an intent as a split prefix without leaking control te
   assert.deepEqual(events.filter(e=>e.travelStep).map(e=>e.travelStep),['understood','matching','received']);
   assert(!events.some(e=>e.update?.includes('[[qd:')||e.text?.includes('[[qd:')));
 });
+
+const kyoto='我想去京都，帮我推荐吃喝玩乐';
+const combined='[[qd:places.v2|京都|all+food+dining]]\n';
+const kyotoAll=travelTopics('京都旅行攻略')[0].key;
+const kyotoFood=filterKey({city:'京都',labels:['food']});
+const groups=(question,search,progress)=>({
+  discovery:{question,area:'日本',catalog:{search}},
+  recommendationCatalog:createRecommendationCatalog(()=>({search})),progress,
+});
+
+test('Kyoto food, dinner and sights start together, emit independent snapshots, and preserve chosen IDs and source references',async()=>{
+  const slow=Promise.withResolvers(),hold=Promise.withResolvers(),events=[],sent=[];
+  const read=async(keys,stop)=>{
+    sent.push(keys);
+    if(keys.length===4)return {items:batches.flat()};
+    if(keys[0]===kyotoFood)throw Error('one group refused');
+    await slow.promise;
+    return fixtureCatalog.search(keys,stop);
+  };
+  const answer='清水寺先看舞台。';
+  const pending=composeStudio(input({question:kyoto}),options(async(req,progress)=>{
+    assert.match(req.prompt,/places\.v2\|京都\|all\+food\+dining/);
+    assert.match(req.prompt,/Tripadvisor Terra/);
+    progress({text:combined.slice(0,-2)});
+    assert.equal(sent.length,0);
+    progress({text:combined});
+    await hold.promise;
+    const card=['清水寺','看舞台','日本·京都','寺庙','清水寺','适合清晨前往'];
+    return receipt(req,combined+answer+'\n'+fence+'quandeck-travel\n'+JSON.stringify({picks:[card],area:'京都'})+'\n'+fence);
+  },groups(kyoto,read,event=>{if(event.preview)events.push(event.preview)})));
+  await tick();
+  assert.deepEqual(sent.map(keys=>keys.length),[1,1,4]);
+  assert.deepEqual(sent.slice(0,2),[[kyotoAll],[kyotoFood]]);
+  assert.equal(events.length,1);
+  assert.equal(events[0].shape.places.length,4);
+  assert(events[0].shape.places.every(p=>p[3]==='餐厅'));
+  slow.resolve();await tick();
+  assert.equal(events.length,2);
+  assert.equal(events[1].shape.places.length,10);
+  assert.deepEqual(events[1].shape.places.slice(0,4),events[0].shape.places);
+  hold.resolve();
+  const result=await pending;
+  assert.equal(result.shape.answer,answer);
+  assert.equal(result.catalog.saved,0);
+  assert.equal(result.catalog.reused,10);
+  assert.deepEqual(result.shape.places.map(r=>r[0]),events[1].shape.places.map(r=>r[0]));
+  assert.equal(result.shape.places.filter(r=>r[1]==='清水寺').length,1);
+  for(const [id,, ,,,refs] of result.shape.places){
+    assert(result.shape.profiles.some(p=>p.id===id&&p.catalogAt));
+    for(const ref of refs.split(','))assert(result.shape.sources.some(s=>s[0]===ref));
+  }
+  assert(!JSON.stringify(sent).includes('京都'));
+});
+
+test('overlapping topic pages keep one venue and never wait for a late group to show the first page',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const previews=[],sent=[];
+  const request='京都的庭园和寺庙都想看';
+  const marker='[[qd:places.v2|京都|all+temple+garden]]\n';
+  let last;
+  const read=(keys,stop)=>{
+    sent.push(keys);
+    if(sent.length===3){last=stop;return new Promise(()=>{})}
+    return fixtureCatalog.search(keys,stop);
+  };
+  const job=composeStudio(input({question:request}),options(async(req,onProgress)=>{
+    onProgress({text:marker});await tick();return receipt(req,marker+'先看看这批。');
+  },groups(request,read,e=>{if(e.preview)previews.push(e.preview)})));
+  await tick();await tick();
+  assert.equal(sent.length,3);
+  assert.deepEqual(previews.map(x=>x.shape.places.length),[6,11]);
+  assert.equal(last.aborted,false);
+  t.mock.timers.tick(351);
+  const result=await job;
+  assert.equal(last.aborted,true);
+  assert.equal(result.catalog.reused,11);
+  assert.equal(result.shape.places.filter(r=>r[1]==='清水寺').length,1);
+  assert.equal(new Set(result.shape.places.map(r=>r[0])).size,11);
+});
+
+test('an invalid union, a private or excluded destination, or a note-only turn authorizes no public read',async()=>{
+  for(const [question,frame] of [[kyoto,'东京|all+food'],[kyoto,'京都|all+all'],[kyoto,'京都|all'],
+    [kyoto,'京都|all+food+temple+quiet+art'],[kyoto,'京都|all+food,bad'],[kyoto,'京都|all+constructor'],
+    ['我想去京都，只记下','京都|all+food'],['京都不要推荐餐厅','京都|all+food'],
+    ['巴黎有哪些餐厅','巴黎|all+dining'],['京都、东京都想去','京都、东京|all+food']]){
+    const sent=[];
+    await composeStudio(input({question}),options(async req=>receipt(req,'[[qd:places.v2|'+frame+']]\n'+body()),
+      groups(question,keys=>{sent.push(keys);return {items:[]}})));
+    assert.deepEqual(sent,[],frame);
+  }
+});
+
+test('explicit web research can run beside a typed cloud lookup, and a user restriction still wins',async()=>{
+  for(const exclusive of [false,true]){
+    const question=exclusive?'京都推荐景点，只查官网':'京都推荐景点，再联网查证一下';
+    const seen=[];
+    await composeStudio(input({question}),options(async(req,progress)=>{
+      assert.match(req.prompt,/指定范围内使用 Ego Lite/);
+      if(exclusive)assert.doesNotMatch(req.prompt,/places\.v2/);
+      const text=exclusive?'官网暂时不可用。':combined+'官网暂时不可用。';
+      progress({text});await tick();
+      assert.equal(seen.length,exclusive?0:3);
+      return receipt(req,text);
+    },groups(question,keys=>{seen.push(keys);return {items:[]}})));
+  }
+});
+
+test('stopped groups cannot publish a later batch after cancellation or a change of destination',async()=>{
+  for(const cancel of [true,false]){
+    const stop=new AbortController(),gate=Promise.withResolvers(),resume=Promise.withResolvers();
+    let current=true;
+    const events=[];
+    const job=composeStudio(input({question:kyoto}),options(async(req,progress)=>{
+      progress({text:combined});await resume.promise;
+      return receipt(req,combined+'继续。');
+    },{...groups(kyoto,async keys=>{await gate.promise;return keys.length===4?{items:batches.flat()}:fixtureCatalog.search(keys)},
+      e=>{if(e.preview)events.push(e)}),signal:stop.signal,current:()=>current}));
+    await tick();
+    if(cancel)stop.abort();else current=false;
+    gate.resolve();await tick();resume.resolve();
+    await assert.rejects(job);
+    assert.deepEqual(events,[]);
+  }
+});

@@ -53,8 +53,12 @@ export async function composeStudio(input,options) {
   const connected=!!options.connection?.connectionId;
   const web=options.trip&&requestsTravelWeb(input.question);
   if(connected&&travel){
-    if(web)return composeWithAgent(input,{...options,catalogJob:{web:true}});
-    return agentFirst(input,options,composeWithAgent);
+    // A web-only question keeps the normal citation flow. For a mixed
+    // request the Agent can issue an explicit public menu read before browsing.
+    if(web&&(!options.discovery||!/(推荐|好玩|吃喝|想去|有哪些|去处|景点)/u.test(input.question)||
+        /(?:只|仅|限于|专门|必须)(?:用|查|看|参考|通过|从|找)|只要|只需|不查|不用云|不要云|仅限|\bonly\b/iu.test(input.question)))
+      return composeWithAgent(input,{...options,catalogJob:{web:true}});
+    return agentFirst(input,options,composeWithAgent,web);
   }
   if(connected&&options.trip&&input.mode==='plan'&&input.planBrief&&!input.work)
     return composeWithAgent(input,{...options,...!web&&{draftLookup:{catalog:options.route?.catalog||options.planCatalog}}});
@@ -380,7 +384,7 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
       ...answers.length&&{answers},...answerIssue&&{answerIssue},...followUp&&{followUp}};
     // A question with provisional picks is still a clarification. Don't
     // dispatch another public research request while the user is deciding.
-    if(catalogJob?.agentFirst||followUp&&!result.shape.sources.length){
+    if(catalogJob?.agentFirst&&!catalogJob.web||followUp&&!result.shape.sources.length){
       guard();
       return result;
     }

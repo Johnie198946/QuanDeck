@@ -23,7 +23,7 @@ export function requestsTravelWeb(question){
   return clauses.some(s=>web.test(s)&&!negative.test(s)&&!/(?:为什么|为何|是不是|是否需要|有没有必要|怎么还|又在|关于).{0,15}(?:联网|上网|浏览器|ego[\s-]*lite)/iu.test(s));
 }
 
-// Only the first frame of this reply can supply a decision. A places.v1
+// Only the first frame of this reply can supply a decision. A places
 // request is still untrusted until checked against this turn's menu.
 export function dialogueStart(raw){
   const line=raw.trimStart();
@@ -36,6 +36,8 @@ export function dialogueStart(raw){
   if(frame==='[[qd:picks]]')return {text,decision:{kind:'picks'}};
   const read=/^\[\[qd:places\.v1\|([^|\[\]\r\n]{1,96})\|([a-z,]{1,48})\]\]$/u.exec(frame);
   if(read)return {text,decision:{kind:'places',instruction:{areas:read[1],terms:read[2]}}};
+  const groups=/^\[\[qd:places\.v2\|([^|\[\]\r\n]{1,96})\|([a-z+]{1,48})\]\]$/u.exec(frame);
+  if(groups)return {text,decision:{kind:'places',instruction:{areas:groups[1],terms:groups[2],parallel:true}}};
   if(frame.startsWith('[[qd:places.'))return {text,decision:{kind:'answer'}};
   const match=/^\[\[qd:(places|route|answer)(?:\|([^|\[\]\r\n]{1,64}))?\]\]$/u.exec(frame);
   if(!match||end>80)return {text};
@@ -67,14 +69,16 @@ export function dialogueGuide(date,catalogJob){
       '普通推荐根据已有知识和本次行程独立判断，直接讲具体玩法、理由和取舍。仅当用户本轮明确要求网页查证时才建议使用 Ego Lite。普通对话无需浏览网页、搜图或补查资料。没有可靠依据的开放时间、费用、班次与预订标为待核实，不声称已核实或已写入行程。',
     catalogJob?.agentFirst&&[
       catalogJob.commands,
+      '你决定推荐哪些地点并说明取舍。地区标记会并行调用 QuanDeck 云库 MCP，无需重复查同一页。Tripadvisor Terra 仅按你给出的地点和条件补资料，须有合作方数据许可和安全调用通道。接口文档不算地点结果，不把密钥、笔记或个人位置放进工具参数。未核实的资料留空。',
       '确认找地点后 QuanDeck 才会同步查云端地点库，你继续独立给出自己的选择，无需等待。问路线时先用一句话写出顺序和取舍，客户端按沿途地点补资料。不要因缺图省略值得去的地方。',
+      catalogJob.web?'有选定范围内的网页查证时，先发地区检索标记并继续查证。每个结论附实际原页，地点按下方 places、sources、profiles 格式提供。':
       '给出地点或路线时，第一句后马上附一个 quandeck-travel 代码块，picks 放最前面，按游览顺序列地点。长篇说明和按天表格放到代码块结束以后。普通推荐不填天序。只放确实推荐的公共地点，每处写全地区，不放个人信息、地址、网址或坐标。没有地点时省略。',
-      '{"picks":[["地名","一句玩法","国家·所在地区","类别","当地名或空串","推荐理由","D1"]],"area":"目的地"}',
+      !catalogJob.web&&'{"picks":[["地名","一句玩法","国家·所在地区","类别","当地名或空串","推荐理由","D1"]],"area":"目的地"}',
       '逐日路线在玩法里写出建议停留时长，例如“沿河散步，停留约 45 分钟”。早市、夜游等有明确时段的活动写清时段。按每日一到两个重点、其余顺路安排，不把建议时段当作开放时间或已核实班次。',
       catalogJob.guide
     ].filter(Boolean).join('\n'),
     !catalogJob?.agentFirst&&'直接回复用户。需要展示具体地点卡时，可在正文后附一个 quandeck-travel 代码块，内容为 JSON。没有地点就省略。可用以下字段，缺项留空。',
-    !catalogJob?.agentFirst&&'{"area":"目的地","places":[["p1","地名","城市或区域","类别","玩法","s1","当地名"]],"sources":[["s1","出处","HTTPS 原页"]],"profiles":[{"id":"p1","reason":"适合本次旅行的原因","photos":[["HTTPS 图片直链","HTTPS 照片原页","图注","署名或来源"]]}]}',
+    (!catalogJob?.agentFirst||catalogJob.web)&&'{"area":"目的地","places":[["p1","地名","城市或区域","类别","玩法","s1","当地名"]],"sources":[["s1","出处","HTTPS 原页"]],"profiles":[{"id":"p1","reason":"适合本次旅行的原因","photos":[["HTTPS 图片直链","HTTPS 照片原页","图注","署名或来源"]]}]}',
     !catalogJob?.agentFirst&&catalogJob?.guide,
     catalogJob?.outline,
     catalogJob?.contribute&&'如已查阅地点官网或文旅原页，在对应 profile 附 quote（描述玩法的原文短语，最多 18 词）、highlight（原文看点）、play（公开玩法）、fee、hours，便于复用公开资料。只填首个来源支持的内容，个人情况和个性化建议仅放正文或 reason。'
