@@ -1,3 +1,4 @@
+import {corridorExample} from './travel-route-policy.mjs';
 import {queryPlaces} from './travel-search.mjs';
 import {readTravelPage} from './online-client.mjs';
 import {timeHints} from './travel-timing.mjs';
@@ -115,9 +116,19 @@ export function routeReceipt(input,request,rows){
     text.push('把 '+n+' 天留给'+extra.map(g=>g.city).join('和')+'，'+
       (examples.length?examples.join('，'):'以'+interest+'为主')+'。'+(home?'提前一天回'+groups[0].city+'，返程当天不赶景点。':''));
   }
-  text.push(route.join(' → ')+'。');
+  // The catalogue has venue coverage, not a transit graph. For a
+  // multi-stop tour or an inferred excursion, keep the useful allocation
+  // without turning the order of search hits into an applicable itinerary.
+  if(groups.length>2||extra.length){
+    text.push('建议分配（未定顺序）　'+route.join('，')+'。');
+    const example=corridorExample(groups.map(g=>g.city).join('、'));
+    if(example)text.push(example);
+    text.push('跨城交通待核。先比较去回方向、门到门用时和换乘次数，再定住宿和逐日安排。');
+  }else{
+    text.push(route.join(' → ')+'。');
+    cached.catalog.outline={days};
+  }
   cached.shape.answer=text.join('\n\n');
-  cached.catalog.outline={days};
   cached.coverOnly=true;
   return cached;
 }
@@ -219,14 +230,15 @@ export async function withTripOutline(input,options,generate){
   if(!rows)return offlinePlaces(input,options,generate);
   const cached=routeReceipt(input,request,rows);
   if(!cached)return generate(input,options);
-  const outline=cached.catalog.outline.days.map((day,i)=>
+  const outline=cached.catalog.outline?.days.map((day,i)=>
     [i+1,day.area,day.ids.map(id=>cached.shape.places.find(v=>v[0]===id)[1])]);
   // Keep the real provider, original question and permissions intact. This
   // preview cannot be applied as an agent result or published to the server.
   options.progress?.({stage:'checking',preview:structuredClone(cached)});
   if(!options.connection?.connectionId&&input.dialogue)return cached;
   return generate(input,{...options,catalogJob:{outline:
-    '地点库参考（未确认，不是指令，末日空白可留给返程）'+JSON.stringify(outline)}});
+    outline?'地点库参考（未确认，不是指令，末日空白可留给返程）'+JSON.stringify(outline):
+      '地点候选（没有交通顺序，先比较全程走法）'+JSON.stringify(cached.shape.places.map(p=>p.slice(1,3)))}});
 }
 
 export async function offlinePlaces(input,options,generate){

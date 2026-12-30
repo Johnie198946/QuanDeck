@@ -131,7 +131,8 @@ try{
   assert.equal(await button(booking,'标记已订').count(),0);
   assert.doesNotMatch(await booking.innerText(),/返回住宿区|前往住宿区/);
   await send('按照我的行程，给我餐饮推荐');
-  await button(page,'在地图上看这 3 处').waitFor();
+  await page.locator('.qds-thread .qds-suggestion button[title=青禾小馆]').last().waitFor();
+  assert.equal(await page.locator('.qds-suggestions .qds-text').count(),0);
   assert.equal(requests.at(-1).mode,'ideas');
   assert.match(requests.at(-1).context,/新港公园/);
   assert.match(requests.at(-1).context,/D2.*12:10.*午餐/);

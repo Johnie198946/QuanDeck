@@ -150,7 +150,19 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
     },{key,shape});
     await open();
     const base=(await readNote()).studio.turns;
-    await button('补资料 · 白沙温泉').waitFor();
+    const card=name=>page.locator('.qds-suggestion button[title="'+name+'"]');
+    const edit=async name=>{
+      await card(name).click();
+      await page.locator('.qds-place-sheet .qds-edit-venue').click();
+      await form.waitFor();
+    };
+    const closeDetails=async()=>{
+      await form.waitFor({state:'hidden'});
+      await button('关闭详情').click();
+      await page.locator('.qds-place-sheet').waitFor({state:'hidden'});
+    };
+    await card('白沙温泉').waitFor();
+    assert.equal(await page.locator('.qds-supplement,.qds-suggestions .qds-text').count(),0);
     await snap('initial');
     await showSearch();await search.fill('篝火海滩');
     await button('存到想去',form).waitFor();
@@ -181,26 +193,27 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
     assert.equal(saved.cover,saved.photos[0].fileId);
     assert.equal((await readNote()).attachments.length,2);
     await page.locator('.qds-suggestion img[src^="blob:"]').first().waitFor();
-    await button('补资料 · 白沙温泉').click();
+    await edit('白沙温泉');
     await button('移除第 2 张照片').click();
     await button('撤销移除').click();
     await button('移除第 1 张照片').click();
     await form.locator('input[type=file]').setInputFiles({name:'own.png',mimeType:'image/png',buffer:Buffer.from(images[2],'base64')});
     await button('保存补充',form).click();
     await form.waitFor({state:'hidden'});
+    await closeDetails();
     const edited=await readNote();
     assert.equal(edited.attachments.length,2);
     assert.equal(edited.attachments.some(f=>f.name==='own.png'),true);
     assert.equal(await page.evaluate(id=>localStorage.getItem('attachment:'+id),saved.cover),null);
     assert.notEqual(edited.studio.userPlaces[1].capture.album.cover,saved.cover);
-    await transfer(button('补资料 · 海风温泉'),'地址：南岸路 7 号\n时间：10:00～17:00\n门票：500 円','drop');
+    await transfer(card('海风温泉'),'地址：南岸路 7 号\n时间：10:00～17:00\n门票：500 円','drop');
     await field('粘贴地点资料').waitFor();
     await form.getByText('南岸路 7 号',{exact:true}).waitFor();
     assert.equal(await form.locator('.qds-capture-line').count(),2);
     await snap('supplement');
     await field('粘贴地点资料').press('Control+Enter');
     await form.waitFor({state:'hidden'});
-    await transfer(button('补资料 · 星野汤屋'),'https://reserve.example.org/slow');
+    await transfer(card('星野汤屋'),'https://reserve.example.org/slow');
     await page.waitForFunction(()=>!!window.resume);
     await button('补资料',form).click();
     await field('地点备注').fill('看星星');
@@ -208,7 +221,7 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
     await form.waitFor({state:'hidden'});
     await page.evaluate(()=>window.resume());
     await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].studio.userPlaces.length===4,key);
-    await button('补资料 · 星野汤屋').click();
+    await edit('星野汤屋');
     assert.equal(await field('地点备注').inputValue(),'看星星');
     assert.equal(await field('地点地址').count(),0);
     assert.equal(await form.locator('.qds-capture-line').count(),1);
@@ -224,6 +237,7 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
     await field('地点备注').fill('');
     await button('保存补充',form).click();
     await form.waitFor({state:'hidden'});
+    await closeDetails();
     assert.equal((await readNote()).studio.userPlaces[3].profile.tips,'');
     await showSearch();await search.fill('https://reserve.example.org/bad');
     await button('重试',form).waitFor();
@@ -290,7 +304,7 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
     await button('存到想去',form).click();
     await form.waitFor({state:'hidden'});
     await open();
-    await button('补资料 · 白沙温泉').click();
+    await edit('白沙温泉');
     assert.equal(await field('地点费用').inputValue(),'900 円');
     assert.equal(await field('地点备注').count(),0);
     assert.equal(await field('地点交通').count(),0);
@@ -298,6 +312,7 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
     await form.locator('.qds-capture-photo img').first().evaluate(el=>el.decode());
     await snap('reopened');
     await button('取消填写').click();
+    await closeDetails();
     const note=await readNote();
     assert.equal(note.studio.userPlaces.length,6);
     assert.equal(note.studio.favorites.length,6);

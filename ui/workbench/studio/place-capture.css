@@ -99,13 +99,8 @@ html[data-workbench=desktop] .qds-capture-where .qr-place-options{border:0;paddi
 .qds-map-find .qds-capture-body{overflow:visible;padding-bottom:5px}
 .qds-map-find .qds-capture-actions{border:0;padding-block:8px 11px;position:sticky;bottom:0;z-index:1;box-shadow:0 -4px 8px var(--qr-surface)}
 body:has(.qds-map-find [data-creating]) .qd-toasts:not(.is-project-space){left:auto;right:16px;bottom:16px;transform:none;align-items:flex-end}
-.qds-suggestions .qds-suggestion{display:flex;flex-direction:column;align-items:stretch}
-.qds-suggestion .qds-supplement{align-self:flex-start}
-.qds-suggestion:has(.qds-supplement)>button:first-child{flex:1;display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch}
 .qds-map-find .qds-capture-actions>.qds-text{padding-inline:2px 8px}
 .qds-map-find .qds-capture-line{font-size:12.5px;grid-template-columns:54px minmax(0,1fr)}
-.qds-suggestion .qds-supplement{display:inline-flex;align-items:center;gap:4px;color:var(--qr-sienna);font-size:12px;font-weight:550;border-radius:6px;min-height:26px;padding-inline:6px;margin:4px 0 0 -4px}
-.qds-suggestion .qds-supplement:hover{background:var(--qr-hover)}
 .qds-work :is(.qds-suggestion,.qds-tile)[data-drop]{outline:2px solid var(--qr-muted);outline-offset:3px;border-radius:13px}
 .qds-work :is(.qds-suggestion,.qds-tile)[data-drop]::after{content:"松开补到这里";position:absolute;inset:0;display:grid;place-items:center;background:color-mix(in srgb,var(--qr-surface) 88%,transparent);border-radius:inherit;font-size:13px;font-weight:600;color:var(--qr-copy);pointer-events:none;z-index:2}
 .qds-modal .qds-desc .qds-edit-venue{color:var(--qr-muted);flex:none}

@@ -43,6 +43,9 @@ export function currentOutline(s:Studio){
   const turn=[...s.turns].reverse().find(t=>!((t.result??t.candidates)?.catalog?.search&&(t.result??t.candidates)?.requestId===t.id&&
     !t.stopped&&!t.dismissed&&sameTripRequest(s,t)));
   if(!turn||turn.dismissed||turn.stopped||!sameTripRequest(s,turn)||s.activePlanId)return;
+  // A provisional preview must not survive a failed whole-route review.
+  // Its individual places stay available through the original receipt.
+  if(turn.result?.review?.left?.some(q=>q.kind==='backtrack'))return;
   const result=turn.result?.catalog?.outline?turn.result:turn.outline;
   const outline=result?.catalog?.outline;
   if(!result||!outline||result.requestId!==turn.id||!Array.isArray(outline.days)||!outline.days.length||

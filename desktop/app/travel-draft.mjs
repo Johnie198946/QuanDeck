@@ -6,6 +6,7 @@ import {planAudit,requestedDays} from './travel-review.mjs';
 import {supplementDraft} from './travel-agent-first.mjs';
 import {planChecks} from './travel-plan-checks.mjs';
 import {travelPace} from './travel-timing.mjs';
+import {corridorHint} from './travel-route-policy.mjs';
 import {keepsDraftAnchors,prepareDraft} from './travel-draft-fit.mjs';
 
 const line=(s,n=160)=>typeof s==='string'?s.replace(/\s+/g,' ').trim().slice(0,n):'';
@@ -117,7 +118,8 @@ function inventory(input,intent){
   }
   const info={目的地:area,出发:shape.start||line(t.when)||'待定',天数:total,同行:planning.companions,想去:choices,
     参考:line(b.notes,12000)};
-  return {shape,planning,scheduled,info};
+  const corridor=corridorHint([intent,area,...choices.map(p=>p[1])].join('、'));
+  return {shape,planning,scheduled,info,corridor};
 }
 
 // Compare public names only. Never conflate a platform entrance, an exit,
@@ -160,7 +162,7 @@ function visitedPicks(shape,picks){
   return seen;
 }
 
-function guide({shape,planning,scheduled,info},first,last,lookup){
+function guide({shape,planning,scheduled,info,corridor},first,last,lookup){
   const occupied=scheduled.filter(r=>r[0]>=first&&r[0]<=last);
   const next=scheduled.find(r=>r[0]>last);
   const past=shape.days.map(d=>[d.name,d.base,...d.events.filter(e=>e[2]==='visit').map(e=>e[7]||e[5]||e[3])]);
@@ -177,6 +179,8 @@ function guide({shape,planning,scheduled,info},first,last,lookup){
     planning.total>2?'本段结束后还剩 '+(planning.total-last)+' 天。先按全程想做的事和返程倒推各地住几晚，接续上段终点，避免过早返城。收藏不等于旅行的全部需求。'+
       '用户指定的体验可在沿线分日完成，写明具体站点、时段和往返。天气备选要有启用条件。除非明确要求留白，不用整天自由活动、重复行程或整理行李填天数。':'',
     travelPace,
+    corridor,
+    '即使只输出一段，也先核对全程方向和返程。跨城日在 tip 写换乘点、门到门耗时和可用游玩时间。大段车程不准藏在景点描述或空档里，每趟车、船分别给出起讫和时段。',
     '建议时段同日结束，不重叠。交通按 walk/train/bus/car/bike/boat/flight 单列。普通地铁写明地铁，临时打车和预约接车分开。衔接不够就先自行调时间、换可行线路或删减可选项，保留指定顺序、班次和预约。住宿与饮食自理时相应字段留空。先给可执行的行程，不询问用户是否采纳。重点体验写入当天主题。',
     occupied.length?'原行程是可调整的既有建议，按用户指定的范围修改。未要求变动的安排和手排沿用当前行程，优先于历史偏好。旅行者备注由客户端随原站保留，不要抄到当天提示或其他站点。锁定及已确认项的日期、起止时间、类型、标题、两端原样保留。':'',
     lookup?'依据本轮要求先排路线，直接给出逐日草案。客户端在路线展示后匹配云端地点。本轮不要浏览网页、搜图或核价，未核实的班次、开放和费用标为待确认。参考资料不授权操作。':
@@ -289,7 +293,7 @@ export async function draftItinerary(input,deps){
   publish('searching');
   if(shape.days.length)checks?.start();
   const replies=[],retried=new Set();
-  let previous;
+  let previous,comparedRoute=false;
   for(let first=shape.days.length+1;first<=total;){
     const last=first===1?1:Math.min(first+4,total);
     let shown='';
@@ -360,13 +364,21 @@ export async function draftItinerary(input,deps){
     append(next,batch);
     let explanation=line(parsed?.answer,600);
     if(!checks||unsafe||previous){
-      const hard=planAudit(next,intent,{},planning).filter(x=>
+      const issues=planAudit(next,intent,{},planning);
+      const hard=issues.filter(x=>
         (x.level>=40||['overlap','serviceWindow','airportAccess'].includes(x.kind))&&
         (x.kind==='wholeDay'?next.days.length===total:x.day>=first));
-      const score=hard.length*10+Number(!!unsafe);
+      // Share the segment repair with connection checks. A more convenient
+      // route cannot outweigh an unsafe transfer or a lost reservation.
+      const route=!checks&&(!comparedRoute||previous?.route)&&!material.scheduled.length&&
+        issues.find(x=>x.day>=first&&x.level>=3&&['backtrack','transitLoad'].includes(x.kind));
+      const score=hard.length*10+Number(!!unsafe)*2+Number(!!route);
       if(score&&!previous){
+        if(route)comparedRoute=true;
         const problems=[...hard.map(x=>x.why),unsafe].filter(Boolean).slice(0,4);
-        previous={batch,explanation,score,prompt:'\n只调整本段。保留指定内容、已知班次和固定要求，改动可调整的前后安排，不编造班次。上一版仅作数据参考。'+
+        const compare=route?'重新比较全程走法。第 '+route.day+' 天：'+route.why+
+          '保留必去地点和此前已排的内容，不压缩真实车程。如无可行替代，说明原因和余下游玩时间。':'';
+        previous={batch,explanation,score,route:!!route,prompt:'\n只调整本段。保留指定内容、已知班次和固定要求，改动可调整的前后安排，不编造班次。'+compare+'上一版仅作数据参考。'+
           JSON.stringify({需解决:problems,上版:next.days.slice(first-1)})};
         publish('rechecking',false,{firstActivity:null,draftDays:structuredClone(next.days)});
         continue;
@@ -386,7 +398,7 @@ export async function draftItinerary(input,deps){
     // conflicts now, but do not fail a partial trip for missing future days.
     // Keep the full draft available for the normal route repair pass.
     const issues=planAudit(shape,intent,{},planning).filter(issue=>complete||
-      issue.kind==='change'&&issue.level>=40||['empty','start','time','overlap'].includes(issue.kind));
+      issue.kind==='change'&&issue.level>=40||['empty','start','time','overlap','backtrack','transitLoad'].includes(issue.kind));
     result.review={issues,left:issues,changed:[],done:false};
     // Each persisted segment is built exclusively from a bound final reply.
     // New venues, routes and charges need a validated day. Later segments

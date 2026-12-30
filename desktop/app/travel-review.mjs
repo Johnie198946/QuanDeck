@@ -1,5 +1,6 @@
 import {dayTiming,durationRole,reservedPickup,travelPace} from './travel-timing.mjs';
 import {reviewSources} from './travel-review-sources.mjs';
+import {fixedOrder,routeAudit} from './travel-route-policy.mjs';
 // Domain-independent reconciliation. This module has no named destinations or prefilled times.
 import {photoWindow,waitingInfo,railPhotoVisit,stationPhotoWindow,descentRisk,photoReturn} from './travel-window.mjs';
 import {admissionIssue} from './travel-admission.mjs';
@@ -119,6 +120,10 @@ export function planAudit(plan,request,evidence={},planning){
  const dayCount=planning?.total||requestedDays(request);
  const floating=planning?.flexible&&!plan.start;
  if(!ds.length||!floating&&!Number.isFinite(Date.parse(plan.start+'T12:00Z'))){put('empty',null,'缺少日程或出发日',100);return slips}
+ // Keep whole-trip conflicts ahead of per-stop advisories in the bounded
+ // review list. These are comparisons, not authorisation to change bookings.
+ const keepOrder=fixedOrder(request)||planning?.fixed>0;
+ for(const issue of routeAudit(ds))slips.push(keepOrder?{...issue,level:2,why:'保留固定安排。'+issue.why}:issue);
  // A placeholder airport-to-city visit has no routable endpoints, fare or
  // service check. Ask for a conditional ground plan, never a guessed flight.
  if(!/不(?:用|必|要|考虑|需要|安排|规划).{0,6}(?:机场|接驳)|机场.{0,4}(?:先留白|以后再定)/.test(request)){

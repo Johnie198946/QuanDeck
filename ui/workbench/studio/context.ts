@@ -31,7 +31,6 @@ export interface StudioTools {
   jobs?:ReturnType<typeof import('../../../src/data/studioStore').studioJobs>;
   open:(place:StudioPlace,photo?:string)=>void;locate:(p:StudioPlace)=>void;
   capturePlace:(editor:import('./PlaceCapture').PlaceEditor)=>void;
-  exploreRound:(id:string)=>void;
   showMapRoute:(target:MapRouteTarget)=>void;
   mapPlaces:(places:StudioPlace[])=>void;
   arrange:(item:TripItem,day?:number,slot?:string,prefill?:import('../../../src/data/tripOperations').TimeDraft,selection?:StudioPlace)=>void;dates:()=>void;

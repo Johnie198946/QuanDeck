@@ -35,14 +35,17 @@ test('dated requests only send public venue keys, never publish or invoke a miss
 test('guest itinerary allocation respects a second message without an Agent',async()=>{
   const q={...input(more),mode:'consult'};
   const route={days:11,statements:[first,more],catalog:fixtureCatalog};
-  const cached=await composeStudio(q,options({route})),days=cached.catalog.outline.days;
-  assert.equal(days.length,11);
-  assert.equal(days.filter(d=>d.area==='京都').length,1);
-  assert.equal(days.filter(d=>/飞驒/.test(d.area)).length,7);
-  assert.equal(days[9].area,'大阪');
+  const cached=await composeStudio(q,options({route}));
+  assert.equal(cached.catalog.outline,undefined);
+  assert.match(cached.shape.answer,/京都建议留 1 天/);
+  assert.match(cached.shape.answer,/把 7 天留给飞驒高山和奥飞驒/);
+  assert.match(cached.shape.answer,/提前一天回大阪/);
+  assert.match(cached.shape.answer,/金泽.*富山.*下吕.*名古屋/);
+  assert.match(cached.shape.answer,/跨城交通待核/);
+  assert.doesNotMatch(cached.shape.answer,/京都[^。]*→.*高山/);
   assert.match(cached.shape.answer,/雪场/);
   assert.match(cached.shape.answer,/温泉/);
-  assert.equal(new Set(days.flatMap(d=>d.ids)).size,cached.shape.places.length);
+  assert.equal(new Set(cached.shape.places.map(p=>p[0])).size,cached.shape.places.length);
   assert.equal(new Set(cached.ground.points.map(p=>p.reference)).size,cached.shape.places.length);
   assert.equal(cached.stats.length,0);
 });

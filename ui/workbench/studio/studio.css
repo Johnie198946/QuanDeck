@@ -100,7 +100,6 @@
 .qds-suggestions small,.qds-leg-answer small{display:block;color:var(--qr-muted);font-size:12px;font-weight:400}
 .qds-work .qds-suggestions .qds-suggestion .qds-fave{top:5px;right:5px;width:26px;height:26px}
 .qds-suggestion .qds-fave svg{width:16px;height:16px}
-.qds-suggestions .qds-text{grid-column:1/-1;background:var(--qr-canvas)}
 .qds-leg-answer{padding:8px 0;margin:9px 0;border-bottom:1px solid var(--qr-line);font-size:13px}
 .qds-leg-answer a{display:block;color:var(--qr-muted)}
 .qds-compose{margin:10px 15px 19px;padding:13px 10px 10px;border:1px solid var(--qr-line);box-shadow:var(--qds-shadow);border-radius:21px}

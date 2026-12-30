@@ -129,6 +129,15 @@ const blank={...plan,days:Array.from({length:11},()=>newTripDay())};
 }
 assert.equal(unappliedOutline({...pinned,turns:[loose,{...request,outline:receipt}]})?.days.length,11);
 assert.equal(unappliedOutline(answered)?.days[0].places[0].name,hirayu.name);
+{
+  const warning={kind:'backtrack',day:0,why:'主线待复核',level:8};
+  const failed={...receipt,catalog:undefined,review:{issues:[warning],left:[warning],changed:[],done:false}};
+  const blocked={...pinned,turns:[loose,{...request,outline:receipt,result:failed}]};
+  const reopened=JSON.parse(JSON.stringify(blocked));
+  assert.equal(unappliedOutline(reopened,blank),undefined);
+  assert.equal(reopened.turns.at(-1).result.shape.places[0][1],hirayu.name);
+  assert.deepEqual(reopened.favorites,pinned.favorites);
+}
 assert.equal(unappliedOutline(answered,{...blank,days:blank.days.slice(1)}),undefined);
 assert.equal(unappliedOutline({...answered,dates:{start:'2027-02-03',days:9}}),undefined);
 const manual=structuredClone(blank);

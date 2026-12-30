@@ -223,15 +223,10 @@ function Suggestions({matches,ideas}:{matches:StudioPlace[];ideas:boolean}){
 // Keep the contact sheet in charge of selection. The same place renderer
 // is used by the live batch, reopened replies and earlier suggestions.
 function SavedSuggestions({matches,ideas,selectable=false}:{matches:StudioPlace[];ideas:boolean;selectable?:boolean}){
-  const {capturePlace,places}=useStudio();
+  const {capturePlace}=useStudio();
   return matches.slice(0,3).map(p=><div className="qds-suggestion" key={p.key} {...selectable&&placeDrop(capturePlace,p)}>
     <Suggestions matches={[p]} ideas={ideas}/>
     {selectable&&<Favorite place={p} chat/>}
-    {selectable&&!p.profile.catalogAt&&places.some(v=>v.key===p.key)&&
-      <button type="button" className="qds-supplement" aria-label={'补资料 · '+p.name}
-        title="可以把链接或一段介绍拖到这张卡上" onClick={()=>capturePlace({place:p})}>
-        <Icon name={p.capture?'check':'pencil'} size={12}/>{p.capture?'已补充':'我来补'}
-      </button>}
   </div>);
 }
 
@@ -243,7 +238,7 @@ function PreviousIdeas({question}:{question:string}){
 }
 
 function Responses({result,turn}:{result:StudioResult;turn:StudioTurn}){
-  const {exploreRound,places,studio,mapPlaces}=useStudio();
+  const {places,studio}=useStudio();
   const s=result.shape;
   const ideas=isPlaceRecommendation(turn);
   const latest=ideas&&studio.turns.at(-1)?.id===result.requestId;
@@ -254,8 +249,6 @@ function Responses({result,turn}:{result:StudioResult;turn:StudioTurn}){
   return <>
     {matches.length>0&&<div className="qds-suggestions" data-capsules={studio.kind==='travel'&&matches.length>=3||undefined}>
       <SavedSuggestions matches={matches} ideas={ideas} selectable={studio.kind==='travel'&&!!(turn.result||turn.candidates)}/>
-      {studio.kind==='travel'&&ideas&&<button type="button" className="qds-text" onClick={()=>mapPlaces(matches)}><Icon name="map" size={14}/>在地图上看这 {matches.length} 处</button>}
-      {(!latest||matches.length>3)&&<button type="button" className="qds-text" onClick={()=>exploreRound(turn.id)}>看全部地点 <Icon name="arrow-right" size={14}/></button>}
       {latest&&<MoreIdeas/>}
     </div>}
     {s.legs.map(([a,b,m,title,from,to,info,,sources,basis,fee,backup],i)=><details className="qds-leg-answer" key={i}>

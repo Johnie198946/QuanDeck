@@ -1,4 +1,5 @@
 import {referenceTrip,stopKind,timingOn,durationText} from '../../desktop/app/travel-timing.mjs';
+import {routeAudit} from '../../desktop/app/travel-route-policy.mjs';
 import {fixedReason,reviewDay} from './dayReflow';
 import {onward} from './studioConnections';
 import {boardingWindow,canLeaveTimeOpen,isBoardingWait,platformChange} from './studioSchedule';
@@ -60,6 +61,10 @@ export function nearbyOrder(places:StudioPlace[]){
   const timed=matrix.every(row=>row.every(Number.isFinite));
   const cost=timed?matrix.map(row=>row.map(Number)):places.map(a=>places.map(b=>distanceKm(a,b)));
   if(!cost.every(row=>row.every(Number.isFinite)))return;
+  // A local walking cluster can use proximity. Do not promote a geometric
+  // shortcut across a region, a mountain range or an incomplete transit graph.
+  if(!timed&&(!places[0].region||places.some(p=>p.region!==places[0].region)||
+      cost.some(row=>row.some(km=>km>25))||matrix.some(row=>row.some(minutes=>minutes!=null&&minutes>0))))return;
   const original=places.map((_,i)=>i);
   const length=(path:number[])=>path.slice(1).reduce((total,index,i)=>total+cost[path[i]][index],0);
   // Keep the first pick as an anchor. Never mutate the user's selection
@@ -220,6 +225,19 @@ export function assessTrip(plan:TripPlan|undefined,places:StudioPlace[],studio:P
   const saved=studio.lastAdjustment;
   const before=saved&&saved.revision===plan?.revision&&saved.turn===studio.activePlanId&&saved.planning===studio.planning?saved.days:undefined;
   const days=plan?.days.map((day,i)=>dayPace(plan,i,places,byKey,favorites,before?.find(d=>d.id===day.id)))??[];
+  if(plan){
+    const route=plan.days.map(day=>({events:day.items.map(item=>{
+      const {journey:j,visitTime:t}=item;
+      const end=t&&!pendingArrival(item)?clockMinutes(t.start)+t.minutes:0;
+      return [t?.start||'',end>0&&end<1440?clockLabel(end):'',item.flight?'flight':j?.mode||'visit',
+        item.title,j?.from||'',j?.to||'',item.body||''];
+    })}));
+    for(const issue of routeAudit(route)){
+      const day=days[issue.day-1],items=plan.days[issue.day-1]?.items;
+      const item=items?.find(t=>t.journey&&t.journey.mode!=='visit');
+      if(day&&!day.notice&&item)day.notice={issue:'route',id:item.id,reason:issue.why};
+    }
+  }
   const urgent=days.findIndex(d=>d.notice?.urgent);
   return {selection:selectionNotice(studio.favorites.flatMap(k=>byKey.get(k)??[]),count??plan?.days.length),
     days,first:urgent>=0?urgent:days.findIndex(d=>d.notice)};

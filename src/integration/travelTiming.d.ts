@@ -1,3 +1,6 @@
+declare module '*/travel-route-policy.mjs' {
+  export function routeAudit(days:{events:string[][]}[]):import('../data/travelStudio').TravelIssue[];
+}
 declare module '*/travel-timing.mjs' {
   export const travelPace:string;
   export function durationRole(before:string,after:string):'part'|'minimum'|'duration';

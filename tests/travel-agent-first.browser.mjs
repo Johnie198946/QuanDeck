@@ -22,7 +22,7 @@ const reply=(req,answer)=>({projectId:req.projectId,requestId:req.requestId,conn
   contextPolicy:'new-agent-session',toolPolicy:'agent-defaults',sourceSessionId:'fixture',output:{answer}});
 await fixtureCatalog.search(travelTopics('岐阜旅行攻略').map(t=>t.key));
 await withBrowser(async newPage=>{
-  for(const scenario of ['kyoto','agent-first','cloud-first','route','offline','timeout']){
+  for(const scenario of ['kyoto','agent-first','cloud-first','route','advice','offline','timeout']){
     const page=await newPage({viewport:{width:1440,height:930},locale:'zh-CN',reducedMotion:'reduce'});
     const errors=[],events=[],writes=[];
     const kyoto=scenario==='kyoto',route=scenario==='route',quick=scenario==='cloud-first'||kyoto;
@@ -30,7 +30,10 @@ await withBrowser(async newPage=>{
     let epoch,calls=0,reads=0;
     const record=name=>events.push([name,Math.round(performance.now()-epoch)]);
     page.setDefaultTimeout(10000);
-    const q=kyoto?'我想去京都，帮我推荐吃喝玩乐':route?'帮我看看岐阜县的游览路线怎么走':question;
+    const advice=scenario==='advice';
+    const q=kyoto?'我想去京都，帮我推荐吃喝玩乐':route?'推荐岐阜县的游览地点，再告诉我路线怎么走':
+      advice?'帮我看看岐阜县的游览路线怎么走':question;
+    const corrected='高山 → 下吕 → 岐阜 → 郡上八幡 → 高山';
     const lead=kyoto?'先在清水寺看舞台，再吃豆腐料理。':route?proposal:text;
     await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
     page.on('pageerror',e=>errors.push(e.message));
@@ -64,6 +67,11 @@ await withBrowser(async newPage=>{
           assist:async(req,p)=>{
             if(seed)return reply(req,'[[qd:answer]]\n'+intro);
             calls++;record('agent start');
+            if(advice){
+              const answer=calls===1?'高山 → 下吕 → 岐阜 → 下吕 → 高山':corrected;
+              p({text:answer});
+              return reply(req,answer);
+            }
             await delay(45);
             p({text:'[[qd:'});
             await delay(30);
@@ -102,6 +110,22 @@ await withBrowser(async newPage=>{
       await next.fill(q);
       epoch=performance.now();
       await next.press('Enter');
+      if(advice){
+        // Asking only for directions must check the full loop without
+        // authorizing place recommendations or a saved itinerary.
+        await page.getByText(corrected,{exact:false}).first().waitFor();
+        await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].studio.turns[1]?.result,key);
+        const note=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).notes[0],key);
+        const result=note.studio.turns[1].result;
+        assert.equal(result.shape.answer,corrected);
+        assert.deepEqual(result.shape.places,[]);
+        assert.equal(note.projectTripPlan,undefined);
+        assert.equal(await page.locator('.qds-thread .qds-suggestion,#qds-article .qds-ideas .qds-tile').count(),0);
+        assert.equal(calls,2);assert.equal(reads,0);
+        assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
+        console.log('PASS',scenario,JSON.stringify(events));
+        continue;
+      }
       if(kyoto){
         const star=page.getByRole('button',{name:'想去 · 奥丹清水',exact:true}).first();
         await star.waitFor();record('first actionable');

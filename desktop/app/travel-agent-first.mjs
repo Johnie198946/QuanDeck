@@ -315,7 +315,7 @@ export async function agentFirst(input,options,generate,web=false){
   }
   try{
     let result;
-    try{result=await generate(input,{...options,catalogJob:{agentFirst:true,web,commands:commands.guide,guide,decide}})}
+    try{result=await generate(input,{...options,catalogJob:{agentFirst:true,web,datedRoute:!!route?.days,commands:commands.guide,guide,decide}})}
     catch(error){
       signal.throwIfAborted();
       if(!page?.active)throw error;
@@ -331,6 +331,7 @@ export async function agentFirst(input,options,generate,web=false){
     if(result.followUp||decision?.kind==='answer')return result;
     const {shape}=result;
     const itinerary=decision?.kind==='route'||!decision&&!!route?.days;
+    if(result.review?.left.some(issue=>issue.kind==='backtrack'))return result;
     const outline=itinerary&&agentOutline(shape,route?.days);
     if(outline)result.catalog={reused:0,saved:0,outline};
     const actionable=!!shape.places.length;

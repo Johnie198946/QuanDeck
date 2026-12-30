@@ -26,6 +26,37 @@ assert.match(assessTrip(undefined,places,all,1).selection,/会有点赶/);
 assert.deepEqual(assessTrip(undefined,places,all,2).days,[]);
 assert.deepEqual(frozen,places);
 
+// A city label or a partial matrix isn't sufficient to route across
+// regions. Keep small local clusters, with no implicit travel duration.
+{
+  const regional=structuredClone(places);
+  regional[1].region='另一市';
+  assert.equal(nearbyOrder(regional),undefined);
+  assert.doesNotMatch(paceHint(regional),/可参考顺序/);
+  regional[1].region=places[0].region;
+  regional[1].point.lon+=1;
+  assert.equal(nearbyOrder(regional),undefined);
+  assert.equal(nearbyOrder(places.map(p=>({...p,region:''}))),undefined);
+}
+{
+  const transfer=emptyTripPlan('跨城日');
+  const ride=placeItem(places[0]);
+  ride.title='区域线';
+  ride.category='transport';
+  Object.assign(ride.journey!,{mode:'train',from:'东港',to:'西城'});
+  ride.visitTime={start:'08:00',minutes:270};
+  ride.confirmedBooking=true;
+  transfer.days[0].items=[ride];
+  const snapshot=structuredClone(transfer);
+  const notice=assessTrip(transfer,places,all).days[0].notice!;
+  assert.equal(notice.issue,'route');
+  assert.match(notice.reason,/东港 → 西城.*4 小时 30 分/);
+  assert.equal(notice.action,undefined);
+  assert.deepEqual(transfer,snapshot);
+  ride.visitTime.minutes=75;
+  assert.equal(assessTrip(transfer,places,all).days[0].notice,undefined);
+}
+
 const plan=emptyTripPlan('一天慢慢走');
 plan.days.push(newTripDay(''));
 const first=plan.days[0];

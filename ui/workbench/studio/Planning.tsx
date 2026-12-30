@@ -2,7 +2,7 @@ import {LoadingState} from '../../../src/components/ui/LoadingState';
 import {LoadingDots} from '../../../src/components/ui/LoadingDots';
 import {routeQuery} from '../../../desktop/app/travel-query.mjs';
 import {useCatalogSearch} from './CatalogSearch';
-import {Activity,useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {Activity,Component,createRef,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDialog';
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
@@ -25,6 +25,71 @@ import {ProjectReferenceButton} from './TripProjectPicker';
 import {TripFeedback} from './TripUpdate';
 import {SuggestRoute} from './SuggestRoute';
 import {TripFinder} from './TripFinder';
+
+type DiscoveryProps={places:StudioPlace[];favorites:string[];total:number;showAll:()=>void};
+type ReadingPosition={slot:number;top:number;focus:boolean};
+
+// Saving an idea moves a tile between two grids in the same commit. Measure
+// the visible slot just before that commit, even if persistence was slow.
+class DiscoveryGrid extends Component<DiscoveryProps,{keys:string[]},ReadingPosition|null>{
+  state={keys:[] as string[]};
+  // Keep the last slot while the reader finishes this batch. Don't create
+  // an empty recommendations section on a subsequent visit to the note.
+  static getDerivedStateFromProps({places}:DiscoveryProps){
+    return places.length?{keys:places.map(p=>p.key)}:null;
+  }
+
+  private grid=createRef<HTMLDivElement>();
+  private all=createRef<HTMLButtonElement>();
+
+  getSnapshotBeforeUpdate(before:DiscoveryProps):ReadingPosition|null{
+    const grid=this.grid.current,frame=grid?.closest('.qds-scroll')?.getBoundingClientRect();
+    if(!grid||!frame||before.favorites.length>=this.props.favorites.length)return null;
+    const bounds=grid.getBoundingClientRect();
+    if(bounds.bottom<=frame.top||bounds.top>=frame.bottom)return null;
+    const focused=document.activeElement;
+    const slots=Array.from(grid.children);
+    const active=slots.findIndex(tile=>tile.contains(focused));
+    const focus=active>=0&&!!focused?.matches('.qds-fave')&&this.props.favorites.includes(before.places[active]?.key);
+    const slot=focus?active:slots.findIndex(tile=>tile.getBoundingClientRect().bottom>frame.top);
+    if(slot<0)return null;
+    const top=slots[slot].getBoundingClientRect().top;
+    return top<frame.bottom?{slot,top,focus}:null;
+  }
+
+  componentDidUpdate(_prev:DiscoveryProps,_state:unknown,position?:ReadingPosition|null){
+    const grid=this.grid.current,scroller=grid?.closest<HTMLElement>('.qds-scroll');
+    if(!grid||!scroller)return;
+    if(!position){
+      if(this.props.places.length>_prev.places.length)grid.style.paddingBottom='';
+      return;
+    }
+    const tile=grid.children[Math.min(position.slot,grid.children.length-1)];
+    if(!tile)return;
+    grid.style.paddingBottom='';
+    const target=scroller.scrollTop+tile.getBoundingClientRect().top-position.top;
+    // A short final row needs just enough room to stay above the fold.
+    const gap=target+scroller.clientHeight-scroller.scrollHeight;
+    if(gap>0)grid.style.paddingBottom=Math.ceil(gap)+'px';
+    scroller.scrollTop=target;
+    if(position.focus){
+      (tile.querySelector<HTMLElement>('.qds-fave')??this.all.current)?.focus({preventScroll:true});
+    }
+  }
+
+  render(){
+    const {places,total,showAll,favorites}=this.props;
+    if(!places.length&&(!this.state.keys.length||!this.state.keys.every(key=>favorites.includes(key))))return null;
+    return <>
+      <div className="qds-heading"><h3>探索地点</h3>
+        <button type="button" className="qds-text" ref={this.all} onClick={showAll}>查看全部 {total} 处<Icon name="chevron-right" size={13}/></button>
+      </div>
+      <div className="qds-grid" ref={this.grid} role="group" aria-label="探索地点">
+        {places.length?places.map(p=><PlaceTile key={p.key} place={p}/>):<p className="qds-meta" role="status">这批地点都已加入想去。</p>}
+      </div>
+    </>;
+  }
+}
 
 export function Ideas(){
   const {places,studio,plan,go,ask,busy,job,jobs,mapPlaces,capturePlace}=useStudio();
@@ -132,12 +197,7 @@ export function Ideas(){
       </div>
       <div className="qds-grid">{visible.slice(0,6).map(p=><PlaceTile key={p.key} place={p}/>)}</div>
     </>}
-    {!!more.length&&<>
-      <div className="qds-heading"><h3>探索地点</h3>
-        <button type="button" className="qds-text" onClick={()=>go('explore')}>查看全部 {places.length} 处<Icon name="chevron-right" size={13}/></button>
-      </div>
-      <div className="qds-grid">{more.map(p=><PlaceTile key={p.key} place={p}/>)}</div>
-    </>}
+    {!!places.length&&<DiscoveryGrid places={more} favorites={studio.favorites} total={places.length} showAll={()=>go('explore')}/>}
     {firstIdeas?<LoadingState>正在寻找适合这趟旅行的地点</LoadingState>:ideas&&!latest?.dialogue&&<>{!latest?.updateView&&<div className="qds-gather" role="status"><LoadingDots/>
       {job?.progress.text||'正在推荐地点和玩法…'}</div>}<IdeaText/></>}
     {!busy&&!!supplements?.length&&<div className="qds-gather" role="status">
