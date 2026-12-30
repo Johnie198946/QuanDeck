@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {noteWorkThreads,workTaskKey} from '../src/data/projections/noteWorkThreads';
+import {excerptMarkdown,planResultAppend,resultParts,verifyResultExcerpts} from '../src/data/noteResultExcerpts';
 import {workPassages} from '../src/data/noteWorkWriting';
 import {createEmptySnapshot} from '../src/data/projectStorage';
 import {makeSelection,type KnowledgeNote} from '../src/data/knowledgeNotes';
@@ -52,6 +53,20 @@ const rows=groups[0].rows;
 assert.equal(rows.length,4,'identical titles and repeated sources must not collapse or multiply tasks');
 const [ask]=rows,east=rows.find(r=>r.taskId==='east')!;
 assert.equal(ask.taskId,'ask');
+{
+  const sample=structuredClone(project),task=sample.tasks.east;
+  const heading='整理上次活动的现场反馈，给出本次工作坊的安排建议';
+  task.originalTitle='目标：'+heading+'\n背景：只在需求里保留的背景';
+  task.title=heading.slice(0,19)+'…';
+  const reread=()=>noteWorkGroups(note,[sample],anchors)[0].rows.find(row=>row.taskId==='east')!;
+  assert.equal(reread().heading,heading);
+  assert.equal(reread().material!.title,task.title);
+  task.titleRevision=1;
+  assert.equal(reread().heading,undefined);
+  task.titleRevision=0;
+  task.title='自定义的名字…';
+  assert.equal(reread().heading,undefined);
+}
 assert.equal(ask.replies,2,'public rounds appear once, excluding intermediate output');
 {
   const first=makeSelection(body,0,5);
@@ -135,3 +150,48 @@ async function originals(){
   assert.notEqual(pin.fingerprint,taskMaterial('field',{...document,text:full+'已改变'}).fingerprint);
 }
 originals().catch(error=>{console.error(error);process.exitCode=1;});
+
+async function excerpts(){
+  const paragraphs='## 标题\r\n第一段\r\n\r\n第二段\n\n- 准备清单\n- 安排演练\n\n| 项目 | 时间 |\n|---|---|\n| 演练 | 周五 |\n\n第一段';
+  const parts=resultParts(paragraphs);
+  assert.deepEqual(parts.map(p=>p.text),['## 标题','第一段','第二段','- 准备清单','- 安排演练','| 项目 | 时间 |\n|---|---|\n| 演练 | 周五 |','第一段']);
+  assert.equal(parts.at(-1)!.offset,paragraphs.lastIndexOf('第一段'));
+  assert.deepEqual(resultParts('正文\n\n[资料](./detail.md)\n\n1、展开讨论\n2、准备材料').map(p=>p.text),['正文','1、展开讨论','2、准备材料']);
+  assert.deepEqual(resultParts('![图片](attachment:image)\n\n[文件](<./my notes.txt>)'),[]);
+  assert.equal(excerptMarkdown('[网站](<https://example.org/>) [./private.md](./private.md)'),'[网站](<https://example.org/>) 文件');
+  assert.equal(resultParts(sourceText).some(p=>p.text.includes('fields')),false);
+  const fenced=['说明','~~~ts','const list = [1,','', '2];','~~~','结论'].join('\n');
+  assert.deepEqual(resultParts(fenced).map(p=>p.text),['说明','~~~ts\nconst list = [1,\n\n2];\n~~~','结论']);
+  assert.equal(excerptMarkdown('[附件](attachment:other) [原件](./private.md) [文档](https://example.org/public)'),
+    '附件 原件 [文档](https://example.org/public)');
+  const first={item:original,parts:resultParts(original.text)};
+  const second={item:ask.material!,parts:resultParts(ask.material!.text)};
+  const never=async()=>{throw Error('未选择原件时不应读取文件')};
+  await verifyResultExcerpts(note,project,[first,second],never);
+  const plan=planResultAppend(note,'field',[first,second,second]);
+  assert.ok(plan.body.startsWith(body+'\n\n东线'));
+  assert.equal(plan.keys.length,2);
+  assert.equal(plan.body.endsWith('\n\n请补充候选方案'),true);
+  assert.doesNotMatch(plan.body,/未完成的草稿|旧回复|作废的结果|\.\/guide.md/);
+  const appended={...note,body:plan.body,projectWritebacks:plan.keys};
+  assert.throws(()=>planResultAppend(appended,'field',[first]),/已在笔记/);
+  assert.throws(()=>planResultAppend({...note,body:'空'.repeat(49999)},'field',[first]),/超过/);
+  assert.throws(()=>planResultAppend({...note,body:'~~~js\nlet a = 0;'},'field',[first]),/结束代码/);
+  assert.deepEqual(planResultAppend({...appended,body},'field',[first,second]),{body:plan.body,keys:[]});
+  const repeat=planResultAppend(note,'field',[{item:original,parts:[parts[1],parts.at(-1)!]}]);
+  assert.ok(repeat.body.endsWith('\n\n第一段\n\n第一段'));
+  assert.equal(repeat.keys.length,2);
+  await verifyResultExcerpts(note,project,[{item:original,fromSelection:true,parts:[{offset:0,text:'东线'}]}],never);
+  await assert.rejects(verifyResultExcerpts(edited,project,[{...first,fromSelection:true}],never),/重新选段/);
+  await assert.rejects(verifyResultExcerpts(note,project,[{item:original,fromSelection:true,parts:[{offset:0,text:'~~~js\n开始'}]}],never),/完整/);
+  await assert.rejects(verifyResultExcerpts(edited,project,[first],never),/重新选段/);
+  await assert.rejects(verifyResultExcerpts({...note,archivedAt:at},project,[first],never),/重新选段/);
+  await assert.rejects(verifyResultExcerpts({...note,id:'other'},project,[first],never),/重新选段/);
+  await assert.rejects(verifyResultExcerpts(note,createEmptySnapshot({id:'another',name:project.project.name}),[first],never),/重新选段/);
+  await assert.rejects(verifyResultExcerpts(note,project,[{...first,parts:[{offset:0,text:'未选内容'}]}],never),/重新选段/);
+  const version={item:{...document,text:'正文原件'},parts:resultParts('正文原件')};
+  await verifyResultExcerpts(note,project,[version],async file=>{assert.equal(file.runId,'run-east');return '正文原件'});
+  await assert.rejects(verifyResultExcerpts(note,project,[version],async()=>'新版本'),/原件已变化/);
+  await assert.rejects(verifyResultExcerpts(note,project,[{...version,item:{...version.item,document:{...document.document!,path:'other.md'}}}],never),/重新选段/);
+}
+excerpts().catch(error=>{console.error(error);process.exitCode=1;});

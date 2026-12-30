@@ -3,6 +3,8 @@ import { selectedMarkdown } from './NoteRevisionActions';
 import type { SelectedPassage } from './noteSelectionRange';
 
 export interface ReceiptPassage {
+  selectedText?:string;
+  material?:import('../../data/projections/noteWork').WorkText;
   sectionText?:string;
   label:string;
   body:string;
@@ -39,9 +41,12 @@ export function receiptPassage(noteId:string, range:Range):SelectedPassage | und
   const offset=(before.textContent??'').length + (range.toString().match(/^\s*/)?.[0].length??0);
   const {clipReceipt,clipProject,clipTask}=record.dataset;
   if(!clipReceipt || !clipProject || !clipTask) return;
+  // A heading collects its whole section in project favourites. Appending to
+  // the note always uses only the highlighted range.
+  const selectedText=selectedMarkdown(root,{includeReplyPhotos:true})||label;
   const passage:ReceiptPassage={
     sectionText:section?.dataset.receiptSection,
-    label,body:heading?.dataset.receiptSection || selectedMarkdown(root,{includeReplyPhotos:true}) || label,
+    label,selectedText,body:heading?.dataset.receiptSection || selectedText,
     receiptSource:{receiptId:clipReceipt,projectId:clipProject,taskId:clipTask,quote:label,offset},
   };
   return {receipt:passage, range:range.cloneRange(), label, selection:{quote:label,offset,before:'',after:''}};

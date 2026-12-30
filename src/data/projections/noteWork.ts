@@ -10,6 +10,8 @@ import {personalTask} from './subprojects';
 import {projectTaskStatuses} from './taskStatus';
 import {progressSummary,taskForTodo,type ProgressPoint} from './projectProgress';
 import {taskDisplayTitle} from '../taskDisplayTitle';
+import {noteRequirement} from '../noteRequirement';
+import {TASK_TITLE_LIMIT} from '../taskTitlePolicy';
 import type {Snapshot} from '../types';
 import type {ProjectCollectionItem} from './projectSpaceCollection';
 
@@ -22,6 +24,7 @@ export interface WorkText extends ProjectCollectionItem {document?:WorkDocument}
 export interface NoteWorkRow {
   taskId:string;
   title:string;
+  heading?:string;
   status:string;
   personal?:boolean;
   progress?:ProgressPoint;
@@ -56,6 +59,15 @@ function runDocuments(row:NoteReceipt) {
 
 const workTextPrefix='note-work:';
 
+// Only expand a mechanically shortened creation title. A rename or an
+// independently generated title wins, and handoffs still use the stored name.
+function readableHeading(task:Snapshot['tasks'][string],title:string) {
+  if(!task.originalTitle||task.titleRevision||task.title!==title||!title.endsWith('…'))return;
+  const heading=noteRequirement(task.originalTitle).title.replace(/\s+/gu,' ').trim();
+  const chars=Array.from(heading);
+  if(chars.length>TASK_TITLE_LIMIT&&chars.slice(0,TASK_TITLE_LIMIT-1).join('').trimEnd()+'…'===title)return heading;
+}
+
 // A document is an explicit alternative to the reply. Never read its bytes
 // while projecting a note. Only a native, run-scoped preview can supply them.
 export function workDocuments(row:NoteWorkRow):WorkText[]{
@@ -70,7 +82,7 @@ export function workDocuments(row:NoteWorkRow):WorkText[]{
 
 // Use the same visible text as the receipt reader. Never promote a progress
 // message, quoted file path, or task goal to a file or accepted deliverable.
-function textMaterial(note:KnowledgeNote, row:NoteReceipt, title:string):ProjectCollectionItem|undefined {
+export function receiptMaterial(note:KnowledgeNote, row:NoteReceipt, title:string):ProjectCollectionItem|undefined {
   const text=note.receiptEdits?.[row.id] ?? receiptNarrative(row.entry?.record.text ?? row.text).body;
   if(!text.trim())return;
   return {
@@ -129,9 +141,9 @@ export function noteWorkGroups(note:KnowledgeNote, projects:Snapshot[], anchors:
       const {progress,taskNext}=progressSummary(updates.get(taskId));
       const personal=personalTask(snapshot,task,state);
       const status=!done&&request?.blockedSessionId?'受阻':view.label;
-      rows.push({taskId,title,anchor,latest,request:done?undefined:request,replies:replies.size,done,attention,personal,progress,taskNext,
+      rows.push({taskId,title,heading:readableHeading(task,title),anchor,latest,request:done?undefined:request,replies:replies.size,done,attention,personal,progress,taskNext,
         status,reviewArtifact:reviewableArtifact(state),
-        files:latest&&runDocuments(latest),material:latest&&textMaterial(note,latest,title)});
+        files:latest&&runDocuments(latest),material:latest&&receiptMaterial(note,latest,title)});
     }
     rows.sort((a,b)=>Number(b.attention)-Number(a.attention)||Number(a.done)-Number(b.done)||
       a.anchor.lineIndex-b.anchor.lineIndex);

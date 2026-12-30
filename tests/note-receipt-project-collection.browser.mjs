@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
-const browser=await chromium.launch({channel:'chrome',headless:true});
-
-try {
-  const page=await browser.newPage({viewport:{width:1470,height:950}});
+assert.match(origin,/^http:\/\/127\.0\.0\.1:\d+$/);
+await withIsolatedPage({viewport:{width:1470,height:950}},async page=>{
+  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
   page.setDefaultTimeout(30000);
   const scenes=[
     {ask:'推荐适合上午游玩的地点。',task:'上午景点',place:'海湾博物馆',detail:'从北门入馆，参观海事展览。'},
@@ -169,9 +168,9 @@ try {
   };
   await selectExcerpt();
   const tools=await toolbar.getByRole('button').evaluateAll(buttons=>buttons.map(b=>b.getAttribute('aria-label')));
-  assert.equal(tools.length,6);
-  assert.deepEqual(tools.slice(0,4),['就这段提问','发送选段到项目','收藏选段到项目','记为经验']);
-  assert.match(tools[4],/设为待办/);assert.equal(tools[5],'选段添加组件');
+  assert.equal(tools.length,7);
+  assert.deepEqual(tools.slice(0,5),['加入笔记','就这段提问','发送选段到项目','收藏选段到项目','记为经验']);
+  assert.match(tools[5],/设为待办/);assert.equal(tools[6],'选段添加组件');
 
   await toolbar.getByRole('button',{name:'发送选段到项目'}).click();
   const sendDialog=page.getByRole('dialog',{name:'发送到项目'});
@@ -290,5 +289,5 @@ try {
   await openProject(targetName);
   await target.getByRole('button',{name:'行程攻略',exact:true}).click();
   await verifyGuide();
-  console.log('PASS all six shared receipt actions, mouse selection, saved local edits and Agent original, task and question provenance, collection isolation, persistent editable itinerary.');
-} finally {await browser.close();}
+  console.log('PASS all seven receipt actions, mouse selection, saved local edits and Agent original, task and question provenance, collection isolation, persistent editable itinerary.');
+});

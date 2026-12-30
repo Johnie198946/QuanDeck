@@ -28,6 +28,7 @@ type Props = {
   todoAction?: { line: number; text: string; exists: boolean; toggle: () => void };
   projects: DiscussionProject[]; defaultProjectId?: string;
   passage: SelectedPassage; busy: boolean; error: string;
+  onAppend?:()=>Promise<string|undefined>;
   onCollect?: () => void; onSaveExperience?: () => void;
   onDismiss: () => void; onSend: () => Promise<string | undefined>; onAsk: (question: string, materials:QuestionMaterials) => void;
 };
@@ -36,7 +37,7 @@ function questionIn(quote:string){
   return /[？?]$|^(?:请问|如何|怎么|为什么|是否|还有多少|我还有多少)/u.test(quote.trim()) && quote.trim().length <= questionLimits.questionChars ? quote.trim() : '';
 }
 
-export function NoteSelectionPrompt({onAnnotate,onDiscuss,onFollow,defaultAgent,collectOnly,toolbarRef,openBlocks,previewComposer,onPreviewOpen,passage, projects, defaultProjectId, busy, error, onDismiss, onAsk, onSend, onCollect, onSaveExperience, todoAction}: Props) {
+export function NoteSelectionPrompt({onAppend,onAnnotate,onDiscuss,onFollow,defaultAgent,collectOnly,toolbarRef,openBlocks,previewComposer,onPreviewOpen,passage, projects, defaultProjectId, busy, error, onDismiss, onAsk, onSend, onCollect, onSaveExperience, todoAction}: Props) {
   const fallbackPanel = useRef<HTMLDivElement>(null);
   const panel = toolbarRef ?? fallbackPanel;
   const input = useRef<HTMLTextAreaElement>(null);
@@ -83,7 +84,8 @@ export function NoteSelectionPrompt({onAnnotate,onDiscuss,onFollow,defaultAgent,
       const zoom=element.currentCSSZoom||1;
       const available=(right-left)/zoom;
       element.style.maxWidth = Math.floor(available) + 'px';
-      if(onAnnotate)element.dataset.noteTools=available<(onFollow?305:270)?'icons':available<(onFollow?462:391)?'compact':'full';
+      if(onAppend)element.dataset.noteTools=available<370?'compact':'full';
+      else if(onAnnotate)element.dataset.noteTools=available<(onFollow?305:270)?'icons':available<(onFollow?462:391)?'compact':'full';
       else delete element.dataset.noteTools;
       const {width,height}=element.getBoundingClientRect();
       const fitsAfter = anchor.right + 6 + width <= right;
@@ -106,7 +108,7 @@ export function NoteSelectionPrompt({onAnnotate,onDiscuss,onFollow,defaultAgent,
     viewport?.addEventListener('scroll',position);
     return () => { resize.disconnect(); document.removeEventListener('scroll',position,true); window.removeEventListener('resize',position);
       viewport?.removeEventListener('resize',position); viewport?.removeEventListener('scroll',position); };
-  }, [passage,open,!!onAnnotate,!!onFollow]);
+  }, [passage,open,!!onAnnotate,!!onFollow,!!onAppend]);
   useLayoutEffect(() => { if (open) input.current?.focus({preventScroll:true}); }, [open]);
   const cancel = useCallback(() => {
     const range = passage.range.cloneRange(); range.collapse(false);
@@ -147,6 +149,12 @@ export function NoteSelectionPrompt({onAnnotate,onDiscuss,onFollow,defaultAgent,
     onMouseDown={event=>event.preventDefault()} onClick={onAnnotate}><Icon name="pencil" size={15}/><span>批注</span></button>;
   const content = <div className={previewComposer ? 'qr-drawer-compose' : 'qd-passage-popover'+(open ? ' is-open':'')} ref={panel} data-note-prompt data-review-prompt>
     {!open ? <div className="qd-passage-actions" data-work-selection={onAnnotate?true:undefined} role={passage.receipt?'toolbar':'group'} aria-label={passage.receipt?'回执选段操作':'选段操作'}>
+      {onAppend&&<button type="button" className="qd-passage-trigger qr-selection-append" aria-label="加入笔记" title="将所选文字追加到本篇笔记末尾" disabled={busy}
+        onMouseDown={event=>event.preventDefault()} onClick={async()=>{
+          setSendFailure(undefined);
+          const reason=await onAppend();
+          if(reason)setSendFailure({passage,reason});
+        }}><Icon name="plus" size={15}/><span>加入笔记</span></button>}
       {onDiscuss&&<>{annotate}<button type="button" className="qd-passage-trigger qr-selection-discuss" title="带到对话" aria-label="将选段带到对话"
         onMouseDown={event=>event.preventDefault()} onClick={onDiscuss}><Icon name="message" size={15}/><span>对话</span></button></>}
       <button type="button" className="qd-passage-trigger" aria-label="就这段提问" title={onDiscuss?'就这段提问 · 可选项目和助手':'就这段提问'} aria-haspopup={onAnnotate?undefined:'dialog'}
@@ -189,8 +197,8 @@ export function NoteSelectionPrompt({onAnnotate,onDiscuss,onFollow,defaultAgent,
     </form>}
   </div>;
   const parent=passage.range.startContainer.parentElement;
-  const dialog=!previewComposer && parent?.closest('dialog[open]');
-  return dialog ? createPortal(content,dialog) : content;
+  const host=!previewComposer && (parent?.closest('dialog[open]') || (passage.receipt&&parent?.closest('.qds-desk')));
+  return host ? createPortal(content,host) : content;
 }
 
 

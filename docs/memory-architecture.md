@@ -130,6 +130,7 @@ flowchart TD
 | 查交通、跨步骤追问、从查票回到排程 | 往返口岸、假期、请假天数、总天数下限和一地停留分别处理。只取当前旅程中用户的相关条件，排程也能读到返程时段。禁止把过期价格、助手建议或私人正文当作筛选条件 | 回放 · `studioFlights`、`tripBrief`、`travel-timing.mjs`、`studio-flights.test.ts`、`travel-studio.test.mjs` |
 | 手排、代填、锁定、已订、撤销、重复保存 | 在原对象中区分预览、写入、撤销、确认。写入时校验笔记和计划版本，投影保留受保护项的 ID、时间与状态。旧表单不能覆盖新修改，撤回后下一次读取不能复活 | 回放 · `chatActions.saveNoteAction`、`setStudioPlan`、`trip-operations.test.ts`、`trip-bookings.test.ts` |
 | 选段、图片、文件、链接、资料库、私人地图点、卡片和勾选批注 | 保存引用、版本、可用性及用户动作。原件、工具输出和引用不是指令。只取明确获选且可读的材料，私有路径、凭据、未共享原件和已移除引用排除 | 既有 · `workRequest`、`noteContinuation`、`tripMaterials`、`workspace-chat.test.ts` |
+| 项目任务选段加入本篇 | 只保存确认的段落或划选文字及其去重标记。未选回复、原件与任务历史不并入正文。取消不写入，版本变化后重新选择，撤销同步移除新增标记 | 回放 · `noteResultExcerpts`、`note-work.test.ts`、`note-result-excerpts.browser.mjs` |
 | 搜索、监控、看板、汇报、设置、经验与个人偏好 | 纯查看不改业务状态。已保存设置只影响相应能力。用户明示的经验与候选、已确认规则分层。单项目预算、一次搜索或一次收藏不能自动写入长期个人偏好 | 既有 · `chat/catalog`、`assistantThread`、`experienceEvidence`、`memory-consumption.test.ts` |
 | 多篇同行程、多个项目、解绑再绑、撤销权限、旧版本迁移 | 同名和最近打开不能决定归属。项目已有正式行程优先，否则只采信唯一有效的关联行程。切换后重新校验，旧范围聊天与新范围隔离。用户明确移动的业务对象按当前归属读取 | 回放与限定 · `projectSpaceCollection.linkedTripNote`、`conversationInputs`、`studioStore.changeMembership` |
 

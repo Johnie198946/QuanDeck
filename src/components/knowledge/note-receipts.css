@@ -139,6 +139,14 @@ tr[data-note-result-tray] > td {padding-block:0;border-top:0;}
 .qnr-revision-actions button:disabled { opacity:.48; cursor:default; }
 .qnr-revision-actions [role=alert] { flex-basis:100%; color:var(--qd-danger); }
 .qn-revision-feedback { position:fixed; inset:auto 20px 20px auto; z-index:25; display:flex; align-items:center; gap:12px; padding:10px 14px; border-radius:12px; border:1px solid var(--qd-blue-line); background:#f2f8f3; color:var(--qd-blue-ink); font:500 13px/1.5 system-ui,sans-serif; box-shadow:0 4px 18px #15301a14; }
+@media (max-width:600px) {
+  .qn-revision-feedback {
+    inset:auto 12px calc(var(--qr-bar-height,0px) + 12px) 12px;
+    padding:8px 10px;gap:6px;flex-wrap:wrap;
+  }
+  .qn-revision-feedback span {flex:1;min-width:7em;overflow-wrap:anywhere}
+  .qn-revision-feedback button {padding-inline:8px}
+}
 
 .qnr-layer .qnr-selection-result {
   width: 18px;

@@ -19,3 +19,7 @@
 .qd-notes-shell .qd-writer-content[data-drop-selection] ::selection { background-color:var(--qd-blue-line); color:var(--qd-ink); }
 :where(:root)::highlight(qn-drop-replace) { background-color:var(--qd-violet-line); color:var(--qd-ink); }
 .qr-reading-layout[data-text-drop] { cursor:copy; }
+/* Keep pointer capture on the source while the compact editor is the drop target. */
+.qds-desk>.qds-paper[data-text-drop] {
+  position:absolute;inset:0;z-index:12;display:flex;background:var(--qr-surface);
+}

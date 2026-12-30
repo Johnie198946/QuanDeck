@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useEffectEvent, type RefObject } from 'react';
 import { makeSelection, type NoteSelection } from '../../data/knowledgeNotes';
 import type { DraftSession } from './noteDraft';
 import { noteCaretOffset, resolveNoteRange } from './noteSelectionRange';
@@ -25,12 +25,17 @@ function editorPoint(editor:HTMLElement,x:number,y:number) {
   return range;
 }
 
-export function useNoteTextDrop(shell:RefObject<HTMLElement|null>, session:DraftSession, apply:Apply, notify:(text:string)=>void, revealEditor:()=>void) {
+export function useNoteTextDrop(shell:RefObject<HTMLElement|null>, session:DraftSession, apply:Apply, notify:(text:string)=>void,
+  revealEditor:()=>void,showTextDrop?:(visible:boolean)=>void) {
+  const revealDestination=useEffectEvent(revealEditor);
   useEffect(()=>{
     const layout=shell.current?.closest<HTMLElement>('.qr-reading-layout');
     const editor=shell.current?.querySelector<HTMLElement>('.qd-writer-content');
     const seed=shell.current?.querySelector<HTMLElement>('[data-note-source]');
     if(!layout || !editor || !seed)return;
+    // In the unified workspace the work panel is a sibling of the editor.
+    // The older reading layout still owns its own work panel.
+    const workspace=layout.closest<HTMLElement>('.qds-desk')??layout;
     let remembered:{range:Range;body:string}|undefined;
     let selectingEditor=false;
     let cancel: (()=>void)|undefined;
@@ -56,7 +61,8 @@ export function useNoteTextDrop(shell:RefObject<HTMLElement|null>, session:Draft
       selectingEditor=editor!.contains(e.target);
       if(selectingEditor){remembered=undefined;return;}
       const surface=e.target.closest<HTMLElement>('.qd-answer-content,.qd-result-prose');
-      if(!surface || !surface.closest('.qn-work-text') || !layout!.contains(surface) || editor!.getAttribute('aria-readonly')==='true')return;
+      const origin=surface?.closest<HTMLElement>('.qn-work-text');
+      if(!surface || origin?.dataset.workNote!==session.noteId || editor!.getAttribute('aria-readonly')==='true')return;
       const selection=getSelection();
       if(!selection?.rangeCount || selection.isCollapsed)return;
       const source=selection.getRangeAt(0).cloneRange();
@@ -67,7 +73,8 @@ export function useNoteTextDrop(shell:RefObject<HTMLElement|null>, session:Draft
       const body=session.view.body,pre=remembered?.body===body?remembered.range:undefined;
       const sourceStart={x:e.clientX,y:e.clientY},pointerId=e.pointerId;
       const main=editor!.closest<HTMLElement>('.qr-reading-main');
-      const overlay=main&&getComputedStyle(main).visibility==='hidden';
+      const compact=!!editor!.closest('.qds-paper[hidden]');
+      const overlay=compact||main&&getComputedStyle(main).visibility==='hidden';
       let cursor=sourceStart, dwell:Point|undefined, anchor:Range|undefined, current:Range|undefined, replace:Range|undefined;
       let visual:ReturnType<typeof dropVisual>|undefined, timer:number|undefined, frame:number|undefined;
       // Keep the source selection when its text is pressed a second time.
@@ -112,6 +119,7 @@ export function useNoteTextDrop(shell:RefObject<HTMLElement|null>, session:Draft
           visual=dropVisual(source,sourceStart.x,sourceStart.y);
           selection!.removeAllRanges();
           layout!.dataset.textDrop='true';
+          if(compact)showTextDrop?.(true);
           frame=requestAnimationFrame(autoScroll);
         }
         if(event.cancelable)event.preventDefault();
@@ -121,6 +129,7 @@ export function useNoteTextDrop(shell:RefObject<HTMLElement|null>, session:Draft
         if(visual && source.startContainer.isConnected && !selection!.rangeCount)selection!.addRange(source);
         disarm();if(frame!==undefined)cancelAnimationFrame(frame);
         visual?.close();delete layout!.dataset.textDrop;
+        if(compact&&visual)showTextDrop?.(false);
         window.removeEventListener('pointermove',move,true);
         window.removeEventListener('pointerup',release,true);
         window.removeEventListener('pointercancel',end,true);
@@ -139,7 +148,7 @@ export function useNoteTextDrop(shell:RefObject<HTMLElement|null>, session:Draft
         const moved=!!visual;
         end();
         if(!moved){selection!.collapseToEnd();return;}
-        if(!target || !current)return;
+        if(!target || !current || !surface!.isConnected || !source.startContainer.isConnected)return;
         event.preventDefault();event.stopPropagation();
         if(session.view.body!==body || session.view.conflict || editor!.getAttribute('aria-readonly')==='true'){
           notify('正文已更新，请重新选择落点。');return;
@@ -153,7 +162,7 @@ export function useNoteTextDrop(shell:RefObject<HTMLElement|null>, session:Draft
         }
         remembered=undefined;
         const replacing=!target.collapsed;
-        if(overlay)revealEditor();
+        if(overlay)revealDestination();
         landText(current,cursor.x,cursor.y,replacing);
         const oldBody=body;
         void apply(makeSelection(body,start,finish),markdown,{expectedBody:body}).then(()=>{
@@ -187,9 +196,16 @@ export function useNoteTextDrop(shell:RefObject<HTMLElement|null>, session:Draft
     function keySelection(e:KeyboardEvent) { selectingEditor=editor!.contains(e.target as Node); }
     document.addEventListener('pointerdown',touched,true);
     document.addEventListener('keydown',touched,true);
-    layout.addEventListener('keydown',keySelection,true);
-    layout.addEventListener('pointerdown',press,true);
+    workspace.addEventListener('keydown',keySelection,true);
+    workspace.addEventListener('pointerdown',press,true);
     document.addEventListener('selectionchange',remember);
-    return ()=>{mounted=false;cancel?.();delete editor!.dataset.dropSelection;document.removeEventListener('pointerdown',touched,true);document.removeEventListener('keydown',touched,true);layout.removeEventListener('keydown',keySelection,true);layout.removeEventListener('pointerdown',press,true);document.removeEventListener('selectionchange',remember);};
-  },[shell,session,apply,notify,revealEditor]);
+    return ()=>{
+      mounted=false;cancel?.();delete editor.dataset.dropSelection;
+      document.removeEventListener('pointerdown',touched,true);
+      document.removeEventListener('keydown',touched,true);
+      workspace.removeEventListener('keydown',keySelection,true);
+      workspace.removeEventListener('pointerdown',press,true);
+      document.removeEventListener('selectionchange',remember);
+    };
+  },[shell,session,apply,notify,showTextDrop]);
 }

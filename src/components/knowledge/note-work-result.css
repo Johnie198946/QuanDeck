@@ -15,7 +15,7 @@
 .qn-work-row[data-work-current] .qn-work-task{white-space:normal;line-height:1.45;font-size:16px;font-weight:650;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .qn-work-manual p{margin:14px 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7;user-select:text}
 /* Keep the annotation type stable as a task moves between stages. */
-.qn-work-row[data-comment-kind] .qn-work-icon:not(.qn-work-preview) {color:var(--qn-kind);background:var(--qn-kind-active)}
+.qn-work-row[data-comment-kind] .qn-work-icon {color:var(--qn-kind);background:var(--qn-kind-active)}
 .qn-work-row[data-work-current]>.qn-work-line .qn-work-icon{width:30px;height:30px;border-radius:8px}
 .qn-work-row .qn-work-open>svg,.qn-work-row .qn-work-open>small {color:var(--qr-muted);flex:none;font-size:12px}
 .qn-work-row[data-work-current]>.qn-work-line :is(.qn-work-open,.qn-work-more)>svg {rotate:180deg}

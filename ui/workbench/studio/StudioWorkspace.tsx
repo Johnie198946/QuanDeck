@@ -446,7 +446,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
             const area=panel.current!.getBoundingClientRect();
             adjust((e.clientX-area.left)*100/area.width);
           }}/>}
-        <div className="qds-paper" hidden={compact&&!folded}>
+        <div className="qds-paper" hidden={compact&&!folded&&!side.textDrop} data-text-drop={compact&&!folded&&side.textDrop||undefined}>
           {!compactTrip&&toolbar}
           {travel&&(tab==='schedule'||tab==='calendar'||tab==='guide'||tab==='body'&&(!completed||canUndo))&&<div className="qds-plan-actions">
             <button type="button" className="qds-text" onClick={()=>configure(note)}><Icon name={placeIcon(undefined,destination)} size={14}/>{destination||'旅行条件'}</button>

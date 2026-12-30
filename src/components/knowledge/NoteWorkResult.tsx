@@ -130,7 +130,7 @@ function WorkBody({row,editHost}:{row?:NoteWorkRow;editHost?:HTMLElement|null}){
       <ul>{inputs.map(input=><li key={input.version}>{input.text}</li>)}</ul>
     </details>}
     {answer&&<SavedAnswerStatus connection={answer.agentConnectionId} durationMs={answer.generationDurationMs}/>}
-    <div className="qn-work-text" ref={content} data-work-turn={turn.id}
+    <div className="qn-work-text" ref={content} data-work-turn={turn.id} data-work-note={noteId}
       data-clip-note={clip?noteId:undefined} data-clip-receipt={clip?.id}
       data-clip-project={clip?.projectId} data-clip-task={clip?.taskId}>
       <CaptureReceiptSections.Provider value={!!clip}>{document}</CaptureReceiptSections.Provider>

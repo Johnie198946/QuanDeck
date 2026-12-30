@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const api=await chromium.launch({channel:'chrome',headless:true});
-try{
-  const page=await api.newPage({viewport:{width:1560,height:950}});
-  page.setDefaultTimeout(6000);
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+await withIsolatedPage({viewport:{width:1560,height:950}},async page=>{
+  page.setDefaultTimeout(30000);
   const text='京都：首选车站。\n\n备选为公交。';
   const url=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
+  assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/);
+  await page.route('**/*',route=>new URL(route.request().url()).origin===url?route.continue():route.abort());
   await page.goto(url);
   await page.getByRole('button',{name:'帮你记',exact:true}).waitFor();
   await page.evaluate(body=>{
@@ -77,7 +77,8 @@ try{
   await selectedAt('京都：');
   await page.getByRole('button',{name:'撤销替换'}).click();await body(text);
   const left=await coordinate(para,3),right=await coordinate(para,7);
-  await start();await page.mouse.move(left.x,left.y,{steps:14});
+  // Dwell at the intended start, not at an intermediate point during slow rendering.
+  await start();await page.mouse.move(left.x,left.y);
   await page.getByText('拖过要替换的原文',{exact:true}).waitFor();
   await dropAt(right);await body(text.replace('首选车站','**东口**'));
   await selectedAt('京都：');
@@ -95,24 +96,29 @@ try{
   await page.setViewportSize({width:420,height:950});
   await page.getByRole('button',{name:'帮你记',exact:true}).click();
   await page.getByRole('button',{name:'拖拽回填检验',exact:true}).click();
+  const switcher=page.getByRole('group',{name:'切换工作区'});
+  const sidebar=switcher.getByRole('button',{name:'批注与对话'});
+  await sidebar.click();
+  await page.getByRole('tab',{name:'批注与任务',exact:true}).click();
   await row.locator('.qn-work-open').click();
+  await editor.waitFor({state:'hidden'});
   await start();
+  await editor.waitFor();
   const narrow=await coordinate(editor.locator('p').filter({hasText:'备选为公交。'}),2);
   await dropAt(narrow);
   await body('京都：**东口**首选车站。\n\n备选**东口**为公交。');
   await page.waitForFunction(()=>!document.querySelector('.qr-reading-main').inert);
   await selectedAt('备选');
   await page.setViewportSize({width:390,height:800});
-  const context=page.getByRole('complementary',{name:'笔记工作与地图'});
-  await context.getByRole('tab',{name:'工作'}).click();
+  await sidebar.click();
   await row.waitFor();
+  await editor.waitFor({state:'hidden'});
   const bounds=await page.evaluate(()=>{
-    const main=document.querySelector('.qr-reading-main').getBoundingClientRect();
-    const right=document.querySelector('.qr-note-context').getBoundingClientRect();
-    return {width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,mainBottom:main.bottom,contextTop:right.top,
-      mainHeight:main.height,contextHeight:right.height};
+    const panel=document.querySelector('.qn-work').getBoundingClientRect();
+    return {width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,
+      panelWidth:panel.width,panelHeight:panel.height};
   });
-  assert.ok(bounds.scroll<=bounds.width+1 && bounds.contextTop-bounds.mainBottom>=12 && bounds.contextTop-bounds.mainBottom<=20 && bounds.mainHeight>120 && bounds.contextHeight>120,JSON.stringify(bounds));
-  console.log('PASS dragging from an expanded work result, scrolling editor alongside details and stacked phone layout');
+  assert.ok(bounds.scroll<=bounds.width+1 && bounds.panelHeight>120 && bounds.panelWidth>240,JSON.stringify(bounds));
+  console.log('PASS dragging from an expanded work result, revealing the compact editor and returning to the phone sidebar');
   console.log('PASS yellow light drag, insertion, preselected and dwell-sweep replacement, lasting native selection after the ripple and in the narrow layout, undo, Escape, reduced motion and persisted reload.');
-}finally{await api.close();}
+});

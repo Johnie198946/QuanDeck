@@ -31,6 +31,7 @@ export function useNoteSidebar({impact,formatting,note,editing,folded,reveal,edi
   const activity=formatting.activity;
   const [startOnList]=useState(!startInChat);
   const [list,show]=useState<boolean>();
+  const [textDrop,showTextDrop]=useState(false);
   const [sent,announce]=useState<NoteSendReceipt>();
   // Acknowledgement copy is temporary. The task is projected from the ledger
   // independently of this timer, including after leaving the editor.
@@ -70,7 +71,7 @@ export function useNoteSidebar({impact,formatting,note,editing,folded,reveal,edi
   const check=useDocumentImpact(note,impact,chat,locate);
   return {check,activity,openReceipt:formatting.openReceipt,prepare:editing?formatting.flush:undefined,
     hasTasks:!!(sent||activity?.rows.length),sent,dispatched,announce,id,travel,note,host,mount,actions,mountActions,options,field,request,requestWork,reference,attach,
-    selected,editing,visible:selected&&!folded,work,chat,cite,locate};
+    selected,editing,visible:selected&&!folded,work,chat,cite,locate,revealEditor,textDrop,showTextDrop};
 }
 
 export const NoteSidebar=createContext<ReturnType<typeof useNoteSidebar>|null>(null);

@@ -15,6 +15,8 @@ import {AnswerCollection, AnswerBookmark} from './AnswerBookmark';
 import {AnswerDelete} from './AnswerDelete';
 import questionLimits from '../../../desktop/app/question-limits.json';
 import type { ReceiptPassage } from './receiptPassage';
+import {receiptMaterial} from '../../data/projections/noteWork';
+import {excerptMarkdown} from '../../data/noteResultExcerpts';
 import {SaveReceiptFlight} from './TravelReceiptContent';
 import {saveReceiptFlightInBody} from '../../../ui/workbench/NoteBlocks';
 import { applyReceiptBodyAction, receiptTodo } from './receiptBodyAction';
@@ -282,9 +284,9 @@ function NoteEditor({ backControl, embedded = false, note, library, onOpenWorksp
   const ideaFlow = useNoteIdeaFlow({noteId:note.id,body:view.body,flow:(isSaved?note:saved)?.ideaFlow,host:shell,
     saveDraft:()=>flushDraft(session,true),
     replaceBody:body=>{localBody.current=undefined;editDraft(session,{body});}});
-  const revisionEdit=useNoteRevisionEdit(session,shell);
+  const revisionEdit=useNoteRevisionEdit(session,shell,chatSide?.revealEditor);
   const showList=useCallback(()=>showWork({id:'list'}),[]);
-  useNoteTextDrop(shell,session,revisionEdit.apply,setFileNotice,showList);
+  useNoteTextDrop(shell,session,revisionEdit.apply,setFileNotice,chatSide?.revealEditor??showList,chatSide?.showTextDrop);
   const writer = useRef<WriterHandle | undefined>(undefined);
   const chooseFiles = useRef<HTMLInputElement>(null);
   const chooseImages = useRef<HTMLInputElement>(null);
@@ -412,13 +414,15 @@ function NoteEditor({ backControl, embedded = false, note, library, onOpenWorksp
 
   const inspectPassage = useCallback((value?:SelectedPassage)=>{
     if (value?.receipt) {
-      const receiptId=value.receipt.receiptSource.receiptId;
-      const anchor=receiptAnchors?.find(item=>item.receipts.some(row=>row.id===receiptId));
+      const {receiptId,projectId,taskId}=value.receipt.receiptSource;
+      const anchor=receiptAnchors?.find(item=>item.receipts.some(row=>row.id===receiptId&&row.projectId===projectId&&row.taskId===taskId));
+      const row=anchor?.receipts.find(r=>r.id===receiptId&&r.projectId===projectId&&r.taskId===taskId);
+      if(row)value={...value,receipt:{...value.receipt,material:receiptMaterial(note,row,row.title)}};
       const selection=anchor && (receiptSelection(anchor,view.body) ?? anchor.selection);
       if(selection) value={...value,selection};
     }
     setPassage(value);
-  },[receiptAnchors,view.body]);
+  },[receiptAnchors,view.body,note]);
 
   const dismissPassage = useCallback(() => setPassage(undefined), []);
   const editBody = (body: string, tableSizes?: NoteTableSizes, mode?: 'typing') => { localBody.current = body; editDraft(session, { body, tableSizes }, mode); recallWork(undefined);dismissPassage(); setMessage(''); };
@@ -896,7 +900,13 @@ function NoteEditor({ backControl, embedded = false, note, library, onOpenWorksp
       ideaRuns={ideaRuns}
       onOpenAnswer={id=>{setDrawerPassage(undefined);followUp(undefined);dismissPassage();setIdeaRequest(undefined);setIdeaAnswer({id});}}/>
     {revisionEdit.active && (!revisionEdit.commentId) && <div className="qn-revision-feedback" role="status">
-      <span>{revisionEdit.issue || (revisionEdit.insertion ? (revisionEdit.undone ? '已撤销插入' : '已插入所选文字') : (revisionEdit.undone ? '已恢复原选段' : '已替换原选段'))}</span>
+      <span>{revisionEdit.issue || (revisionEdit.appendedAt!==undefined ? '已加入笔记末尾' : revisionEdit.insertion ? (revisionEdit.undone ? '已撤销插入' : '已插入所选文字') : (revisionEdit.undone ? '已恢复原选段' : '已替换原选段'))}</span>
+      {revisionEdit.appendedAt!==undefined&&<button type="button" onClick={()=>{
+        const start=revisionEdit.appendedAt!;
+        const cut=view.body.slice(start);
+        if(sourceBody!==view.body)setIndexedBody(view.body);
+        recallWork(makeSelection(view.body,start+cut.length-cut.trimStart().length,view.body.length));
+      }}>查看位置</button>}
       <button type="button" onClick={()=>void revisionEdit.toggle()}>{revisionEdit.insertion ? (revisionEdit.undone ? '重做插入' : '撤销插入') : (revisionEdit.undone ? '重做替换' : '撤销替换')}</button>
       <button data-qd-dismiss type="button" aria-label="关闭替换提示" onClick={revisionEdit.close}><Icon name="close" size={13}/></button>
     </div>}
@@ -939,6 +949,14 @@ function NoteEditor({ backControl, embedded = false, note, library, onOpenWorksp
       else setDrawerPassage(passage);
       dismissPassage();
     }} key={JSON.stringify([passage.selection.offset,passage.selection.quote])} passage={passage}
+      onAppend={selectedReceipt?.material?()=>action(async()=>{
+        const {projectId,offset}=selectedReceipt.receiptSource;
+        const text=excerptMarkdown(selectedReceipt.selectedText??selectedReceipt.label);
+        if(!text||!selectedReceipt.material||!passage.range.commonAncestorContainer.isConnected)throw Error('请重新选择任务结果中的文字。');
+        await revisionEdit.appendResult(projectId,[{item:selectedReceipt.material,parts:[{offset,text}],fromSelection:true}],view.body);
+        dismissPassage();
+        window.getSelection()?.removeAllRanges();
+      }):undefined}
       projects={discussionProjects} defaultProjectId={passage.receipt?.receiptSource.projectId ?? defaultQuestionProject} busy={busy} error={message}
       onSaveExperience={passage.pictures ? undefined : () => void action(() => saveExperience(passage.selection, passage.label,undefined,passage.receipt))}
       onCollect={()=>{setFavoritePassage(passage.receipt ?? {selection:passage.selection,label:passage.label});dismissPassage();}} todoAction={todoAction} onSend={sendSelection} onDismiss={dismissPassage} onAsk={ask}/>}

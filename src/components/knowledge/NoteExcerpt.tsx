@@ -31,9 +31,16 @@ const components:Components={
   table:({children})=><div className="qn-excerpt-table" tabIndex={0} role="region" aria-label="原文表格"><table>{children}</table></div>,
 };
 
-export const NoteExcerpt=memo(function NoteExcerpt({text,selection}:{text:string;selection?:NoteSelection}) {
+// A task-list marker is part of the quoted source. Only the outer checkbox
+// selects a paragraph, even if that source task is already complete.
+const inertComponents:Components={
+  ...components,a:({children})=><>{children}</>,
+  input:({checked})=><span className="qn-excerpt-task-state">{checked?'已完成':'待办'}</span>,
+};
+
+export const NoteExcerpt=memo(function NoteExcerpt({text,selection,inertLinks}:{text:string;selection?:NoteSelection;inertLinks?:boolean}) {
   return <div className="qn-note-excerpt">
-    <ReactMarkdown remarkPlugins={[remarkGfm,[noteBlankLines,{compact:true}],answerEmphasis]} components={components}>
+    <ReactMarkdown remarkPlugins={[remarkGfm,[noteBlankLines,{compact:true}],answerEmphasis]} components={inertLinks?inertComponents:components}>
       {excerptSource(text,selection)}
     </ReactMarkdown>
   </div>;
