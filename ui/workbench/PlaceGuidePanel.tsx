@@ -93,6 +93,29 @@ export function guideIssue(error:unknown) {
   return {message:'Google 地点详情暂时无法加载。'};
 }
 
+// A live trip sheet can publish a matched album before supplementary text
+// finishes. Only the separate, explicit snapshot path below writes a note.
+export async function readPlaceGuide(place:ReadingPlace,signal?:AbortSignal,onPhotos?:(guide:PlaceGuide)=>void):Promise<GuideCheck>{
+  const host=desktopHost();
+  const {label,placeId,address,lat,lon,matchNames}=place;
+  const point={label,placeId,address,lat,lon,matchNames};
+  let guide:PlaceGuide|undefined;
+  let issue:GuideCheck['issue'];
+  if(host?.googleNoteMapFrame){
+    const timeout=AbortSignal.timeout(16000);
+    try {guide=await readGoogleNoteGuide(route=>host.googleNoteMapFrame!(route),point,signal?AbortSignal.any([signal,timeout]):timeout);}
+    catch(error){issue=guideIssue(error)}
+  }
+  signal?.throwIfAborted();
+  if(host?.notePlaceGuide && !(guide?.summary && guide.photos.length>=3)) {
+    if(guide?.photos.length)onPhotos?.(guide);
+    const wiki=await host.notePlaceGuide({...point,lat:guide?.lat??lat,lon:guide?.lon??lon,wikiOnly:!!host.googleNoteMapFrame}).catch(()=>undefined);
+    if(wiki)guide=supplement(guide,wiki);
+  }
+  if(!guide && !issue)issue=guideIssue(undefined);
+  return {guide,issue};
+}
+
 const pendingGuides=new Map<string,Promise<GuideCheck>>();
 
 export function loadGuide(place:ReadingPlace,noteId?:string) {
@@ -101,19 +124,7 @@ export function loadGuide(place:ReadingPlace,noteId?:string) {
   if(active)return active;
   const work=(async()=>{
     const host=desktopHost();
-    const {label,placeId,address,lat,lon,matchNames}=place;
-    const point={label,placeId,address,lat,lon,matchNames};
-    let guide:PlaceGuide|undefined;
-    let issue:GuideCheck['issue'];
-    if(host?.googleNoteMapFrame){
-      try {guide=await readGoogleNoteGuide(route=>host.googleNoteMapFrame!(route),point,AbortSignal.timeout(16000));}
-      catch(error){issue=guideIssue(error)}
-    }
-    if(host?.notePlaceGuide && !(guide?.summary && guide.photos.length>=3)) {
-      const wiki=await host.notePlaceGuide({...point,lat:guide?.lat??lat,lon:guide?.lon??lon,wikiOnly:!!host.googleNoteMapFrame}).catch(()=>undefined);
-      if(wiki)guide=supplement(guide,wiki);
-    }
-    if(!guide && !issue)issue=guideIssue(undefined);
+    let {guide,issue}=await readPlaceGuide(place);
     if(noteId && host?.compareKnowledge){
       try {
         await updateTravelSnapshots(noteId,snapshots=>{

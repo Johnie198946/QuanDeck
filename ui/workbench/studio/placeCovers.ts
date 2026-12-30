@@ -1,4 +1,4 @@
-import {useEffect,useState,useSyncExternalStore} from 'react';
+import {useCallback,useSyncExternalStore} from 'react';
 import {useOnline} from '../../../src/components/layout/useOnline';
 import {pointUrl,recommendationPoint,type StudioPlace,type TravelPhotoRef} from '../../../src/data/travelStudio';
 import {publicImageLink} from '../../../src/data/publicImageLink';
@@ -8,7 +8,8 @@ import type {GoogleNotePoint,PlaceGuide} from '../../../src/data/noteMap';
 import {desktopHost} from '../../../src/integration/desktop';
 import {readGoogleNoteGuide} from '../map/searchGoogleNotePlaces';
 import {noteMapGeneration,subscribeNoteMapGeneration} from '../map/noteMapSession';
-import {guideIssue} from '../PlaceGuidePanel';
+import {guideIssue,readPlaceGuide} from '../PlaceGuidePanel';
+import type {GuideCheck} from '../../../src/data/noteTravelSnapshots';
 
 export type ViewPhoto=TravelPhotoRef & {fileId?:string;preview?:string;authors?:PlaceGuide['photos'][number]['authors'];google?:boolean;cached?:boolean};
 
@@ -44,29 +45,33 @@ export function guidePhotos(place:Pick<StudioPlace,'point'|'name'>,guide?:PlaceG
   return photos;
 }
 
-type Cover={google?:ViewPhoto;wiki?:ViewPhoto;preview?:ViewPhoto;searching:boolean;repairing?:boolean;recheck?:boolean;issue?:string};
-type Listener=(cover:Cover)=>void;
+type Cover={
+  google?:ViewPhoto;wiki?:ViewPhoto;preview?:ViewPhoto;searching:boolean;repairing?:boolean;recheck?:boolean;issue?:string;
+  reading?:boolean;full?:GuideCheck & {photos:ViewPhoto[]};
+};
+type Listener=()=>void;
 
 // A live subscription, shared by chat, tiles and the open sheet. Never save
 // a Maps media URL in a note, a thumbnail cache or a completed-request cache.
-const active=new Map<string,ReturnType<typeof startCover>>();
-function startCover(place:StudioPlace,point:GoogleNotePoint){
+const active=new Map<string,ReturnType<typeof createCover>>();
+function createCover(place:StudioPlace,point:GoogleNotePoint){
   const host=desktopHost();
   const listeners=new Set<Listener>();
   const repairs=new Set<string>();
   const controller=new AbortController();
   const {signal}=controller;
-  let state:Cover={searching:!!host?.googleNoteMapFrame};
+  let state:Cover={searching:false};
+  let started=false;
   let timer:number|undefined,recheck:number|undefined,attempt=0;
   const backoff=[1200,5000];
   function publish(change:Partial<Cover>){
     if(signal.aborted)return;
     state={...state,...change};
-    for(const receive of listeners)receive(state);
+    for(const receive of listeners)receive();
   }
   function recover(issue:string){
     if(signal.aborted)return;
-    const delay=navigator.onLine&&backoff[attempt++];
+    const delay=navigator.onLine&&!state.full?.photos.length&&backoff[attempt++];
     publish({google:undefined,issue,searching:!!delay});
     if(delay)timer=window.setTimeout(search,delay);
   }
@@ -95,7 +100,9 @@ function startCover(place:StudioPlace,point:GoogleNotePoint){
   // Both can start at once. Only independently verified points may be
   // sent to the public image provider. Never reuse a Google coordinate.
   function start(){
-    if(signal.aborted||!listeners.size)return;
+    if(started||signal.aborted||!listeners.size||!navigator.onLine||state.reading||state.full?.photos.length)return;
+    started=true;
+    if(host?.googleNoteMapFrame)publish({searching:true});
     void search();
     const {label,lat,lon}=point;
     if(host?.notePlaceGuide&&!place.profile.photos.length&&point.openSource&&!point.placeId&&!point.personalPin&&
@@ -104,10 +111,30 @@ function startCover(place:StudioPlace,point:GoogleNotePoint){
         .then(guide=>publish({wiki:guidePhotos(place,guide)[0]}),()=>{});
     }
   }
-  queueMicrotask(start);
+  // Details and cover-only requests finish independently. A late empty
+  // cover cannot clear a good album. Drop everything with the last view.
+  function present(result:GuideCheck,reading=false){
+    if(signal.aborted)return;
+    const photos=guidePhotos(place,result.guide);
+    if(photos.length){
+      window.clearTimeout(timer);
+      window.clearTimeout(recheck);
+    }
+    publish({reading,full:{...result,photos},...photos.length&&{searching:false}});
+  }
   return {
     listeners,
-    subscribe(receive:Listener){listeners.add(receive);receive(state)},
+    snapshot:()=>state,
+    subscribe(receive:Listener,lookup:boolean){
+      listeners.add(receive);
+      if(lookup)queueMicrotask(()=>{if(listeners.has(receive))start()});
+    },
+    read(manual:boolean){
+      if(signal.aborted||state.reading||!manual&&state.full?.photos.length)return;
+      publish({reading:true});
+      void readPlaceGuide(point,signal,guide=>present({guide},true))
+        .then(result=>present(result),error=>present({issue:guideIssue(error)}));
+    },
     repair(noteId:string,target:StudioPlace,manual=false){
       const id=JSON.stringify([noteId,target.turn,target.profile.id,target.profile.photos.map(p=>p.url),state.recheck]);
       if(signal.aborted||state.google||state.wiki||state.preview||!manual&&repairs.has(id))return;
@@ -119,7 +146,7 @@ function startCover(place:StudioPlace,point:GoogleNotePoint){
         publish({repairing:false,...preview&&{preview}});
         // Wake mounted consumers only once. They recheck their latest
         // profile, so a late working cover cancels the next search.
-        if(!signal.aborted&&!state.google&&!state.wiki&&!state.recheck&&!manual&&recheck===undefined)
+        if(!signal.aborted&&!state.google&&!state.wiki&&!state.full?.photos.length&&!state.recheck&&!manual&&recheck===undefined)
           recheck=window.setTimeout(()=>publish({recheck:true}),4000);
       });
     },
@@ -132,21 +159,22 @@ function startCover(place:StudioPlace,point:GoogleNotePoint){
   };
 }
 
-export function usePlaceCover(noteId:string,place:StudioPlace,enabled:boolean,existingOnly=false){
+// Observers (dialogue, sheet, offscreen and map thumbnails) can join before
+// a source exists. Observing must never initiate a provider request.
+export function usePlaceCover(noteId:string,place:StudioPlace,mode:'lookup'|'observe'|false){
   const generation=useSyncExternalStore(subscribeNoteMapGeneration,noteMapGeneration);
   const online=useOnline();
   const point=recommendationPoint(place);
-  const key=JSON.stringify([generation,noteId,place.key,point.label,point.address,point.matchNames,point.placeId,
+  const key=JSON.stringify([generation,noteId,place.turn,place.profile.id,place.key,place.region,point.label,point.address,point.matchNames,point.placeId,
     point.lat,point.lon,point.openSource,point.personalPin,place.capture?.album?.cover,place.capture?.album?.hidden]);
-  const [result,set]=useState<{key:string;cover:Cover}>();
-  const cover=result?.key===key?result.cover:undefined;
-  const subscribed=enabled&&(online||!!cover?.google);
-  useEffect(()=>{
-    if(!subscribed||existingOnly&&!active.has(key))return;
-    const entry=active.get(key)??startCover(place,point);
+  const subscribe=useCallback((receive:Listener)=>{
+    if(!mode)return ()=>{};
+    const existing=active.get(key);
+    const current=existing?.snapshot();
+    if(!online&&!current?.google&&!current?.full?.photos.length)return ()=>{};
+    const entry=existing??createCover(place,point);
     active.set(key,entry);
-    const receive=(cover:Cover)=>set({key,cover});
-    entry.subscribe(receive);
+    entry.subscribe(receive,mode==='lookup'&&online);
     return ()=>{
       entry.listeners.delete(receive);
       // A tab switch unmounts the old row before subscribing the new
@@ -155,7 +183,9 @@ export function usePlaceCover(noteId:string,place:StudioPlace,enabled:boolean,ex
         if(!entry.listeners.size&&active.get(key)===entry){entry.close();active.delete(key)}
       });
     };
-  },[key,subscribed,existingOnly]);
-  return {key,cover,online,fail:(url:string)=>active.get(key)?.fail(url),
+  },[key,mode,online]);
+  const cover=useSyncExternalStore(subscribe,()=>mode?active.get(key)?.snapshot():undefined);
+  const read=useCallback((manual=false)=>active.get(key)?.read(manual),[key]);
+  return {key,cover,online,read,fail:(url:string)=>active.get(key)?.fail(url),
     repair:(manual=false)=>active.get(key)?.repair(noteId,place,manual)};
 }

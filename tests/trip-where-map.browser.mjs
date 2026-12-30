@@ -48,6 +48,10 @@ await withIsolatedPage({viewport:{width:1440,height:928},locale:'zh-CN'},async p
     await installTravelRenderer(page,key,shape);
     await page.goto(origin,{timeout:60000});
     const start=page.getByLabel('写下想法',{exact:true});
+    // Wait for the entrance transition before sending the initial request.
+    await start.waitFor();
+    await page.waitForFunction(()=>!document.getAnimations().some(a=>
+      a.playState==='running'&&a.effect?.getTiming().iterations!==Infinity));
     await start.fill('我想去日本');await start.press('Enter');
     await button(right,'想去 · 京都庭园').first().click();
     await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k))?.notes[0]?.studio?.favorites?.length===1,key);

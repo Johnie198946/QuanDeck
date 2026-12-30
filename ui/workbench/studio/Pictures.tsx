@@ -8,20 +8,20 @@ import {rememberDialogueCover} from '../../../src/data/studioStore';
 import {atlasCover,canFindCover,coverList,publicCover} from '../../../src/data/placePreview';
 import {ImageLoading,LoadingState} from '../../../src/components/ui/LoadingState';
 import {PlaceIllustration} from './PlaceIllustration';
-import {guidePhotos,placeAlbum,usePlaceCover,viewPhotoId,type ViewPhoto} from './placeCovers';
+import {placeAlbum,usePlaceCover,viewPhotoId,type ViewPhoto} from './placeCovers';
 import {acquireNotePicture} from '../../../src/components/knowledge/NoteThumbnail';
 import {useStudio} from './context';
+import {useOnline} from '../../../src/components/layout/useOnline';
+import {sameTripRequest} from '../../../src/data/tripContinuity';
 import {usePlannedPlace} from './PlannedPlace';
 import {sceneHint} from '../../../src/data/placeContinuity';
-import {useEffect,useLayoutEffect,useRef,useState,useSyncExternalStore,type ReactNode} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import {useReducedEffects} from '../../../src/components/ui/useReducedEffects';
 import {Icon} from '../../../src/components/ui/Icon';
 import {RemoteImage,type ImageProps} from '../map/RemoteImage';
 import {publicImageLink} from '../../../src/data/outcomePictures';
-import {recommendationPoint,type StudioPlace} from '../../../src/data/travelStudio';
-import {noteMapGeneration,subscribeNoteMapGeneration} from '../map/noteMapSession';
-import type {PlaceGuide,PlaceSearchResult} from '../../../src/data/noteMap';
-import {loadGuide} from '../PlaceGuidePanel';
+import type {StudioPlace} from '../../../src/data/travelStudio';
+import type {PlaceSearchResult} from '../../../src/data/noteMap';
 
 export type {ViewPhoto} from './placeCovers';
 function areaImage(place:StudioPlace):ViewPhoto|undefined{
@@ -30,29 +30,36 @@ function areaImage(place:StudioPlace):ViewPhoto|undefined{
   const ref=areaLandmark({...point,locationType:point.kind});
   if(ref)return {url:ref.url,caption:ref.caption,credit:ref.credit,page:ref.source,license:ref.licenseUrl,lic:ref.license};
 }
+// Share only current, public results. A name in an ordinary dialogue is
+// insufficient to start a lookup. A verified map marker can arrive later.
+function useCoverScope(place:StudioPlace){
+  const {note,studio,jobs}=useStudio();
+  const turn=studio.turns.find(t=>t.id===place.turn);
+  const job=jobs?.find(j=>j.id===place.turn);
+  const watch=!place.point.personalPin&&!job?.cancelled&&!turn?.stopped&&!turn?.dismissed&&
+    (!turn||sameTripRequest(studio,turn));
+  const marker=place.profile.mapMarker;
+  const matched=!!(turn?.dialogue&&turn.result?.noteId===note.id&&turn.result.requestId===place.turn&&
+    !turn.error&&!place.capture&&!place.added&&marker&&!place.profile.photos.length&&!place.profile.photoLinks?.length&&
+    (marker.placeId?marker.placeId===place.point.placeId:marker.lat!=null&&marker.lon!=null&&
+      marker.lat===place.point.lat&&marker.lon===place.point.lon));
+  return {note,turn,job,watch,matched};
+}
+
 export function useGuide(place:StudioPlace,enabled=true,first?:string){
-  const {note,studio}=useStudio();
-  const [resolved,receive]=useState<{key:string;guide?:PlaceGuide;issue?:string}>();
-  const [attempt,retry]=useState(0);
-  const generation=useSyncExternalStore(subscribeNoteMapGeneration,noteMapGeneration);
-  const point=recommendationPoint(place);
-  const key=JSON.stringify([place.key,point.label,point.address,point.matchNames,point.placeId,point.lat,point.lon,point.openSource,generation,attempt]);
-  // Reuse an already displayed cover while the full album is loading.
-  const dialogue=studio.turns.some(t=>t.id===place.turn&&t.dialogue);
-  const lookup=(!dialogue||!!attempt||!!place.capture?.google)&&!place.point.personalPin&&(!place.added||place.added.lookup||!!point.placeId);
-  const {cover,online,repair}=usePlaceCover(note.id,place,lookup,true);
+  const {note,turn,watch,matched:matchedPin}=useCoverScope(place);
+  const available=watch&&(!place.added||place.added.lookup||!!place.point.placeId);
+  const {key,cover,online,repair,read}=usePlaceCover(note.id,place,available?'observe':false);
+  const [attempt,retry]=useState<{key:string}>();
+  const manual=attempt?.key===key;
+  const lookup=available&&(!turn?.dialogue||manual||!!place.capture?.google||matchedPin);
   useEffect(()=>{
-    if(!online||!lookup||!enabled&&!attempt)return;
-    let live=true;
-    void loadGuide(point).then(r=>{
-      if(live)receive({key,guide:r.guide,issue:r.issue?.message});
-    },()=>{if(live)receive({key})});
-    return ()=>{live=false};
-  },[online,enabled,key,lookup]);
-  const result=resolved?.key===key?resolved:undefined;
+    if(online&&lookup&&(enabled||manual))read(manual);
+  },[online,enabled,lookup,read,manual,attempt]);
+  const result=cover?.full;
   const guide=result?.guide;
   const photos:ViewPhoto[]=[];
-  const matched=guidePhotos(place,guide);
+  const matched=result?.photos??[];
   const google=matched.filter(p=>p.google);
   for(const p of [...google,google.length?undefined:cover?.google,...place.profile.photos,...place.profile.photoLinks?.filter(publicCover)??[],cover?.wiki,cover?.preview,...matched]){
     if(!p||photos.some(x=>x.url===p.url))continue;
@@ -65,11 +72,11 @@ export function useGuide(place:StudioPlace,enabled=true,first?:string){
   const area=!photos.length&&!place.capture?.album?.photos.length&&areaImage(place);
   if(area)photos.push(area);
   const album=placeAlbum(place,photos);
-  return {guide,photos:album,loading:lookup&&online&&!!(cover?.searching||cover?.repairing||(enabled||attempt)&&!result),
-    issue:!lookup?undefined:online?result?.issue||cover?.issue:'已离线，联网后自动重试。',retry:()=>{
-      retry(i=>i+1);
-      const turn=studio.turns.find(t=>t.id===place.turn);
-      if(online&&(place.added?.lookup||canFindCover(turn)))repair(true);
+  return {guide,photos:album,loading:lookup&&online&&!!(cover?.searching||cover?.repairing||cover?.reading||enabled&&!result),
+    issue:!lookup?undefined:online?result?.issue?.message||cover?.issue:'已离线，联网后自动重试。',
+    retry:!available||!online?undefined:()=>{
+      retry({key});
+      if(!turn?.dialogue&&(place.added?.lookup||canFindCover(turn)))repair(true);
     }};
 }
 
@@ -93,10 +100,25 @@ function searchPhoto(place:StudioPlace,preview?:PlaceSearchResult['thumbnail']):
   if(hit&&publicImageLink(hit.url))return {url:hit.url,page:hit.source,credit:hit.credit,caption:place.name,google:true};
 }
 
-export function PlaceCover({place,children,count,compact,preview,placeArt}:{place:StudioPlace;placeArt?:boolean;preview?:PlaceSearchResult['thumbnail'];children?:ReactNode;count?:boolean;compact?:boolean|'slot'}){
-  const {note,studio,jobs}=useStudio();
+// A failed preview must not blacklist a later verified receipt at the same
+// URL. Key failures by source content, never by the render or object identity.
+function usePhotoFailures(place:StudioPlace,scope?:string,full?:object){
+  const [failed,drop]=useState<string[]>([]);
+  const online=useOnline();
+  const {photos,photoLinks,id}=place.profile;
+  const sources=JSON.stringify([place.turn,id,photos.map(p=>p.url),photoLinks?.map(p=>p.url)]);
+  useEffect(()=>{if(online)drop(old=>old.length?[]:old)},[scope,sources,online,full]);
+  return [failed,drop] as const;
+}
+
+type CoverProps={
+  place:StudioPlace;children?:ReactNode;count?:boolean;compact?:boolean|'slot';placeArt?:boolean;
+  preview?:PlaceSearchResult['thumbnail'];fallback?:ReactNode;linkedThumb?:boolean;
+};
+export function PlaceCover({place,children,count,compact,preview,placeArt,fallback,linkedThumb}:CoverProps){
+  const {note,turn,job:lookup,watch,matched}=useCoverScope(place);
   const node=useRef<HTMLSpanElement>(null);
-  const [visible,show]=useState(false);
+  const [visible,show]=useState(!!fallback);
   useEffect(()=>{
     if(!node.current||visible)return;
     if(typeof IntersectionObserver==='undefined'){show(true);return}
@@ -106,30 +128,33 @@ export function PlaceCover({place,children,count,compact,preview,placeArt}:{plac
     observer.observe(node.current);
     return ()=>observer.disconnect();
   },[visible]);
-  const turn=studio.turns.find(t=>t.id===place.turn);
-  const lookup=jobs?.find(j=>j.id===place.turn);
   const serverCover=!!place.profile.catalogAt&&place.profile.photos.some(p=>atlasCover(p.url));
-  const eligible=(!serverCover&&!turn?.dialogue||!!place.capture?.google)&&!lookup?.cancelled&&!turn?.stopped&&!turn?.dismissed&&!place.point.personalPin;
-  const enabled=eligible&&(!place.added||place.added.lookup);
-  const {key,cover,online,fail,repair}=usePlaceCover(note.id,place,enabled,!visible);
-  const [broken,skip]=useState<string[]>([]);
+  const eligible=watch&&(!serverCover&&!turn?.dialogue||!!place.capture?.google);
+  const enabled=watch&&!fallback&&(eligible||matched)&&(!place.added||place.added.lookup);
+  const {key,cover,online,fail,repair}=usePlaceCover(note.id,place,enabled&&visible?'lookup':watch?'observe':false);
+  const [broken,skip]=usePhotoFailures(place,key,cover?.full);
   const [ready,showMap]=useState('');
   const [displayed,showBackup]=useState('');
-  useEffect(()=>{if(online)skip([])},[place.key,online]);
   const album=place.capture?.album;
-  const hit=eligible&&(enabled||!place.capture)&&searchPhoto(place,enabled?preview:undefined);
+  const hit=!fallback&&eligible&&(enabled||!place.capture)&&searchPhoto(place,enabled?preview:undefined);
   const recent=hit&&!broken.includes(hit.url)?hit:undefined;
-  const google=enabled&&cover?.google&&(!album?.photos.length&&!album?.cover||viewPhotoId(cover.google)===album?.cover)?cover.google:recent;
   const local=placeAlbum(place,place.profile.photos).filter(p=>!broken.includes(p.url));
   const linked=place.profile.photoLinks?.filter(p=>!broken.includes(p.url)&&!album?.hidden.includes(p.url)&&!!publicCover(p));
   const selected=album?.cover&&linked?.find(p=>p.url===album.cover);
   const attached=turn?.dialogue&&!turn.stopped&&!turn.dismissed&&linked?.[0];
   const ref=areaImage(place);
   const area=ref&&!broken.includes(ref.url)&&ref;
-  const original=selected||local[0]||attached||area||(!turn?.dialogue&&(cover?.wiki||cover?.preview));
+  const saved=selected||local[0]||attached;
+  const details=cover?.full?.photos.filter(p=>!broken.includes(p.url)&&!album?.hidden.includes(viewPhotoId(p)));
+  const chosen=album?.cover&&details?.find(p=>viewPhotoId(p)===album.cover);
+  const detail=chosen||(!saved?details?.[0]:undefined);
+  const map=detail?.google?detail:cover?.google;
+  const showMapPhoto=map&&(!saved||eligible||!!chosen)&&(!album?.photos.length&&!album?.cover||viewPhotoId(map)===album?.cover);
+  const google=showMapPhoto&&!broken.includes(map.url)?map:recent;
+  const original=detail&&!detail.google?detail:saved||area||cover?.wiki||cover?.preview;
   const extra=usePlannedPlace(place,visible&&enabled&&!original&&!google)?.photo;
   const backup=original||extra&&!broken.includes(extra.url)&&extra;
-  const missing=visible&&enabled&&online&&!google&&!original&&(place.added?.lookup||canFindCover(turn));
+  const missing=visible&&enabled&&!turn?.dialogue&&online&&!google&&!original&&(place.added?.lookup||canFindCover(turn));
   const delay=cover?.searching&&!cover.issue?800:0;
   useEffect(()=>{
     if(!missing||!cover)return;
@@ -145,7 +170,8 @@ export function PlaceCover({place,children,count,compact,preview,placeArt}:{plac
     (coverList(turn?.candidates)||coverList(lookup.progress.preview)||lookup.progress.stage==='photos');
   const waiting=!active&&!(backup&&displayed===backup.url)&&!turn?.stopped&&!turn?.dismissed&&
     !lookup?.cancelled&&!!(backup||google||online&&!album?.hidden.length&&!place.point.personalPin&&
-      (awaitingCover||enabled&&(cover?.searching||cover?.repairing)));
+      (awaitingCover||cover?.reading||enabled&&(cover?.searching||cover?.repairing)));
+  if(fallback&&!google&&!detail&&!cover?.preview&&!cover?.wiki)return fallback;
   const category=turn?.dialogue&&!placeArt;
   const credit=active&&<span className="qds-photo-credit"><span translate="no">Google Maps</span>
     {google.authors?.filter(a=>a.name!=='Google Maps').map(a=><span key={a.name+a.url}>{a.name}</span>)}</span>;
@@ -155,15 +181,16 @@ export function PlaceCover({place,children,count,compact,preview,placeArt}:{plac
     {!active&&backup&&<SourceImage key={backup.url} photo={backup} alt={place.name} cover={visible} shared={!!place.profile.catalogAt||atlasCover(backup.url)}
       dialogue={turn?.dialogue} onReady={()=>{
         showBackup(backup.url);
-        if(turn?.dialogue&&!local.length&&backup!==area)rememberDialogueCover(note.id,place,backup);
+        if(turn?.dialogue&&!local.length&&backup===attached)rememberDialogueCover(note.id,place,backup);
       }}
       fail={()=>{if(enabled&&backup!==extra)fail(backup.url);skip(old=>old.includes(backup.url)?old:[...old,backup.url])}}/>}
     {google&&<SourceImage key={google.url} photo={google} alt={place.name} cover searchThumb={google===recent} onReady={()=>showMap(google.url)}
-      fail={()=>{showMap('');if(google===recent)skip(old=>[...old,google.url]);else fail(google.url)}}/>}
+      fail={()=>{showMap('');if(google===recent||google===detail)skip(old=>[...old,google.url]);else fail(google.url)}}/>}
     {count&&local.length>1&&!active&&<small><Icon name="picture" size={12}/>{local.length}</small>}
     {!compact&&credit}
     {!compact&&children}
   </span>;
+  if(linkedThumb)return <span className="qr-place-visual" data-linked-cover="">{visual}</span>;
   return compact?<>{visual}<span className={compact==='slot'?'qds-slot-title':undefined}>{children}{credit}</span></>:visual;
 }
 
@@ -247,7 +274,7 @@ function GalleryLayer({phase,photo,alt,zoom,fail,show,release}:ImageProps&{
 }
 
 export function Gallery({place,photos,loading,first,intent="",issue,retry}:{intent?:string;place:StudioPlace;photos:ViewPhoto[];loading:boolean;first?:string;issue?:string;retry?:()=>void}){
-  const [selected,select]=useState({url:first,direction:0}),[failed,drop]=useState<string[]>([]),[large,enlarge]=useState(!!first);
+  const [selected,select]=useState({url:first,direction:0}),[failed,drop]=usePhotoFailures(place),[large,enlarge]=useState(!!first);
   const [frame,show]=useState<{url:string;previous?:string;direction:number}>();
   const reduced=useReducedEffects();
   const strip=useRef<HTMLDivElement>(null),shot=useRef<HTMLButtonElement>(null);
