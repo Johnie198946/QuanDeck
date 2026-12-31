@@ -56,7 +56,7 @@ function KnownPlaces({places,initiallyOpen,Tile}:{places:StudioPlace[];initially
 // This control deliberately lives outside the composer. Submitting it can
 // only read the catalogue, even while a recommendation is still running.
 export function useCatalogSearch(Tile:ComponentType<{place:StudioPlace}>){
-  const {note,studio,places}=useStudio();
+  const {note,studio,places,cardCovers}=useStudio();
   const [expanded,expand]=useState(false);
   const [value,edit]=useState('');
   const [search,setSearch]=useState<Search>();
@@ -89,6 +89,7 @@ export function useCatalogSearch(Tile:ComponentType<{place:StudioPlace}>){
     try{
       const batch=await searchCatalog(question,area,places,desktopHost()?.travelPlaces,active,prior);
       if(!active())return;
+      if(!batch.unavailable)cardCovers?.include(batch.knownCovers);
       if(batch.city&&!batch.city.includes('、'))rememberArea(batch.city);
       setSearch({question,area,loading:false,batch});
     }catch{

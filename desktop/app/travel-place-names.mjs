@@ -52,11 +52,13 @@ export function mappedStops(name,region){
 export function nameNotice(group,cards){
   if(!group?.primary||!cards.length)return '';
   const note=connectionNote(cards[0].name,cards[0].region);
-  const missing=group.named?.includes(group.primary)&&
+  const missing=note&&group.named?.includes(group.primary)&&
     !cards.some(c=>nameIdentity(group.primary,c.region)===nameIdentity(c.name,c.region));
   const correction=group.approximate?'按相近地名找到了「'+group.primary+'」，请核对是否为你想找的地点。':
     missing?'暂未找到「'+group.primary+'」的独立定位。下方展示关联地点。':'';
-  return correction+(note?.text||'');
+  const conflict=group.named?.length===1&&cards.length>1?
+    '同名地点有多个定位，已分别显示。导航前请核对地址和入口。':'';
+  return correction+conflict+(note?.text||'');
 }
 
 export function connectionNote(name,region){
@@ -85,12 +87,13 @@ export function pinnedAlias(a,b){
 
 // Only a whole public stop or a short explicit lookup, never prose, saved
 // preferences, an exclusion or an instruction containing a private address.
-export function requestedSpelling(q){
-  if(typeof q!=='string'||q.length>100||/[\r\n@]|https?:|不要(?!联网)|不想|排除|不去|避开|除了|只记|记录|下次|附近|周边|以外|路线|行程|[0-9]{7}/u.test(q))return;
+export function requestedSpelling(q,allowRouteTitle=false){
+  if(typeof q!=='string'||q.length>100||!allowRouteTitle&&q.includes('路线')||
+    /[\r\n@]|https?:|不要(?!联网)|不想|排除|不去|避开|除了|只记|记录|下次|附近|周边|以外|行程|[0-9]{7}/u.test(q))return;
   return q.normalize('NFKC').trim()
     .replace(/^(?:只查本机地图|只查\s*OpenStreetMap|只查云库|禁止联网|断网|离线(?:查|模式)?)[,，\s]*/iu,'')
     .replace(/[,，]\s*(?:只查本机地图|只查\s*OpenStreetMap|只查云库|禁止联网|离线(?:使用|模式)?|断网|仅本机|不要联网)[。!！]?$/iu,'')
-    .replace(/^(?:请|我想|帮我|想)?(?:推荐一下|推荐|介绍一下|介绍|查一下|搜一下|找一下|看看|查查|搜索|想去|了解|游览|去|查|搜|找)/u,'')
+    .replace(/^(?:请|我想|帮我|想)?(?:推荐一下|推荐|介绍一下|介绍|查一下|搜一下|找一下|看看|查查|查询|搜索|想去|了解|游览|去|查|搜|找)/u,'')
     .replace(/[?？。!！,，]+$/u,'').replace(/(?:的照片|的实景|的景点|怎么样|值得去吗|好玩吗)$/u,'').trim();
 }
 
@@ -143,7 +146,11 @@ export function createNameIndex(load){
   function resolveName(value,region='',approximate=true){
     const mapped=mappedStops(value,region);
     if(mapped.length)return {items:mapped};
-    if(typeof value!=='string'||!publicLabel.test(value)||/本人|私人|个人|我家|订单|住址|密码|下次|排除|附近|周边|酒店|分店|支店|餐厅|电话|不要|不想|查找|推荐|\d{7}/u.test(value))return;
+    if(typeof value!=='string'||value.length>96||/本人|私人|个人|我家|订单|住址|密码|下次|排除|附近|周边|酒店|分店|支店|餐厅|电话|不要|不想|查找|推荐|\d{7}/u.test(value))return;
+    // Commas and Japanese title marks can be part of an indexed name.
+    // Only an exact spelling can use them, never a fuzzy or raw local query.
+    const literal=publicLabel.test(value);
+    if(!literal&&!publicLabel.test(value.replace(/[,，「」]/gu,'')))return;
     const term=foldedName(value);
     if(term.length<2||term.length>70)return;
     const area=areaOf(region);
@@ -153,7 +160,7 @@ export function createNameIndex(load){
       (!region||scope.length&&scope.every(a=>a.country===row.region.split('·')[0]));
     const exact=(exactIndex.get(term)??[]).filter(matches);
     if(exact.length)return exact.length===1?{items:exact}:undefined;
-    if(!approximate||term.length<4)return;
+    if(!literal||!approximate||term.length<4)return;
     const nearby=new Set();
     for(const n of [term.length-1,term.length,term.length+1])
       for(const row of nearIndex.get(term[0]+'|'+n)??[])nearby.add(row);
@@ -178,8 +185,17 @@ export function createNameIndex(load){
   function directLookup(question,region){
     const mapped=namedRequest(question,region);
     if(mapped)return {area:mapped.area,items:mappedStops(mapped.name,mapped.area),primary:mapped.name};
-    const word=requestedSpelling(question);
+    const word=requestedSpelling(question,true);
     if(!word||word.length>96)return;
+    if(/^(?:景点|景区|美食|景點|餐廳|咖啡店|温泉|酒吧|购物中心)$/u.test(word))return;
+    // An embedded place word can be misleading (小石川后乐园 in Tokyo).
+    // Check the entire reviewed spelling in the supplied scope first.
+    const full=resolveName(word,region,false);
+    const stop=full?.items[0];
+    if(stop?.region?.startsWith('日本·')&&areaOf(stop.region)===stop.area)
+      return {...full,area:stop.area,primary:stop.name};
+    // No approximate match for a route request or a route title.
+    if(word.includes('路线'))return;
     if(/[、,和与及]/u.test(word)){
       const parts=word.split(/(?:、|,|和|与|及)/u).map(v=>v.trim());
       if(parts.length>=2&&parts.length<=4&&parts.every(Boolean)){
@@ -190,7 +206,7 @@ export function createNameIndex(load){
         }
       }
     }
-    if(!publicLabel.test(word)||/^(?:景点|景区|美食|景點|餐廳|咖啡店|温泉|酒吧|购物中心)$/u.test(word))return;
+    if(!publicLabel.test(word))return;
     const city=areaOf(word)||areaOf(region);
     // Match the full name first (京都铁道博物馆). Remove only a verified
     // leading area before looking up 京都的清水寺. Never strip a branch.

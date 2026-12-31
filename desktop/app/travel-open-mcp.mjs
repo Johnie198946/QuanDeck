@@ -69,7 +69,7 @@ function launch(config,disconnected){
     if(result.protocolVersion!==version||result.serverInfo?.name!=='quandeck-open-places'||!result.capabilities?.tools)throw failed();
     send('notifications/initialized',{});
     const listing=await request('tools/list',{},signal);
-    for(const [name,field] of [['search_open_places','topic'],['find_open_place','name']]){
+    for(const [name,field] of [['search_open_places','topic'],['find_open_place','name'],['lookup_open_place','id']]){
       if(!listing.tools?.some(t=>t.name===name&&t.annotations?.readOnlyHint&&
         t.inputSchema?.properties?.[field]&&t.inputSchema.properties.area))throw failed();
     }
@@ -121,6 +121,7 @@ export function createOpenPlaces(){
       try{await connection.ready}finally{release()}
     },
     search:(args,signal)=>call('search_open_places',args,signal),
+    lookup:(args,signal)=>call('lookup_open_place',args,signal),
     find:(args,signal)=>call('find_open_place',args,signal)
   };
 }

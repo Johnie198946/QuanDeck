@@ -3,6 +3,7 @@ import {acceptanceConflict,previewWork,repairAcceptance,workReply} from './workn
 import {readStudioImages} from './note-question-images.mjs';
 import {composePhotoBrief} from './photo-brief.mjs';
 import {agentFirst} from './travel-agent-first.mjs';
+import {requestsNamedLookup} from './travel-place-command.mjs';
 import {placeSources} from './travel-sources.mjs';
 import {comparableRoute,corridorHint,fixedOrder,proposedRoute,requestsRouteAdvice,routeConflict} from './travel-route-policy.mjs';
 import {travelDiscussionOnly,travelRecordOnly} from './travel-query.mjs';
@@ -57,7 +58,8 @@ export async function composeStudio(input,options) {
   const sources=placeSources(options.discovery?.question??input.question);
   const record=travel&&!input.expandIdeas&&travelRecordOnly(input.question);
   const web=options.trip&&!record&&sources.web&&requestsTravelWeb(input.question);
-  if(record||travel&&input.dialogue&&!input.expandIdeas&&travelDiscussionOnly(input.question,web)){
+  if(record||travel&&input.dialogue&&!input.expandIdeas&&travelDiscussionOnly(input.question,web)&&
+    !requestsNamedLookup(eligible,input.question)){
     // A model marker must never override a discussion or a refusal, even on
     // a guest client with a warm catalogue and no connected provider.
     if(!connected&&!web&&input.mode==='ideas'&&!/[?？]|怎么|如何|哪里|几天|多久|多少|能否|是否|吗/.test(input.question)){

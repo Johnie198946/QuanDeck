@@ -21,6 +21,7 @@ import type {TripItem} from '../../../src/data/tripPlan';
 import {planResult,studioPlaces,type StudioMode,type StudioPlace,type StudioTurn} from '../../../src/data/travelStudio';
 import {previousAdjustment} from '../../../src/data/dayReflow';
 import {withLiveCovers} from '../../../src/data/placePreview';
+import {createCardCovers} from '../../../src/data/tripCardCovers';
 import {useSavedTripCards} from './useSavedTripCards';
 import {tripBrief,tripWindow} from '../../../src/data/tripBrief';
 import {acknowledgeStudioTurn,submitStudio,linkedGuide,updateBrief,linkStudioProject,undoFilledItinerary,undoScheduleEdit,watchStudio,studioJob,studioJobs,undoDraft,canSync,fillingItinerary} from '../../../src/data/studioStore';
@@ -248,6 +249,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
     })().catch(e=>notice(message(e),true));
   };
   const resolved=useMemo(()=>currentVenues(note.projectTripPlan,studioPlaces(studio),studio.favorites),[studio,note.projectTripPlan]);
+  const cardCovers=useMemo(createCardCovers,[note.id,studio.briefRevision,studio.membershipRevision,studio.turns.at(-1)?.id]);
   const localPace=useTripPace(note.id,studio,plan,resolved,range.days);
   const services=useTripServices(note.id,studio,plan,resolved,travel&&['schedule','traffic','calendar'].includes(tab),day);
   const pace=useMemo(()=>plan&&localPace?withServiceNotices(localPace,plan,services):localPace,[localPace,plan,services]);
@@ -344,7 +346,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   };
   const table=useMemo(()=>tripRows(note),[note]);
   const entries=useMemo(()=>byItem(table),[table]);
-  const tools={scheduleBinding:calendar?.binding,travelPrompt:travel&&!folded&&!side.selected,note,studio,library,range,closedDays,foldDay,plan,result,places,pace,services,entries,ledger:table.ledger,go,tab,day,selectDay,legId,chooseLeg,busy:!!job,job,jobs,ask,
+  const tools={cardCovers,scheduleBinding:calendar?.binding,travelPrompt:travel&&!folded&&!side.selected,note,studio,library,range,closedDays,foldDay,plan,result,places,pace,services,entries,ledger:table.ledger,go,tab,day,selectDay,legId,chooseLeg,busy:!!job,job,jobs,ask,
     showMapRoute:(target:MapRouteTarget)=>{
       showRoute(target);setMapKeys(undefined);locate(undefined);mapScope(false);go('map');
     },

@@ -80,21 +80,42 @@ function card(item,area,recorded){
       (type!=='node'?'。地图标记为范围中心，入口请另核实。':'。')};
 }
 
-export async function openCards(service,query,signal){
-  const data=await (query.name?service.find(query,signal):service.search(query,signal));
+// The user and the Agent can select public names, never a reference ID.
+// A reviewed ID still has to match the current snapshot's raw name, Q ID,
+// geography and coordinates. Never retry a conflicting pin as free text.
+function verifiedCard(row,proof,pinned){
+  if(!proof)return true;
+  if(proof.related&&row.source==='https://www.openstreetmap.org/'+proof.related.ref)return false;
+  if(row.open.entity&&row.open.entity!==proof.q)return false;
+  if(!proof.osm)return true;
+  if(pinned&&(row.source!=='https://www.openstreetmap.org/'+proof.osm.ref||row.open.entity!==proof.q))return false;
+  if(row.open.names[0]!==proof.osm.name||row.branch||!Array.isArray(proof.point))return false;
+  const [x,y]=proof.point;
+  const distance=111320*Math.hypot((row.point[0]-x)*Math.cos(y*Math.PI/180),row.point[1]-y);
+  if(!Number.isFinite(distance)||distance>130)return false;
+  row.region=proof.region;
+  if(!row.open.names.includes(proof.name))row.open.names.push(proof.name);
+  return true;
+}
+
+export async function openCards(service,query,signal,proof){
+  const pin=service.lookup&&proof?.osm;
+  const [type,id]=pin?.ref.split('/')??[];
+  const data=await (pin?service.lookup({area:pin.area,type,id:Number(id)},signal):
+    query.name?service.find(query,signal):service.search(query,signal));
   signal.throwIfAborted();
   if(data?.status==='unconfigured')return {rows:[],unconfigured:true};
-  if(data?.credit!==osmCredit||data.license!==license||!Array.isArray(data.items)||data.items.length>query.limit)
+  if(data?.credit!==osmCredit||data.license!==license||!Array.isArray(data.items)||data.items.length>(pin?1:query.limit))
     throw Error('本机地图回执无效。');
   if(data.status==='outside'||data.status==='empty')return {rows:[]};
   const time=Date.parse(data.timestamp)/1000;
   // A stale/misrouted reply for another known municipality must never
   // silently acquire the request's city label.
   const resolved=publicAreas(data.city??'').filter(p=>p.country==='日本');
-  const expected=publicAreas(query.area).filter(p=>p.country==='日本');
-  if(resolved.length&&expected.length&&!expected.some(a=>resolved.some(b=>a.city===b.city)))
+  const expected=publicAreas(pin?.area||query.area).filter(p=>p.country==='日本');
+  if(pin&&data.city!==pin.area||resolved.length&&expected.length&&!expected.some(a=>resolved.some(b=>a.city===b.city)))
     throw Error('本机地图返回了不同地区。');
   if(data.status!=='ok'||!text(data.city)||!Number.isSafeInteger(time)||time<1||time>Date.now()/1000+300)
     throw Error('本机地图快照无效。');
-  return {rows:data.items.map(item=>card(item,query.area,time)).filter(Boolean)};
+  return {rows:data.items.map(item=>card(item,query.area,time)).filter(row=>row&&verifiedCard(row,proof,pin))};
 }

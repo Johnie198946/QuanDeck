@@ -1,4 +1,5 @@
 import {pinnedAlias} from '../../desktop/app/travel-place-names.mjs';
+import {catalogCardCover} from './tripCardCovers';
 import {timeRefs} from '../../desktop/app/travel-timing.mjs';
 import {areaOf,articleAlias as article,freshPlace as fresh,textKey as clean} from '../../desktop/app/travel-query.mjs';
 import {lookupTripPlaces,type AtlasReader,type AtlasReply,type AtlasRow} from './tripAtlas';
@@ -6,7 +7,7 @@ import {pastedShare,shareSite} from './notePaste';
 import {publicImageLink} from './publicImageLink';
 import {hasSecret} from './chat/privacy';
 import {selectedPlace} from './tripEdits';
-import type {StudioPlace,StudioResult} from './travelStudio';
+import type {StudioPlace,StudioResult,TravelPhotoRef} from './travelStudio';
 
 export function catalogSource(c:NonNullable<StudioResult['catalog']>){
   if(c.providers?.includes('open'))return c.providers.includes('cloud')?'共享地点库与本机地图':'本机 OpenStreetMap';
@@ -95,6 +96,7 @@ function catalogMatch(row:AtlasRow,places:StudioPlace[]){
 
 export type CatalogBatch={
   fresh:StudioPlace[];known:StudioPlace[];nextPage?:number;resumeTarget?:number;
+  knownCovers?:ReadonlyMap<string,TravelPhotoRef>;
   city?:string;around?:string;notice?:string;filtered?:boolean;unavailable?:boolean;issue?:AtlasReply['issue'];unrecognized?:boolean;
 };
 
@@ -102,6 +104,7 @@ export async function searchCatalog(question:string,area:string,places:StudioPla
   active:()=>boolean,prior?:CatalogBatch):Promise<CatalogBatch>{
   if(prior&&prior.nextPage===undefined&&!prior.unavailable)return prior;
   const freshPlaces=[...prior?.fresh??[]],known=[...prior?.known??[]];
+  const covers=new Map(prior?.knownCovers);
   let page=prior?.nextPage??0;
   // Fill the initial pane across known results. On scroll, stop at the
   // first useful page so an excluded row cannot double the photo burst.
@@ -120,10 +123,14 @@ export async function searchCatalog(question:string,area:string,places:StudioPla
     for(const row of reply.rows){
       if(!fresh(row)||catalogMatch(row,freshPlaces)||catalogMatch(row,known))continue;
       const old=catalogMatch(row,places);
-      if(old)known.push(old);
+      if(old){
+        known.push(old);
+        const entry=catalogCardCover(old,row);
+        if(entry)covers.set(...entry);
+      }
       else freshPlaces.push(fromRow(row));
     }
-    batch={fresh:freshPlaces,known,nextPage,city:reply.city,around:reply.around,...reply.notice&&{notice:reply.notice},
+    batch={fresh:freshPlaces,known,nextPage,...covers.size&&{knownCovers:covers},city:reply.city,around:reply.around,...reply.notice&&{notice:reply.notice},
       filtered:!!(reply.labels?.length||reply.secluded||reply.named)};
     if(nextPage===undefined||freshPlaces.length>=target)break;
     page=nextPage;

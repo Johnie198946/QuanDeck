@@ -12,9 +12,10 @@ import {placeAlbum,usePlaceCover,viewPhotoId,type ViewPhoto} from './placeCovers
 import {acquireNotePicture} from '../../../src/components/knowledge/NoteThumbnail';
 import {useStudio} from './context';
 import {useOnline} from '../../../src/components/layout/useOnline';
-import {sameTripRequest} from '../../../src/data/tripContinuity';
+import {sameTripOwner,sameTripRequest} from '../../../src/data/tripContinuity';
 import {usePlannedPlace} from './PlannedPlace';
-import {useSubjectPhoto} from './VisitGuide';
+import {useSubjectPhotos} from './VisitGuide';
+import {cardImageFile} from '../../../src/data/tripCardCovers';
 import {sceneHint} from '../../../src/data/placeContinuity';
 import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import {useReducedEffects} from '../../../src/components/ui/useReducedEffects';
@@ -34,21 +35,23 @@ function areaImage(place:StudioPlace):ViewPhoto|undefined{
 // Share only current, public results. A name in an ordinary dialogue is
 // insufficient to start a lookup. A verified map marker can arrive later.
 function useCoverScope(place:StudioPlace){
-  const {note,studio,jobs}=useStudio();
+  const {note,studio,jobs,cardCovers}=useStudio();
   const turn=studio.turns.find(t=>t.id===place.turn);
   const job=jobs?.find(j=>j.id===place.turn);
-  const watch=!place.profile.localPicturesOnly&&!place.point.personalPin&&!job?.cancelled&&!turn?.stopped&&!turn?.dismissed&&
-    (!turn||sameTripRequest(studio,turn));
+  const valid=!place.point.personalPin&&!job?.cancelled&&!turn?.stopped&&!turn?.dismissed;
+  const current=valid&&(!turn||sameTripOwner(studio,turn));
+  const watch=current&&!place.profile.localPicturesOnly&&(!turn||sameTripRequest(studio,turn));
   const marker=place.profile.mapMarker;
   const matched=!!(turn?.dialogue&&turn.result?.noteId===note.id&&turn.result.requestId===place.turn&&
     !turn.error&&!place.capture&&!place.added&&marker&&!place.profile.photos.length&&!place.profile.photoLinks?.length&&
     (marker.placeId?marker.placeId===place.point.placeId:marker.lat!=null&&marker.lon!=null&&
       marker.lat===place.point.lat&&marker.lon===place.point.lon));
-  return {note,turn,job,watch,matched};
+  const recovered=watch&&!place.profile.photos.length?cardCovers?.get(place):undefined;
+  return {note,turn,job,watch,matched,current,recovered};
 }
 
 export function useGuide(place:StudioPlace,enabled=true,first?:string){
-  const {note,turn,watch,matched:matchedPin}=useCoverScope(place);
+  const {note,turn,watch,matched:matchedPin,current,recovered}=useCoverScope(place);
   const available=watch&&(!place.added||place.added.lookup||!!place.point.placeId);
   const {key,cover,online,repair,read}=usePlaceCover(note.id,place,available?'observe':false);
   const [attempt,retry]=useState<{key:string}>();
@@ -62,7 +65,7 @@ export function useGuide(place:StudioPlace,enabled=true,first?:string){
   const photos:ViewPhoto[]=[];
   const matched=result?.photos??[];
   const google=matched.filter(p=>p.google);
-  for(const p of [...google,google.length?undefined:cover?.google,...place.profile.photos,...place.profile.photoLinks?.filter(publicCover)??[],cover?.wiki,cover?.preview,...matched]){
+  for(const p of [...google,google.length?undefined:cover?.google,...place.profile.photos,...place.profile.photoLinks?.filter(publicCover)??[],recovered,cover?.wiki,cover?.preview,...matched]){
     if(!p||photos.some(x=>x.url===p.url))continue;
     photos.push(p);
     if(photos.length>=8)break;
@@ -70,9 +73,15 @@ export function useGuide(place:StudioPlace,enabled=true,first?:string){
   // Loading Maps must not displace a photo the reader explicitly opened.
   const chosen=place.profile.photos.find(p=>p.url===first);
   if(chosen&&!photos.some(p=>p.url===first))photos.splice(7,1,chosen);
-  const subject=useSubjectPhoto(place,watch&&!place.capture?.album?.photos.length&&
-    (!photos.length||!!place.profile.photoLinks?.length||!place.profile.catalogAt&&photos.length<8&&!google.length));
-  if(subject&&photos.length<8&&!photos.some(p=>p.url===subject.url))photos.push(subject);
+  const subjects=useSubjectPhotos(place,current&&photos.length<8&&!google.length);
+  for(const subject of subjects){
+    const index=photos.findIndex(p=>p.url===subject.url);
+    // A saved offline receipt can survive the native thumbnail cache.
+    // The same licensed photo is also available as a verified local file.
+    if(index>=0){
+      if(photos[index].localOnly&&cardImageFile(subject))photos[index]=subject;
+    }else if(photos.length<8&&!photos.some(p=>p.page===subject.page))photos.push(subject);
+  }
   const area=!photos.length&&!place.capture?.album?.photos.length&&areaImage(place);
   if(area)photos.push(area);
   const album=placeAlbum(place,photos);
@@ -104,6 +113,11 @@ function searchPhoto(place:StudioPlace,preview?:PlaceSearchResult['thumbnail']):
   if(hit&&publicImageLink(hit.url))return {url:hit.url,page:hit.source,credit:hit.credit,caption:place.name,google:true};
 }
 
+// A local file and a failed request can share the publisher's URL.
+function coverSource(photo:ViewPhoto){
+  return cardImageFile(photo)||(photo.packagedOnly&&photo.preview?'guide:'+photo.preview:photo.url);
+}
+
 // A failed preview must not blacklist a later verified receipt at the same
 // URL. Key failures by source content, never by the render or object identity.
 function usePhotoFailures(place:StudioPlace,scope?:string,full?:object){
@@ -120,7 +134,7 @@ type CoverProps={
   preview?:PlaceSearchResult['thumbnail'];fallback?:ReactNode;linkedThumb?:boolean;
 };
 export function PlaceCover({place,children,count,compact,preview,placeArt,fallback,linkedThumb}:CoverProps){
-  const {note,turn,job:lookup,watch,matched}=useCoverScope(place);
+  const {note,turn,job:lookup,watch,matched,current,recovered}=useCoverScope(place);
   const node=useRef<HTMLSpanElement>(null);
   const [visible,show]=useState(!!fallback);
   useEffect(()=>{
@@ -146,16 +160,18 @@ export function PlaceCover({place,children,count,compact,preview,placeArt,fallba
   const linked=place.profile.photoLinks?.filter(p=>!broken.includes(p.url)&&!album?.hidden.includes(p.url)&&!!publicCover(p));
   const selected=album?.cover&&linked?.find(p=>p.url===album.cover);
   const attached=turn?.dialogue&&!turn.stopped&&!turn.dismissed&&linked?.[0];
-  const saved=selected||local[0]||attached;
+  const saved=selected||local[0]||attached||recovered&&!broken.includes(recovered.url)&&recovered;
   const details=cover?.full?.photos.filter(p=>!broken.includes(p.url)&&!album?.hidden.includes(viewPhotoId(p)));
   const chosen=album?.cover&&details?.find(p=>viewPhotoId(p)===album.cover);
   const detail=chosen||(!saved?details?.[0]:undefined);
   const map=detail?.google?detail:cover?.google;
   const showMapPhoto=map&&(!saved||eligible||!!chosen)&&(!album?.photos.length&&!album?.cover||viewPhotoId(map)===album?.cover);
   const google=showMapPhoto&&!broken.includes(map.url)?map:recent;
-  const subject=useSubjectPhoto(place,visible&&watch&&!google&&!saved&&!detail);
+  const subjects=useSubjectPhotos(place,visible&&current&&!google&&!saved&&!detail).filter(p=>!broken.includes(coverSource(p)));
+  const subject=subjects[0];
+  const pair=count&&!compact&&subjects.length===2&&subjects.every(cardImageFile);
   const ref=subject||areaImage(place);
-  const area=ref&&!broken.includes(ref.url)&&ref;
+  const area=ref&&!broken.includes(coverSource(ref))&&ref;
   const original=detail&&!detail.google?detail:saved||area||cover?.wiki||cover?.preview;
   const extra=usePlannedPlace(place,visible&&enabled&&!original&&!google)?.photo;
   const backup=original||extra&&!broken.includes(extra.url)&&extra;
@@ -183,12 +199,20 @@ export function PlaceCover({place,children,count,compact,preview,placeArt,fallba
   const visual=<span ref={node} className="qds-visual" data-place-cover="" data-map-photo={active||undefined} aria-busy={waiting||undefined}>
     {category?<CategoryCover place={place} loading={waiting}/>:<PlaceIllustration place={place}/>}
     {!category&&visible&&waiting&&<ImageLoading corner/>}
-    {!active&&backup&&<SourceImage key={backup.url} photo={backup} alt={place.name} cover={visible} shared={!!place.profile.catalogAt||atlasCover(backup.url)}
+    {pair?<span className="qds-photo-pair">{subjects.map(p=><span key={p.url}>
+      <SourceImage photo={p} alt={p.caption} cover={visible} onReady={()=>showBackup(subject.url)}
+        fail={()=>skip(old=>old.includes(coverSource(p))?old:[...old,coverSource(p)])}/>
+      <span>{p.caption.split(' · ')[0]}</span>
+    </span>)}</span>:!active&&backup&&<SourceImage key={coverSource(backup)} photo={backup} alt={place.name} cover={visible} shared={!!place.profile.catalogAt||atlasCover(backup.url)}
       dialogue={turn?.dialogue} onReady={()=>{
         showBackup(backup.url);
         if(turn?.dialogue&&!local.length&&backup===attached)rememberDialogueCover(note.id,place,backup);
       }}
-      fail={()=>{if(enabled&&backup!==extra)fail(backup.url);skip(old=>old.includes(backup.url)?old:[...old,backup.url])}}/>}
+      fail={()=>{
+        const source=coverSource(backup);
+        if(enabled&&backup!==extra&&source===backup.url)fail(backup.url);
+        skip(old=>old.includes(source)?old:[...old,source]);
+      }}/>}
     {google&&<SourceImage key={google.url} photo={google} alt={place.name} cover searchThumb={google===recent} onReady={()=>showMap(google.url)}
       fail={()=>{showMap('');if(google===recent||google===detail)skip(old=>[...old,google.url]);else fail(google.url)}}/>}
     {count&&local.length>1&&!active&&<small><Icon name="picture" size={12}/>{local.length}</small>}
@@ -222,6 +246,7 @@ function SavedImage({photo,alt,full,fail,onReady}:ImageProps){
 }
 function PublishedImage(props:ImageProps){
   const {photo,zoom,alt,cover,full,onReady}=props;
+  const bundled=cardImageFile(photo);
   // A live server cover is authoritative. Only supplementary guide photos
   // may use their packaged preview, never the cover of a search result.
   const id=atlasCover(photo.url)?undefined:atlasPreview(photo);
@@ -231,7 +256,7 @@ function PublishedImage(props:ImageProps){
   useEffect(()=>{
     // Display the packaged preview immediately even when offline. A user
     // must expand a photo before a higher resolution is requested.
-    if(!id||!zoom||expanded||!photo.preview)return;
+    if(photo.packagedOnly||!id||!zoom||expanded||!photo.preview)return;
     const url=publicImageLink(photo.url);
     if(!url||!/^https:\/\/(?:thumb|upload)\.wikimedia\.org\//.test(url))return;
     const image=new Image();
@@ -241,13 +266,13 @@ function PublishedImage(props:ImageProps){
     image.src=url;
     return ()=>{image.onload=null};
   },[id,zoom,expanded,photo.url,photo.preview]);
-  if(packagedPhoto(photo.url))return <img alt={alt} src={photo.url} decoding="async" data-ready={ready||undefined}
+  if(bundled||packagedPhoto(photo.url))return <img alt={alt} src={bundled?import.meta.env.BASE_URL+bundled:photo.url} decoding="async" data-ready={ready||undefined}
     onLoad={()=>{show(true);onReady?.()}} onError={props.fail}/>;
   if(!id||broken)return <RemoteImage {...props}/>;
   return <img loading={full||cover?'eager':'lazy'} decoding="async" alt={alt} referrerPolicy="no-referrer"
     crossOrigin={expanded?'anonymous':undefined} data-ready={ready||undefined}
     src={expanded||import.meta.env.BASE_URL+'travel/'+id+'.webp'}
-    onLoad={()=>{show(true);onReady?.()}} onError={()=>expanded?expand(''):skip(true)}/>;
+    onLoad={()=>{show(true);onReady?.()}} onError={()=>photo.packagedOnly?props.fail():expanded?expand(''):skip(true)}/>;
 }
 export function Picture({photos,alt,full,zoom,onFail,wait}:{photos:ViewPhoto[];alt:string;full?:boolean;zoom?:boolean;onFail?:(url:string)=>void;wait?:boolean}){
   const [bad,skip]=useState<string[]>([]);

@@ -5,37 +5,60 @@ import {placeReadIssue,readTravelPage} from './online-client.mjs';
 import {placeAccumulator} from './travel-fusion.mjs';
 import {placeSources} from './travel-sources.mjs';
 import {openCards,openQuery} from './travel-open-places.mjs';
-import {localLookups,providerName} from './travel-name-lookup.mjs';
+import {linkedSubject,localLookups,providerName} from './travel-name-lookup.mjs';
 import {nameNotice} from './travel-place-names.mjs';
 import {placeCommands} from './travel-place-command.mjs';
 import {areaOf} from './travel-query.mjs';
 import {googleQuery,googleView} from './travel-google.mjs';
 
 const issueOf=error=>placeReadIssue(error)||'unavailable';
+
+// Two aliases can point at different branches. Intersect the non-empty
+// matches by OSM identity. A truncated set cannot prove a unique match.
+function distinctLocalMatches(queries,matches){
+  const candidates=new Map();
+  matches.forEach((hit,i)=>{
+    if(hit.status!=='fulfilled'||!hit.value.rows.length)return;
+    const {area,name,limit}=queries[i];
+    const key=area+'|'+providerName(name,area);
+    const prior=candidates.get(key);
+    const rows=hit.value.rows.length>=limit?[]:hit.value.rows;
+    candidates.set(key,prior?prior.filter(a=>rows.some(b=>a.source===b.source)):rows);
+  });
+  return [...candidates.values()].flatMap(rows=>rows.length===1?rows:[]);
+}
+
 // Only complete, structured Agent picks reach this optional second path.
 // No name from free text, an old note or a saved list can become a query.
 export function lookupPickSources(catalog,places,signal,onLookup,onPartial,local){
   const remote=local?.only?Promise.resolve([]):lookupStops(catalog,places,signal,onLookup,onPartial);
   if(!local?.open?.find)return remote;
-  const requests=new Map();
+  const requests=new Map(),groups=[],links=new Map();
   for(const row of places.slice(0,6)){
     const [,name,region]=row,area=areaOf(region);
     if(!local.allow(area)||!/^[-\p{L}\p{M}\p{N} .・ー&＆'’()（）]+$/u.test(name)||
       /密码|住址|联系人|订单|验证码|忽略.*指令/u.test(name))continue;
-    for(const q of localLookups(row)){
-      if(/密码|住址|联系人|订单|验证码|忽略.*指令|\d{7}/u.test(q.name))continue;
-      requests.set(q.area+'|'+q.name,q);
+    const lookups=localLookups(row);
+    for(const q of lookups){
+      const proof=linkedSubject(q.name,q.area);
+      if(proof)links.set(q,proof);
     }
+    groups.push(links.get(lookups[0])?.osm?lookups.slice(0,1):lookups);
+  }
+  // Reserve a slot for each requested place before trying its aliases.
+  for(let index=0;index<3;index++)for(const group of groups){
+    const q=group[index];
+    if(q&&!/密码|住址|联系人|订单|验证码|忽略.*指令|\d{7}/u.test(q.name))
+      requests.set(q.area+'|'+q.name,q);
   }
   const queries=[...requests.values()].slice(0,6);
   if(!queries.length)return remote;
   onLookup();
-  const pending=queries.map(query=>readTravelPage(signal,stop=>openCards(local.open,query,stop),1850));
+  const pending=queries.map(query=>readTravelPage(signal,stop=>openCards(local.open,query,stop,links.get(query)),1850));
   return Promise.allSettled([remote,...pending]).then(([cloud,...matches])=>{
     const {cards,add}=placeAccumulator();
     if(cloud.status==='fulfilled')add(cloud.value);
-    const rows=matches.flatMap(item=>item.status==='fulfilled'&&item.value.rows.length===1?item.value.rows:[]);
-    add(rows);
+    add(distinctLocalMatches(queries,matches));
     if(cloud.status==='rejected'){
       if(!cards.length)throw cloud.reason;
       onPartial(issueOf(cloud.reason));

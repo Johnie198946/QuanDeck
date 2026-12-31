@@ -1,7 +1,7 @@
 import {useEffect,useState,type ReactNode} from 'react';
 import {atlasGuideKey,guideForPlace,type AtlasGuide,type GuidePage} from '../../../src/data/atlasGuide';
 import {useTripPlaces} from '../useTripPlaces';
-import {placeSubject} from '../../../src/data/tripSubjects';
+import {bundledCardPhotos,cardPhotoSubject,guideSourceMatches,photoSubjectPlace,protectedCover} from '../../../src/data/tripCardCovers';
 import {subjectPhoto} from '../map/placeSearchPhotos';
 import {publicCover} from '../../../src/data/placePreview';
 import type {StudioPlace} from '../../../src/data/travelStudio';
@@ -35,19 +35,22 @@ export function useVisitGuide(place:StudioPlace){
 
 // Name-only replies may use a licensed photograph for the exact subject.
 // The offline photo confers no guide, address, catalog date or map pin.
-export function useSubjectPhoto(place:StudioPlace,enabled:boolean){
-  const subject=enabled?placeSubject(place):undefined;
+export function useSubjectPhotos(original:StudioPlace,enabled:boolean){
+  const allowed=enabled&&!protectedCover(original);
+  const place=allowed?photoSubjectPlace(original):original;
+  const local=allowed?bundledCardPhotos(place):[];
+  const subject=allowed&&!local.length?cardPhotoSubject(place):undefined;
   const page=useGuidePage(subject?.bucket);
-  if(!subject)return;
+  if(!subject)return local;
   if(!subject.bucket){
     const photo=subjectPhoto(subject.name,place.point);
-    if(photo)return {url:photo.url,caption:photo.caption,credit:photo.credit,page:photo.source,license:photo.licenseUrl,lic:photo.license};
-    return;
+    return photo?[{url:photo.url,caption:photo.caption,credit:photo.credit,page:photo.source,license:photo.licenseUrl,lic:photo.license}]:[];
   }
-  if(!page)return;
+  if(!page)return [];
   const rows=Object.values(page).filter(g=>g.name===subject.name&&g.region===subject.region&&
-    (!place.point.openSource||place.point.openSource===g.source));
-  if(rows.length===1)return rows[0].photos.find(p=>p.preview&&p.credit&&p.license&&publicCover(p));
+    guideSourceMatches(place,g.source));
+  const photo=rows.length===1&&rows[0].photos.find(p=>p.preview&&p.credit&&p.license&&publicCover(p));
+  return photo?[{...photo,packagedOnly:true}]:[];
 }
 
 const mapLabels={site:'地点位置',gate:'入口位置',area:'区域参考',access:'接驳参考',context:'周边地标'};

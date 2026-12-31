@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import {setImmediate as tick} from 'node:timers/promises';
-import {nameIdentity,nearSpelling,mappedStops,connectionNote,placeName} from './app/travel-place-names.mjs';
+import subjects from '../src/data/atlasSubjects.json' with {type:'json'};
+import links from './app/travel-place-links.json' with {type:'json'};
+import {areaOf,queryAreas} from './app/travel-query.mjs';
+import {nameIdentity,nameNotice,nearSpelling,mappedStops,connectionNote,placeName} from './app/travel-place-names.mjs';
 import {directLookup,resolveName,providerName,localLookups} from './app/travel-name-lookup.mjs';
 import {placeCommands} from './app/travel-place-command.mjs';
 import {queryPlaces} from './app/travel-search.mjs';
@@ -95,6 +98,119 @@ test('public name, local name and OSM translated labels converge without crossin
   const draft=placeAccumulator();
   draft.add([cloud,{...cloud,source:'https://example.org/second'}]);draft.add([local()]);
   assert.equal(draft.cards.length,3);
+});
+
+test('all reviewed Japanese spellings retain their own area, except a shared station title',()=>{
+  const jp=subjects.filter(([,region])=>region.startsWith('日本·'));
+  assert(jp.length>500);
+  for(const [name,region,,...aliases] of jp){
+    const city=region.split('·').at(-1);
+    assert.equal(areaOf(region),city,region);
+    for(const spelling of new Set([name,...aliases])){
+      const question='推荐'+spelling;
+      const current=directLookup(question,region);
+      const bare=directLookup(question);
+      if(spelling==='Tokyo Station'){
+        assert(!current&&!bare);
+        continue;
+      }
+      assert.equal(current?.primary,name,spelling);
+      assert.equal(bare?.primary,name,spelling);
+      assert.equal(current.area,city,spelling);
+      assert(!current.approximate);
+    }
+  }
+  assert.deepEqual(queryAreas('北海道和札幌'),['北海道','札幌']);
+  assert.notEqual(areaOf('日本·北海道·箱根'),'箱根');
+  assert.notEqual(areaOf('日本·神奈川·箱根·另一个地方'),'箱根');
+  assert(!directLookup('推荐箱根雕刻之森美术馆的路线','箱根'));
+  assert(!directLookup('推荐神奈川、北海道的旅行路线','北海道'));
+  assert(!directLookup('推荐东京站，联系人张三','东京'));
+  assert(!directLookup('推荐北方文化博物馆','京都'));
+});
+
+test('public ID bindings are unique, attributed and refuse a different branch or an outdated pin',async()=>{
+  assert.equal(links.map,osmCredit);
+  assert.equal(links.license,'https://www.openstreetmap.org/copyright');
+  assert(Number.isFinite(Date.parse(links.snapshot)));
+  const ids=new Set(),refs=new Set();
+  for(const row of links.places){
+    assert.match(row.q,/^Q[1-9]\d+$/);
+    assert(!ids.has(row.q));ids.add(row.q);
+    assert(Number.isSafeInteger(row.rev)&&row.rev>0);
+    assert.match(row.source,/^https:\/\/(?:ja|en)\.wikipedia\.org\/wiki\//);
+    if(!row.osm)continue;
+    assert.match(row.osm.ref,/^(way|node|relation)\/[1-9]\d+$/);
+    assert(!refs.has(row.osm.ref));refs.add(row.osm.ref);
+    const [x,y]=row.point;
+    assert(x>122&&x<154.5&&y>20&&y<46.5);
+  }
+  const museum=links.places.find(r=>r.name==='北方文化博物馆');
+  const [type,id]=museum.osm.ref.split('/');
+  const item={type,id:Number(id),source:'https://www.openstreetmap.org/'+museum.osm.ref,
+    lon:museum.point[0],lat:museum.point[1],tags:{name:museum.osm.name,wikidata:museum.q,tourism:'museum'}};
+  let reads=0,alternate=0;
+  const request=async(change={},city=museum.osm.area)=>{
+    const open={lookup:async args=>{
+      assert.deepEqual(args,{type,id:Number(id),area:museum.osm.area});
+      reads++;
+      return {...reply([{...item,...change}]),city};
+    },find:async()=>{alternate++;return reply([])}};
+    return localNamedCatalog(open,{question:'北方文化博物館，禁止联网',area:'新潟'});
+  };
+  const hit=await request();
+  assert.equal(hit.rows[0]?.source,item.source);
+  for(const edit of [{tags:{...item.tags,wikidata:'Q118391343'}},{lat:item.lat+.01},
+    {tags:{...item.tags,name:'北方文化博物館新潟分館'}},{tags:{...item.tags,branch:'分館'}},
+    {id:1,source:'https://www.openstreetmap.org/way/1'}]){
+    assert.deepEqual((await request(edit)).rows,[]);
+  }
+  assert.deepEqual((await request({},'京都市')).rows,[]);
+  assert.equal(reads,7);assert.equal(alternate,0);
+  const body={...museum,kind:'博物馆'};
+  assert.equal(samePlace(body,{...body,source:item.source,open:{source:item.source,entity:'Q118391343'}}),false);
+});
+
+test('a child venue cannot become its parent by sharing an entity, article and coordinate',async()=>{
+  const parent=links.places.find(p=>p.name==='兴福寺');
+  const {ref,name}=parent.related;
+  assert.equal(name,'国宝館');
+  assert(!parent.osm);
+  const nested=street(name,Number(ref.split('/')[1]),{wikidata:parent.q,tourism:'museum'});
+  const place={name:parent.name,region:parent.region,kind:'景点',source:parent.source,point};
+  const other={...place,source:nested.source,open:{entity:parent.q,source:nested.source,names:[parent.name]}};
+  assert(!samePlace(place,other));
+  assert(!samePlace(other,place));
+  const scoped={find:async()=>({...reply([nested]),city:'奈良市'})};
+  assert.deepEqual((await localNamedCatalog(scoped,{question:'兴福寺，禁止联网',area:'奈良'})).rows,[]);
+});
+
+test('parallel local aliases must converge on one stable map object',async()=>{
+  const question='京都塔，禁止联网',calls=[];
+  const lookup=async different=>localNamedCatalog({find:async q=>{
+    calls.push(q.name);
+    return reply([street(q.name,different&&q.name==='Kyoto Tower'?23:22)]);
+  }},{question,area});
+  assert.equal((await lookup(false)).rows.length,1);
+  assert.deepEqual(calls,['京都塔','Kyoto Tower']);
+  assert.equal((await lookup(true)).rows.length,0);
+});
+
+test('a confirmed public landmark can have an entrance and a centroid, distant pins remain explicit',()=>{
+  const row=links.places.find(v=>v.name==='下鸭神社');
+  const item={name:row.name,source:row.source,region,kind:'神社',point};
+  const other={name:'下鴨神社',region,kind:'神社',point:[point[0],point[1]+.002],source,
+    open:{entity:row.q,source,names:[row.name]}};
+  assert(samePlace(item,other));
+  assert(!samePlace(item,{...other,open:{...other.open,entity:undefined}}));
+  assert(!samePlace(item,{...other,open:{...other.open,storefront:true}}));
+  const far={...other,point:[point[0],point[1]+.009]};
+  assert(!samePlace(item,far));
+  const group={primary:row.name,named:[row.name]};
+  assert.match(nameNotice(group,[item,far]),/多个定位/);
+  assert.equal(nameNotice(group,[other]),'');
+  const names=localLookups(['a','长町武家屋敷迹','日本·金泽']).map(r=>r.name);
+  assert(names.includes('長町武家屋敷')&&names.includes('Nagamachi Samurai District'));
 });
 
 test('an offline command only submits approved local full names and binds no street or remote cover',async()=>{

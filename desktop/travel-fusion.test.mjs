@@ -157,6 +157,29 @@ test('questions about named venue categories reach the selected city and topic',
   }
 });
 
+test('a bare legacy marker retains named-place advice only when the source is unrestricted',async()=>{
+  const q='京都铁道博物馆',frame='[[qd:places]]\n',body='可以从车站步行前往。';
+  const {result,calls,events}=await turn({q,frame,body,enabled:false});
+  assert.equal(result.shape.answer,body);
+  assert(events.some(e=>e.text===body));
+  assert.deepEqual(calls.map(([kind])=>kind),['cloud']);
+  const limited=await turn({q:'只查本机地图，推荐'+q,frame,body,enabled:false});
+  assert(!JSON.stringify([limited.result,limited.events]).includes(body));
+  assert.equal(limited.calls.length,0);
+});
+
+test('explicit short name and photo requests still need a complete marker and a current scope',async()=>{
+  const frame='[[qd:places.v1|京都|named]]\n',body='已核对地点。';
+  for(const q of ['帮我查一下三宁坂','查询京都的清水寺','三宁坂的实景','京都的三宁坂的照片']){
+    const {calls}=await turn({q,frame,enabled:false,find:()=>local([]),body});
+    assert(calls.some(([kind])=>kind==='cloud'),q);
+    assert(calls.some(([kind])=>kind==='find'),q);
+    assert.equal((await turn({q,frame:'[[qd:answer]]\n',body})).calls.length,0,q);
+  }
+  for(const q of ['想去三宁坂','帮我查一下三宁坂的换乘时间','只记录三宁坂的照片','下次再查三宁坂的照片','查一下三宁坂，排除京都'])
+    assert.equal((await turn({q,frame,body})).calls.length,0,q);
+});
+
 test('source restrictions also bind previews, exact fill and legacy replies',async()=>{
   for(const [prefix,expected] of [['只用 Google 地图',['google']],['只查本机地图',['open']],
     ['只用云库',['cloud']],['仅使用 OpenStreetMap 和云库',['cloud','open']],

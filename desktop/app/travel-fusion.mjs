@@ -1,6 +1,6 @@
 import {areaOf,normalizeScope,publicAreas,samePrefecturalStop,stopName} from './travel-query.mjs';
 import {placeName,foldedName} from './travel-place-names.mjs';
-import {providerName} from './travel-name-lookup.mjs';
+import {mapIdentity,providerName} from './travel-name-lookup.mjs';
 import {venueIdentity} from './travel-place-keys.mjs';
 
 function region(a,b){
@@ -28,6 +28,8 @@ export function distinctBranches(left,right){
 
 export function samePlace(a,b){
   if(!region(a.region,b.region))return false;
+  const identity=mapIdentity(a,b.open)??mapIdentity(b,a.open);
+  if(identity===false)return false;
   const one=placeName(a.name,a.region),two=placeName(b.name,b.region);
   if(one&&two&&one!==two)return false;
   if(a.open?.source&&b.open?.source&&a.open.source!==b.open.source)return false;
@@ -41,7 +43,13 @@ export function samePlace(a,b){
   if(distinctBranches([a.name,a.local],[b.name,b.local]))return false;
   if(a.branch&&b.branch&&stopName(a.branch)!==stopName(b.branch))return false;
   if(a.address&&b.address&&stopName(a.address)!==stopName(b.address)&&!a.data&&!b.data)return false;
-  if(point(a.point)&&point(b.point))return distance(a.point,b.point)<=130;
+  if(point(a.point)&&point(b.point)){
+    // A public landmark can have separate centroid and entrance pins.
+    // Keep the tighter radius for shops, branches and unbound names.
+    const site=identity&&!a.branch&&!b.branch&&!a.open?.storefront&&!b.open?.storefront&&
+      !shop(a.kind)&&!shop(b.kind)&&!/旅馆|酒店|分店|支店|别馆|別館|分館|分馆/.test(a.kind+b.kind+a.name+b.name);
+    return distance(a.point,b.point)<=(site?350:130);
+  }
   // Extra language tags without a pin must not invent a cross-source identity.
   if(![a.name,a.local].some(x=>x&&[b.name,b.local].some(y=>y&&
     (stopName(x)===stopName(y)||one&&one===two))))return false;

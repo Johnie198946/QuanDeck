@@ -39,6 +39,15 @@ function venueMenu(question,city){
   return names;
 }
 
+// A request for one known place or its photo can be shorter than a generic
+// recommendation. This only makes a menu available, never starts a read.
+export function requestsNamedLookup(scope,question){
+  if(!scope||scope.more||scope.question!==question||typeof question!=='string'||question.length>100||
+    !/(?:^(?:(?:只查本机地图|只查云库|只查\s*OpenStreetMap|禁止联网|离线|断网)[，,\s]*)?(?:请|帮我|我想)?(?:查一下|查查|查询|查|搜索|搜|找一下)|的(?:照片|实景)[。！!？?]*$)/iu.test(question))return false;
+  const direct=directLookup(question,scope.area);
+  return !!direct&&permittedAreas(scope,direct).includes(direct.area);
+}
+
 // Build the prompt and validate the reply against the exact same menu.
 // A later turn or a different note cannot reuse or enlarge this authority.
 export function placeCommands(scope){

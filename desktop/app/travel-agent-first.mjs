@@ -292,14 +292,19 @@ export async function agentFirst(input,options,generate,web=false){
   const liveOnly=sourceOnly&&sources.google&&!sources.open&&!sources.cloud;
   const along=alongRouteIdeas(input.question);
   const compact=!web&&!route?.days&&!along&&!/行程|路线|走法|安排|顺序|换乘|自驾|游览顺序|日游|[一二两三四五六七八九十0-9]天|route|itinerary/iu.test(input.question)&&commands.compact;
-  const resultsOnly=sourceOnly||!!compact?.venues;
   const guide=[sourceOnly&&'只用用户指定的来源。按菜单发送标记后由客户端展示已获授权的结果，不另附猜测的地点卡或声称工具已命中。'+
     (liveOnly?'Google 内容只在本轮的独立列表出现，不转述、拼入附件或写入笔记。':''),along&&'沿途推荐时，正文、表格和分城市清单里建议游览的每个地点，都须在 picks 中按首次推荐顺序各列一次。不要只列途经城市或挑几个示例。多站线路可用一条 places.v1 指令同时列出本轮可选的沿线地区。仅作为备选的景点不标天序，不改变原行程。',route?.days&&'如果本轮在排路线，按本趟 '+route.days+' 天给出顺序，地点卡用 D1、D2 等对应每一天。',
     discovery?.more&&'延续上一轮问题「'+discovery.question+'」，避开已有地点。'].filter(Boolean).join('\n');
   let decision,page,extra,publication=false,visible=false,finished=false,closed=false;
   let grouped=false,agentResult,selected;
+  // The legacy bare marker introduces advice alongside a catalog lookup.
+  // A newly recognized alias must not turn that advice into a list-only reply.
+  function restrictReply(){
+    const legacyName=compact?.named&&decision?.kind==='places'&&!decision.instruction&&!decision.area;
+    return sourceOnly||!!compact?.venues&&!legacyName;
+  }
   function select(rows){
-    if(resultsOnly&&decision?.kind==='picks'&&!discovery?.more)
+    if(restrictReply()&&decision?.kind==='picks'&&!discovery?.more)
       selected=rows.filter(row=>{
         if(!commands.allowedArea(areaOf(row[2])))return false;
         if(!compact?.named)return true;
@@ -381,7 +386,8 @@ export async function agentFirst(input,options,generate,web=false){
   }
   try{
     let result;
-    try{result=await generate(input,{...options,catalogJob:{agentFirst:true,web,sourceOnly,resultsOnly,compact,datedRoute:!!route?.days,commands:commands.guide,guide,decide,select}})}
+    try{result=await generate(input,{...options,catalogJob:{agentFirst:true,web,sourceOnly,get resultsOnly(){return restrictReply()},
+      compact,datedRoute:!!route?.days,commands:commands.guide,guide,decide,select}})}
     catch(error){
       signal.throwIfAborted();
       if(!page?.active)throw error;
@@ -460,7 +466,7 @@ export async function agentFirst(input,options,generate,web=false){
     }
     signal.throwIfAborted();
     if(!options.current(input.noteId,input.revision))throw Error('旅行条件已更新，请按最新条件继续。');
-    if(resultsOnly){
+    if(restrictReply()){
       const namedResponse=compact?.named&&nameNotice(compact,shape.places.map(([,name,region])=>({name,region})));
       shape.answer=reused&&namedResponse?namedResponse:reused?(sourceOnly?'已从指定来源找到 '+reused+' 处地点。':value?.shape?.answer||'已核对 '+reused+' 处地点。'):
         value?.liveOnly?'Google Maps 地点仅在本轮显示。':

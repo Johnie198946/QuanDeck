@@ -624,8 +624,20 @@ export function articleAlias(url){
   if(!/^(en|ja|zh|th)\.wikipedia\.org$/.test(url.host)||!url.pathname.startsWith('/wiki/'))return '';
   try{return decodeURIComponent(url.pathname.slice(6)).replace(/_/g,' ').trim()}catch{return ''}
 }
+// Only a complete, reviewed card label denotes one Japanese locality.
+// Parsing itinerary prose or coalescing two requested areas uses the
+// ordinary geography below, not this catalogue hierarchy.
+const japaneseCardAreas=new Map(Object.entries({
+  北海道:'札幌 小樽 函馆 旭川 美瑛 富良野 二世谷 洞爷湖 登别 知床',
+  宫城:'仙台 松岛',福岛:'只见线',栃木:'日光',群马:'草津',神奈川:'箱根 镰仓 横滨',
+  新潟:'越后汤泽',石川:'加贺 金泽',山梨:'富士山',长野:'白马',岐阜:'奥飞驒 飞驒高山 下吕',
+  爱知:'名古屋',兵库:'神户 城崎 神锅高原',鹿儿岛:'屋久岛',冲绳:'石垣岛',
+}).flatMap(([parent,places])=>places.split(' ').map(place=>['日本·'+parent+'·'+place,place])));
+
 export function areaOf(text){
   if(!text||typeof text!=='string'||text.length>640)return '';
+  const locality=japaneseCardAreas.get(text);
+  if(locality)return locality;
   const areas=publicAreas(text);
   const countries=new Set(areas.map(a=>a.country));
   if(countries.size!==1)return '';

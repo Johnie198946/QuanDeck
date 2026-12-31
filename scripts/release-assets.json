@@ -33930,6 +33930,11 @@
       "path": "public/travel/open-images/71bb2978d6e39e85d2b16d1b386a3253b3a3e313f7abacbce15546950b5f3ec8.jpg",
       "sha256": "71bb2978d6e39e85d2b16d1b386a3253b3a3e313f7abacbce15546950b5f3ec8",
       "category": "travel-photograph"
+    },
+    {
+      "path": "public/travel/open-images/da70ae425bbe6b7bf4f4ad97db3259596fa1c9429f6ee4a1c61fb273cbe76b00.jpg",
+      "sha256": "da70ae425bbe6b7bf4f4ad97db3259596fa1c9429f6ee4a1c61fb273cbe76b00",
+      "category": "travel-photograph"
     }
   ]
 }
