@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import {setup,full,partial,reject,until} from './parallel-fixture';
+import {readPlan} from '../src/data/semanticRouting';
+import {taskObjective} from '../src/data/taskRouting';
 import {canCompleteReply} from '../src/data/taskClosure';
 import {currentRelayReply} from '../src/data/relayReply';
 import {buildProjectRelayMemory,projectDispatchRecords} from '../src/data/projectRelayMemory';
@@ -89,4 +91,56 @@ async function rounds(){
   assert.equal((await restored.retryDispatch((await view()).rows[0].member.sessionId)).ok,false);
   restored.dispose();
 }
-void rounds().then(()=>console.log('PASS one master, isolated nodes, bound receipts and three rounds.'));
+async function scopedEvidence(){
+  const audit='核验单A3记载无障碍验收已经通过。',drill='演练单R4记载回滚演练推迟。';
+  const next='运维负责补约见证人。',anchor='分开核对两项记录';
+  const c=await setup([anchor,audit,drill,next,'只给建议，不发布。'].join('\n'));
+  const {api,projectId,taskId,driver,decide,read,master,phase,evaluate}=c;
+  const start=await api.dispatchProjectTask(projectId,taskId,'codex',undefined,false,'仅供主责核验的旧草稿');
+  assert(start.ok,start.message);
+  const plan=(evidence:unknown)=>({objective:'确认两项验收记录',actions:'独立核对',method:'逐条回读',
+    criteria:['区分推迟和未通过'],overlap:'汇总处理',
+    assignments:[{agent:'A1',instruction:'核对无障碍验收，交回原文和状态',boundary:'仅核对验收',quote:anchor,evidence},
+      {agent:'A2',instruction:'核对演练和接手人，交回原文和状态',boundary:'仅核对演练',quote:anchor,evidence:[drill,next]}]});
+  const route=(await read()).tasks[taskId].routing!,control=await master(),goal=taskObjective((await read()).tasks[taskId]);
+  const parse=(value:unknown)=>readPlan(JSON.stringify({turn:control.turn,...plan(value)}),control,route.pool,goal);
+  for(const invalid of [['伪造的结论'],['仅供主责核验的旧草稿'],['另一个项目的私有目标'],[''],[1],audit,null,[audit,audit]])
+    assert.equal(parse(invalid),undefined);
+  await decide(plan(['伪造的结论']));
+  await until(async()=>!!(await master()).repair,'原主会话校正证据');
+  assert.equal(driver.records.length,1);
+  assert.equal((await master()).sessionId,start.sessionId);
+  await decide(plan([audit]));
+  await phase('nodes');
+  const [,first,second]=driver.records;
+  assert.match(first.prompt,/核验单A3记载无障碍验收已经通过/);
+  assert.doesNotMatch(first.prompt,/演练单R4|补约见证人/);
+  assert.match(second.prompt,/演练单R4记载回滚演练推迟/);
+  assert.match(second.prompt,/运维负责补约见证人/);
+  assert.doesNotMatch(second.prompt,/核验单A3/);
+  for(const node of [first,second]){
+    assert.doesNotMatch(node.prompt,/分开核对两项记录|仅供主责核验|预算不超过四千元|任务卡公开说明|另一个项目/);
+  }
+  driver.reply(1,'验收通过，仅本份回复标志');
+  driver.reply(2,'演练未通过');
+  await evaluate([full(1),reject(2,'对照演练单，区分推迟与未通过')]);
+  await phase('nodes');
+  const correction=driver.records[3];
+  assert.notEqual(correction.sessionId,second.sessionId);
+  assert.match(correction.prompt,/演练单R4记载回滚演练推迟/);
+  assert.doesNotMatch(correction.prompt,/核验单A3|仅本份回复标志/);
+  driver.reply(3,'演练推迟，运维补约');
+  await evaluate([full(2)]);
+  await phase('delivery');
+  driver.reply(0,'验收通过，演练推迟。');
+  await api.flushRuntime();
+  const stored=(await new LocalWorkdeckDataSource().getProjectSnapshot(projectId))!;
+  const {ledger,blackboard}=buildProjectRelayMemory(stored,projectId);
+  const record=ledger.tasks.find(t=>t.key===taskId)!.coordination!;
+  assert.deepEqual(record.nodes?.map(n=>n.evidence),[[audit],[drill,next]]);
+  assert.deepEqual(blackboard.tasks.find(t=>t.key===taskId)?.coordination,record.board);
+  assert(record.attempts.every(a=>a.disposed));
+  assert.equal(currentRelayReply(stored,taskId)?.session.id,start.sessionId);
+  api.dispose();
+}
+void rounds().then(scopedEvidence).then(()=>console.log('PASS one master, isolated nodes, bound receipts and three rounds.'));

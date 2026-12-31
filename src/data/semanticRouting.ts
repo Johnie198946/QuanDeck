@@ -80,7 +80,8 @@ export function planningPrompt(master:MasterControl,pool:Candidate[],goal:string
   return [
     '你是本任务唯一的主 Agent（master）。本会话从理解任务一直持续到评估、合并与交付。只有你对接用户、调度 node 和管理任务记忆。',
     '先理解任务是什么、要做什么、采用什么方法、如何验收。逐条核对原话、最新更正、限制与证据，再按互不干扰的职责拆分。说明交叉处、共享文件及最终如何核验，有依赖的工作由你完成。',
-    '每个 node 只收到共享项目记忆和你给它的指令。instruction 写清所需事实、约束、做法与返回证据，boundary 写明范围外的事项和写入边界。不得让 node 互相通信或二次分派，外部动作由你按原授权统一处理。',
+    '每个 node 看不到原任务、附件正文、你和其他 node 的对话，只收到共享项目记忆和本份指令。instruction 写清所需事实、最新更正、限制、做法与返回证据，boundary 写明范围外的事项和写入边界。不得让 node 互相通信或二次分派，外部动作由你按原授权统一处理。',
+    'quote 仅用于定位分工，不会发给 node。把本份核对必需且可分享的原句放入 evidence 数组，逐条从 goal 连续摘录，每份最多 8 条，每条 1 至 400 字。涉及状态、数值、替换关系或比对时带齐必要依据，不能只给编号或让 node 自行找原文。不得转发完整任务、无关或仅供主责的内容。无需原句时填 []。',
     master.adopting?'接管升级前已有的分工。只核对原始要求、已经分配的范围、方法与验收条件，assignments 必须为空。已有回复将逐份交给你评估，不重复派工。':
     master.manual?'按名单中的 assigned 保留用户指定的人和分工，每项恰好一次。你可细化边界和验收，不能改派。':
       '简单任务可自己完成（assignments 为空）。否则任选 1 至 '+Math.min(pool.length,MAX_PARTICIPANTS)+' 份互补分工。你也可兼任一个独立 node，主责不会转移。',
@@ -88,8 +89,14 @@ export function planningPrompt(master:MasterControl,pool:Candidate[],goal:string
     JSON.stringify({goal,roster,overlaps}),
     protocol,
     JSON.stringify({turn:master.turn,objective:'任务目标',actions:'要做的事',method:'实施方法',criteria:['验收条件'],
-      overlap:'交叉与整体核对方法，无则写无',assignments:[{agent:'A1',instruction:'本份指令',boundary:'职责边界',quote:'目标摘录'}]}),
+      overlap:'交叉与整体核对方法，无则写无',assignments:[{agent:'A1',instruction:'本份指令',boundary:'职责边界',quote:'目标摘录',evidence:['本份核对需要的原句']}]}),
   ].join('\n');
+}
+
+/** A routing quote is private. Only the master's explicit per-node selection can travel. */
+export function validNodeEvidence(value:unknown,goal:string):value is string[] {
+  return Array.isArray(value) && value.length<=8 && new Set(value).size===value.length &&
+    value.every(line=>text(line,400) && goal.includes(line) && line.trim()!==goal.trim());
 }
 
 export function readPlan(message:string,master:MasterControl,pool:{id:string}[],goal:string) {
@@ -103,13 +110,16 @@ export function readPlan(message:string,master:MasterControl,pool:{id:string}[],
   const manual=master.manual?.assignments;
   if(master.adopting ? assignments.length!==0 : manual && assignments.length!==manual.length)return;
   for(const row of assignments){
-    if(!exact(row,['agent','instruction','boundary','quote']))return;
-    const {agent,instruction,boundary,quote}=row;
+    const fields=['agent','instruction','boundary','quote'];
+    // In-flight plans from earlier versions carry no shareable excerpts.
+    if(!exact(row,fields) && !exact(row,[...fields,'evidence']))return;
+    const {agent,instruction,boundary,quote,evidence=[]}=row;
+    if(!validNodeEvidence(evidence,goal))return;
     const id=pool.find((_,i)=>agent==='A'+(i+1))?.id;
     const given=manual?.find(m=>m.agentId===id);
     if(!id || manual&&!given || planned.some(p=>p.agentId===id) || !text(instruction,1200) ||
        !text(boundary,500)|| !text(quote,160) || !goal.includes(quote))return;
-    planned.push({agentId:id,instruction:instruction.trim(),boundary:boundary.trim(),quote,
+    planned.push({agentId:id,instruction:instruction.trim(),boundary:boundary.trim(),quote,...(evidence.length && {evidence}),
       ...(given && {requested:given.instruction})});
   }
   if(manual)planned.sort((a,b)=>manual.findIndex(m=>m.agentId===a.agentId)-manual.findIndex(m=>m.agentId===b.agentId));

@@ -121,6 +121,7 @@ function Team({snapshot,task,view,renderReply,related,history,initialMemberId}:P
   const attempt=(sessionId:string)=>void execute(()=>runtime.runParallelTask?.(snapshot.project.id,task.id,
       {kind:'retry',groupId:group.id,sessionId}));
   const delivered=!!merge && !!relayReplyRound(merge);
+  const needsCheck=!!master && delivered && !!missing && !closed;
   const members=rows.map(({member,session,name,label,round,retryable},i)=>{
     const agent=snapshot.agents.find(a=>a.id===member.agentId);
     const rt=session?.runtime;
@@ -230,11 +231,12 @@ function Team({snapshot,task,view,renderReply,related,history,initialMemberId}:P
         const agent=snapshot.agents.find(a=>a.id===member.agentId);
         return agent && <AgentLogo agent={agent} size={18} key={member.id}/>;
       })}</span>
-      {delivered && <span className="qf-receipt" aria-hidden="true">
+      {delivered && !needsCheck && <span className="qf-receipt" aria-hidden="true">
         <FlowTrace receipts={rows.map(row=>!!row.source)}/><FlowDrop received/>
       </span>}
       <span>查看分工与过程</span>
-      <span className="qf-returned">{sources.length} 份回复{!delivered && group.merge?' · '+coordinator+' 汇总':''}</span>
+      <span className="qf-returned">{needsCheck?'分工仍有缺项，确认回复不会完成任务':
+        <>{sources.length} 份回复{!delivered && group.merge?' · '+coordinator+' 汇总':''}</>}</span>
       <Icon name="chevron-down" size={15}/></summary>
       {expanded && <>{flow}{history}</>}</details>:<div className="qd-team-scroll">{flow}</div>}
     {attention && !closed && <div className="qd-member-recovery"><span role="alert">{attention}</span>

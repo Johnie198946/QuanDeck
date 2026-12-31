@@ -3,7 +3,7 @@ import {dispatchProjectMemory,type CollaborationContext} from './collaboration';
 import {projectOverlap,annotateOverlaps} from './parallelCoordination';
 import {recordRoute,taskAgents,verifyTarget} from './taskAgentPool';
 import {taskObjective,forbidsSplit,namedAgent,type TaskRouting} from './taskRouting';
-import {planningPrompt,NODE_ROUNDS,type MasterControl} from './semanticRouting';
+import {planningPrompt,validNodeEvidence,NODE_ROUNDS,type MasterControl} from './semanticRouting';
 import {nodeMemory} from './parallelMemory';
 import {parallelMemberPrompt,parallelScope,parallelTaskIssue,parallelView,validateParallelPlan,
   type ParallelTask,type ParallelMember,type ParallelPlan} from './parallelTask';
@@ -191,11 +191,12 @@ export async function startMaster(projectId:string,taskId:string,agentId:string,
 }
 
 /** Reserve all new sessions with their exact instructions before any native admission. */
-export function reserveNodes(d:Snapshot,task:Task,group:ParallelTask,members:ParallelMember[],deps:Dependencies) {
+export function reserveNodes(d:Snapshot,task:Task,group:ParallelTask,members:ParallelMember[],goal:string,deps:Dependencies) {
   const {document,pin}=nodeMemory(d,task.id);
   const sessions=members.map(member=>{
     const connection=connectionFor(d,task,member.agentId,deps.driver);
     if(connection.projectPath!==group.directory || !member.round || member.round>NODE_ROUNDS)throw Error(changed);
+    if(member.evidence!==undefined && !validNodeEvidence(member.evidence,goal))throw Error(changed);
     const prompt=bounded([parallelMemberPrompt(member),document].join('\n\n'));
     const session=makeRelaySession({projectId:d.project.id,taskId:task.id,agentId:member.agentId,
       title:'分工 '+(group.members.indexOf(member)+1),itemId:member.revision?.itemId??member.id,

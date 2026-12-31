@@ -33,7 +33,7 @@ export function masterRecord(project:Snapshot,task?:Task) {
   const phase=task.completion||task.manualClosure?'已结束':control.stopped?'已停止':issue?'待核对':
     confirmed?'已确认回复':final?'已交付，待确认':masterPhases[control.phase];
   const nodes=group?.members.map(m=>({id:m.id,agentId:m.agentId,round:m.round??1,
-    instruction:m.instruction,boundary:m.boundary,requested:m.requested,quote:m.quote,overlap:m.adjustment,
+    instruction:m.instruction,boundary:m.boundary,requested:m.requested,quote:m.quote,evidence:m.evidence,overlap:m.adjustment,
     state:project.sessions[m.sessionId]?.status,correction:m.revision?.instruction}));
   const reviews=group?.reviews?.map(r=>({turn:r.turn,at:r.receipt.finishedAt,memory:r.memoryHash,overall:r.overall,
     overlaps:r.overlaps,assessments:r.assessments,missing:r.missing}));

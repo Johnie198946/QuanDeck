@@ -178,9 +178,9 @@ export async function advanceMaster(projectId:string,taskId:string,deps:Dependen
     next.turn=crypto.randomUUID();
     prompt=description+'。仅修正上一轮结构，不得执行工作、授权或重新派发。逐项核对原协议和来源，返回完整 JSON。将 turn 改为 '+JSON.stringify(next.turn)+'。';
   };
+  const goal=taskObjective(task,brief?.fields)||task.originalTitle||task.title;
   if(master.phase==='planning') {
     if(pin.indexHash!==route.memoryHash)throw Error('规划期间项目记忆有变化，未派发。');
-    const goal=taskObjective(task,brief?.fields)||task.originalTitle||task.title;
     planned=readPlan(master.answer?.text??'',master,route.pool,goal);
     if(master.interrupted){
       const candidates=taskAgents(snapshot,task,driver);
@@ -192,7 +192,7 @@ export async function advanceMaster(projectId:string,taskId:string,deps:Dependen
       });
       next.turn=crypto.randomUUID();
       prompt=planningPrompt(next,pool,goal,projectOverlap(snapshot,task));
-    }else if(!planned)repair('主 Agent 尚未给出有效的目标、方法、验收条件及分工');
+    }else if(!planned)repair('主 Agent 尚未给出有效的目标、方法、验收条件及分工。请核对 quote 与 evidence 的逐字来源，evidence 仅含本份所需的原句');
     else {
       next.plan=planned.plan;
       delete next.manual;
@@ -256,7 +256,7 @@ export async function advanceMaster(projectId:string,taskId:string,deps:Dependen
     }
     if(nextGroup)root.parallel=nextGroup;
     routing.master=next;
-    if(members.length)sessions=reserveNodes(d,root,nextGroup!,members,deps);
+    if(members.length)sessions=reserveNodes(d,root,nextGroup!,members,goal,deps);
     if(prompt){
       const live=d.sessions[session.id].runtime!;
       live.progressTurnStartedAt=new Date().toISOString();

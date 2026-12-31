@@ -196,6 +196,8 @@ async function exercise(page,channel,action,errors){
         await button(drawer,'确认回复').waitFor();
         assert.equal(await button(drawer,'确认并完成').count(),0);
         const record=drawer.locator('.qd-parallel-history');
+        await record.getByText('分工仍有缺项，确认回复不会完成任务',{exact:true}).waitFor();
+        assert.equal(await record.locator('.qf-receipt').count(),0);
         await record.locator(':scope > summary').click();
         await record.getByText('第 3 轮 · 完全不行',{exact:true}).first().waitFor();
         await record.locator('.qd-master > details > summary').click();
