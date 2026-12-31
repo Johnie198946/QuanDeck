@@ -143,4 +143,25 @@ async function scopedEvidence(){
   assert.equal(currentRelayReply(stored,taskId)?.session.id,start.sessionId);
   api.dispose();
 }
-void rounds().then(scopedEvidence).then(()=>console.log('PASS one master, isolated nodes, bound receipts and three rounds.'));
+async function slideDelivery(){
+  const c=await setup('为春季会议准备两页 PPT，给出逐页大纲。');
+  const {api,projectId,taskId,driver,assign,phase,evaluate}=c;
+  const start=await api.dispatchProjectTask(projectId,taskId,'codex');
+  assert.ok(start.ok,start.message);
+  await assign();
+  await phase('nodes');
+  assert.doesNotMatch(driver.records[0].prompt,/## P01 短标题/);
+  for(const r of driver.records.slice(1)){
+    assert.match(r.prompt,/仅就分配给你的页面.*## P01 短标题/);
+    assert.doesNotMatch(r.prompt,/预算不超过四千元/);
+  }
+  driver.reply(1,'甲馆可用。');
+  driver.reply(2,'会议厅有二十个座位。');
+  await evaluate([full(1),full(2)]);
+  await phase('delivery');
+  assert.match(driver.turns.at(-1)!.prompt,/## P01 短标题.*结论：.*画面：.*素材：/);
+  driver.reply(0,'## P01 选址\n甲馆可用。\n## P02 容量\n有二十个座位。');
+  await api.flushRuntime();
+  api.dispose();
+}
+void rounds().then(scopedEvidence).then(slideDelivery).then(()=>console.log('PASS one master, isolated nodes, bound receipts and three rounds.'));

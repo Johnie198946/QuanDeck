@@ -1973,7 +1973,8 @@ if (ownsInstance) app.whenReady().then(async () => {
         // Structured studies already get the same selected lens from editionContext.
         methodGuide:!input.direct&&!input.interpret&&input.work?.action!=='study'&&savedTurn&&
           savedTurn.question===input.question&&savedTurn.channel===input.channel&&
-          methodGuidance(savedTurn.methodPlan,savedTurn.question),
+          methodGuidance(savedTurn.methodPlan,savedTurn.question,
+            savedTurn.page&&note.pageBook?.items.some(p=>!p.hidden&&(p.outlineNumber||p.slide))?savedTurn.page.number:undefined),
         recommendationCatalog,
         dialogueScope:input.dialogue?JSON.stringify([owner?.project,owner?.sub,scopeRevision,briefRevision]):undefined,
         discovery:discovery&&{...discovery,catalog},
@@ -2050,7 +2051,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     if (deletedNoteQuestions.has(input.noteId)) throw Error('原笔记已删除');
     // Admit the request before the first await so stopping immediately after send cannot miss it.
     const answer = async signal => {
-      const {noteBrowserPrompt,noteTravelCardInstructions,noteStayHistory,readAgentTravelReply,reusableAgentProfiles}=await import('./workdeck-core.mjs');
+      const {presentationInstruction,noteBrowserPrompt,noteTravelCardInstructions,noteStayHistory,readAgentTravelReply,reusableAgentProfiles}=await import('./workdeck-core.mjs');
       signal?.throwIfAborted();
       const storyMap = input.notePurpose === 'story-map' || input.notePurpose === 'story-map-source';
       const connection = storyMap
@@ -2058,7 +2059,7 @@ if (ownsInstance) app.whenReady().then(async () => {
         : findConnection(configured[0]?.connectionId);
       if (storyMap && !input.agentConnectionId && !connection)
         throw Error('请在设置中将已连接的 Codex、Claude Code 或 DeepSeek Harness 设为默认 Agent 来总结章节。');
-      return relayNoteQuestion(input, {
+      return relayNoteQuestion(input, {presentationInstruction,
         noteBrowserPrompt,noteTravelCardInstructions,noteStayHistory,readAgentTravelReply,
         selectionOnly:true, agentRelay:!storyMap,
         connection, findConnection,

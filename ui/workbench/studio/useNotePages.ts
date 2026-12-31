@@ -1,5 +1,5 @@
 
-import {createContext,useContext,useRef,useState} from 'react';
+import {createContext,useContext,useEffect,useRef,useState} from 'react';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {readKnowledge} from '../../../src/data/knowledgeStore';
@@ -20,7 +20,14 @@ export function useNotePages(note:KnowledgeNote,options:Options){
   const {toast}=useWorkdeck();
   const [activeId,activate]=useState<string>();
   const [popup,open]=useState<PageDialog>();
-  const [undo,remember]=useState<{id:string;version:number;body:string}>();
+  const [undo,remember]=useState<{id:string;version:number;body:string;title?:string}>();
+  const [removed,restoreId]=useState<string>();
+  const nameNext=useRef<string>(undefined);
+  useEffect(()=>{
+    if(!removed)return;
+    const timer=window.setTimeout(()=>restoreId(undefined),8000);
+    return ()=>window.clearTimeout(timer);
+  },[removed]);
   const [cached,cache]=useState<KnowledgeNote>();
   const [busy,lock]=useState(false);
   const serial=useRef(Promise.resolve()),switching=useRef(false);
@@ -90,6 +97,27 @@ export function useNotePages(note:KnowledgeNote,options:Options){
     }catch(e){fail(e)}
     finally{switching.current=false;lock(false)}
   }
+  async function changePage(action:'insert'|'delete'|'undo',id?:string){
+    if(switching.current)return;
+    switching.current=true;lock(true);
+    try{
+      if(action==='insert'){
+        const entry={id:crypto.randomUUID(),title:'新页面',body:''};
+        await apply({kind:'create',entries:[entry],after:page?.id});
+        nameNext.current=entry.id;
+        display(entry.id);
+      }else if(id){
+        const at=pages.findIndex(p=>p.id===id);
+        await apply({kind:action==='delete'?'hide':'restore',id});
+        if(action==='delete'){
+          restoreId(id);
+          if(page?.id===id)display((pages[at+1]??pages[at-1])?.id);
+        }else{restoreId(undefined);display(id)}
+        requestAnimationFrame(()=>document.querySelector<HTMLElement>('.qnp-tabs [aria-selected=true],.qnp-back,.qnp-single,.qnp-tools [aria-label="新建子页"]')?.focus());
+      }
+    }catch(e){fail(e)}
+    finally{switching.current=false;lock(false)}
+  }
   async function ask(question:string,submission:Pick<StudioSubmission,'agentConnectionId'|'onSaved'|'media'|'paste'|'channel'|'continuation'>){
     if(!page||switching.current)throw Error('请在要修改的页面继续。');
     const saved=await flush();
@@ -103,7 +131,9 @@ export function useNotePages(note:KnowledgeNote,options:Options){
       ...submission,page:target,channel:submission.channel==='travel'?undefined:submission.channel,
     });
   }
-  return {enabled,note:current,page,index,pages,undo,remember,compose,writer,busy,commit,apply,flush,ask,popup,open,display,jump,fail};
+  const deleted=removed&&current.pageBook?.items.find(p=>p.hidden&&p.id===removed);
+  return {enabled,note:current,page,index,pages,undo,remember,compose,writer,busy,commit,apply,flush,ask,popup,open,display,jump,fail,
+    deleted,changePage,nameNext};
 }
 export type PageControls=ReturnType<typeof useNotePages>;
 export const PageBookContext=createContext<PageControls|undefined>(undefined);

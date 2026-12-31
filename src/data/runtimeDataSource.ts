@@ -2,7 +2,7 @@ import {materialText} from './taskPreparation';
 import {taskProgressDetail} from './runtimePresentation';
 import {briefOriginal,taskRequestTitle} from './taskBriefFields';
 import {dispatchRouted} from './routedDispatch';
-import {deliveryCheck,taskReplyGuide,type AgentPin,type DispatchMode,type TaskRouting} from './taskRouting';
+import {deliveryCheck,taskReplyGuide,taskSlideGuide,type AgentPin,type DispatchMode,type TaskRouting} from './taskRouting';
 import {handoffProfile,sameDirectory,verifyTarget} from './taskAgentPool';
 import {ParallelRunner} from './parallelRunner';
 import {makeRelaySession,startMaster,type Dependencies} from './parallelDispatch';
@@ -980,7 +980,7 @@ class RuntimeSource {
       const route=routing ?? (!itemId ? latest.tasks[taskId].routing : undefined);
       const prompt = [...parts,reference,deliveryCheck(route?.criteria),
         document,preparationContext(latest,taskId,itemId),
-        projectOverlapHint(projectOverlap(latest,latest.tasks[taskId])),bridge,taskReplyGuide].filter(Boolean).join('\n\n');
+        projectOverlapHint(projectOverlap(latest,latest.tasks[taskId])),bridge,taskSlideGuide(latest.tasks[taskId]),taskReplyGuide].filter(Boolean).join('\n\n');
       if (bridge && prompt.length>100000) throw Error('交接材料超出这条连接的容量，未截断或发送。');
       const session=makeRelaySession({projectId,taskId,agentId,title,itemId,connection,prompt,inputIds,pin:memory.projectInputPin});
       this.base.mutateRuntimeProject(projectId, d => {
@@ -1430,7 +1430,7 @@ class RuntimeSource {
         else if(cached)context.taskRequirements=structuredClone(cached);
       }
       const projectMemory = dispatchProjectMemory(d, context,undefined,undefined,context.taskRequirements);
-      prompt = [context.prompt, method.prompt, briefInput?.prompt, briefFiles, inputPrompt, purpose==='execution'&&!itemId&&materialText(noteTask?.brief?.preparation), noteSourceTask&&reference, continuation, continuationRequest && '用户在项目聊天中追加的续做要求（原文）\n' + continuationRequest, workbenchContract && workbenchCheckInstructions(workbenchContract), recalled, handoff?.brief, attachmentPrompt, instructions, travelGuide, noteSourceTask&&preparationContext(d,taskId,itemId), references.length?'用户授权的跨项目资料索引（按需读取，引用时保留 sourceProjectId、artifactId、hash）：'+JSON.stringify(references)+(omittedGrants?`（另有 ${omittedGrants} 份可选资料未装入本次索引）`:'' ):'', (!directReply || context.sources.length || grants.length || context.projectIndexHash) && this.driver.contextAccess?.(binding,grants), !directReply && !resumeFrom && '执行能力：新建源会话；外部 CLI 的工具权限强隔离未验证；用量和额度由源 Agent 管理。'].filter(Boolean).join('\n\n');
+      prompt = [context.prompt, method.prompt, briefInput?.prompt, briefFiles, inputPrompt, purpose==='execution'&&!itemId&&materialText(noteTask?.brief?.preparation), noteSourceTask&&reference, continuation, continuationRequest && '用户在项目聊天中追加的续做要求（原文）\n' + continuationRequest, workbenchContract && workbenchCheckInstructions(workbenchContract), recalled, handoff?.brief, attachmentPrompt, instructions, purpose==='execution'&&!discussion&&noteTask&&taskSlideGuide(noteTask,continuationRequest), travelGuide, noteSourceTask&&preparationContext(d,taskId,itemId), references.length?'用户授权的跨项目资料索引（按需读取，引用时保留 sourceProjectId、artifactId、hash）：'+JSON.stringify(references)+(omittedGrants?`（另有 ${omittedGrants} 份可选资料未装入本次索引）`:'' ):'', (!directReply || context.sources.length || grants.length || context.projectIndexHash) && this.driver.contextAccess?.(binding,grants), !directReply && !resumeFrom && '执行能力：新建源会话；外部 CLI 的工具权限强隔离未验证；用量和额度由源 Agent 管理。'].filter(Boolean).join('\n\n');
       // The retrieval allowance does not include the complete workbench brief,
       // the original user instructions, or owned attachment paths.
       const taskTokenBudget = briefInput ? 64000 : Math.min(64000, (context.tokenBudget ?? 6000) + 10000);
@@ -2408,7 +2408,7 @@ class RuntimeSource {
         const currentBrief=this.driver.readRelayBrief?.(latest.snapshot,rt.taskId,workItem);
         forwarded = {prompt:[displayPrompt,attachmentText,travel,
           dispatchProjectMemory(latest.snapshot,turn,taskKey(rt.taskId,workItem),undefined,currentBrief?.requirements),
-          !rt.parallelGroupId && taskReplyGuide].filter(Boolean).join('\n\n'),displayPrompt};
+          !rt.parallelGroupId&&task&&taskSlideGuide(task,displayPrompt),!rt.parallelGroupId && taskReplyGuide].filter(Boolean).join('\n\n'),displayPrompt};
       }
       const saveReceipt = (status:'sending'|'sent'|'failed'|'unknown', error?:string) => {
         if (!key) return;

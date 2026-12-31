@@ -1,3 +1,4 @@
+import {slideTaskGuide} from './presentationOutline';
 import {scheduleTitleFields} from './noteTodoDue';
 import {suggestOutcomeTemplate} from './outcomeNoteTemplate';
 import type {ChatChannel} from './chat/channels';
@@ -42,7 +43,7 @@ const publication=/(?:写|做|生成|输出|整理|改|转|给|起草|导出|形
 const outline=/(?:只|仅|先|反复|一起|来回|讨论|修改|调整|确认|打磨|优化|梳理|拟定|出|列|给|写|做|整理|要|准备|起草|生成|输出).{0,16}(?:大纲|提纲)|(?:大纲|提纲).{0,8}(?:先|改|调整|讨论|确认)/u;
 const framework=/(?:先|只)(?:和我|帮我|跟我|给我)?(?:理一?下|梳理|理清|聊聊?|说说?|讲讲?|了解|讨论|看看?|列出|给出?|问问?).{0,14}(?:思路|(?:解决|论证|大致)的?逻辑|(?<!开发|技术|前端|后端|软件|测试|应用|开源)框架)/u;
 const slides=/(?:pptx?|power\s*point|幻灯片|演示文稿|演示胶片)/iu;
-const makeSlides=/(?:做|写|制作|整理|起草|改成|改为|转成|转为|准备|生成|输出|设计|给我|需要|创建|产出|导出|打包|画|要一份).{0,36}(?:pptx?|power\s*point|幻灯片|演示文稿|演示胶片)|(?:pptx?|power\s*point|幻灯片|演示文稿|演示胶片)\s*(?:大纲|提纲|逐页|每一?页|怎么排|排版|设计稿)/iu;
+const makeSlides=/(?:做|写|制作|整理|起草|改成|改为|转成|转为|准备|生成|输出|设计|给我|需要|创建|产出|导出|打包|画|要一份).{0,36}(?:pptx?|power\s*point|幻灯片|演示文稿|演示胶片)|(?:pptx?|power\s*point|幻灯片|演示文稿|演示胶片)\s*(?:的\s*)?(?:大纲|提纲|纲要|页纲|逐页|每一?页|怎么排|排版|设计稿)/iu;
 const example=/(?:怎么写|如何写|如何做|怎么做|写法|教程|例子|范文|语法|示例代码|生成器|打开|新建|保存到|模板[。!?]?$)/u;
 // A negative instruction at the end limits the current deliverable. A
 // rejected source format before a new command must not cancel that command.
@@ -117,7 +118,7 @@ export function slideContent(text:string){
 }
 
 function presentation(s:string){
-  if(!slides.test(s))return false;
+  if(!slides.test(s))return /(?:给|出|写|列|生成|整理|设计|做).{0,16}(?:逐页大纲|逐页提纲|逐页纲要|每页标题与文案)/u.test(s)&&!example.test(s);
   const clauses=s.split(/[,。;!?\n]/u);
   const producing=clauses.find(part=>slides.test(part)&&makeSlides.test(part));
   const requested=producing??s;
@@ -126,10 +127,19 @@ function presentation(s:string){
   const tail=s.split(slides).at(-1)!;
   if(!/(?:先|仅|只).{0,8}(?:大纲|提纲)/u.test(requested)&&
     /(?:改成|转为|转成|整理成|写成|输出为|做成|生成|写一份).{0,20}(?:汇报|报告|计划|攻略|笔记|文档|摘要|清单|html|markdown)/iu.test(tail))return false;
-  return !!producing||/^(?:工作汇报|研究报告|项目计划)?\s*(?:pptx?|power\s*point|幻灯片|演示文稿)[!。]?$/iu.test(s);
+  return !!producing||/(?:列出?|梳理|拟|改|给出?|细化|更新|整理|输出).{0,18}(?:大纲|提纲|纲要|逐页内容)/u.test(s)||
+    /^(?:工作汇报|研究报告|项目计划)?\s*(?:pptx?|power\s*point|幻灯片|演示文稿)[!。]?$/iu.test(s);
 }
 
-const continueOutline=/(?:第.{1,4}页|大纲|提纲|页数|讲稿|逐页|页标题|一页|每页|这一版|这版|上一版|前一版|分节|受众|第.{1,4}章|增删页)|^(?:请|帮我|再|继续|先)*(?:改一?下|修改|调整|去掉|删除|合并|保留|压缩|缩短|扩充|加一|补充|展开|拆分|换成|改为|改成|精简)|^(?:继续|可以|确认|同意|通过|再来一版)[!。]?$/u;
+// Check the unabridged request here. intentText strips negations for routing.
+export function allowsSlideDraft(question:string){
+  return !/(?:不想|暂不|先不|不用|不要|无需|不必|不许|禁止|别|不能|不需要|不得|不)(?:再|自动|直接|替我|帮我|给我|立即|现在|先|在笔记里|进行|去|做|新|\s){0,5}(?:建|创建|拆|分|开|添|加|改|写入|放入|保存|回填|落|另存|存储|插入|同步|动|更新)[^，,。？！!?\n]{0,5}(?:页|笔记|正文|文档|内容|草稿|稿子|PPT|演示文稿)|(?:只|仅)(?:在|给我|要|限)?(?:聊天|聊聊?|讨论|对话|说说|分析|提建议|给建议|返回文本|在这里)|(?:先|暂时)(?:讨论|聊聊|给建议)|(?:如何|怎么)(?:做|制作|设计|生成)|只发原话/iu.test(question)&&slideContent(question)!=='svg';
+}
+export function presentationInstruction(question:string){
+  return question&&routeRequest(question).stage==='presentation-outline'&&slideContent(question)!=='svg'?slideTaskGuide:'';
+}
+
+const continueOutline=/(?:第.{1,4}页|大纲|提纲|纲要|页数|讲稿|逐页|页标题|一页|每页|这一版|这版|上一版|前一版|分节|受众|第.{1,4}章|增删页)|^(?:请|帮我|再|继续|先)*(?:改一?下|修改|调整|去掉|删除|合并|保留|压缩|缩短|扩充|加一|补充|展开|拆分|换成|改为|改成|精简)|^(?:继续|可以|确认|同意|通过|再来一版)[!。]?$/u;
 const editSection=/(?:第\s*[零一二两三四五六七八九十百\d]{1,4}\s*[页章节]|[上这下]一?[页章节]|封面页|末页|结尾页|最后一页).{0,16}(?:改|删|增加|加|补|换|写|放|讲|合并|挪|调整|保留|设为|移到|突出)|(?:改|删|加|补|换|合并|调整|保留|重写|重做).{0,8}第\s*[零一二两三四五六七八九十百\d]{1,4}\s*[页章节]/u;
 const newTopic=/另(?:一|外)|换个话题|重新开始|接下来聊|新话题|查.{0,10}(?:航班|机票|车票)|想去|打算去/u;
 export function routeRequest(input:string,selected?:ChatChannel,prior?:Prior):RequestRoute{

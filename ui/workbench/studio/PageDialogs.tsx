@@ -1,5 +1,5 @@
 
-import {useMemo,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {desktopHost} from '../../../src/integration/desktop';
 import {Icon} from '../../../src/components/ui/Icon';
@@ -11,6 +11,9 @@ import {insertBlockText} from '../../../src/data/documentText';
 import {sameNotebook} from '../../../src/data/chat/handoff';
 import {documentKey} from '../../../src/data/projections/noteResultFiles';
 import {noteWorkGroups} from '../../../src/data/projections/noteWork';
+import {draftOutline,sameOrigin} from '../../../src/data/slideDraft';
+import {pendingSlideDraft} from '../../../src/data/projections/noteSlideDraft';
+import {sessionValues} from '../../../src/integration/protectedStorage';
 import {projectNoteReceipts} from '../../../src/data/noteReceipts';
 import {useSidebar} from './StudioInspector';
 import {usePageBook,type PageControls,type PageDialog} from './useNotePages';
@@ -28,7 +31,7 @@ function useSave(){
   return {busy,perform,alert:error&&<p className="qnp-issue" role="alert">{error}</p>};
 }
 
-function useSource(){
+export function useSource(){
   const {api}=useWorkdeck();
   return async (base:KnowledgeNote,from:PageOrigin|undefined,text:string)=>{
     const snap=from&&'receiptId' in from?(await api.listProjects()).find(p=>p.project.id===from.projectId):undefined;
@@ -61,15 +64,13 @@ function PageBuilder({book,popup}:{book:PageControls;popup:Extract<PageDialog,{k
   const initial=useMemo(()=>deck?deck.slides.map((lines,i)=>({
     title:lines[0]||pageLabel(i+1),body:lines.slice(1).join('\n\n'),
   })):outlinePages(excerptMarkdown(source)),[source,deck]);
-  const [mode,choose]=useState<'one'|'outline'|'names'>(popup.kind==='outline'?'outline':'one');
-  const [name,rename]=useState(''),[lines,change]=useState('');
+  const [mode,choose]=useState<'outline'|'names'>(initial.length?'outline':'names');
+  const [lines,change]=useState('');
   const [seeds,modify]=useState(()=>initial.map((p,index)=>({...p,number:index+1,selected:true})));
   const entries:(PageSeed&{number?:number})[]=mode==='outline'?seeds.filter(p=>p.selected):
-    mode==='names'?lines.split('\n').map(title=>({title:title.trim(),body:''})).filter(p=>p.title):
-    [{title:name.trim()||'新页面 '+(book.pages.length+1),body:''}];
+    lines.split('\n').map(title=>({title:title.trim(),body:''})).filter(p=>p.title);
   const close=()=>book.open(undefined);
   const from=popup.kind==='outline'?popup.from:undefined;
-  const hidden=book.note.pageBook?.items.filter(p=>p.hidden)??[];
   async function create(){
     const pages=entries.map(({title,body,number})=>({title,body,id:crypto.randomUUID(),
       ...deck?.version&&number&&{slide:{number,fileId:documentKey(deck.file),version:deck.version}},
@@ -89,15 +90,12 @@ function PageBuilder({book,popup}:{book:PageControls;popup:Extract<PageDialog,{k
   return <ModalDialog aria-label="新建子页" className="qnp-dialog" onDismiss={close} busy={busy} initialFocus="input[type=text]">
     <header><div><h2>新建子页</h2><small>沿用本篇对话，原文保留在主笔记。</small></div>
       <DialogCloseButton label="关闭新建子页" onClick={close} disabled={busy}/></header>
-    <div className="qnp-mode" role="group" aria-label="建页方式" data-segment-control="">
-      {(['one','outline','names'] as const).map((key,i)=><button type="button" key={key} aria-pressed={mode===key} disabled={busy} onClick={()=>choose(key)}>
-        {['空白页','按大纲建页','粘贴标题'][i]}</button>)}
-    </div>
+    {!deck&&initial.length>0&&<div className="qnp-mode" role="group" aria-label="建页方式" data-segment-control="">
+      {(['outline','names'] as const).map((key,i)=><button type="button" key={key} aria-pressed={mode===key} disabled={busy} onClick={()=>choose(key)}>
+        {['按大纲建页','粘贴标题'][i]}</button>)}
+    </div>}
     <div className="qnp-body">
-      {mode==='one'?<label className="qnp-label">页面标题<input type="text" autoFocus disabled={busy} value={name} maxLength={180}
-        placeholder={'新页面 '+(book.pages.length+1)} onChange={e=>rename(e.target.value)}
-        onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing){e.preventDefault();void perform(create)}}}/></label>:
-      mode==='names'?<label className="qnp-label">每行一个标题<textarea rows={7} autoFocus disabled={busy} value={lines}
+      {mode==='names'?<label className="qnp-label">每行一个标题<textarea rows={7} autoFocus disabled={busy} value={lines}
         placeholder={'开场\n核心发现\n下一步'} onChange={e=>change(e.target.value)}/></label>:
       !seeds.length?<p className="qnp-hint">没有识别到分页面的标题。可以粘贴标题，一行建一页。对话里的大纲也可以直接建页。</p>:
       <div className="qnp-outline">
@@ -113,12 +111,12 @@ function PageBuilder({book,popup}:{book:PageControls;popup:Extract<PageDialog,{k
             onChange={e=>modify(seeds.map((row,j)=>j===i?{...row,body:e.target.value}:row))}/></details>}</div>
         </div>)}
       </div>}
-      {!!hidden.length&&<button type="button" className="qnp-link" onClick={()=>book.open({kind:'manage'})}>查看收起的 {hidden.length} 页</button>}
     </div>
     {alert}
-    <footer><button type="button" onClick={close} disabled={busy}>取消</button>
+    <footer>{popup.kind==='add'?<button type="button" disabled={busy||book.busy} onClick={()=>void book.changePage('insert')}>新建空白页</button>:
+      <button type="button" onClick={close} disabled={busy}>取消</button>}
       <button type="button" className="qr-primary-action" disabled={busy||!entries.length||entries.some(row=>!row.title.trim())} onClick={()=>void perform(create)}>
-        {mode==='one'?'创建子页':'创建 '+entries.length+' 页'}</button></footer>
+        {'创建 '+entries.length+' 页'}</button></footer>
   </ModalDialog>;
 }
 
@@ -136,7 +134,7 @@ function ManagePages({book}:{book:PageControls}){
   }
   const matches=(title:string)=>title.toLowerCase().includes(query.toLowerCase().trim());
   return <ModalDialog aria-label="管理页面" className="qnp-dialog" onDismiss={close} busy={busy}>
-    <header><div><h2>管理页面</h2><small>收起后可以恢复，聊天记录保留。</small></div>
+    <header><div><h2>管理页面</h2><small>删除后可以恢复，聊天记录保留。</small></div>
       <DialogCloseButton label="关闭管理页面" onClick={close} disabled={busy}/></header>
     <div className="qnp-body">
       <input type="search" placeholder="搜索页面标题" aria-label="搜索页面标题" value={query} onChange={e=>search(e.target.value)}/>
@@ -146,15 +144,15 @@ function ManagePages({book}:{book:PageControls}){
           <button type="button" disabled={busy} onClick={()=>void book.jump(p.id)}><small>{String(i+1).padStart(2,'0')}</small><span>{p.title}</span></button>
           <button type="button" disabled={busy||!i} aria-label={'前移 '+p.title} title="前移" onClick={()=>update(p.id,-1)}><Icon name="chevron-left" size={16}/></button>
           <button type="button" disabled={busy||i===book.pages.length-1} aria-label={'后移 '+p.title} title="后移" onClick={()=>update(p.id,1)}><Icon name="chevron-right" size={16}/></button>
-          <button type="button" disabled={busy} aria-label={'收起 '+p.title} onClick={()=>update(p.id)}>收起</button>
+          <button type="button" disabled={busy} aria-label={'删除 '+p.title} onClick={()=>update(p.id)}>删除</button>
         </div>)}
-        {!!hidden.length&&<h3>已收起</h3>}
+        {!!hidden.length&&<h3>已删除</h3>}
         {hidden.filter(p=>matches(p.title)).map(p=><div key={p.id}>
           <span>{p.title}</span><button type="button" disabled={busy} aria-label={'恢复 '+p.title} onClick={()=>update(p.id,undefined,true)}>恢复</button></div>)}
       </div>
     </div>
     {alert}
-    <footer><button type="button" disabled={busy} onClick={()=>book.open({kind:'add'})}><Icon name="plus" size={14}/>新建子页</button>
+    <footer><button type="button" disabled={busy} onClick={()=>book.open({kind:'add'})}><Icon name="plus" size={14}/>批量建页</button>
       <button type="button" className="qr-primary-action" onClick={close} disabled={busy}>完成</button></footer>
   </ModalDialog>;
 }
@@ -173,7 +171,7 @@ function UseReply({book,popup}:{book:PageControls;popup:Extract<PageDialog,{kind
   const page=target&&notePages(base).find(p=>p.id===target.id);
   const title=page&&target?pageLabel(target.number)+' · '+page.title:'主笔记';
   const turn='turnId' in from?base.studio?.turns.find(t=>t.id===from.turnId):undefined;
-  const stale=turn?.page&&(turn.page.id!==target?.id||turn.page.version!==target.version);
+  const stale=turn?.page&&(turn.page.id!==target?.id||turn.page.version!==target.version||turn.page.number!==target.number);
   async function save(){
     const check=await verify(base,from,text);
     if(!chosen)throw Error('请先选择要写入的段落。');
@@ -215,8 +213,42 @@ function UseReply({book,popup}:{book:PageControls;popup:Extract<PageDialog,{kind
   </ModalDialog>;
 }
 
+// This projection lives outside the chat list. A task may finish with the
+// list closed or while the note is closed. Recheck the persisted source and
+// version inside the same command used for manual page changes.
+function useSlideReceipts(book?:PageControls){
+  const side=useSidebar(),{api,toast}=useWorkdeck();
+  const tried=useRef('');
+  useEffect(()=>{
+    if(!book?.enabled||book.page||book.busy||book.popup)return;
+    const note=book.note;
+    if(note.pageBook?.items[0]?.outlineNumber)return;
+    const candidate=pendingSlideDraft(note,side?.activity?.groups??[]);
+    if(!candidate)return;
+    const {from,text,mode}=candidate;
+    const key=JSON.stringify([note.id,note.revision,note.pageBook?.version,from]);
+    if(key===tried.current)return;
+    if(note.pageBook?.items.some(p=>sessionValues.getItem('work.draft.page.'+note.id+'.'+p.id)))return;
+    tried.current=key;
+    const command=draftOutline(note,text,from,mode);
+    if(!command)return;
+    async function sync(){
+      const project='receiptId' in from?(await api.listProjects()).find(p=>p.project.id===from.projectId):undefined;
+      await book!.commit(note,command!,current=>{
+        const groups=project?noteWorkGroups(current,[project],projectNoteReceipts([project],[current]).get(current.id)??[]):[];
+        const verified=pendingSlideDraft(current,groups);
+        if(!verified||verified.mode!==mode||verified.text!==text||!sameOrigin(verified.from,from))
+          throw Error('大纲已有变化，已保留原来的页面。');
+      });
+      toast((mode==='repair'?'已按原大纲校正为 ':'已按大纲整理为 ')+command!.entries.length+' 页');
+    }
+    void sync().catch(book.fail);
+  },[book?.enabled,book?.note,book?.busy,book?.page,book?.popup,side?.activity]);
+}
+
 export function PageDialogs(){
   const book=usePageBook();
+  useSlideReceipts(book);
   if(!book?.enabled||!book.popup)return null;
   const popup=book.popup;
   switch(popup.kind){

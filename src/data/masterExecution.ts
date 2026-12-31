@@ -8,7 +8,7 @@ import {projectOverlap,reviewOutputs} from './parallelCoordination';
 import {deliveryPrompt,planningPrompt,NODE_ROUNDS,readPlan,readReview,reviewPrompt,targets,missingTargets,
   type MasterControl,type MasterReview} from './semanticRouting';
 import {retainedEvidence,remainingGaps} from './parallelMemory';
-import {taskObjective,type DecisionReceipt} from './taskRouting';
+import {taskSlideGuide,taskObjective,type DecisionReceipt} from './taskRouting';
 import {hashText} from './contentHash';
 import type {RuntimeEvent} from './runtimeContracts';
 import type {Session,Snapshot,Task} from './types';
@@ -125,7 +125,7 @@ function prepareMerge(snapshot:Snapshot,task:Task,group:ParallelTask|undefined,s
     group.merge={sessionId:session.id,sources:accepted,omitted,overlaps,at:new Date().toISOString(),
       pending:gaps.map(gap=>group.members[gap.来源-1].id)};
   }
-  return deliveryPrompt(retained,gaps,overlaps,task.routing!.criteria);
+  return [deliveryPrompt(retained,gaps,overlaps,task.routing!.criteria),taskSlideGuide(task)].filter(Boolean).join('\n');
 }
 
 /** All transitions run under the same per-project/task reservation as manual commands.

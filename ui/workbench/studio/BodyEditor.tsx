@@ -36,7 +36,7 @@ export function BodyEditor({
   travel,
   page,
 }: {
-  page?:boolean;
+  page?:boolean|'slide';
   body: string;
   note: PictureOwner;
   images: Map<string,File>;
@@ -156,10 +156,11 @@ export function BodyEditor({
     <>
       <div className="qdh-writing-actions" role="toolbar" aria-label="编辑正文工具栏">
         <HeadingMenu style={style} change={setStyle} disabled={disabled || mode} />
-        <CardButton open={open} disabled={disabled || mode} />
+        {page!=='slide'&&<CardButton open={open} disabled={disabled || mode} />}
         <button
           type="button"
           className="qds-icon"
+          hidden={page==='slide'&&!history}
           aria-label="撤销格式或卡片修改"
           title="撤销格式或卡片修改"
           disabled={disabled || mode || !history || history.now !== body}

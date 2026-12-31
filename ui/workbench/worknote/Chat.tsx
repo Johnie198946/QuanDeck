@@ -1,4 +1,4 @@
-import {PageReply,PagePrompt,usePageComposer} from '../studio/PageReply';
+import {OutlineAnswer,PageReply,PagePrompt,usePageComposer} from '../studio/PageReply';
 import {ChatAgent,useChatConnection} from '../../../src/components/chat/ChatAgent';
 import {useFollowing} from './FollowContext';
 import {useCallback,useLayoutEffect,useMemo,useRef,useSyncExternalStore} from 'react';
@@ -119,7 +119,7 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
       </div>}
    </div>:reply?<>{!!info?.links.length&&<button className="refs" onClick={()=>p.link(info.links)}><BrandDots links={info.links}/>{info.links.length} 个来源<I n="chevron-right" size={12}/></button>}
     {!!refs.length&&<small className="usedScope">参考了 {refs.join('、')}</small>}
-    <div className="say"><MessageText role="answer" id={m.id}>{response}</MessageText></div>
+    <div className="say"><OutlineAnswer turn={m}><MessageText role="answer" id={m.id}>{response}</MessageText></OutlineAnswer></div>
     {photos}
     {!typing&&!info?.outline&&<ReadingResult turn={m} n={n} go={p.go} prepare={p.prepare} refresh={()=>p.refresh(m)} busy={!!job||n.locked}/>}
     {info?.outline&&m.work?.research&&<>{p.outlineId===m.id?

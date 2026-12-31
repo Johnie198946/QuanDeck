@@ -1,3 +1,4 @@
+import {slideOutlineGuide} from './presentationOutline';
 import {asksForPlaces,browseQuery,routeQuery} from '../../desktop/app/travel-query.mjs';
 import {briefingAudiences,briefingSchedule,type BriefingAudience} from './leadershipBriefing';
 import {discussionStage,intentText,leadershipRequest,outlineStage,planningTopic,routeRequest,slideContent,type DeliveryStage,type RequestRoute} from './requestRouting';
@@ -163,15 +164,22 @@ export function outlineExcerpt(text:string,limit:number){
 
 // A saved method is data, not free-form instructions. Only local definitions
 // may contribute guidance. The calling adapter still owns its response schema.
-export function methodGuidance(plan?:MethodPlan,question=''){
+export function methodGuidance(plan?:MethodPlan,question='',slideNumber?:number){
+  const active=Number.isSafeInteger(slideNumber)&&slideNumber!>0;
+  const svg=active&&(slideContent(question)==='svg'||slideContent('当前页，'+question)==='svg');
+  if(active&&!svg){
+    const heading='## P'+String(slideNumber).padStart(2,'0')+' 短标题';
+    return '编辑对象限定在第 '+slideNumber+' 页。只讨论时直接回答问题。要求改稿时仅返回这一页并保留未要求调整的内容。单独一行写「'+heading+'」，按原文分段写「结论：一句判断」、逐行的「- 短要点」、「画面：关系和标签」、「素材：出处或待核实项」，无依据处标待补。不要输出整套大纲或声称已经保存。';
+  }
+  if(svg)plan={version:1,stage:'presentation-outline',method:'note'};
   if(!knownMethod(plan))return '';
   if(plan.stage==='clarify')return '本轮有不同的备选交付物。仅问一个能确定优先交付哪一种的问题，保留原话，等用户选择。';
-  const page=plan.stage==='presentation-outline'&&slideContent(question);
+  const page=svg?'svg':plan.stage==='presentation-outline'&&slideContent(question);
   if(page){
     const scope='沿用作者的思路和本轮可用的参考、模板，仅处理指定页。以最新手改为准，缺关键内容只问一句。';
     return scope+(page==='copy'?
-      '按原顺序逐页写标题、一句判断、可直接上屏的短文案、所需图表与证据、布局。沿用作者的用词和图号，缺证据留待补。只给文案，不出图。':
-      '逐页出图时从第一张未画的页面开始，一次一页。缺文案先核对。确认后正文只给这一页的一个 svg 代码块。独立静态 SVG，含 xmlns 和 viewBox，默认 1600×900，保留可编辑文字，仅用 g、基础图形、text、tspan 和直接属性。控制在 5000 字符内，完整闭合，不含脚本、事件、样式、外链、图片、滤镜或嵌入网页。')+'不要声称文件已生成或已发送。';
+      slideOutlineGuide+'按原顺序逐页写标题、一句判断、可直接上屏的短文案、所需图表与证据、布局。沿用作者的用词和图号，缺证据留待补。只给文案，不出图。':
+      (active?'只画当前第 '+slideNumber+' 页。':'逐页出图时从第一张未画的页面开始，一次一页。')+'缺文案先核对。确认后正文只给这一页的一个 svg 代码块。独立静态 SVG，含 xmlns 和 viewBox，默认 1600×900，保留可编辑文字，仅用 g、基础图形、text、tspan 和直接属性。控制在 5000 字符内，完整闭合，不含脚本、事件、样式、外链、图片、滤镜或嵌入网页。')+'不要声称文件已生成或已发送。';
   }
   const parts:string[]=[];
   if(plan.evidence==='photo-pages'&&plan.method==='note'&&plan.stage==='answer'){
@@ -200,9 +208,9 @@ export function methodGuidance(plan?:MethodPlan,question=''){
   if(plan.method==='project.review')parts.push('按真实项目记录核对进度、阻碍、依赖和下一步，分清已登记事项与建议。');
   if(outlineStage(plan.stage)){
     const slides=plan.stage==='presentation-outline';
-    parts.push((slides?'首次给演示文稿大纲，逐页列标题、判断和证据。指定下一页时沿用作者确认的文案或图稿形式。不要声称文件已生成或已发送。':
+    parts.push((slides?'首次给演示文稿大纲，逐页列标题、判断和证据。'+slideOutlineGuide+'指定某页时只处理该页，沿用作者确认的文案或图稿形式。不要声称文件已生成或已发送。':
       '先给解决思路和分节框架。若本轮明确只补写或调整某节，只给该节可用文字，保留作者的修改和配图。')+
-      '每节说明需要的材料、图号或待核实项。沿用作者的结构，缺关键资料只问一个问题。等待作者确认，不写整篇、不代办。');
+      (slides?'保留当前讨论阶段，不代办。':'每节说明需要的材料、图号或待核实项。沿用作者的结构，缺关键资料只问一个问题。等待作者确认，不写整篇、不代办。'));
   }
   return parts.join('\n');
 }

@@ -6,6 +6,7 @@ import {checkDispatchScope,dispatchProjects,noteDispatchScope} from '../../data/
 import type {KnowledgeNote} from '../../data/knowledgeNotes';
 import {scopeKey} from '../../data/workNote';
 import { ModalDialog } from '../ui/ModalDialog';
+import {newSlideTarget} from '../../data/slideDraft';
 import {verifyPreparedSource} from '../../data/notePreparation';
 import {outlineFailure} from '../projects/outlineRecovery';
 import {useOutlineReview} from '../projects/OutlineReview';
@@ -339,13 +340,16 @@ export function NoteTaskDialog({ notes,source, onDispatched, onOpenTask, onClose
       if (!continuing && source.pictures?.needsChoice && !selectedNoteFiles.some(isNoteImage) && !extraFiles.some(isNoteImage) && !textOnly) throw Error('请选择配图，或勾选「不附配图」。');
       if (selectedNoteFiles.length + extraFiles.length + Number(!!cover) > MAX_TASK_ATTACHMENTS) throw Error('每个任务最多添加 20 个附件');
       const { noteId, lineIndex, todoId, selection, answerRef } = source;
-      if (source.localDraft || answerRef || source.prepared || via) {
+      let slideTarget:ReturnType<typeof newSlideTarget>;
+      if (source.localDraft || answerRef || source.prepared || via || instruction) {
         // The prepared editor stays local until a save or send gesture.
         const committed=source.prepared?await editor?.commit():undefined;
         const latest = await readKnowledge();
         const note = latest.notes.find(note => note.id === noteId);
         if (latest.deletedNoteIds?.includes(noteId) || !note || note.archivedAt)
           throw Error('来源笔记已删除，请关闭后重新选择');
+        if(!continuing&&!planning&&!answerRef&&!source.receiptSource&&!source.ideaRun)
+          slideTarget=newSlideTarget(note,instruction||selection?.quote||'');
         if(via&&!retry){
           const current=noteDispatchScope(note,await api.listProjects(),latest.notes,editor?undefined:source);
           checkDispatchScope(hint,current);
@@ -367,7 +371,7 @@ export function NoteTaskDialog({ notes,source, onDispatched, onOpenTask, onClose
             throw Error('这条 AI 回答已变更或移除，请关闭后重新选择。');
         }
       }
-      const noteSource = {noteId,lineIndex,todoId,selection,...source.prepared&&{prepared:true as const},...(source.ideaRun && {ideaRun:source.ideaRun}),...(answerRef && {answerRef}),...(source.receiptSource && {receiptSource:source.receiptSource})};
+      const noteSource = {noteId,lineIndex,todoId,selection,...slideTarget&&{slideTarget},...source.prepared&&{prepared:true as const},...(source.ideaRun && {ideaRun:source.ideaRun}),...(answerRef && {answerRef}),...(source.receiptSource && {receiptSource:source.receiptSource})};
       const request=source.text;
       const key = dispatchSourceKey(noteSource,request,source.selected ? 'selection' : 'line');
       let id = projectId;

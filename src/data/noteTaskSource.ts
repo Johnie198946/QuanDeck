@@ -16,9 +16,12 @@ export interface AnswerSourceRef {
   answerHash: string;
   projectId?: string;
 }
+export type SlideTarget={revision:number;membership:number;book:number;owner:string};
 export interface NoteSourceRef {
   /** An approved note-level brief has no single paragraph or todo anchor. */
   prepared?:true;
+  /** Present only for a new, explicitly requested presentation outline. */
+  slideTarget?:SlideTarget;
   noteId: string;
   lineIndex: number;
   todoId?: string;
@@ -108,6 +111,11 @@ export function dispatchSourceKey(source: NoteSourceRef, text: string, kind: 'li
 export function matchesNoteTaskSource(source: NoteSourceRef, text: string, key: string) {
   if (typeof source.noteId !== 'string' || !source.noteId || !Number.isSafeInteger(source.lineIndex) || source.lineIndex < 0 ||
       (source.todoId !== undefined && (typeof source.todoId !== 'string' || !source.todoId))) return false;
+  if(source.slideTarget!==undefined){
+    const target=source.slideTarget;
+    if(!target||typeof target.owner!=='string'||source.ideaRun||source.receiptSource||source.answerRef||
+      ![target.revision,target.membership,target.book].every(n=>Number.isSafeInteger(n)&&n>=0))return false;
+  }
   if(source.prepared!==undefined)return source.prepared===true&&!source.todoId&&!source.selection&&!source.answerRef&&
     !source.receiptSource&&!source.ideaRun&&source.lineIndex===0&&key===dispatchSourceKey(source,text,'line');
   if (source.ideaRun !== undefined) {

@@ -82,7 +82,7 @@ import {budgetFor} from '../../../src/data/studioBudget';
 import {ComposeAs,Mark} from './StudioTools';
 import {ChatTasks} from './ChatTasks';
 import {usePageBook} from './useNotePages';
-import {PagePrompt,PageReply,TurnPage,usePageComposer} from './PageReply';
+import {OutlineAnswer,PagePrompt,PageReply,TurnPage,usePageComposer} from './PageReply';
 import {NoteSidebarHead,ReferencePreview,SaveReply,useSidebar} from './StudioInspector';
 
 type Job=ReturnType<typeof studioJob>;
@@ -426,9 +426,9 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
     [...studio.turns].reverse().find(t=>t.applied)?.id===turn.id);
   const filled=active&&turn.fillItinerary?turn.filledDays??turn.candidates?.shape.days.length:undefined;
   const pendingDays=!!turn.filledDays&&!!s&&s.days.length>turn.filledDays;
-  const answerMessage=<MessageText role="answer" id={turn.id}><StreamingResponse text={display} active={typing}>
+  const answerMessage=<OutlineAnswer turn={turn}><MessageText role="answer" id={turn.id}><StreamingResponse text={display} active={typing}>
     {slide?.image??<ResultMarkdown text={typing?streamingMarkdownPreview(display):display}/>}
-  </StreamingResponse></MessageText>;
+  </StreamingResponse></MessageText></OutlineAnswer>;
   const latest=studio.turns.at(-1)?.id===turn.id;
   // The IPC write can finish before the refreshed note reaches this
   // window. Keep this turn's form mounted across that gap. Only the new

@@ -1,4 +1,5 @@
 
+import {numberedPages} from './presentationOutline';
 import type {KnowledgeNote} from './knowledgeNotes';
 import type {StudioRequest,StudioTurn} from './travelStudio';
 import {clean,excludedFromContext} from './chat/privacy';
@@ -11,6 +12,10 @@ export type PageTarget={id:string;version:number;number:number};
 export type PageOrigin={turnId:string}|{receiptId:string;projectId:string;taskId:string};
 export type NotePage={
   id:string;version:number;title:string;body:string;updatedAt:string;
+  /** Original outline position. Inserting or removing a page never retargets a reply. */
+  outlineNumber?:number;
+  /** The last local diagram accepted on this page. Imported artwork stays independent. */
+  diagram?:string;
   hidden?:true;graphics?:string[];from?:PageOrigin;
   slide?:{fileId:string;number:number;version:string};
 };
@@ -62,9 +67,14 @@ export function notePageContext(note:KnowledgeNote,turn:StudioTurn,request?:Stud
   return prompt;
 }
 
-// Prefer explicit page numbers over general section headings. Prose, free
-// text and lists are never silently committed. The author edits a preview.
 export function outlinePages(text:string):PageSeed[]{
+  const explicit=numberedPages(text);
+  return explicit.length?explicit.map(({title,body})=>({title,body})):legacyOutlinePages(text);
+}
+
+// Also used to prove which pages were created verbatim by the old importer.
+// General headings and lists remain available for the manual preview only.
+export function legacyOutlinePages(text:string,positions?:number[]):PageSeed[]{
   const lines=text.replace(/\r\n?/g,'\n').split('\n');
   const numbered:{at:number;title:string}[]=[],headings:{at:number;title:string;level:number}[]=[];
   const ordered:{at:number;title:string}[]=[];
@@ -79,7 +89,10 @@ export function outlinePages(text:string):PageSeed[]{
       .match(/^(?:(?:p(?:age)?|slide)\s*[.．]?\s*\d{1,3}|第\s*[0-9零一二三四五六七八九十百]+\s*页|\d{1,3}\s*页)(?:\s*[:：|｜.、\-—·）)]\s*|\s+)(.+?)\s*$/iu);
     const head=/^(#{1,6})\s+(.+?)\s*#*$/u.exec(clean);
     const item=/^\s*(\d{1,3})[、.)）．]\s*(.+)$/u.exec(clean);
-    if(page)numbered.push({at,title:page[1]});
+    if(page){
+      numbered.push({at,title:page[1]});
+      if(positions)positions.push(Number(clean.replace(/^\d+[.、)]\s*/u,'').match(/\d{1,3}/u)?.[0]));
+    }
     if(head)headings.push({at,title:head[2],level:head[1].length});
     if(item)ordered.push({at,title:item[2]});
     if(/^\|/.test(clean)){

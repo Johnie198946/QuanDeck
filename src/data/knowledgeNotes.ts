@@ -381,6 +381,7 @@ function validPageBook(book:PageBook){
   return graphics.size===(book.graphics?.length??0)&&pins(book.mainGraphics)&&book.items.every(p=>
     p&&id(p.id)&&version(p.version)&&id(p.title)&&typeof p.body==='string'&&id(p.updatedAt)&&
     (p.hidden===undefined||p.hidden===true)&&pins(p.graphics)&&
+    (p.diagram===undefined||p.graphics?.includes(p.diagram))&&(p.outlineNumber===undefined||version(p.outlineNumber))&&
     (p.slide===undefined||p.slide&&version(p.slide.number)&&id(p.slide.fileId)&&id(p.slide.version))&&
     (p.from===undefined||p.from&&typeof p.from==='object'&&('turnId' in p.from?id(p.from.turnId):
       [p.from.receiptId,p.from.projectId,p.from.taskId].every(id))))&&

@@ -17,15 +17,20 @@ export function PageTools({tabs=false}:{tabs?:boolean}){
   const book=usePageBook();
   if(!book?.enabled||(book.pages.length>1||!!book.page)!==tabs)return null;
   const only=book.pages.length===1?book.pages[0]:undefined;
+  const initial=!book.note.pageBook?.items.length;
   return <div className="qnp-tools">
     {only&&!book.page&&<button type="button" className="qnp-single" aria-label={'打开子页 '+only.title} title={only.title}
       onClick={()=>void book.jump(only.id,true)}><Icon name="document" size={15}/><span>{only.title}</span></button>}
-    <button type="button" aria-label="新建子页" title="新建子页或按大纲建页" aria-haspopup="dialog"
-      onClick={()=>void book.flush().then(()=>book.open({kind:'add'}),book.fail)}><Icon name="plus" size={15}/>{!tabs&&!only&&<span>子页</span>}</button>
-    {tabs&&<button type="button" title="跳转、调整顺序与收起页面" aria-label="管理页面" aria-haspopup="dialog"
+    {book.deleted&&<button type="button" className="qnp-restore" title={'恢复 '+book.deleted.title} aria-label="撤销删除"
+      disabled={book.busy} onClick={()=>void book.changePage('undo',book.deleted?book.deleted.id:undefined)}><Icon name="undo" size={14}/><span>撤销删除</span></button>}
+    {only&&book.page&&<button type="button" title="删除本页，可撤销" aria-label="删除第 1 页" disabled={book.busy}
+      onClick={()=>void book.changePage('delete',only.id)}><Icon name="close" size={14}/></button>}
+    <button type="button" aria-label="新建子页" disabled={book.busy} title={initial?'按大纲或标题建页':book.page?'在本页后插入一页':'在末尾加一页'} aria-haspopup={initial?'dialog':undefined}
+      onClick={()=>initial?void book.flush().then(()=>book.open({kind:'add'}),book.fail):void book.changePage('insert')}><Icon name="plus" size={15}/>{!tabs&&!only&&<span>子页</span>}</button>
+    {!initial&&<button type="button" title="跳转、排序与恢复页面" aria-label="管理页面" aria-haspopup="dialog"
       onClick={()=>book.open({kind:'manage'})}><Icon name="list-bullets" size={16}/></button>}
     <button type="button" aria-label="SVG 素材库" title="SVG 素材库" aria-haspopup="dialog"
-      onClick={()=>book.open({kind:'graphics'})}><Icon name="picture" size={15}/>SVG<span> 素材</span></button>
+      onClick={()=>void book.flush().then(()=>book.open({kind:'graphics'}),book.fail)}><Icon name="picture" size={15}/>SVG<span> 素材</span></button>
   </div>;
 }
 
@@ -47,6 +52,7 @@ function PageTabs({book}:{book:PageControls}){
         if(!e.deltaX&&el.scrollWidth>el.clientWidth)el.scrollLeft+=e.deltaY;
       }}
       onKeyDown={e=>{
+        if((e.key==='Delete'||e.key==='Backspace')&&page&&(e.target as HTMLElement).getAttribute('role')==='tab'){e.preventDefault();if(!e.repeat)void book.changePage('delete',page.id);return}
         const n=pages.length+1;
         if(!['Home','End','ArrowLeft','ArrowRight'].includes(e.key))return;
         e.preventDefault();
@@ -55,11 +61,15 @@ function PageTabs({book}:{book:PageControls}){
       }}>
       <button type="button" role="tab" id="qnp-tab-main" aria-selected={!page} tabIndex={page?-1:0} aria-controls="qnp-main"
         onClick={()=>void book.jump()}><Icon name="document" size={14}/>主笔记</button>
-      {pages.map((p,i)=><button type="button" role="tab" key={p.id} id={'qnp-tab-'+p.id} tabIndex={index===i?0:-1}
+      {pages.map((p,i)=><div role="presentation" className="qnp-tab" key={p.id}>
+        <button type="button" role="tab" id={'qnp-tab-'+p.id} tabIndex={index===i?0:-1}
         aria-selected={index===i} aria-controls={index===i?'qnp-current':undefined} aria-label={pageLabel(i+1)+' · '+p.title}
         title={p.title} onClick={()=>void book.jump(p.id)}>
         <small>{String(i+1).padStart(2,'0')}</small><span>{p.title}</span>
-      </button>)}
+        </button>
+        <button type="button" tabIndex={-1} className="qnp-delete" aria-label={'删除'+pageLabel(i+1)} title="删除此页，可撤销" disabled={book.busy}
+          onClick={()=>void book.changePage('delete',p.id)}><Icon name="close" size={13}/></button>
+      </div>)}
     </nav>
     <PageTools tabs/>
   </div>;
@@ -106,6 +116,12 @@ function PageWriter({book,page}:{book:PageControls;page:NotePage}){
   const chain=useRef(Promise.resolve());
   const [images]=useState(()=>new Map<string,File>());
   const title=useRef<HTMLInputElement>(null);
+  useLayoutEffect(()=>{
+    if(book.nameNext.current!==page.id)return;
+    book.nameNext.current=undefined;
+    title.current?.focus({preventScroll:true});
+    title.current?.select();
+  },[page.id]);
   const version=(note:KnowledgeNote)=>notePages(note).find(row=>row.id===page.id)?.version;
   function install(note:KnowledgeNote){
     const next=notePages(note).find(row=>row.id===page.id);
@@ -173,7 +189,7 @@ function PageWriter({book,page}:{book:PageControls;page:NotePage}){
       {book.pages.length===1&&<PageTools tabs/>}
       <PageOrigin page={page}/>
       {book.undo?.id===page.id&&book.undo.version===page.version&&state==='已保存'&&
-        <button type="button" onClick={()=>{edit({body:book.undo!.body});book.remember(undefined)}}><Icon name="undo" size={14}/>撤销写入</button>}
+        <button type="button" onClick={()=>{edit({body:book.undo!.body,...book.undo!.title&&{title:book.undo!.title}});book.remember(undefined)}}><Icon name="undo" size={14}/>撤销写入</button>}
       <button type="button" title="复制当前页标题和正文" onClick={()=>void navigator.clipboard.writeText([value.title,value.body].join('\n\n')).then(()=>toast('已复制本页文字'),book.fail)}><Icon name="copy" size={14}/>复制本页</button>
     </div>
     {problem&&<div className="qnp-issue" role="alert">{problem}
@@ -182,7 +198,7 @@ function PageWriter({book,page}:{book:PageControls;page:NotePage}){
       onChange={e=>edit({title:e.target.value})} onKeyDown={e=>{
         if(e.key==='Enter'&&!e.nativeEvent.isComposing)document.querySelector<HTMLTextAreaElement>('.qnp-page textarea')?.focus();
       }}/>
-    <BodyEditor body={value.body} change={body=>edit({body})} page note={book.note}
+    <BodyEditor body={value.body} change={body=>edit({body})} page={page.outlineNumber||page.slide?'slide':true} note={book.note}
       images={images} append={false} disabled={book.busy} travel={false}/>
     <PagePictures book={book}/>
   </section>;

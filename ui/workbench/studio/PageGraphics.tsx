@@ -4,6 +4,7 @@ import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {Icon} from '../../../src/components/ui/Icon';
 import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDialog';
 import {desktopHost} from '../../../src/integration/desktop';
+import {illustratedPage,manuscriptAccent} from '../../../src/data/slideGraphic';
 import {pageGraphic,replyGraphics,staticSvg,svgLimit,svgUrl} from '../../../src/data/pageGraphics';
 import type {PageGraphic} from '../../../src/data/notePages';
 import {pageLabel} from '../../../src/data/notePages';
@@ -58,19 +59,26 @@ export function GraphicDrawer({book,initial}:{book:PageControls;initial?:PageGra
   const upload=useRef<HTMLInputElement>(null);
   const close=()=>book.open(undefined);
   const target=page?pageLabel(book.index+1):'主笔记';
+  const accent=useMemo(()=>manuscriptAccent(note.pageBook),[note.pageBook]);
+  const suggestion=useMemo(()=>page&&illustratedPage(page,accent),[page,accent]);
   const {items,files}=useMemo(()=>{
     const choices=new Map<string,Choice>(),docs=new Map<string,WorkDocument>();
     function include(g:PageGraphic,origin:string){
       if(!choices.has(g.id))choices.set(g.id,{...g,origin});
     }
-    for(const g of note.pageBook?.graphics??[])if(staticSvg(g.source))include(g,'已收藏');
+    const shelf=note.pageBook?.graphics?.filter(g=>staticSvg(g.source))??[];
+    const pins=page?.graphics??(!page?note.pageBook?.mainGraphics:undefined);
     for(const g of imported)if(staticSvg(g.source))include(g,'本次选择');
+    for(const g of shelf)if(pins?.includes(g.id))include(g,'本页已用');
+    if(suggestion)include(suggestion,'随文预览');
+    for(const g of shelf)include(g,'已收藏');
     for(const turn of [...note.studio?.turns??[]].reverse()){
       if(!note.studio||!turn.result||turn.stopped||turn.dismissed||turn.feedback==='down'||!sameNotebook(note.studio,turn))continue;
       const owner=turn.page&&book.pages.find(p=>p.id===turn.page?.id);
       if(turn.page&&!owner)continue;
       const name=owner?.title||turn.question.trim().slice(0,38)||'对话图形';
-      for(const g of replyGraphics(turn.result.work?.answer||turn.result.shape.answer||'',name))include(g,'对话');
+      for(const g of replyGraphics(turn.result.work?.answer||turn.result.shape.answer||'',name))
+        include(g,owner&&owner===page&&owner.version===turn.page?.version?'本页回复':'对话');
     }
     for(const group of side?.activity?.groups??[])for(const row of group.rows){
       if(!row.latest)continue;
@@ -87,10 +95,14 @@ export function GraphicDrawer({book,initial}:{book:PageControls;initial?:PageGra
     }
     for(const g of replyGraphics(note.body,note.title))include(g,'主笔记');
     for(const p of book.pages)for(const g of replyGraphics(p.body,p.title))include(g,'子页');
-    return {items:[...choices.values()],files:[...docs.values()]};
-  },[note,imported,side?.activity,book.pages]);
+    const rank=['本页回复','随文预览','本页已用','已收藏','本次选择'];
+    const order=(g:Choice)=>rank.includes(g.origin)?rank.indexOf(g.origin):rank.length;
+    return {items:[...choices.values()].sort((a,b)=>order(a)-order(b)),files:[...docs.values()]};
+  },[note,imported,side?.activity,book.pages,page,suggestion]);
   const graphic=items.find(g=>g.id===selected)??items[0];
   const used=graphic&&(page?page.graphics:note.pageBook?.mainGraphics)?.includes(graphic.id);
+  const diagram=!!graphic&&graphic.id===suggestion?.id;
+  const replace=diagram&&!!page?.diagram&&!used;
   const saved=graphic&&note.pageBook?.graphics?.some(g=>g.id===graphic.id);
   const pinned=graphic&&(note.pageBook?.mainGraphics?.includes(graphic.id)||note.pageBook?.items.some(p=>p.graphics?.includes(graphic.id)));
   async function perform(job:()=>Promise<void>){
@@ -125,8 +137,8 @@ export function GraphicDrawer({book,initial}:{book:PageControls;initial?:PageGra
   const unsaved=imported.filter(g=>!note.pageBook?.graphics?.some(saved=>saved.id===g.id));
   async function save(libraryOnly:boolean){
     if(!graphic)return;
-    await book.apply(libraryOnly?{kind:'collect',graphics:[graphic]}:{kind:'pin',graphic,id:page?.id});
-    toast(libraryOnly?'已收藏到本篇素材库':'已放入'+target);
+    await book.apply(libraryOnly?{kind:'collect',graphics:[graphic]}:{kind:'pin',graphic,id:page?.id,diagram});
+    toast(libraryOnly?'已收藏到本篇素材库':replace?'已更新本页配图，旧图保留在素材库':'已放入'+target);
     if(!libraryOnly)close();
   }
   return <ModalDialog className="qnp-dialog qnp-drawer" aria-label="SVG 素材库" busy={busy} onDismiss={close} dismissOnBackdrop>
@@ -140,7 +152,10 @@ export function GraphicDrawer({book,initial}:{book:PageControls;initial?:PageGra
       <button type="button" disabled={busy} onClick={()=>{
         close();
         side?.chat();
-        requestAnimationFrame(()=>book.compose.current?.(page?'按当前页文案画一张可编辑的 16:9 SVG，保留标题和关键结论。':'请根据已讨论的内容，画一张可编辑的 16:9 SVG。'));
+        const style='主色用 '+accent+'，保留可编辑的文字和分组。';
+        requestAnimationFrame(()=>book.compose.current?.(page?
+          '按当前页的结论和画面提示，画一张透明底的 SVG 素材，供我放入 PPT。'+style+'只画核心关系，省去页眉和页码，缺少依据的数据不画。':
+          '请根据已讨论的内容，画一张可编辑的 16:9 SVG。'+style));
       }}><Icon name="ask-ai" size={14}/>让 Agent 画{page?'本页':'图'}</button>
     </div>
     <div className="qnp-body">
@@ -155,9 +170,9 @@ export function GraphicDrawer({book,initial}:{book:PageControls;initial?:PageGra
       </div>}
       {graphic&&<figure className="qnp-showcase">
         <img src={svgUrl(graphic.source)} alt={graphic.name}/>
-        <figcaption><strong title={graphic.name}>{graphic.name}</strong><PictureActions graphic={graphic}/></figcaption>
+        <figcaption><strong title={graphic.name}>{graphic.origin==='随文预览'?'随文预览 · '+graphic.name.split(' · ').at(-1):graphic.name}</strong><PictureActions graphic={graphic}/></figcaption>
       </figure>}
-      {!!items.length&&<div className="qnp-grid" role="group" aria-label="选择素材">
+      {items.length>1&&<div className="qnp-grid" role="group" aria-label="选择素材">
         {items.map(g=><button key={g.id} type="button" aria-pressed={graphic?.id===g.id} title={g.name}
           onClick={()=>{pick(g.id);warn('')}}>
           <img alt="" loading="lazy" src={svgUrl(g.source)}/><span><small>{g.origin}</small>{g.name}</span>
@@ -168,7 +183,7 @@ export function GraphicDrawer({book,initial}:{book:PageControls;initial?:PageGra
           <Icon name="picture" size={16}/>{file.name}<Icon name="chevron-right" size={14}/></button>)}</section>}
       {!items.length&&!files.length&&!adding&&<div className="qnp-empty">
         <Icon name="picture" size={30}/><strong>这篇笔记还没有 SVG</strong>
-        <p>对话和任务里的静态 SVG 会出现在这里。也可以导入文件或粘贴源码。</p>
+        <p>{page?'写下两到五条要点，或用「画面：收集 → 审核 → 发布」描述流程，就能在这里预览。':'各页选用、收藏的图和本篇对话、任务中的 SVG 都能在这里找到。'}</p>
       </div>}
     </div>
     {error&&<p role="alert" className="qnp-issue">{error}</p>}
@@ -177,7 +192,7 @@ export function GraphicDrawer({book,initial}:{book:PageControls;initial?:PageGra
         await book.apply({kind:'forget',graphicId:graphic.id});keep(old=>old.filter(g=>g.id!==graphic.id));
       })}>取消收藏</button>):<button type="button" disabled={busy} onClick={()=>void perform(()=>save(true))}>收藏到本篇</button>}
       <button className="qr-primary-action" type="button" disabled={busy||used} onClick={()=>void perform(()=>save(false))}>
-        {used?'本页已使用':'放入'+target}</button>
+        {used?'本页已使用':replace?'更新本页配图':'放入'+target}</button>
     </footer>}
   </ModalDialog>;
 }

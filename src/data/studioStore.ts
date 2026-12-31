@@ -1,3 +1,4 @@
+import {applySlideAnswer} from './slideDraft';
 import {notePageContext} from "./notePages";
 import {discussionStage} from './requestRouting';
 import {tripInputs} from './projections/tripInputs';
@@ -1394,7 +1395,7 @@ async function runStudioTurn(note:KnowledgeNote,mode:StudioMode,question:string,
     if(query&&controller){
       const {text,reply}=await query({id:requestId,signal:controller.signal});
       controller.signal.throwIfAborted();
-      await editTurn((_,s)=>{
+      await editTurn((current,s)=>{
         const turn=s.turns.find(t=>t.id===requestId);
         if(!turn||turn.result||stopped())throw Error('本次整理已停止。');
         // Let the standard editor preview usable writing. A setting, command
@@ -1407,6 +1408,7 @@ async function runStudioTurn(note:KnowledgeNote,mode:StudioMode,question:string,
           shape:{answer:text,document:'',title:'',area:'',assumptions:[],check:[],sources:[],profiles:[],places:[],
             start:'',days:[],legs:[],flights:[],tables:[]}};
         if(turn.work)delete turn.work.base;
+        if(reply.query&&!reply.requested&&!reply.issue)applySlideAnswer(current,saved,turn);
       });
       return;
     }
@@ -1566,6 +1568,7 @@ async function runStudioTurn(note:KnowledgeNote,mode:StudioMode,question:string,
         turn.addedPlaces=studioPlaces(s).filter(p=>p.turn===turn.id&&!p.earlierIdea&&!p.rounds?.some(id=>id!==turn.id)).length;
       }
       if(turn.page)return;
+      applySlideAnswer(current,saved,turn);
       fillEmptyItinerary(current,s,turn,note,library);
       if(work&&turn.work&&s.work){
         if(result.work){

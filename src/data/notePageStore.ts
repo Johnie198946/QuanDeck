@@ -6,12 +6,13 @@ import {notePages,type NotePage,type PageBook,type PageGraphic,type PageOrigin,t
 import {pageGraphic} from './pageGraphics';
 
 type PageEdit=
-  |{kind:'create';entries:(PageSeed&Pick<NotePage,'id'|'slide'>)[];from?:PageOrigin}
+  |{kind:'create';entries:(PageSeed&Pick<NotePage,'id'|'slide'>)[];from?:PageOrigin;after?:string}
+  |{kind:'outline';entries:(PageSeed&{id:string;outlineNumber:number})[];from:PageOrigin}
   |{kind:'edit';id:string;value:PageSeed;from?:PageOrigin}
   |{kind:'hide'|'restore';id:string}
   |{kind:'move';id:string;by:-1|1}
   |{kind:'collect';graphics:PageGraphic[]}
-  |{kind:'pin';id?:string;graphic:PageGraphic}
+  |{kind:'pin';id?:string;graphic:PageGraphic;diagram?:boolean}
   |{kind:'unpin';id?:string;graphicId:string}
   |{kind:'forget';graphicId:string};
 const conflict='笔记页面已在别处更新。请核对新版，当前输入已保留。';
@@ -45,15 +46,31 @@ export function pageBookEdit(note:KnowledgeNote,source:KnowledgeNote,op:PageEdit
   // A change in a different page does not discard an unrelated typing draft.
   if((!current||op.kind!=='edit')&&before.version!==(source.pageBook?.version??0))throw Error(conflict);
   const book={...before,items:[...before.items]};
-  if(op.kind==='create'){
+  if(op.kind==='outline'){
+    // Reconcile a complete series in one revision. Never drop a page or
+    // assign a new identity to one that already has replies or artwork.
+    const kept=new Map(before.items.map(p=>[p.id,p]));
+    const ids=new Set(op.entries.map(p=>p.id));
+    if(!op.entries.length||op.entries.length!==ids.size||before.items.some(p=>!ids.has(p.id)||p.slide))throw Error(conflict);
+    book.items=op.entries.map((entry,i)=>{
+      validate(entry);
+      if(!entry.id||entry.outlineNumber!==i+1)throw Error(conflict);
+      const old=kept.get(entry.id);
+      if(old?.title===entry.title&&old.body===entry.body)return {...old,outlineNumber:i+1,from:op.from};
+      if(old?.hidden||old?.graphics?.length)throw Error(conflict);
+      return {...entry,version:(old?.version??0)+1,updatedAt:at,from:op.from};
+    });
+  }else if(op.kind==='create'){
     const ids=new Set(book.items.map(p=>p.id));
     if(!op.entries.length)throw Error('请至少选择一页。');
     if(!op.from&&note.revision!==source.revision)throw Error('主笔记已变化，请重新确认要创建的页面。');
+    let atIndex=op.after?book.items.findIndex(p=>p.id===op.after&&!p.hidden)+1:book.items.length;
+    if(op.after&&!atIndex)throw Error(conflict);
     for(const entry of op.entries){
       validate(entry);
       if(!entry.id||ids.has(entry.id))throw Error('这一页已存在。');
       ids.add(entry.id);
-      book.items.push({...entry,title:entry.title.trim(),version:1,updatedAt:at,...op.from&&{from:op.from}});
+      book.items.splice(atIndex++,0,{...entry,title:entry.title.trim(),version:1,updatedAt:at,...op.from&&{from:op.from}});
     }
   }else if(op.kind==='move'){
     const pages=notePages(note);
@@ -71,7 +88,7 @@ export function pageBookEdit(note:KnowledgeNote,source:KnowledgeNote,op:PageEdit
     if(op.kind==='edit'){
       validate(op.value);
       if(current?.title===op.value.title&&current.body===op.value.body)return before;
-      Object.assign(next!,{title:op.value.title,body:op.value.body,...!current?.slide&&op.from&&{from:op.from}});
+      Object.assign(next!,{title:op.value.title,body:op.value.body,...!current?.slide&&!current?.outlineNumber&&op.from&&{from:op.from}});
     }else if(op.kind==='hide'||op.kind==='restore'){
       if(op.kind==='restore')delete next!.hidden;
       else next!.hidden=true;
@@ -81,8 +98,15 @@ export function pageBookEdit(note:KnowledgeNote,source:KnowledgeNote,op:PageEdit
       if(op.kind==='pin'){
         collect(book,[op.graphic]);
         if(ids.includes(op.graphic.id))return before;
-        changed=[...ids,op.graphic.id];
-      }else changed=ids.filter(id=>id!==op.graphicId);
+        if(next&&op.diagram){
+          const prior=next.diagram;
+          changed=prior&&ids.includes(prior)?ids.map(id=>id===prior?op.graphic.id:id):[...ids,op.graphic.id];
+          next.diagram=op.graphic.id;
+        }else changed=[...ids,op.graphic.id];
+      }else{
+        changed=ids.filter(id=>id!==op.graphicId);
+        if(next?.diagram===op.graphicId)delete next.diagram;
+      }
       if(next)next.graphics=changed;
       else book.mainGraphics=changed;
     }

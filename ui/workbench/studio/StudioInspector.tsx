@@ -62,6 +62,8 @@ export function useNoteSidebar({impact,formatting,note,editing,folded,reveal,edi
     chat();
     requestAnimationFrame(()=>{
       const message=document.getElementById(id+'-reply-'+turnId);
+      const original=message?.querySelector<HTMLDetailsElement>('details.qnp-original');
+      if(original)original.open=true;
       message?.scrollIntoView({block:'start',inline:'nearest'});
       message?.focus({preventScroll:true});
     });

@@ -152,3 +152,34 @@ dialog.qnp-drawer{margin:10px 10px 10px auto;width:min(490px,calc(100vw - 20px))
 .qnp-page-info{flex-wrap:wrap;row-gap:4px}
 .qnp-page-info .qd-inline-attachment>button{font-size:13px;align-items:center;white-space:nowrap;display:flex;gap:5px;background:none}
 .qnp-page-info .qd-inline-attachment>button::before{display:none}
+
+/* The close affordance shares the active tab. The list remains the durable
+   restore path even when the last visible page has been removed. */
+.qnp-tab{position:relative;display:flex;align-items:center;flex:none;min-width:0}
+.qnp-tabs .qnp-tab [role=tab]{padding-inline-end:28px}
+.qnp-tabs .qnp-delete{position:absolute;right:4px;min-height:22px;width:22px;height:22px;padding:0;border-radius:6px;opacity:0;pointer-events:none}
+.qnp-tab:is(:hover,:focus-within) .qnp-delete,.qnp-tab [aria-selected=true]+.qnp-delete{opacity:1;pointer-events:auto}
+.qnp-tabs button.qnp-delete:hover:enabled{background:var(--qr-hairline);color:var(--qr-ink)}
+.qnp-tools button.qnp-restore{color:var(--qr-info)}
+@media (hover:none){.qnp-tabs .qnp-delete{opacity:1;pointer-events:auto}}
+
+@container note-pages (min-width:600px){
+  .qnp-tabs{scroll-padding-inline-start:90px}
+  .qnp-tabs #qnp-tab-main{position:sticky;left:0;z-index:1;box-shadow:0 0 0 3px var(--qr-surface)}
+  .qnp-tabs #qnp-tab-main[aria-selected=false]{background:var(--qr-surface)}
+}
+.qds-work .qnp-summary{font:400 14px/1.5 var(--font-sans);white-space:normal;text-align:start}
+.qds-work .qnp-original summary{display:flex;align-items:center;padding:4px 0 7px;gap:4px;cursor:pointer;list-style:none;color:var(--qr-note);font-size:12px}
+.qds-work .qnp-original summary::-webkit-details-marker{display:none}
+.qds-work .qnp-original[open] summary svg{transform:rotate(180deg)}
+.qds-work .qnp-original strong{color:var(--qr-ink);margin-right:auto;font-size:14px;font-weight:600}
+.qnp-original[open]+[role=group]{display:none}
+.qds-work .qnp-summary [role=group] button{
+  display:flex;align-items:center;justify-content:flex-start;gap:12px;width:100%;max-width:100%;height:auto;text-align:start;
+  border:0;box-shadow:none;background:transparent;padding:6px 9px;color:var(--qr-copy);
+  border-radius:7px;font:inherit;cursor:pointer;min-width:0
+}
+.qds-work .qnp-summary [role=group] button:hover{background:var(--qr-hover)}
+.qds-work .qnp-summary [role=group] button[aria-current=page]{background:var(--qr-selected);color:var(--qr-info);font-weight:600}
+.qds-work .qnp-summary [role=group] button span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.qds-work .qnp-summary [role=group] button small{font:500 12px/1.4 var(--font-sans);font-variant-numeric:tabular-nums;color:var(--qr-note)}

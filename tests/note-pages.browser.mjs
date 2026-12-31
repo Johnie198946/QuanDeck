@@ -68,7 +68,7 @@ for(const work of [true,false]){
       const rail=page.getByRole('tablist',{name:'笔记分页'});
       assert.equal(await rail.count(),0);
       await button('新建子页').click();
-      await button('按大纲建页').click();
+      assert.equal(await button('按大纲建页').getAttribute('aria-pressed'),'true');
       await capture('outline');
       await button('创建 3 页').click();
       await child.waitFor();await rail.waitFor();
@@ -188,14 +188,13 @@ for(const work of [true,false]){
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
       const manager=page.getByRole('dialog',{name:'管理页面'});
       await button('管理页面').click();
-      await button('收起 来访者画像',manager).click();
-      await button('收起 材料与体验',manager).click();
-      await button('收起 讲师排班',manager).click();
+      await button('删除 来访者画像',manager).click();
+      await button('删除 材料与体验',manager).click();
+      await button('删除 讲师排班',manager).click();
       await manager.waitFor({state:'hidden'});
       await rail.waitFor({state:'detached'});
       assert.equal((await note()).pageBook.items.filter(p=>p.hidden).length,3);
-      await button('新建子页').click();
-      await button('查看收起的 3 页').click();
+      await button('管理页面').click();
       await button('恢复 材料与体验',manager).click();
       await button('返回主笔记').waitFor();
       assert.equal(await rail.count(),0,'one child uses a direct shortcut, no tab bar');

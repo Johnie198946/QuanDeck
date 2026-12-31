@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {taskObjective,forbidsSplit,namedAgent} from '../src/data/taskRouting';
+import {taskObjective,taskSlideGuide,forbidsSplit,namedAgent} from '../src/data/taskRouting';
 import {readPlan,type MasterControl} from '../src/data/semanticRouting';
 import type {Task} from '../src/data/types';
 import {routeRequest,requestedEdition,type DeliveryStage} from '../src/data/requestRouting';
@@ -108,6 +108,8 @@ const grid:[string,ChatChannel|undefined,DeliveryStage,MethodId][]=[
   ['基于项目数据、知识库和我的输入，做 PPT，反复修改大纲，最后打包',undefined,'presentation-outline','note'],
   ['给技术领导准备一份创新业务汇报PPT，先只列大纲','briefing','presentation-outline','briefing.leadership'],
   ['把研究报告改成给领导的PPT，先只给大纲','briefing','presentation-outline','briefing.leadership'],
+  ['请列出产品演示 PPT 的纲要和描述',undefined,'presentation-outline','note'],
+  ['请先列逐页大纲',undefined,'presentation-outline','note'],
   ['做一个竞品分析PPT','research','presentation-outline','research.benchmark'],
   ['把旅行规划做成PPT','travel','presentation-outline','travel.consult'],
   ['先别起草，只讨论大纲',undefined,'outline','note'],
@@ -300,8 +302,20 @@ const guide=methodGuidance(plan);
 assert.match(guide,/技术可行性/);
 assert.match(guide,/进展与成果（25%）.*分析与洞察（30%）/);
 assert.match(guide,/逐页.*证据/);
+for(const ask of ['为展览准备 14 页 PPT，先出大纲','帮我列出展览 PPT 的纲要和描述']){
+  for(const p of [projectRequest(ask).methodPlan,workspaceMethodPlan(ask,[]),
+    studioMethodPlan(undefined,ask,studioInput(ask).route),studioMethodPlan(undefined,ask,{mode:'note',action:'talk'})]){
+    const direction=methodGuidance(p,ask);
+    assert.match(direction,/## P01 短标题.*结论：.*短要点.*画面：.*素材：.*不合写/);
+  }
+  assert.match(taskSlideGuide({noteGoal:ask,inputs:[{noteSource:{prepared:true}}]} as unknown as Task),/## P01 短标题/);
+}
+assert.equal(taskSlideGuide({title:'核对附件',inputs:[{text:'做一份 PPT',noteSource:{}}]} as unknown as Task),'');
 assert.match(guide,/不要声称文件已生成或已发送/);
 assert.doesNotMatch(guide,/营销/);
+assert.match(methodGuidance(undefined,'帮我调整标题',12),/第 12 页.*## P12 短标题/);
+assert.match(methodGuidance(plan,'帮我画一张 SVG',3),/只画当前第 3 页.*一个 svg 代码块/);
+assert.doesNotMatch(methodGuidance(plan,'把这页浓缩成一句话',2),/## P01|首次给演示文稿/);
 assert.ok(methodLabel({...plan,evidence:'photo-pages'})?.startsWith('逐图摘录 · 阶段性业务汇报'));
 const at='2026-12-01T04:00:00Z';
 const owner={project:'one'},memoryScope=scopeKey(owner);
