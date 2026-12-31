@@ -9,17 +9,19 @@ import {desktopHost} from '../../integration/desktop';
 import type {ToolId} from '../../integration/contracts';
 import {useAgentConnections} from '../projects/useTaskAgents';
 import {AgentLogo,type AgentLogoIdentity} from '../ui/AgentLogo';
-import {Icon} from '../ui/Icon';
+import {AgentSelect,AUTO_AGENT} from '../ui/AgentSelect';
+import {useWorkdeck} from '../../state/WorkdeckContext';
 import './chat-agent.css';
 
 type Candidate={id:string;agent:AgentLogoIdentity;tool?:ToolId};
 export type ChatRecipient={
   options:Candidate[]; connection?:string; current?:Candidate; select:(value:string)=>void;
-  hint:string;
+  hint:string; automatic?:Candidate; reset?:true;
 };
 
 export function useChatRecipient(scope:string,saved?:string,defaultAgent?:string,project=false,execution=false):ChatRecipient{
   const [choice,setChoice]=useState<{scope:string;id:string}>();
+  const {snap}=useWorkdeck();
   const {reusableProfiles}=useConfiguredAgents([]);
   const gateway=!!desktopHost()?.agentGateway;
   const connections=useAgentConnections(gateway&&reusableProfiles.length>0);
@@ -29,7 +31,9 @@ export function useChatRecipient(scope:string,saved?:string,defaultAgent?:string
     const {connectionId:id,tool}=profile;
     if(!id||!execution&&!['codex','claude','dsh','antigravity','hermes','workbuddy'].includes(tool)||
       tool==='workbuddy'&&profile.capabilities?.dispatch!==true)return [];
-    const agent=configuredAgentIdentity(tool,profile);
+    const identity=configuredAgentIdentity(tool,profile);
+    const logo=snap.agents.find(a=>a.id===identity.id)?.logo;
+    const agent=logo?{...identity,logo}:identity;
     const live=connections?.find(row=>row.connectionId===id&&row.tool===tool&&(row.agentId||row.tool)===agent.id);
     if(gateway&&!live)return [];
     const health=live?.health;
@@ -37,9 +41,11 @@ export function useChatRecipient(scope:string,saved?:string,defaultAgent?:string
       (health.status==='unavailable'||health.canStart===false))return [];
     return [{id,agent,tool}];
   });
-  const current=connection?options.find(a=>a.id===connection):
-    options.find(a=>a.agent.id===defaultAgent)??options[0];
-  return {options,connection,current,select:id=>setChoice({scope,id}),
+  const preferred=options.find(a=>a.agent.id===(defaultAgent??snap.defaultAgent))??options[0];
+  const current=connection?options.find(a=>a.id===connection):preferred;
+  // A live execution can only be transferred to a specific recipient.
+  const automatic=execution?undefined:preferred;
+  return {options,connection,current,automatic,reset:saved&&!connection?true:undefined,select:id=>setChoice({scope,id}),
     hint:project?'下一条消息带上当前对话和项目记忆':'下一条消息接着这段对话'};
 }
 
@@ -62,8 +68,8 @@ export const useChatConnection=()=>useChatSelection()?.connection;
 
 // The button around an old reply never replaces its actual author's logo.
 // The composer alone previews the recipient of the next message.
-export function ChatAgent({children,recipient,author,raw=false}:{
-  children?:ReactNode;recipient?:ChatRecipient;author?:string;raw?:boolean;
+export function ChatAgent({children,recipient,author,label,raw=false}:{
+  children?:ReactNode;recipient?:ChatRecipient;author?:string;label?:string;raw?:boolean;
 }){
   const chat=useContext(Context);
   const pick=recipient??chat;
@@ -84,7 +90,9 @@ export function ChatAgent({children,recipient,author,raw=false}:{
       const r=button.getBoundingClientRect();
       const height=menu.offsetHeight;
       const below=innerHeight-r.bottom;
-      const top=below>=height+12||below>r.top?r.bottom+6:r.top-height-6;
+      const down=below>=height+12||below>r.top;
+      const top=down?r.bottom+6:r.top-height-6;
+      menu.dataset.side=down?'below':'above';
       menu.style.left=Math.max(8,Math.min(r.left-5,innerWidth-menu.offsetWidth-8))+'px';
       menu.style.top=Math.max(8,Math.min(top,innerHeight-height-8))+'px';
     };
@@ -104,16 +112,29 @@ export function ChatAgent({children,recipient,author,raw=false}:{
     };
   },[open,pick?.options.length]);
   if(!pick||!pick.options.length&&!unavailable)return <>{children}</>;
-  const name=active?.agent.name??'连接不可用';
+  const auto=!!pick.automatic&&!pick.connection;
+  const name=(auto?'auto · ':'')+(active?.agent.name??'连接不可用');
   const hint=raw?'直接对话只发送本轮原话':pick.hint;
+  if(!children){
+    // Keep connection IDs out of the picker. Resolve the live option on change.
+    return <AgentSelect task className="qd-chat-agent" label={label??'切换 Agent，当前'+name} hint={hint}
+      agents={pick.options.map(row=>row.agent)} automatic={pick.automatic?.agent}
+      value={auto?AUTO_AGENT:active?.agent.id??''} placeholder="重新选择 Agent" disabled={!pick.options.length}
+      onChange={value=>{
+        if(value===AUTO_AGENT){pick.select('');return}
+        const chosen=pick.options.find(row=>row.agent.id===value);
+        if(chosen)pick.select(chosen.id);
+      }}/>;
+  }
+  const options=pick.automatic?[{...pick.automatic,id:AUTO_AGENT},...pick.options]:pick.options;
+  const selected=auto?AUTO_AGENT:active?.id;
   return <>
-    <button type="button" className={'qd-chat-agent'+(children?' is-author':'')} ref={trigger}
+    <button type="button" className="qd-chat-agent is-author" ref={trigger}
       title={'切换 Agent · '+hint} aria-label={(children&&author?author+' · ':'')+'切换 Agent，当前'+name}
       aria-haspopup="menu" aria-controls={open?id:undefined} aria-expanded={open} data-unavailable={unavailable||undefined}
       onClick={e=>{e.stopPropagation();show(!open)}}
       onKeyDown={e=>{if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();show(true)}}}>
-      {children??<>{active?<AgentLogo agent={active.agent} tool={active.tool} size={20}/>:<Icon name="user" size={17}/>}
-        <Icon name="chevron-down" size={11}/></>}
+      {children}
     </button>
     {open&&<div popover="auto" id={id} ref={panel} className="qd-chat-choices" role="menu" aria-label="切换 Agent" tabIndex={-1}
       onClick={e=>e.stopPropagation()} onKeyDown={e=>{
@@ -125,13 +146,11 @@ export function ChatAgent({children,recipient,author,raw=false}:{
         const index=rows.indexOf(document.activeElement as HTMLButtonElement);
         rows[e.key==='Home'?0:e.key==='End'?rows.length-1:(index+(e.key==='ArrowUp'?-1:1)+rows.length)%rows.length].focus();
       }}>
-      <p>{unavailable?'所选连接已断开，请重新选择':hint}</p>
-      {pick.options.map(row=><button type="button" key={row.id} role="menuitemradio" aria-checked={row.id===active?.id}
-        onClick={()=>{pick.select(row.id);close()}}>
-        <AgentLogo agent={row.agent} tool={row.tool} size={21}/><span>{row.agent.name}</span>
-        {row.id===active?.id&&<Icon name="check" size={15}/>}
+      {unavailable&&<p>所选连接已断开，请重新选择</p>}
+      {options.map(row=><button type="button" key={row.id} role="menuitemradio" aria-checked={row.id===selected}
+        onClick={()=>{pick.select(row.id===AUTO_AGENT?'':row.id);close()}}>
+        <AgentLogo agent={row.agent} tool={row.tool} size={18}/><span>{row.id===AUTO_AGENT?'auto':row.agent.name}</span>
       </button>)}
-      {pick.options.length===1&&!unavailable&&<p>当前只有一位 Agent 可用</p>}
     </div>}
   </>;
 }

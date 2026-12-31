@@ -68,7 +68,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
  const {tasks}=dir;
  const studio=note.studio!,info=studio.work!,owner=dir.projects.find(p=>p.id===scopeKey(info.owner));
  const recipient=useStudioRecipient(note.id,studio,snap.defaultAgent);
- const agentConnectionId=recipient.connection;
+ const agentConnectionId=recipient.connection,agentAutomatic=recipient.reset;
  const plan=currentProduction(info);
  const reviewOutline=useMemo(()=>outlineReview(note),[note]);
  const job=useSyncExternalStore(watchStudio,()=>studioJob(note.id));
@@ -345,7 +345,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
      guard.current=true;
      try{
        sent.current=Date.now();notify('');side.chat();
-       await book.ask(question,{agentConnectionId,media:d.media,paste,channel:d.channel,continuation,onSaved:()=>{
+       await book.ask(question,{agentConnectionId,agentAutomatic,media:d.media,paste,channel:d.channel,continuation,onSaved:()=>{
          clear?.();if(readDraft()===submitted)update({text:''});
        }});
      }catch(e){alert(e)}finally{guard.current=false}
@@ -375,7 +375,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
      }
      if(simple&&d.direct===true&&!isLocalOnly(question)){
        sent.current=Date.now();notify('');side.chat();
-       await submitStudio(saved,'note',withMedia?question:d.text,undefined,undefined,{agentConnectionId,media:d.media,paste,direct:true,explicitDirect:prior?prior.memoryOmitted:true,continuation,onSaved:()=>{
+       await submitStudio(saved,'note',withMedia?question:d.text,undefined,undefined,{agentConnectionId,agentAutomatic,media:d.media,paste,direct:true,explicitDirect:prior?prior.memoryOmitted:true,continuation,onSaved:()=>{
          clear?.();
          if(readDraft()===submitted)update({text:''});
        }});
@@ -406,7 +406,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
      if(!workspace&&pending){await storePreview(pending,false);setPending(undefined);pendingRef.current=undefined}
      sent.current=Date.now();notify('');side.chat();
      if(plan&&format)formattingOpen(false);
-     await submitStudio(saved,'note',input.question,undefined,input,{agentConnectionId,continuation,paste,media:d.media,photoBrief:purpose,workspace,reference,channel,interpret,reuse:d.decision?.reuse,
+     await submitStudio(saved,'note',input.question,undefined,input,{agentConnectionId,agentAutomatic,continuation,paste,media:d.media,photoBrief:purpose,workspace,reference,channel,interpret,reuse:d.decision?.reuse,
        prepareWork:(action,channel,reuse)=>requestWork(saved,{...dir,tasks},question,action,cursor,undefined,paper,table,
          {channel,preview:pending,decision:{reuse}}),
        sources:prior||withMedia||d.noteAction?undefined:writingSources(api,d.text,info.owner?.project),onSaved:()=>{
@@ -432,7 +432,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
      const input=requestWork(saved,dir,question,'study',undefined,undefined,undefined,undefined,
        {lens:command.phase==='outline'?plan?.brief.lens:review?.lens,research:command,guided:true});
      sent.current=Date.now();notify('');
-     await submitStudio(saved,'note',question,undefined,input,{agentConnectionId,sources:writingSources(api,plan?.brief.requirements||question,info.owner?.project)});
+     await submitStudio(saved,'note',question,undefined,input,{agentConnectionId,agentAutomatic,sources:writingSources(api,plan?.brief.requirements||question,info.owner?.project)});
    }finally{guard.current=false}
  }
  const leave=(fn:()=>void)=>void w.exclusive(async()=>{if(format)await formatting.flush();await w.flush();if(pending)await storePreview(pending,true);fn()});
@@ -479,8 +479,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
       organize={()=>chooseOutput('briefing')} record={recordTask}
       ask={d=>{returnChat();void send(d)}}/>
     <FollowStatus note={note} open={following.controls.manage}/>
-    <PrepareTask notes={notes} prepare={prepare} flush={format?formatting.flush:w.flush} disabled={locked||!!job}
-      allowSplit={!pending&&!info.pending} preset={plan?.brief} opened={saved=>{w.source.current=saved;side.chat()}}/>
+    <PrepareTask notes={notes} prepare={prepare} flush={format?formatting.flush:w.flush} disabled={locked||!!job}/>
     <DocumentImpact check={side.check} editing={side.editing}/>
     <span className="grow"/>
     {waiting&&<button className="received" onClick={showNew}><I n="message" size={14}/>查看新回复</button>}

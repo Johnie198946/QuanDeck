@@ -19,7 +19,7 @@ export function DispatchHeading({children,recipients,available,defaultId}:{
   const shown=ids.length>3?[...ids.slice(0,2),'+'+(ids.length-2)]:ids;
   return <div className="qd-dispatch-heading">
     {children}
-    {!!shown.length&&<div aria-hidden="true" className="qd-dispatch-flight" key={JSON.stringify(shown)}>
+    {!!shown.length&&<div aria-hidden="true" className="qd-dispatch-flight" key={JSON.stringify(shown.map(id=>id==='@auto'?['@auto',defaultId]:id))}>
       <svg width="100" height="52" viewBox="0 0 100 52" fill="none">
         <path d="M9 40C19 40 24 29 37 31C48 33 48 19 61 20C71 20 70 14 83 16Q93 18 97 39Z" fill="var(--qr-peach)"/>
         <path d="M3 32C20 47 39 37 34 26S14 31 32 35Q45 38 60 27" stroke="var(--qr-sienna)" strokeWidth="1.35"

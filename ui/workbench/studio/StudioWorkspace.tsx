@@ -233,7 +233,8 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
     showBody:page=>{if(page&&side.selected)side.chat();if(tab!=='body')show('body');if(compact)hide(true)}});
   useConversationEntry('note',panel,side.chat,side.field,()=>discovery?undefined:noteEntry(note,recipient.connection));
   const ask=(mode:StudioMode,q:string,pics?:string[],submission?:StudioSubmission)=>{
-    if(!submission?.impact&&recipient.connection)submission={...submission,agentConnectionId:recipient.connection};
+    if(!submission?.impact&&(recipient.connection||recipient.reset))
+      submission={...submission,agentConnectionId:recipient.connection,agentAutomatic:recipient.reset};
     if(!submission?.updateView)side.chat();
     void (async()=>{
       const target=format?await formatting.flush():note;

@@ -255,6 +255,7 @@ export interface StudioResult extends StudioAnswers {
 export interface StudioTurn {
   page?:import('./notePages').PageTarget;
   agentConnectionId?:string;
+  agentAutomatic?:true;
   /** Reference identity at origin, never a grant to read the source again. */
   temporarySource?:import('./temporaryConversation').TemporarySource;
   methodPlan?:import('./requestMethods').MethodPlan;

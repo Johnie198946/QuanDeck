@@ -128,15 +128,21 @@ async function exercise(agenda){
         assert.equal((await note()).taskPreparation,undefined);
         await button('安排工作').click();
         await jobs.waitFor();
-      }else await jobs.getByLabel('希望交付什么？').fill(text);
-      await button('分项安排',jobs).click();
+      }
+      assert.equal(await button('分项安排',jobs).count(),0);
+      await jobs.locator('.qprep-project').click();
+      assert.equal(await jobs.getByLabel('目标项目',{exact:true}).inputValue(),ids.first);
+      assert.equal(await jobs.getByLabel('所属子项目').inputValue(),ids.group);
+      await page.keyboard.press('Escape');
+      await jobs.waitFor({state:'detached'});
+      await page.getByRole('tab',{name:'对话',exact:true}).first().click();
+      const prompt=page.locator('#work-prompt:visible,textarea[aria-label="继续梳理"]:visible').first();
+      await prompt.fill('安排分工：'+text+'，明天 15:00 前完成');
+      await prompt.press('Enter');
       assert.match(await button('所属项目',jobs).innerText(),new RegExp(projectName));
       assert.match(await button('子项目',jobs).innerText(),new RegExp(groupName));
-      if(agenda){
-        assert.equal(await jobs.getByLabel('任务 1',{exact:true}).inputValue(),text);
-        assert.equal(await jobs.getByLabel('工作主题').inputValue(),text);
-        assert.match(await button('任务 1 截止日期',jobs).innerText(),/\d{2}\/\d{2} \d{2}:\d{2}/);
-      }
+      assert.equal(await jobs.getByLabel('工作主题').inputValue(),text);
+      assert.match(await button('任务 1 截止日期',jobs).innerText(),/15:00/);
       await jobs.getByLabel('任务 1',{exact:true}).fill(goal);
       await fit(jobs,'arrange');
       await button('任务 1 并行分工',jobs).click();
@@ -181,7 +187,6 @@ async function exercise(agenda){
         assert.equal(await team.count(),0);
         assert.equal(await jobs.getByLabel('任务 1',{exact:true}).inputValue(),goal);
         await page.keyboard.press('Escape');
-        await button('放弃修改',jobs).click();
         await jobs.waitFor({state:'hidden'});
       }
       const send=await passage();

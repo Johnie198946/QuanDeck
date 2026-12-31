@@ -212,7 +212,7 @@ export async function relayProjectChat(input, {projectChatHandoff,agentRelay, no
   if (!turn || typeof turn.question !== 'string' || !turn.question.trim()) throw Error('项目消息已变化，请重新发送。');
   if(turn.agentConnectionId!==input.agentConnectionId || turn.agentConnectionId!==undefined&&turn.agentConnectionId!==connection.connectionId)
     throw Error('接手 Agent 已变化，请核对后重新发送。');
-  const handoff=turn.agentConnectionId&&projectChatHandoff?.(note.projectAnalysisChat,turn);
+  const handoff=(turn.agentConnectionId||turn.agentAutomatic)&&projectChatHandoff?.(note.projectAnalysisChat,turn);
   const describeMaterials = entries => entries?.map(item => item.kind === 'link' ? {链接:item.url} :
     {文件名:item.file.name, 类型:item.kind === 'receipt' ? '凭证' : '附件', 正文摘录:item.excerpt});
   const materials = describeMaterials(turn.materials);

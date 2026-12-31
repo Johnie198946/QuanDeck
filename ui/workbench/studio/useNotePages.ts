@@ -118,7 +118,7 @@ export function useNotePages(note:KnowledgeNote,options:Options){
     }catch(e){fail(e)}
     finally{switching.current=false;lock(false)}
   }
-  async function ask(question:string,submission:Pick<StudioSubmission,'agentConnectionId'|'onSaved'|'media'|'paste'|'channel'|'continuation'>){
+  async function ask(question:string,submission:Pick<StudioSubmission,'agentConnectionId'|'agentAutomatic'|'onSaved'|'media'|'paste'|'channel'|'continuation'>){
     if(!page||switching.current)throw Error('请在要修改的页面继续。');
     const saved=await flush();
     const target=pageTarget(saved,page.id);

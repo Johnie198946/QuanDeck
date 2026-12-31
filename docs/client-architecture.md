@@ -88,7 +88,7 @@ Mac 首页和笔记对话通过同一条 `note-photos:pick` 通道选择照片�
 
 主工作台由 `ConversationAccess` 定位当前可见入口，`TemporaryConversation` 提供统一临时问答。`temporarySession` 把发送前的输入与主动保留交给 `discoveryStore`，通过既有 `knowledge-studio` 调用桌面。`temporary-conversation.mjs` 按窗口维护当前临时范围，核对身份和来源后再交给 `composeStudio`。`temporary-end`、导航和窗口销毁均可结束范围。`session-memory.mjs` 的临时策略避免保存执行绑定。详见[临时问问](memory-architecture.md#临时问问)。
 
-- `StudioTurn` 和 `ProjectChatTurn` 在保存问题时可记录用户明确选择的 `agentConnectionId`。主进程依据原记录、请求编号和当前连接重新核对，再交给对应工具。连接已断开时提示重新选择。原生会话仍按连接隔离，切换不改变默认 Agent 或历史作者。
+- `StudioTurn` 和 `ProjectChatTurn` 在保存问题时记录手选连接 `agentConnectionId`。从指定连接切回 `auto` 时，在下一次提交的同范围记录上保存 `agentAutomatic`，阻止重开时越过这轮恢复旧选择。未带标记的历史消息继续按原规则读取。主进程从最新配置解析默认连接，并核对原记录、请求编号与手选连接。断连时提示重新选择，切换保留原作者和会话隔离。
 - `src/data/chat/handoff.ts` 在发送时从当前记录之前重建至多六轮近期问答。工作笔记核对项目与子项目，旅行核对归属、条件版本和目的地，项目对话核对任务、子项和资料范围。停止或失败的提问标为未答。仅本机、明确只发原话、附件与受限引用、凭据、撤销内容、过程输出和权限请求不进入这段交接记录。历史答复只作引用，不能改变执行授权。
 - 接手者同时沿用现有项目记忆读取流程。工作笔记和旅行按当前归属读取，项目对话首次建立会话时载入当前项目记录，继续已有连接时检查变化。局部地点核实和素材提取保留原来的窄范围。选段追问继续沿用同一回答链和原项目。来源编号仅在同一对话中明确换人并复核来源后可继续使用。
 - 执行任务使用 `taskHandoffAction` 和 `handoffSession`。转交前核对原执行、待办授权和执行目录，确认停止后再交给新执行者。带新要求时先由 `addTaskInput` 保存，再按输入编号检查接手回执。转交失败保留原记录，不能由普通聊天重试产生第二份执行。
@@ -242,7 +242,7 @@ Codex、WorkBuddy 和 Claude Code 使用各自的原生模式并核对回执。�
 
 笔记和工作的关联由 `projections/noteConnections` 按标识解析。项目文档读 `studio.work.owner`，已有派工读任务的 `inputs[].noteSource` 和已确认的分工，日程读 `progressOccurrences`。用户另选的快捷入口存入 `KnowledgeNote.relatedWork`，记录项目与任务编号或该次日程的稳定键。保存时核对原关联、笔记版本、目标状态和归属。移除快捷入口保留原任务和日程，删除目标时清理失效引用。已完成的任务和历史日程可以回看。
 
-`PrepareTask` 统一普通笔记和工作笔记的「安排工作」入口。编辑期间保留一个 `ModalDialog`，共用 `NoteTaskDialog` 的项目、连接、计划和发送逻辑。`PreparedDispatch` 只提供表单控件、校验状态及显式提交动作。编辑器在发送时保存并核对当前稿件，派发路径再读取笔记和项目，校验修订号、归属和引用。分项复用 `WorkArrangementDialog` 的表单与批次命令，已有分工和待重试的同步仍回到原批次。预览、取材和切换模式均不创建项目、不保存任务、不调用执行者。准备任务不加载个人执行思路，使用项目工作目录。
+`PrepareTask` 统一普通笔记和工作笔记页头的「安排工作」。编辑时保留一个 `ModalDialog`，通过 `PreparedDispatch` 复用 `NoteTaskDialog` 的项目、连接、校验和发送逻辑。提交时保存并核对当前稿件，派发前重读笔记和项目，检查修订号、归属和引用。取材、选择执行者、脱敏复核都不会创建项目或启动任务。准备任务使用项目工作目录。对话中要求拆成多项工作时，使用独立的 `WorkArrangementDialog` 和原批次命令。已有分工和待重试的同步仍回到原批次。
 
 `notePreparation` 用 `taskPreparation` 在当前笔记保留一份可修改的任务草稿。只汇集目标、手写材料和明确选中的正文、素材或参考摘录。分节选择跳过待办和附加资料。派发前校验内容、版本、项目范围与敏感信息。摘录以引文交给现有派工流程，Agent 仍可获得目标项目已有的相关背景。已派发输入作为历史快照保留，`noteSource.prepared` 以笔记编号与发送文本确定来源，避免误绑首行待办。此流程沿用原项目任务、回执、回复和验收机制。
 

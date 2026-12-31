@@ -41,6 +41,13 @@ import {scheduleConversation} from '../src/data/projections/scheduleNoteProjects
   const note={id:'note',at,text:'附近旧笔记写着只用 Claude Code，不要分工',noteSource:{noteId:'n',lineIndex:0}};
   const fromNote={...task,inputs:[note]};
   assert.equal(taskObjective(fromNote),'');
+  const prepared={...task,inputs:[{...note,noteSource:{...note.noteSource,prepared:true as const}}],
+    noteWork:{instruction:target,request:note.text,agentId:'codex',logicKey:'day',units:[target],shared:[],waitsFor:[]}};
+  assert.equal(taskObjective(prepared),target);
+  assert(!namedAgent(taskObjective(prepared))&&!forbidsSplit(taskObjective(prepared)));
+  prepared.noteWork.instruction='只用 Claude Code，不要分工';
+  assert.equal(namedAgent(taskObjective(prepared)),'claude');
+  assert(forbidsSplit(taskObjective(prepared)));
   assert.equal(taskObjective({...fromNote,workIntake:{fingerprint:'f',index:0},noteGoal:'核对预算'}),'核对预算');
   const todo={...note,noteSource:{...note.noteSource,todoId:'t'}};
   assert.equal(taskObjective({...fromNote,personalChecklist:true,inputs:[todo]}),target);

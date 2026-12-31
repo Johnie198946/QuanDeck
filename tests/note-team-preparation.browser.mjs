@@ -42,17 +42,19 @@ async function prepare(mode){
           studio:{kind:'note',manual:true,fromExisting:true,seed:other,turns:[],clips:[],favorites:[]}},
       ]}));
     },{title,other,chosen});
-    const decisionPlan=mode==='auto'?{coordinator:'A1',criteria:['核实座位数量'],backups:['A2'],
-      assignments:['调研会场的交通条件','评估活动预算','核对场地容量'].map((instruction,i)=>({agent:'A'+(i+1),instruction,quote:instruction}))}:undefined;
+    const parts=mode==='auto'?['调研会场的交通条件','评估活动预算','核对场地容量']:
+      mode==='parallel'?['比较空间布局','核实会场容量']:[];
+    const decisionPlan=parts.length?{coordinator:'A1',criteria:['核实座位数量'],backups:['A2'],
+      assignments:parts.map((instruction,i)=>({agent:'A'+(i+1),instruction,quote:instruction}))}:undefined;
     await installNoteBridge(page,{projectName,relayTasks:true,parallel:true,agentCount:4,decisionPlan});
     await openWorkspace(page,url);
     await button('帮你记',nav).click({timeout:45000});
     if(!await button('安排工作').isVisible())await button(title).first().click();
     await button('安排工作').click();
     const edit=dialog('安排工作');
-    const objective=mode==='auto'?'调研会场的交通条件，评估活动预算，核对场地容量，汇总成一份建议':goal;
+    const objective=parts.length?[goal,...parts,'汇总成一份建议'].join('，'):goal;
     await edit.getByLabel('希望交付什么？').fill(objective);
-    assert.equal(await button('并行分工',edit).count(),1);
+    assert.equal(await button(/^(分项安排|单项任务|并行分工|立即执行|预览任务)$/,edit).count(),0);
     assert.equal(await edit.locator('option[value="@auto"]').count(),1);
     await button('取材与要求',edit).click();
     await edit.locator('.qprep-options button').filter({hasText:chosen}).click();
@@ -76,24 +78,26 @@ async function prepare(mode){
       console.log('PASS one-click prepared task');
       return;
     }
+    // The compact sheet sends one goal. Explicit requests to arrange several
+    // jobs still go through the separate review from the note conversation.
+    const chooseJobs=async request=>{
+      await button('关闭',edit).click();
+      if(mode==='separate')await button('放弃修改',edit).click();
+      await edit.waitFor({state:'detached'});
+      await page.getByRole('tab',{name:'对话',exact:true}).first().click();
+      const field=page.locator('#work-prompt:visible,textarea[aria-label="继续梳理"]:visible').first();
+      await field.fill(request);
+      await field.press('Enter');
+      const jobs=dialog('安排工作');
+      await jobs.locator('.qd-arrange-row').first().waitFor();
+      if(!(await button('所属项目',jobs).innerText()).includes(projectName))await pickWorkLink(jobs,'所属项目',projectName);
+      return jobs;
+    };
     if(mode==='single'||mode==='reuse'){
       const snapshot=()=>page.evaluate(async()=>Object.values((await window.noteDispatchStore.load()).tasks));
       const before=(await snapshot()).length;
-      const chooseJobs=async()=>{
-        await button('分项安排',edit).click();
-        const jobs=dialog('安排工作');
-        await jobs.waitFor();
-        await pickWorkLink(jobs,'所属项目',projectName);
-        return jobs;
-      };
-      if(mode==='single'){
-        await edit.getByLabel('执行方式').selectOption('antigravity');
-        await button('发送任务',edit).click();
-      }else{
-        const jobs=await chooseJobs();
-        await jobs.getByLabel('任务 1 执行者').selectOption('antigravity');
-        await button('确认并派发 1 项',jobs).click();
-      }
+      await edit.getByLabel('执行方式').selectOption('antigravity');
+      await button('发送任务',edit).click();
       await page.waitForFunction(()=>window.noteDispatchCalls.length===1);
       const [run]=await calls();
       assert.equal(run.agentId,'antigravity');
@@ -109,7 +113,8 @@ async function prepare(mode){
       assert.match(await original.innerText(),/Antigravity/);
       await fit(edit);
       if(mode==='single'){
-        const jobs=await chooseJobs();
+        const jobs=await chooseJobs('安排分工：'+goal);
+        await jobs.getByLabel('任务 1',{exact:true}).fill(goal);
         const link=button(/关联原任务/,jobs);
         await link.waitFor();
         assert.equal(await jobs.getByLabel('任务 1 执行者').count(),0);
@@ -182,13 +187,9 @@ async function prepare(mode){
       return;
     }
     if(mode==='separate'){
-      await button('分项安排',edit).click();
-      const jobs=dialog('安排工作');
-      await jobs.waitFor();
-      await pickWorkLink(jobs,'所属项目',projectName);
+      const jobs=await chooseJobs('安排分工：'+goal+'。'+chosen);
       assert.equal(await jobs.locator('.qd-arrange-row').count(),1);
-      assert.equal(await jobs.getByLabel('任务 1',{exact:true}).inputValue(),goal);
-      await jobs.getByText(/查看共同材料/).click();
+      await jobs.getByText(/查看原始要求/).click();
       const preview=await jobs.locator('.qd-shared-material').innerText();
       assert.ok(preview.includes(chosen)&&!preview.includes(other));
       await button('添加任务',jobs).click();
@@ -206,21 +207,14 @@ async function prepare(mode){
       assert.equal(await jobs.getByLabel('任务 2',{exact:true}).inputValue(),'起草入场指引');
       await button('确认并派发 2 项',jobs).click();
     }else{
-      await button('并行分工',edit).click();
-      const handoff=edit;
       assert.equal(await page.locator('dialog.qd-handoff-dialog').count(),0);
-      assert.equal(await button('分项安排',edit).getAttribute('aria-pressed'),'false');
-      await handoff.locator('.qf-agent[data-agent="codex"]').click();
-      await handoff.getByLabel('分工 1 的要求').fill('比较空间布局');
-      await handoff.locator('.qf-agent[data-agent="antigravity"]').click();
-      await handoff.getByLabel('分工 2 的要求').fill('核实会场容量');
-      await button('收起分工',handoff).click();
-      await button('预览任务',handoff).click();
-      const preview=await handoff.locator('.qprep-preview').innerText();
-      assert.ok(preview.includes(chosen)&&!preview.includes(other));
-      await fit(handoff);
+      assert.equal(await edit.getByLabel('执行方式').inputValue(),'@auto');
+      const selected=await edit.locator('.qprep-stack').innerText();
+      assert.ok(selected.includes(chosen)&&!selected.includes(other));
+      await button('收起取材与要求',edit).click();
+      await fit(edit);
       assert.equal((await calls()).length,0);
-      await button('并行派发 2 份',handoff).click();
+      await button('发送任务',edit).click();
     }
     await page.waitForFunction(()=>window.noteDispatchCalls.length===2);
     const sent=await calls();

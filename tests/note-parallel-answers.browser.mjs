@@ -1,17 +1,19 @@
 import assert from 'node:assert/strict';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({viewport:{width:1440,height:900}});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
+assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/);
+await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedMotion:'reduce'},async page=>{
+await page.route('**/*',route=>new URL(route.request().url()).origin===url?route.continue():route.abort());
 const output=process.env.QUANDECK_UI_OUTPUT;
 const key='quandeck.personal-knowledge.v1';
 const button=(root,name)=>root.getByRole('button',{name,exact:true});
 const snap=async name=>{if(output)await page.screenshot({path:output+'/'+name+'.png'});};
-page.setDefaultTimeout(6000);
+page.setDefaultTimeout(12000);
 const errors=[];
 page.on('pageerror',e=>errors.push(e.message));
 try {
-  await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173');
-  await button(page,'帮你记').waitFor();
+  await page.goto(url);
+  await button(page,'帮你记').first().waitFor({timeout:60000});
   const project=await page.evaluate(async key=>{
     const {localDataSource}=await import('/src/data/repository.ts');
     const {projectId}=await localDataSource.createProject({name:'日本行程'});
@@ -24,7 +26,7 @@ try {
     return projectId;
   },key);
   await page.reload();
-  await button(page,'帮你记').click();
+  await button(page,'帮你记').first().click();
   await button(page,'大阪的第一天').click();
   const editor=page.getByRole('textbox',{name:'笔记正文'});
   await editor.waitFor();
@@ -81,9 +83,16 @@ try {
   await select(editor.locator('strong').last());
   await button(page,'就这段提问').click();
   await drawer.getByLabel('补充问题').fill('下车后还要步行几分钟？');
-  await button(drawer,'选择回答者').click();
+  const picker=drawer.getByLabel('选择回答者',{exact:true});
+  assert.equal(await picker.inputValue(),'@auto');
+  await picker.click();
+  assert.deepEqual(await picker.locator('option').allTextContents(),['auto','Codex','Claude']);
+  assert.equal(await picker.evaluate(el=>getComputedStyle(el).fontWeight),'400');
   await snap('answer-agents');
-  await button(drawer,'Claude').click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  assert.equal(await picker.inputValue(),'claude');
+  assert.equal(await page.evaluate(()=>window.jobs.length),1);
   await button(drawer,'发送问题').click();
   await page.waitForFunction(()=>window.jobs.length===2);
   assert.equal(await page.evaluate(()=>window.jobs[1].input.agentConnectionId),'test-claude');
@@ -104,9 +113,14 @@ try {
   await button(page,'就这段提问').click();
   const ask=page.getByRole('dialog',{name:'就这段提问'});
   await ask.getByLabel('补充问题').fill('如果带着大件行李呢？');
+  const follow=ask.getByLabel('选择回答者',{exact:true});
+  assert.equal(await follow.inputValue(),'claude');
+  await follow.selectOption('@auto');
+  assert.equal(await follow.inputValue(),'@auto');
   await snap('answer-selection');
   await button(ask,'发送问题').click();
   await page.waitForFunction(()=>window.jobs.length===3);
+  assert.equal(await page.evaluate(()=>window.jobs[2].input.agentConnectionId),'test-codex');
   assert.equal(await page.evaluate(()=>window.jobs[2].input.parentAnswerId),(await saved()).expansions[1].id);
   await button(drawer,'停止本次回答').click();
   await page.evaluate(()=>window.jobs[2].finish('不要写回这条内容'));
@@ -119,4 +133,5 @@ try {
   await snap('parallel-error');
   console.error(errors,await page.evaluate(()=>window.jobs?.map(j=>[j.input.question,j.input.notePurpose])));
   throw error;
-} finally { await browser.close(); }
+}
+});

@@ -15,42 +15,38 @@
 }
 .qd-writing.qd-writing.qprep.qprep-studio {
   [hidden] {display:none!important}
-  dialog.wide {width:min(684px,calc(100vw - 32px));max-height:min(91dvh,930px);border-radius:23px}
-  dialog>header {padding:18px 20px 18px 24px;gap:12px;flex:none}
+  dialog.wide {width:min(616px,calc(100vw - 32px));max-height:min(91dvh,930px);border-radius:23px}
+  dialog>header {padding:18px 18px 14px 24px;gap:12px;border:0;flex:none}
   dialog>header .qd-dispatch-heading {align-items:center;flex:1;gap:13px}
-  dialog>header .qd-dispatch-flight {margin-right:10px}
-  dialog>header .qd-dispatch-flight>svg {height:45px}
+  dialog>header .qd-dispatch-flight {margin-right:4px}
+  dialog>header .qd-dispatch-flight>svg {height:45px;overflow:visible}
   .qprep-heading {flex:1;min-width:0}
   dialog>header h2 {font-size:18px;line-height:1.4;letter-spacing:0;white-space:nowrap}
   .qprep-origin {display:block;min-width:0;margin-top:2px;color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  dialog>header .seg {flex:none}
-  dialog>header .seg button {min-height:31px;font-size:13px;padding:4px 15px}
-  dialog>header .seg button:enabled:hover {color:var(--ink)}
   .qprep-pane {display:flex;flex:1 1 auto;flex-direction:column;min-height:0;min-width:0}
   .qprep-layout {display:grid;flex:1 1 auto;min-height:0;grid-template-columns:minmax(0,1fr);overflow:auto;overscroll-behavior:contain}
-  /* The shared modalBody is a row unless it is a direct child of dialog.
-     Each visible mode owns a single full-width document flow. */
   .qprep-pane .modalBody {display:block;width:100%;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;
-    padding:22px 26px 19px;overflow-wrap:anywhere;line-height:1.6}
+    padding:4px 24px 6px;overflow-wrap:anywhere;line-height:1.6}
   .qprep-pane>footer {display:flex;align-items:center;justify-content:flex-end;gap:9px;flex:none;
-    flex-wrap:wrap;border-top:1px solid var(--line);padding:15px 26px 17px}
+    flex-wrap:wrap;padding:9px 24px 19px}
   .qprep-pane>footer button {font-size:14px}
+  .qprep-pane>footer button:not(.primary) {font-weight:400;color:var(--muted)}
+  .qprep-pane>footer>.qprep-actions button {font-size:13px;gap:5px}
   .qprep-pane>footer .primary {min-height:39px;padding-inline:19px}
-  .qprep-pane>footer>small {max-width:54%;overflow-wrap:anywhere}
-  .qprep-included {display:flex;align-items:center;gap:6px;color:var(--muted);font-variant-numeric:tabular-nums}
-  .qprep-included:empty {display:none}
-  .qprep-included svg:not(:first-child) {margin-left:8px}
+  .qprep-pane>footer>small {width:100%;overflow-wrap:anywhere}
   .qprep-pane .warn,.qprep-pane .qd-handoff-error {width:100%;margin:0;max-height:16vh;overflow:auto;overflow-wrap:anywhere}
   .qprep-cancel {flex:none;font-size:14px}
-  .qprep-pane:has(.qprep-pane)>.qprep-issue {padding:9px 26px 0}
-  .qprep-title>label,.qprep-title>h3 {font-size:19px;font-weight:640;line-height:1.4}
+  .qprep-title>h3 {font-size:19px;font-weight:640;line-height:1.4}
   .qprep-title>button {color:var(--muted);padding-inline:6px}
-  .qprep-title>button[aria-pressed=true] {color:var(--brand)}
-  .qprep-layout .qd-dispatch-compose {margin-top:11px}
+  .qprep-layout .qd-dispatch-compose {margin:0;border-radius:17px;box-shadow:none}
+  .qprep-layout .qd-dispatch-compose:focus-within {
+    border-color:var(--brand);box-shadow:0 0 0 3px var(--blush)
+  }
+  .qprep-layout .qprep-title+.qd-dispatch-compose {margin-top:9px}
   .qd-dispatch-compose .qh-task-goal,.qd-dispatch-compose .qh-task-goal:focus-within {
     background:transparent;border:none;box-shadow:none;margin:0}
-  .qprep-layout .qh-task-goal {gap:14px;padding:16px 16px 14px}
-  .qprep-layout .qh-task-goal>textarea#qprep-goal {font-size:17px;line-height:1.68;min-height:84px;caret-color:var(--brand)}
+  .qprep-layout .qh-task-goal {gap:14px;padding:15px 14px 12px}
+  .qprep-layout .qh-task-goal>textarea#qprep-goal {font-size:16px;font-weight:400;line-height:1.65;min-height:81px;caret-color:var(--brand);resize:none}
   .qprep-preview {margin:0;max-height:min(42vh,430px);overflow:auto;line-height:1.7;font-size:14px;white-space:normal}
   .qh-task-goal .qprep-preview {padding:1px 3px}
   .qprep-preview :is(p,blockquote) {margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -60,17 +56,22 @@
   .qprep-preview blockquote {border-left:2px solid var(--focus);padding-left:12px}
   .qprep-preview blockquote small {display:block;margin-top:5px}
   .qprep-preview:focus-visible {outline:2px solid var(--focus);outline-offset:2px}
-  .qd-shared-material .qprep-preview {margin-top:8px;max-height:24vh}
   .qprep-layout .qh-task-tools .qprep-project {order:-1;max-width:min(100%,235px)}
   .qh-task-goal .qh-task-tools {gap:7px}
   .qh-task-goal .qh-task-tools button {background:var(--soft);color:var(--ink);
     min-height:32px;border-radius:16px;font-size:13px}
   .qh-task-route img {object-fit:contain}
+  .qprep-layout .qh-task-tools .qprep-project {font-weight:400}
+  .qh-task-tools .qh-task-action {background:transparent;color:var(--muted)}
+  .qh-task-tools .qh-task-route+.qh-task-action {margin-left:auto}
+  .qh-task-tools .qh-task-action[aria-pressed=true] {background:var(--blush);color:var(--brand)}
+  .qh-task-tools .qh-task-action:enabled:hover {background:var(--gray)}
+  .qprep-layout .qh-task-route select.qd-agent-select-control:not([multiple]):not([size]) {background:var(--soft)}
   .qh-task-goal .qh-task-tools button[aria-expanded=true],
   .qprep-actions button[aria-expanded=true] {color:var(--brand);background:var(--blush)}
   .qprep-actions,.qprep-attachments {display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin:13px 0 0}
-  .qprep-actions button {font-size:13px;color:var(--muted);font-weight:530}
-  .qprep-actions button:first-child {margin-left:-4px}
+  .qprep-actions {margin:0;min-width:0;gap:2px}
+  .qprep-actions button:first-child {margin-left:-6px}
   .qprep-actions small {display:inline-grid;place-items:center;padding-inline:4px;min-width:18px;height:18px;border-radius:9px;
     color:var(--qr-surface);background:var(--brand);font-weight:600;font-size:11px;line-height:1;font-variant-numeric:tabular-nums}
   .qprep-attachments button {border:1px solid var(--line);border-radius:9px;max-width:100%;font-size:13px}
@@ -117,23 +118,11 @@
     width:100%;min-width:0;padding:8px 10px;min-height:36px;border:1px solid var(--line);
     background:var(--sheet);border-radius:10px;color:var(--ink);font-weight:450;text-overflow:ellipsis;
   }
-  .qprep-panel .qd-note-schedule-fields {margin-top:10px}
   .qprep-panel input:focus-visible {outline:2px solid var(--focus);border-color:var(--brand)}
-  .qprep-batch .modalBody {flex:1 1 auto}
-  .qprep-batch .qd-arrange {gap:13px}
-  .qprep-batch .qd-arrange h3 {margin-top:5px;padding-top:15px;border-top:1px solid var(--line);font-size:16px}
-  .qprep-batch .qd-arrange-row {padding-bottom:3px}
-  .qprep-batch .qd-arrange-row .qh-task-goal>textarea[data-job] {min-height:1.65em;resize:none;field-sizing:content;
-    font-size:15px;line-height:1.6;font-weight:500}
-  .qprep-batch .qd-arrange-row>.icon {width:100%;padding-inline:0}
-  .qprep-batch .qd-arrange-counts {margin-top:-7px}
-  .qprep-batch .qd-arrange-counts span {font-size:12px}
-  .qd-parallel-edit {margin-top:14px}
 }
 @media (min-width:920px) {
   .qd-writing.qd-writing.qprep.qprep-studio {
     dialog.qprep-reading {width:min(1048px,calc(100vw - 48px))}
-    dialog.qprep-split {width:min(788px,calc(100vw - 48px))}
     .qprep-layout {grid-template-columns:minmax(532px,1fr) minmax(0,0fr);overflow:hidden}
     .qprep-reading .qprep-layout {grid-template-columns:minmax(532px,1fr) minmax(0,.625fr);height:min(62dvh,582px)}
     #qprep-library {border-left:1px solid var(--line);border-top:0;overflow:hidden}
@@ -155,30 +144,26 @@
     dialog>header {padding:12px 11px 11px 15px;gap:6px}
     dialog>header h2 {font-size:16px}
     .qprep-origin {display:none}
-    .qprep-title>label,.qprep-title>h3 {font-size:16px}
+    .qprep-title>h3 {font-size:16px}
     .qprep-heading {flex:1}
-    dialog>header .qd-dispatch-flight {display:none}
+    dialog>header .qd-dispatch-flight>svg {width:68px;height:34px}
     #qprep-library {padding:12px 14px 15px}
     #qprep-library h3 {font-size:15px}
-    .qprep-layout .qh-task-goal>textarea#qprep-goal {font-size:16px;min-height:68px}
+    .qprep-layout .qh-task-goal>textarea#qprep-goal {min-height:68px}
     .qprep-layout .qh-task-tools .qprep-project {max-width:min(100%,137px)}
     .qprep-cut {padding-inline:7px}
     .qprep-cut>div {gap:3px;flex-wrap:wrap}
     .qprep-cut>div button {padding-inline:6px}
     .qprep-cut>div small {min-width:46px}
     .qprep-issue {max-height:22dvh;overflow:auto}
-    dialog>header .seg {margin:0}
-    dialog>header .seg button {font-size:12px;padding-inline:9px}
-    .qprep-pane .modalBody {padding:15px 14px 13px}
+    .qprep-pane .modalBody {padding:4px 14px 6px}
     .qprep-pane>footer,.qprep-cancel {gap:5px;padding:10px 14px}
     .qprep-pane>footer>small {max-width:100%;width:100%}
-    .qprep-batch>footer>small,.qprep-pane>footer>.qprep-included {width:auto;flex-wrap:wrap}
-    .qprep-pane>footer>.qprep-included {font-size:12px;gap:4px}
     .qprep-pane>footer button {font-size:13px}
     .qprep-pane .qh-task-goal {gap:10px;padding:11px}
     .qh-task-goal .qh-task-tools {gap:4px}
     .qh-task-goal .qh-task-tools button {padding-inline:7px;font-size:12px;gap:4px}
-    .qprep-actions {gap:2px;margin-top:8px}
+    .qprep-actions {gap:2px}
     .qprep-actions button {font-size:13px;min-height:36px;gap:4px;padding-inline:7px}
     .qprep-columns {grid-template-columns:minmax(0,1fr);gap:12px;margin-top:8px;padding-top:12px}
     .qprep-columns .seg {max-width:100%;gap:2px}
@@ -186,9 +171,6 @@
     .qprep-columns textarea {height:68px;max-height:105px}
     .qprep-actions button:first-child {margin-left:0}
     .qprep-actions small {min-width:15px;height:15px}
-    .qprep-batch .qd-arrange .line {flex-wrap:wrap}
-    .qprep-batch .qd-arrange-row .qh-task-tools {gap:4px}
-    .qprep-batch .qd-arrange .qd-arrange-draft {flex-wrap:nowrap}
   }
 }
 @container qds (max-width:990px) {
@@ -207,13 +189,35 @@
     &>.qnc-arrange {padding-inline:3px;gap:2px}
   }
 }
-@media (max-width:380px) {
+@media (max-width:520px) {
   .qd-writing.qd-writing.qprep.qprep-studio {
-    dialog>header .seg button {padding-inline:6px}
-    .qprep-actions button {padding-inline:4px}
-    .qprep-pane>footer>.qprep-included {max-width:31%}
-    .qprep-pane>footer>.qprep-included svg {display:none}
+    .qprep-actions {flex:1 0 100%}
+    .qprep-pane>footer {padding-top:0}
+    .qprep-layout .qh-task-tools .qprep-project {max-width:calc(50% - 42px)}
+    .qprep-layout .qh-task-route {max-width:calc(50% - 36px)}
+    .qh-task-goal .qh-task-tools .qh-task-action {min-width:29px;min-height:29px}
   }
+}
+@keyframes qprep-arrive {
+  from {opacity:.12;transform:translateY(16px) scale(.94)}
+  70% {opacity:1;transform:translateY(-2px) scale(1.004)}
+  to {transform:none}
+}
+@keyframes qprep-glide {
+  from {opacity:0;transform:translate(-46px,6px) rotate(-26deg) scale(.58)}
+  28% {opacity:1;transform:translate(-30px,12px) rotate(22deg) scale(.82)}
+  61% {transform:translate(-6px,-6px) rotate(-10deg) scale(1.05)}
+  82% {transform:translate(2px,1px) rotate(4deg)}
+  to {transform:none}
+}
+@keyframes qprep-trail {
+  from {opacity:.15;clip-path:inset(0 100% 0 0);stroke-dashoffset:18}
+  to {opacity:1;clip-path:inset(0);stroke-dashoffset:0}
+}
+@keyframes qprep-spark {
+  from {opacity:0;transform:scale(.5)}
+  60% {opacity:1;transform:scale(1.08)}
+  to {transform:none}
 }
 @keyframes qprep-sheet {from {transform:translateY(7px);opacity:0} to {transform:none;opacity:1}}
 @keyframes qprep-leaf {from {transform:translateX(24px);opacity:0} to {transform:none;opacity:1}}
@@ -222,7 +226,17 @@
 @keyframes qprep-depart {to {transform:translate(14px,-14px);opacity:0}}
 @media (prefers-reduced-motion:no-preference) {
   html:not([data-motion=reduced]) .qd-writing.qd-writing.qprep.qprep-studio {
-    .qprep-panel,.qprep-preview,.qprep-batch,.qprep-layout>.modalBody,#qprep-materials {animation:qprep-sheet .24s var(--ease)}
+    dialog[open] {animation:qprep-arrive .36s var(--ease);transform-origin:var(--qd-dialog-origin,50% 30%)}
+    dialog[open]::backdrop {animation:qdw-appear .26s ease-out}
+    .qd-dispatch-flight-fold {animation:qprep-glide .86s var(--ease) both}
+    .qd-dispatch-flight-tail {animation:qprep-trail .61s .04s ease-out both}
+    .qd-dispatch-flight>svg>path:last-child {transform-origin:center;animation:qprep-spark .5s .33s var(--ease) both}
+    .qd-dispatch-flight-people>span {animation:qd-agent-selected .44s var(--ease) both}
+    .qprep-pane>footer,.qprep-cancel {animation:qprep-sheet .27s .07s var(--ease) backwards}
+    .qprep-panel,.qprep-preview,.qprep-layout>.modalBody,#qprep-materials,.qprep-attachments button {animation:qprep-sheet .28s var(--ease)}
+    .qprep-project svg:last-child {transition:rotate .23s var(--ease)}
+    .qprep-project[aria-expanded=true] svg:last-child {rotate:180deg}
+    .qh-task-action:enabled[aria-pressed=true] svg {animation:qprep-tick .28s var(--ease)}
     #qprep-library {animation:qprep-leaf .32s var(--ease)}
     .qprep-cut {animation:qprep-clip .32s var(--ease)}
     .qprep-actions small,.qprep-options [aria-pressed=true] svg {animation:qprep-tick .28s var(--ease)}
@@ -235,6 +249,9 @@
       #qprep-library {animation-delay:70ms;animation-fill-mode:backwards}
     }
   }
+}
+html[data-motion=reduced] .qd-writing.qprep.qprep-studio {
+  dialog[open],dialog[open]::backdrop {animation:none}
 }
 @media (prefers-reduced-motion:reduce) {
   .qd-writing.qd-writing.qprep.qprep-studio {

@@ -418,7 +418,7 @@ export function StudioStart({homeDraft,open,openGuide,dispatch,onNotes,notes,onA
         }}
         placeholder={raw?'只发原话，不附加笔记或格式要求…':images.length?'补充背景和要求，例如图 3 是修订版，请提炼明年重点…':options[intent]?.placeholder||(compact?'写下想法，或交代一件事…':'写下一闪而过的想法，或告诉我你想做什么…')}/>
       <div className="qds-actions">
-        <ChatAgent raw={raw} recipient={{...recipient,select:id=>edit({agentConnectionId:id})}}/>
+        <ChatAgent raw={raw} recipient={{...recipient,select:id=>edit({agentConnectionId:id||undefined})}}/>
         {compact&&pasted.has?pasted.upload:pasted.photoInput}
         {!compact&&<button type="button" className="qds-action qds-attach" onClick={()=>attach(true)} aria-label="添加素材" title="添加素材">
           <Icon name="plus" size={19}/></button>}

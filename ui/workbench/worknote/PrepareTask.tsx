@@ -18,7 +18,6 @@ import {materialNames,materialKinds,emptyPreparation,checkQuestionDraft,preparat
 import {primaryAssignment} from '../../../src/data/noteTaskIdentity';
 import {initialWork} from '../../../src/data/workBrief';
 import {scopeKey,type NotePoint} from '../../../src/data/workNote';
-import type {ProductionBrief} from '../../../src/data/workProduction';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {NoteResults} from '../studio/NoteResults';
 import {usePageBook} from '../studio/useNotePages';
@@ -26,14 +25,13 @@ import {pageExcerpt} from '../../../src/data/taskExcerpts';
 import {pageLabel,checkPage,pageTarget} from '../../../src/data/notePages';
 import {useSidebar} from '../studio/StudioInspector';
 import {ExcerptPicker,PreparationFields,PreparationPreview} from './PreparationFields';
-import {WorkArrangementDialog} from './WorkArrangementDialog';
 import {I,Btn} from './common';
 import './prepare-task.css';
 import './prepare-studio.css';
 
 const message=(e:unknown)=>e instanceof Error?e.message:String(e);
-type Panel='project'|'time'|'materials'|'none';
-type Context={notes:KnowledgeNote[];allowSplit?:boolean;preset?:ProductionBrief;opened?:(saved:KnowledgeNote)=>void};
+type Panel='project'|'materials'|'none';
+type Context={notes:KnowledgeNote[]};
 type Props=Context&{note:KnowledgeNote;freshPage?:boolean;point?:NotePoint;close:()=>void;opener:RefObject<HTMLButtonElement|null>};
 
 // CSS cannot interpolate the old auto height after the content has changed.
@@ -83,7 +81,7 @@ function traceExcerpt(from:HTMLButtonElement){
   });
 }
 
-function PrepareDialog({note,notes,point,close,opener,allowSplit=true,preset,opened,freshPage}:Props){
+function PrepareDialog({note,notes,point,close,opener,freshPage}:Props){
   const book=usePageBook();
   const index=book?.page&&!point?book.index:-1;
   const page=index>=0?note.pageBook?.items.find(p=>!p.hidden&&p.id===book?.page?.id):undefined;
@@ -102,15 +100,12 @@ function PrepareDialog({note,notes,point,close,opener,allowSplit=true,preset,ope
   const category=useState<MaterialKind>(point?'data':'idea');
   const materialsButton=useRef<HTMLButtonElement>(null);
   const [panel,expand]=useState<Panel|undefined>(point?'materials':undefined);
-  const [split,switchMode]=useState(false),[batchKey,startBatch]=useState<string>();
-  const [edited,mark]=useState(false);
   const [busy,wait]=useState(false),[error,issue]=useState(''),[closing,confirm]=useState(false);
   const {toast}=useWorkdeck();
   const side=useSidebar()!;
   const savedDraft=useRef(note);
   const initial=useRef(value);
   const owner=note.studio?.work?.owner;
-  const canSplit=allowSplit&&!note.studio?.work?.intake;
   const choices=useMemo(()=>preparationChoices(note),[note]);
   const keys=new Set(choices.map(row=>row.key));
   const invalid=new Set(value.excerpts.filter(row=>!keys.has(row.key)).map(row=>row.key));
@@ -159,50 +154,43 @@ function PrepareDialog({note,notes,point,close,opener,allowSplit=true,preset,ope
       const opening=selected!==key;
       expand(opening?key:'none');show(false);
       if(opening&&key==='materials'&&matchMedia('(max-width:919px)').matches){
-        requestAnimationFrame(()=>materialsButton.current?.scrollIntoView({block:'start',behavior:effectsReduced()?'instant':'smooth'}));
+        requestAnimationFrame(()=>model.dialog.current?.querySelector('#qprep-materials')?.scrollIntoView({block:'start',behavior:effectsReduced()?'instant':'smooth'}));
       }
     }
     const sendable=!!value.goal.trim()&&!invalid.size&&!flagged.length&&!model.blocked&&!locked;
     const hasExisting=!!model.existing.length;
     const picking=!preview&&selected==='materials'&&!hasExisting;
-    const reading=picking&&!split&&!merge&&!model.receipt;
-    const needsReview=invalid.size||flagged.length;
+    const reading=picking&&!merge&&!model.receipt;
     function dismiss(){
       if(locked)return;
       if(model.receipt){close();return}
       if(closing){confirm(false);return}
-      if(preview&&!split){togglePreview();return}
-      if(!merge&&(dirty||edited||model.files.length)){confirm(true);return}
+      if(preview){togglePreview();return}
+      if(!merge&&(dirty||model.files.length)){confirm(true);return}
       close();
-    }
-    function mode(batch:boolean){
-      if(split===batch)return;
-      measure(model.dialog.current);
-      if(batch&&!edited)startBatch(JSON.stringify([value.goal,model.project,model.sub,model.selectedAgent]));
-      switchMode(batch);issue('');confirm(false);show(false);
     }
     const warning=!!flagged.length?<p role="status" className="qprep-issue">
       {flagged.length} 份摘录可能含凭据，请改写或脱敏。<button type="button" onClick={()=>{
-        mode(false);show(false);expand('materials');
+        show(false);expand('materials');
         requestAnimationFrame(()=>model.dialog.current?.querySelector<HTMLButtonElement>('.qprep-cut .qprep-mask')?.focus());
       }}>定位摘录</button>
       {flagged.length>1&&<button type="button" disabled={locked} onClick={()=>{
-        mode(false);change(maskExcerpts(value));show(true);
+        change(maskExcerpts(value));show(true);
       }}>全部脱敏并预览</button>}</p>:invalid.size?<p className="qprep-issue" role="alert">
-        摘录的原文已变化，请移除后重新选择。<button type="button" onClick={()=>{mode(false);show(false);expand('materials')}}>核对摘录</button></p>:
+        摘录的原文已变化，请移除后重新选择。<button type="button" onClick={()=>{show(false);expand('materials')}}>核对摘录</button></p>:
       !!masked&&<p role="status" className="qprep-issue qprep-masked">
         已脱敏 {masked} 份摘录，笔记原文不变。<button type="button" disabled={locked} onClick={restore}>还原摘录</button>
       </p>;
     const goal=preview?<PreparationPreview value={value}/>:
-      <textarea id="qprep-goal" disabled={locked} placeholder={page?'想让 Agent 怎么改这页？需要附原文时，勾选下方的本页文字。':'例如，把会议记录整理成一页行动计划，列出负责人和时间'} value={value.goal}
+      <textarea id="qprep-goal" aria-label="希望交付什么？" disabled={locked} placeholder={page?'想让 Agent 怎么改这页？需要附原文时，勾选下方的本页文字。':'希望交付什么？例如，整理一份带有负责人和时间的行动清单'} value={value.goal}
         maxLength={1000} rows={3} onChange={e=>change({goal:e.target.value})}/>;
     const destination=<button type="button" className="qprep-project" title={'目标项目 · '+model.projectLabel}
       aria-expanded={selected==='project'&&!preview} onClick={()=>toggle('project')} disabled={locked}>
       <I n="folder" size={14}/><span>{model.projectLabel}</span><I n="chevron-down" size={12}/>
     </button>;
-    const fileNotice=!!model.files.length||edited;
+    const fileNotice=!!model.files.length;
     return <div className="qd-writing qprep qprep-studio">
-      <ModalDialog className={reading?'wide qprep-reading':split?'wide qprep-split':'wide'} aria-label="安排工作" dialogRef={model.dialog} returnFocus={opener}
+      <ModalDialog className={reading?'wide qprep-reading':'wide'} aria-label="安排工作" dialogRef={model.dialog} returnFocus={opener}
         initialFocus={merge?'.qprep-merge button':'#qprep-goal'} busy={locked} onDismiss={dismiss} dismissOnBackdrop>
         <svg className="qprep-slip" viewBox="0 0 30 34" aria-hidden="true" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.4">
           <path d="M4 2h15l8 8v22H4Z" fill="var(--sheet)"/>
@@ -210,16 +198,12 @@ function PrepareDialog({note,notes,point,close,opener,allowSplit=true,preset,ope
           <path d="M9 15h13M9 19h13M9 23h8" strokeLinecap="round"/>
         </svg>
         <header>
-          <DispatchHeading defaultId={model.defaultId} recipients={split||merge||model.receipt||hasExisting?[]:model.recipients} available={model.available}>
+          <DispatchHeading defaultId={model.defaultId} recipients={merge||model.receipt||hasExisting?[]:model.recipients} available={model.available}>
             <div className="qprep-heading">
               <h2>安排工作</h2>
               {note.title.trim()&&<span className="qprep-origin" title={note.title}>{note.title}</span>}
             </div>
           </DispatchHeading>
-          {!merge&&!model.receipt&&canSplit&&<div className="seg" role="group" aria-label="安排方式" data-segment-control="">
-            <button type="button" aria-pressed={!split} disabled={locked} title="共同交付一份结果" onClick={()=>mode(false)}>单项任务</button>
-            <button type="button" aria-pressed={split} disabled={locked} title="逐项选执行者和截止日期" onClick={()=>mode(true)}>分项安排</button>
-          </div>}
           <Btn i="close" label="关闭" run={dismiss} disabled={locked}/>
         </header>
         {merge?<div className="modalBody"><div className="qprep-merge">
@@ -232,39 +216,21 @@ function PrepareDialog({note,notes,point,close,opener,allowSplit=true,preset,ope
           }}>追加到草稿</button>
           {error&&<p role="alert">{error}</p>}
         </div></div>:model.receipt?<div className="modalBody">{model.receipt}{model.message}</div>:<>
-          <div className="qprep-pane" hidden={split} inert={closing}>
+          <div className="qprep-pane" inert={closing}>
             <div className="qprep-layout">
               <div className="modalBody">
-                <div className="qprep-title">
-                  {preview?<h3>任务内容</h3>:<label htmlFor="qprep-goal">希望交付什么？</label>}
-                  <button type="button" onClick={togglePreview} aria-pressed={preview} disabled={locked||(!preview&&!count&&!value.goal.trim())}>
-                    <I n={preview?'pencil':'document'} size={14}/>{preview?'继续编辑':'预览任务'}</button>
-                </div>
-                {model.compose(goal,<>{destination}{!hasExisting&&!!model.schedule&&<button type="button" disabled={locked} aria-expanded={selected==='time'&&!preview}
-                    onClick={()=>toggle('time')}><I n="clock" size={14}/>{model.timeLabel}<I n="chevron-down" size={12}/></button>}</>)}
+                {preview&&<div className="qprep-title">
+                  <h3>脱敏后的任务内容</h3>
+                  <button type="button" onClick={togglePreview} disabled={locked}><I n="pencil" size={14}/>继续编辑</button>
+                </div>}
+                {model.compose(goal,destination)}
                 {!preview&&selected==='project'&&<div className="qprep-panel">{model.destination}</div>}
-                {!preview&&selected==='time'&&!hasExisting&&!!model.schedule&&<div className="qprep-panel">{model.schedule}</div>}
                 {hasExisting?<ExistingTasks rows={model.existing} hint="已有相同目标。打开原任务补充材料，或修改目标。"
-                  busy={locked} open={taskId=>void save({projectId:model.project!,taskId})}/>:<>
-                  {!preview&&<div className="qprep-actions">
-                    {page&&<button type="button" className="qprep-attach-page" disabled={locked||!excerpt} aria-pressed={attached}
-                      title={excerpt?excerpt.source+' · 仅附此页文字':'本页无可用的公开文字，未附上'}
-                      onClick={()=>{if(excerpt)change({excerpts:attached?value.excerpts.filter(row=>row.key!==excerpt.key):
-                        [...value.excerpts,{...excerpt,kind:'data'}]})}}>
-                      <I n={attached?'check':'plus'} size={14}/>{attached?'已附':'附上'}{pageLabel(index+1)}文字</button>}
-                    <button type="button" ref={materialsButton} disabled={locked} aria-expanded={picking}
-                      aria-controls="qprep-materials qprep-library" onClick={()=>toggle('materials')}>
-                      <I n="document" size={15}/>取材与要求{!!count&&<small key={count}>{count}</small>}</button>
-                    <button type="button" disabled={locked} onClick={()=>model.dialog.current?.querySelector<HTMLInputElement>('#qprep-files')?.click()}>
-                      <I n="attachment" size={16}/>附件</button>
-                    <input id="qprep-files" type="file" hidden multiple aria-label="添加任务文件" disabled={locked}
-                      onChange={e=>{model.attach([...model.files,...Array.from(e.target.files??[])]);e.target.value=''}}/>
-                  </div>}
-                  {!!model.files.length&&<div className="qprep-attachments">
+                  busy={locked} open={taskId=>void save({projectId:model.project!,taskId})}/>:!!model.files.length&&
+                  <div className="qprep-attachments">
                     {model.files.map((file,i)=><button type="button" key={i} aria-label={'移除附件 '+file.name} disabled={locked}
                       onClick={()=>model.attach(model.files.filter((_,n)=>i!==n))}><span>{file.name}</span><I n="close" size={13}/></button>)}
                   </div>}
-                </>}
                 <div id="qprep-materials" hidden={!picking}>
                   <PreparationFields value={value} change={change} invalid={invalid} busy={locked} category={category}/>
                 </div>
@@ -287,30 +253,32 @@ function PrepareDialog({note,notes,point,close,opener,allowSplit=true,preset,ope
               {error&&<p className="qprep-issue" role="alert">{error}</p>}
               {model.message}
               {!locked&&!hasExisting&&model.blocked&&<small role="status">{model.blocked}</small>}
-              {!model.blocked&&!hasExisting&&!warning&&!error&&<small className="qprep-included" role="status">
-                {!!value.excerpts.length&&<><I n="document" size={14}/>已选 {value.excerpts.length} 段</>}
-                {!!model.files.length&&<><I n="attachment" size={14}/>{model.files.length} 个附件</>}
-              </small>}
+              {!hasExisting&&!preview&&<div className="qprep-actions">
+                {page&&<button type="button" className="qprep-attach-page" disabled={locked||!excerpt} aria-pressed={attached}
+                  title={excerpt?excerpt.source+' · 仅附此页文字':'本页无可用的公开文字，未附上'}
+                  onClick={()=>{if(excerpt)change({excerpts:attached?value.excerpts.filter(row=>row.key!==excerpt.key):
+                    [...value.excerpts,{...excerpt,kind:'data'}]})}}>
+                  <I n={attached?'check':'plus'} size={14}/>{attached?'已附':'附上'}{pageLabel(index+1)}文字</button>}
+                <button type="button" ref={materialsButton} disabled={locked} aria-expanded={picking}
+                  aria-controls="qprep-materials qprep-library" onClick={()=>toggle('materials')}>
+                  <I n="document" size={15}/>取材与要求{!!count&&<small key={count}>{count}</small>}</button>
+                <button type="button" disabled={locked} onClick={()=>model.dialog.current?.querySelector<HTMLInputElement>('#qprep-files')?.click()}>
+                  <I n="attachment" size={16}/>附件</button>
+                <input id="qprep-files" type="file" hidden multiple aria-label="添加任务文件" disabled={locked}
+                  onChange={e=>{model.attach([...model.files,...Array.from(e.target.files??[])]);e.target.value=''}}/>
+              </div>}
               <span className="grow"/>
               <button type="button" title="保存目标和所选材料" onClick={()=>fileNotice?confirm(true):void save()} disabled={locked}>保存草稿</button>
               {!hasExisting&&<button type="button" className="primary qprep-send" onClick={model.submit}
                 aria-busy={model.busy} disabled={!sendable}>{model.submitLabel}<I n="plane" size={14}/></button>}
             </footer>}
           </div>
-          {batchKey&&<div className="qprep-pane" hidden={!split} inert={closing}>
-            {!!needsReview&&warning}
-            {!!model.files.length&&<p className="qprep-issue">附件只用于单项任务，分项仅带入共同材料。</p>}
-            <WorkArrangementDialog key={batchKey} notes={notes} request={text} preset={preset} existing={note}
-              inline={{draft:value,project:model.project,sub:model.sub,agent:model.selectedAgent,scopeChanged:model.scopeChanged,
-                persist,busy:wait,changed:()=>mark(true)}}
-              close={dismiss} opened={saved=>{close();opened?.(saved)}}/>
-          </div>}
           {closing&&<footer className="qprep-cancel">
-            <span>{fileNotice?'草稿只保存目标和取材，分项与附件不会保留。':'保留这次修改吗？'}</span>
+            <span>{fileNotice?'草稿只保存目标和取材，不保留附件。':'保留这次修改吗？'}</span>
             <span className="grow"/>
             <button type="button" autoFocus onClick={()=>confirm(false)}>继续编辑</button>
             <button type="button" onClick={close}>放弃修改</button>
-            {(dirty||!split)&&<button type="button" className="primary" disabled={locked} onClick={()=>void save()}>保存草稿</button>}
+            <button type="button" className="primary" disabled={locked} onClick={()=>void save()}>保存草稿</button>
             {error&&<p role="alert" className="qprep-issue">{error}</p>}
           </footer>}
         </>}
@@ -318,7 +286,7 @@ function PrepareDialog({note,notes,point,close,opener,allowSplit=true,preset,ope
     </div>;
   }
   return <NoteTaskDialog notes={notes} source={source} editor={{note,
-    showTeam:()=>{show(false);expand('none')},commit:()=>persist(value),render}}
+    commit:()=>persist(value),render}}
     onClose={close} onOpenTask={task=>side.openReceipt({...task,originNoteId:note.id})}
     onDispatched={receipt=>{close();side.dispatched(receipt)}}/>;
 }
@@ -373,7 +341,7 @@ export function PrepareTask({flush,disabled,prepare,...context}:Context&{
   },[prepared,side.activity?.rows,side.note.id]);
   return <>
     <button type="button" ref={opener} className="qds-text qnc-arrange" aria-label="安排工作" aria-haspopup="dialog"
-      title={hasDraft?'继续任务草稿':'派发一项任务，或分项安排工作'} disabled={disabled||busy} onClick={()=>void begin()}>
+      title={hasDraft?'继续任务草稿':'用这篇笔记安排工作'} disabled={disabled||busy} onClick={()=>void begin()}>
       <I n="plane" size={15}/>安排工作{hasDraft&&<small>草稿</small>}
     </button>
     <NoteResults/>

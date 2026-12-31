@@ -488,7 +488,7 @@ test('project handoff binds the stored recipient to the live connection and pass
     projectChatHandoff:(rows,current)=>{assert.equal(rows.at(-1),current);return '上轮公开方案'},
     readInitialMemory:()=>({id:projectId,ledger:{project:{id:projectId,goal:'最新目标'},tasks:[],notebook:{chat:[]}},blackboard:{tasks:[]}}),
     assist:async(req,load)=>{
-      assert.equal(req.connectionId,'b');
+      assert.equal(req.connectionId,deps.connection.connectionId);
       assert.match(req.prompt,/上轮公开方案/);
       assert.match(req.prompt,/请继续/);
       assert.match((await load({includesLegacy:false})).prompt,/最新目标/);
@@ -496,4 +496,9 @@ test('project handoff binds the stored recipient to the live connection and pass
     }};
   await assert.rejects(relayProjectChat({projectId,requestId,agentConnectionId:'b'},deps),/handoff checked/);
   for(const id of ['a',undefined])await assert.rejects(relayProjectChat({projectId,requestId,agentConnectionId:id},deps),/接手 Agent/);
+  delete turn.agentConnectionId;
+  turn.agentAutomatic=true;
+  deps.connection=a;
+  await assert.rejects(relayProjectChat({projectId,requestId},deps),/handoff checked/);
+  await assert.rejects(relayProjectChat({projectId,requestId,agentConnectionId:'b'},deps),/接手 Agent/);
 });

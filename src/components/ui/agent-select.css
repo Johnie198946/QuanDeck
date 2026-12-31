@@ -138,3 +138,56 @@ html[data-workbench=desktop] .qd-task-agent select.qd-agent-select-control optio
   height: 18px;
   font-weight: 400;
 }
+
+/* The native selected value can push the arrow out of a narrow composer.
+   Keep the full option and accessible label, clipping only the closed caption. */
+@supports (appearance: base-select) and selector(::picker(select)) {
+  html[data-workbench=desktop] .qd-task-agent.has-agent {
+    max-width:min(100%,240px);
+    &::after {
+      content:attr(data-caption) / "";
+      position:absolute;
+      inset-inline:34px 23px;
+      overflow:hidden;
+      white-space:nowrap;
+      text-overflow:ellipsis;
+      pointer-events:none;
+      font:400 13px/1.45 var(--qr-menu-font);
+      color:var(--qr-ink);
+      text-align:start;
+    }
+    &:has(select:disabled)::after {opacity:.6}
+    & select.qd-agent-select-control:not([multiple]):not([size]) {
+      position:relative;
+      padding-inline-end:29px;
+      -webkit-text-fill-color:transparent;
+    }
+    & option {-webkit-text-fill-color:currentColor}
+    & select::picker-icon {position:absolute;inset-inline-end:11px;top:calc(50% - 3px);margin-block-start:-1.5px}
+    & select:open::picker-icon {margin-block-start:1.5px}
+  }
+}
+
+/* Pop from the control, including when the menu opens above the composer.
+   The icon replays only when its selection or the default actually changes. */
+@keyframes qd-agent-menu {
+  from {opacity:.12;transform:scale(.94,.83)}
+  65% {opacity:1;transform:scale(1.006,1.012)}
+  to {opacity:1;transform:none}
+}
+@keyframes qd-agent-selected {
+  from {opacity:.25;transform:scale(.56) rotate(-12deg)}
+  58% {opacity:1;transform:scale(1.13) rotate(3deg)}
+  to {transform:none}
+}
+@media (prefers-reduced-motion:no-preference) {
+  html[data-workbench=desktop]:not([data-motion=reduced]) {
+    .qd-task-agent select:open::picker(select),div.qd-chat-choices:popover-open {
+      transform-origin:22px var(--qd-agent-edge,top);
+      animation:qd-agent-menu 230ms var(--qr-in);
+    }
+    .qd-task-agent select::picker-icon {transition:rotate .23s var(--qr-in),margin-block-start .23s var(--qr-in)}
+    .qd-task-agent .qd-agent-select-mark {animation:qd-agent-selected .34s var(--qr-in)}
+    .qd-task-agent select,.qd-task-agent option,div.qd-chat-choices>button {transition:background-color .15s}
+  }
+}

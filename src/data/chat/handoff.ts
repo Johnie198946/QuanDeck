@@ -21,10 +21,10 @@ export function sameDiscussion(a:Subject,b:Subject){
     a.resourceKey===b.resourceKey && a.compareKey===b.compareKey;
 }
 
-// Persist only the explicit recipient on the original turn. The selected
-// connection is never inferred from the logo or copied to another project.
+// An explicit return to auto stops the lookup. Legacy turns with no choice
+// leave a previous selection in force, but only inside this discussion.
 export function studioChatChoice(studio:Studio){
-  return studio.turns.slice().reverse().find(row=>!!row.agentConnectionId&&!row.dismissed&&sameNotebook(studio,row))?.agentConnectionId;
+  return studio.turns.slice().reverse().find(row=>(row.agentConnectionId||row.agentAutomatic)&&!row.dismissed&&sameNotebook(studio,row))?.agentConnectionId;
 }
 
 type Excerpt={question:string;answer?:string;unanswered?:boolean};
@@ -69,7 +69,7 @@ function packet<T extends {id:string;question:string;memoryInput?:true}>(rows:T[
 }
 
 export function studioChatHandoff(studio:Studio,current:StudioTurn,temporary=false){
-  if(!temporary&&!current.agentConnectionId&&!current.page||current.memoryOmitted||current.direct||current.impact||current.originalId||
+  if(!temporary&&!current.agentConnectionId&&!current.agentAutomatic&&!current.page||current.memoryOmitted||current.direct||current.impact||current.originalId||
     current.workspace||!sameNotebook(studio,current))return;
   return packet(studio.turns,current,row=>{
     if(temporary&&row.stopped)return;
@@ -88,7 +88,7 @@ export function studioChatHandoff(studio:Studio,current:StudioTurn,temporary=fal
 }
 
 export function projectChatHandoff(rows:ProjectChatTurn[],current:ProjectChatTurn){
-  if(!current.agentConnectionId||current.workspace||current.execution)return;
+  if(!current.agentConnectionId&&!current.agentAutomatic||current.workspace||current.execution)return;
   return packet(rows,current,row=>{
     if(!sameDiscussion(row,current)||!!current.briefMode!==!!row.briefMode||row.workspace||row.reply?.workspace||row.execution||row.feedback==='down'||
       row.materials?.length||row.quote||row.passage||!!row.tripMode!==!!current.tripMode)return;

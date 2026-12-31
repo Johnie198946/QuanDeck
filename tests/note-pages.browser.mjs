@@ -82,11 +82,14 @@ for(const work of [true,false]){
       assert.equal(await button('附上第 2 页文字',prepare).getAttribute('aria-pressed'),'false');
       assert.equal(await prepare.locator('#qprep-goal').inputValue(),'');
       await button('附上第 2 页文字',prepare).click();
-      await button('预览任务',prepare).click();
-      await prepare.getByText(/木料回收/).first().waitFor();
-      assert.doesNotMatch(await prepare.innerText(),/熟客的比例|负责上午场/);
+      assert.equal(await button('预览任务',prepare).count(),0);
+      await button(/^取材与要求/,prepare).click();
+      await button('数据与参考',prepare).click();
+      const chosen=prepare.locator('.qprep-stack');
+      await chosen.getByText(/木料回收/).first().waitFor();
+      assert.doesNotMatch(await chosen.innerText(),/熟客的比例|负责上午场/);
       await capture('prepare');
-      await button('继续编辑',prepare).click();
+      await button('收起取材与要求',prepare).click();
       await button('已附第 2 页文字',prepare).click();
       await button('关闭',prepare).click();
       await prepare.waitFor({state:'hidden'});

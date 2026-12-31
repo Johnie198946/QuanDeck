@@ -50,6 +50,7 @@ export interface ProjectChatTurn {
   /** The user's submitted text can be recovered even if no reply arrives. */
   memoryInput?:true;
   agentConnectionId?:string;
+  agentAutomatic?:true;
   references?:ProjectReference[];
   resourceKey?:string;
   compareKey?:string;

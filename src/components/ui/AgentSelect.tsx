@@ -5,9 +5,11 @@ import './agent-select.css';
 
 export const AUTO_AGENT = '@auto';
 
-export function AgentSelect({ agents, label, value, placeholder, disabled, onChange, automatic, task, unavailable }: {
+export function AgentSelect({ agents, label, value, placeholder, disabled, onChange, automatic, task, unavailable, className, hint }: {
   agents: readonly AgentLogoIdentity[];
   label: string;
+  className?: string;
+  hint?: string;
   value: string;
   placeholder?: string;
   disabled?: boolean;
@@ -24,12 +26,12 @@ export function AgentSelect({ agents, label, value, placeholder, disabled, onCha
   const title = selected?.key === AUTO_AGENT ? '自动派发（默认） · ' + selected.agent.name : selected?.text ?? placeholder;
   const empty = <option value="" disabled hidden={task}>{placeholder}</option>;
 
-  return <span className={`qd-agent-select${selected ? ' has-agent' : ''}${task ? ' qd-task-agent' : ''}`}>
-    {selected && <span className="qd-agent-select-mark"><AgentLogo agent={selected.agent} size={task ? 18 : 20} /></span>}
+  return <span data-caption={task ? selected?.text : undefined} className={`qd-agent-select${selected ? ' has-agent' : ''}${task ? ' qd-task-agent' : ''}`}>
+    {selected && <span className="qd-agent-select-mark" key={task ? JSON.stringify([selected.key, selected.agent.id]) : undefined}><AgentLogo agent={selected.agent} size={task ? 18 : 20} /></span>}
     <select
-      className="qd-agent-select-control"
+      className={'qd-agent-select-control' + (className ? ' ' + className : '')}
       aria-label={label}
-      title={task ? title : undefined}
+      title={hint ? [title, hint].filter(Boolean).join(' · ') : task ? title : undefined}
       value={selected?.key ?? ''}
       disabled={disabled}
       onKeyDown={event => {

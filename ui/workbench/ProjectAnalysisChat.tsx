@@ -127,9 +127,9 @@ export function ProjectAnalysisChat({ snapshot, ready, inspect,historyOpen,hideH
   const { library, ready:historyReady, error:libraryError }=useKnowledgeLibrary();
   const note=library.notes.find(n=>n.id===noteId && !n.archivedAt), body=note?.body ?? '';
   const history=chatHistory(note);
-  const previousRecipient=history.slice().reverse().find(turn=>turn.agentConnectionId&&sameDiscussion(turn,chat.target));
+  const previousRecipient=history.slice().reverse().find(turn=>(turn.agentConnectionId||turn.agentAutomatic)&&sameDiscussion(turn,chat.target));
   const recipient=useChatRecipient(JSON.stringify([id,scope?.taskId,scope?.itemId,resourceKey,compareKey]),
-    previousRecipient?.agentConnectionId,undefined,true);
+    previousRecipient?.agentConnectionId,snapshot.defaultAgent,true);
   const agentConnectionId=recipient.connection;
   const collected=new Set((note as ChatNote | undefined)?.projectCollectedReplies??[]);
   const branches=useMemo(()=>projectBranches ?? buildProjectBranches(snapshot),[projectBranches,snapshot]);
@@ -329,7 +329,7 @@ export function ProjectAnalysisChat({ snapshot, ready, inspect,historyOpen,hideH
       parent:history.at(-1)?.id,retry:previous?.workspace?previous.id:undefined,retryScope:previous?.workspace,context:[taskFor(branches,subject)?.title,...(requestedResource||selected?references.map(ref=>ref.excerpt):[]),messageQuote?.text].filter(Boolean).join('\n'),
     });
     const briefMode=!requestedResource&&!selected&&!tripMode&&!execution&&asksForTaskBrief(question);
-    const turn:ProjectChatTurn={...agentConnectionId&&{agentConnectionId},id:replacing ? previous.id : crypto.randomUUID(),attempt,question:workspace&&hasSecret(question)?'已隐藏可能包含凭据的消息':question,...(attached?.length && {materials:attached}),
+    const turn:ProjectChatTurn={...agentConnectionId&&{agentConnectionId},...recipient.reset&&{agentAutomatic:true},id:replacing ? previous.id : crypto.randomUUID(),attempt,question:workspace&&hasSecret(question)?'已隐藏可能包含凭据的消息':question,...(attached?.length && {materials:attached}),
       projectView:previous?.projectView??chat.viewTitle,resourceKey:requestedResource,compareKey:compare,passage:selected,
       ...(!workspace&&references.length&&!hasSecret(question)&&{references}),
       ...(!choice&&!execution&&!tripMode&&channel&&{channel}),...workspace&&{workspace:workspace.scope},

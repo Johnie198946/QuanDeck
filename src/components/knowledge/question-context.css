@@ -20,7 +20,8 @@ html .qn-ask-form .qd-passage-question textarea {display:block;box-sizing:border
 .qn-agent-identity>i {display:grid;place-items:center;background:var(--qr-ink,#171815);color:white;border-radius:6px;font-style:normal;}
 .qn-agent-identity>:first-child,.qn-context svg {flex:none;}
 .qn-context-row button {padding:5px 9px;height:32px;max-width:54%;border-radius:18px;background:var(--qr-hover,#f3f4f2);font:inherit;font-weight:540;}
-.qn-context-row button+button {max-width:62%;}
+.qn-context-row .qd-task-agent {flex:0 1 auto;min-width:90px;max-width:54%}
+.qn-context-row .qd-task-agent+button {max-width:62%}
 .qn-context-row button:hover,.qn-context-row button[aria-expanded=true] {background:#e7ebe8;}
 .qn-context .qn-options {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(142px,100%),1fr));gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--qr-line,#ddd);max-height:min(27vh,185px);overflow:auto;overscroll-behavior:contain;}
 .qn-context .qn-options button {padding:9px;min-height:40px;text-align:left;font:inherit;line-height:1.5;border-radius:12px;overflow-wrap:anywhere;border:1px solid var(--qr-line,#dededb);}

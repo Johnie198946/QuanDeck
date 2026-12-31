@@ -1646,9 +1646,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     if (maintenanceActive) throw Error('正在维护数据，请稍后重试。');
     const {projectId, requestId} = input;
     const {noteBrowserPrompt,methodGuidance,reusableAgentProfiles,projectChatHandoff}=await import('./workdeck-core.mjs');
-    const connection=input.agentConnectionId===undefined
-      ? configuredRelayConnection(store.read('quandeck.configured-agents.v1', []),service.exportConnections())
-      : studioConnection(reusableAgentProfiles,input.agentConnectionId);
+    const connection=studioConnection(reusableAgentProfiles,input.agentConnectionId);
     const progress = update => {
       if (!event.sender.isDestroyed()) event.sender.send('project-chat:progress', {...update, projectId, requestId, provider:connection?.tool});
     };
@@ -1850,12 +1848,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     requireTrusted(event);
     if(maintenanceActive||typeof id!=='string'||!id||id.length>200||deletingProjects.has(id)||
       !['studio','project','selection','intent','dialogue'].includes(kind))return;
-    let connection;
-    if(kind==='project'||kind==='selection'){
-      const configured=store.read('quandeck.configured-agents.v1',[]);
-      const profiles=connectionId!==undefined?configured.filter(p=>p.connectionId===connectionId):configured;
-      connection=configuredRelayConnection(profiles,service.exportConnections());
-    }else connection=studioConnection((await import('./workdeck-core.mjs')).reusableAgentProfiles,connectionId);
+    const connection=studioConnection((await import('./workdeck-core.mjs')).reusableAgentProfiles,connectionId);
     if(!connection)return;
     if(kind==='intent'||kind==='dialogue'){
       if(id==='personal-knowledge'&&!maintenanceActive&&!event.sender.isDestroyed())
@@ -1917,7 +1910,7 @@ if (ownsInstance) app.whenReady().then(async () => {
         throw Error('请重新附上本轮图片。');
       const trip=input.direct!==true&&studio?.kind==='travel'&&!input.work&&!input.channel&&['ideas','consult','plan','explore','note'].includes(input.mode);
       const savedTurn=studio?.turns.find(turn=>turn.id===input.requestId);
-      if(savedTurn?.agentConnectionId!==input.agentConnectionId||input.agentConnectionId!==undefined&&
+      if(savedTurn?.agentConnectionId!==input.agentConnectionId||(input.agentConnectionId!==undefined||savedTurn?.agentAutomatic)&&
         (!savedTurn||savedTurn.question!==input.question||savedTurn.stopped||savedTurn.dismissed||savedTurn.result))
         throw Error('原提问或接手 Agent 已变化，请从最新对话重新发送。');
       // A calendar reference is read-only. Rebuild it from committed IDs, not
@@ -1995,7 +1988,7 @@ if (ownsInstance) app.whenReady().then(async () => {
         input={...input,planBrief:itineraryBrief(note,savedTurn.reference?input.context:undefined,undefined,input.requestId)};
       }
       // A note/work intent can return the final answer without a second call.
-      const selectedIntent=!!savedTurn?.agentConnectionId&&!!input.interpret&&
+      const selectedIntent=!!(savedTurn?.agentConnectionId||savedTurn?.agentAutomatic)&&!!input.interpret&&
         JSON.stringify(savedTurn.interpret)===JSON.stringify(input.interpret);
       const writing=studio?.kind==='note'&&!input.direct&&(['note','write'].includes(input.mode)||
         selectedIntent&&['work','note'].includes(input.interpret.scope));
@@ -2136,7 +2129,7 @@ if (ownsInstance) app.whenReady().then(async () => {
       const storyMap = input.notePurpose === 'story-map' || input.notePurpose === 'story-map-source';
       const connection = storyMap
         ? configuredAnalysisConnection(reusableAgentProfiles(configured).profiles, connections, store.defaultAgentId() ?? '')
-        : findConnection(configured[0]?.connectionId);
+        : configuredRelayConnection(reusableAgentProfiles(configured).profiles,connections,store.defaultAgentId()||undefined);
       if (storyMap && !input.agentConnectionId && !connection)
         throw Error('请在设置中将已连接的 Codex、Claude Code 或 DeepSeek Harness 设为默认 Agent 来总结章节。');
       return relayNoteQuestion(input, {presentationInstruction,

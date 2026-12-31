@@ -177,8 +177,8 @@ export function NoteTaskDialog({ notes,source, onDispatched, onOpenTask, onClose
   const existing=useExistingTasks(preparedNote&&!planning&&!continuing&&!sent?target:undefined,
     source.preparation?.goal??'',target&&!staleSub?newScope?destinationGroup(target,newName):sub||undefined:null,preparedNote);
   const [draftPlan,setDraftPlan]=useState<ParallelPlan>();
-  const canPlan=available.size>1 && !planning && !continuing && !scheduleLater && !!runtime.runParallelTask;
-  const parallel=!planning&&!continuing&&!manual&&!scheduleLater?draftPlan:undefined;
+  const canPlan=!editor && available.size>1 && !planning && !continuing && !scheduleLater && !!runtime.runParallelTask;
+  const parallel=!editor&&!planning&&!continuing&&!manual&&!scheduleLater?draftPlan:undefined;
   const automatic=!!defaultId && !manual && !parallel && agentChoice===undefined;
   const agentId = manual ? '' : parallel?.coordinatorId ?? agentChoice ?? defaultId;
   const lookup=useFormQuestion(JSON.stringify([draftKey,projectId,agentId]));
@@ -209,7 +209,6 @@ export function NoteTaskDialog({ notes,source, onDispatched, onOpenTask, onClose
     if (!planning && newScope && !scopeName.trim()) return '请填写子项目名称。';
     if (continuing && continuation.issue) return continuation.issue;
     if (continuing && !agentId && !continuation.workOnly) return '请选择接收成果的 Agent。';
-    if (editor && scheduleLater && !agentId) return 'Agent 连接已变化，请重新选择。';
     if (!planning && scheduleLater && (!chosenDate || !scheduleTime || duration && (!Number.isInteger(Number(duration)) || Number(duration)<1 || Number(duration)>1440))) return '请选择开始时间，预计分钟可留空。';
     if (parallel) {
       if(!runtime.runParallelTask)return '当前连接不支持并行分工。';
@@ -521,10 +520,10 @@ export function NoteTaskDialog({ notes,source, onDispatched, onOpenTask, onClose
   };
   function pickRoute(value:string,plan?:ParallelPlan){
     setError('');setDraftPlan(plan);
-    if(plan){if(!parallel)editor?.showTeam();setMode('assign');return}
+    if(plan){setMode('assign');return}
     const personal=value==='@me';
     if(!planning&&!continuing)setMode(personal?'manual':'assign');
-    if(personal||editor&&!value)setScheduleLater(false);
+    if(personal)setScheduleLater(false);
     setAgentChoice(personal||value==='@auto'?undefined:value);
   }
   const projectCaption=target?.project.name??(chooseDestination?'请选择目标项目':
@@ -606,21 +605,17 @@ export function NoteTaskDialog({ notes,source, onDispatched, onOpenTask, onClose
   </>;
 
   if(editor){
-    const label=manual?'加入个人待办':!agentId?'仅保存任务':parallel?'并行派发 '+parallel.assignments.length+' 份':
-      scheduleLater?'预约执行':creating?'创建并发送':'发送任务';
+    const label=manual?'加入个人待办':!agentId?'仅保存任务':creating?'创建并发送':'发送任务';
     return editor.render({
-      dialog,busy,project:projectId||undefined,sub:newScope?undefined:sub||undefined,scopeChanged:touched,
+      dialog,busy,project:projectId||undefined,
       projectLabel:creating?'新建项目':target?[target.project.name,staleSub?groupCaption:scopeName].filter(Boolean).join(' / '):'选择项目',
       needsProject:!target||!!staleSub,
       destination:<>{destination}
         {creating&&<ProjectIntakeFields compact hideName value={{...intake,goal:projectGoal}} update={updateIntake} onError={setError} disabled={busy}/>}
       </>,
-      available,defaultId,recipients:parallel?.assignments.map(a=>a.agentId)??[route],
-      selectedAgent:!manual&&!parallel&&agentChoice||undefined,
+      available,defaultId,recipients:[route],
       compose:(content,tools)=><DispatchComposer key={projectId} existing={!!existing.length} available={available} agentId={route} defaultId={defaultId}
-        choices={choices} canAdjust={canPlan} plan={parallel} busy={busy} change={pickRoute} tools={tools}>{content}</DispatchComposer>,
-      schedule:!manual&&!parallel&&agentId?timing:undefined,
-      timeLabel:scheduleLater?[chosenDate,scheduleTime].filter(Boolean).join(' '):'立即执行',
+        choices={choices} canAdjust={false} busy={busy} change={pickRoute} tools={tools}>{content}</DispatchComposer>,
       files:extraFiles,attach:files=>{setExtraFiles(files);setError('')},
       existing,blocked:blockReason,message:messages,
       receipt:sent&&<>

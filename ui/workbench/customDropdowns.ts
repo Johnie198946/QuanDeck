@@ -59,8 +59,14 @@ export function installCustomDropdowns() {
     if(!canMeasureSelect || !(target instanceof Element))return;
     const select=target.closest<HTMLElement>(measurableSelect);
     if(!select)return;
-    const {above,below}=menuSpace(select);
-    select.style.setProperty('--qr-picker-room',Math.max(1,above,below)+'px');
+    const space=menuSpace(select);
+    select.style.setProperty('--qr-picker-room',Math.max(1,space.above,space.below)+'px');
+    if(select.closest('.qd-task-agent')){
+      // Only the entry motion needs a hinge. Actual placement stays native.
+      const rows=select.querySelectorAll('option:not([hidden])').length;
+      const height=rows*(matchMedia('(pointer:coarse)').matches?40:32)+12;
+      select.style.setProperty('--qd-agent-edge',menuSide(space,Math.min(355,height))==='above'?'bottom':'top');
+    }
   }
   function position(){
     if(!placement)placement=requestAnimationFrame(()=>{placement=0;for(const item of entries.values())place(item);if(canMeasureSelect)fitNative(document.querySelector('select:open'));});

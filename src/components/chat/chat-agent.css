@@ -1,23 +1,33 @@
-button.qd-chat-agent {
-  display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; vertical-align:middle;
-  gap:3px; padding:4px 5px; border:0; background:transparent; color:var(--qr-muted); cursor:pointer;
-  border-radius:9px; line-height:1; min-height:30px;
+button.qd-chat-agent.is-author {
+  display:inline-flex; align-items:center; justify-content:center; flex:none; vertical-align:middle;
+  padding:0; min-height:0; border:0; background:transparent; color:var(--qr-muted); cursor:pointer;
+  border-radius:50%; line-height:1;
 }
-button.qd-chat-agent.is-author {padding:0; min-height:0; border-radius:50%}
 button.qd-chat-agent:is(:hover,[aria-expanded=true]) {background:var(--qr-hover); box-shadow:0 0 0 3px var(--qr-hover)}
 button.qd-chat-agent:focus-visible {outline:2px solid var(--qr-info); outline-offset:2px}
 button.qd-chat-agent[data-unavailable] {color:var(--qr-danger)}
-div.qd-chat-choices {
-  position:fixed; inset:auto; margin:0; box-sizing:border-box; width:min(238px,calc(100vw - 16px));
-  max-height:min(352px,calc(100dvh - 16px)); overflow-y:auto; padding:5px; border:1px solid var(--qr-line);
-  border-radius:15px; box-shadow:0 8px 32px #1717121c,0 2px 5px #17171208;
-  color:var(--qr-copy); background:var(--qr-surface); text-align:left;
+@container side (max-width:425px) {
+  .qd-writing .composer .composeTools:has(.qd-chat-agent) {gap:2px}
+  .qd-writing .composer .qd-task-agent {min-width:90px}
 }
-div.qd-chat-choices > p {font:400 12px/1.5 var(--qr-studio-font);color:var(--qr-note);margin:0;padding:7px 9px;white-space:normal}
-div.qd-chat-choices > button {
-  display:flex; align-items:center; gap:9px; width:100%; min-height:38px; padding:7px 9px; cursor:pointer;
-  font:400 14px/1.45 var(--qr-studio-font); color:inherit; text-align:left; background:transparent; border:0; border-radius:10px;
+/* Reply avatars keep their author. Their recipient menu mirrors the composer. */
+html[data-workbench=desktop] div.qd-chat-choices {
+  position:fixed;inset:auto;margin:0;box-sizing:border-box;width:max-content;
+  min-width:min(148px,calc(100dvw - 16px));max-width:min(320px,calc(100dvw - 16px));
+  max-height:min(355px,calc(100dvh - 16px));overflow-y:auto;overscroll-behavior:contain;
+  padding:var(--qr-menu-pad);border:1px solid var(--qr-line);
+  border-radius:var(--qr-menu-radius);box-shadow:var(--qr-menu-shadow);
+  color:var(--qr-menu-ink);background:var(--qr-surface);text-align:left;
+  &[data-side=above] {--qd-agent-edge:bottom}
+  &>p {font:400 12px/1.5 var(--qr-menu-font);color:var(--qr-note);margin:0;padding:7px 9px;white-space:normal}
+  &>button {
+    display:flex;align-items:center;justify-content:flex-start;gap:8px;width:100%;
+    min-height:var(--qr-menu-row);padding:5px var(--qr-menu-inset);cursor:pointer;
+    font:400 var(--qr-menu-text)/1.45 var(--qr-menu-font);color:inherit;text-align:left;
+    white-space:normal;overflow-wrap:anywhere;background:transparent;border:0;border-radius:8px;
+  }
+  &>button[aria-checked=true] {background:var(--qr-menu-selected)}
+  &>button:is(:hover,:focus-visible) {background:var(--qr-menu-hover)}
+  &>button:focus-visible {outline:1px solid var(--qr-muted);outline-offset:-2px}
+  &>button span {font-weight:400}
 }
-div.qd-chat-choices > button:is(:hover,:focus-visible) {background:var(--qr-hover);outline:none}
-div.qd-chat-choices > button > span:not(:first-child) {flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-div.qd-chat-choices > button > svg:last-child {margin-left:auto;color:var(--qr-forest)}

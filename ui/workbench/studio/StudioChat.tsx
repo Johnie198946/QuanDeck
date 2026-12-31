@@ -1,5 +1,5 @@
 import {GooglePlaces} from './GooglePlaces';
-import {ChatAgent,useChatConnection} from '../../../src/components/chat/ChatAgent';
+import {ChatAgent,useChatSelection} from '../../../src/components/chat/ChatAgent';
 import {PlaceTime} from './TimeRail';
 import {useFollowing} from '../worknote/FollowContext';
 import {routeLeaders} from '../../../src/data/tripRouteCards';
@@ -463,7 +463,7 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
     ?studio.turns[studio.turns.indexOf(turn)+1]:undefined;
   const answered=next?.direct&&next.question===turn.question&&next.memoryScope===turn.memoryScope&&!!next.result;
   const prepareQuestion=useWorkspaceRequest();
-  const agentConnectionId=useChatConnection();
+  const recipient=useChatSelection(),agentConnectionId=recipient?.connection;
   // Older versions saved both setup and typed discovery as consultations.
   const book=usePageBook();
   const retry=()=>{
@@ -471,7 +471,7 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
       if(!book?.page||book.page.id!==turn.page.id||book.page.version!==turn.page.version){
         notify('请回到原页核对新版后再提问。',true);return;
       }
-      void book.ask(turn.question,{agentConnectionId,channel:turn.channel,media:turn.media}).catch(book.fail);
+      void book.ask(turn.question,{agentConnectionId,agentAutomatic:recipient?.reset,channel:turn.channel,media:turn.media}).catch(book.fail);
       return;
     }
     if(turn.impact){void side?.check.run();return}
@@ -653,7 +653,7 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
   const pasted=useNotePaste(field,s=>notify(s,true));
   const reference=side?.reference;
   const prepareQuestion=useWorkspaceRequest();
-  const agentConnectionId=useChatConnection();
+  const recipient=useChatSelection(),agentConnectionId=recipient?.connection;
   const following=useFollowing();
   const conversation=useMemo(()=>scheduleConversation(studio,scheduleBinding),[studio,scheduleBinding]);
   const {auto,route,purpose,reuse,follow}=studioInput(text,{studio:conversation,selected:channel,images:!quote&&!reference?pasted.draft?.images:undefined,direct});
@@ -688,7 +688,7 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
       const prior=!pasted.has&&!channel?failedNoteTurn(conversation,q):undefined;
       const retry=prior?.page?.id===book.page?.id&&prior?.page?prior:undefined;
       latest();side?.chat();
-      void book.ask(retry?.question??q,{agentConnectionId,channel:retry?.channel??channel,
+      void book.ask(retry?.question??q,{agentConnectionId,agentAutomatic:recipient?.reset,channel:retry?.channel??channel,
         continuation:retry?{turnId:retry.id,text:q}:undefined,paste:pasted.draft,media:retry?.media,
         onSaved:()=>{clearSent();pasted.clear();pick(undefined)}}).catch(book.fail);
       return;
@@ -750,7 +750,7 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
     }catch(error){notify(message(error),true);return}
     const sources=currentTrip?undefined:writingSources(api,text,projectId);
     const plain=!scheduleBinding&&onlyText&&!channel&&!workspace&&!sources&&!needsGuidance(q)&&plainStudioChat(q,studio,route);
-    if(plain&&!agentConnectionId)return replyDirect();
+    if(plain&&!agentConnectionId&&!recipient?.reset)return replyDirect();
     const content=[quote&&'引用正文「'+quote+'」',q].filter(Boolean).join('\n');
     if(content.length>6000){notify('引用和问题合计请控制在 6000 字以内。',true);return}
     latest();

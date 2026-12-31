@@ -4,7 +4,6 @@ import {discussionStage} from './requestRouting';
 import {tripInputs} from './projections/tripInputs';
 import {studioMethodPlan} from './requestMethods';
 import {checkPhotoSet} from './photoUpload';
-import {verifyPreparedSource} from './notePreparation';
 import {applyConnections,type ConnectionEdit} from './projections/noteConnections';
 import {draftPlace,finishCapturedPlace,keepCapturedPlace,keepPlace,noteLimit,reconcilePlaces,type PlaceDraft} from './tripEdits';
 import {postPlace,type PlaceClip} from './tripPlaceCapture';
@@ -438,17 +437,13 @@ function changeMembership(note:KnowledgeNote,s:Studio,work?:Membership){
   if(initial&&s.kind==='note')stampPaper(s.work,readPaper(note),note.revision);
   if(s.kind==='travel'&&(work.owner||work.refs.length))settleProposal(s,work);
 }
-export function stageIntake(note:KnowledgeNote,intake:NonNullable<WorkInfo['intake']>,refs:WorkInfo['refs'],prepared=false){
+export function stageIntake(note:KnowledgeNote,intake:NonNullable<WorkInfo['intake']>,refs:WorkInfo['refs']){
   const batch=intake.pending!;
   return editStudio(note.id,(current,s)=>{
     if(current.revision!==note.revision||s.kind!=='note'||studioJob(note.id)||s.work?.pending||
        s.work?.intake&&!s.work.intake.pending||JSON.stringify(note.studio?.work?.intake)!==JSON.stringify(s.work?.intake))
       throw Error('笔记或工作安排已有变化，请重新打开核对。');
     if(s.work?.production?.approval?.marks.length)throw Error('请先处理成品批注。');
-    if(prepared){
-      verifyPreparedSource(current,note.revision,batch.request,scopeKey(note.studio?.work?.owner),note.taskPreparation?.goal||'');
-      if(JSON.stringify(s.work?.refs??[])!==JSON.stringify(refs))throw Error('参考项目已变化，请重新选择材料。');
-    }
     if(batch.newGroup)intake.unboundTurns=s.work?.intake?.unboundTurns??s.turns.filter(t=>!t.memoryOmitted&&!turnScope(t,s)).map(t=>t.id);
     changeMembership(note,s,{owner:{project:batch.project,sub:batch.sub},refs});
     if(s.work?.intake&&!s.work.intake.pending)throw Error('这篇笔记在所属项目已有分工，请先查看原任务。');
@@ -1197,6 +1192,7 @@ export function openIdeaAlbum(noteId:string,place:StudioPlace,coverSignal?:Abort
 // Requests live outside React so switching tabs, opening another note and Activity
 // remounts can never submit a second run or deliver to the selected note by mistake.
 export interface StudioSubmission {
+  agentAutomatic?:true;
   page?:StudioTurn['page'];
   calendar?:{binding:ScheduleBinding;projects:import('./types').Snapshot[]};
   agentConnectionId?:string;
@@ -1332,7 +1328,7 @@ async function runStudioTurn(note:KnowledgeNote,mode:StudioMode,question:string,
     basedOnPlan:mode==='plan'||mode==='ideas'||submission?.bookingFor||operation?note.projectTripPlan?.revision??0:undefined,
     basedOnBrief:['plan','ideas','flights','consult'].includes(mode)||submission?.updateView?note.studio?.briefRevision||0:undefined});
   const agentConnectionId=submission?.agentConnectionId;
-  const initial:StudioTurn={id:requestId,...submission?.page&&{page:submission.page},...agentConnectionId&&{agentConnectionId},...submission?.continuation&&{continuation:submission.continuation},...replyTo&&{replyTo},...impact&&{impact:{revision:note.revision,stamp:impact.stamp,from:impact.from,through:impact.through},memoryOmitted:true},...original&&{originalId:original.id},...direct&&{direct:true},
+  const initial:StudioTurn={id:requestId,...submission?.agentAutomatic&&!agentConnectionId&&{agentAutomatic:true},...submission?.page&&{page:submission.page},...agentConnectionId&&{agentConnectionId},...submission?.continuation&&{continuation:submission.continuation},...replyTo&&{replyTo},...impact&&{impact:{revision:note.revision,stamp:impact.stamp,from:impact.from,through:impact.through},memoryOmitted:true},...original&&{originalId:original.id},...direct&&{direct:true},
     ...note.studio?.kind==='travel'&&submission?.updateView&&{updateView:submission.updateView},
     ...binding&&{scheduleStamp:binding.stamp},
     ...(binding||note.studio?.kind==='note')&&{memoryScope:scopeKey(binding?.scope??note.studio?.work?.owner),
@@ -1433,6 +1429,7 @@ async function runStudioTurn(note:KnowledgeNote,mode:StudioMode,question:string,
           const prior=s.turns.at(-1);
           if(!prior||prior.question!==user||!resumablePlan(current,resume))throw Error('行程已变化，请核对后再排。');
           prior.agentConnectionId=agentConnectionId;
+          prior.agentAutomatic=initial.agentAutomatic;
           delete prior.stopped;
           delete prior.error;
           // The interrupted attempt's offsets exclude this resumed segment.
