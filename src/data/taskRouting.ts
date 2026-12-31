@@ -37,7 +37,7 @@ export function taskObjective(task:Task,fields=task.brief) {
   const notes=task.inputs?.some(row=>!!row.noteSource);
   const primary=notes ? task.noteWork?.instruction || selectedNoteGoal(task) : taskRequestTitle(task);
   const input=(task.inputs??[]).filter(row=>!row.noteSource && !row.annotationSource && !row.continuation &&
-    !row.autoReviewCheckpointId && !row.materialRefs?.length && !row.blockedSessionId).map(row=>row.text);
+    !row.autoReviewCheckpointId && !row.materialRefs?.length && !row.resultReference && !row.blockedSessionId).map(row=>row.text);
   return [...new Set([primary,fields?.plan,fields?.deliverable,...input].filter((v):v is string=>!!v?.trim()))].join('\n');
 }
 

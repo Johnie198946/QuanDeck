@@ -104,7 +104,7 @@ function Team({snapshot,task,view,renderReply,related,history,initialMemberId}:P
   const pending=useRef(false);
   const closed=!!(task.manualClosure || task.completion || snapshot.collaboration?.tasks[task.id]?.archived);
   const frozen=!!group.merge || closed;
-  const missing=rows.filter(row=>omitted.includes(row.member.id)).map(row=>row.name).join('、');
+  const missing=rows.filter(row=>(group.merge?.pending??omitted).includes(row.member.id)).map(row=>row.name).join('、');
   const execute=async(command:()=>Promise<CommandResult>|undefined)=>{
     if(pending.current || closed)return;
     pending.current=true;
@@ -134,13 +134,15 @@ function Team({snapshot,task,view,renderReply,related,history,initialMemberId}:P
       !Object.keys(rt?.requests??{}).length&&!rt?.controlPending&&['paused','cancelled','failed'].includes(session.status)
       ?taskRecipient(snapshot,available,member.agentId,chosen??'',choose):undefined;
     const step=session && live && !round && session.status==='running' && !rt.request ? currentSessionProgress(session) : undefined;
-    const tone=round?'done':retryable||unknown||rt?.request||session?.status==='paused'?'attention':'running';
+    const verdict=latestAssessment(group,member.id);
+    const grade=verdict?.source.sessionId===member.sessionId ? verdict.verdict : undefined;
+    const tone=grade && grade!=='full'?'attention':round?'done':retryable||unknown||rt?.request||session?.status==='paused'?'attention':'running';
     return <section key={member.sessionId} className="qd-parallel-member" aria-label={'分工 '+(i+1)+' · '+name}>
       {selection===i && <div className="qd-member-record">
         <header>
           <span className="qd-parallel-logo">{agent && <ChatAgent author={name} recipient={picker}><AgentLogo agent={agent} tool={rt?.connection.tool} size={25}/></ChatAgent>}</span>
           <strong className="qd-member-name">{name} <small>分工 {i+1}{master && <> · 第 {member.round??1} / {NODE_ROUNDS} 轮</>}</small></strong>
-          <span data-tone={tone} className="qd-parallel-state">{round?<Icon name="check-circle" size={15}/>:<i/>}{label}</span>
+          <span data-tone={tone} className="qd-parallel-state">{tone==='done'?<Icon name="check-circle" size={15}/>:<i/>}{grade?verdictLabels[grade]:label}</span>
           <button className="qd-parallel-action" type="button" aria-label="收起分工记录" onClick={()=>select(undefined)}><Icon name="close" size={16}/></button>
         </header>
         <div className="qd-member-about">
@@ -199,7 +201,7 @@ function Team({snapshot,task,view,renderReply,related,history,initialMemberId}:P
       !source && quotaExhausted(session)?'额度不足':active && member.revision?'整改中':label;
     return {key:member.id,agentId:member.agentId,name,lead:member.id===lead?.member.id,
       assignment:member.instruction,...(active && !source ? currentSessionProgress(session) : {}),
-      state:source?'ready':blocked?'blocked':active?'running':'waiting',
+      state:assessment?.source.sessionId===member.sessionId && assessment.verdict!=='full'?'blocked':source?'ready':blocked?'blocked':active?'running':'waiting',
       caption:master?'第 '+(member.round??1)+' 轮 · '+caption:caption};
   });
   const collecting=!!merge && !closed && merge.dispatchPhase==='acknowledged' &&
@@ -216,14 +218,14 @@ function Team({snapshot,task,view,renderReply,related,history,initialMemberId}:P
       {notice && <span><Icon name="merge" size={15}/>{notice}</span>}
       {!!group.merge?.overlaps?.length && <span>已对照 {group.merge.overlaps.length} 处同名文件</span>}
     </div>}
-    {group.merge && missing && <p>{missing} 未返回有效结果，已交由主 Agent 处理。</p>}
+    {group.merge && missing && <p>{missing} 的分工仍有缺口，已交由主 Agent 处理。</p>}
     {!initialMemberId && members}
     {milestones.length>0 && <Milestones events={milestones}/>}
     {memory}
   </>;
   const attention=group.attention?.stamp===stamp && group.attention.message;
   return <section className="qd-parallel qd-parallel-progress" data-member-first={!!initialMemberId||undefined} aria-label="并行分工进展">
-    {frozen&&!collecting?<details className="qd-parallel-history" open={expanded} onToggle={e=>expand(e.currentTarget.open)}><summary>
+    {frozen&&!collecting&&(!master?.issue||master.delivered||closed)?<details className="qd-parallel-history" open={expanded} onToggle={e=>expand(e.currentTarget.open)}><summary>
       <span className="qd-parallel-logos">{rows.filter((row,i)=>rows.findIndex(r=>r.member.agentId===row.member.agentId)===i).map(({member})=>{
         const agent=snapshot.agents.find(a=>a.id===member.agentId);
         return agent && <AgentLogo agent={agent} size={18} key={member.id}/>;

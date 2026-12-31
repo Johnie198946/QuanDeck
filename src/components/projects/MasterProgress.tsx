@@ -22,6 +22,11 @@ export function MasterProgress({snapshot,task,details}:Props & {details?:RefObje
   const name=snapshot.agents.find(a=>a.id===master.agentId)?.name||master.agentId;
   const session=snapshot.sessions[master.sessionId];
   const active=!task.completion&&!task.manualClosure&&!snapshot.collaboration?.tasks[task.id]?.archived;
+  const retry=session.dispatchPhase==='rejected' && session.runtime?.stoppedConfirmed && !session.source?.sessionId;
+  const verify=session.dispatchPhase==='unknown' || master.uncertain;
+  const problem=error||board.issue;
+  const ready=session.status==='waiting_reply'||session.status==='paused'&&session.runtime?.stoppedConfirmed&&
+    session.runtime.reviewWaitInterrupted||master.interrupted&&(session.status==='paused'||session.status==='failed');
   const act=async(stop=false)=>{
     if(pending.current)return;
     pending.current=true;
@@ -30,7 +35,8 @@ export function MasterProgress({snapshot,task,details}:Props & {details?:RefObje
     try {
       const runtime=api as Partial<RuntimeCommands>;
       const result=stop ? await runtime.controlSession?.(master.sessionId,'cancel') :
-        await runtime.runParallelTask?.(snapshot.project.id,task.id,
+        retry?await api.retryDispatch(session.id):session.dispatchPhase==='unknown'?await api.reconcile(session.id):
+        master.uncertain?await runtime.syncRuntime?.():await runtime.runParallelTask?.(snapshot.project.id,task.id,
         {kind:'continue',groupId:master.groupId,turn:master.turn});
       await refreshProjects();
       confirm(false);
@@ -50,19 +56,21 @@ export function MasterProgress({snapshot,task,details}:Props & {details?:RefObje
       </>:<p>主 Agent 先核对原始要求、方法和验收标准，再决定分工。</p>}
       {reviews?.map((review,i)=><p key={review.turn}><strong>第 {i+1} 次整体评估</strong>　{review.overall}</p>)}
       {board.gaps?.map((gap,i)=><p key={i}><strong>主 Agent 接手</strong>　{gap}</p>)}
-      {active && !master.delivered && !master.stopped && master.phase!=='delivery' && session.runtime?.runId && <div className="qf-advice">
+      {active && !master.delivered && !master.stopped && session.dispatchPhase==='acknowledged' && session.runtime?.runId && <div className="qf-advice">
         {confirmStop?<><span>停止主会话和全部分工，保留已收到的结果。</span>
         <button type="button" disabled={busy} className="qd-parallel-action" onClick={()=>confirm(false)}>返回</button>
         <button type="button" disabled={busy} className="qd-parallel-action" onClick={()=>void act(true)}>确认停止</button></>:
         <button type="button" disabled={busy} className="qd-parallel-action" onClick={()=>confirm(true)}>{master.halted?'重新核对停止状态':'停止全部'}</button>}
       </div>}
     </details>
-    {active && (master.issue||error) && <div className="qd-member-recovery">
-      <span role="alert">{error||master.issue}</span>
-      {!master.halted && master.issue && !master.uncertain && session.status==='waiting_reply' && !session.runtime?.request &&
-        <button type="button" className="qd-parallel-action" disabled={busy} onClick={()=>void act()}>在原会话继续</button>}
+    {active && problem && <div className="qd-member-recovery">
+      <span role="alert">{problem}</span>
+      {!master.halted && (retry||verify||master.issue && ready && !session.runtime?.request) &&
+        <button type="button" className="qd-parallel-action" disabled={busy} onClick={()=>void act()}>
+          {retry?'重新发送给主 Agent':verify?'核对受理状态':'在原会话继续'}
+        </button>}
     </div>}
-    {active && master.phase!=='delivery' && <ActivityReply session={session} snapshot={snapshot} projectDialog requestsOnly
+    {active && !master.delivered && (master.phase!=='delivery'||!task.parallel||master.issue) && <ActivityReply session={session} snapshot={snapshot} projectDialog requestsOnly
       onOpen={()=>openSourceSession(session.id)}/>}
   </div>;
 }
@@ -76,8 +84,14 @@ function kept(snapshot:Snapshot,assessment:Assessment) {
 }
 
 export function NodeReviews({snapshot,task,memberId}:Props & {memberId:string}) {
-  const reviews=task.parallel?.reviews?.flatMap(r=>r.assessments.filter(a=>a.source.memberId===memberId));
+  const reviews=task.parallel?.reviews?.flatMap(r=>[
+    ...r.assessments.filter(a=>a.source.memberId===memberId),...(r.missing??[]).filter(a=>a.memberId===memberId),
+  ]);
   return <>{reviews?.map(a=>{
+    if(!('source' in a))return <div className="qd-node-review" key={a.sessionId}>
+      <p><strong>第 {a.round} 轮 · {a.reason}</strong>　{a.targetId?'重新派给 '+(snapshot.agents.find(row=>row.id===a.targetId)?.name||a.targetId):'主 Agent 接手'}</p>
+      {a.instruction && <p>{a.instruction}</p>}
+    </div>;
     const parts=kept(snapshot,a);
     return <div className="qd-node-review" key={a.source.sessionId}>
       <p><strong>第 {a.round} 轮 · {verdictLabels[a.verdict]}</strong>　{a.reason}</p>

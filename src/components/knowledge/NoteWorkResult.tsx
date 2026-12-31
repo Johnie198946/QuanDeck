@@ -142,8 +142,9 @@ function WorkBody({row,editHost}:{row?:NoteWorkRow;editHost?:HTMLElement|null}){
       <ul>{inputs.map(input=><li key={input.version}>{input.text}</li>)}</ul>
     </details>}
     {answer&&<SavedAnswerStatus connection={answer.agentConnectionId} durationMs={answer.generationDurationMs}/>}
-    {latest&&receipt?.replyTurn?.sessionId===task?.parallel?.merge?.sessionId&&!!task?.parallel?.merge?.omitted.length&&
-      <small>汇总时有 {task.parallel.merge.omitted.length} 份分工未返回。</small>}
+    {latest&&receipt?.replyTurn?.sessionId===task?.parallel?.merge?.sessionId&&!!task?.parallel?.merge&&
+      !!(task.parallel.merge.pending??task.parallel.merge.omitted).length&&
+      <small>汇总时有 {(task.parallel.merge.pending??task.parallel.merge.omitted).length} 份分工需主 Agent 补充核对。</small>}
     <div className="qn-work-text" ref={content} data-work-turn={turn.id} data-work-note={noteId}
       data-clip-note={clip?noteId:undefined} data-clip-receipt={clip?.id}
       data-clip-project={clip?.projectId} data-clip-task={clip?.taskId}>

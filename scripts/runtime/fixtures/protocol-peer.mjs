@@ -51,6 +51,35 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
   send({id:m.id,result:tool==='dsh'?{messageId:'receipt'}:{turn:{id:'turn1'}}});
   if(tool==='dsh')notify('session.status',{sessionId:session,status:'running'});
   else {notify('turn/started',{threadId:session,turn:{id:'turn1'}});notify('thread/tokenUsage/updated',{threadId:session,tokenUsage:{total:{totalTokens:scenario==='revision-usage' ? Number(prompt.match(/usage=(\d+)/)?.[1]) : 25}}});notify('turn/plan/updated',{threadId:session,plan:[{step:'验证',status:'completed'},{step:'输出',status:'inProgress'}]});}
+  if(prompt.includes('pause-master-test'))return;
+  if(tool==='codex' && prompt.includes('terminal-master-test')){
+    notify('turn/completed',{threadId:session,turn:{id:'turn1',status:prompt.includes('failed')?'failed':'interrupted'}});
+    return;
+  }
+  if(scenario==='master-dispatch'){
+   const packets=prompt.split('\n').flatMap(line=>{try{return [JSON.parse(line)]}catch{return []}});
+   const plan=packets.find(p=>p.roster),node=packets.find(p=>p.主责指令);
+   const review=packets.find(p=>p.待评),delivery=packets.find(p=>p.多轮保留);
+   const turn=packets.find(p=>p.turn)?.turn;
+   let text;
+   if(plan)text=JSON.stringify({turn,objective:'核实会场',actions:'各查一项',method:'逐条核对凭据',
+     criteria:['有价格和容量'],overlap:'复核是否为同一场地',assignments:plan.roster.filter(r=>r.assigned).map(r=>({
+       agent:r.key,instruction:r.assigned,boundary:'只核对本项',quote:plan.goal.slice(0,25)}))});
+   else if(node)text=node.轮次===2?'新含税价三千二百':node.主责指令.includes('容量')?'会场六十席':'场租三千，旧税价九千';
+   else if(review)text=JSON.stringify({turn,overall:'已对照同一场地',assessments:review.待评.map(row=>
+     row.reply.includes('旧税价')?{source:row.source,verdict:'partial',reason:'旧税价有误',keep:['场租三千'],correction:'重新核对税价'}:
+       {source:row.source,verdict:'full',reason:'已核对',keep:[],correction:''})});
+   else if(delivery)text=delivery.多轮保留.flatMap(row=>row.保留).join('，');
+   else text='协议内容缺失';
+   if(tool==='dsh'){
+    notify('session.event',{sessionId:session,event:{id:randomUUID(),type:'assistant/message',data:{message:{content:[{type:'text',text}]}}}});
+    notify('session.event',{sessionId:session,event:{id:randomUUID(),type:'turn/end',data:{reason:{kind:'completed'}}}});
+   }else{
+    notify('item/completed',{threadId:session,item:{id:randomUUID(),type:'agentMessage',text}});
+    notify('turn/completed',{threadId:session,turn:{id:'turn1',status:'completed'}});
+   }
+   return;
+  }
   if(prompt==='stream-public-reply'){
    const owner={threadId:session,turnId:'turn1',itemId:'answer'};
    notify('item/started',{...owner,item:{type:'webSearch',query:'private query'}});

@@ -55,6 +55,9 @@ export interface RuntimeEvent {
   turnCompleted?: boolean;
   referenceCorrectionAck?:string;
   reviewWaitInterrupted?:boolean;
+  executionInterrupted?:boolean;
+  /** Provider ended this turn unsuccessfully. The adapter may still be open. */
+  turnInterrupted?:boolean;
   /** Driver acknowledgement only; terminal display status is not stop evidence. */
   stoppedConfirmed?: boolean;
   reason?: string; error?: string; requestResolved?: string;
@@ -119,7 +122,7 @@ export interface RuntimeExecutionMeta {
   /** A confirmed final turn retires this disposable node once the driver has stopped. */
   node?:{memberId:string;round:number};
   nodeFinished?:string;
-  nodeStopReason?:'failed'|'empty'|'cancelled';
+  nodeStopReason?:'failed'|'empty'|'cancelled'|'interrupted';
   nodeReleased?:boolean;
   nodeReleaseError?:string;
   parallelGroupId?:string;

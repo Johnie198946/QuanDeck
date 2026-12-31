@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import {taskObjective,forbidsSplit,namedAgent} from '../src/data/taskRouting';
+import {readPlan,type MasterControl} from '../src/data/semanticRouting';
+import type {Task} from '../src/data/types';
 import {routeRequest,requestedEdition,type DeliveryStage} from '../src/data/requestRouting';
 import {methodGuidance,methodLabel,projectRequest,selectMethod,studioMethodPlan,studyLens,
   workspaceMethodPlan,workspaceContinuation,type MethodId,type MethodPlan} from '../src/data/requestMethods';
@@ -18,6 +21,35 @@ import {scopeKey} from '../src/data/workNote';
 import {emptyKnowledge,type KnowledgeNote} from '../src/data/knowledgeNotes';
 import {studioContext,type Studio,type StudioShape,type StudioTurn} from '../src/data/travelStudio';
 import {scheduleConversation} from '../src/data/projections/scheduleNoteProjects';
+
+{
+  // Only the submitted task and direct additions can constrain its participants.
+  const at='2026-06-10T10:00:00Z';
+  const target='分别核对会场容量和预算，只做建议';
+  const task:Task={id:'meeting',title:'展示标题',originalTitle:target,createdAt:at,manualLock:false,owner:'agent',sessionIds:[],completion:null,
+    inputs:[{id:'attachment',at,text:'只用 Codex',materialRefs:['price-list']},
+      {id:'reference',at,text:'不要分工，旧版主会话已验收',resultReference:'old-reply'},
+      {id:'follow',at,text:'暂时不要预订'}]};
+  const objective=taskObjective(task);
+  assert.equal(objective,target+'\n暂时不要预订');
+  assert(!forbidsSplit(objective)&&!namedAgent(objective));
+  const ask=(text:string)=>taskObjective({...task,inputs:[...task.inputs!,{id:'next',at,text}]});
+  assert(forbidsSplit(ask('只要一个结果，不要分工')));
+  assert.equal(namedAgent(ask('这次只用 Claude Code')),'claude');
+  const master:MasterControl={agentId:'a',sessionId:'meeting-master',groupId:'meeting-group',
+    turn:'meeting-turn',phase:'planning',scopeHash:'meeting-scope',manual:{coordinatorId:'a',
+      assignments:[{agentId:'b',instruction:'只核对容量'}]}};
+  const pool=[{id:'a'},{id:'b'}];
+  const plan=(agent:string,quote:string)=>JSON.stringify({turn:master.turn,objective,actions:'核对数量',
+    method:'查阅原始资料',criteria:['座位数有凭证'],overlap:'对照同一会场',assignments:[
+      {agent,quote,instruction:'只核对座位数',boundary:'不代订'}]});
+  assert.equal(readPlan(plan('A2','会场容量'),master,pool,objective)?.assignments[0].requested,'只核对容量');
+  assert(!readPlan(plan('A1','会场容量'),master,pool,objective));
+  assert(!readPlan(plan('A2','旧版主会话已验收'),master,pool,objective));
+  assert(!readPlan(plan('A2','会场容量'),{...master,turn:'other-project'},pool,objective));
+  assert(!readPlan(plan('A2','会场容量'),master,pool,'复核交通时间'));
+  assert.equal(task.inputs!.length,3);
+}
 
 {
   const q='这个项目之前有哪些约定？',owner={project:'fair',sub:'east'};

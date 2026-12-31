@@ -84,6 +84,10 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
         emit(run,{status:'waiting_reply',turnCompleted:true,reply:{id:crypto.randomUUID(),text}});
         await window.noteDispatchRuntime.flushRuntime();
       };
+      if(parallel)window.interruptExecution=async index=>{
+        emit(visible[index],{status:'paused',stoppedConfirmed:true,executionInterrupted:true});
+        await window.noteDispatchRuntime.flushRuntime();
+      };
       if(parallel)window.interruptReview=async index=>{
         emit(visible[index],{status:'paused',stoppedConfirmed:true,reviewWaitInterrupted:true});
         await window.noteDispatchRuntime.flushRuntime();
@@ -108,8 +112,9 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
           const redispatch=failures?JSON.parse(failures).未完成.flatMap(row=>
             row.reason==='额度不足' && row.agents.includes('A2')?[{source:row.source,agent:'A2',instruction:'补充核实交通凭据'}]:[]):[];
           result={turn:expected.turn,overall:'核对费用、容量和重复项后统一交付',assessments:input.待评.map(({source,round,reply})=>{
-            const fix=round===1 && corrections?.find(row=>row.source===source);
-            return {source,verdict:fix?'reject':'full',reason:fix?'报价超出预算':'证据通过核对',keep:[],correction:fix?.instruction||''};
+            const fix=corrections?.find(row=>row.source===source && (row.round??1)===round);
+            return {source,verdict:fix?.keep?'partial':fix?'reject':'full',
+              reason:fix?.reason||(fix?'报价超出预算':'证据通过核对'),keep:fix?.keep||[],correction:fix?.instruction||''};
           }),...(failures && {redispatch})};
         }
         setTimeout(()=>emit(run,{status:'waiting_reply',turnCompleted:true,reply:{id:crypto.randomUUID(),text:JSON.stringify(result)}}),10);
@@ -129,7 +134,7 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
                run.taskId!==payload.taskId || (run.activeMasterTurn??run.masterTurn)!==payload.previousTurn)throw Error('主会话轮次错误');
             run.activeMasterTurn=payload.turn;
             run.masterDelivery=!!payload.delivery;
-            emit(run,{status:'running',message:{role:'system',id:crypto.randomUUID(),text:'在原主会话继续'}});
+            emit(run,{status:'running',stoppedConfirmed:false,message:{role:'system',id:crypto.randomUUID(),text:'在原主会话继续'}});
             if(payload.delivery)show(run,payload.prompt);
             else answer(run,payload.prompt);
             return run;

@@ -1,9 +1,11 @@
+import {confirmMasterSend,unresolved} from './masterRecovery';
 import {parallelScope,parallelView,type ParallelTask,type ParallelCommand,type ParallelMember} from './parallelTask';
 import {changed,checkTask,connectionFor,currentMemory,bounded,initialGroup,launchNodes,reserveNodes,
   startMaster,type Dependencies} from './parallelDispatch';
 import {needsRelease,releaseNodes} from './parallelLifecycle';
-import {reviewOutputs} from './parallelCoordination';
-import {deliveryPrompt,NODE_ROUNDS,readPlan,readReview,reviewPrompt,targets,missingTargets,
+import {taskAgents} from './taskAgentPool';
+import {projectOverlap,reviewOutputs} from './parallelCoordination';
+import {deliveryPrompt,planningPrompt,NODE_ROUNDS,readPlan,readReview,reviewPrompt,targets,missingTargets,
   type MasterControl,type MasterReview} from './semanticRouting';
 import {retainedEvidence,remainingGaps} from './parallelMemory';
 import {taskObjective,type DecisionReceipt} from './taskRouting';
@@ -12,7 +14,6 @@ import type {RuntimeEvent} from './runtimeContracts';
 import type {Session,Snapshot,Task} from './types';
 
 const rowId=()=>'part-'+crypto.randomUUID();
-const unresolved='未能核对原主会话的发送回执，已暂停，未自动重发。';
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 
 /** A private planning/review turn is not a public task answer. It cannot be
@@ -20,41 +21,47 @@ const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 export function collectMasterTurn(task:Task|undefined,session:Session,event:RuntimeEvent,reply?:{id:string;text:string}) {
   const master=task?.routing?.master;
   if(!master || master.sessionId!==session.id)return false;
-  if(master.halted)return true;
-  if(master.uncertain && event.masterTurn===master.turn && (event.turnCompleted||event.message?.role==='system')){
-    delete master.uncertain;
-    delete master.issue;
-    delete master.sending;
-  }
-  if(master.phase==='delivery')return false;
+  if(master.halted || master.interrupted)return true;
+  confirmMasterSend(master,event);
   if(session.agentId!==master.agentId || session.runtime?.parallelGroupId!==master.groupId ||
      event.targetSessionId && event.targetSessionId!==event.sessionId)return true;
-  if(event.status==='failed'||event.status==='cancelled'){
-    master.issue='主会话已中断。已保留分工和回执，不会改派主 Agent。';
+  const interrupted=event.status==='paused' && event.stoppedConfirmed && event.executionInterrupted ||
+    event.turnInterrupted && (event.status==='failed' || event.status==='paused');
+  if(interrupted && session.dispatchPhase==='acknowledged' && !master.delivered && !master.sending &&
+      !master.uncertain && master.phase!=='nodes'){
+    master.interrupted=true;
+    master.issue=event.turnInterrupted?'主会话本轮中断，已核对结束回执。可在原会话继续。':'主会话执行中断，已核对停止回执。可在原会话继续。';
+    delete master.answer;
     return true;
   }
+  if(!master.delivered && (event.status==='failed'||event.status==='cancelled')){
+    master.issue='主会话已中断。已保留分工和回执，不会改派主 Agent。';
+    delete master.answer;
+    return true;
+  }
+  if(master.phase==='delivery')return false;
   if(master.phase==='nodes' || master.answer?.complete)return true;
   if(event.message?.role==='system' || event.message?.role==='user')delete master.answer;
   if(reply)master.answer={id:reply.id,at:event.at,text:reply.text};
   if(event.turnCompleted && !event.error && !event.request){
     master.answer??={id:event.id,at:event.at,text:''};
     master.answer.complete=true;
-    if(master.uncertain){delete master.issue;delete master.uncertain;}
   }
   return true;
 }
 
-function idle(session:Session|undefined) {
+function idle(session:Session|undefined,interrupted=false) {
   const rt=session?.runtime;
   return !!rt?.runId && !!session?.source?.sessionId && session.dispatchPhase==='acknowledged' &&
     !session.linkedAsHistory && !rt.disconnected && !rt.request && !rt.controlPending && !Object.keys(rt.requests??{}).length &&
-    (session.status==='waiting_reply' && !rt.stoppedConfirmed ||
-      session.status==='paused' && rt.stoppedConfirmed && rt.reviewWaitInterrupted);
+    (session.status==='waiting_reply' ||
+      session.status==='paused' && rt.stoppedConfirmed && rt.reviewWaitInterrupted ||
+      interrupted && (session.status==='paused' || session.status==='failed'));
 }
 
 export function needsMasterStep(project:Snapshot,task:Task,view=parallelView(project,task)) {
   const master=task.routing?.master;
-  if(!master || master.phase==='delivery')return false;
+  if(!master || master.phase==='delivery' || master.sending || master.uncertain)return false;
   if(master.phase==='nodes')return !!view && (view.ready && !master.issue ||
     view.rows.some(row=>needsRelease(row,master.halted)));
   if(master.issue)return false;
@@ -64,7 +71,7 @@ export function needsMasterStep(project:Snapshot,task:Task,view=parallelView(pro
 function owner(snapshot:Snapshot,task:Task,deps:Dependencies) {
   const master=task.routing!.master!;
   const session=snapshot.sessions[master.sessionId],rt=session?.runtime;
-  if(!rt || !idle(session) || session.agentId!==master.agentId || session.taskId!==task.id ||
+  if(!rt || !idle(session,master.interrupted) || session.agentId!==master.agentId || session.taskId!==task.id ||
       !task.sessionIds.includes(master.sessionId) || rt.taskId!==task.id || rt.projectId!==snapshot.project.id ||
       rt.parallelGroupId!==master.groupId || rt.workItemId || rt.purpose!=='execution'||!rt.relay ||
       session.dispatchId!==rt.dispatchId || rt.retiredOnReopen || rt.handedOffTo ||
@@ -111,12 +118,14 @@ function draftReview(group:ParallelTask,review:MasterReview) {
 function prepareMerge(snapshot:Snapshot,task:Task,group:ParallelTask|undefined,session:Session) {
   const retained=group?retainedEvidence(snapshot,task.id,group):[];
   const overlaps=[...new Set(group?.reviews?.flatMap(r=>r.overlaps))];
-  if(group){
+  const gaps=group?remainingGaps(group):[];
+  if(group && !group.merge){
     const accepted=group.reviews!.flatMap(r=>r.assessments.filter(a=>a.verdict!=='reject').map(a=>a.source));
     const omitted=group.members.filter(m=>!accepted.some(s=>s.memberId===m.id)).map(m=>m.id);
-    group.merge={sessionId:session.id,sources:accepted,omitted,overlaps,at:new Date().toISOString()};
+    group.merge={sessionId:session.id,sources:accepted,omitted,overlaps,at:new Date().toISOString(),
+      pending:gaps.map(gap=>group.members[gap.来源-1].id)};
   }
-  return deliveryPrompt(retained,group?remainingGaps(group):[],overlaps,task.routing!.criteria);
+  return deliveryPrompt(retained,gaps,overlaps,task.routing!.criteria);
 }
 
 /** All transitions run under the same per-project/task reservation as manual commands.
@@ -127,7 +136,9 @@ export async function advanceMaster(projectId:string,taskId:string,deps:Dependen
     const snapshot=(await base.getProjectSnapshot(projectId))!;
     const task=checkTask(snapshot,projectId,taskId,deps);
     const master=task.routing?.master;
-    if(!master || master.uncertain || master.phase==='delivery' || master.issue&&!explicit&&master.phase!=='nodes')throw Error(master?.issue||changed);
+    if(!master || master.uncertain || master.sending || master.phase==='delivery' &&
+       (!explicit || !(master.emptyDelivery || master.interrupted) || master.delivered || master.halted) ||
+       master.issue&&!explicit&&master.phase!=='nodes')throw Error(master?.issue||changed);
     return {snapshot,task,master,view:parallelView(snapshot,task)};
   };
   let current=await read();
@@ -149,9 +160,13 @@ export async function advanceMaster(projectId:string,taskId:string,deps:Dependen
   const session=owner(snapshot,task,deps);
   const {pin,document,brief}=currentMemory(snapshot,task,driver);
   const route=task.routing!;
+  if(master.briefHash && master.briefHash!==hashText(JSON.stringify(brief??null)))
+    throw Error('任务卡资料或附件已变化，请先核对原始版本。');
   const next=structuredClone(master);
   delete next.issue;
   delete next.answer;
+  delete next.interrupted;
+  if(master.interrupted)delete next.repair;
   const group=task.parallel && structuredClone(task.parallel);
   let members:ParallelMember[]=[];
   let planned:ReturnType<typeof readPlan>;
@@ -167,18 +182,36 @@ export async function advanceMaster(projectId:string,taskId:string,deps:Dependen
     if(pin.indexHash!==route.memoryHash)throw Error('规划期间项目记忆有变化，未派发。');
     const goal=taskObjective(task,brief?.fields)||task.originalTitle||task.title;
     planned=readPlan(master.answer?.text??'',master,route.pool,goal);
-    if(!planned)repair('主 Agent 尚未给出有效的目标、方法、验收条件及分工');
+    if(master.interrupted){
+      const candidates=taskAgents(snapshot,task,driver);
+      const pool=route.pool.map(pin=>{
+        connectionFor(snapshot,task,pin.id,driver);
+        const candidate=candidates.find(c=>c.id===pin.id && c.profile===pin.profile);
+        if(!candidate)throw Error(changed);
+        return candidate;
+      });
+      next.turn=crypto.randomUUID();
+      prompt=planningPrompt(next,pool,goal,projectOverlap(snapshot,task));
+    }else if(!planned)repair('主 Agent 尚未给出有效的目标、方法、验收条件及分工');
     else {
       next.plan=planned.plan;
       delete next.manual;
       delete next.repair;
-      if(planned.assignments.length){
+      if(master.adopting){
+        if(!group || !view?.ready || !group.reviews)throw Error(changed);
+        next.phase='nodes';
+        delete next.adopting;
+      }else if(planned.assignments.length){
         next.phase='nodes';
         nextGroup=group??initialGroup(snapshot,task,planned.assignments);
         if(!group)members=nextGroup.members;
       }else next.phase='delivery';
     }
-  }else if(master.phase==='nodes'){
+  }else if(master.phase==='delivery'){
+    delete next.emptyDelivery;
+  }else if(master.phase==='nodes'||master.phase==='reviewing' && master.interrupted){
+    if(master.interrupted && (!master.pending || master.pending.stamp!==view?.stamp ||
+       master.pending.memoryHash!==pin.indexHash))throw Error(changed);
     if(!view?.ready || !group || group.merge || view.rows.some(row=>!row.session?.runtime?.nodeReleased))throw Error(changed);
     if(targets(view).length || missingTargets(view).length){
       const audit=await reviewOutputs(driver,projectId,taskId,view);
@@ -205,7 +238,8 @@ export async function advanceMaster(projectId:string,taskId:string,deps:Dependen
   }
   // Re-read before every turn. Only changed, authorized project facts are needed
   // when the master still owns its original context.
-  if(prompt)prompt=bounded([pin.indexHash!==route.memoryHash && document,prompt].filter(Boolean).join('\n\n'));
+  if(prompt)prompt=bounded([master.interrupted && '在原主会话继续中断的工作。先核实原件与回执，只补齐未完成部分，不得重复执行已发生的操作。',
+    pin.indexHash!==route.memoryHash && document,prompt].filter(Boolean).join('\n\n'));
   let sessions:Session[]=[];
   base.mutateRuntimeProject(projectId,d=>{
     const root=checkTask(d,projectId,taskId,deps);
@@ -235,11 +269,14 @@ export async function advanceMaster(projectId:string,taskId:string,deps:Dependen
     let failure:unknown;
     try {
       await driver.control(session.runtime!.runId!,'reply',{origin:'master-turn',sourceSessionId:session.source!.sessionId,
-        projectId,taskId,groupId:master.groupId,previousTurn:master.turn,turn:next.turn,delivery:next.phase==='delivery',prompt});
+        projectId,taskId,groupId:master.groupId,previousTurn:master.turn,turn:next.turn,delivery:next.phase==='delivery',retryEmpty:!!master.emptyDelivery,
+        resumeInterrupted:!!master.interrupted,prompt});
     }catch(error){failure=error;}
     base.mutateRuntimeProject(projectId,d=>{
       const saved=d.tasks[taskId]?.routing?.master;
-      if(saved?.sessionId!==session.id || saved.sending?.id!==next.turn)return;
+      if(saved?.sessionId!==session.id || saved.turn!==next.turn)return;
+      if(!saved.sending){failure=undefined;return;}
+      if(saved.sending.id!==next.turn)return;
       if(failure && !saved.answer?.complete){
         if(typeof failure==='object' && 'notSent' in failure && failure.notSent===true) {
           d.tasks[taskId].routing=route;
@@ -266,7 +303,7 @@ export async function runParallelCommand(projectId:string,taskId:string,command:
     if(!view?.ready || view.group.merge || view.group.id!==command.groupId || view.stamp!==command.expectedSources ||
        view.group.coordinatorId!==command.coordinatorId || (view.omitted.length&&!command.allowPartial))throw Error(changed);
     if(!master)return startMaster(projectId,taskId,view.group.coordinatorId,parallelScope(snapshot,task),deps,
-      {legacy:view.group,plan:{coordinatorId:view.group.coordinatorId,assignments:view.group.members},reference:view.group.reference});
+      {legacy:view.group,expectedSources:view.stamp,reference:view.group.reference});
     if(master.phase!=='nodes')throw Error(changed);
   }else if(command.kind!=='continue' || !master || !master.issue || master.turn!==command.turn ||
       master.groupId!==command.groupId)throw Error(changed);

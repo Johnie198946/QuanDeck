@@ -272,3 +272,25 @@ test('user chat reuses an empty WorkBuddy input pipe, requires source echo and r
   await assert.rejects(message('simulate login error','wb-note-3'),e=>e.incident==='login'&&/身份验证/.test(e.message));
   assert.equal(calls.length,3);
 });
+
+
+test('a failed WorkBuddy node releases its idle adapter after the child exit receipt',async t=>{
+  const projectPath=await mkdtemp(path.join(os.tmpdir(),'qd-wb-release-'));
+  const calls=[],events=new EventEmitter();
+  const runtime=createRuntimeDriver({getConnection:()=>({...connection,projectPath}),spawnProcess:fixture(calls)});
+  t.after(async()=>{await runtime.close();await rm(projectPath,{recursive:true,force:true});});
+  runtime.subscribe(e=>{if(e.status==='failed')events.emit('failure',e);});
+  const failed=once(events,'failure');
+  const run=await runtime.run({connectionId:connection.connectionId,projectId:'meeting',taskId:'venue',
+    purpose:'execution',relay:true,parallelGroupId:'team-'+'1'.repeat(36),workItemId:'part-'+'2'.repeat(36),
+    agentId:'workbuddy',dispatchId:'wb-node',prompt:'simulate login error'});
+  assert.equal((await failed)[0].stoppedConfirmed,true);
+  const ref={projectId:'meeting',taskId:'venue',groupId:run.parallelGroupId,memberId:run.workItemId,
+    runId:run.runId,dispatchId:'wb-node'};
+  await runtime.releaseNode(ref);
+  await runtime.releaseNode(ref);
+  assert.equal(calls.length,1);
+  assert.equal(runtime.read(run.runId).nodeReleased,true);
+  assert.deepEqual(runtime.read(run.runId).events,[]);
+  await assert.rejects(runtime.control(run.runId,'resume'),/分工/);
+});

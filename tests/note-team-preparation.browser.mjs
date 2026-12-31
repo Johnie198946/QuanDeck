@@ -192,6 +192,7 @@ async function prepare(mode){
       const preview=await jobs.locator('.qd-shared-material').innerText();
       assert.ok(preview.includes(chosen)&&!preview.includes(other));
       await button('添加任务',jobs).click();
+      assert(await jobs.getByLabel('任务 2',{exact:true}).evaluate(el=>el===document.activeElement));
       await jobs.getByLabel('任务 1',{exact:true}).fill('核对座位');
       await jobs.getByLabel('任务 2',{exact:true}).fill('起草入场指引');
       await jobs.getByLabel('任务 1 执行者').selectOption('codex');
@@ -201,6 +202,8 @@ async function prepare(mode){
       assert.match(names,/Hermes\s*1 项/);
       await fit(jobs);
       assert.equal((await calls()).length,0);
+      assert.equal(await jobs.getByLabel('任务 1',{exact:true}).inputValue(),'核对座位');
+      assert.equal(await jobs.getByLabel('任务 2',{exact:true}).inputValue(),'起草入场指引');
       await button('确认并派发 2 项',jobs).click();
     }else{
       await edit.getByLabel('执行方式').selectOption('@adjust');
@@ -228,7 +231,12 @@ async function prepare(mode){
       assert(sent.every(c=>!c.prompt.includes(chosen)&&!c.prompt.includes(other)));
     }else assert.ok(sent.every(c=>c.prompt.includes(goal)&&c.prompt.includes(chosen)&&!c.prompt.includes(other)));
     if(mode==='separate'){
+      const stored=await page.evaluate(async()=>Object.values((await window.noteDispatchStore.load()).tasks));
       assert.deepEqual(sent.map(c=>c.agentId).sort(),['codex','hermes']);
+      for(const [id,title] of [['codex','核对座位'],['hermes','起草入场指引']]){
+        const row=stored.find(task=>task.id===sent.find(c=>c.agentId===id).taskId);
+        assert.equal(row.title,title);
+      }
       assert.ok(sent.find(c=>c.agentId==='codex').prompt.includes('核对座位'));
       assert.ok(sent.find(c=>c.agentId==='hermes').prompt.includes('起草入场指引'));
     }else{

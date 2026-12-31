@@ -42,7 +42,8 @@ export interface ParallelTask {
   attention?:{stamp:string;message:string};
   reviews?:import('./semanticRouting').MasterReview[];
   review?:{receipt:DecisionReceipt;stamp:string;memoryHash:string;sources:ParallelSource[]};
-  merge?:{overlaps?:string[];sessionId:string; sources:ParallelSource[]; omitted:string[]; at:string};
+  /** Sources cover all adopted rounds. Pending includes partial work retained but still needing independent checks. */
+  merge?:{overlaps?:string[];sessionId:string; sources:ParallelSource[]; omitted:string[]; pending?:string[]; at:string};
 }
 export type ParallelCommand =
   | {kind:'continue';groupId:string;turn:string}
@@ -71,11 +72,11 @@ export function validateParallelPlan(plan:ParallelPlan) {
 }
 
 // Session progress and resolving a connection do not change the user's request.
-export function parallelScope(project:Snapshot,task:Task) {
+export function parallelScope(project:Snapshot,task:Task,includeImmediate=false) {
   const unit=project.collaboration?.tasks[task.id];
   return hashText(JSON.stringify([project.project.id,task.id,task.originalTitle||task.title,task.subprojectId,
     unit?.specRevision,task.inputs,task.attachments,task.brief,task.sourceDirectory?.path,
-    project.plans.some(p=>p.id===task.schedulePlanId && p.timing==='immediate')?undefined:task.schedulePlanId]));
+    !includeImmediate && project.plans.some(p=>p.id===task.schedulePlanId && p.timing==='immediate')?undefined:task.schedulePlanId]));
 }
 
 export function parallelTaskIssue(project:Snapshot,task:Task,starting=false) {

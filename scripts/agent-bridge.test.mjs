@@ -165,6 +165,15 @@ test("HTTP token and origin enforced; reply endpoint never accepts a permission"
     assert.equal((await fetch(base + "/v1/tools", { headers })).status, 200);
     const result = await fetch(base + "/v1/interactions/respond", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ requestId: "r", response: { kind: "permission", decision: "allow_once" } }) });
     assert.equal(result.status, 501);
+    for(const [path,body] of [
+      ['/v1/runtime/run',{masterTurn:'a'.repeat(36)}],
+      ['/v1/runtime/control',{runId:'run',action:'reply',payload:{origin:'master-turn'}}],
+      ['/v1/interactions/respond',{runId:'run',origin:'master-turn'}],
+    ]){
+      const blocked=await fetch(base+path,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(body)});
+      assert.equal(blocked.status,400);
+      assert.match((await blocked.json()).error,/主会话调度/);
+    }
   } finally { await new Promise((resolve) => server.close(resolve)); }
 });
 

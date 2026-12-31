@@ -17,10 +17,16 @@ export interface MasterControl {
   sessionId:string;
   groupId:string;
   scopeHash:string;
+  materialsHash?:string;
+  briefHash?:string;
+  rejections?:{dispatchId:string;runId?:string;at:string}[];
+  emptyDelivery?:boolean;
+  interrupted?:boolean;
   /** The provider must echo the exact turn. Never accept instructions from a node or from a previous review. */
   turn:string;
   phase:'planning'|'nodes'|'reviewing'|'delivery';
   manual?:ParallelPlan;
+  adopting?:boolean;
   plan?:MasterPlan;
   pending?:{stamp:string;overlaps:string[];memoryHash:string};
   repair?:boolean;
@@ -75,6 +81,7 @@ export function planningPrompt(master:MasterControl,pool:Candidate[],goal:string
     '你是本任务唯一的主 Agent（master）。本会话从理解任务一直持续到评估、合并与交付。只有你对接用户、调度 node 和管理任务记忆。',
     '先理解任务是什么、要做什么、采用什么方法、如何验收。逐条核对原话、最新更正、限制与证据，再按互不干扰的职责拆分。说明交叉处、共享文件及最终如何核验，有依赖的工作由你完成。',
     '每个 node 只收到共享项目记忆和你给它的指令。instruction 写清所需事实、约束、做法与返回证据，boundary 写明范围外的事项和写入边界。不得让 node 互相通信或二次分派，外部动作由你按原授权统一处理。',
+    master.adopting?'接管升级前已有的分工。只核对原始要求、已经分配的范围、方法与验收条件，assignments 必须为空。已有回复将逐份交给你评估，不重复派工。':
     master.manual?'按名单中的 assigned 保留用户指定的人和分工，每项恰好一次。你可细化边界和验收，不能改派。':
       '简单任务可自己完成（assignments 为空）。否则任选 1 至 '+Math.min(pool.length,MAX_PARTICIPANTS)+' 份互补分工。你也可兼任一个独立 node，主责不会转移。',
     '每个 agent 代号至多一次，quote 须逐字摘录 goal 的连续片段（1 至 160 字）。instruction 最多 1200 字，boundary 最多 500 字，criteria 为 1 至 12 条可验证标准（每条最多 400 字）。',
@@ -94,7 +101,7 @@ export function readPlan(message:string,master:MasterControl,pool:{id:string}[],
       !Array.isArray(assignments)||assignments.length>Math.min(pool.length,MAX_PARTICIPANTS))return;
   const planned:ParallelPlan['assignments']=[];
   const manual=master.manual?.assignments;
-  if(manual && assignments.length!==manual.length)return;
+  if(master.adopting ? assignments.length!==0 : manual && assignments.length!==manual.length)return;
   for(const row of assignments){
     if(!exact(row,['agent','instruction','boundary','quote']))return;
     const {agent,instruction,boundary,quote}=row;
@@ -125,7 +132,7 @@ export function missingTargets(view:View) {
     const run=session?.runtime;
     if(source || !run?.nodeReleased || view.group.reviews?.some(r=>r.missing?.some(m=>m.sessionId===session?.id)))return [];
     return [{source:i+1,member,reason:run.nodeStopReason==='cancelled'?'已取消':run.nodeStopReason==='empty'?'无有效回复':
-      run.incident?.code==='quota'?'额度不足':'未能完成',mayRetry:run.nodeStopReason!=='cancelled' && (member.round??1)<NODE_ROUNDS}];
+      run.nodeStopReason==='interrupted'?'执行中断，已确认停止':run.incident?.code==='quota'?'额度不足':'未能完成',mayRetry:run.nodeStopReason!=='cancelled' && (member.round??1)<NODE_ROUNDS}];
   });
 }
 
@@ -145,7 +152,7 @@ export function reviewPrompt(turn:string,view:View,criteria:string[]|undefined,r
     'overall 说明交叉内容如何取舍、文件冲突如何核验，不要按先后顺序覆盖。reason、correction 各最多 1200 字。',
     JSON.stringify({待评:rows,此前保留:retained,缺失:view.omitted.map(id=>view.rows.findIndex(r=>r.member.id===id)+1)}),
     ...(failures.length?[
-      '未取得结果的分工不能作为证据。默认由你接手，在 overall 说明如何处理。确需重派时才填写 redispatch，每项填 source、名单内的 agent 和独立的 instruction，重派也占一轮。没有可选 agent 的不可重派。',
+      '未取得结果的分工不能作为证据。默认由你接手，在 overall 说明如何处理。确需重派时才填写 redispatch，每项填 source、名单内的 agent 和独立的 instruction，重派也占一轮。中断后先查原件和实际回执，不得重复已发生的操作。没有可选 agent 的不可重派。',
       JSON.stringify({未完成:failures}),
     ]:[]),
     audit,protocol,

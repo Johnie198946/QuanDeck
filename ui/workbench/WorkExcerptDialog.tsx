@@ -25,7 +25,8 @@ export function WorkExcerptDialog({snapshot,rows,onClose}:{snapshot:Snapshot;row
     const row=rows[i],task=snapshot.tasks[row.taskId],merge=task?.parallel?.merge;
     return {item,title:row.heading??row.title,choices:[row.material!,...workDocuments(row)] as WorkText[],parts:resultParts(item.text),
       positions:resultPositions(note,row.anchor),parent:task?.followUp&&rows.find(r=>r.taskId===task.followUp!.taskId)?.title,
-      summary:merge&&row.latest?.replyTurn?.sessionId===merge.sessionId?merge:undefined};
+      summary:merge&&row.latest?.replyTurn?.sessionId===merge.sessionId
+        ?{used:new Set(merge.sources.map(s=>s.memberId)).size,total:task.parallel!.members.length,omitted:merge.omitted}:undefined};
   }),[sources,rows,note,snapshot]);
   const [picked,setPicked]=useState(()=>{
     const {item,parts,positions,title}=groups[0],turn=work.turn?.receipt;
@@ -97,7 +98,7 @@ export function WorkExcerptDialog({snapshot,rows,onClose}:{snapshot:Snapshot;row
       <DialogCloseButton label="关闭合并预览" onClick={onClose} disabled={busy}/></header>
     <div className="qn-merge-info">
       <span title={title}>{multiple?'已选择 '+preview?.cuts.length+' 项任务':title}</span>
-      {!multiple&&summary&&<small>已汇总 {summary.sources.length} / {summary.sources.length+summary.omitted.length} 份回复</small>}
+      {!multiple&&summary&&<small>已汇总 {summary.used} / {summary.total} 份回复</small>}
       <button type="button" className="qn-merge-adjust" aria-expanded={adjusting} disabled={busy||!picked.size}
         onClick={()=>adjust(!adjusting)}>{adjusting?'收起选段':'调整'}</button>
     </div>
@@ -112,7 +113,7 @@ export function WorkExcerptDialog({snapshot,rows,onClose}:{snapshot:Snapshot;row
           return <details key={item.taskId} open={!i||!!filter}>
             <summary title={title}>{title}</summary>
             {parent&&<small>来自任务 · {parent}</small>}
-            {summary&&(i!==0||multiple)&&<small>已汇总 {summary.sources.length} / {summary.sources.length+summary.omitted.length} 份回复{summary.omitted.length?'，未返回的分工未纳入。':''}</small>}
+            {summary&&(i!==0||multiple)&&<small>已汇总 {summary.used} / {summary.total} 份回复{summary.omitted.length?'，未取得可用结果的分工未纳入。':''}</small>}
             {choices.length>1&&<label className="qn-excerpt-source">
               <span>{item.document?.name||'任务回复'}</span><Icon name="chevron-down" size={13}/>
               <select aria-label={'选段来源 · '+title} value={item.id} disabled={busy} onChange={e=>void changeSource(i,e.target.value)}>

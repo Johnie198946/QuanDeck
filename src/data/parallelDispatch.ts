@@ -1,10 +1,11 @@
+import {hashText} from './contentHash';
 import {dispatchProjectMemory,type CollaborationContext} from './collaboration';
 import {projectOverlap,annotateOverlaps} from './parallelCoordination';
 import {recordRoute,taskAgents,verifyTarget} from './taskAgentPool';
 import {taskObjective,forbidsSplit,namedAgent,type TaskRouting} from './taskRouting';
 import {planningPrompt,NODE_ROUNDS,type MasterControl} from './semanticRouting';
 import {nodeMemory} from './parallelMemory';
-import {parallelMemberPrompt,parallelScope,parallelTaskIssue,validateParallelPlan,
+import {parallelMemberPrompt,parallelScope,parallelTaskIssue,parallelView,validateParallelPlan,
   type ParallelTask,type ParallelMember,type ParallelPlan} from './parallelTask';
 import type {LocalWorkdeckDataSource} from './repository';
 import type {RuntimeConnectionBinding,RuntimeDriver} from './runtimeContracts';
@@ -67,7 +68,7 @@ export function currentMemory(snapshot:Snapshot,task:Task,driver:RuntimeDriver) 
   const memory:Pick<CollaborationContext,'projectInputPin'>={};
   // The live task changes from ready to running because of our own receipt.
   // Compare its business inputs independently of that transient execution.
-  const group=task.routing?.master?.groupId;
+  const group=task.routing?.master?.groupId??task.parallel?.id;
   const belongs=(id:string)=>group && snapshot.sessions[id]?.runtime?.parallelGroupId===group;
   const inputs=group?{...snapshot,
     tasks:{...snapshot.tasks,[task.id]:{...task,parallel:undefined,routing:undefined,sessionIds:task.sessionIds.filter(id=>!belongs(id))}},
@@ -86,17 +87,48 @@ async function resolve(base:LocalWorkdeckDataSource,snapshot:Snapshot,taskId:str
   if(!result.ok)throw Error(result.message||'所选 Agent 未连接，任务已保留。');
 }
 
+/** Bind inherited results by their original source and count all previous attempts. */
+function adoptExisting(s:Snapshot,task:Task,legacy:ParallelTask,expected:string){
+  const group=task.parallel;
+  const view=parallelView(s,task);
+  if(!group || group.id!==legacy.id || group.merge || group.reviews || !view?.ready || view.stamp!==expected ||
+     ![parallelScope(s,task),parallelScope(s,task,true)].includes(group.scopeHash))throw Error(changed);
+  for(const {member,source,session} of view.rows){
+    const rt=session?.runtime;
+    if(!session || !rt || rt.node || rt.nodeReleased || session.dispatchPhase==='unknown' || rt.request ||
+       rt.controlPending || rt.retiredOnReopen || !source && !rt.stoppedConfirmed)throw Error(changed);
+    const attempts=task.sessionIds.filter(id=>{
+      const old=s.sessions[id]?.runtime;
+      return old?.parallelGroupId===group.id && (old.workItemId===member.id ||
+        !!member.revision && old.workItemId===member.revision.itemId);
+    });
+    member.round=Math.min(NODE_ROUNDS,Math.max(member.revision?2:1,attempts.length));
+    rt.node={memberId:member.id,round:member.round};
+    if(source){
+      rt.nodeFinished=source.roundId;
+      if(rt.stoppedConfirmed)member.frozen=source;
+    }
+    if(task.routing?.mode==='manual')member.requested??=member.instruction;
+  }
+  group.reviews=[];
+  delete group.attention;
+}
+
 /** The very first run is the master. Planning, review and delivery are turns on that run. */
 export async function startMaster(projectId:string,taskId:string,agentId:string,scope:string,deps:Dependencies,
-  options:{routing?:TaskRouting;plan?:ParallelPlan;reference?:string;legacy?:ParallelTask}) {
+  options:{routing?:TaskRouting;plan?:ParallelPlan;reference?:string;legacy?:ParallelTask;expectedSources?:string}) {
   const {driver,base}=deps;
-  const manual=options.plan && validateParallelPlan(options.plan);
   const legacy=options.legacy;
+  const manual=legacy ? {coordinatorId:legacy.coordinatorId,
+    assignments:legacy.members.map(({agentId,instruction})=>({agentId,instruction}))} :
+    options.plan && validateParallelPlan(options.plan);
   const initial=await base.getProjectSnapshot(projectId);
   const validate=(s:Snapshot|undefined)=>{
     const task=checkTask(s,projectId,taskId,deps,!legacy);
     if(!driver.relayTasks || task.routing?.master || parallelScope(s!,task)!==scope ||
-       (legacy && (legacy.merge || JSON.stringify(task.parallel)!==JSON.stringify(legacy))))throw Error(changed);
+       (legacy && (legacy.merge || legacy.reviews || legacy.coordinatorId!==agentId ||
+       JSON.stringify(task.parallel)!==JSON.stringify(legacy) || parallelView(s!,task)?.stamp!==options.expectedSources ||
+       ![scope,parallelScope(s!,task,true)].includes(legacy.scopeHash))))throw Error(changed);
     const conflict=noteWorkGuard(s!,taskId);
     if(conflict)throw Error(conflict);
     return task;
@@ -112,6 +144,7 @@ export async function startMaster(projectId:string,taskId:string,agentId:string,
   }
   const active=(await base.getProjectSnapshot(projectId))!;
   const task=validate(active);
+  if(legacy)for(const id of selected)connectionFor(active,task,id,driver);
   const candidates=taskAgents(active,task,driver).filter(c=>selected.has(c.id));
   if(!options.routing && (candidates.length!==selected.size ||
       candidates.some(row=>!before.some(prev=>prev.id===row.id && prev.profile===row.profile))))
@@ -136,7 +169,8 @@ export async function startMaster(projectId:string,taskId:string,agentId:string,
   const goal=taskObjective(root,brief?.fields) || root.originalTitle || root.title;
   if(manual && (forbidsSplit(goal) || namedAgent(goal)))throw Error('本轮明确限定了执行者或禁止拆分，请按原要求单人执行。');
   const master:MasterControl={sessionId:'',agentId,groupId:legacy?.id??id('team'),scopeHash:scope,
-    phase:'planning',turn:crypto.randomUUID(),manual};
+    materialsHash:hashText(JSON.stringify(materials)),briefHash:hashText(JSON.stringify(brief??null)),
+    phase:'planning',turn:crypto.randomUUID(),manual,...(legacy && {adopting:true})};
   const prompt=bounded([...materials.parts,routing.reference,document,preparationContext(current,taskId),
     planningPrompt(master,pool,goal,projectOverlap(current,root))].filter(Boolean).join('\n\n'));
   const session=makeRelaySession({projectId,taskId,agentId,title:materials.title,connection,prompt,
@@ -146,6 +180,7 @@ export async function startMaster(projectId:string,taskId:string,agentId:string,
     const t=validate(d);
     for(const row of pool)connectionFor(d,t,row.id,driver,routing);
     if(currentMemory(d,t,driver).pin.indexHash!==pin.indexHash)throw Error(changed);
+    if(legacy)adoptExisting(d,t,legacy,options.expectedSources!);
     t.routing={...routing,handoffDisabled:true,master,memoryHash:pin.indexHash};
     if(t.noteWork)t.noteWork.agentId=agentId;
     t.sessionIds.push(session.id);

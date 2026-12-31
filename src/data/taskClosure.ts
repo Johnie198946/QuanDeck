@@ -79,7 +79,7 @@ export function canCompleteReply(snapshot:Snapshot,taskId:string,reply:RelayRepl
   const task=snapshot.tasks[taskId],ledger=snapshot.collaboration,row=ledger?.tasks[taskId];
   if(!task || !row || row.workItemId || snapshot.deletedTasks?.[taskId] || taskId.startsWith('planning:') ||
     !task.sessionIds.includes(reply.session.id) || reply.session.runtime?.workItemId || reply.session.runtime?.handedOffTo ||
-    task.noteIntakeRequested || task.noteWork?.waitsFor.length || task.parallel?.merge?.omitted.length ||
+    task.noteIntakeRequested || task.noteWork?.waitsFor.length || task.parallel?.merge?.omitted.length || task.parallel?.merge?.pending?.length ||
     row.latestSubmissionId || row.activeRunId || row.requiresRevalidation || row.legacyCompletion || row.acceptedArtifactId ||
     row.blockReason || row.dependencies.length || !['ready','draft','paused'].includes(row.status) ||
     Object.keys(snapshot.orchestrations?.[taskId]?.items??{}).length ||

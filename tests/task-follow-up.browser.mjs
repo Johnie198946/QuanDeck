@@ -405,19 +405,29 @@ async function exercise(page,mode){
     assert.equal(snapshot.plans.some(p=>p.taskId===next.id),false,'executing a follow-up does not create a calendar item');
     assert.equal(!!next.followUp.reply,mode!=='single');
     assert.equal(snapshot.tasks[original.taskId].sessionIds.length,1);
-    const runs=(await calls()).slice(1);
     const automatic=mode==='auto'||empty;
     const expected=save?[]:automatic?['codex','antigravity','claude']:mode==='manual'?['codex','antigravity']:
       mode==='only'||mode==='fallback'?['codex']:['antigravity'];
+    if(!save)await page.waitForFunction(n=>window.noteDispatchCalls.length>=1+n,expected.length);
+    const runs=(await calls()).slice(1);
+    const planned=automatic || mode==='manual' || mode==='fallback';
     assert.deepEqual(runs.map(r=>r.agentId).sort(),expected.sort());
-    assert.equal(await planCalls(),automatic?1:0);
+    assert.equal(await planCalls(),planned?1:0);
+    if(planned){
+      const [master]=await page.evaluate(()=>window.masterRuns);
+      assert.equal(master.taskId,next.id);
+      assert.equal(master.agentId,'codex');
+      assert(master.prompt.includes('议题清楚'));
+      assert.doesNotMatch(master.prompt,/额外收藏|独立收藏区|折叠椅/);
+      if(mode==='fallback')assert.equal(runs[0].sessionId,master.sessionId);
+    }
     for(const run of runs){
       assert.equal(run.taskId,next.id);
-      assert.equal(!!run.parallelGroupId,expected.length>1);
+      assert.equal(!!run.parallelGroupId,planned);
       assert(!run.prompt.includes(privateNote));
       assert(!run.prompt.includes('额外收藏'));
       assert(!run.prompt.includes('独立收藏区'));
-      assert.equal(run.prompt.includes('议题清楚'),mode!=='single');
+      assert.equal(run.prompt.includes('议题清楚'),!planned && mode!=='single');
       if(mode==='older')assert(!run.prompt.includes(second));
     }
     if(mode==='manual')assert(runs.every((r,i)=>r.prompt.includes(parts[i])));
@@ -457,6 +467,9 @@ async function exercise(page,mode){
       const merge=(await calls())[4];
       assert(!merge.prompt.includes('额外收藏'));
       assert(!merge.workItemId && merge.taskId===next.id);
+      const master=await page.evaluate(()=>window.masterRuns[0]);
+      assert.equal(merge.sessionId,master.sessionId);
+      assert.equal(merge.runId,master.runId);
       for(const text of outputs)assert(merge.prompt.includes(text));
       await complete(4,'汇总完成，见[开放日图文汇报](briefing.html)。');
       await tab(drawer,'任务成果');

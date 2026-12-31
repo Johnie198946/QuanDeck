@@ -7,6 +7,7 @@ import {handoffProfile,sameDirectory,verifyTarget} from './taskAgentPool';
 import {ParallelRunner} from './parallelRunner';
 import {makeRelaySession,startMaster,type Dependencies} from './parallelDispatch';
 import {haltMaster} from './parallelLifecycle';
+import {reconcileMasterSend,retryUnsentMaster} from './masterRecovery';
 import {advanceMaster,runParallelCommand,collectMasterTurn} from './masterExecution';
 import {parallelScope,parallelView,type ParallelCommand} from './parallelTask';
 import {projectOverlap,projectOverlapHint} from './parallelCoordination';
@@ -928,7 +929,9 @@ class RuntimeSource {
     const latest = Object.values(snapshot.sessions).reverse().find(session =>
       session.agentId === agentId && isTaskExecution(snapshot,session,taskId,itemId) &&
       taskSessionMemory(snapshot,taskId,itemId,session)!=='retired');
-    if (!itemId && snapshot.tasks[taskId]?.routing?.master && !continuation)
+    const master=snapshot.tasks[taskId]?.routing?.master;
+    if(master && (!continuation || !master.delivered || itemId || handoff || master.halted ||
+        latest?.id!==master.sessionId || latest.dispatchPhase!=='acknowledged' || latest.agentId!==master.agentId))
       return {ok:false,message:'任务已有主会话，请从当前任务继续。'};
     if (parallel && (!continuation || !latest || parallel.merge?.sessionId!==latest.id || latest.dispatchPhase!=='acknowledged'))
       return {ok:false,message:'任务已有并行分工，请在任务详情中查看。'};
@@ -1534,7 +1537,10 @@ class RuntimeSource {
     if (meta.relay && (record.agentId!==undefined && record.agentId!==located.session.agentId ||
         record.acceptance!==undefined && record.acceptance!=='acknowledged'))
       throw Error('Agent 的受理回执与本次派发不符。');
+    const control=located.snapshot.tasks[meta.taskId]?.routing?.master;
     if (meta.parallelGroupId && (!ownedAdmissionRecord(located.session,record) || record.agentId!==located.session.agentId ||
+        control && !meta.workItemId && (control.sessionId!==sessionId || control.groupId!==meta.parallelGroupId ||
+        located.session.dispatchPhase!=='acknowledged' && record.masterTurn!==control.turn) ||
         record.fallback || record.acceptance!=='acknowledged')) throw Error('分工的受理回执与本次派发不符。');
     if (meta.resumeFromRunId && (!located.session.source || receipt.connectionId !== located.session.source.connectionId || receipt.fallback))
       throw Error('原执行的连接不能改变');
@@ -1853,9 +1859,11 @@ class RuntimeSource {
       if(!s?.runtime||s.runtime.runId!==event.runId||s.source?.sessionId!==event.sessionId||event.sequence<=s.runtime.sequence||s.runtime.eventIds.includes(event.id)||iso(s.lastActivity)&&Date.parse(event.at)<Date.parse(s.lastActivity))return;
       const master=d.tasks[s.runtime.taskId]?.routing?.master;
       if(s.runtime.nodeReleased || s.runtime.retiredOnReopen && s.runtime.parallelGroupId ||
-        master?.sessionId===s.id && event.masterTurn && event.masterTurn!==master.turn)return;
+        master?.sessionId===s.id && (event.masterTurn!==master.turn || master.interrupted && !master.halted ||
+          event.targetSessionId && event.targetSessionId!==event.sessionId && event.turnCompleted ||
+          master.halted && (!event.stoppedConfirmed || event.reply || event.message || event.request || event.turnCompleted)))return;
       // Once the provider confirmed a node turn, only its stop receipt may affect it.
-      if((s.runtime.nodeFinished || s.runtime.nodeStopReason==='empty') && (!['done','cancelled','paused'].includes(event.status??'') ||
+      if((s.runtime.nodeFinished || s.runtime.nodeStopReason) && (!['done','cancelled','paused'].includes(event.status??'') ||
           event.reply || event.message || event.request || event.turnCompleted || event.submission!==undefined))return;
       let rt = s.runtime!;appliedEvent=true;
       if(relay)preservePublicRelayReply(s);
@@ -1925,7 +1933,7 @@ class RuntimeSource {
       let reply = event.reply ?? (relay && event.message && (!event.message.role || event.message.role==='assistant') &&
         (!event.targetSessionId || event.targetSessionId===event.sessionId) ? event.message : undefined);
       const privateTurn=relay && collectMasterTurn(d.tasks[rt.taskId],s,event,reply);
-      if(master?.sessionId===s.id && master.phase==='delivery' && !master.delivered && !master.halted){
+      if(!privateTurn && master?.sessionId===s.id && master.phase==='delivery' && !master.delivered && !master.halted && !master.interrupted){
         if(reply && (!event.targetSessionId || event.targetSessionId===event.sessionId))
           master.answer={id:reply.id,at:event.at,text:reply.text};
         reply=undefined;
@@ -1933,6 +1941,12 @@ class RuntimeSource {
           reply=master.answer;
           master.delivered=reply.id;
           delete master.answer;
+          delete master.emptyDelivery;
+          delete master.issue;
+        }else if(event.turnCompleted && !event.error && !event.request){
+          delete master.answer;
+          master.emptyDelivery=true;
+          master.issue='主会话已结束本轮，但没有返回交付内容。可沿用原会话重新整理。';
         }else if(event.error || event.status==='failed' || event.status==='cancelled')delete master.answer;
       }
       if (!privateTurn && reply && (!rt.parallelGroupId || !event.targetSessionId || event.targetSessionId===event.sessionId) &&
@@ -1945,12 +1959,15 @@ class RuntimeSource {
           (rt.relayCheckpointIds??=[]).push(reply.id);
         if (event.status !== 'failed' && event.status !== 'cancelled') rt.finalReplyId = reply.id;
       }
+      if(rt.node && event.status==='paused' && (event.stoppedConfirmed && event.executionInterrupted || event.turnInterrupted) &&
+          !rt.nodeFinished)
+        rt.nodeStopReason='interrupted';
       if(rt.node && event.turnCompleted && !event.request && !event.error &&
           (!event.targetSessionId || event.targetSessionId===event.sessionId)){
         if(rt.finalReplyId && s.rounds.at(-1)?.reply.trim())rt.nodeFinished=rt.finalReplyId;
         else rt.nodeStopReason='empty';
       }
-      if (relay && !privateTurn && !reply && event.submission !== undefined) {
+      if (relay && !privateTurn && !reply && event.submission !== undefined && master?.sessionId!==s.id) {
         s.rounds.push({id:event.id,at:event.at,reply:JSON.stringify(event.submission)});
       }
       if (event.request) {
@@ -2428,7 +2445,7 @@ class RuntimeSource {
     }
     if(master?.halted && !['stop','cancel','archive'].includes(action))return {ok:false,message:'本次调度已停止。'};
     if(master && master.groupId===rt.parallelGroupId && (action==='reply'||action==='resume') &&
-       (rt.node || master.phase!=='delivery') && !(action==='reply' && payload?.requestId &&
+       (rt.node || !master.delivered) && !(action==='reply' && payload?.requestId &&
        (rt.request?.id===payload.requestId || rt.requests?.[String(payload.requestId)])))
       return {ok:false,message:'本轮由主 Agent 调度，请在任务中核对进度。'};
     if (rt.parallelGroupId && rt.workItemId && (action==='reply'||action==='resume')) {
@@ -3028,8 +3045,11 @@ class RuntimeSource {
     if (this.handoffs.has(sessionId)) return { ok: false, message: '正在交接这次执行，请勿重复重试' };
     if (rt.handedOffTo && located.snapshot.sessions[rt.handedOffTo]?.dispatchPhase !== 'rejected') return { ok: false, message: '任务已有接手执行，请核对新的会话，避免重复执行' };
     if (!canRetryDispatch(s)) return { ok: false, message: '请先核对原执行；只有明确未受理，或已经确认停止的失败/取消执行可重试' };
-    if(rt.parallelGroupId && !rt.workItemId && located.snapshot.tasks[rt.taskId]?.routing?.master)
-      return {ok:false,message:'请在原主会话继续，不重复创建执行。'};
+    if(rt.parallelGroupId && !rt.workItemId && located.snapshot.tasks[rt.taskId]?.routing?.master){
+      if(!rejectedAdmissionStopped(s))return {ok:false,message:'请在原主会话继续，不重复创建执行。'};
+      return this.reserveTask(rt.projectId,rt.taskId,'retry-master:'+rt.dispatchId,()=>
+        retryUnsentMaster(rt.projectId,rt.taskId,sessionId,rt.dispatchId,this.parallelDeps(rt.projectId,rt.taskId)));
+    }
     if (rt.parallelGroupId) return this.runParallelTask(rt.projectId,rt.taskId,{kind:'retry',groupId:rt.parallelGroupId,sessionId});
     if (rt.planId && rt.initialDirectionMessage && s.dispatchPhase === 'rejected') {
       const draft = rejectedDirectionDraft(s);
@@ -3128,6 +3148,10 @@ class RuntimeSource {
         continue;
       }
       const admission=runs.find(record=>ownedAdmissionRecord(session,record));
+      const master=snapshot.tasks[rt.taskId]?.routing?.master;
+      if(master?.sessionId===session.id && master.sending && !master.halted &&
+        !this.parallelSubmissions.has(JSON.stringify([rt.projectId,rt.taskId])))
+        this.base.mutateRuntimeProject(snapshot.project.id,d=>reconcileMasterSend(d,d.sessions[session.id],admission));
       const correction = this.driver.relayTasks && rt.purpose === 'execution' ? undefined : rt.referenceRepair;
       if (correction && ['sending','unknown'].includes(correction.state) && !this.controls.has(session.id)) {
         const acknowledged = admission?.sessionId === session.source?.sessionId && admission?.runId === rt.runId &&

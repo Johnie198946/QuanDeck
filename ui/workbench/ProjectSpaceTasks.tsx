@@ -489,7 +489,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
   }
   const team=!item && task.parallel;
   const master=!item && task.routing?.master;
-  const planningMaster=master && !team && master.phase!=='delivery';
+  const planningMaster=master && !master.delivered && (!team || !!master.issue);
   const [moreTaskControls,setMoreTaskControls]=useState(false);
   const resultSession=team && team.merge && snapshot.sessions[team.merge.sessionId];
   const collecting=!!resultSession && ['pending','queued','running'].includes(resultSession.status) &&

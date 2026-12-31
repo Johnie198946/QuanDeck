@@ -391,9 +391,10 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
           run.turnEnded = true;
           const kind = data.reason?.kind;
           if (run.pendingReply) { emit(run, { reply: run.pendingReply }); run.pendingReply = null; }
-          if (kind === 'error' || kind === 'failed') emit(run, { status: 'failed', error: data.reason?.error ? safeError(data.reason.error) : '源端报告本轮执行失败' });
+          const ended=run.input.parallelGroupId && !run.interrupting ? {turnInterrupted:true} : {};
+          if (kind === 'error' || kind === 'failed') emit(run, { ...ended, status: 'failed', error: data.reason?.error ? safeError(data.reason.error) : '源端报告本轮执行失败' });
           else if (kind === 'completed') emit(run, { status: 'waiting_reply', turnCompleted: true });
-          else emit(run, { status: 'paused', notice: ({ aborted: '本轮已中止', interrupted: '本轮已被中断', blocked: '本轮被源端阻止', 'max-tokens': '本轮达到源端 Token 限制', forked: '这是分支会话的结束标记' })[kind] || '源端结束了本轮，完成原因未确认' });
+          else emit(run, { ...ended, status: 'paused', notice: ({ aborted: '本轮已中止', interrupted: '本轮已被中断', blocked: '本轮被源端阻止', 'max-tokens': '本轮达到源端 Token 限制', forked: '这是分支会话的结束标记' })[kind] || '源端结束了本轮，完成原因未确认' });
         }
       }
       if ((method === 'subagent.started' || method === 'subagent.finished') && params.childSessionId && run.knownSessions.has(params.parentSessionId)) {
@@ -430,7 +431,9 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
       const turn = params.turn;
       const status = turn?.status === 'failed' ? 'failed' : turn?.status === 'interrupted' ? 'paused' : 'waiting_reply';
       const error = turn?.error ? safeError(turn.error) : status === 'failed' ? '源端报告本轮执行失败' : undefined;
-      emit(run, { status, ...(turn?.status === 'completed' && !error ? { turnCompleted: true } : {}), ...(error ? { error,
+      const ended=run.input.parallelGroupId && !run.interrupting && !run.onApprovalSwitchTurnEnd &&
+        (status==='failed' || status==='paused') && turn?.id && turn.id===run.turnId;
+      emit(run, { status, ...(ended && {turnInterrupted:true}), ...(turn?.status === 'completed' && !error ? { turnCompleted: true } : {}), ...(error ? { error,
         incidentCode:turn?.error ? classifyIncident(turn.error).code : run.health?.incident?.status==='open' ? run.health.incident.code : undefined } : {}) });
     }
     if (method === 'item/completed' && params.item?.type === 'agentMessage') publishAssistantMessage(run, {id:params.item.id,text:params.item.text || ''});
@@ -647,7 +650,7 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
     run.agentApprovalMode = run.protocol === 'legacy-rc2' ? undefined : mode;
     return rpc;
   };
-  const prompt = async (run, message, userText, images = [], beforeSend, role = 'user') => {
+  const prompt = async (run, message, userText, images = [], beforeSend, role = 'user', commitTurn) => {
     if (typeof message !== 'string' || !message.trim()) throw new Error('任务内容不能为空');
     // Managed project turns include the complete ledger and board. Preserve the
     // ordinary direct-message limit and reject oversized packets without truncating.
@@ -683,6 +686,7 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
     // Do not record a sent message or use a previous grant in that case.
     if (run.agentApprovalMode !== approvalModeFor(run))
       throw Object.assign(new Error('工具授权方式已更改，本次内容未发送。请重新发送。'), {notSent:true});
+    commitTurn?.();
     emit(run, { message: { id: randomUUID(), role, text: displayed } });
     run.turnEnded = false;
     if (run.connection.tool === 'dsh') {
@@ -875,17 +879,29 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
     inspectHealth,
     async releaseNode({projectId,taskId,groupId,memberId,runId,dispatchId}) {
       const run=runs.get(runId);
-      if(!run?.stoppedConfirmed || !groupId || !memberId || run.requests.size || run.rpc && !run.rpc.closed ||
+      if(!run?.stoppedConfirmed || !groupId || !memberId || run.requests.size ||
          run.input.dispatchId!==dispatchId || run.input.projectId!==projectId || run.input.taskId!==taskId ||
          run.input.parallelGroupId!==groupId || run.input.workItemId!==memberId)
         throw Error('未核对分工停止回执，无法释放会话。');
-      if(run.nodeReleased)return;
+      // On a failed WorkBuddy turn the child's close event confirms exit,
+      // while the reusable adapter remains open. Never close an active turn.
+      if(run.rpc && !run.rpc.closed && run.connection.tool==='workbuddy' &&
+          run.status==='failed' && run.turnEnded)await stopProcess(run);
+      if(!run.stoppedConfirmed || run.requests.size || run.rpc && !run.rpc.closed)
+        throw Error('分工尚未停止，无法释放会话。');
+      if(run.nodeReleased){
+        if(persistenceError)persist();
+        await persistenceWrite;
+        if(persistenceError)throw Error('分工清理回执保存失败。');
+        return;
+      }
       // Keep the admission tombstone and workspace for conflict inspection. The
       // public result is already frozen on the owning task. No replayable transcript.
       run.nodeReleased=true;
       run.input={...run.input,prompt:'',events:[],lastReply:undefined};
       run.events=[];
       run.lastReply=undefined;
+      run.pendingReply=undefined;
       run.rpc=null;
       run.acpTurn=undefined;
       run.childUsage?.clear();
@@ -1123,9 +1139,11 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
     async control(runId, action, payload = {}) {
       const run = runs.get(runId); if (!run) throw new Error('执行不存在');
       const starting=!['stop','cancel','archive'].includes(action);
-      if(run.nodeReleased || starting && run.input.parallelGroupId && run.input.workItemId && !payload.requestId)
+      const answering=action==='reply' && payload.requestId && run.requests.has(String(payload.requestId));
+      if(run.nodeReleased || starting && run.input.parallelGroupId && run.input.workItemId && !answering)
         throw Object.assign(Error('分工只接受本次指令，结束后不可继续。'),{notSent:true});
-      if(starting && run.masterTurn && !run.masterDelivery && payload.origin!=='master-turn' && !payload.requestId)
+      if(starting && run.masterTurn && !answering && payload.origin!=='master-turn' &&
+         (!run.masterDelivery || !run.events.some(e=>e.masterTurn===run.masterTurn && e.turnCompleted && !e.error)))
         throw Object.assign(Error('请先等待主 Agent 完成调度。'),{notSent:true});
       if(starting){assertProjectOpen(run.input.projectId);assertSourceOwner(run);if(transitions.has(runId))throw Error('该执行仍在处理上一个操作');transitions.add(runId);}
       try {
@@ -1139,7 +1157,11 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
           throw Error('会话已更新，请查看最新回复后再操作。');
         run.userStopVersion = (run.userStopVersion || 0) + 1;
         run.onApprovalSwitchTurnEnd?.(null);
-        if (!reviewing && ['codex', 'claude'].includes(run.connection.tool) && run.turnId && run.rpc && !run.rpc.closed) { try { await run.rpc.call('turn/interrupt', { threadId: run.sessionId, turnId: run.turnId }); } catch {} }
+        if (!reviewing && ['codex', 'claude'].includes(run.connection.tool) && run.turnId && run.rpc && !run.rpc.closed) {
+          run.interrupting=true;
+          try { await run.rpc.call('turn/interrupt', { threadId: run.sessionId, turnId: run.turnId }); } catch {}
+          finally { delete run.interrupting; }
+        }
         await stopProcess(run);
         if (!run.stoppedConfirmed) {
           // Detaching our record cannot prove that a recovered/external source stopped.
@@ -1210,24 +1232,35 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
       if (run.requests.size) throw Object.assign(Error('请先处理当前授权或问题，不能用普通消息跳过源端请求'),{notSent:true});
       if(payload.origin==='master-turn'){
         const previous=run.masterTurn, stopVersion=run.userStopVersion;
-        const suspended=run.status==='paused' && run.stoppedConfirmed &&
-          run.events.findLast(e=>e.status)?.reviewWaitInterrupted===true;
+        const last=run.events.findLast(e=>e.status);
+        const suspended=run.status==='paused' && run.stoppedConfirmed && last?.reviewWaitInterrupted===true;
+        const interrupted=payload.resumeInterrupted===true && run.acceptance==='acknowledged' &&
+          last?.masterTurn===previous && last?.runId===run.runId && last.sessionId===run.sessionId &&
+          last.status===run.status && (run.status==='paused' && last.executionInterrupted && last.stoppedConfirmed && run.stoppedConfirmed ||
+            last.turnInterrupted && ['failed','paused'].includes(run.status) &&
+              (run.stoppedConfirmed || run.turnEnded && run.rpc && !run.rpc.closed && !run.stopping));
         const verify=()=>{
-          if(!previous || run.masterTurn!==previous || run.masterDelivery || previous!==payload.previousTurn ||
+          const emptyDelivery=run.masterDelivery && payload.delivery===true && payload.retryEmpty===true &&
+            run.events.some(e=>e.masterTurn===previous && e.turnCompleted && !e.error) &&
+            !run.events.some(e=>e.masterTurn===previous && (e.reply?.text?.trim() ||
+              e.message?.role==='assistant' && e.message.text?.trim()));
+          if(!previous || run.masterTurn!==previous || run.masterDelivery && !emptyDelivery && !(interrupted && payload.delivery===true) ||
+             !!payload.resumeInterrupted!==!!interrupted || previous!==payload.previousTurn ||
              !/^[a-f\d-]{36}$/.test(payload.turn) || payload.turn===previous ||
              payload.projectId!==run.input.projectId || payload.taskId!==run.input.taskId ||
              payload.groupId!==run.input.parallelGroupId || payload.sourceSessionId!==run.sessionId ||
              run.requests.size || run.userStopVersion!==stopVersion ||
-             !(suspended && run.status==='paused' || run.status==='waiting_reply' && run.turnEnded && !run.stopping))
+             !(suspended && run.status==='paused' || interrupted && run.status===last.status ||
+               run.status==='waiting_reply' && run.turnEnded && !run.stopping))
             throw Object.assign(Error('主会话或轮次已变化，未发送。'),{notSent:true});
         };
         verify();
         if(!run.rpc || run.rpc.closed)await attach(run,true);
-        await prompt(run,payload.prompt,undefined,[],()=>{
+        await prompt(run,payload.prompt,undefined,[],undefined,'system',()=>{
           verify();
           run.masterTurn=payload.turn;
           run.masterDelivery=payload.delivery===true;
-        },'system');
+        });
         return snapshot(run);
       }
       const automaticRepair = ['evidence-preflight','partial-continuation','reference-correction'].includes(payload.origin), stopVersion = run.userStopVersion;
@@ -1256,9 +1289,13 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
         const suspendedWait = run.status === 'waiting_reply' && !run.requests.size ||
           run.status === 'paused' && lastStatus?.reviewWaitInterrupted === true;
         await stopProcess(run);
+        if(lastStatus?.turnInterrupted && !lastStatus.stoppedConfirmed && run.stoppedConfirmed && run.masterTurn &&
+           lastStatus.masterTurn===run.masterTurn && lastStatus.status===run.status)
+          emit(run,{status:run.status,turnInterrupted:true});
         if (!['done','cancelled','failed','paused'].includes(run.status))
           emit(run,{status:'paused',notice:suspendedWait ? '本轮已交回，等待处理成果。' : '客户端已退出，本轮执行已暂停。可在任务抽屉继续原会话。',
-            ...(suspendedWait && run.stoppedConfirmed && {reviewWaitInterrupted:true})});
+            ...(run.stoppedConfirmed && (suspendedWait ? {reviewWaitInterrupted:true} :
+              run.input.parallelGroupId && {executionInterrupted:true}))});
       }));
     },
   };

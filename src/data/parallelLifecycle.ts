@@ -13,7 +13,7 @@ export function needsRelease({source,session}:Row,halted=false,explicit=false) {
   const rt=session?.runtime;
   if(!session || !rt || rt.nodeReleased && !rt.nodeReleaseError || rt.nodeReleaseError && !explicit ||
      session.dispatchPhase==='unknown' || session.dispatchPhase==='submitting' || rt.controlPending)return false;
-  return !!source || halted || !!failed(session) || !!rt.nodeFinished || rt.nodeStopReason==='empty';
+  return !!source || halted || !!failed(session) || !!rt.nodeFinished || !!rt.nodeStopReason;
 }
 
 /** Release independently of the master being able to send a new turn. An
@@ -35,7 +35,7 @@ export async function releaseNodes(projectId:string,taskId:string,view:View,deps
         if(!live || !s || s.id!==session.id || !rt?.stoppedConfirmed || rt.request || rt.controlPending ||
             rt.parallelGroupId!==view.group.id || rt.runId!==session.runtime!.runId ||
             rt.dispatchId!==session.runtime!.dispatchId || task.routing?.master?.phase!=='nodes' ||
-            !same(source,live.source) || !source && !live.retryable && !halted && rt.nodeStopReason!=='empty')throw Error('分工尚未确认停止或回执已变化。');
+            !same(source,live.source) || !source && !live.retryable && !halted && !rt.nodeStopReason)throw Error('分工尚未确认停止或回执已变化。');
         if(source)live.member.frozen=source;
         else rt.nodeStopReason??=halted || session.status==='cancelled'?'cancelled':'failed';
         rt.nodeReleased=true;

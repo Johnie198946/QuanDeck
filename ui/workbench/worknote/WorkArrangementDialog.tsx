@@ -1,5 +1,5 @@
 import {hasMaterials,preparationText,type TaskPreparation} from '../../../src/data/taskPreparation';
-import {useMemo,useRef,useState} from 'react';
+import {useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {chooseSubproject,DispatchComposer,DispatchHeading,DispatchPath} from '../../../src/components/projects/DispatchComposer';
 import {readKnowledge} from '../../../src/data/knowledgeStore';
 import {noteDueLabel} from '../../../src/data/noteTodos';
@@ -122,12 +122,17 @@ export function WorkArrangementDialog({request:input,notes,inline,preset,existin
     const key=parallel?'@adjust':automatic?'@auto':agentId;
     counts.set(key,(counts.get(key)||0)+1);
   }
-  function focusRow(index:number){
-    requestAnimationFrame(()=>form.current?.querySelector<HTMLElement>('[data-job="'+index+'"]')?.focus());
-  }
+  // Focus during the row commit. A later animation frame can steal a user's
+  // keystrokes from a different row they have already started editing.
+  const nextFocus=useRef<number | undefined>(undefined);
+  useLayoutEffect(()=>{
+    const index=nextFocus.current;
+    nextFocus.current=undefined;
+    if(index!==undefined)form.current?.querySelector<HTMLElement>('[data-job="'+index+'"]')?.focus();
+  },[keys]);
   function remove(i:number){
     inline?.changed();set(jobs.filter((_,n)=>n!==i));setKeys(keys.filter((_,n)=>n!==i));
-    focusRow(Math.min(i,jobs.length-2));
+    nextFocus.current=Math.min(i,jobs.length-2);
   }
   function useOriginal(i:number,id:string){
     remove(i);
@@ -135,7 +140,7 @@ export function WorkArrangementDialog({request:input,notes,inline,preset,existin
     warn('');
   }
   function update(i:number,patch:Partial<WorkJob>){
-    inline?.changed();set(jobs.map((row,index)=>index===i?{...row,...patch}:row));
+    inline?.changed();set(current=>current.map((row,index)=>index===i?{...row,...patch}:row));
   }
   function switchScope(id:string,next:string){
     if(id===project&&next===sub)return;
@@ -278,7 +283,7 @@ export function WorkArrangementDialog({request:input,notes,inline,preset,existin
           <small>仅关联</small><button type="button" aria-label="取消关联" onClick={()=>{inline?.changed();link(linked.filter(t=>t!==id))}}><I n="close"/></button></div>;
       })}
       <div className="line qd-arrange-more"><button data-job="-1" type="button" disabled={!canAdd} onClick={()=>{
-        inline?.changed();setKeys([...keys,crypto.randomUUID()]);set([...jobs,{title:''}]);focusRow(jobs.length);
+        inline?.changed();setKeys([...keys,crypto.randomUUID()]);set([...jobs,{title:''}]);nextFocus.current=jobs.length;
       }}><I n="plus"/>添加任务</button>
         {!!options.length&&<WorkLinkPicker value="" label="关联已有任务" placeholder="关联已有任务" search="搜索任务" disabled={!canAdd}
           items={options.filter(t=>!linked.includes(t.task)).map(t=>({id:t.task,title:t.title,detail:[taskContext(t),t.status].join(' · ')}))}

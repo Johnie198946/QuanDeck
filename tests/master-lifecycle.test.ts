@@ -3,6 +3,7 @@ import {setup,until,full,plan,quota} from './parallel-fixture';
 import {createRuntimeDataSource} from '../src/data/runtimeDataSource';
 import {parallelScope} from '../src/data/parallelTask';
 import {currentRelayReply} from '../src/data/relayReply';
+import {confirmRelayReplyCommand} from '../src/data/collaboration';
 import {buildProjectRelayMemory,projectDispatchRecords} from '../src/data/projectRelayMemory';
 
 async function active(){
@@ -108,6 +109,48 @@ async function authority(){
   assert.doesNotMatch(driver.turns[0].prompt,/冒认结果|错误回执/);
   await decide({overall:'已核对',assessments:[full(1),full(2)]});
   await phase('delivery');
+  driver.emit('run-1',{masterTurn:undefined,turnCompleted:true,reply:{id:'no-turn',text:'没有本轮标识'}});
+  driver.emit('run-1',{targetSessionId:'other',turnCompleted:true,reply:{id:'child',text:'非本会话的回执'}});
+  await api.flushRuntime();
+  assert(!(await master()).delivered);
+  api.dispose();
+}
+
+async function followup(){
+  const {driver,api,read,projectId,taskId,phase,master,evaluate}=await active();
+  driver.reply(1,'三千元');driver.reply(2,'六十席');
+  await evaluate([full(1),full(2)]);await phase('delivery');
+  driver.reply(0,'三千元，六十席');
+  await api.flushRuntime();
+  const root=await master(),initial=root.delivered!;
+  const original=(await read()).sessions[root.sessionId];
+  assert.equal(original.rounds.at(-1)?.id,initial);
+  const ask=await api.controlSession(root.sessionId,'reply',{prompt:'再核算每席的预算'});
+  assert(ask.ok,ask.message);
+  driver.emit('run-1',{status:'running',message:{role:'user',id:'follow',text:'再核算每席的预算'}});
+  await api.flushRuntime();
+  assert(!currentRelayReply(await read(),taskId));
+  driver.reply(0,'每席五十元');
+  await api.flushRuntime();
+  const latest=await read(),reply=currentRelayReply(latest,taskId)!;
+  assert.equal(reply.session.id,root.sessionId);
+  assert.equal(reply.round.reply,'每席五十元');
+  const record=(s:typeof latest)=>buildProjectRelayMemory(s,projectId).ledger.tasks.find(t=>t.key===taskId)?.coordination!;
+  assert.equal(record(latest).final?.id,reply.round.id);
+  assert(!record(latest).final?.confirmed);
+  const confirmed=await api.collaborate(confirmRelayReplyCommand(latest,taskId,undefined,reply,true));
+  assert(confirmed.ok,confirmed.message);
+  const saved=await read();
+  assert.equal(record(saved).final?.id,reply.round.id);
+  assert.equal(record(saved).final?.confirmed,true);
+  assert.deepEqual(saved.sessions[root.sessionId].rounds.map(r=>r.id),[initial,reply.round.id]);
+  const reopen=await api.collaborate({projectId,taskId,type:'reopen',expectedVersion:saved.collaboration!.tasks[taskId].version,
+    idempotencyKey:'review-completed-turns',payload:{reason:'核对新要求'}});
+  assert(reopen.ok,reopen.message);
+  const fresh=buildProjectRelayMemory(await read(),projectId).ledger.tasks.find(t=>t.key===taskId);
+  assert.equal(fresh?.pastCoordination?.[0].record?.final?.id,reply.round.id);
+  assert.equal(fresh?.pastCoordination?.[0].record?.final?.confirmed,true);
+  assert.equal(driver.records.length,3);
   api.dispose();
 }
 
@@ -151,6 +194,6 @@ async function uncertain(){
 }
 
 void (async()=>{
-  await cancelAndReopen();await limits();await authority();await stopRetry();await uncertain();
+  await cancelAndReopen();await limits();await authority();await followup();await stopRetry();await uncertain();
   console.log('PASS master cancellation, isolated reopen, turn gates, bounded recovery and uncertain receipts.');
 })();

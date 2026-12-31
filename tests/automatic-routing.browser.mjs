@@ -50,7 +50,11 @@ function run(channel){
 }
 async function exercise(page,channel,action,errors){
   await page.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
-  const take=(element,name)=>element.screenshot({path:output+'/'+name+'.png',animations:'disabled'});
+  const take=async(element,name)=>{
+    await page.waitForFunction(()=>Array.from(document.querySelectorAll('.qd-master details[open]'))
+      .every(el=>Number(getComputedStyle(el,'::details-content').opacity)>.99));
+    return element.screenshot({path:output+'/'+name+'.png',animations:'disabled'});
+  };
   page.setDefaultTimeout(12000);
   page.on('pageerror',e=>errors.push(e.message));
   try{
@@ -62,7 +66,11 @@ async function exercise(page,channel,action,errors){
     },{noteTitle,action,secret});
     const decisionPlan={coordinator:'A1',criteria:['核实 45 人的实际容量'],backups:['A2','A3'],
       assignments:['调研会场的交通条件','评估活动预算','核对场地容量'].map((instruction,i)=>({agent:'A'+(i+1),instruction,quote:instruction}))};
-    const corrections=channel==='repair'?[{source:2,instruction:'核实含税总额，预算不超过四千元'}]:undefined;
+    const corrections=channel==='master-only'?[
+      {source:1,round:1,keep:['场地基础价 3000 元'],reason:'只采纳基础价',instruction:'核实含税总额'},
+      {source:1,round:2,reason:'税率没有依据',instruction:'对照当月的含税凭据'},
+      {source:1,round:3,reason:'没有拿到新凭据',instruction:'补齐税价证据'},
+    ]:channel==='repair'?[{source:2,instruction:'核实含税总额，预算不超过四千元'}]:undefined;
     await installNoteBridge(page,{projectName,relayTasks:true,parallel:true,agentCount:3,decisionPlan,corrections});
     await page.goto(base);
     const nav=page.getByRole('navigation',{name:'主导航'});
@@ -104,13 +112,24 @@ async function exercise(page,channel,action,errors){
       await take(dialog,'auto-'+channel);
       await button(dialog,'发送任务').click();
       await dialog.waitFor({state:'hidden'});
-    }else if(channel==='home'||channel==='edit'){
+    }else if(channel==='home'||channel==='edit'||channel==='master-only'){
       const board=page.getByRole('region',{name:'任务管理',exact:true});
       await button(board,'新建任务').click();
       const create=page.getByRole('dialog',{name:'新建任务'});
       await create.getByRole('combobox').selectOption({label:projectName});
       await button(create,'下一步').click();
       await create.getByLabel('任务名称').fill(goal);
+      if(channel==='master-only'){
+        await create.getByLabel('执行方式').selectOption('@adjust');
+        await create.locator('.qf-agent[data-agent=codex]').click();
+        await button(create,'移除分工 1').click();
+        assert.equal(await create.getByLabel('主 Agent',{exact:true}).inputValue(),'codex');
+        const sole=create.locator('.qf-agent[data-state=selected]');
+        assert.equal(await sole.count(),1);
+        if(!await create.getByLabel('分工 1 的要求').isVisible())await sole.click();
+        await create.getByLabel('分工 1 的要求').fill('只查场租和含税总额');
+        await take(create,'master-only-plan');
+      }
       if(channel==='edit'){
         await create.getByLabel('执行方式').selectOption('@adjust');
         await create.locator('.qf-agent[data-state=available]').first().click();
@@ -127,7 +146,65 @@ async function exercise(page,channel,action,errors){
         const [project]=await window.noteDispatchRuntime.listProjects();
         return Object.values(project.tasks).find(t=>t.routing?.master)?.routing?.mode;
       });
-      assert.equal(route,channel==='edit'?'manual':'auto');
+      assert.equal(route,['edit','master-only'].includes(channel)?'manual':'auto');
+      if(channel==='master-only'){
+        await page.waitForFunction(()=>window.noteDispatchCalls.length===1);
+        await button(drawer,'查看主 Agent 的任务理解与评估').click();
+        await drawer.getByText(/逐项比对原始来源/).first().waitFor();
+        await drawer.getByText(/核实 45 人的实际容量/).first().waitFor();
+        await take(drawer,'master-only-method');
+        await drawer.locator('.qd-master > details > summary').click();
+        await page.evaluate(()=>window.completePart(0,'场地基础价 3000 元，旧税价 7500 元。'));
+        await page.waitForFunction(()=>window.noteDispatchCalls.length===2);
+        await page.evaluate(()=>window.completePart(1,'凭印象含税约 5200 元。'));
+        await page.waitForFunction(()=>window.noteDispatchCalls.length===3);
+        await drawer.getByText('第 3 轮 · 整改中',{exact:true}).waitFor();
+        await drawer.locator('.qf-agent').first().click();
+        await drawer.getByText(/第 1 轮 · 部分可行/).first().waitFor();
+        await drawer.getByText(/采用　场地基础价 3000 元/).first().waitFor();
+        await drawer.getByText(/第 2 轮 · 完全不行/).first().waitFor();
+        await take(drawer,'master-only-corrections');
+        await page.evaluate(()=>window.completePart(2,'无法确认 4400 元报价。'));
+        await page.waitForFunction(()=>window.noteDispatchCalls.length===4);
+        const {records,calls,history}=await page.evaluate(()=>({
+          records:window.nativeRuns,calls:window.noteDispatchCalls,history:window.agentDecisionRequests}));
+        assert.equal(records.length,4);
+        assert.equal(new Set(records.map(r=>r.sessionId)).size,4);
+        assert.equal(records[0].agentId,'codex');
+        assert(records.slice(1).every(r=>r.agentId!=='codex' && r.workItemId && r.stoppedConfirmed));
+        assert.equal(new Set(records.slice(1).map(r=>r.workItemId)).size,3);
+        assert.equal(history.length,4);
+        assert(history.every(h=>h.sourceSessionId===records[0].sessionId));
+        assert.equal(calls[3].sessionId,records[0].sessionId);
+        assert.match(calls[3].prompt,/场地基础价 3000 元/);
+        assert.match(calls[3].prompt,/补齐税价证据/);
+        assert.doesNotMatch(calls[3].prompt,/7500|5200|4400/);
+        assert.doesNotMatch(calls[2].prompt,/7500|5200|场地基础价 3000 元/);
+        await page.evaluate(()=>window.interruptExecution(3));
+        await drawer.getByText(/主会话执行中断/).first().waitFor();
+        await take(drawer,'master-only-interrupted');
+        await button(drawer,'在原会话继续').click();
+        await page.waitForFunction(()=>window.noteDispatchCalls.length===5);
+        const resumed=await page.evaluate(()=>window.noteDispatchCalls[4]);
+        assert.equal(resumed.sessionId,records[0].sessionId);
+        assert.equal(resumed.runId,records[0].runId);
+        assert.match(resumed.prompt,/场地基础价 3000 元/);
+        assert.doesNotMatch(resumed.prompt,/7500|5200|4400/);
+        const answer='已核实基础价 3000 元，含税总价待确认。';
+        await page.evaluate(text=>window.completePart(4,text),answer);
+        await drawer.getByText(answer,{exact:false}).first().waitFor();
+        await button(drawer,'确认回复').waitFor();
+        assert.equal(await button(drawer,'确认并完成').count(),0);
+        const record=drawer.locator('.qd-parallel-history');
+        await record.locator(':scope > summary').click();
+        await record.getByText('第 3 轮 · 完全不行',{exact:true}).first().waitFor();
+        await record.locator('.qd-master > details > summary').click();
+        await record.getByText(/主 Agent 接手/).first().waitFor();
+        await take(drawer,'master-only-result');
+        assert.equal(await page.evaluate(()=>window.nativeRuns.length),4);
+        assert.deepEqual(errors,[]);
+        return;
+      }
     }else{
       await button(nav,'帮你管').click();
       await button(page,'打开项目：'+projectName).click();
@@ -276,6 +353,6 @@ async function exercise(page,channel,action,errors){
   }
 }
 
-for (const channel of ['home','edit','project','repair','note','selection','save','pin']){
+for (const channel of ['master-only','home','edit','project','repair','note','selection','save','pin']){
   await run(channel);console.log('PASS automatic dispatch '+channel);
 }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {setup,full,partial,reject,until} from './parallel-fixture';
+import {canCompleteReply} from '../src/data/taskClosure';
 import {currentRelayReply} from '../src/data/relayReply';
 import {buildProjectRelayMemory,projectDispatchRecords} from '../src/data/projectRelayMemory';
 import {createRuntimeDataSource} from '../src/data/runtimeDataSource';
@@ -75,6 +76,8 @@ async function rounds(){
   assert.equal(reply.session.id,a.sessionId);
   assert.equal(reply.session.rounds.length,1);
   assert.equal(reply.confirmed,false);
+  assert.equal(reloaded.tasks[taskId].parallel?.merge?.pending?.length,1);
+  assert(!canCompleteReply(reloaded,taskId,reply,true));
   const {ledger,blackboard}=buildProjectRelayMemory(reloaded,projectId);
   const trace=ledger.tasks.find(t=>t.key===taskId)?.coordination!;
   assert.equal(trace.reviews?.length,3);

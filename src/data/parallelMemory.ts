@@ -51,7 +51,7 @@ export function retainedEvidence(snapshot:Snapshot,taskId:string,group:ParallelT
        rt.taskId!==taskId || rt.parallelGroupId!==group.id || rt.nodeFinished!==source.roundId)
       throw Error('分工的原始回执与采用依据不符，已暂停合并。');
     return [{来源:index+1,轮次:round,保留:retainedText(assessment,reply.reply),依据版本:source.hash,
-      目录:rt.taskWorkspace?.directory,起点:rt.taskWorkspace?.baseSha}];
+      ...(assessment.verdict==='full' && {目录:rt.taskWorkspace?.directory,起点:rt.taskWorkspace?.baseSha})}];
   }));
 }
 

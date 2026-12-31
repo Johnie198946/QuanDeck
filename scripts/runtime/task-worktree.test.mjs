@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRuntimeDriver } from "./driver.mjs";
 import { commandInvocation } from "../agent-bridge.mjs";
-import { parallelOutputNames, prepareTaskWorktree, sameGitPath, verifyTaskWorktree } from "./task-worktree.mjs";
+import { parallelOutputNames, prepareTaskWorktree, sameGitPath, taskWorktreeInstructions, verifyTaskWorktree } from "./task-worktree.mjs";
 
 const git = (cwd, ...args) =>
   execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8" }).trim();
@@ -192,6 +192,10 @@ test("a correction preserves the original, the other member and the group's comm
   await writeFile(path.join(peer.directory,"price.txt"),"independent evidence");
   git(source,"commit","--allow-empty","-m","unrelated change on the source");
   const revised=await prepareTaskWorktree(source,part(3));
+  const context=taskWorktreeInstructions(revised,team.parallelGroupId);
+  assert.match(context,/每轮分工另建独立目录/);
+  assert.doesNotMatch(context,/重试或交接继续使用同一目录/);
+  assert(!context.includes(peer.directory) && !context.includes(draft.directory));
   const summary=await prepareTaskWorktree(source,team);
   assert.equal(new Set([draft,peer,revised,summary].map(row=>row.directory)).size,4);
   assert.equal(new Set([draft,peer,revised,summary].map(row=>row.baseSha)).size,1);

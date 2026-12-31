@@ -76,7 +76,15 @@ class Peer implements RuntimeDriver {
       this.turns.push({runId,prompt:String(payload.prompt),sourceSessionId:run.sessionId});
       this.emit(runId,{message:{id:'system-'+this.clock,role:'system',text:'主会话继续'},status:'running'});
     }
-    if(action==='stop')this.emit(runId,{status:'paused',stoppedConfirmed:this.stopOk});
+    if(action==='stop'){
+      const run=this.records.find(r=>r.runId===runId)!;
+      if(payload?.confirmReplyId){
+        assert.equal(payload.sourceSessionId,run.sessionId);
+        assert.equal(payload.confirmReplyId,run.events!.slice().reverse().find(e=>e.reply)?.reply?.id);
+      }
+      this.emit(runId,{status:'paused',stoppedConfirmed:this.stopOk,
+        ...(payload?.confirmReplyId && this.stopOk ? {reviewWaitInterrupted:true}:{})});
+    }
     if(action==='archive')this.emit(runId,{status:'done',stoppedConfirmed:this.stopOk});
     if(action==='cancel')this.emit(runId,{status:'cancelled',stoppedConfirmed:this.stopOk});
     return {stoppedConfirmed:this.stopOk};
@@ -85,8 +93,9 @@ class Peer implements RuntimeDriver {
 export const plan={coordinatorId:'codex',assignments:[
   {agentId:'codex',instruction:'核算独立预算'}, {agentId:'antigravity',instruction:'核实现场容量'},
 ]};
+export function clearFixtureStorage(){data.clear();}
 export async function setup(title='准备会议选址建议'){
-  data.clear();
+  clearFixtureStorage();
   const base=new LocalWorkdeckDataSource(), driver=new Peer(), api=createRuntimeDataSource(base,driver);
   await api.createProject({name:'另一个项目的私有目标'});
   const projectId=(await api.createProject({name:'春季会议方案'})).projectId!;

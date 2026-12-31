@@ -620,6 +620,8 @@ test('one master uses turns on the admitted thread, including after restart; nod
   await wait(()=>driver.read(worker.runId).events.some(e=>e.turnCompleted));
   const ref={runId:worker.runId,dispatchId:node.dispatchId,memberId:node.workItemId,groupId,projectId:task.projectId,taskId:task.taskId};
   await assert.rejects(driver.releaseNode(ref),/停止回执/);
+  await assert.rejects(driver.control(worker.runId,'resume',{requestId:'not-pending'}),/分工/);
+  await assert.rejects(driver.control(master.runId,'reply',{requestId:'not-pending'}),/主 Agent/);
   await driver.control(worker.runId,'archive');
   await assert.rejects(driver.releaseNode({...ref,memberId:'wrong'}),/停止回执/);
   await driver.releaseNode(ref);
@@ -642,4 +644,64 @@ test('one master uses turns on the admitted thread, including after restart; nod
   assert.equal(driver.read(master.runId).sessionId,master.sessionId);
   assert.equal(driver.listRuns().length,2);
   assert.deepEqual(previews.map(p=>p.delta),['正在','核对']);
+});
+
+test('an interrupted master needs the matching stop receipt and an explicit same-thread continuation',async t=>{
+  const directory=await mkdtemp(path.join(os.tmpdir(),'qd-interrupted-master-'));
+  const registered={...connection,tool:'codex',projectPath:directory};
+  const settings={getConnection:()=>registered};
+  let driver=make(settings);
+  t.after(async()=>{await driver.close();await rm(directory,{recursive:true,force:true});});
+  const groupId='team-'+'f'.repeat(36);
+  const task={...input,relay:true,purpose:'execution',agentId:'codex',parallelGroupId:groupId,
+    masterTurn:'a'.repeat(36),prompt:'pause-master-test'};
+  const master=await driver.run(task);
+  await wait(()=>driver.read(master.runId).events.some(e=>e.status==='running'));
+  await driver.close();
+  const runs=driver.listRuns(),last=runs[0].events.at(-1);
+  assert.equal(last.executionInterrupted,true,JSON.stringify(last));
+  assert.equal(last.stoppedConfirmed,true);
+  const next={origin:'master-turn',projectId:task.projectId,taskId:task.taskId,groupId,
+    sourceSessionId:master.sessionId,previousTurn:task.masterTurn,turn:'b'.repeat(36),prompt:'stream-public-reply'};
+  driver=make({...settings,initialRuns:runs.map(r=>({...r,stoppedConfirmed:false}))});
+  await assert.rejects(driver.control(master.runId,'reply',{...next,resumeInterrupted:true}),/主会话/);
+  await driver.close();
+  driver=make({...settings,initialRuns:runs});
+  await assert.rejects(driver.control(master.runId,'reply',next),/主会话/);
+  await driver.control(master.runId,'reply',{...next,resumeInterrupted:true,delivery:true,prompt:'pause-master-test'});
+  await wait(()=>driver.read(master.runId).events.some(e=>e.status==='running' && e.masterTurn===next.turn));
+  await driver.close();
+  driver=make({...settings,initialRuns:driver.listRuns()});
+  const finish={...next,resumeInterrupted:true,previousTurn:next.turn,turn:'c'.repeat(36)};
+  await assert.rejects(driver.control(master.runId,'reply',finish),/主会话/);
+  await driver.control(master.runId,'reply',{...finish,delivery:true});
+  await wait(()=>driver.read(master.runId).events.some(e=>e.turnCompleted));
+  assert.equal(driver.read(master.runId).sessionId,master.sessionId);
+  assert.equal(driver.listRuns().length,1);
+});
+
+test('a failed or interrupted provider turn can continue on the master only after explicit review',async t=>{
+  const directory=await mkdtemp(path.join(os.tmpdir(),'qd-ended-master-'));
+  const settings={getConnection:()=>({...connection,tool:'codex',projectPath:directory})};
+  let driver=make(settings);
+  t.after(async()=>{await driver.close();await rm(directory,{recursive:true,force:true});});
+  const groupId='team-'+'f'.repeat(36);
+  const task={...input,relay:true,purpose:'execution',agentId:'codex',parallelGroupId:groupId,
+    masterTurn:'a'.repeat(36),prompt:'terminal-master-test-failed'};
+  const master=await driver.run(task);
+  await wait(()=>driver.read(master.runId).events.some(e=>e.status==='failed' && e.turnInterrupted));
+  const next={origin:'master-turn',projectId:task.projectId,taskId:task.taskId,groupId,
+    sourceSessionId:master.sessionId,previousTurn:task.masterTurn,turn:'b'.repeat(36),prompt:'terminal-master-test'};
+  await assert.rejects(driver.control(master.runId,'reply',next),/主会话/);
+  await driver.control(master.runId,'reply',{...next,resumeInterrupted:true});
+  await wait(()=>driver.read(master.runId).events.some(e=>e.status==='paused' && e.turnInterrupted));
+  await driver.close();
+  const snapshot=driver.listRuns();
+  assert(snapshot[0].stoppedConfirmed);
+  driver=make({...settings,initialRuns:snapshot});
+  await driver.control(master.runId,'reply',{...next,resumeInterrupted:true,previousTurn:next.turn,
+    turn:'c'.repeat(36),delivery:true,prompt:'stream-public-reply'});
+  await wait(()=>driver.read(master.runId).events.some(e=>e.turnCompleted));
+  assert.equal(driver.read(master.runId).sessionId,master.sessionId);
+  assert.equal(driver.listRuns().length,1);
 });

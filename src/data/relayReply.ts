@@ -72,8 +72,9 @@ export function relayTaskProgress(snapshot:Snapshot,taskId:string) {
   const evidence=task.inputs?.filter((i,index)=>i.noteSource || index===0 && task.splitApproval?.outlineId);
   const master=task.routing?.master;
   if(master && !master.delivered && (master.issue || master.phase==='planning')){
-    const label=master.stopped?'已停止':master.issue?'主会话待核对':'理解任务与拆分';
-    return {state:master.issue?'parallel_blocked' as const:'running' as const,label,phase:label,receipts:[]};
+    const blocked=master.issue || ['unknown','rejected'].includes(snapshot.sessions[master.sessionId]?.dispatchPhase??'');
+    const label=master.stopped?'已停止':blocked?'主会话待核对':'理解任务与拆分';
+    return {state:blocked?'parallel_blocked' as const:'running' as const,label,phase:label,receipts:[]};
   }
   if(task.parallel && !task.parallel.merge) {
     const view=parallelView(snapshot,task);

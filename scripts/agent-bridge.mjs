@@ -882,6 +882,7 @@ export async function gatewayCall(service, route, input) {
         case '/v1/discussions/open': return await service.discuss(input);
         case '/v1/source/open': return await service.open(input);
         case '/v1/interactions/respond':
+          if(input.origin==='master-turn')throw Error('主会话调度仅由任务服务发起。');
           if (!input.runId) throw Error('需要源执行会话 runId，不能对未知权限请求代为审批。');
           return await service.runtime.control(input.runId, 'reply', input);
       }
@@ -912,6 +913,9 @@ export function createBridgeServer({ token, origins, service = createBridgeServi
       if (['/v1/connections/test','/v1/connections/health','/v1/connections/policy','/v1/connections/dsh-models',
            '/v1/connections/probe','/v1/discussions/open','/v1/source/open'].includes(req.url))
         json(200, await gatewayCall(service, req.url, input));
+      else if ((req.url === '/v1/runtime/run' && input.masterTurn!==undefined) ||
+               (req.url === '/v1/runtime/control' && input.payload?.origin==='master-turn'))
+        json(400, {error:'主会话调度仅由任务服务发起。'});
       else if (req.url === "/v1/runtime/run") json(200, await service.runtime.run(input));
       else if (req.url === "/v1/runtime/control") json(200, await service.runtime.control(input.runId, input.action, input.payload));
       else if (req.url === "/v1/runtime/scan") json(200, await service.runtime.scan(input.connectionId));
