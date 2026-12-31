@@ -2,6 +2,7 @@ import {useEffect,useId,useMemo,useRef,useState,type Dispatch,type SetStateActio
 import {useChatConnection} from '../../../src/components/chat/ChatAgent';
 import {Icon} from '../../../src/components/ui/Icon';
 import {AgentHalo} from '../../../src/components/ui/AgentHalo';
+import {TaskCheckButton,TaskCheckMark} from '../../../src/components/ui/TaskCheck';
 import {placeTitle} from '../../../src/data/tripPlaceCapture';
 import {albumId,applyPhotoMatches,autoMatch,manualPhotos,photoMatchScope,photoSelection,selectedPostRows,
   type PhotoMatchSource,type PostRow,type PostSelection} from '../../../src/data/placePhotoMatch';
@@ -85,7 +86,8 @@ export function PostBoard({entry,rows,album,selection,change,saving,busy,setBusy
         const {entry:{fields,subject},id:key,target,ambiguous}=row;
         const on=!ambiguous&&!selection.skip?.includes(key);
         const photos=photoSelection(selection,row,ids);
-        const manual=!!manualPhotos(selection,row,ids),expanded=on&&opened===key&&!!images.length;
+        const manual=!!manualPhotos(selection,row,ids),showAlbum=!ambiguous&&!!images.length;
+        const expanded=showAlbum&&opened===key;
         const automatic=scope.places.includes(key);
         const suggestions=automatic?matches:undefined;
         const evidence=suggestions?.filter(m=>m.place===key&&m.reason&&autoMatch(m)&&photos.includes(m.photo));
@@ -94,20 +96,20 @@ export function PostBoard({entry,rows,album,selection,change,saving,busy,setBusy
           {automatic&&<AgentHalo active={busy}/>}
           <div className="qds-post-row">
             <label>
-              <input type="checkbox" className="qd-selection-dot" checked={on} aria-label={'保存地点 · '+title} disabled={saving||busy||ambiguous}
-                onChange={()=>change(old=>({...old,skip:on?[...old.skip??[],key]:old.skip?.filter(k=>k!==key)}))}/>
+              <TaskCheckButton checked={on} aria-label={'保存地点 · '+title} disabled={saving||busy||ambiguous}
+                onClick={()=>change(old=>({...old,skip:on?[...old.skip??[],key]:old.skip?.filter(k=>k!==key)}))}/>
               <span><strong>{title}</strong>
                 <small>{[subject.area,ambiguous?'有同名地点，请从原卡补充':target?'补到「'+placeTitle(target)+'」':'新建卡片'].filter(Boolean).join(' · ')}</small>
               </span>
             </label>
-            {!!images.length&&on&&<button className="qds-pick-images" type="button" aria-expanded={expanded}
+            {showAlbum&&<button className="qds-pick-images" type="button" aria-expanded={expanded} disabled={!on&&!expanded}
               aria-label={'选图 · '+title} onClick={()=>open(expanded?'':key)}>
               {expanded?'收起':manual?'手选':matches||row.previous?'已选':'选图'} {photos.length} <Icon name="chevron-down" size={13}/>
             </button>}
           </div>
           {fields.intro&&<p>{fields.intro}</p>}
           {(fields.hours||fields.address||fields.fee)&&<small>{[fields.address,fields.hours,fields.fee].filter(Boolean).join(' · ')}</small>}
-          {on&&!!images.length&&<div className="qds-post-album" data-expanded={expanded}>
+          {showAlbum&&<div className="qds-post-album" data-expanded={expanded} inert={!on}>
             {expanded&&<div className="qds-post-filters">
               <span>可重复选用</span>
               {manual&&<button type="button" disabled={saving||busy} onClick={()=>choose(key)}>还原</button>}
@@ -119,10 +121,10 @@ export function PostBoard({entry,rows,album,selection,change,saving,busy,setBusy
                 const checked=photos.includes(photo),match=suggestions?.find(m=>m.photo===photo);
                 const guess=match&&rows.find(r=>r.id===match.place)?.entry.fields.name;
                 const hint=match&&[guess?(autoMatch(match)?'匹配到':'可能是')+guess:'待选',match.reason].filter(Boolean).join(' · ');
-                return <button key={photo} type="button" aria-pressed={checked} disabled={saving}
+                return <button key={photo} type="button" aria-pressed={checked} disabled={saving} data-qd-press="off"
                   aria-label={title+' · 第 '+(i+1)+' 张'} title={hint}
                   onClick={()=>choose(key,checked?photos.filter(k=>k!==photo):[...photos,photo])}>
-                  <img alt="" src={images[i]}/><span>{i+1}</span><i className="qd-selection-dot" aria-hidden="true"/>
+                  <img alt="" src={images[i]}/><span>{i+1}</span><TaskCheckMark checked={checked}/>
                 </button>;
               })}
             </div>:<button type="button" className="qds-post-thumbs" aria-label={'查看配图 · '+title} onClick={()=>open(key)}>

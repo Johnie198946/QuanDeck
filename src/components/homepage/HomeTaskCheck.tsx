@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, useState, type AnimationEvent } from 'react';
 import { useReducedEffects } from '../ui/useReducedEffects';
+import { TaskCheckButton } from '../ui/TaskCheck';
 import type { CheckAction } from './HomeCompletion';
 import './home-task-check.css';
 
-const ringDash = '1 ' + (2 * Math.PI * 11 / 13 - 1);
 const spring = {type: 'spring', stiffness: 320, damping: 30} as const;
 type Slot = {key: string; done: boolean};
 type Item = Slot & {action?: CheckAction};
@@ -66,16 +66,8 @@ export function HomeTaskCheck({action, done, title, kind}: {
       });
     };
   }, []);
-  return <button ref={control} type="button" role="checkbox" className="qh-task-check" data-qd-press="off"
-    aria-checked={done} aria-label={label} aria-haspopup={action.dialog ? 'dialog' : undefined}
+  return <TaskCheckButton ref={control} checked={done} aria-label={label} title={label}
+    aria-haspopup={action.dialog ? 'dialog' : undefined}
     aria-disabled={action.busy || undefined} aria-busy={action.busy || undefined}
-    title={label} onClick={action.busy ? undefined : action.toggle}>
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <circle className="qh-check-ring" cx="12" cy="12" r="11" fill="none" stroke="currentColor"
-        strokeWidth="2" strokeLinecap="round" strokeDasharray={ringDash}/>
-      <circle className="qh-check-fill" cx="12" cy="12" r="12"/>
-      <path className="qh-check-tick" d="M7.4 12.4 10.6 15.5 16.6 8.9" pathLength="1"
-        fill="none" stroke="white" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/>
-    </svg>
-  </button>;
+    onClick={action.busy ? undefined : action.toggle}/>;
 }

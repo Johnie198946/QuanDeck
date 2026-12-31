@@ -1,5 +1,6 @@
 import {homedir} from 'node:os';
 import assert from 'node:assert/strict';
+import {assertTaskCheck} from './fixtures/task-check.mjs';
 import {createTripGuideReader} from '../desktop/app/trip-guide.mjs';
 const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
 const browser=await chromium.launch({executablePath:homedir()+'/.codex/browser-tests/chromium'});
@@ -94,16 +95,17 @@ try{
   await button('选图 · 星桥寺',modal).click();
   await button('星桥寺 · 第 2 张',modal).click();
   await modal.getByRole('checkbox',{name:'保存地点 · 竹林小院'}).uncheck();
-  const choices=await modal.getByRole('checkbox',{name:/保存地点 · /}).evaluateAll(elements=>elements.map(el=>{
-    const s=getComputedStyle(el);
-    return [s.width,s.height,s.appearance,s.borderRadius,s.backgroundColor===s.borderColor];
-  }));
-  assert.deepEqual(choices,[true,false,true].map(filled=>['17px','17px','none','50%',filled]));
+  const choices=modal.getByRole('checkbox',{name:/保存地点 · /});
+  assert.equal(await choices.count(),3);
+  await Promise.all([true,false,true].map((checked,i)=>assertTaskCheck(choices.nth(i),checked)));
+  await assertTaskCheck(button('星桥寺 · 第 1 张',modal),true);
+  await assertTaskCheck(button('星桥寺 · 第 2 张',modal),false);
   const last=modal.getByRole('checkbox',{name:'保存地点 · 水车屋'});
   await last.press('Space');
   assert.equal(await button('智能配图',modal).isDisabled(),true);
   await last.press('Space');
   assert.equal(await button('智能配图',modal).isEnabled(),true);
+  await assertTaskCheck(last,true);
   assert.equal(await modal.locator('article[data-matching],.qd-agent-halo').count(),0);
   if(process.env.QUANDECK_UI_OUTPUT)await page.screenshot({path:process.env.QUANDECK_UI_OUTPUT+'/guide-cards.png'});
   await button('保存攻略和 2 张卡片',modal).click();

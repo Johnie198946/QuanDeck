@@ -864,7 +864,7 @@ useTripServices 用已授权的 Google 地图连接核实公开地点之间的�
 | 使用位置 | 复用入口 | 交给下一步的内容 |
 | --- | --- | --- |
 | 编辑地点、导入攻略 | `postSections`、`postCards`、`postRows` | 标题用作地区线索。按明确标题、编号、位置标识和分段说明生成独立候选。跨城同名、同品牌分店和途经名不合并。共享原页不等于共享地点身份 |
-| 手动挑图、复用、改选 | `PostBoard`、`manualPhotos`、`selectedPostRows` | 保存范围由地点选择决定。手选图片按内容摘要保留，空数组表示手动清空，`null` 表示主动还原。保存时在相册的 `manualSources` 记录对应来源摘要，重新导入时能区分手选全组和默认共用。旧版已存的图片子集也保留 |
+| 手动挑图、复用、改选 | `PostBoard`、`TaskCheckButton`、`TaskCheckMark`、`manualPhotos`、`selectedPostRows` | 与首页任务共用勾选控件，保存范围由地点选择决定。手选图片按内容摘要保留，空数组表示手动清空，`null` 表示主动还原。保存时在相册的 `manualSources` 记录对应来源摘要，重新导入时能区分手选全组和默认共用。旧版已存的图片子集也保留 |
 | Agent 归图 | `photoMatchScope` → `requestPlacePhotos` → `DesktopHost.matchPlacePhotos` → `trip-match-place-photos` | 排除跳过、同名待核对和手选地点，排除已手选图片。没有剩余地点或图片时不登记、不调用。开始前登记待配地点、图片标识及整组顺序摘要。界面传笔记身份、请求号和临时读取编号，临时预览附窗口内记录。主进程核对窗口、旅行、版本、连接和原图组，重建候选并核验有序子集 |
 | 单次视觉分析 | `matchPlacePhotos`、`photoMatchPrompt`、`readPhotoMatches`、`applyPhotoMatches` | 每批最多 8 张，只传候选地点公开名称、地区及剩余图片，沿用当前支持图片的 Codex 连接。逐图回传图号、候选编号、线索、置信度和简短依据。返回时再与当下范围取交集，排除执行中接手的卡片和图片。禁止按顺序猜配，图文不授予权限 |
 | 预览和保存 | `autoMatch`、`saveTripPost`、`collectTripOriginal`、`preparePostPhotos` | 可唯一识别的招牌或独有地标且置信度至少 85 才预选。其余留待核对。预选不会覆盖手选。显式保存时按地点版本检查，原文及多卡复用同一来源、同一内容的附件，移除只解除当前引用。失败回收本次新增文件 |

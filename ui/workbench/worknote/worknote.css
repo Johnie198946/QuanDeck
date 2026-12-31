@@ -513,8 +513,9 @@ dialog>.modalBody{display:block;width:100%;overflow:auto;min-height:0;padding:20
 .indent{color:#a7a39e}
 .tree small{display:block;margin-top:2px;font-size:12.5px}
 .tree button>span{min-width:0}
-.tree .square{flex:none;display:grid;place-items:center;border:1px solid var(--qd-violet-mist);width:17px;min-width:17px;height:17px;border-radius:5px}
-.tree button[aria-pressed=true] .square{background:var(--ink);border-color:var(--ink);color:white}
+.tree .round,.tree .square{flex:none;display:grid;place-items:center;border:1px solid var(--qd-violet-mist);width:17px;min-width:17px;height:17px;border-radius:5px}
+.tree .round{border-radius:50%}
+.tree button[aria-pressed=true] :is(.square,.round){background:var(--ink);border-color:var(--ink);color:white}
 .stackBox{display:grid;gap:10px;padding:14px;border-radius:12px;background:#f8f8f7;font-size:13px;margin:11px 0}
 .stackBox pre{font:inherit;line-height:1.72;white-space:pre-wrap;max-height:210px;overflow:auto}
 .stackBox .primary{justify-self:end}

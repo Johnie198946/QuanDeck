@@ -1,0 +1,58 @@
+.qh-task-check, .qh-check-icon {
+  --task-accent: var(--qd-violet-light);
+  --task-ring: color-mix(in srgb, var(--qr-note) 75%, var(--qr-surface));
+  --task-out: cubic-bezier(.22,1,.36,1);
+}
+.qh-task-check {
+  display: grid;
+  place-items: center;
+  flex: none;
+  align-self: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  padding: 0;
+  color: var(--task-ring);
+  background: transparent;
+  transition: color .2s, background-color .2s;
+  cursor: pointer;
+}
+.qh-task-check:enabled:hover {
+  color: var(--task-accent);
+  background-color: color-mix(in srgb, var(--task-accent) 9%, transparent);
+}
+.qh-task-check:focus-visible { outline: 2px solid var(--task-accent); outline-offset: -2px; }
+.qh-task-check[aria-busy] { cursor: progress; }
+.qh-task-check:disabled { cursor: default; }
+.qh-check-icon { width: 22px; height: 22px; overflow: visible; pointer-events: none; }
+.qh-check-ring { transition: opacity .24s var(--task-out); }
+.qh-check-fill {
+  fill: var(--task-accent);
+  transform-origin: center;
+  transform-box: view-box;
+  transform: scale(0);
+  transition: transform .24s var(--task-out);
+}
+.qh-check-tick {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  transition: stroke-dashoffset .22s var(--task-out) .06s, opacity .22s var(--task-out) .06s;
+}
+.qh-check-icon[data-filled=true] .qh-check-ring { opacity: 0; }
+.qh-check-icon[data-filled=true] .qh-check-fill { transform: scale(1); }
+.qh-check-icon[data-filled=true] .qh-check-tick { stroke-dashoffset: 0; opacity: 1; }
+.qh-check-icon[data-pop] { animation: qh-check-pop .34s var(--task-out); }
+@keyframes qh-check-pop { 0%,100% { transform: scale(1); } 40% { transform: scale(1.08); } }
+html[data-motion=reduced] :is(.qh-task-check,.qh-check-icon,.qh-check-ring,.qh-check-fill,.qh-check-tick) {
+  transition: none;
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.qh-task-check,.qh-check-icon,.qh-check-ring,.qh-check-fill,.qh-check-tick) { transition: none; animation: none; }
+}
+@media (forced-colors: active) {
+  .qh-check-icon { forced-color-adjust: none; --task-accent: Highlight; --task-ring: CanvasText; color: CanvasText; }
+  .qh-check-tick { stroke: HighlightText; }
+}

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {assertTaskCheck} from './fixtures/task-check.mjs';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -73,6 +74,8 @@ await withIsolatedPage({viewport:{width:1400, height:904}, locale:'zh-CN', timez
       assert(box.width >= 28 && box.height >= 28 && box.x + box.width <= text.x, 'Independent click area at '+width);
     }
   }
+  await assertTaskCheck(check(card(projectTask)),false);
+  await assertTaskCheck(check(entry('确认邀请函')),true);
   await shot('before');
   await page.evaluate(() => {
     window.checkEvents = [];
