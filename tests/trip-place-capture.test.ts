@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {checkedPlaceUrl,matchingPlace,pagePlace,placeClip,placePin,postPlace,validatePlace} from '../src/data/tripPlaceCapture';
 import {finishCapturedPlace,keepCapturedPlace,reconcilePlaces,selectedPlace} from '../src/data/tripEdits';
 import {newStudio,recommendationPoint,studioPlaces,type StudioResult} from '../src/data/travelStudio';
-import {keepChosen,matchCandidates,postRows,selectedPostRows,type PhotoMatchRecord,type PhotoMatch} from '../src/data/placePhotoMatch';
+import {albumId,applyPhotoMatches,matchCandidates,photoMatchScope,postRows,selectedPostRows,type PhotoMatchRecord,type PhotoMatch} from '../src/data/placePhotoMatch';
 
 const source='https://reserve.489ban.net/client/demo/plan';
 {
@@ -70,9 +70,30 @@ const source='https://reserve.489ban.net/client/demo/plan';
     {photo:'c',place:rows[0].id,confidence:84,cue:'landmark',reason:'门楼'}
   ];
   rows[0].previous=['a','c'];
-  const selection={...keepChosen({manual:{[rows[3].id]:['a']}},rows,photos),matches};
+  const selection={manual:{[rows[3].id]:['a']},matches};
   assert.deepEqual(selectedPostRows(rows,selection,photos).map(p=>p.photos),[[0,2],[],[0],[0]]);
-  assert.deepEqual(selectedPostRows(rows,{matches,skip:[rows[3].id]},photos).map(p=>p.photos),[[],[],[0]]);
+  assert.deepEqual(selectedPostRows(rows,{matches,skip:[rows[3].id]},photos).map(p=>p.photos),[[0,2],[],[0]]);
+  const scope=photoMatchScope(rows,selection,photos);
+  assert.deepEqual(scope,{places:[rows[1].id,rows[2].id],photos:['b']});
+  const subset={...record,...scope,album:albumId(photos)};
+  assert.deepEqual(matchCandidates(preview,subset).map(p=>p.name),['雪庭院','北岸茶坊南店']);
+  for(const altered of [[],['b','b'],['unknown'],['b','a']])
+    assert.throws(()=>matchCandidates(preview,{...subset,photos:altered}));
+  assert.throws(()=>matchCandidates({...preview,photoIds:['x','b','c']},subset));
+  const reset={manual:{[rows[0].id]:null,[rows[1].id]:[],[rows[3].id]:['b']},skip:[rows[3].id]};
+  assert.deepEqual(photoMatchScope(rows,reset,photos),{places:[rows[0].id,rows[2].id],photos});
+  const manual={manual:{[rows[0].id]:null,[rows[1].id]:[],[rows[2].id]:['a']},skip:reset.skip};
+  const late=applyPhotoMatches(manual,rows,photos,[rows[0].id,rows[2].id],matches);
+  assert.deepEqual(late.matched?.places,[rows[0].id]);
+  assert.deepEqual(late.matches?.map(p=>p.photo),['b','c']);
+  assert.deepEqual(selectedPostRows(rows,late,photos).map(p=>p.photos),[[],[],[0]]);
+  assert.deepEqual(selectedPostRows(rows,{...late,skip:[]},photos).at(-1)?.photos,[0,1,2]);
+  assert.deepEqual(photoMatchScope(rows,{...manual,manual:{...manual.manual,[rows[0].id]:photos}},photos),{places:[],photos:[]});
+  const restored=[{...rows[0],previous:photos,handPicked:true}];
+  assert.deepEqual(photoMatchScope(restored,{},photos),{places:[],photos:[]});
+  assert.deepEqual(photoMatchScope(restored,{all:'shared'},photos),{places:[rows[0].id],photos});
+  assert.equal(selectedPostRows(restored,{},[])[0].handPicked,undefined);
+  assert.equal(selectedPostRows(restored,{manual:{[rows[0].id]:null}},photos)[0].handPicked,false);
   assert.ok(pagePlace(collection,source).warning);
   for(const body of ['❶青花寺 看花 ❷雪庭院 赏雪','📍青花寺：看花 📍雪庭院：赏雪','1. 青花寺 2. 雪庭院',
     '【青花寺】\n在这里看花。\n【雪庭院】\n在这里赏雪。','推荐：青花寺、雪庭院','青花寺：看花\n雪庭院：赏雪']){

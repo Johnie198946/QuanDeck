@@ -65,9 +65,12 @@ export async function matchPlacePhotos(input,{source,readNote,selected,active,as
     if(JSON.stringify(admitted)!==JSON.stringify(latest)||profileKey(selected(latest.agentConnectionId))!==profileKey(connection))throw changed();
   };
   const matches=[];
-  for(let i=0;i<preview.images.length;i+=8){
+  // Candidate validation has bound the ordered subset to this window's
+  // original album. Only those thumbnails may enter the visual request.
+  const pending=preview.images.filter((_,i)=>admitted.photos.includes(preview.photoIds[i]));
+  for(let i=0;i<pending.length;i+=8){
     ensure();
-    const images=preview.images.slice(i,i+8),ids=preview.photoIds.slice(i,i+8);
+    const images=pending.slice(i,i+8),ids=admitted.photos.slice(i,i+8);
     const request={requestId:randomUUID(),kind:'note-picture-analysis',projectId:'personal-knowledge',
       noteThread:{noteId,channel:'place-photo-match',...temporary&&{temporary:true}},tool:connection.tool,connectionId:connection.connectionId,
       timeoutMs:120000,images,outputSchema,prompt:photoMatchPrompt(candidates,images.length)};

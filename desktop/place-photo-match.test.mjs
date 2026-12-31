@@ -57,6 +57,22 @@ test('bounded batches, fresh IDs and reordered replies preserve the original gal
   assert.ok(value.matches.every(m=>m.place==='a'));
 });
 
+test('only unassigned thumbnails and eligible place names reach the visual model',async()=>{
+  const {deps,job,requests,run}=setup(12);
+  const preview=deps.source('key');
+  preview.images=preview.images.map((_,i)=>'data:image/png;base64,'+Buffer.concat([png,Buffer.from(String(i))]).toString('base64'));
+  job.places=['b'];
+  deps.matchCandidates=()=>[candidates[1]];
+  const indexes=[0,2,3,5,6,7,8,9,11];
+  job.photos=indexes.map(i=>preview.photoIds[i]);
+  const answer=await run();
+  assert.deepEqual(requests.map(r=>r.images.length),[8,1]);
+  assert.deepEqual(requests.flatMap(r=>r.images),indexes.map(i=>preview.images[i]));
+  assert.ok(requests.every(r=>!r.prompt.includes('青花寺')&&r.prompt.includes('雪庭院')));
+  assert.deepEqual(answer.matches.map(m=>m.photo),job.photos);
+  assert.ok(answer.matches.every(m=>m.place==='b'));
+});
+
 test('ambiguous, weak and malformed identifications do not turn into accepted cards',()=>{
   const check=(rows,options=candidates)=>readPhotoMatches({pictures:rows},['p','q'],options);
   const weak=check([{...sign(1),cue:'context'},sign(2,0)]);

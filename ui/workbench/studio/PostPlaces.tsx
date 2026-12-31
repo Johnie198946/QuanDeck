@@ -1,5 +1,4 @@
 import {useRef,useState,type RefObject,type Dispatch,type SetStateAction} from 'react';
-import {Icon} from '../../../src/components/ui/Icon';
 import {saveTripPost} from '../../../src/data/studioStore';
 import {placeTitle,type PostPlace} from '../../../src/data/tripPlaceCapture';
 import {webPictures} from '../../../src/data/tripPlacePhotos';
@@ -52,7 +51,7 @@ export function PostPlaces({url,entries,album,reading,offline,selection,change,d
       {back&&<button type="button" className="qds-text" onClick={back} disabled={saving}>更换链接</button>}
       {discard&&<button type="button" className="qds-text" onClick={discard} disabled={saving}>放弃草稿</button>}
       <button type="submit" className="qr-primary-action" disabled={saving||busy||!selected.length||reading}>
-        <Icon name="check" size={15}/>{saving?'正在保存':'保存 '+selected.length+' 个地点'}
+        {saving?'正在保存':'保存 '+selected.length+' 个地点'}
       </button>
     </div>
   </form>;

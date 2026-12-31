@@ -94,6 +94,17 @@ try{
   await button('选图 · 星桥寺',modal).click();
   await button('星桥寺 · 第 2 张',modal).click();
   await modal.getByRole('checkbox',{name:'保存地点 · 竹林小院'}).uncheck();
+  const choices=await modal.getByRole('checkbox',{name:/保存地点 · /}).evaluateAll(elements=>elements.map(el=>{
+    const s=getComputedStyle(el);
+    return [s.width,s.height,s.appearance,s.borderRadius,s.backgroundColor===s.borderColor];
+  }));
+  assert.deepEqual(choices,[true,false,true].map(filled=>['17px','17px','none','50%',filled]));
+  const last=modal.getByRole('checkbox',{name:'保存地点 · 水车屋'});
+  await last.press('Space');
+  assert.equal(await button('智能配图',modal).isDisabled(),true);
+  await last.press('Space');
+  assert.equal(await button('智能配图',modal).isEnabled(),true);
+  assert.equal(await modal.locator('article[data-matching],.qd-agent-halo').count(),0);
   if(process.env.QUANDECK_UI_OUTPUT)await page.screenshot({path:process.env.QUANDECK_UI_OUTPUT+'/guide-cards.png'});
   await button('保存攻略和 2 张卡片',modal).click();
   await modal.waitFor({state:'hidden'});

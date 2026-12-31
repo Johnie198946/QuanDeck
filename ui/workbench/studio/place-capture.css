@@ -22,7 +22,7 @@ dialog.qds-modal.qds-capture-dialog[open]{width:min(460px,calc(100vw - 28px));bo
 .qds-place-capture .qds-capture-body textarea{display:block;width:100%;resize:vertical;min-height:58px;max-height:150px;border:1px solid var(--qr-line);background:var(--qr-hover);border-radius:12px;font-size:13px;line-height:1.55;padding:10px 12px;margin-bottom:4px}
 .qds-place-capture .qds-capture-line{display:grid;grid-template-columns:62px minmax(0,1fr);align-items:center;gap:4px;min-height:36px;color:var(--qr-muted);font-size:13px}
 .qds-place-capture .qds-capture-line input{width:100%;min-width:0;border-radius:9px;border:1px solid var(--qr-line);padding:7px 9px;background:var(--qr-surface);color:var(--qr-copy);text-overflow:ellipsis}
-.qds-place-capture .qds-capture-body :is(input,textarea):focus{outline:none;background:var(--qr-surface);border-color:var(--qr-line);box-shadow:0 2px 0 var(--qr-muted)}
+.qds-place-capture .qds-capture-body :is(input:not([type=checkbox]),textarea):focus{outline:none;background:var(--qr-surface);border-color:var(--qr-line);box-shadow:0 2px 0 var(--qr-muted)}
 .qds-place-capture .qds-capture-paste{position:relative;margin-block:1px 5px}
 .qds-capture-paste>svg{position:absolute;left:13px;top:13px;color:var(--qr-muted);pointer-events:none}
 .qds-place-capture .qds-capture-paste textarea{padding:10px 12px 10px 37px;min-height:42px;max-height:85px;margin:0;background:var(--qr-hover);border:1px solid transparent;resize:none;field-sizing:content;color:var(--qr-copy)}

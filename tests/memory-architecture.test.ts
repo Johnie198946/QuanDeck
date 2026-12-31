@@ -90,7 +90,7 @@ async function photoMatching(){
   const source={matchKey:'temporary-storage-key',photoIds:['picture-1']};
   let next:(request:PhotoMatchInput)=>Promise<PhotoMatchReceipt>,stopped='';
   Object.assign(host,{matchPlacePhotos:(r:PhotoMatchInput)=>next(r),stopAssistant:async(id:string)=>{stopped=id}});
-  const match=(n:KnowledgeNote,abort=new AbortController())=>requestPlacePhotos(n,'place',rows,source,'demo',abort.signal);
+  const match=(n:KnowledgeNote,abort=new AbortController())=>requestPlacePhotos(n,'place',rows,{},source,'demo',abort.signal);
   const response=(r:PhotoMatchInput):PhotoMatchReceipt=>({requestId:r.requestId,
     matches:[{photo:'picture-1',place:rows[0].id,cue:'sign',reason:'可见蓝亭牌匾',confidence:95}]});
   next=async r=>{
@@ -108,6 +108,26 @@ async function photoMatching(){
   assert.equal(done.projectTripPlan,undefined);
   assert.doesNotMatch(JSON.stringify(done),/temporary-storage-key|蓝亭/);
   present(done,['智能配图','picture-1',rows[0].id],false);
+  const own=postRows([{fields:{name:'竹亭'},subject:{labels:['竹亭'],area:'东河'}}],[],'https://example.org/demo',[]);
+  const mixed=[...own,...rows],manual={[own[0].id]:['picture-2']};
+  const gallery={...source,photoIds:['picture-2','picture-1']};
+  let runs=0;
+  next=async r=>{
+    runs++;
+    const record=(await reload(note.id)).studio!.photoMatching!.at(-1)!;
+    assert.deepEqual(record.places,[rows[0].id]);
+    assert.deepEqual(record.photos,['picture-1']);
+    assert.equal(record.entry,'guide');
+    assert.doesNotMatch(JSON.stringify(record),/picture-2|竹亭/);
+    return response(r);
+  };
+  const signal=new AbortController().signal;
+  await requestPlacePhotos(done,'guide',mixed,{manual},gallery,'demo',signal);
+  for(const chosen of [{...manual,[rows[0].id]:[]},{[rows[0].id]:gallery.photoIds}]){
+    await assert.rejects(requestPlacePhotos(done,'guide',mixed,{manual:chosen},gallery,'demo',signal),/没有需要/);
+  }
+  assert.equal(runs,1);
+  assert.equal((await reload(note.id)).studio!.photoMatching!.length,2);
   const controller=new AbortController();
   let late!:()=>void;
   next=r=>new Promise(resolve=>{late=()=>resolve(response(r));controller.abort()});

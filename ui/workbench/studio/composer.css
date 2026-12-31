@@ -118,7 +118,7 @@ dialog.qds-add-source[open]{width:min(430px,93vw);padding:22px}
 .qds-add-source :is(header,footer){display:flex;align-items:center;justify-content:space-between}
 .qds-add-source form header{font-size:17px}
 .qds-add-source form footer span{font-size:12px;color:var(--qr-note)}
-.qds-add-source form :is(textarea,input){padding:11px 13px;border:1px solid var(--qr-line);border-radius:12px;min-width:0;width:100%;max-height:40vh}
+.qds-add-source form :is(textarea,input:not([type=checkbox])){padding:11px 13px;border:1px solid var(--qr-line);border-radius:12px;min-width:0;width:100%;max-height:40vh}
 .qds-start.compact .qds-prompt{
   border-radius:19px;display:flex;align-items:center;padding:12px 14px 12px 20px;gap:10px;
   box-shadow:0 1px 3px #29211902;border-color:var(--qr-hairline);

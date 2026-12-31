@@ -12,11 +12,14 @@ const digest=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{64}$/u.tes
 function selectionOnly(value?:PostSelection):PostSelection|undefined{
   if(!value)return;
   const manual=Object.fromEntries(Object.entries(value.manual??{}).filter(([id,images])=>
-    digest(id)&&Array.isArray(images)&&images.every(digest)));
+    digest(id)&&(images===null||Array.isArray(images)&&images.every(digest))));
   const matches=Array.isArray(value.matches)?value.matches.filter(m=>digest(m?.photo)&&(!m.place||digest(m.place))&&
     Number.isInteger(m.confidence)&&m.confidence>=0&&m.confidence<=100&&['none','sign','landmark','context'].includes(m.cue))
     .map(({photo,place,confidence,cue})=>({photo,place,confidence,cue,reason:''})):undefined;
-  return {manual,...matches&&{matches},...value.all&&['none','shared'].includes(value.all)&&{all:value.all},
+  const scope=value.matched;
+  const matched=matches&&scope&&digest(scope.album)&&Array.isArray(scope.places)&&scope.places.every(digest)
+    ?{album:scope.album,places:scope.places}:undefined;
+  return {manual,...matches&&{matches,matched},...value.all&&['none','shared'].includes(value.all)&&{all:value.all},
     skip:Array.isArray(value.skip)?value.skip.filter(digest):[]};
 }
 const prefix=(id:string)=>'quandeck.trip-place-draft.v1.'+hashText(id)+'.';

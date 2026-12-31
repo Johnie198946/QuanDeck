@@ -8,7 +8,7 @@ import {verifyPreparedSource} from './notePreparation';
 import {applyConnections,type ConnectionEdit} from './projections/noteConnections';
 import {draftPlace,finishCapturedPlace,keepCapturedPlace,keepPlace,noteLimit,reconcilePlaces,type PlaceDraft} from './tripEdits';
 import {postPlace,type PlaceClip} from './tripPlaceCapture';
-import type {PostRow} from './placePhotoMatch';
+import {rememberPhotoChoice,type PostRow} from './placePhotoMatch';
 import {linkDestination,refreshScheduledPlace} from './maps/tripLocationSync';
 import {preparePlacePhotos,preparePostPhotos,webPictures,type PhotoEdit} from './tripPlacePhotos';
 import {relatedViewpoints} from './placeContinuity';
@@ -733,7 +733,7 @@ function syncTripPlace(current:KnowledgeNote,s:Studio,key:string,previous?:Studi
 function applyPostCards(current:KnowledgeNote,s:Studio,scope:Pick<PlaceDraft,'brief'|'membership'>,url:string,
   rows:PostRow[],pictures:Awaited<ReturnType<typeof preparePostPhotos>>,materialOnly=false){
   const before=studioPlaces(s),keys=new Set<string>();
-  for(const {entry,target,photos,ambiguous} of rows){
+  for(const {entry,target,photos,ambiguous,handPicked} of rows){
     const match=postPlace(entry,before,target);
     if(ambiguous||match?.key!==target?.key)throw Error('地点匹配已有变化，请重新核对。');
     const prior=target&&structuredClone(before.find(p=>p.key===target.key));
@@ -745,6 +745,7 @@ function applyPostCards(current:KnowledgeNote,s:Studio,scope:Pick<PlaceDraft,'br
     keys.add(key);
     const saved=s.userPlaces?.find(p=>p.key===key);
     pictures.apply(current,saved,prior,true,photos);
+    rememberPhotoChoice(saved?.capture?.album,url,handPicked);
     syncTripPlace(current,s,key,prior);
   }
   return keys;

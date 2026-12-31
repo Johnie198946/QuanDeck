@@ -19,7 +19,7 @@ export type PostPlace={fields:PlaceDetails&{name:string};subject:{area:string;la
 export type PlaceClip=import('./placePhotoMatch').PhotoMatchSource&{fields:PlaceDetails;warning?:string;map?:boolean;link?:MapLink;images?:string[];origins?:PhotoOrigin[];imageIssue?:boolean;notice?:string;
   subject?:PostPlace['subject'];entries?:PostPlace[]};
 export type PlacePhoto=PhotoOrigin&{fileId:string};
-export type PlaceAlbum={photos:PlacePhoto[];hidden:string[];cover?:string};
+export type PlaceAlbum={photos:PlacePhoto[];hidden:string[];cover?:string;manualSources?:string[]};
 export type PlaceChange={version:string;parent?:boolean;url?:string;title?:string;fields:DetailField[];pin?:boolean;google?:boolean;album?:PlaceAlbum};
 // A traveller's caption never replaces the venue used by map lookup or routing.
 export const placeTitle=(place:StudioPlace)=>place.capture?.title||place.name;

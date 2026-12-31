@@ -35,6 +35,20 @@ html[data-workbench="desktop"] {
   --qr-coral: var(--qd-violet);
   --qr-panel-inset: clamp(17px, 2.1vw, 32px);
 }
+/* The 17px work-note selection circle, on a checkbox or inside a pressed button. */
+.qd-selection-dot, .qd-writing .tree .round {
+  flex: none; display: block; box-sizing: border-box; width: 17px; height: 17px; padding: 0;
+  border: 1px solid var(--selection-ring, var(--qd-violet-mist)); border-radius: 50%; background: transparent;
+}
+input.qd-selection-dot { appearance: none; cursor: inherit; }
+input.qd-selection-dot:checked, [aria-pressed=true] > .qd-selection-dot, .qd-writing .tree button[aria-pressed=true] .round {
+  background: var(--selection-fill, var(--qr-copy)); border-color: var(--selection-fill, var(--qr-copy));
+}
+input.qd-selection-dot:focus-visible { outline: 2px solid var(--qd-blue); outline-offset: 3px; }
+@media (forced-colors: active) {
+  .qd-selection-dot { forced-color-adjust: none; --selection-ring: CanvasText; --selection-fill: Highlight; }
+  input.qd-selection-dot:focus-visible { outline-color: Highlight; }
+}
 .qr-primary-action {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
   gap: 5px; min-height: 34px; padding: 5px 14px;

@@ -112,7 +112,7 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
         return new Promise(resolve=>{
           window.completeMatch=()=>resolve({requestId:input.requestId,matches:record.photos.map((photo,i)=>
             i?{photo,cue:'context',confidence:62,place:record.places[0],reason:'普通山景'}:
-              {photo,cue:'sign',confidence:96,place:record.places[1],reason:'示例牌匾'})});
+              {photo,cue:'sign',confidence:96,place:record.places[0],reason:'示例牌匾'})});
         });
       },stopAssistant:async id=>{if(window.matchRequest===id)window.completeMatch();return {requestId:id,stopped:true}},
       googleNoteMapFrame:async request=>{
@@ -524,9 +524,27 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
     await form.getByText('识别到 3 个地点').waitFor();
     await form.getByText('所选卡片共用 2 张原笔记配图').waitFor();
     await snap('post-collection');
+    const snowChoice=form.getByRole('checkbox',{name:'保存地点 · 雪庭院'});
+    const dotStyle=()=>snowChoice.evaluate(el=>{
+      const s=getComputedStyle(el);
+      return [s.appearance,s.width,s.height,s.borderRadius,s.backgroundColor,s.borderColor];
+    });
+    const filled=await dotStyle();
+    assert.deepEqual(filled.slice(0,4),['none','17px','17px','50%']);
+    assert.equal(filled[4],filled[5]);
+    await form.getByText('雪庭院',{exact:true}).click();
+    assert.equal(await snowChoice.isChecked(),false);
+    assert.equal((await dotStyle())[4],'rgba(0, 0, 0, 0)');
+    await button('保存 2 个地点',form).waitFor();
+    await snap('post-hollow');
+    await snowChoice.press('Space');
+    assert.equal(await snowChoice.isChecked(),true);
+    assert.deepEqual(await dotStyle(),filled);
+    assert.notEqual(await snowChoice.evaluate(el=>getComputedStyle(el).outlineStyle),'none');
     await button('选图 · 青花寺',form).click();
     await button('青花寺 · 第 1 张',form).click();
     assert.equal(await button('青花寺 · 第 1 张',form).getAttribute('aria-pressed'),'false');
+    assert.equal(await form.locator('.qds-post-grid button svg').count(),0);
     await form.getByRole('checkbox',{name:'保存地点 · 雪庭院'}).uncheck();
     await button('取消填写').click();
     assert.deepEqual((await readNote()).studio.userPlaces,afterShare.studio.userPlaces);
@@ -546,28 +564,65 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
     await magic.click();
     await page.waitForFunction(()=>!!window.matchRequest);
     assert.equal(await form.locator('.qd-agent-halo').count(),0);
+    const admitted=(await readNote()).studio.photoMatching.at(-1);
+    assert.equal(admitted.places.length,2);
+    assert.equal(admitted.photos.length,1);
+    const cardFor=name=>form.locator('.qds-post-entries article').filter({has:page.getByText(name,{exact:true})});
+    assert.equal(await cardFor('青花寺').getAttribute('data-matching'),null);
+    assert.equal(await form.locator('article[data-matching]').count(),2);
     assert.equal(await button('保存 3 个地点',form).isDisabled(),true);
     await button('停止配图',form).click();
     await form.getByText(/已停止，保留原选择/).waitFor();
     assert.equal((await readNote()).studio.photoMatching.at(-1).status,'stopped');
     assert.equal(await button('撤销配图',form).count(),0);
     await page.emulateMedia({reducedMotion:'no-preference'});
+    // An empty hand selection also opts out. All hand-picked cards can
+    // still be saved and have no animation, AI call or pending record.
+    for(const name of ['雪庭院','南山小屋']){
+      await button('选图 · '+name,form).click();
+      await button('清空',form).click();
+    }
+    assert.equal(await magic.isDisabled(),true);
+    assert.equal(await button('保存 3 个地点',form).isEnabled(),true);
+    assert.equal(await form.locator('.qd-agent-halo,article[data-matching]').count(),0);
+    assert.equal((await readNote()).studio.photoMatching.length,1);
+    await button('还原',form).click();
+    assert.equal(await magic.isEnabled(),true);
+    await magic.click();
+    await cardFor('南山小屋').locator('.qd-agent-halo').waitFor();
+    assert.equal(await form.locator('.qd-agent-halo').count(),1);
+    await button('清空',form).click();
+    await form.getByText(/已停止，保留原选择/).waitFor();
+    assert.equal(await form.locator('.qd-agent-halo,article[data-matching]').count(),0);
+    assert.equal((await readNote()).studio.photoMatching.at(-1).status,'stopped');
+    await button('还原',form).click();
+    await button('选图 · 雪庭院',form).click();
+    await button('还原',form).click();
+    await button('选图 · 雪庭院',form).click();
     await magic.click();
     await form.locator('.qd-agent-halo').first().waitFor();
     await page.mouse.move(0,0);
     await page.waitForTimeout(470);
-    assert.equal(await form.locator('.qd-agent-halo').count(),3);
+    assert.equal(await form.locator('.qd-agent-halo').count(),2);
+    assert.equal(await cardFor('青花寺').locator('canvas').count(),0);
+    assert.equal(await cardFor('青花寺').getAttribute('data-matching'),null);
     const canvas=form.locator('.qd-agent-halo').first();
     const frame=await canvas.evaluate(c=>c.toDataURL());
     assert.ok(frame.length>3000);
     await snap('post-matching');
     assert.notEqual(await canvas.evaluate(c=>c.toDataURL()),frame);
+    await button('选图 · 南山小屋',form).click();
+    await button('清空',form).click();
+    assert.equal(await cardFor('南山小屋').locator('canvas').count(),0);
+    assert.equal(await cardFor('南山小屋').getAttribute('data-matching'),null);
+    assert.equal(await cardFor('雪庭院').locator('canvas').count(),1);
     await page.evaluate(()=>window.completeMatch());
     await form.getByText('撤销配图').waitFor();
     await form.locator('.qd-agent-halo[data-fading]').first().waitFor();
     await canvas.waitFor({state:'detached'});
     await page.emulateMedia({reducedMotion:'reduce'});
-    assert.equal((await readNote()).studio.photoMatching.at(-1).status,'partial');
+    assert.equal((await readNote()).studio.photoMatching.at(-1).status,'ready');
+    assert.equal(await form.getByText(/配图有变化/).count(),0);
     await button('选图 · 青花寺',form).click();
     assert.equal(await button('青花寺 · 第 1 张',form).getAttribute('aria-pressed'),'false');
     assert.equal(await button('青花寺 · 第 2 张',form).getAttribute('aria-pressed'),'true');
@@ -575,6 +630,7 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
     assert.equal(await button('雪庭院 · 第 1 张',form).getAttribute('aria-pressed'),'true');
     assert.equal(await button('雪庭院 · 第 2 张',form).getAttribute('aria-pressed'),'false');
     await snap('post-matched');
+    console.log('PASS hollow and solid selections, manual exclusions, all manual, immediate takeover, eligible-only fade');
     assert.deepEqual((await readNote()).studio.userPlaces,afterShare.studio.userPlaces);
     await form.getByRole('checkbox',{name:'保存地点 · 青花寺'}).uncheck();
     await button('保存 2 个地点',form).waitFor();
@@ -600,7 +656,17 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
     await button('选图 · 青花寺',form).click();
     assert.equal(await button('青花寺 · 第 1 张',form).getAttribute('aria-pressed'),'false');
     assert.equal(await button('青花寺 · 第 2 张',form).getAttribute('aria-pressed'),'true');
+    assert.equal(await magic.isDisabled(),true);
+    await button('还原',form).click();
+    assert.equal(await magic.isEnabled(),true);
     await button('全部共用',form).click();
+    // A full hand selection must remain distinguishable from default
+    // sharing after save, even when both have the exact same files.
+    await button('青花寺 · 第 1 张',form).click();
+    await button('青花寺 · 第 1 张',form).click();
+    await button('选图 · 青花寺',form).click();
+    await cardFor('青花寺').getByText('手选 2').waitFor();
+    assert.equal(await magic.isDisabled(),true);
     await button('保存 3 个地点',form).click();
     await form.waitFor({state:'hidden'});
     const repeatedPost=await readNote();
@@ -613,6 +679,15 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
       p.capture.album.photos.filter(i=>i.shared).map(i=>i.fileId).sort());
     assert.equal(albums[0].length,2);
     assert.deepEqual(albums[0],albums[1]);
+    await transfer(ideas,collection);
+    await cardFor('青花寺').getByText('手选 2').waitFor();
+    assert.equal(await magic.isDisabled(),true);
+    await button('选图 · 青花寺',form).click();
+    await button('还原',form).click();
+    assert.equal(await magic.isEnabled(),true);
+    await button('保存 3 个地点',form).click();
+    await form.waitFor({state:'hidden'});
+    assert.equal((await readNote()).studio.userPlaces.find(p=>p.name==='青花寺').capture.album.manualSources,undefined);
     await button('编辑卡片 · 青花寺',board).click();
     await button('移除第 1 张照片',form).click();
     await button('保存补充',form).click();
