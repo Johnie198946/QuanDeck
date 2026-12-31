@@ -1,5 +1,7 @@
 // A public venue is never a saved StudioTurn. Build a new local response,
 // with the recipient's revision and new IDs, on each read.
+import {nameIdentity,connectionNote} from './travel-place-names.mjs';
+import {guidePaused,guideRoute,publicKey,venueIdentity} from './travel-place-keys.mjs';
 import {readTiming,timeRefs} from './travel-timing.mjs';
 import {publicLink,readTravelReceipt} from './travel-receipt.mjs';
 import {publicName} from './travel-locations.mjs';
@@ -243,17 +245,21 @@ const full=card=>!!(card.photo&&card.fee&&card.hours);
 // immediately repeat an unsuccessful search.
 const currentEnough=card=>card.atlas===1||full(card)||card.recorded>Date.now()/1000-86400;
 function sameVenue(a,b){
-  if(a.atlas===1&&b.atlas===1&&a.source===b.source&&a.point&&b.point)return true;
+  if(a.atlas===1&&b.atlas===1&&a.point&&b.point){
+    if(Math.hypot(a.point[0]-b.point[0],a.point[1]-b.point[1])>.0014)return false;
+    if(a.source===b.source&&a.region===b.region&&nameIdentity(a.name,a.region)===nameIdentity(b.name,b.region)&&
+      (!a.local||!b.local||nameIdentity(a.local,a.region)===nameIdentity(b.local,b.region)))return true;
+  }
   if(a.key!==b.key||fold(a.region)!==fold(b.region))return false;
   const guide=publisherGuide(a);
   return !!guide&&guide.url===publisherGuide(b)?.url||
     !!a.local&&!!b.local&&fold(a.local)===fold(b.local)||
     fold(a.name)===fold(b.name)&&(!a.local||!b.local||a.source===b.source);
 }
-function alreadySeen(card,seen){
+export function alreadySeen(card,seen){
   return seen.some(r=>Array.isArray(r)&&typeof r[0]==='string'&&typeof r[1]==='string'&&
     (matchesCity(card.region,r[1])||fold(r[1])===fold(card.region))&&
-    (fold(card.name)===fold(r[0])||sameVenue(card,{key:card.key,region:card.region,name:r[0],local:typeof r[2]==='string'?r[2]:''})));
+    ([card.name,card.local].some(a=>a&&[r[0],r[2]].some(b=>typeof b==='string'&&b&&nameIdentity(a,card.region)===nameIdentity(b,r[1])))||sameVenue(card,{key:card.key,region:card.region,name:r[0],local:typeof r[2]==='string'?r[2]:''})));
 }
 export function selection(items,topics,limit,seen){
   const groups=topics.map(topic=>{
@@ -265,6 +271,17 @@ export function selection(items,topics,limit,seen){
       const clean=publicCard(row);
       if(!clean||row.photo&&!clean.photo||row.fee&&!clean.fee||row.hours&&!clean.hours||
         seen&&alreadySeen(clean,seen))continue;
+      // Apply the same closures before ranking across routes, outlines and
+      // single areas. An explicit name can still retrieve the advisory.
+      const guide=reviewed&&guideRoute(clean);
+      if(guide&&publicKey('guide',venueIdentity(clean))===guide.guide){
+        if(topic.labels?.includes('onsen')&&!guide.topics.includes('onsen'))continue;
+        if(guidePaused(guide)){
+          const notes=topic.named&&visitNotes(row.guide);
+          if(!notes)continue;
+          clean.play=notes.caution;
+        }
+      }
       if(row.recorded<Date.now()/1000-7*86400)clean.fee=clean.hours=clean.feeSource=clean.hoursSource='';
       if(reviewed&&row.kind==='露营地')clean.kind=row.kind;
       const sourcePoint=reviewed&&(/^https:\/\/(?:ja|en|th|zh)\.wikipedia\.org\/wiki\//.test(clean.source)||
@@ -287,33 +304,47 @@ export function selection(items,topics,limit,seen){
   return cards;
 }
 
-export function recalled(input,topics,cards){
+export function recalled(input,topics,cards,sourceIds=new Map()){
   const {noteId,revision,requestId,mode}=input;
   const rows=[],sources=[],profiles=[];
   for(const [i,card] of cards.entries()){
     const id='venue'+(i+1);
     const refs=[];
-    for(const [ref,title] of [[card.source,card.name],[card.feeSource,'门票 · '+card.name],[card.hoursSource,'开放时间 · '+card.name],
-      ...timeRefs(card.timing).map(ref=>[ref,'时间依据 · '+card.name])]){
+    for(const [ref,title] of [[card.source,card.name],[card.photoSource,'照片 · '+card.name],[card.feeSource,'门票 · '+card.name],[card.hoursSource,'开放时间 · '+card.name],
+      ...timeRefs(card.timing).map(ref=>[ref,'时间依据 · '+card.name]),...(card.refs??[]).map(ref=>[ref,card.name])]){
       if(!ref)continue;
       let s=sources.find(r=>r[2]===ref);
-      if(!s){s=['venueRef'+(sources.length+1),title,ref];sources.push(s)}
+      if(!s){
+        if(!sourceIds.has(ref))sourceIds.set(ref,'venueRef'+(sourceIds.size+1));
+        const label=card.open&&ref.startsWith('https://www.openstreetmap.org/')?
+          card.name+' · © OpenStreetMap contributors · ODbL 1.0':title;
+        s=[sourceIds.get(ref),label,ref];sources.push(s);
+      }
       if(!refs.includes(s[0]))refs.push(s[0]);
     }
     rows.push([id,card.name,card.region,card.kind,card.play,refs.join(','),card.local]);
-    profiles.push({id,play:card.play,hours:card.hours,fee:card.fee});
+    profiles.push({id,play:card.play,hours:card.hours,fee:card.fee,...card.open&&{
+      address:card.address,links:card.open.links,aliases:card.open.aliases,tips:card.tips
+    }});
   }
   const shape=readTravelReceipt({places:rows,sources,profiles,area:topics.map(t=>t.city).join('、'),
     answer:cards.map(c=>c.name+' · '+c.play).join('\n')});
   for(const [i,profile] of shape.profiles.entries()){
     const card=cards[i];
+    const note=connectionNote(card.name,card.region);
+    if(note){
+      profile.transport=note.text;
+      if(note.access)profile.links.push(note.access);
+      if(note.link)profile.links.push(note.link);
+    }
     if(card.photo)profile.photos=[card.photo];
+    if(card.scene)profile.streetScene=card.scene;
     if(card.timing)profile.timing=card.timing;
-    profile.fit={reason:card.reason};
+    if(!card.open||card.refs?.length)profile.fit={reason:card.reason};
     profile.catalogAt=new Date(card.recorded*1000).toISOString();
   }
   const points=cards.flatMap((c,i)=>c.point?[{id:rows[i][0],name:c.name,labels:[c.local||c.name],matched:c.local||c.name,
-    region:c.region,reference:c.source,xy:c.point}]:[]);
+    region:c.region,reference:c.pointSource||c.source,xy:c.point}]:[]);
   return {mode,noteId,revision,requestId,sourceIds:[noteId+'@'+revision],raw:'',stats:[],
     ...points.length&&{ground:{points,media:[],rail:[],windows:[],shuttles:[],holidays:[]}},
     at:new Date().toISOString(),shape,catalog:{reused:cards.length,saved:0}};

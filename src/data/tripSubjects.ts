@@ -66,7 +66,7 @@ export function namedSubject(label:string,region:string){
 export function placeSubject(place:StudioPlace){
   const {capture,point,region,name,local}=place;
   if(!region||capture?.pin||capture?.fields.includes('address')||capture?.album?.hidden.length||
-    point.personalPin||point.placeId||place.added&&!place.added.lookup||
+    point.personalPin||point.placeId||place.added&&!place.added.lookup&&!(point.openSource&&place.profile.catalogAt)||
     /住宿|餐厅|门店|酒店|旅馆|民宿|分店|商户|restaurant|hotel/iu.test(place.kind))return;
   const matched=namedSubject(name,region);
   if(!matched)return;

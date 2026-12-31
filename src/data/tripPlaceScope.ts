@@ -1,3 +1,4 @@
+import {placeSources} from '../../desktop/app/travel-sources.mjs';
 import {alongRouteIdeas,areaOf} from '../../desktop/app/travel-query.mjs';
 import {hasSecret,isLocalOnly} from './chat/privacy';
 import {outsideTrip,privateTripText,sameTripRequest} from './tripContinuity';
@@ -61,7 +62,7 @@ export function savedTripCardBatches(s:Studio,noteId:string){
   let remaining=36;
   for(let i=s.turns.length-1;i>=0&&remaining>0;i--){
     const t=s.turns[i],r=t.result;
-    if(!t.dialogue||!r||!plain(t)||!sameTripRequest(s,t)||!safe(t.question)||
+    if(!t.dialogue||!r||!placeSources(t.question).cloud||!plain(t)||!sameTripRequest(s,t)||!safe(t.question)||
       !r.catalog?.lookup||r.requestId!==t.id||r.noteId!==noteId||r.mode!==t.mode||
       !r.sourceIds?.includes(noteId+'@'+r.revision)||!r.shape.places.length||r.shape.places.length>remaining)break;
     // A saved denial or rate limit must not become a new automatic read.

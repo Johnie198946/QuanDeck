@@ -1,0 +1,104 @@
+{
+  "https://www.openstreetmap.org/way/179116810": {
+    "name": "産寧坂",
+    "entity": "Q11574990",
+    "point": [
+      135.7808762,
+      34.99634165
+    ],
+    "photo": {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/09/Sanneizaka-kyoto.JPG/960px-Sanneizaka-kyoto.JPG",
+      "page": "https://commons.wikimedia.org/wiki/File:Sanneizaka-kyoto.JPG",
+      "caption": "産寧坂",
+      "credit": "Aporon999",
+      "lic": "CC BY-SA 3.0",
+      "license": "https://creativecommons.org/licenses/by-sa/3.0/"
+    },
+    "preview": "50d24fb9bcb57f039dc81cfe5834b5ee3b738111a15e36c20810dca2ae61611b"
+  },
+  "https://www.openstreetmap.org/way/30882783": {
+    "name": "二寧坂",
+    "entity": "Q80622906",
+    "point": [
+      135.7808329,
+      34.99809205
+    ],
+    "photo": {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/66/Pedestrian_road_with_pavements_and_paper_umbrellas%2C_Higashiyama-ku%2C_Kyoto%2C_Japan%2C_early_morning.jpg/960px-Pedestrian_road_with_pavements_and_paper_umbrellas%2C_Higashiyama-ku%2C_Kyoto%2C_Japan%2C_early_morning.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:Pedestrian_road_with_pavements_and_paper_umbrellas,_Higashiyama-ku,_Kyoto,_Japan,_early_morning.jpg",
+      "caption": "二寧坂",
+      "credit": "Basile Morin",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0/"
+    },
+    "preview": "51a5510a479e8db42a1c60710ed7e4c42203a0fa27c37da5a673f0253439dce0"
+  },
+  "https://www.openstreetmap.org/node/4350399284": {
+    "name": "大牧温泉",
+    "entity": "Q11437790",
+    "point": [
+      136.9941115,
+      36.5004964
+    ],
+    "photo": {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/82/Ohmaki_spa%EF%BC%88%E5%A4%A7%E7%89%A7%E6%B8%A9%E6%B3%89%EF%BC%89.jpg/960px-Ohmaki_spa%EF%BC%88%E5%A4%A7%E7%89%A7%E6%B8%A9%E6%B3%89%EF%BC%89.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:Ohmaki_spa%EF%BC%88%E5%A4%A7%E7%89%A7%E6%B8%A9%E6%B3%89%EF%BC%89.jpg",
+      "caption": "大牧温泉",
+      "credit": "Koshinami",
+      "lic": "CC0",
+      "license": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    "preview": "971300a4a0f8d4c72565ce323bcea2932715b425dcf802f8b1dec8415c390f01"
+  },
+  "https://www.openstreetmap.org/way/336641107": {
+    "name": "清水寺",
+    "entity": "Q221716",
+    "point": [
+      135.7844825,
+      34.9944239
+    ],
+    "photo": {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ae/Kiyomizu-dera%2C_Kyoto%2C_November_2016_-02.jpg/960px-Kiyomizu-dera%2C_Kyoto%2C_November_2016_-02.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:Kiyomizu-dera,_Kyoto,_November_2016_-02.jpg",
+      "caption": "清水寺",
+      "credit": "Martin Falbisoner",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0/"
+    },
+    "preview": "cbc35ea11caecbeadb7b3aac225bce55849958cf0f388ac8121de8750b1e1cac"
+  },
+  "https://www.openstreetmap.org/way/98115917": {
+    "name": "金閣寺",
+    "entity": "Q270983",
+    "point": [
+      135.72950625,
+      35.03958525
+    ],
+    "photo": {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/de/Water_reflection_of_Kinkaku-ji_Temple_a_sunny_day%2C_Kyoto%2C_Japan.jpg/960px-Water_reflection_of_Kinkaku-ji_Temple_a_sunny_day%2C_Kyoto%2C_Japan.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:Water_reflection_of_Kinkaku-ji_Temple_a_sunny_day,_Kyoto,_Japan.jpg",
+      "caption": "金閣寺",
+      "credit": "Basile Morin",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0/"
+    },
+    "preview": "9a9eba83be84d74ca24eaa63bc370598b10444e2677bd4afccfd38372fc8fcc8"
+  },
+  "https://www.openstreetmap.org/way/105817561": {
+    "name": "銀閣寺",
+    "entity": "Q257473",
+    "point": [
+      135.79842865,
+      35.02691225
+    ],
+    "photo": {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fb/Silver_Pavilion_%28Ginkaku%29_20260921.jpg/960px-Silver_Pavilion_%28Ginkaku%29_20260921.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:Silver_Pavilion_(Ginkaku)_20260921.jpg",
+      "caption": "銀閣寺",
+      "credit": "掬茶",
+      "lic": "CC BY-SA 4.0",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0/"
+    },
+    "preview": "71bb2978d6e39e85d2b16d1b386a3253b3a3e313f7abacbce15546950b5f3ec8"
+  }
+}

@@ -5,6 +5,11 @@ import {createAgentToolkit} from './agent-toolkit.mjs';
 import { installedVersionNotice, windowUpdates } from './window-updates.mjs';
 import {createRedNoteReader} from './share-browser.mjs';
 import {createMarkdownVault} from './markdown-vault.mjs';
+import {createPlacePhotos,createPhotoDelivery} from './travel-place-photos.mjs';
+import {streetPreview} from './travel-street-photos.mjs';
+import {createOpenPlaces} from './travel-open-mcp.mjs';
+import {placeSources} from './travel-sources.mjs';
+import {localNamedCatalog} from './travel-place-groups.mjs';
 import { registerMapService } from './map-service.mjs';
 import {createTripMapSync} from './trip-map-sync.mjs';
 import {createCoverSearch,createVenueSearch} from './travel-cover-browser.mjs';
@@ -83,6 +88,10 @@ import { openCodexDesktop, codexThreadUrl } from './runtime/codex-source.mjs';
 import { projectConnectionForRun } from './project-connection.mjs';
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'quandeck', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
+// An opt-in Mapillary client token is native-only. Never inherit it in an
+// Agent, MCP process, renderer or another tool launched by the desktop app.
+const streetToken=process.env.QUANDECK_MAPILLARY_CLIENT_TOKEN;
+delete process.env.QUANDECK_MAPILLARY_CLIENT_TOKEN;
 const directory = path.dirname(fileURLToPath(import.meta.url));
 let askAgentPermission;
 let window, bridge, service, protection, store, projectFolders, core, corePromise, commandNames, tray, deriveActivity, scanTimer, contextAccess, prepareProjection, specAttachmentImport, resultFiles;
@@ -730,7 +739,7 @@ if (ownsInstance) app.whenReady().then(async () => {
   mapService = registerMapService(handle, {
     routeMapHelper:app.isPackaged&&process.platform==='darwin'&&!smokeTest&&!process.env.QUANDECK_TEST_DATA
       ? path.join(path.dirname(process.execPath),'QuanDeckRouteMap') : undefined,
-    rememberVenue:mapSync.rememberVenue,catalog:online.travelCatalog,
+    rememberVenue:mapSync.rememberVenue,catalog:online.travelCatalog,preferences:store,
     profileDir: app.getPath('userData'), safeStorage: electron.safeStorage,
     nativeKeyPath: app.isPackaged && process.platform === 'darwin'
       ? path.join(process.resourcesPath, 'QuanDeckMapKey.node') : undefined,
@@ -1682,8 +1691,13 @@ if (ownsInstance) app.whenReady().then(async () => {
     finally{readingTravelUpload=false}
   });
   const readPlaces=placeReader(()=>online.travelCatalog());
-  handle('knowledge-travel-places', async input=>{
+  ipcMain.handle('knowledge-travel-places', async (event,input)=>{
+    requireTrusted(event);
     if(maintenanceActive||!input)return {rows:[]};
+    if(input.kind==='photos'){
+      if(typeof input.noteId!=='string'||typeof input.requestId!=='string'||!Number.isSafeInteger(input.revision))return {rows:[]};
+      return {rows:[],additions:await placePhotos.take(event.sender,input)};
+    }
     if(input.kind==='receipt'){
       const {noteId,requestId}=input;
       if(typeof noteId!=='string'||typeof requestId!=='string')return {rows:[]};
@@ -1701,6 +1715,8 @@ if (ownsInstance) app.whenReady().then(async () => {
     }
     if(input.kind==='catalog'){
       const {kind,question,area,page}=input;
+      if(typeof question==='string'&&question.length<=110&&!placeSources(question).cloud)
+        return localNamedCatalog(openPlaces,{question,area:area??'',page});
       return readPlaces({kind,question,area,page});
     }
     if(!['suggest','material','near','guide'].includes(input.kind))return {rows:[]};
@@ -1708,7 +1724,21 @@ if (ownsInstance) app.whenReady().then(async () => {
     if(nearPage!==undefined&&(kind!=='near'||!Number.isInteger(nearPage)||nearPage<0||nearPage>3))return {rows:[]};
     return readPlaces({kind,question,center,area,nearPage});
   });
+  // An in-memory Chromium network partition honours the system route without
+  // inheriting a browser profile, session cookies or a persistent image cache.
+  const fetchPlaceMedia=(url,options)=>electron.session.fromPartition('quandeck-public-media',{cache:false})
+    .fetch(url,{...options,credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
   handle('knowledge-travel-picture', async (url,full=false) => {
+    if(full==='local'){
+      const {openPlacePreview}=await import('./travel-open-config.mjs');
+      return await openPlacePreview(url)||'';
+    }
+    if(typeof url==='string'&&/^https:\/\/www\.mapillary\.com\/app\/\?pKey=\d+$/.test(url)){
+      const data=await streetPreview(url,fetchPlaceMedia);
+      if(!data)return '';
+      const {width,height}=nativeImage.createFromDataURL(data).getSize();
+      return width>=320&&height>=180&&width*height<=12000000?data:'';
+    }
     const serverImage=typeof url==='string'&&/^https:\/\/www\.t-react\.com\/quandeck\/v1\/travel\/media\/[a-f0-9]{64}\.(?:jpg|webp|png)$/.test(url);
     if(!full&&!serverImage){
       const {readCardThumbnail}=await import('./card-pictures.mjs');
@@ -1716,7 +1746,7 @@ if (ownsInstance) app.whenReady().then(async () => {
       if(cached)return cached;
     }
     const {loadReferencePicture}=await import('./card-pictures.mjs');
-    const source=await loadReferencePicture(url);
+    const source=await loadReferencePicture(url,undefined,fetchPlaceMedia);
     const picture=nativeImage.createFromDataURL(source);
     const {width,height}=picture.getSize();
     if(!width||!height||width*height>48000000)throw Error('不能预览这张照片。');
@@ -1785,6 +1815,9 @@ if (ownsInstance) app.whenReady().then(async () => {
     });
   });
   const searchCovers=createCoverSearch({BrowserWindow,session:electron.session});
+  const openPlaces=createOpenPlaces();
+  const placePhotos=createPhotoDelivery(createPlacePhotos({token:streetToken,fetcher:fetchPlaceMedia}));
+  app.once('will-quit',()=>openPlaces.close());
   const recommendationCatalog=createRecommendationCatalog(()=>online.travelCatalog());
   const searchVenues=createVenueSearch({BrowserWindow,session:electron.session});
   const turnCovers=createTurnCovers();
@@ -1969,13 +2002,21 @@ if (ownsInstance) app.whenReady().then(async () => {
         savedTurn.question===input.question&&tripStopScope(studio,savedTurn);
       const catalog=(topics||route||discovery||stops)&&online.travelCatalog();
       const covers=topics&&catalog&&!input.dialogue?turnCovers.begin(event.sender.id,input):undefined;
+      const photos=discovery&&placePhotos.begin(event.sender,input,signal,()=>{
+        try{
+          checkOwner();
+          const active=readTrip()?.studio?.turns?.at(-1);
+          return !maintenanceActive&&!event.sender.isDestroyed()&&!deletedNoteQuestions.has(input.noteId)&&
+            active?.id===input.requestId&&!active.stopped&&!active.dismissed&&active.question===input.question;
+        }catch{return false}
+      });
       const result=await composeStudio(input,{connection,signal,askAgentPermission,searchVenues,nativeImage,parseWorkAnswer,checkStudy,readCardMedia,railCache:app.getPath('userData'),
         // Structured studies already get the same selected lens from editionContext.
         methodGuide:!input.direct&&!input.interpret&&input.work?.action!=='study'&&savedTurn&&
           savedTurn.question===input.question&&savedTurn.channel===input.channel&&
           methodGuidance(savedTurn.methodPlan,savedTurn.question,
             savedTurn.page&&note.pageBook?.items.some(p=>!p.hidden&&(p.outlineNumber||p.slide))?savedTurn.page.number:undefined),
-        recommendationCatalog,
+        recommendationCatalog,placeProviders:{open:openPlaces,photos,google:mapService.googlePlaces,googleEnabled:mapService.googleEnabled},
         dialogueScope:input.dialogue?JSON.stringify([owner?.project,owner?.sub,scopeRevision,briefRevision]):undefined,
         discovery:discovery&&{...discovery,catalog},
         route:route&&{...route,catalog},

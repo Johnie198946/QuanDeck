@@ -1,0 +1,17 @@
+.qds-google-places {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--qr-hairline);
+  border-radius: 12px;
+  background: var(--qr-paper);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.qds-google-places header {display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.qds-google-places header strong {font:400 14px/20px Roboto,Arial,sans-serif;letter-spacing:normal;color:#1f1f1f}
+.qds-google-place {padding:9px 0 2px}
+.qds-google-place a {display:block;text-decoration:none;color:var(--qr-info)}
+.qds-google-place a:hover strong {text-decoration:underline;text-underline-offset:3px}
+.qds-google-place span {display:block;color:var(--qr-muted);margin-top:2px;font-size:12px}
+.qds-google-places summary {cursor:pointer;margin-top:10px;color:var(--qr-muted)}
+.qds-google-places p {margin:6px 0 0}

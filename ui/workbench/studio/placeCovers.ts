@@ -11,7 +11,7 @@ import {noteMapGeneration,subscribeNoteMapGeneration} from '../map/noteMapSessio
 import {guideIssue,readPlaceGuide} from '../PlaceGuidePanel';
 import type {GuideCheck} from '../../../src/data/noteTravelSnapshots';
 
-export type ViewPhoto=TravelPhotoRef & {fileId?:string;preview?:string;authors?:PlaceGuide['photos'][number]['authors'];google?:boolean;cached?:boolean};
+export type ViewPhoto=TravelPhotoRef & {fileId?:string;preview?:string;packagedOnly?:boolean;authors?:PlaceGuide['photos'][number]['authors'];google?:boolean;cached?:boolean};
 
 export function viewPhotoId(p:ViewPhoto){
   if(!p.google)return p.fileId||p.url;

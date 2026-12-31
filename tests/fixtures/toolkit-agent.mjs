@@ -33,7 +33,7 @@ process.stdin.on('data',data=>{
     if(method==='session/new'){
       const servers=params.mcpServers;
       if(!servers?.some(s=>s.type==='http'&&s.url==='https://www.t-react.com/quandeck/v1/travel/mcp')||
-        !servers.some(s=>s.type==='http'&&s.url==='https://docs.terra.tripadvisor.com/mcp'))throw Error('travel defaults missing');
+        servers.some(s=>s.name==='quandeck_open_places'&&(!s.command||s.url)))throw Error('travel defaults missing');
       send({id,result:{sessionId:require('node:crypto').randomUUID()}});
     }
     if(method==='session/prompt') {
@@ -45,8 +45,11 @@ process.stdin.on('data',data=>{
       if(text.includes('https://www.t-react.com/quandeck/v1/travel/mcp')&&text.includes('read_place_page')){
         answer(current.token+' OK PLACES');continue;
       }
-      if(text.includes('https://docs.terra.tripadvisor.com/mcp')&&text.includes('get-endpoint')){
-        answer(current.token+' OK TERRA');continue;
+      if(text.includes('https://mapstools.googleapis.com/mcp')&&text.includes('text_query')){
+        answer(current.token+' OK GOOGLEMAPS');continue;
+      }
+      if(text.includes('quandeck_open_places')&&text.includes('find_open_place')&&text.includes('lookup_open_place')){
+        answer(current.token+' OK OPENPLACES');continue;
       }
       if(text.includes('https://ext-agent-api.trip.com/mcp') && text.includes('tools/list')){
         answer(current.token+(text.includes('用户仅请求测试')?' OK HOTELS+FLIGHTS':' PAUSED'));continue;

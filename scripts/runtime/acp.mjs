@@ -31,7 +31,7 @@ export async function initializeAcp(rpc, tool, timeout) {
 
 export async function openAcpSession(rpc, connection, sessionId, approvalMode, probe=false) {
   const agent = agents.get(connection.tool);
-  const params = {cwd:connection.projectPath, mcpServers:!probe&&rpc.httpMcp?acpTravelServers():[]};
+  const params = {cwd:connection.projectPath, mcpServers:probe?[]:acpTravelServers(!!rpc.httpMcp)};
   if (sessionId && !rpc.canLoadSession) throw new Error('当前 ' + agent.label + ' 版本不支持恢复会话');
   try {
     const result = sessionId

@@ -1,6 +1,9 @@
 import {selectedConnection,selectionTime} from './tripAtlas';
 import {timeHints} from '../../desktop/app/travel-timing.mjs';
-import {asksForPlaces} from '../../desktop/app/travel-query.mjs';
+import {asksForPlaces,publicAreas} from '../../desktop/app/travel-query.mjs';
+import {createNameIndex} from '../../desktop/app/travel-place-names.mjs';
+import publicSubjects from './atlasSubjects.json';
+import {additionalPlaceTopics} from '../../desktop/app/travel-sources.mjs';
 import {outlineExcerpt,sameMethodScope} from './requestMethods';
 import {outlineStage} from './requestRouting';
 import {editContext,withPlaceDetails} from './tripEdits';
@@ -85,6 +88,12 @@ interface StudioAnswers {
   answerIssue?:string;
 }
 export interface StudioProgress extends StudioAnswers {
+  // One in-memory provider display, excluded from StudioResult and saved previews.
+  googlePlaces?:{
+    status:'hit'|'empty'|'denied'|'unavailable'|'limited'|'timeout'|'unconfigured'|'disabled';
+    partial?:'denied'|'unavailable'|'limited'|'timeout'|'unconfigured'|'disabled';
+    items:{label:string;address:string;url:string;matched?:boolean;details?:string;hours?:string[];attributions:{provider:string;href?:string}[]}[];
+  };
   travelStep?:'understood'|'matching'|'received';
   readingPhotos?:{done:number;total:number;method:'vision'|'ocr';phase?:'prepare'|'reading'|'retry';prepared?:number;first?:number;last?:number};
   photoCheckpoint?:import('./photoBrief').PhotoPage[];
@@ -140,7 +149,7 @@ export function draftRailLabel({stage,preview,counts}:StudioProgress){
   return total?'当日时刻相符 '+matched+' / '+total+' 段':'';
 }
 
-export type TravelPhotoRef={url:string; page:string; credit:string; caption:string; license?:string; lic?:string};
+export type TravelPhotoRef={localOnly?:true;url:string; page:string; credit:string; caption:string; license?:string; lic?:string};
 export type TravelSource=[id:string,title:string,url:string];
 export type TravelPlaceRow=[id:string,name:string,region:string,kind:string,play:string,sources:string,local:string,
   lon:number|null,lat:number|null,photo:string,page:string];
@@ -162,6 +171,10 @@ export interface TravelProfile {
   photoLinks?:TravelPhotoRef[];
   /** Original public snapshot date, independent of the current note's timestamp. */
   catalogAt?:string;
+  /** Pictures for a no-network request may only use the verified local preview. */
+  localPicturesOnly?:true;
+  /** A separate street-level view. Only the public image page is retained. */
+  streetScene?:Omit<TravelPhotoRef,'url'|'localOnly'>;
   timing?:import('./tripAtlas').VenueTiming;
   fit?:{reason:string;day?:number;start?:string};
   aliases?:string[];
@@ -213,7 +226,7 @@ export interface StudioResult extends StudioAnswers {
   routePicks?:string[];
   photoPages?:import('./photoBrief').PhotoPage[];
   clarification?:boolean;lookup?:string;
-  catalog?:{reused:number;saved:number;lookup?:'hit'|'empty'|import('./tripAtlas').AtlasIssue;partial?:import('./tripAtlas').AtlasIssue;
+  catalog?:{reused:number;saved:number;providers?:('cloud'|'open')[];lookup?:'hit'|'empty'|import('./tripAtlas').AtlasIssue;partial?:import('./tripAtlas').AtlasIssue;
     pendingStops?:string[];local?:boolean;search?:boolean;ready?:boolean;advice?:'failed'|'stopped';offline?:'signed-out'|'connection';outline?:import('./tripOutline').TripOutline};
   reviewTimedOut?:boolean;
   /** Local view only. Never persisted on provider receipts. */
@@ -369,7 +382,16 @@ const anotherBatch=(q:string)=>q===moreIdeasQuestion||q==='再推荐一批没看
 const venueRequest=/^(?:请|麻烦)?(?:给我|帮我|为我)?推荐(?:几[家处个座]|一些)?[\p{Script=Han}\p{Script=Latin}· -]{2,20}(?:美术馆|艺术馆|博物馆|画廊|寺庙|神社|历史遗迹|历史古迹|历史建筑|历史遗址|园林|夜市|海滩)[。！？!?.\s]*$/u;
 const asksForSights=/^(?:请问[，, ]*)?[\p{Script=Han}\p{Script=Latin}· -]{2,20}(?:有哪些|有什么|有啥)(?:美术馆|艺术馆|博物馆|画廊|寺庙|神社|历史遗迹|历史古迹|历史建筑|历史遗址|园林|夜市|海滩|温泉|地方适合(?:徒步|登山|拍照|摄影|看日落|看樱花|看红叶|赏樱|看雪景))[。！？!?.\s]*$/u;
 const destinationQuestion=(s:string)=>asksForSights.test(s)&&!/笔记|素材|记录|文档|项目|清单|历史记录|收藏|相册|我的|上次|之前|去过|提过|提到|报告|文章|书里|翻译|分析|研究|任务|客户|数据库/.test(s);
-export const sightseeingIntent=(s:string)=>venueRequest.test(s)||asksForPlaces(s)||destinationQuestion(s)||/(?:线|線|line)\s*(?:沿[线線])?\s*(?:铁路摄影|铁道摄影|火车机位)[。！？!?.\s]*$|景点|游览|观光|打卡点|名胜古迹|好去处|好[玩逛]|值得一?[逛玩去]|逛一?逛|(?:必[去看逛]|可[逛玩])的地方|去哪[里儿]?逛|(?:能|可以)玩(?:什么|啥)|things to do in|places to visit in|what to (?:see|do) in/i.test(s);
+// A named destination plus a request for places can start the same trip
+// even with a source suffix. It does not authorize a catalogue read.
+function namedVenueRequest(s:string){
+  if(s.length>110||!/(?:推荐|有哪些|有什么|有啥|哪里有|去哪|帮我找|值得去|能逛|可以逛)/u.test(s)||
+    /\n|[「」『』“”"]|翻译|改写|润色|校对|文章|报告|研究|调查|调研|产业|行业|分析|趋势|数据集|项目|任务|工作|清单|笔记|回顾|收藏|记下|上次|去过|删除|整理|检索词|广告|文案|营销|推荐算法/u.test(s))return false;
+  if(!additionalPlaceTopics(s).length&&!/吃喝玩乐|吃喝玩樂|美食|餐厅|好吃的|小吃|博物馆|美术馆|神社|寺庙|园林|夜市|海滩/u.test(s))return false;
+  return publicAreas(s).length>0;
+}
+const {namedIntent}=createNameIndex(()=>publicSubjects);
+export const sightseeingIntent=(s:string)=>namedIntent(s)||namedVenueRequest(s)||venueRequest.test(s)||asksForPlaces(s)||destinationQuestion(s)||/(?:线|線|line)\s*(?:沿[线線])?\s*(?:铁路摄影|铁道摄影|火车机位)[。！？!?.\s]*$|景点|游览|观光|打卡点|名胜古迹|好去处|好[玩逛]|值得一?[逛玩去]|逛一?逛|(?:必[去看逛]|可[逛玩])的地方|去哪[里儿]?逛|(?:能|可以)玩(?:什么|啥)|things to do in|places to visit in|what to (?:see|do) in/i.test(s);
 export function placeIdeaIntent(text:string){
   const q=cleanQuestion(text);
   if(!discoveryOnly(q))return false;

@@ -77,7 +77,7 @@ export interface AssistantQuestionBridge {
   loadIdeaAlbum?(input:import('../data/travelStudio').IdeaAlbumRequest,
     check?:(links:[string,string][])=>Promise<(boolean|null)[]>):Promise<import('../data/travelStudio').IdeaAlbumRequest & {photos:import('../data/travelStudio').TravelPhotoRef[];previewOnly?:boolean}>;
   travelPlaces?:import('../data/tripAtlas').AtlasReader;
-  travelPicture?(url:string,full?:boolean):Promise<string>;
+  travelPicture?(url:string,full?:boolean|'local'):Promise<string>;
   travelUploadText?(bytes:Uint8Array):Promise<{text:string;partial:boolean}>;
   expandKnowledge?(input: NoteQuestionRequest): Promise<NoteQuestionAnswer>;
   answerProjectChat?(input: ProjectQuestionRequest): Promise<ProjectQuestionAnswer>;

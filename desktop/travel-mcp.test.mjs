@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {publicMenu} from '../scripts/build-travel-mcp.mjs';
 import menu from '../online/travel_mcp_menu.json' with {type:'json'};
 import {createOnlineClient} from './app/online-client.mjs';
-import {travelServers,placeService,advisorService} from './app/travel-mcp.mjs';
+import {travelServers,placeService,codexTravelServers,googleService,matchesTravelServer} from './app/travel-mcp.mjs';
 import {openCodexThread} from '../scripts/runtime/codex-approval-mode.mjs';
 import {initializeAcp,openAcpSession} from '../scripts/runtime/acp.mjs';
 
@@ -36,12 +36,25 @@ test('configuring one user session preserves a conflicting name, source tools an
     assert(!('mcp_servers' in params.config));
     assert(!('mcp_servers.foreign' in params.config));
     assert.equal(params.config['mcp_servers.quandeck_places']?.url,mode==='normal'?placeService:undefined);
-    assert.equal(params.config['mcp_servers.quandeck_tripadvisor']?.url,mode==='unavailable'?undefined:advisorService);
+    assert(!('mcp_servers.quandeck_tripadvisor' in params.config));
+    const local=travelServers().quandeck_open_places;
+    assert.equal(params.config['mcp_servers.quandeck_open_places']?.command,mode==='unavailable'?undefined:local?.command);
   }
   assert.deepEqual(registry.quandeck_places,{enabled:false});
 });
 
-test('ACP advertises HTTP before an Agent receives the two anonymous defaults. No tools enter connectivity tests',async()=>{
+test('local stdio is optional and Google uses only an owner-provided header reference',()=>{
+  const item=codexTravelServers({})['mcp_servers.quandeck_google_maps'];
+  if(item){
+    assert.equal(item.url,googleService);
+    assert.deepEqual(item.env_http_headers,{'X-Goog-Api-Key':'QUANDECK_GOOGLE_MAPS_MCP_KEY'});
+    assert(!item.http_headers);
+  }
+  assert.deepEqual(codexTravelServers({quandeck_google_maps:{},quandeck_places:{},quandeck_open_places:{enabled:false}}),{});
+  assert(!matchesTravelServer('openstreetmap-mcp',{name:'quandeck_open_places',tools:{}}));
+});
+
+test('ACP negotiates HTTP separately from stdio and never attaches tools to connectivity tests',async()=>{
   for(const supported of [true,false]){
     const rpc={async call(method,params){
       if(method==='initialize')return {protocolVersion:1,agentInfo:{name:'hermes-agent'},
@@ -53,7 +66,8 @@ test('ACP advertises HTTP before an Agent receives the two anonymous defaults. N
     await initializeAcp(rpc,target.tool);
     for(const id of [undefined,'session']){
       await openAcpSession(rpc,target,id);
-      assert.deepEqual(rpc.params.mcpServers,supported?Object.entries(travelServers()).map(([name,item])=>({name,...item,headers:[]})):[]);
+      assert.deepEqual(rpc.params.mcpServers,Object.entries(travelServers()).flatMap(([name,item])=>
+        item.type==='stdio'?[{name,command:item.command,args:item.args,env:[]}]:supported?[{name,...item,headers:[]}]:[]));
     }
     await openAcpSession(rpc,target,undefined,undefined,true);
     assert.deepEqual(rpc.params.mcpServers,[]);

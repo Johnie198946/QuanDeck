@@ -1,3 +1,4 @@
+import {LivePlaces} from './GooglePlaces';
 import {placeIcon} from '../../../src/data/maps/placeSymbol';
 import {ChatAgentScope,useStudioRecipient} from '../../../src/components/chat/ChatAgent';
 import {useConversationEntry} from '../../../src/components/chat/ConversationAccess';
@@ -20,6 +21,7 @@ import type {TripItem} from '../../../src/data/tripPlan';
 import {planResult,studioPlaces,type StudioMode,type StudioPlace,type StudioTurn} from '../../../src/data/travelStudio';
 import {previousAdjustment} from '../../../src/data/dayReflow';
 import {withLiveCovers} from '../../../src/data/placePreview';
+import {createCardCovers} from '../../../src/data/tripCardCovers';
 import {useSavedTripCards} from './useSavedTripCards';
 import {tripBrief,tripWindow} from '../../../src/data/tripBrief';
 import {acknowledgeStudioTurn,submitStudio,linkedGuide,updateBrief,linkStudioProject,undoFilledItinerary,undoScheduleEdit,watchStudio,studioJob,studioJobs,undoDraft,canSync,fillingItinerary} from '../../../src/data/studioStore';
@@ -252,6 +254,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
     })().catch(e=>notice(message(e),true));
   };
   const resolved=useMemo(()=>currentVenues(note.projectTripPlan,studioPlaces(studio),studio.favorites),[studio,note.projectTripPlan]);
+  const cardCovers=useMemo(createCardCovers,[note.id,studio.briefRevision,studio.membershipRevision,studio.turns.at(-1)?.id]);
   const localPace=useTripPace(note.id,studio,plan,resolved,range.days);
   const services=useTripServices(note.id,studio,plan,resolved,travel&&['schedule','traffic','calendar'].includes(tab),day);
   const pace=useMemo(()=>plan&&localPace?withServiceNotices(localPace,plan,services):localPace,[localPace,plan,services]);
@@ -351,7 +354,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   };
   const table=useMemo(()=>tripRows(note),[note]);
   const entries=useMemo(()=>byItem(table),[table]);
-  const tools={scheduleBinding:calendar?.binding,travelPrompt:travel&&!folded&&!side.selected,note,studio,library,range,closedDays,foldDay,plan,result,places,pace,services,entries,ledger:table.ledger,go,tab,day,selectDay,legId,chooseLeg,busy:!!job,job,jobs,ask,
+  const tools={cardCovers,scheduleBinding:calendar?.binding,travelPrompt:travel&&!folded&&!side.selected,note,studio,library,range,closedDays,foldDay,plan,result,places,pace,services,entries,ledger:table.ledger,go,tab,day,selectDay,legId,chooseLeg,busy:!!job,job,jobs,ask,
     showMapRoute:(target:MapRouteTarget)=>{
       showRoute(target);setMapKeys(undefined);locate(undefined);mapScope(false);go('map');
     },
@@ -391,7 +394,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
         ...(canFinish?[{icon:'document' as const,name:completed?'查看文档':'生成文档',run:finish}]:[])
       ]}/>:folded&&<ComposeAs/>}
     </div>;
-  return <ReceiptNote.Provider value={note}><StudioContext.Provider value={tools}><NoteSidebar.Provider value={side}><PageBookContext.Provider value={book}><PageDialogs/><FollowContext value={travel?undefined:following.controls}>{!travel&&following.dialog}
+  return <ReceiptNote.Provider value={note}><StudioContext.Provider value={tools}><LivePlaces><NoteSidebar.Provider value={side}><PageBookContext.Provider value={book}><PageDialogs/><FollowContext value={travel?undefined:following.controls}>{!travel&&following.dialog}
     {output&&<Organize kind={output.kind||'study'} note={note} text={output.text} close={()=>chooseOutput(undefined)} openNote={openNote} sent={output.sent}
       flush={format?async()=>(await formatting.flush())||note:undefined}/>}
     <section ref={panel} className="qds-work" aria-label="一起梳理与笔记" data-focus={focus||undefined} data-folded={folded||undefined} data-compact={compact||undefined}
@@ -506,5 +509,5 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
           else if(!picker.item||picker.prefill||tab==='ideas')go('schedule');
         }}/>}
     </section>
-  </FollowContext></PageBookContext.Provider></NoteSidebar.Provider></StudioContext.Provider></ReceiptNote.Provider>;
+  </FollowContext></PageBookContext.Provider></NoteSidebar.Provider></LivePlaces></StudioContext.Provider></ReceiptNote.Provider>;
 }

@@ -1,3 +1,5 @@
+import {additionalPlaceTopics} from './travel-sources.mjs';
+
 // Labels shared with the read-only public atlas. Only public geography is
 // canonicalised. An unrecognised qualifier must survive and force a miss.
 // Provinces and their public subregions form a closed set. A province
@@ -166,6 +168,20 @@ const atlasAreas = [
     ['奥飞驒','奥飛騨','奥飞騨','okuhida'],['飞驒高山','飛騨高山','高山市','takayama'],
     ['下吕','下呂','gero'],['城崎','kinosaki'],['神锅高原','神鍋高原','kannabe'],
     ['加贺','加賀','kaga'],['白马','白馬','hakuba'],['草津','kusatsu'],['越后汤泽','越後湯沢','echigo yuzawa'],
+    ['浅虫','浅虫温泉','淺蟲溫泉','asamushi','asamushi onsen'],
+    ['八甲田山','八甲田','hakkoda','hakkōda','mt hakkoda','mount hakkoda'],
+    ['八户','八戸','八戶','hachinohe'],['三泽','三沢','三澤','misawa'],
+    ['奥入濑溪流','奥入濑','奥入瀬渓流','奥入瀬','奧入瀨溪流','奧入瀨','oirase stream','oirase gorge','oirase'],
+    ['十和田湖','lake towada'],['弘前','hirosaki'],['岩木山','mt iwaki'],['大鳄','大鰐','大鱷','owani'],['黑石','黒石','kuroishi'],
+    ['五所川原','goshogawara'],['金木','kanagi'],['五能线','五能線','五能线沿线','五能線沿線','gono line','gonō line'],
+    ['鲹泽','鰺ヶ沢','鰺ケ沢','鯵ヶ沢','鯵ケ沢','ajigasawa'],['深浦','fukaura'],['白神山地','shirakami sanchi','shirakami-sanchi'],
+    ['秋田市','akita city'],['男鹿','oga'],['能代','能带','能帶','noshiro'],['二井','二ツ井','futatsui'],
+    ['三种町','三種町','mitane'],['八峰','八峰町','happo'],['北秋田','kitaakita'],
+    ['大馆','大館','odate','ōdate'],['鹿角','kazuno'],['八幡平','hachimantai'],
+    ['田泽湖','田沢湖','田澤湖','lake tazawa','tazawako'],['田泽湖高原','田沢湖高原','田澤湖高原','tazawako kogen'],
+    ['水泽温泉','水沢温泉','水澤溫泉','mizusawa onsen'],['玉川温泉','玉川溫泉','tamagawa onsen'],
+    ['乳头温泉乡','乳头温泉','乳頭温泉郷','乳頭温泉鄉','乳頭溫泉鄉','乳頭温泉','乳頭溫泉','nyuto onsen','nyuto onsenkyo','nyūtō onsen','nyūtō onsenkyō'],
+    ['角馆','角館','角舘','kakunodate'],
   ]],
   ['泰国', ['thailand'], [
     ['佛统','nakhon pathom'],['曼谷','bangkok','กรุงเทพมหานคร','krung thep'],
@@ -215,6 +231,8 @@ const atlasAreas = [
 // One parent and one locality can be a single atlas scope. Keep the
 // province table separate so foreign names cannot validate Chinese rows.
 const localParents=new Map([...regionNames,
+  ...'浅虫 八甲田山 八户 三泽 奥入濑溪流 弘前 岩木山 大鳄 黑石 五所川原 金木 鲹泽 深浦'.split(' ').map(name=>[name,'青森']),
+  ...'秋田市 男鹿 能代 二井 三种町 八峰 北秋田 大馆 鹿角 八幡平 田泽湖 田泽湖高原 水泽温泉 玉川温泉 乳头温泉乡 角馆'.split(' ').map(name=>[name,'秋田']),
   ['锡耶纳','托斯卡纳'],['圣吉米尼亚诺','托斯卡纳'],['皮恩扎','托斯卡纳'],
   ['圣安德烈','多瑙河湾'],['维谢格拉德','多瑙河湾'],['埃斯泰尔戈姆','多瑙河湾'],
   ['欧胡岛','夏威夷'],['茂宜岛','夏威夷'],['夏威夷岛','夏威夷'],
@@ -253,12 +271,15 @@ const atlasCities=new Set(atlasAreas.flatMap(([, ,areas])=>areas.map(([city])=>c
 const atlasLabels=new Set(aliases.filter(([,city])=>atlasCities.has(city)).map(([name])=>name));
 // A person's name, a street and a monument are not city mentions.
 const word=label=>label==='中山'?'(?<![孙孫])中山(?!陵|路|街|大道|区|區|纪念|紀念|大学|大學|广场|廣場|公园|公園|[东西南北]路)':
+  /^能[带帶]$/u.test(label)?'(?<![不可只才还谁怎我你])'+label+'(?=$|[市站县県，、。！？,!?·\\s]|的?(?:温泉|溫泉|住宿|酒店|旅[馆館]|景点|周边|附近|玩法|怎么玩|攻略|旅行|旅游|有什|推荐|好玩|泡汤))':
+  label==='大館'?'(?<!香港)大館':label==='大馆'?'(?<!香港)大馆':
   districts.has(label)?label+'(?!市)':/[a-z]/.test(label)?'(?<![a-z])'+label+'(?![a-z])':label;
 // A public place name can contain an interest, e.g. 黄石国家公园 or 花园大道.
 // Keep its exact span for destination matching in both chat and discovery.
 function stripInterest(line,name,pattern){
-  if(name!=='garden'||!/公园|花园|garden/u.test(line))return line.replace(pattern,' ');
-  const spans=[...line.matchAll(placePattern)].filter(([s])=>/公园|花园|garden/u.test(s));
+  const embedded=name==='garden'?/公园|花园|garden/u:name==='onsen'?/温泉|溫泉|onsen/u:null;
+  if(!embedded||!embedded.test(line))return line.replace(pattern,' ');
+  const spans=[...line.matchAll(placePattern)].filter(([s])=>embedded.test(s));
   if(!spans.length)return line.replace(pattern,' ');
   return line.replace(pattern,(s,...rest)=>{
     const at=rest.at(-2);
@@ -521,7 +542,7 @@ const extraDestinations=[
 ];
 const pickerDestinations=[...geography,...extraDestinations.flatMap(([country,city,...aliases])=>
   [city,...aliases].map(alias=>[alias,city,country]))];
-const municipalities=new Set(('青森 秋田 山形 福岛 水户 宇都宫 埼玉 千叶 横滨 新潟 富山 福井 长野 岐阜 静冈 名古屋 津 大津 京都 大阪 神户 奈良 和歌山 鸟取 冈山 广岛 山口 德岛 高松 高知 福冈 佐贺 长崎 熊本 大分 宫崎 鹿儿岛 札幌 小樽 函馆 旭川 富良野 登别 仙台 日光 镰仓 金泽 高山 飞驒高山 下吕 加贺 北京 上海 杭州 台北 重庆 深圳 广州 成都 西安 苏州 武汉 厦门 釜山 济州').split(' '));
+const municipalities=new Set(('青森 八户 三泽 弘前 黑石 五所川原 秋田 男鹿 能代 大馆 北秋田 鹿角 山形 福岛 水户 宇都宫 埼玉 千叶 横滨 新潟 富山 福井 长野 岐阜 静冈 名古屋 津 大津 京都 大阪 神户 奈良 和歌山 鸟取 冈山 广岛 山口 德岛 高松 高知 福冈 佐贺 长崎 熊本 大分 宫崎 鹿儿岛 札幌 小樽 函馆 旭川 富良野 登别 仙台 日光 镰仓 金泽 高山 飞驒高山 下吕 加贺 北京 上海 杭州 台北 重庆 深圳 广州 成都 西安 苏州 武汉 厦门 釜山 济州').split(' '));
 // The picker accepts a whole public name, never a mention in private text.
 // A photograph of a landmark in a city is not a coordinate for the city.
 export function destinationArea(value){
@@ -622,8 +643,29 @@ export function articleAlias(url){
   if(!/^(en|ja|zh|th)\.wikipedia\.org$/.test(url.host)||!url.pathname.startsWith('/wiki/'))return '';
   try{return decodeURIComponent(url.pathname.slice(6)).replace(/_/g,' ').trim()}catch{return ''}
 }
+// Only a complete, reviewed card label denotes one Japanese locality.
+// Parsing itinerary prose or coalescing two requested areas uses the
+// ordinary geography below, not this catalogue hierarchy.
+const japaneseCardAreas=new Map(Object.entries({
+  青森:'浅虫 八甲田山 八户 三泽 奥入濑溪流 十和田湖 弘前 黑石 五所川原',
+  秋田:'秋田市 男鹿 能代 大馆 田泽湖 角馆 十和田湖',
+  '青森·五能线':'鲹泽 深浦','青森·弘前':'岩木山 大鳄','青森·五所川原':'金木 五能线',
+  '秋田·田泽湖':'乳头温泉乡 水泽温泉 玉川温泉 田泽湖高原 角馆',
+  '秋田·能代':'五能线 二井','秋田·能代周边':'三种町','秋田·鹿角':'八幡平','秋田·大馆周边':'鹿角',
+  '秋田·能代周边·八峰':'五能线','秋田·能代周边·藤里':'白神山地','秋田·角馆':'北秋田',
+  北海道:'札幌 小樽 函馆 旭川 美瑛 富良野 二世谷 洞爷湖 登别 知床',
+  宫城:'仙台 松岛',福岛:'只见线',栃木:'日光',群马:'草津',神奈川:'箱根 镰仓 横滨',
+  新潟:'越后汤泽',石川:'加贺 金泽',山梨:'富士山',长野:'白马',岐阜:'奥飞驒 飞驒高山 下吕',
+  爱知:'名古屋',兵库:'神户 城崎 神锅高原',鹿儿岛:'屋久岛',冲绳:'石垣岛',
+}).flatMap(([parent,places])=>places.split(' ').map(place=>['日本·'+parent+'·'+place,place])));
+for(const area of ['五能线','白神山地'])japaneseCardAreas.set('日本·青森·'+area+'·秋田',area);
+japaneseCardAreas.set('日本·秋田·大馆·能代周边·北秋田','北秋田');
+japaneseCardAreas.set('日本·秋田·田泽湖·角馆周边','田泽湖');
+
 export function areaOf(text){
   if(!text||typeof text!=='string'||text.length>640)return '';
+  const locality=japaneseCardAreas.get(text);
+  if(locality)return locality;
   const areas=publicAreas(text);
   const countries=new Set(areas.map(a=>a.country));
   if(countries.size!==1)return '';
@@ -754,10 +796,24 @@ export const requestedArea=value=>value.normalize('NFKC').trim()
 // A destination and a duration establish context only. A submitted search
 // box is a separate command. For dialogue, examine the author's words only,
 // before the model can request a category page or attach generated picks.
+// A promise to look later is not permission for a read now, even when
+// the Agent appends a valid public place command or structured picks.
+function recordOnly(q){
+  if(/(?:只|仅)(?:想|要|需)?(?:帮我)?(?:记一?下|记录|记住|保存)|记下就好/u.test(q))return true;
+  if(!/(?:记一?下|记住|做个记录|先收着|先记录)/u.test(q))return false;
+  const now=q.replace(/(?:禁止|先不|暂不|不必|无需|不要|别|不用)(?:再|现在)?(?:推荐|找|查|搜|安排|规划|核实|看)/gu,'')
+    .replace(/(?:下次|改天|以后|回头|晚点|等会儿?|过几天|稍后)(?:再|再来|再帮我|再去)?(?:找|查|搜|推荐|安排|规划|核实|看)/gu,'');
+  return !/(?:顺便|现在|同时|也请|帮我|请|给我|直接|还要).{0,8}(?:找|查|搜|推荐|安排|规划|核实|看看)|推荐|有哪些|有什么|哪里有/u.test(now);
+}
+export function travelRecordOnly(value){
+  return recordOnly(requestText(value));
+}
+
 export function travelDiscussionOnly(value,web=false){
   return discussionOnly(requestText(value),web);
 }
 function discussionOnly(q,web=false){
+  if(recordOnly(q))return true;
   if(/(?:先不|暂不|不再|不必|无需|不用|不想|不需要|不要|别|禁止|不让你|不许|停止|取消|不)[^,。;!?\n]{0,10}(?:推荐|推[送荐]|另找|加景点|添景点|找地点|找景点|给.{0,4}(?:地点|景点))|只(?:想|要|需)?(?:记下|记录|讨论|聊聊|按原|用已有|排已选)|\b(?:without|no|don.t|do not)\s+(?:any\s+)?(?:suggest|recommend)/iu.test(q))return true;
   // Nearby, a district, a route, or a question mark alone are not requests
   // for places. Factual questions about a connection stay in the discussion.
@@ -766,6 +822,7 @@ function discussionOnly(q,web=false){
   // A sightseeing walk can ask for stops. The Agent still has to choose
   // a route and return its public stops before any of them can be read.
   if(sightseeingRoute(q))return false;
+  if(/(?:有啥|有什么|有哪些|哪里有|哪几家|能逛|可以逛)/u.test(q)&&additionalPlaceTopics(q).length)return false;
   if(/推荐|好去处|有哪些值得|哪里好玩|攻略|玩法|看点|游玩地|去哪[儿里]?玩|怎么[玩逛]|玩什么|玩啥|看什么|吃什么|住哪|哪里住|带我逛|想找|找(?:找|一|几|些|下|温泉|餐厅|酒店|景点)|换一批|再来[几一]|(?:去|逛|玩)哪[里儿]|(?:都|还)想看$|(?:帮我|给我|想|再|请|^)(?:看一?下|看看|介绍|找|搜|列出|查找)(?!.*(?:接驳|到站|时刻|时间|换乘|怎么走|怎么去))|(?:安排行程|行程建议|按天|逐日|游览顺序|如何安排|怎么排)|\b(?:suggest|recommend|find|show|things to do|places to)\b/iu.test(q))return false;
   if(/(?:有什么|有啥|有哪些|哪[儿里个些家]|哪里有|还有|有没有|有什么可|给我(?:几个|一些)|来几个|更多|哪些值得|哪.*适合|值得去|可以去).{0,15}(?:好玩|好吃|吃|去|玩|逛|看|地方|地点|值得|适合|景点|推荐|温泉|旅馆|小吃|酒店|餐厅|公园|庭园|徒步|商店|古街|路线|美食|风景)|(?:附近|周边|沿途).{0,6}(?:还有什么|有啥|去哪|值得一去)|(?:有什么|有哪些|有啥)[?。!]*$/u.test(q))return false;
   // A noun phrase such as “小众温泉” is a search. “想去…泡温泉”

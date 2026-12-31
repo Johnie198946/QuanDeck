@@ -1,3 +1,4 @@
+import {codexTravelServers} from './app/travel-mcp.mjs';
 import {fixtureCatalog} from '../tests/fixtures/atlas/catalog.mjs';
 import {batches} from '../tests/fixtures/atlas/publications.mjs';
 import {filterKey} from './app/travel-place-keys.mjs';
@@ -99,7 +100,7 @@ test('two sets of native questions steer one turn, followed by scoped resume for
   assert.equal(result.stats.length,1);
   assert.equal(result.stats[0].policy,'agent-defaults');
   assert.deepEqual(wire.calls.map(c=>c.method),['config/read','thread/start','turn/start','turn/steer','turn/steer']);
-  assert.deepEqual(Object.keys(wire.calls[1].params.config).sort(),['mcp_servers.quandeck_places','mcp_servers.quandeck_tripadvisor']);
+  assert.deepEqual(Object.keys(wire.calls[1].params.config).sort(),Object.keys(codexTravelServers({})).sort());
   const turn=wire.calls[2].params;
   assert.ok(turn.input[0].text.startsWith(first.question));
   assert.match(turn.input[0].text,/没有要求推荐时，不主动推荐/);

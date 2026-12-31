@@ -41,10 +41,10 @@
 }
 .qds-work [data-capsules]>.qds-suggestion:has(.qds-fave[aria-pressed=true]){border-color:color-mix(in srgb,var(--qr-coral) 40%,var(--qr-surface))}
 @media(hover:hover) and (pointer:fine){
-  .qds-work [data-capsules]:not(:hover,:has(:focus-visible))>.qds-suggestion:first-child{rotate:-3deg;translate:1px 1px}
-  .qds-work [data-capsules]:not(:hover,:has(:focus-visible))>.qds-suggestion:nth-child(2){translate:calc(-1 * var(--overlap)) -3px}
-  .qds-work [data-capsules]:not(:hover,:has(:focus-visible))>.qds-suggestion:nth-child(3){rotate:2.5deg;translate:calc(-2 * var(--overlap)) 1px}
-  .qds-work [data-capsules]:not(:hover,:has(:focus-visible))>.qds-suggestion:nth-child(-n+2)>.qds-fave{opacity:0;pointer-events:none}
+  .qds-work [data-capsules]:not([data-capsules=search],:hover,:has(:focus-visible))>.qds-suggestion:first-child{rotate:-3deg;translate:1px 1px}
+  .qds-work [data-capsules]:not([data-capsules=search],:hover,:has(:focus-visible))>.qds-suggestion:nth-child(2){translate:calc(-1 * var(--overlap)) -3px}
+  .qds-work [data-capsules]:not([data-capsules=search],:hover,:has(:focus-visible))>.qds-suggestion:nth-child(3){rotate:2.5deg;translate:calc(-2 * var(--overlap)) 1px}
+  .qds-work [data-capsules]:not([data-capsules=search],:hover,:has(:focus-visible))>.qds-suggestion:nth-child(-n+2)>.qds-fave{opacity:0;pointer-events:none}
   .qds-work [data-capsules]>.qds-suggestion:is(:hover,:focus-within){
     border-color:var(--qr-line);box-shadow:0 5px 16px #23150712,0 2px 3px #23150708;
   }

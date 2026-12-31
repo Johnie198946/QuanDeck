@@ -7,12 +7,13 @@ import { Icon } from '../ui/Icon';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import {AtlasArtSettings} from './AtlasArtSettings';
 
-type Operation = 'save' | 'clear' | 'pilot' | 'authorize';
+type Operation = 'save' | 'clear' | 'pilot' | 'authorize' | 'places' | 'ratings';
 
 export function GoogleMapsSettings() {
   const host = desktopHost();
   const supported = Boolean(host?.googleMapsStatus && host.saveGoogleMapsKey && host.clearGoogleMapsKey);
   const id = useId();
+  const [places,setPlaces] = useState<boolean|'ratings'>();
   const [automatic,setAutomatic] = useState<boolean>();
   const [configured, setConfigured] = useState<boolean>();
   const [readFailed, setReadFailed] = useState(false);
@@ -28,8 +29,14 @@ export function GoogleMapsSettings() {
     if (!supported) return;
     let active = true;
     setReadFailed(false);
-    host!.googleMapsStatus!().then(status => {
-      if (active) { setConfigured(status.configured); setAutomatic(status.automatic); }
+    // Read the two independent permissions together. A late preference
+    // response must never turn a disabled switch into an apparent opt-in.
+    Promise.all([host!.googleMapsStatus!(),host!.googlePlaceFusion?.().catch(()=>undefined)]).then(([status,enabled])=>{
+      if (active) {
+        setConfigured(status.configured);
+        setAutomatic(status.automatic);
+        setPlaces(enabled);
+      }
     }).catch(() => {
       if (active) setReadFailed(true);
     });
@@ -42,13 +49,20 @@ export function GoogleMapsSettings() {
     setFailed(false);
     setMessage('');
     try {
-      if (operation === 'pilot') {
+      if (operation === 'places'||operation==='ratings') {
+        if(places===undefined)return;
+        const next=await host.googlePlaceFusion!(operation==='places'?!places:places==='ratings'?true:'ratings');
+        setPlaces(next);
+        setMessage(next==='ratings'?'已启用 Google 评分与营业时间查询。':
+          operation==='ratings'?'已恢复基础地点检索。':next?'Google Places 会参与旅行地点检索。':'已停止自动查询 Google Places。');
+      } else if (operation === 'pilot') {
         await host.openGoogleMapsPilot!();
         setMessage('试跑页已在浏览器打开，可查看两段铁路走向和查班次入口。');
       } else {
         const status = operation === 'authorize' ? await host.authorizeGoogleMaps!()
           : operation === 'save' ? await host.saveGoogleMapsKey!(draft.trim()) : await host.clearGoogleMapsKey!();
         invalidateNoteMaps();
+        if(operation!=='authorize')setPlaces(false);
         setConfigured(status.configured);
         setAutomatic(status.automatic);
         setDraft('');
@@ -68,6 +82,7 @@ export function GoogleMapsSettings() {
         setRetry(value=>value+1);
       }
       setMessage(operation === 'authorize' ? '未能启用。请检查登录钥匙串是否已解锁，然后重试。' : operation === 'pilot' ? '试跑页未能打开，请确认默认浏览器可用，且本机端口 43827 可用后重试。'
+        : operation === 'places'||operation==='ratings' ? '地点检索偏好未能更新，请核对当前状态后重试。'
         : operation === 'save' ? '保存失败，请核对 API Key 并检查系统凭据存储是否可用。'
         : '清除失败，请重试。');
     } finally {
@@ -99,6 +114,27 @@ export function GoogleMapsSettings() {
       {configured && automatic !== undefined && host?.authorizeGoogleMaps && <div className="qd-setting-row">
         <div><strong>自动加载地点与路线</strong><p>{automatic ? '打开笔记或收到地点回执时，自动使用已配置的地图服务。' : '在这里授权后，今后打开笔记会自动使用地图密钥。'}</p></div>
         {!automatic && <button type="button" className="qd-btn ghost" disabled={disabled || !!draft.trim()} onClick={()=>void run('authorize')}>{busy==='authorize'?'正在授权…':'授权自动加载'}</button>}
+      </div>}
+      {host?.googlePlaceFusion && <div className="qd-setting-row">
+        <div><strong>旅行检索使用 Google Places</strong>
+          <p>{!configured?'请先配置允许访问 Places API (New) 的密钥。':!automatic?'请先授权自动加载。':''}只发送公开地区和分类，每轮最多 4 次查询，可能计费。结果仅在本次窗口展示。</p></div>
+        {configured!==undefined&&places===undefined?
+          <button type="button" className="qd-btn ghost" disabled={disabled} onClick={()=>{
+            setConfigured(undefined);
+            setRetry(value=>value+1);
+          }}>重新读取地点检索偏好</button>:
+          <button type="button" className="qd-btn ghost" aria-pressed={!!places}
+            disabled={disabled||!!draft.trim()||!places&&(!configured||!automatic)} onClick={()=>void run('places')}>
+            {busy==='places'?'保存中…':places?'停用地点检索':'启用地点检索'}
+          </button>}
+      </div>}
+      {host?.googlePlaceFusion&&!!places&&<div className="qd-setting-row">
+        <div><strong>Google 评分与营业时间</strong>
+          <p>同时获取评价数量与价格档位。会使用计费更高的 Text Search Enterprise，默认关闭。</p></div>
+        <button type="button" className="qd-btn ghost" aria-pressed={places==='ratings'}
+          disabled={disabled||!!draft.trim()||!automatic} onClick={()=>void run('ratings')}>
+          {busy==='ratings'?'保存中…':places==='ratings'?'仅查基础信息':'启用评分与营业时间'}
+        </button>
       </div>}
       {host?.openGoogleMapsPilot && <div className="qd-setting-row">
         <div><strong>公共交通试跑</strong><p>{draft.trim() ? '请先保存或清空输入框中的新密钥。'

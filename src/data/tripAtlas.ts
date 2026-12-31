@@ -1,5 +1,5 @@
 import {timingOn,durationText,referenceTrip,type ReferenceTrip} from '../../desktop/app/travel-timing.mjs';
-import type {StudioPlace,StudioResult,TravelPhotoRef} from './travelStudio';
+import type {StudioPlace,StudioResult,TravelPhotoRef,TravelProfile} from './travelStudio';
 import {hasSecret,isLocalOnly} from './chat/privacy';
 
 // The desktop bridge supplies validated rows from a live public response.
@@ -24,6 +24,7 @@ export type VisitNotes={
   gallery?:[string,string];
 };
 export type AtlasRow={
+  tips?:string;localPicturesOnly?:true;
   timing?:VenueTiming;
   name:string;local:string;kind:string;region:string;reason:string;play:string;source:string;
   point?:[number,number];photo?:TravelPhotoRef|null;recorded:number;
@@ -35,9 +36,10 @@ export type VisitCard={
   dining?:{city:string;name:string;branch:string;site:string;menu:string;checked:string;
     scope:'branch'|'shared'|'description';description:string};
 };
-export type AtlasSearch={food?:boolean;anchor?:[number,number];question:string;area?:string;kind:'chat'|'material'|'suggest'|'near'|'guide'|'visit'|'receipt'|'catalog';page?:number;center?:string;nearPage?:number;noteId?:string;requestId?:string};
+export type AtlasSearch={food?:boolean;anchor?:[number,number];question:string;area?:string;kind:'chat'|'material'|'suggest'|'near'|'guide'|'visit'|'receipt'|'catalog'|'photos';revision?:number;page?:number;center?:string;nearPage?:number;noteId?:string;requestId?:string};
 export type AtlasIssue='denied'|'limited'|'timeout'|'unavailable';
-export type AtlasReply={rows:AtlasRow[];issue?:AtlasIssue;supplement?:VisitCard;guide?:VisitNotes;city?:string;around?:string;nextPage?:number;named?:boolean;unrecognized?:boolean;nextNearPage?:number;route?:string[];missing?:string[];unavailable?:boolean;secluded?:boolean;labels?:string[];
+export type PlacePhotoAddition={source:string;name:string;region:string;photo?:TravelPhotoRef;photoSource?:string;scene?:TravelProfile['streetScene']};
+export type AtlasReply={rows:AtlasRow[];notice?:string;additions?:PlacePhotoAddition[];issue?:AtlasIssue;supplement?:VisitCard;guide?:VisitNotes;city?:string;around?:string;nextPage?:number;named?:boolean;unrecognized?:boolean;nextNearPage?:number;route?:string[];missing?:string[];unavailable?:boolean;secluded?:boolean;labels?:string[];
   receipt?:Pick<StudioResult,'noteId'|'requestId'|'revision'|'shape'|'ground'|'catalog'>};
 export type AtlasReader=(input:AtlasSearch)=>Promise<AtlasReply>;
 

@@ -56,7 +56,7 @@ function KnownPlaces({places,initiallyOpen,Tile}:{places:StudioPlace[];initially
 // This control deliberately lives outside the composer. Submitting it can
 // only read the catalogue, even while a recommendation is still running.
 export function useCatalogSearch(Tile:ComponentType<{place:StudioPlace}>){
-  const {note,studio,places}=useStudio();
+  const {note,studio,places,cardCovers}=useStudio();
   const [expanded,expand]=useState(false);
   const [value,edit]=useState('');
   const [search,setSearch]=useState<Search>();
@@ -89,6 +89,7 @@ export function useCatalogSearch(Tile:ComponentType<{place:StudioPlace}>){
     try{
       const batch=await searchCatalog(question,area,places,desktopHost()?.travelPlaces,active,prior);
       if(!active())return;
+      if(!batch.unavailable)cardCovers?.include(batch.knownCovers);
       if(batch.city&&!batch.city.includes('、'))rememberArea(batch.city);
       setSearch({question,area,loading:false,batch});
     }catch{
@@ -134,6 +135,7 @@ export function useCatalogSearch(Tile:ComponentType<{place:StudioPlace}>){
       <span className="qds-meta" role="status">{batch?.around?batch.around+'附近':city||'地点库'}{!!batch?.fresh.length&&' · 已加载 '+batch.fresh.length+' 处新地点'}</span>
       <button type="button" className="qds-text" onClick={()=>close()}><Icon name="chevron-left" size={13}/>返回列表</button>
     </div>
+    {batch?.notice&&<p className="qds-meta" role="status">{batch.notice}</p>}
     {!!batch?.fresh.length&&<div className="qds-grid">{batch.fresh.map(p=>
       <Tile key={p.key} place={current.get(p.key)??p}/>)}</div>}
     {search.loading?(batch?<div className="qds-catalog-tail"><LoadingState size="inline">正在加载更多地点</LoadingState></div>:

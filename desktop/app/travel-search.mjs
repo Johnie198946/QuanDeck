@@ -1,10 +1,14 @@
+import {catalogSpelling,directLookup,placeLookup} from './travel-name-lookup.mjs';
+import {guideAreaRequest,nameIdentity,nameNotice} from './travel-place-names.mjs';
+import {placeSources} from './travel-sources.mjs';
 import {readFileSync} from 'node:fs';
 import {placeReadIssue,readTravelPage,TravelPageTimeout} from './online-client.mjs';
 import {publicVenuePage,selection,visitNotes} from './travel-catalog.mjs';
 import {catalogPageSize,catalogWindowKey,catalogWindowPages,filterKey,permitSearch,venueIdentity} from './travel-place-keys.mjs';
-import {freshPlace,areaOf,atlasLabel,browseQuery,catalogQuery,catalogTraits,destinationArea,stopName,textKey,routeQuery} from './travel-query.mjs';
+import {freshPlace,travelRecordOnly,areaOf,atlasLabel,browseQuery,catalogQuery,catalogTraits,destinationArea,stopName,textKey,routeQuery} from './travel-query.mjs';
 import {stopLabels,visitCard} from './travel-visit.mjs';
 import {travelTopics,venueTopic,wantsPlaces} from './travel-topics.mjs';
+import {guideCard,guideKeys,guideLookup,guidePage,lodgingPlan,mainSubject,pausedTarget} from './travel-guide-routing.mjs';
 
 let gate;
 function permissions(){
@@ -17,16 +21,40 @@ function catalogPlan(question,area){
   let exclude;
   if(question.includes('除了')){
     const part=question.match(/除了\s*(.{2,48}?)(?:以外|之外|[，,]|(?=还有|还能|还可以))/u);
-    exclude=part&&gate.approved('name',stopName(part[1]));
+    exclude=part&&placeLookup(part[1],area,gate).keys;
+    if(exclude&&!exclude.length)return;
     if(!exclude)return;
     question=question.replace(part[0],'');
   }
   const query=catalogQuery(question,area);
   const term=stopName(question);
   const literal=gate.approved('name',term);
+  const regional=guideAreaRequest(question);
+  const label=atlasLabel(question);
+  if(!exclude&&label){
+    const paused=pausedTarget(question,gate);
+    if(paused)return paused;
+  }
+  let bath;
+  if(!exclude&&!label&&(!literal||regional)){
+    const mapping=catalogSpelling(question,area,gate);
+    if(mapping){
+      // A short alias such as 秋田温泉 may also mean all the baths in
+      // the area. Lead with the match and keep the scoped filter active.
+      if(!regional||query?.labels.length!==1||query.labels[0]!=='onsen'||query.cities.length!==1||
+        query.secluded||!/[温溫]泉[?？!！。]*$/u.test(question))return mapping;
+      const target=directLookup(question,area);
+      const row=target?.items.length===1&&!target.approximate&&target.items[0];
+      const key=row&&guideLookup(row,gate);
+      if(!key||!row.region.split('·').includes(query.cities[0]))return mapping;
+      bath={key,name:row.name,region:row.region};
+    }
+    const lodging=lodgingPlan(question,area,gate);
+    if(lodging)return lodging;
+  }
   const mentions=[];
   const names=literal?[literal]:gate.mentions(question,name=>mentions.push(name)).slice(0,4);
-  if(names.length&&!atlasLabel(question)&&(literal||!browseQuery(question,area))){
+  if(names.length&&!label&&!regional&&(literal||!browseQuery(question,area))){
     // A complete published name can contain a different destination (日光岩)
     // or resemble a city plus a theme (北海公园). Only apply a separate
     // geographic qualifier to prose or to aliases such as 京都岚山.
@@ -38,11 +66,21 @@ function catalogPlan(question,area){
     return {keys:names,city,named:true,preferred:areaOf(area),nearby,exclude};
   }
   if(!query)return;
-  return {...areaPlan(query),exclude};
+  const spec=areaPlan(query);
+  if(!exclude&&query.cities.length===1&&!query.secluded){
+    spec.extra=guideKeys({...spec,extra:true,nearby:/周边|附近|一带/u.test(question)},gate);
+    const lead=bath?.key||!query.labels.length&&mainSubject(spec.city,gate);
+    if(lead){
+      spec.lead=lead;
+      spec.subject=bath;
+      spec.extra=[lead,...spec.extra.filter(k=>k!==lead)];
+    }
+  }
+  return {...spec,exclude};
 }
 
 function areaPlan({cities,labels,secluded}){
-  const topics=cities.map(city=>({city,key:labels.length||secluded?
+  const topics=cities.map(city=>({city,labels,key:labels.length||secluded?
     filterKey({city,labels,secluded}):venueTopic(city,[])}));
   return {keys:topics.map(t=>t.key),topics,city:cities.join('、'),labels,secluded};
 }
@@ -69,6 +107,7 @@ function plan({question,area='',kind='chat',center}){
   if(kind==='material')return {keys:gate.mentions(question),limit:16};
   const q=question.trim();
   if(q.length<2)return;
+  if(['catalog','suggest','chat'].includes(kind)&&(!placeSources(q).cloud||travelRecordOnly(q)))return;
   if(kind==='catalog'){
     if(/[\r\n@]|https?:|本机|个人资料|密码|验证码|密钥|电话|住址|我家|[0-9]{7}|不要去|不想去|不去|别去|排除|避开|不要推荐/iu.test(question))return;
     return catalogPlan(q,area);
@@ -81,6 +120,10 @@ function plan({question,area='',kind='chat',center}){
   }
   const literal=textKey(q.replace(/^(?:请|帮我|我)?(?:查一下|找一下|搜索|搜一下|看看|想去|查查|找找|查|搜|找)/u,'').replace(/[?？。!！]+$/u,''));
   const named=gate.approved('name',literal);
+  if(!named&&kind==='suggest'){
+    const mapped=catalogSpelling(literal,area,gate);
+    if(mapped)return mapped;
+  }
   const label=(kind==='suggest'&&destinationArea(q)?.city)||atlasLabel(q);
   const destination=label&&travelTopics(label+'旅行攻略')?.[0];
   if(named){
@@ -106,15 +149,20 @@ function plan({question,area='',kind='chat',center}){
   }
 }
 
-function reviewed(items,keys,city,seen){
+function reviewed(items,keys,city,seen,named=false,labels){
   const rows=[];
   for(const key of keys){
     const group=items.filter(row=>row?.atlas===1&&row.key===key&&typeof row.region==='string');
     if(group.length>6)throw Error('Invalid page');
+    const guide=guideCard(group,key,gate,seen,named);
+    if(guide!==undefined){
+      if(guide)rows.push(guide);
+      continue;
+    }
     for(const item of group){
       const country=city||item.region.split('·')[0];
       if(!country||country.length>64)continue;
-      const [card]=selection([item],[{city:country,key}],1,seen);
+      const [card]=selection([item],[{city:country,key,named,labels}],1,seen);
       if(card?.point&&card.photo)rows.push(card);
       // Some parks have no single arrival point, and a published campsite
       // list supplies neither coordinates nor a reusable photograph.
@@ -149,19 +197,30 @@ async function catalogPage(catalog,spec,stop,page){
 
 async function catalogRows(catalog,spec,stop,page){
   const {topics,city,named,preferred,labels,secluded,exclude}=spec;
-  const keys=spec.keys.map(key=>catalogWindowKey(key,page));
-  const result=await catalog.search(keys,stop,page%catalogWindowPages);
+  const window=guidePage(spec,page);
+  const keys=window.keys.map(key=>catalogWindowKey(key,window.offset));
+  if(!keys.length)return {rows:[],city,labels};
+  const result=await catalog.search(keys,stop,window.offset%catalogWindowPages);
   if(result?.local||!Array.isArray(result?.items)||result.items.length>keys.length*catalogPageSize)throw Error('Invalid catalogue');
-  const groups=keys.map((key,i)=>reviewed(result.items,[key],topics?.[i].city||city));
+  const isLead=r=>spec.subject?r.name===spec.subject.name&&r.region===spec.subject.region:r.name===city&&r.region.startsWith('日本·');
+  const groups=keys.map((key,i)=>{
+    if(spec.lead===key)return reviewed(result.items,[key],undefined,undefined,false,labels).filter(isLead);
+    const found=reviewed(result.items,[key],spec.guideList?undefined:topics?.[i]?.city||city,undefined,named,labels);
+    return spec.lead?found.filter(r=>!isLead(r)):found;
+  });
+  if(spec.lead&&keys.includes(spec.lead))groups.unshift(...groups.splice(keys.indexOf(spec.lead),1));
   const rows=[];
   for(let i=0;i<catalogPageSize;i++)for(const group of groups)if(group[i])rows.push(group[i]);
   // Check raw counts. A page containing only excluded or already seen
   // records says nothing about whether the next one has new places.
-  const more=keys.some(key=>result.items.filter(r=>r?.atlas===1&&r.key===key).length===catalogPageSize);
-  const allowed=exclude?rows.filter(r=>![r.name,r.local].some(s=>s&&gate.approved('name',stopName(s))===exclude)):rows;
+  const more=window.more||keys.some(key=>result.items.filter(r=>r?.atlas===1&&r.key===key).length===catalogPageSize);
+  const allowed=exclude?rows.filter(r=>![r.name,r.local].some(s=>s&&exclude.includes(gate.approved('name',stopName(s))))):rows;
   const scoped=preferred&&allowed.filter(row=>row.region.split('·').includes(preferred));
-  const found=scoped?.length?scoped:allowed;
-  return {rows:found,city:city||(named&&found.length===1?areaOf(found[0].region):undefined),
+  let found=scoped?.length?scoped:allowed;
+  if(spec.suggested)found=found.filter(row=>[row.name,row.local].some(label=>label&&nameIdentity(label,row.region)===nameIdentity(spec.suggested,row.region)));
+  if(named)found=[...new Map(found.map(row=>[venueIdentity(row),row])).values()];
+  const notice=nameNotice(spec.suggested?{approximate:true,primary:spec.suggested}:spec.target,found);
+  return {rows:found,...notice&&{notice},city:city||(named&&found.length===1?areaOf(found[0].region):undefined),
     named,labels,secluded,...more&&{nextPage:page+1}};
 }
 
@@ -198,8 +257,14 @@ export async function queryPlaces(catalog,request,signal,seen,onLookup,choice){
   const approved=labels&&gate.approved('visit',labels);
   // A resolved Agent choice is passed separately by the main process.
   // A renderer-supplied request cannot insert a command or a raw key.
-  const spec=choice?areaPlan(choice):approved?{keys:[approved]}:request&&plan(labels?{...request,kind:'suggest'}:request);
+  const spec=choice?.publication==='温泉'?
+    {keys:guideKeys({city:choice.city,labels:['onsen'],stay:true},gate,seen).slice(0,4),city:choice.city}:
+    choice?areaPlan(choice):approved?{keys:[approved]}:request&&plan(labels?{...request,kind:'suggest'}:request);
   if(!spec?.keys.length)return request?.kind==='catalog'?{rows:[],unrecognized:true}:{rows:[]};
+  if(choice?.cities?.length===1&&!choice.secluded){
+    const extra=guideKeys({...spec,extra:true},gate,seen);
+    spec.keys.push(...extra.slice(0,3));
+  }
   onLookup?.();
   const {keys,limit=6}=spec;
   const {nearPage}=request;
@@ -208,7 +273,7 @@ export async function queryPlaces(catalog,request,signal,seen,onLookup,choice){
   if(!catalog)return failure;
   try{
     return await readTravelPage(signal,async stop=>{
-      if(choice?.cities.length>1){
+      if(choice?.cities?.length>1){
         const {rows}=await alongRoute(catalog,{...spec,route:choice.cities},stop,seen);
         return {rows,city:spec.city,labels:spec.labels,secluded:spec.secluded};
       }
@@ -238,7 +303,14 @@ export async function queryPlaces(catalog,request,signal,seen,onLookup,choice){
           stop.throwIfAborted();
           const result=await catalog.search(batch,stop,page);
           if(result?.local||!Array.isArray(result?.items)||result.items.length>batch.length*6)throw Error('Invalid catalogue');
-          for(const row of reviewed(result.items,batch,spec.city,seen)){
+          const cards=reviewed(result.items,batch,spec.city,seen,spec.named,spec.labels);
+          // Keep the first regional card and show the independent guide
+          // hits before filling all remaining slots with that same topic.
+          if(choice?.cities&&batch.length>1&&cards.length>1){
+            const rest=cards.splice(1);
+            cards.push(...rest.filter(c=>c.key!==batch[0]),...rest.filter(c=>c.key===batch[0]));
+          }
+          for(const row of cards){
             if(request.kind==='near'&&!row.point)continue;
             const id=venueIdentity(row);
             if(!sources.has(id)){rows.push(row);sources.add(id)}
@@ -264,9 +336,8 @@ export async function queryPlaces(catalog,request,signal,seen,onLookup,choice){
 // prose for partial matches or transmit the user's route or saved labels.
 export async function lookupStops(catalog,places,signal,onLookup,onPartial){
   const allow=permissions();
-  const targets=places.map(([id,name,,,,,local])=>({
-    id,key:allow.approved('name',stopName(name))||local&&allow.approved('name',stopName(local))
-  })).filter(t=>t.key);
+  const targets=places.flatMap(([id,name,region,,,,local])=>
+    placeLookup(name,region,allow,local).keys.map(key=>({id,key})));
   const keys=[...new Set(targets.map(t=>t.key))];
   if(!keys.length)return [];
   onLookup?.();
@@ -283,7 +354,7 @@ export async function lookupStops(catalog,places,signal,onLookup,onPartial){
       try{
         const result=await readTravelPage(signal,stop=>catalog.search(batch,stop));
         if(result?.local||!Array.isArray(result?.items)||result.items.length>batch.length*6)throw Error('Invalid catalogue');
-        groups[start/4]=reviewed(result.items,batch);
+        groups[start/4]=reviewed(result.items,batch,undefined,undefined,true);
       }catch(error){
         // A local deadline is the only reason a *newly saved* turn may
         // finish its outstanding batches in the view. Preserve HTTP errors

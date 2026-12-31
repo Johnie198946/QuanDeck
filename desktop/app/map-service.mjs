@@ -38,7 +38,7 @@ export function routeMapReader(helper,run=execFile){
 
 /** Register via the main process's trusted-sender dispatcher. Passive map reads never request Mac authorization. */
 export function registerMapService(handle, {
-  profileDir, safeStorage, nativeKeyPath, routeMapHelper, openExternal, fetchGuide, findBrowser, compressMapPhoto, rememberVenue, catalog,
+  profileDir, safeStorage, nativeKeyPath, routeMapHelper, openExternal, fetchGuide, findBrowser, compressMapPhoto, rememberVenue, catalog, preferences,
   macMaps = process.platform === 'darwin',
 }) {
   registerRouteArtService(handle,{profileDir,safeStorage});
@@ -67,8 +67,52 @@ export function registerMapService(handle, {
   }
   const googleMapsPilot = createGoogleMapsPilot({ openExternal });
   handle('google-maps-status', mapStatus);
+  const fusionKey='travel.googlePlaces.enabled.v1';
+  const level=()=>{
+    const value=preferences?.read(fusionKey,false);
+    return value==='ratings'?'ratings':value===true;
+  };
+  const enabled=()=>!!level();
+  let fusion=new AbortController();
+  function invalidate(){
+    fusion.abort();
+    fusion=new AbortController();
+  }
+  function resetFusion(){
+    invalidate();
+    if(enabled())preferences.write(fusionKey,false);
+  }
+  handle('google-place-fusion',value=>changeMapSettings(async()=>{
+    if(value===undefined)return configured()&&level();
+    if(!preferences||value&&!configured())throw Error('请先保存地图密钥。');
+    if(typeof value!=='boolean'&&(value!=='ratings'||!enabled()))throw Error('请先启用地点检索。');
+    if(value!==false&&!(await mapStatus()).automatic)throw Error('请先授权自动加载。');
+    invalidate();
+    preferences.write(fusionKey,value);
+    return level();
+  }));
+  async function googlePlaces(query,signal){
+    signal.throwIfAborted();
+    const version=fusion;
+    if(!configured())return {issue:'unconfigured'};
+    if(!enabled())return {issue:'disabled'};
+    if(!(await mapStatus()).automatic)return {issue:'denied'};
+    signal.throwIfAborted();
+    if(fusion!==version)return {issue:'disabled'};
+    try{
+      const abort=AbortSignal.any([signal,version.signal]);
+      const rows=await notePlaces.search('google',query,{allowUnlock:!macMaps,signal:abort,fusion:true,ratings:level()==='ratings'});
+      signal.throwIfAborted();
+      return version===fusion?{rows}:{issue:'disabled'};
+    }catch(error){
+      signal.throwIfAborted();
+      if(version!==fusion)return {issue:'disabled'};
+      throw error;
+    }
+  }
   const saveGoogleKey = key => changeMapSettings(async () => {
     await mapsKey.save(key);
+    resetFusion();
     await googleMapsPilot.close();
     // Saving the encrypted key and granting automatic access are separate operations.
     // If macOS denies the second one, report the saved key and let Settings offer retry.
@@ -88,6 +132,7 @@ export function registerMapService(handle, {
     return mapStatus();
   }));
   const clearGoogleKey = () => changeMapSettings(async () => {
+    resetFusion();
     await mapsKey.clearAutomatic();
     await notePlaces.configure('google', '');
     await googleMapsPilot.close();
@@ -137,5 +182,5 @@ export function registerMapService(handle, {
     signal.throwIfAborted();
     return lookupNoteMapPlaces(query,{findBrowser});
   }
-  return { publicPlaces,close: () => googleMapsPilot.close() };
+  return { publicPlaces,googlePlaces,googleEnabled:()=>enabled()&&configured(),close: () => {invalidate();return googleMapsPilot.close()} };
 }

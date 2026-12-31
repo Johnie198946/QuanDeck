@@ -638,7 +638,8 @@ test('Kyoto food, dinner and sights start together, emit independent snapshots, 
   const answer='清水寺先看舞台。';
   const pending=composeStudio(input({question:kyoto}),options(async(req,progress)=>{
     assert.match(req.prompt,/places\.v2\|京都\|all\+food\+dining/);
-    assert.match(req.prompt,/Tripadvisor Terra/);
+    assert.match(req.prompt,/OpenStreetMap MCP/);
+    assert.match(req.prompt,/Google Places/);
     progress({text:combined.slice(0,-2)});
     assert.equal(sent.length,0);
     progress({text:combined});
@@ -690,7 +691,13 @@ test('overlapping topic pages keep one venue and never wait for a late group to 
   assert.equal(sent.length,3);
   assert.deepEqual(previews.map(x=>x.shape.places.length),[6,11]);
   assert.equal(last.aborted,false);
+  // Both preview events are already available. A quick text completion
+  // must not cut off the remaining typed group at the legacy 350 ms.
   t.mock.timers.tick(351);
+  assert.equal(last.aborted,false);
+  t.mock.timers.tick(1048);
+  assert.equal(last.aborted,false);
+  t.mock.timers.tick(1);
   const result=await job;
   assert.equal(last.aborted,true);
   assert.equal(result.catalog.reused,11);

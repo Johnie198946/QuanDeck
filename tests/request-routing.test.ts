@@ -456,6 +456,35 @@ import {projectPlaceAnswer} from '../src/data/tripChatContext';
 import {tripPlaceScope} from '../src/data/tripPlaceScope';
 import {alongRouteIdeas,routeQuery} from '../desktop/app/travel-query.mjs';
 {
+  const seed='推荐京都的夜生活、购物、娱乐和公园，只查 OpenStreetMap';
+  for(const text of [seed,'京都有什么好吃的？','推荐京都的吃喝玩乐','请推荐大阪的游乐园','只用我的云库，推荐京都的美食','京都有哪些购物中心？',
+    '推荐京都的三宁坂','推荐三年二坂、三宁坂','推荐京都的三宁坂，禁止联网','看看大牧温泉','推荐庄川峡游览小牧港',
+    '推荐京都铁道博物管','推荐 Kyoto Railway Musem','大阪有哪些购物中心？','京都有哪些咖啡馆？','推荐东京的主题公园','推荐京都的礼品店']){
+    const {route}=studioInput(text);
+    assert.equal(route.channel,'travel',text);
+    assert.equal(route.mode,'ideas',text);
+    assert.equal(studioIntent(text,undefined,route),undefined,text);
+    assert.equal(studioInput(text,{selected:'management'}).route.channel,'management');
+  }
+  for(const text of ['三宁坂','翻译「推荐京都的三宁坂」','只记录三宁坂，下次再找','不要推荐京都的三宁坂',
+    '给「推荐三年二坂」写一份研究报告','> 推荐大牧温泉\n这句请改成敬语','京都公园','推荐几个好用的购物软件','翻译「'+seed+'」','调研京都的购物行业有哪些趋势',
+    '写一份京都夜生活的研究报告，推荐分析方法','推荐购物系统架构','只记录会议，暂时不要推荐京都的公园',
+    '请润色这段文案 > 推荐京都的公园','> 推荐京都的酒吧\n给我起个标题']){
+    assert.notEqual(studioInput(text).route.channel,'travel',text);
+  }
+  const t:StudioTurn={mode:'ideas',id:'venue-test',question:seed,at:'',dialogue:true};
+  const active:Studio={kind:'travel',seed,turns:[t],favorites:[],clips:[]};
+  assert.equal(tripPlaceScope(active,t)?.question,seed);
+  const lookup={...t,id:'slope',question:'推荐京都的三宁坂，禁止联网'};
+  const after={...active,turns:[t,lookup]};
+  assert.equal(tripPlaceScope(after,lookup)?.question,lookup.question);
+  assert.equal(tripPlaceScope({...after,kind:'note'},lookup),undefined);
+  assert.equal(tripPlaceScope(after,t),undefined);
+  assert.equal(studioInput(lookup.question,{direct:true}).discovery,false);
+  assert.equal(studioInput('还有别的吗？',{studio:active}).route.channel,'travel');
+  assert.notEqual(studioInput('换个话题，做项目计划',{studio:active}).route.channel,'travel');
+}
+{
   const text='改到下周，走大阪-京都-金泽-高山-下吕-名古屋-大阪这条线，给些沿途推荐。';
   assert.equal(alongRouteIdeas(text),true);
   assert.equal(routeQuery(text),undefined);

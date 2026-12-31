@@ -1,22 +1,34 @@
+import {openPlaceCommand} from './travel-open-config.mjs';
+
 // Fixed session defaults. Never accept an endpoint, headers or credentials
 // from a note, a model reply, a renderer request or a shared conversation.
 export const placeService='https://www.t-react.com/quandeck/v1/travel/mcp';
-export const advisorService='https://docs.terra.tripadvisor.com/mcp';
-const services=[['quandeck_places',placeService],['quandeck_tripadvisor',advisorService]];
-
+export const googleService='https://mapstools.googleapis.com/mcp';
+const local='quandeck_open_places',cloud='quandeck_places',google='quandeck_google_maps';
 export function travelServers(){
-  return Object.fromEntries(services.map(([name,url])=>[name,{type:'http',url}]));
+  const launch=openPlaceCommand();
+  return {[cloud]:{type:'http',url:placeService},...launch&&{[local]:{type:'stdio',...launch}}};
 }
 
-export function acpTravelServers(){
-  return services.map(([name,url])=>({type:'http',name,url,headers:[]}));
+export function acpTravelServers(http=true){
+  const launch=openPlaceCommand();
+  return [...http?[{type:'http',name:cloud,url:placeService,headers:[]}]:[],
+    ...launch?[{name:local,...launch,env:[]}]:[]];
 }
 
-// Codex merges nested fields, including any headers on a conflicting name.
-// Preserve that whole entry, even if disabled, instead of changing its URL.
+// Never merge headers into a conflicting server. Google requires a secure
+// reference supplied by its owner. No unauthenticated handshake on startup.
 export function codexTravelServers(existing){
-  return Object.fromEntries(services.filter(([name])=>!Object.hasOwn(existing??{},name))
-    .map(([name,url])=>['mcp_servers.'+name,{url,required:false,startup_timeout_sec:2}]));
+  const launch=openPlaceCommand(),out={};
+  function add(name,config){
+    if(!Object.hasOwn(existing??{},name))out['mcp_servers.'+name]={...config,required:false,startup_timeout_sec:2};
+  }
+  add(cloud,{url:placeService});
+  if(launch)add(local,launch);
+  if(Object.hasOwn(process.env,'QUANDECK_GOOGLE_MAPS_MCP_KEY'))add(google,{
+    url:googleService,env_http_headers:{'X-Goog-Api-Key':'QUANDECK_GOOGLE_MAPS_MCP_KEY'}
+  });
+  return out;
 }
 
 const named=(tools,name,...fields)=>tools.some(t=>t?.name===name&&t.inputSchema?.type==='object'&&
@@ -28,9 +40,11 @@ export function matchesTravelServer(id,server){
     return server.httpOrigin===new URL(placeService).origin&&
       named(tools,'search_places','area','topics')&&named(tools,'read_place_page','keys');
   }
-  return id==='tripadvisor-mcp'&&server.httpOrigin===new URL(advisorService).origin&&
-    named(tools,'list-endpoints','title')&&named(tools,'get-endpoint','path','method')&&
-    named(tools,'execute-request','harRequest');
+  if(id==='openstreetmap-mcp')return server.name===local&&!server.httpOrigin&&
+    named(tools,'search_open_places','area','topic')&&named(tools,'find_open_place','area','name')&&
+    named(tools,'lookup_open_place','area','type','id');
+  return id==='google-maps-mcp'&&server.httpOrigin===new URL(googleService).origin&&
+    named(tools,'search_places','text_query','page_size');
 }
 
 const version='2026-07-28', method='tools/call', name='read_place_page';

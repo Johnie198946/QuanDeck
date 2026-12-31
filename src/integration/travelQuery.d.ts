@@ -1,3 +1,17 @@
+declare module '*/travel-place-names.mjs' {
+  export function createNameIndex(load:()=>string[][]):{namedIntent:(question:string)=>boolean};
+  export function nameIdentity(name:string,region?:string):string;
+  type PublicStop={name:string;local:string;kind:string;region:string;source?:string;x?:number;y?:number};
+  export function pinnedAlias(a:PublicStop,b:PublicStop):boolean;
+  export function foldedName(name:string):string;
+}
+declare module '*/travel-sources.mjs' {
+  export function additionalPlaceTopics(question:string):string[];
+  export function photoPolicy(question:string):boolean;
+  export function placeSources(question?:string):{
+    cloud:boolean;open:boolean;google:boolean;web:boolean;localOnly:boolean;explicit:boolean;wantsGoogle:boolean;
+  };
+}
 declare module '*/travel-query.mjs' {
   export function textKey(value?:string):string;
   export function articleAlias(url:URL):string;

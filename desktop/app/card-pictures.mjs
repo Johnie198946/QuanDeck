@@ -212,9 +212,9 @@ async function readFixed(src,signal,html=false){
   if(imageType(bytes)!==type)throw Error('照片格式无法识别。');
   return 'data:'+type+';base64,'+bytes.toString('base64');
 }
-export function loadReferencePicture(url,signal){
+export function loadReferencePicture(url,signal,read){
   const fixed=fixedPicture(url);
-  return fixed?readFixed(fixed,signal):travelPicture(url,signal);
+  return fixed?readFixed(fixed,signal):travelPicture(url,signal,read);
 }
 async function referencePage(page,signal){
   const u=new URL(page);

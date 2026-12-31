@@ -1,3 +1,4 @@
+import {openPlacePreview} from './travel-open-config.mjs';
 import {diningPoint} from './travel-directory.mjs';
 import {readPhotoPage,readPublicStoryImage,decodeText} from './knowledge-source.mjs';
 import {eatery,bathArticle,bathPhotos,propertyGallery,propertyPhotos,readPropertyGallery,offTopicPhoto,subjectPhotos} from './travel-albums.mjs';
@@ -246,17 +247,17 @@ export function commonsDerivative(url){
   if(!file||/%(?:2f|5c|00)/i.test(path))return;
   return 'https://upload.wikimedia.org/wikipedia/commons/thumb/'+file[1]+'/'+file[2]+'/'+file[3]+'/960px-'+file[3];
 }
-async function commonsPreview(url,signal){
+async function commonsPreview(url,signal,read){
   const src=safePhoto(url);
   if(!src||!/\.(?:jpe?g|png|webp)$/i.test(new URL(src).pathname))throw Error('非图库文件。');
-  const res=await fetch(src,{redirect:'error',credentials:'omit',headers:{'User-Agent':'QuanDeck (https://github.com/Johnie198946/QuanDeck)'},
+  const res=await read(src,{redirect:'error',credentials:'omit',headers:{'User-Agent':'QuanDeck (https://github.com/Johnie198946/QuanDeck)'},
     signal:signal?AbortSignal.any([signal,AbortSignal.timeout(8500)]):AbortSignal.timeout(8500)});
   const type=res.headers.get('content-type')?.split(';')[0];
   if(!res.ok||!/^image\/(?:jpeg|png|webp)$/.test(type)){await res.body?.cancel();throw Error('公开照片不可用。')}
   const limit=7*1024*1024;
   const smaller=()=>{
     const thumb=commonsDerivative(src);
-    if(thumb&&!signal?.aborted)return commonsPreview(thumb,signal);
+    if(thumb&&!signal?.aborted)return commonsPreview(thumb,signal,read);
     throw Error('照片过大。');
   };
   if(Number(res.headers.get('content-length'))>limit){await res.body?.cancel();return smaller()}
@@ -270,13 +271,18 @@ async function commonsPreview(url,signal){
 }
 const memory = new Map();
 let bytesHeld=0;
-export async function travelPicture(value,signal) {
+// One reviewed PNG is served with an incorrect JPEG content type.
+// An edited file, a different URL or an unknown format still fails closed.
+const verifiedPng=new Map([['https://www2.myjcom.jp/special/jch/fukuaji/shop/upimage/kansai17_okaru_main.jpg',
+  'e7cd3647ab0ec3d143d38178c2be58b4510c3a39af0290585452adc9d55dd2cb']]);
+
+export async function travelPicture(value,signal,read=fetch) {
   const url=publicLink(value);
   if(!url||reject.test(url))throw Error('未找到可公开阅读的照片。');
   const prior=memory.get(url);
   if(prior && prior.expires>Date.now())return prior.data;
-  const data=safePhoto(url) ? await commonsPreview(url,signal) :
-    await readPublicStoryImage(url,6*1024*1024,{signal,agentReference:true});
+  const data=safePhoto(url) ? await openPlacePreview(url,signal)||await commonsPreview(url,signal,read) :
+    await readPublicStoryImage(url,6*1024*1024,{signal,agentReference:true,pngDigest:verifiedPng.get(url)});
   if(data.length<4000)throw Error('照片过小。');
   bytesHeld+=data.length-(memory.get(url)?.data?.length||0);
   memory.set(url,{expires:Date.now()+600000,data});

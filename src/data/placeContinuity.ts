@@ -1,3 +1,4 @@
+import {pinnedAlias} from '../../desktop/app/travel-place-names.mjs';
 import type {TripPlan} from './tripPlan';
 import type {StudioPlace,TravelPhotoRef} from './travelStudio';
 
@@ -133,6 +134,11 @@ function expandedRegionPin(a:StudioPlace,b:StudioPlace){
 export function sameVenue(a:StudioPlace,b:StudioPlace){
   if(a.key===b.key)return !a.profile.address||!b.profile.address||sharedAlbum(a,b);
   if(expandedRegionPin(a,b)||citedAlias(a,b))return true;
+  if([a,b].every(p=>p.profile.catalogAt&&!p.capture&&!p.point.placeId&&!p.point.personalPin&&!p.profile.mapMarker)){
+    const site=(p:StudioPlace)=>({name:p.name,region:p.region,local:p.local,kind:p.kind,source:p.point.openSource,
+      x:p.point.lon??undefined,y:p.point.lat??undefined});
+    if(pinnedAlias(site(a),site(b)))return true;
+  }
   const title=tidy(a.local);
   return title.length>=4&&title===tidy(b.local)&&!!a.region&&region(a.region)===region(b.region)&&
     sharedAlbum(a,b);

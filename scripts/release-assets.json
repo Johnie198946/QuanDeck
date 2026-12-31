@@ -33920,6 +33920,56 @@
       "path": "ui/workbench/map/landmarks/nagamachi.jpg",
       "sha256": "0b8bbfbb2f3848defd477f4cace4184b58a5d07bf75d6934edee1138d4719c93",
       "category": "product-artwork"
+    },
+    {
+      "path": "public/travel/open-images/50d24fb9bcb57f039dc81cfe5834b5ee3b738111a15e36c20810dca2ae61611b.jpg",
+      "sha256": "50d24fb9bcb57f039dc81cfe5834b5ee3b738111a15e36c20810dca2ae61611b",
+      "category": "travel-photograph"
+    },
+    {
+      "path": "public/travel/open-images/51a5510a479e8db42a1c60710ed7e4c42203a0fa27c37da5a673f0253439dce0.jpg",
+      "sha256": "51a5510a479e8db42a1c60710ed7e4c42203a0fa27c37da5a673f0253439dce0",
+      "category": "travel-photograph"
+    },
+    {
+      "path": "public/travel/open-images/971300a4a0f8d4c72565ce323bcea2932715b425dcf802f8b1dec8415c390f01.jpg",
+      "sha256": "971300a4a0f8d4c72565ce323bcea2932715b425dcf802f8b1dec8415c390f01",
+      "category": "travel-photograph"
+    },
+    {
+      "path": "public/travel/open-images/c8e1d35264975d48b5cc7873b3c561fef1183ee4b7c213bdb2866f1ce93e322a.jpg",
+      "sha256": "c8e1d35264975d48b5cc7873b3c561fef1183ee4b7c213bdb2866f1ce93e322a",
+      "category": "travel-photograph"
+    },
+    {
+      "path": "public/travel/open-images/cbc35ea11caecbeadb7b3aac225bce55849958cf0f388ac8121de8750b1e1cac.jpg",
+      "sha256": "cbc35ea11caecbeadb7b3aac225bce55849958cf0f388ac8121de8750b1e1cac",
+      "category": "travel-photograph"
+    },
+    {
+      "path": "public/travel/open-images/9a9eba83be84d74ca24eaa63bc370598b10444e2677bd4afccfd38372fc8fcc8.jpg",
+      "sha256": "9a9eba83be84d74ca24eaa63bc370598b10444e2677bd4afccfd38372fc8fcc8",
+      "category": "travel-photograph"
+    },
+    {
+      "path": "public/travel/open-images/71bb2978d6e39e85d2b16d1b386a3253b3a3e313f7abacbce15546950b5f3ec8.jpg",
+      "sha256": "71bb2978d6e39e85d2b16d1b386a3253b3a3e313f7abacbce15546950b5f3ec8",
+      "category": "travel-photograph"
+    },
+    {
+      "path": "public/travel/open-images/da70ae425bbe6b7bf4f4ad97db3259596fa1c9429f6ee4a1c61fb273cbe76b00.jpg",
+      "sha256": "da70ae425bbe6b7bf4f4ad97db3259596fa1c9429f6ee4a1c61fb273cbe76b00",
+      "category": "travel-photograph"
+    },
+    {
+      "path": "public/travel/open-images/eeab7a0239697ce95f9816175bfcfeff2eaacfe338d9a4665343ad6b58b61070.jpg",
+      "sha256": "eeab7a0239697ce95f9816175bfcfeff2eaacfe338d9a4665343ad6b58b61070",
+      "category": "travel-photograph"
+    },
+    {
+      "path": "public/travel/open-images/faedb417d0646271881d514543f9d0c376bf4c257d6e58e4237df8c6f3c3409b.jpg",
+      "sha256": "faedb417d0646271881d514543f9d0c376bf4c257d6e58e4237df8c6f3c3409b",
+      "category": "travel-photograph"
     }
   ]
 }

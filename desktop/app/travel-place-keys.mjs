@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import {articleAlias,textKey} from './travel-query.mjs';
+import guides from './travel-guide-links.json' with {type:'json'};
 
 // Server and index builder use the same public, versioned key space. A
 // user's message, trip id, coordinates or pasted URL are never search keys.
@@ -17,6 +18,16 @@ export const filterKey=({city,labels,secluded})=>publicKey('browse',city||'',[..
 // A public listing can cover multiple venues. A detail must bind all
 // three fields to the same reviewed card, even for old saved selections.
 export const venueIdentity=({name,region,source})=>JSON.stringify([region,name,source]);
+const guideRoutes=new Map(guides.map(r=>[JSON.stringify([r.region,r.forms[0]]),r]));
+// A subject can select an approved key. A returned card must also prove
+// its source before any rule specific to that guide can be applied.
+export const guideRoute=({name,region})=>guideRoutes.get(JSON.stringify([region,name]));
+export function guidePaused(link,now=Date.now()){
+  if(!link?.pause)return false;
+  const today=new Date(now+9*3600000).toISOString().slice(0,10);
+  const [from,through]=link.pause;
+  return from<=today&&(!through||today<=through);
+}
 export function spelling(row){
   const url=new URL(row.source);
   const names=new Set([row.name,row.local,articleAlias(url)].map(textKey).filter(s=>s.length>=2&&s.length<=96));
@@ -62,5 +73,5 @@ export function permitSearch({allowed,hints}){
     }
     return [...keys];
   }
-  return {approved,mentions};
+  return {approved,mentions,includesKey:key=>/^[a-f0-9]{64}$/.test(key)&&permits.has(key.slice(0,32))};
 }
