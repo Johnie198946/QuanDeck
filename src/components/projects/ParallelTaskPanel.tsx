@@ -1,5 +1,5 @@
 import {useRef,useState,type ReactNode} from 'react';
-import {parallelView,parallelScope,parallelTaskIssue,type ParallelPlan} from '../../data/parallelTask';
+import {parallelView,parallelScope,parallelTaskIssue,takingOver,type ParallelPlan} from '../../data/parallelTask';
 import {currentSessionProgress,parallelMilestones} from '../../data/projections/taskExecutionStream';
 import {formatInboxTime} from '../../data/projections/agentInboxData';
 import {relayReplyRound} from '../../data/relayRound';
@@ -199,7 +199,7 @@ function Team({snapshot,task,view,renderReply,related,history,initialMemberId}:P
     const active=!frozen && !blocked && session?.dispatchPhase==='acknowledged' && session.status==='running' && !session.runtime?.stoppedConfirmed;
     const assessment=latestAssessment(group,member.id);
     const caption=assessment?.source.sessionId===member.sessionId?verdictLabels[assessment.verdict]:
-      !source && quotaExhausted(session)?'额度不足':active && member.revision?'整改中':label;
+      !source && quotaExhausted(session)?'额度不足':active && takingOver(member)?'主 Agent 接手中':active && member.revision?'整改中':label;
     return {key:member.id,agentId:member.agentId,name,lead:member.id===lead?.member.id,
       assignment:member.instruction,...(active && !source ? currentSessionProgress(session) : {}),
       state:assessment?.source.sessionId===member.sessionId && assessment.verdict!=='full'?'blocked':source?'ready':blocked?'blocked':active?'running':'waiting',

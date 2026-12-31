@@ -142,7 +142,7 @@ async function interrupted(){
     assert.equal(stopped.interrupted,true);
     if(exhausted){
       assert.match(stopped.issue!,/主 Agent 额度不足.*额度恢复后.*原会话继续/);
-      assert.equal(driver.records.length,3);
+      assert.equal(driver.records.length,4);
       assert(!stopped.delivered);
       assert(!currentRelayReply(await read(),taskId));
     }
@@ -161,24 +161,23 @@ async function interrupted(){
   assert.match(driver.turns.at(-1)!.prompt,/核算独立预算/);
   await assign();await phase('nodes');
   const node=driver.records[1];
+  const before=(await view()).rows[0].session!;
   driver.emit(node.runId,{status:'paused',turnInterrupted:true,stoppedConfirmed:false});
-  driver.reply(2,'六十席');
-  await phase('reviewing');
-  assert.equal((await view()).rows[0].session?.runtime?.nodeReleased,true);
-  assert.match(driver.turns.at(-1)!.prompt,/执行中断，已确认停止/);
-  assert.equal(driver.records.length,3);
-  await resume('reviewing',true);
-  await resume('reviewing');
-  assert.match(driver.turns.at(-1)!.prompt,/六十席/);
-  const agent='A'+((await read()).tasks[taskId].routing!.pool.findIndex(p=>p.id==='codex')+1);
-  await decide({overall:'停止已确认，仅重查报价',assessments:[full(2)],redispatch:[{source:1,agent,instruction:'只补充未查明的报价'}]});
+  await until(async()=>driver.records.length===4,'确认中断后主 Agent 直接兼任节点');
   await phase('nodes');
+  assert.equal((await read()).sessions[before.id].runtime?.nodeReleased,true);
+  assert.equal((await view()).rows[0].member.takeovers?.[0].reason,'执行中断，已确认停止');
   assert.equal((await view()).rows[0].member.round,2);
   assert.notEqual(driver.records[3].sessionId,node.sessionId);
+  assert.equal(driver.records[3].agentId,owner.agentId);
+  driver.reply(2,'六十席');
   driver.reply(1,'旧节点迟到的回复');
   driver.reply(3,'三千元');
   await phase('reviewing');
-  await decide({overall:'已互相核对',assessments:[full(1)]});
+  await resume('reviewing',true);
+  await resume('reviewing');
+  assert.match(driver.turns.at(-1)!.prompt,/六十席/);
+  await decide({overall:'已互相核对',assessments:[full(1),full(2)]});
   await phase('delivery');
   driver.emit(run.runId,{reply:{id:'interim',text:'尚未完成的草稿'}});
   await api.flushRuntime();

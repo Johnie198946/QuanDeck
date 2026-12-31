@@ -112,11 +112,20 @@ export function parallelMilestones(snapshot:Snapshot,view:NonNullable<ReturnType
   for(const [index,{session,member,round,name:agent}] of rows.entries()) {
     const name=rows.some((row,i)=>i!==index&&row.name===agent) ? agent+' · 分工 '+(index+1) : agent;
     const rt=session?.runtime;
+    for(const step of member.takeovers??[]){
+      const next=Object.values(snapshot.sessions).find(s=>s.runtime?.workItemId===step.itemId &&
+        s.runtime.parallelGroupId===group.id && s.runtime.node?.memberId===member.id &&
+        s.runtime.node.round===step.round+1 && s.agentId===group.coordinatorId && s.taskId===session?.taskId);
+      if(next?.dispatchPhase!=='acknowledged' || !next.runtime?.acceptedAt)continue;
+      const action=step.agentId===group.coordinatorId?' 已重新接手分工 '+(index+1):' 已接手 '+nameOf(step.agentId)+' 的分工';
+      entries.push({key:step.itemId+'-takeover',kind:'transfer',at:next.runtime.acceptedAt,
+        label:'主 Agent '+nameOf(group.coordinatorId)+action,detail:step.reason+' · 第 '+(step.round+1)+' 轮 · '+member.instruction});
+    }
     if(!session || !rt || session.dispatchPhase!=='acknowledged')continue;
     if(member.revision?.source && (group.review || group.reviews) && rt.acceptedAt)entries.push({
       key:member.id+'-revision',kind:'step',at:rt.acceptedAt,label:name+' 已收到补做要求',detail:member.revision.instruction,
     });
-    if(member.initialAgentId && member.initialAgentId!==member.agentId && rt.acceptedAt && !member.revision?.source){
+    if(!member.takeovers?.length && member.initialAgentId && member.initialAgentId!==member.agentId && rt.acceptedAt && !member.revision?.source){
       entries.push({key:member.id+'-transfer',kind:'transfer',at:rt.acceptedAt,
         label:name+' 已接手 '+nameOf(member.initialAgentId)+' 的分工',detail:member.instruction});
     }

@@ -31,6 +31,8 @@ export interface MasterControl {
   pending?:{stamp:string;overlaps:string[];memoryHash:string};
   repair?:boolean;
   issue?:string;
+  /** A node stop may block the collective review while other nodes still advance. */
+  waitingForRelease?:true;
   uncertain?:boolean;
   halted?:boolean;
   stopped?:boolean;
@@ -163,9 +165,27 @@ export function missingTargets(view:View) {
     const run=session?.runtime;
     if(source || !run?.nodeReleased || view.group.reviews?.some(r=>r.missing?.some(m=>m.sessionId===session?.id)))return [];
     const code=run.incident?.code==='quota' && run.incident.status!=='resolved'?'quota' as const:undefined;
+    const login=run.incident?.code==='login' && run.incident.status!=='resolved';
+    const failed=run.nodeStopReason==='failed' || run.nodeStopReason==='interrupted';
     const reason=run.nodeStopReason==='cancelled'?'已取消':run.nodeStopReason==='empty'?'无有效回复':
-      run.nodeStopReason==='interrupted'?'执行中断，已确认停止':code==='quota'?'额度不足':'未能完成';
-    return [{source:i+1,member,code,reason,mayRetry:run.nodeStopReason!=='cancelled' && (member.round??1)<NODE_ROUNDS}];
+      code==='quota'?'额度不足':login?'登录失效':run.nodeStopReason==='interrupted'?'执行中断，已确认停止':
+      session?.dispatchPhase==='rejected'?'未能启动':'执行失败';
+    return [{source:i+1,member,code,reason,failed,unavailable:!!code||login||session?.dispatchPhase==='rejected',
+      mayRetry:run.nodeStopReason==='empty' && (member.round??1)<NODE_ROUNDS}];
+  });
+}
+
+/** A failed execution has a fixed successor. Only an empty, completed turn
+ * remains eligible for discretionary redispatch in the review protocol. */
+export function takeoverTargets(view:View) {
+  const missing=missingTargets(view);
+  const master=view.group.coordinatorId;
+  if(view.group.merge || missing.some(m=>m.member.agentId===master && m.unavailable) ||
+     view.group.reviews?.some(r=>r.missing?.some(m=>m.agentId===master && m.code==='quota')))return [];
+  return missing.filter(({source,member,failed})=>{
+    const row=view.rows[source-1],rt=row.session?.runtime;
+    return failed && row.retryable && !!rt?.stoppedConfirmed && !rt.nodeReleaseError && !rt.nodeFinished &&
+      !member.frozen && !!member.round && member.round<NODE_ROUNDS;
   });
 }
 
@@ -175,9 +195,11 @@ function retryOptions(view:View,pool:{id:string}[]) {
   const failed=missingTargets(view);
   const exhausted=new Set(view.group.reviews?.flatMap(review=>
     review.missing?.filter(m=>m.code==='quota').map(m=>m.agentId)??[]));
-  for(const row of failed)if(row.code==='quota')exhausted.add(row.member.agentId);
+  for(const member of view.group.members)for(const step of member.takeovers??[])
+    if(step.agentId!==view.group.coordinatorId)exhausted.add(step.agentId);
+  for(const row of failed)if(row.unavailable)exhausted.add(row.member.agentId);
   return failed.map(row=>({...row,agents:pool.flatMap(({id},i)=>
-    row.mayRetry && !exhausted.has(id) && (!row.member.requested || row.member.agentId===id)?['A'+(i+1)]:[])}));
+    row.mayRetry && !exhausted.has(id) && (!(row.member.requested || row.member.takeovers?.length) || row.member.agentId===id)?['A'+(i+1)]:[])}));
 }
 
 export function reviewPrompt(turn:string,view:View,criteria:string[]|undefined,retained:unknown[],audit:string,pool:{id:string}[]) {
@@ -185,7 +207,8 @@ export function reviewPrompt(turn:string,view:View,criteria:string[]|undefined,r
     source,reason,round:member.round,instruction:member.instruction,agents,
   }));
   const rows=targets(view).map(({index,reply,member,workspace})=>({source:index,round:member.round??1,
-    instruction:member.instruction,boundary:member.boundary,overlap:member.adjustment,correction:member.revision?.instruction,
+    instruction:member.instruction,boundary:member.boundary,overlap:member.adjustment,correction:member.revision?.instruction||undefined,
+    ...(member.takeovers?.length && {主责兼任节点:true}),
     reply,directory:workspace?.directory,base:workspace?.baseSha}));
   return [
     '你仍是唯一的 master。先整体评估各分工的交叉、冲突和缺项，再逐份对照原任务与验收条件。仅评价本轮待评来源，每份恰好一次。',

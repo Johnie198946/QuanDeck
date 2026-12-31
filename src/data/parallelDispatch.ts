@@ -206,6 +206,8 @@ export function reserveNodes(d:Snapshot,task:Task,group:ParallelTask,members:Par
     if(member.sessionId){
       const prior=d.sessions[member.sessionId];
       if(!prior?.runtime?.nodeReleased || prior.linkedAsHistory || !prior.runtime.stoppedConfirmed ||
+         prior.runtime.nodeReleaseError || prior.runtime.disconnected || prior.runtime.retiredOnReopen ||
+         prior.dispatchPhase!=='acknowledged' && prior.dispatchPhase!=='rejected' ||
          prior.runtime.node?.memberId!==member.id || prior.runtime.node.round!==member.round-1)throw Error(changed);
       prior.linkedAsHistory=true;
     }

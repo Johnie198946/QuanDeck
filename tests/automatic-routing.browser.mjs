@@ -278,26 +278,27 @@ async function exercise(page,channel,action,errors){
       await take(page,'auto-table');
       await open.click();
       await drawer.locator('.qd-parallel-progress').waitFor();
-      await page.evaluate(async()=>{
-        await window.exhaustQuota(0);
-        await window.completePart(1,'预算允许 4000 元。');
-        await window.completePart(2,'东厅有 50 个座位。');
-      });
+      await page.evaluate(()=>window.exhaustQuota(1));
       await page.waitForFunction(()=>window.noteDispatchCalls.length===4);
       const takeover=await page.evaluate(()=>window.noteDispatchCalls[3]);
-      assert.equal(takeover.agentId,'antigravity');assert.notEqual(takeover.workItemId,runs[0].workItemId);
-      await drawer.getByText(/已接手 Codex 的分工/).waitFor();
-      assert.equal(await drawer.locator('.qf-agent[data-agent=antigravity]').count(),2);
+      assert.equal(takeover.agentId,'codex');
+      assert.notEqual(takeover.workItemId,runs[1].workItemId);
+      assert.notEqual(takeover.sessionId,runs[0].sessionId);
+      assert.equal(await page.evaluate(()=>window.agentDecisionRequests.length),1);
+      assert.match(takeover.prompt,/评估活动预算/);
+      assert.doesNotMatch(takeover.prompt,/调研会场的交通条件|核对场地容量/);
+      await drawer.getByText(/主 Agent Codex 已接手 Antigravity 的分工/).waitFor();
+      await drawer.getByText(/第 2 轮 · 主 Agent 接手中/).first().waitFor();
+      assert.equal(await drawer.locator('.qf-agent[data-agent=codex]').count(),2);
       assert.equal(await drawer.locator('.qd-team-milestones [data-kind=transfer]').count(),1);
       assert.equal(await duties.first().innerText(),'调研会场的交通条件');
-      assert.doesNotMatch(await drawer.innerText(),/比对地铁出口/);
+      await checkFlow(drawer);
       await take(drawer,'auto-takeover');
     }
     const extra=channel==='project'||channel==='repair'?1:0;
     await page.evaluate(async route=>{
-      await window.completePart(route==='project'?3:0,'地铁直达，步行五分钟。');
-      if(route==='project')return;
-      await window.completePart(1,route==='repair'?'旧报价 5600 元。':'预算允许 4000 元。');
+      await window.completePart(0,'地铁直达，步行五分钟。');
+      await window.completePart(route==='project'?3:1,route==='repair'?'旧报价 5600 元。':'预算允许 4000 元。');
       await window.completePart(2,'东厅有 50 个座位。');
     },channel);
     if(channel==='repair'){

@@ -68,7 +68,7 @@ async function limits(){
   driver.reply(2,'通过的任务');
   for(let i=1;i<=3;i++){
     const id=(await view()).rows[0].session!.runtime!.runId!;
-    driver.emit(id,{status:'failed',error:'传输中断，未收到有效回复'});
+    driver.reply(driver.records.findIndex(r=>r.runId===id),'');
     await phase('reviewing');
     const row=(await view()).rows[0];
     assert(row.session!.runtime?.nodeReleased);
@@ -109,24 +109,25 @@ async function exhaustedPool(){
   const sent=await api.dispatchProjectTask(projectId,taskId,'codex');
   assert(sent.ok,sent.message);
   await assign();await phase('nodes');
-  driver.emit('run-2',quota);
-  driver.reply(2,'已核对容量');
-  await phase('reviewing');
-  await decide({overall:'保留容量，改派报价',assessments:[full(2)],
-    redispatch:[{source:1,agent:'A2',instruction:'核实含税费用'}]});
+  driver.emit('run-3',quota);
+  driver.reply(1,'已核对报价');
+  await until(async()=>driver.records.length===4,'接手无法执行的分工');
   await phase('nodes');
-  assert.equal(driver.records[3].connectionId,'test-antigravity');
+  assert.equal(driver.records[3].connectionId,'test-codex');
+  assert.equal(driver.turns.length,0);
   driver.emit('run-4',quota);
   await phase('reviewing');
   assert.match(driver.turns.at(-1)!.prompt,/"reason":"额度不足".*"agents":\[\]/);
-  await decide({overall:'不能再派回第一位',assessments:[],
-    redispatch:[{source:1,agent:'A1',instruction:'再次核对费用'}]});
+  await decide({overall:'不能再派回第一位',assessments:[full(1)],
+    redispatch:[{source:2,agent:'A2',instruction:'再次核对容量'}]});
   await until(async()=>!!(await master()).repair,'两位均已耗尽额度，禁止循环重派');
-  await decide({overall:'主责接手含税费用',assessments:[],redispatch:[]});
+  await decide({overall:'主责接手容量',assessments:[full(1)],redispatch:[]});
   await phase('delivery');
   assert.equal(driver.records.length,4);
-  assert.match(driver.turns.at(-1)!.prompt,/已核对容量/);
-  assert.deepEqual((await view()).group.reviews?.map(r=>r.missing?.[0].code),['quota','quota']);
+  assert.match(driver.turns.at(-1)!.prompt,/已核对报价/);
+  const group=(await view()).group;
+  assert.equal(group.members[1].takeovers?.[0].reason,'额度不足');
+  assert.deepEqual(group.reviews?.map(r=>r.missing?.[0].code),['quota']);
   api.dispose();
 }
 

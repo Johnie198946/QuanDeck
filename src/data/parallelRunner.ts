@@ -64,7 +64,9 @@ export class ParallelRunner {
       const result=await this.options.advance(projectId,taskId);
       if(!result.ok && !paused(projectId))base.mutateRuntimeProject(projectId,d=>{
         const master=d.tasks[taskId]?.routing?.master;
-        if(!master || master.sessionId!==current.sessionId || master.turn!==current.turn || master.issue)return;
+        if(!master || master.sessionId!==current.sessionId || master.turn!==current.turn ||
+           master.issue && (!master.waitingForRelease || master.issue!==current.issue || master.issue===result.message))return;
+        delete master.waitingForRelease;
         master.issue=result.message||'主 Agent 无法继续，请核对原会话。';
       });
       return;

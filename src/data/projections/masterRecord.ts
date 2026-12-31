@@ -34,13 +34,15 @@ export function masterRecord(project:Snapshot,task?:Task) {
     confirmed?'已确认回复':final?'已交付，待确认':masterPhases[control.phase];
   const nodes=group?.members.map(m=>({id:m.id,agentId:m.agentId,round:m.round??1,
     instruction:m.instruction,boundary:m.boundary,requested:m.requested,quote:m.quote,evidence:m.evidence,overlap:m.adjustment,
-    state:project.sessions[m.sessionId]?.status,correction:m.revision?.instruction}));
+    state:project.sessions[m.sessionId]?.status,correction:m.revision?.instruction||undefined,takeovers:m.takeovers}));
   const reviews=group?.reviews?.map(r=>({turn:r.turn,at:r.receipt.finishedAt,memory:r.memoryHash,overall:r.overall,
     overlaps:r.overlaps,assessments:r.assessments,missing:r.missing}));
   const board={agentId:control.agentId,phase,issue,turn:control.turn,
     nodes:nodes?.map(m=>{
       const assessment=reviews?.flatMap(r=>r.assessments).find(a=>a.source.memberId===m.id && a.round===m.round);
-      return {id:m.id,agentId:m.agentId,round:m.round,state:m.state,verdict:assessment?.verdict};
+      const last=m.takeovers?.at(-1);
+      return {id:m.id,agentId:m.agentId,round:m.round,state:m.state,verdict:assessment?.verdict,
+        ...(last && {takeover:{from:last.agentId,round:last.round+1,reason:last.reason}})};
     }),
     gaps:group?.merge ? group.members.flatMap(m=>{
       const assessment=reviews?.flatMap(r=>r.assessments).find(a=>a.source.sessionId===m.sessionId);
@@ -85,6 +87,8 @@ export function coordinationLines(snapshot:Snapshot,record:CoordinationRecord) {
     for(const run of attempts){
       const outcome=run.disposed?'会话已释放':run.admission==='unknown'?'受理待核对':run.stopped?'已停止':'已登记';
       lines.push('第 '+run.round+' 轮 · '+name(run.agent)+' · '+outcome);
+      const step=node.takeovers?.find(t=>t.sessionId===run.sessionId);
+      if(step)lines.push(step.reason+'，第 '+(step.round+1)+' 轮安排主 Agent '+name(board.agentId)+' 接手本份分工');
     }
   });
   reviews?.forEach((review,i)=>{

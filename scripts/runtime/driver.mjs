@@ -578,7 +578,21 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
     run.stopping = false; run.stoppedConfirmed = false;
     let rpc;
     const listeners={onNotification:(m,p)=>notification(run,m,p),onRequest:message=>serverRequest(run,message),
-      onExit:error=>{if(!run.stopping)emit(run,{status:'failed',error:safeError(error)})}};
+      onExit:error=>{
+        if(run.stopping || rpc && run.rpc!==rpc)return;
+        // A closed pipe alone does not prove an exit. A confirmed local exit
+        // can resume the exact master source, never a replacement thread.
+        const child=rpc?.child;
+        if(run.masterTurn && run.acceptance==='acknowledged' && run.sessionId && !run.requests.size &&
+           !run.resumePending && rpc?.closed && (child?.exitCode!=null || child?.signalCode!=null) &&
+           (run.status==='running' || run.status==='waiting_reply' && run.turnEnded)){
+          run.stoppedConfirmed=true;
+          emit(run,run.status==='waiting_reply' ? {status:'paused',reviewWaitInterrupted:true} :
+            {status:'paused',executionInterrupted:true,error:safeError(error)});
+          return;
+        }
+        emit(run,{status:'failed',error:safeError(error)});
+      }};
     try {
       checkSource(run);
       const ready=reserved.get(run);

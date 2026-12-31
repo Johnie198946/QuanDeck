@@ -1863,7 +1863,9 @@ class RuntimeSource {
           event.targetSessionId && event.targetSessionId!==event.sessionId && event.turnCompleted ||
           master.halted && (!event.stoppedConfirmed || event.reply || event.message || event.request || event.turnCompleted)))return;
       // Once the provider confirmed a node turn, only its stop receipt may affect it.
-      if((s.runtime.nodeFinished || s.runtime.nodeStopReason) && (!['done','cancelled','paused'].includes(event.status??'') ||
+      const lateStop=s.runtime.nodeStopReason==='failed' && !s.runtime.stoppedConfirmed &&
+        event.stoppedConfirmed && (!event.status || event.status==='failed');
+      if((s.runtime.nodeFinished || s.runtime.nodeStopReason) && (!lateStop && !['done','cancelled','paused'].includes(event.status??'') ||
           event.reply || event.message || event.request || event.turnCompleted || event.submission!==undefined))return;
       let rt = s.runtime!;appliedEvent=true;
       if(relay)preservePublicRelayReply(s);
@@ -3087,10 +3089,15 @@ class RuntimeSource {
   async reconcile(sessionId: string): Promise<CommandResult> {
     const located = await this.locateSession(sessionId), rt = located?.session.runtime;
     if (!rt) return { ok: false, message: '没有可核对的派发记录' };
+    if(rt.nodeReleased)return {ok:false,message:'分工会话已释放，只能查看回执。'};
     const runs = await this.driver.listRuns?.() ?? [];
     const receipt = runs.find(r => r.dispatchId === rt.dispatchId);
     if (located && receipt && this.restoreRejectedAdmission(located.snapshot,located.session,receipt)) {
       this.queueGoals();
+      if(rt.node){
+        this.coordination.queue(rt.projectId,rt.taskId);
+        return {ok:true,message:'已确认节点未受理且已停止，交由主 Agent 处理。'};
+      }
       return {ok:true,message:'已确认 Agent 未受理且已停止，可重新派发此任务'};
     }
     if (!receipt || receipt.acceptance !== 'acknowledged') return { ok: false, message: '暂未找到源端受理凭据，保留当前记录，未重复派发' };

@@ -84,10 +84,14 @@ function kept(snapshot:Snapshot,assessment:Assessment) {
 }
 
 export function NodeReviews({snapshot,task,memberId}:Props & {memberId:string}) {
-  const reviews=task.parallel?.reviews?.flatMap(r=>[
+  const member=task.parallel?.members.find(m=>m.id===memberId);
+  const reviews=[...member?.takeovers??[],...task.parallel?.reviews?.flatMap(r=>[
     ...r.assessments.filter(a=>a.source.memberId===memberId),...(r.missing??[]).filter(a=>a.memberId===memberId),
-  ]);
-  return <>{reviews?.map(a=>{
+  ])??[]].sort((a,b)=>a.round-b.round);
+  return <>{reviews.map(a=>{
+    if('itemId' in a)return <div className="qd-node-review" key={a.itemId}>
+      <p><strong>第 {a.round} 轮 · {a.reason}</strong>　{snapshot.agents.find(row=>row.id===a.agentId)?.name||a.agentId} 已停止，第 {a.round+1} 轮由主 Agent 接手</p>
+    </div>;
     if(!('source' in a))return <div className="qd-node-review" key={a.sessionId}>
       <p><strong>第 {a.round} 轮 · {a.reason}</strong>　{a.targetId?'重新派给 '+(snapshot.agents.find(row=>row.id===a.targetId)?.name||a.targetId):'主 Agent 接手'}</p>
       {a.instruction && <p>{a.instruction}</p>}

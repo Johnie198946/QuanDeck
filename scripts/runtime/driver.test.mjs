@@ -646,6 +646,33 @@ test('one master uses turns on the admitted thread, including after restart; nod
   assert.deepEqual(previews.map(p=>p.delta),['正在','核对']);
 });
 
+test('a master process exit preserves the source and distinguishes an interrupted turn from a completed one',async t=>{
+  for(const [tool,waiting] of [['codex',false],['dsh',false],['codex',true]]){
+    const directory=await mkdtemp(path.join(os.tmpdir(),'qd-master-stop-'));
+    const registered={...connection,tool,projectPath:directory};
+    const driver=make({getConnection:()=>registered});
+    t.after(async()=>{await driver.close();await rm(directory,{recursive:true,force:true});});
+    const groupId='team-'+'f'.repeat(36);
+    const task={...input,relay:true,purpose:'execution',agentId:tool,parallelGroupId:groupId,
+      masterTurn:'a'.repeat(36),prompt:waiting?'worker-exit-between-turns':'worker-exit-during-master'};
+    const master=await driver.run(task);
+    await wait(()=>driver.read(master.runId).events.some(e=>e.stoppedConfirmed));
+    const last=driver.read(master.runId).events.at(-1);
+    assert.equal(last.status,'paused');
+    assert.equal(!!last.reviewWaitInterrupted,waiting);
+    assert.equal(!!last.executionInterrupted,!waiting);
+    const next={origin:'master-turn',projectId:task.projectId,taskId:task.taskId,groupId,
+      sourceSessionId:master.sessionId,previousTurn:task.masterTurn,turn:'b'.repeat(36),
+      resumeInterrupted:!waiting,prompt:tool==='codex'?'stream-public-reply':'hello'};
+    await assert.rejects(driver.control(master.runId,'reply',{...next,resumeInterrupted:waiting}),/主会话/);
+    await assert.rejects(driver.control(master.runId,'reply',{...next,sourceSessionId:'another'}),/主会话/);
+    await driver.control(master.runId,'reply',next);
+    await wait(()=>driver.read(master.runId).events.some(e=>e.masterTurn===next.turn && e.turnCompleted));
+    assert.equal(driver.read(master.runId).sessionId,master.sessionId);
+    assert.equal(driver.listRuns().length,1);
+  }
+});
+
 test('an interrupted master needs the matching stop receipt and an explicit same-thread continuation',async t=>{
   const directory=await mkdtemp(path.join(os.tmpdir(),'qd-interrupted-master-'));
   const registered={...connection,tool:'codex',projectPath:directory};

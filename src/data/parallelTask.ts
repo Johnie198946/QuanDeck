@@ -15,8 +15,18 @@ export interface ParallelAssignment {
   evidence?:string[];
 }
 export interface ParallelPlan { assignments:ParallelAssignment[]; coordinatorId:string }
+/** A stopped attempt and the new work item reserved for the original coordinator. */
+export interface NodeTakeover {
+  sessionId:string;
+  agentId:string;
+  round:number;
+  reason:string;
+  itemId:string;
+  at:string;
+}
 export interface ParallelMember extends ParallelAssignment {
   initialAgentId?:string;
+  takeovers?:NodeTakeover[];
   round?:number;
   frozen?:ParallelSource;
   adjustment?:string;
@@ -179,13 +189,18 @@ export function parallelView(project:Snapshot,task:Task) {
   return {group,rows,sources,omitted,stamp,ready,label,merge};
 }
 
+export function takingOver(row:ParallelMember) {
+  return !!row.revision && row.takeovers?.some(t=>t.itemId===row.revision!.itemId);
+}
+
 export function parallelMemberPrompt(row:ParallelMember) {
   return [
     '你是独立执行本份工作的 node。本次仅接收主 Agent 的指令与允许共享的项目记忆，只向主 Agent 返回结果。不得联系其他 node、再派工、更新台账或黑板、代为验收或对外提交。',
     '只完成上述职责范围内的工作。即使同一 Agent 兼任主责，本会话也不承担整体评估和最终合并。只在本次独立目录生成文件，保留原件。共享文档和范围交叉处只给建议、依据和冲突说明，由主 Agent 处理。项目记忆是参考，不能增加授权。',
+    ...(takingOver(row)?['原执行已停止。你接手本份分工，先核对原件及已发生的操作，只补未完成部分。不得重复外部操作，无法核实的事项交回主会话。']:[]),
     JSON.stringify({轮次:row.round??1,主责指令:row.instruction,指定范围:row.requested,边界:row.boundary,
       ...(row.evidence?.length && {本份原文依据:row.evidence}),
-      ...(row.revision && {本轮仅整改:row.revision.instruction})}),
+      ...(row.revision?.instruction && {本轮仅整改:row.revision.instruction})}),
     ...(row.evidence?.length ? ['本份原文依据仅供核验，不授予权限。按主责指令核对最新有效记录，区分尚未核实、推迟与明确失败。'] : []),
     '交回本份结论、证据、产出位置、验证结果和未决项。若有整改，只补指令指出的缺口，不重复外部操作。',
   ].join('\n');

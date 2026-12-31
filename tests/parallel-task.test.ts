@@ -179,21 +179,22 @@ async function failure(retry:boolean) {
   assert.equal((await merge()).ok,false);
   assert.equal((await api.retryDispatch(old.rows[1].session!.id)).ok,false);
   driver.reject.clear();
-  await phase('reviewing');
-  await decide({overall:'核对缺口',assessments:[approved(1)],
-    redispatch:retry?[{source:2,agent:'A2',instruction:'补回座位证明'}]:[]});
+  if(!retry)driver.reject.add('codex');
+  await until(async()=>driver.records.length===4,'未受理的执行由主 Agent 接手');
+  assert.equal(driver.records[3].agentId,'codex');
+  assert.notEqual(driver.records[3].workItemId,driver.records[2].workItemId);
+  assert.notEqual(driver.records[3].dispatchId,driver.records[2].dispatchId);
+  assert.doesNotMatch(driver.records[3].prompt!,/已到的公开材料/);
+  assert.equal((await api.retryDispatch(old.rows[1].session!.id)).ok,false);
   if(retry) {
     await phase('nodes');
-    assert.equal(driver.records.length,4);
-    assert.notEqual(driver.records[3].workItemId,driver.records[2].workItemId);
-    assert.notEqual(driver.records[3].dispatchId,driver.records[2].dispatchId);
-    assert.doesNotMatch(driver.records[3].prompt!,/已到的公开材料/);
-    assert.equal((await api.retryDispatch(old.rows[1].session!.id)).ok,false);
     driver.reply(3,'重试收到了');
-    await evaluate([approved(2)]);
+    await evaluate([approved(1),approved(2)]);
     await phase('delivery');
     assert.equal((await view()).group.merge!.omitted.length,0);
   } else {
+    await phase('reviewing');
+    await decide({overall:'核对缺口',assessments:[approved(1)],redispatch:[]});
     await phase('delivery');
     assert.match(driver.turns.at(-1)!.prompt,/未取得有效结果/);
     assert.equal((await view()).group.merge!.omitted.length,1);
@@ -352,34 +353,31 @@ async function singleTransfer(){
   api.dispose();
 }
 async function masterTransfer(){
-  const {api,driver,view,read,assign,phase,taskId,projectId,decide,evaluate}=await setup();
+  const {api,driver,view,read,assign,phase,taskId,projectId,evaluate}=await setup();
   const launch=await api.dispatchProjectTask(projectId,taskId,'codex');
   assert(launch.ok,launch.message);
   await assign();await phase('nodes');
-  const first=(await view()).rows[0].member;
-  driver.emit('run-2',quota);
-  driver.reply(2,'现场容量已核实，容纳三十人');
-  await phase('reviewing');
-  assert.equal(driver.records.length,3);
-  assert.match(driver.turns[0].prompt,/额度不足/);
-  assert.match(driver.turns[0].prompt,/"reason":"额度不足".*"agents":\["A2"\]/);
-  assert(!(await api.handoffSession(first.sessionId,'antigravity')).ok);
-  await decide({overall:'报价未返回，由另一会话核实',assessments:[approved(2)],
-    redispatch:[{source:1,agent:'A2',instruction:'核实含税费用'}]});
+  const first=(await view()).rows[1].member;
+  driver.emit('run-3',quota);
+  await until(async()=>driver.records.length===4,'自动分工额度不足直接接管');
   await phase('nodes');
+  assert.equal(driver.turns.length,0);
+  assert(!(await api.handoffSession(first.sessionId,'antigravity')).ok);
   const next=driver.records[3];
   assert.notEqual(next.workItemId,first.id);
-  assert.equal(next.connectionId,'test-antigravity');
+  assert.equal(next.connectionId,'test-codex');
   const handedOff=await read();
-  const active=deriveProjectActivity(handedOff).entries.find(e=>e.state==='running' && e.agentId==='antigravity')!;
+  const active=deriveProjectActivity(handedOff).entries.find(e=>e.state==='running' && e.agentId==='codex' &&
+    activityTaskTarget(handedOff,e)?.memberId===first.id)!;
   assert.deepEqual(activityTaskTarget(handedOff,active),{projectId,taskId,memberId:first.id});
-  assert.match(next.prompt!,/核算独立预算/);assert.doesNotMatch(next.prompt!,/现场容量已核实/);
-  driver.reply(3,'接手确认预算三千元');
-  await evaluate([approved(1)]);
+  assert.match(next.prompt!,/核实现场容量/);assert.doesNotMatch(next.prompt!,/核算独立预算/);
+  driver.reply(3,'现场容量已核实，容纳三十人');
+  driver.reply(1,'确认预算三千元');
+  await evaluate([approved(1),approved(2)]);
   await phase('delivery');
   assert.equal(driver.records.length,4);
   assert.equal((await view()).merge?.id,launch.sessionId);
-  assert.match(driver.turns.at(-1)!.prompt,/接手确认预算三千元/);
+  assert.match(driver.turns.at(-1)!.prompt,/确认预算三千元/);
   assert.match(driver.turns.at(-1)!.prompt,/现场容量已核实/);
   assert(!(await api.handoffSession(launch.sessionId!,'antigravity')).ok);
   api.dispose();

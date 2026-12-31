@@ -2,10 +2,10 @@ import {confirmMasterSend,unresolved} from './masterRecovery';
 import {parallelScope,parallelView,type ParallelTask,type ParallelCommand,type ParallelMember} from './parallelTask';
 import {changed,checkTask,connectionFor,currentMemory,bounded,initialGroup,launchNodes,reserveNodes,
   startMaster,type Dependencies} from './parallelDispatch';
-import {needsRelease,releaseNodes} from './parallelLifecycle';
+import {needsRelease,releaseIssue,releaseNodes} from './parallelLifecycle';
 import {taskAgents} from './taskAgentPool';
 import {projectOverlap,reviewOutputs} from './parallelCoordination';
-import {deliveryPrompt,planningPrompt,NODE_ROUNDS,readPlan,readReview,reviewPrompt,targets,missingTargets,
+import {deliveryPrompt,planningPrompt,NODE_ROUNDS,readPlan,readReview,reviewPrompt,targets,missingTargets,takeoverTargets,
   type MasterControl,type MasterReview} from './semanticRouting';
 import {retainedEvidence,remainingGaps} from './parallelMemory';
 import {taskSlideGuide,taskObjective,type DecisionReceipt} from './taskRouting';
@@ -28,7 +28,8 @@ export function collectMasterTurn(task:Task|undefined,session:Session,event:Runt
   const interrupted=event.status==='paused' && event.stoppedConfirmed && event.executionInterrupted ||
     event.turnInterrupted && (event.status==='failed' || event.status==='paused');
   if(interrupted && session.dispatchPhase==='acknowledged' && !master.delivered && !master.sending &&
-      !master.uncertain && master.phase!=='nodes'){
+      !master.uncertain){
+    delete master.waitingForRelease;
     master.interrupted=true;
     master.issue=event.incident?.code==='quota' && event.incident.status!=='resolved'?
       '主 Agent 额度不足，本轮已结束。已保留分工和回执，请在额度恢复后从原会话继续。':
@@ -37,6 +38,7 @@ export function collectMasterTurn(task:Task|undefined,session:Session,event:Runt
     return true;
   }
   if(!master.delivered && (event.status==='failed'||event.status==='cancelled')){
+    delete master.waitingForRelease;
     master.issue='主会话已中断。已保留分工和回执，不会改派主 Agent。';
     delete master.answer;
     return true;
@@ -64,8 +66,12 @@ function idle(session:Session|undefined,interrupted=false) {
 export function needsMasterStep(project:Snapshot,task:Task,view=parallelView(project,task)) {
   const master=task.routing?.master;
   if(!master || master.phase==='delivery' || master.sending || master.uncertain)return false;
-  if(master.phase==='nodes')return !!view && (view.ready && !master.issue ||
-    view.rows.some(row=>needsRelease(row,master.halted)));
+  if(master.phase==='nodes' && view){
+    if(view.rows.some(row=>needsRelease(row,master.halted)))return true;
+    if(master.halted || master.issue && !master.waitingForRelease)return false;
+    return takeoverTargets(view).length>0 || !master.issue && view.ready &&
+      view.rows.every(row=>row.session?.runtime?.nodeReleased);
+  }
   if(master.issue)return false;
   return master.answer?.complete && idle(project.sessions[master.sessionId]);
 }
@@ -144,19 +150,31 @@ export async function advanceMaster(projectId:string,taskId:string,deps:Dependen
     return {snapshot,task,master,view:parallelView(snapshot,task)};
   };
   let current=await read();
+  let takeovers:ReturnType<typeof takeoverTargets>=[];
+  let stopIssue:string|undefined;
   if(current.master.phase==='nodes' && current.view) {
     await releaseNodes(projectId,taskId,current.view,deps,current.master.halted,explicit);
     current=await read();
-    if(current.master.halted || current.master.issue && !explicit)return {ok:true,message:'已停止自动调度。'};
-    if(explicit && current.master.issue && !current.view?.ready){
+    if(current.master.halted || current.master.issue && !current.master.waitingForRelease && !explicit)
+      return {ok:true,message:'已停止自动调度。'};
+    stopIssue=current.view && releaseIssue(current.view);
+    takeovers=current.view?takeoverTargets(current.view):[];
+    if(!takeovers.length && (stopIssue || (explicit || current.master.waitingForRelease) && current.master.issue && !current.view?.ready)){
       base.mutateRuntimeProject(projectId,d=>{
         const live=d.tasks[taskId].routing?.master;
         if(!live || !same(live,current.master) || live.halted)throw Error(changed);
+        if(stopIssue){
+          live.waitingForRelease=true;
+          live.issue=stopIssue;
+          return;
+        }
         owner(d,d.tasks[taskId],deps);
+        delete live.waitingForRelease;
         delete live.issue;
       });
+      if(stopIssue)return {ok:false,message:stopIssue};
     }
-    if(!current.view?.ready)return {ok:true,message:'已回收本轮结果，等待其他分工。'};
+    if(!takeovers.length && !current.view?.ready)return {ok:true,message:'已回收本轮结果，等待其他分工。'};
   }
   const {snapshot,task,master,view}=current;
   const session=owner(snapshot,task,deps);
@@ -165,9 +183,10 @@ export async function advanceMaster(projectId:string,taskId:string,deps:Dependen
   if(master.briefHash && master.briefHash!==hashText(JSON.stringify(brief??null)))
     throw Error('任务卡资料或附件已变化，请先核对原始版本。');
   const next=structuredClone(master);
-  delete next.issue;
+  if(stopIssue){next.issue=stopIssue;next.waitingForRelease=true;}
+  else {delete next.issue;delete next.waitingForRelease;}
   delete next.answer;
-  delete next.interrupted;
+  if(!takeovers.length)delete next.interrupted;
   if(master.interrupted)delete next.repair;
   const group=task.parallel && structuredClone(task.parallel);
   let members:ParallelMember[]=[];
@@ -181,7 +200,23 @@ export async function advanceMaster(projectId:string,taskId:string,deps:Dependen
     prompt=description+'。'+(detail??'')+'仅修正上一轮结构，不得执行工作、授权或重新派发。逐项核对原协议和来源，返回完整 JSON。将 turn 改为 '+JSON.stringify(next.turn)+'。';
   };
   const goal=taskObjective(task,brief?.fields)||task.originalTitle||task.title;
-  if(master.phase==='planning') {
+  if(takeovers.length){
+    // Keep the master turn idle. Reserve a separate, one-shot session for
+    // each failed responsibility, even while unrelated nodes are still busy.
+    if(!group || group.coordinatorId!==master.agentId || group.merge)throw Error(changed);
+    for(const {source,member:prior,reason} of takeovers){
+      const member=group.members[source-1];
+      if(member.sessionId!==prior.sessionId || !member.round || member.round>=NODE_ROUNDS)throw Error(changed);
+      const itemId=rowId();
+      (member.takeovers??=[]).push({sessionId:member.sessionId,agentId:member.agentId,
+        round:member.round,reason,itemId,at:new Date().toISOString()});
+      member.initialAgentId??=member.agentId;
+      member.agentId=master.agentId;
+      member.round++;
+      member.revision={itemId,instruction:member.revision?.instruction??''};
+      members.push(member);
+    }
+  }else if(master.phase==='planning') {
     if(pin.indexHash!==route.memoryHash)throw Error('规划期间项目记忆有变化，未派发。');
     let detail:string|undefined;
     planned=readPlan(master.answer?.text??'',master,route.pool,goal,reason=>{detail=reason;});
@@ -213,9 +248,10 @@ export async function advanceMaster(projectId:string,taskId:string,deps:Dependen
   }else if(master.phase==='delivery'){
     delete next.emptyDelivery;
   }else if(master.phase==='nodes'||master.phase==='reviewing' && master.interrupted){
-    if(master.interrupted && (!master.pending || master.pending.stamp!==view?.stamp ||
+    if(master.phase==='reviewing' && master.interrupted && (!master.pending || master.pending.stamp!==view?.stamp ||
        master.pending.memoryHash!==pin.indexHash))throw Error(changed);
-    if(!view?.ready || !group || group.merge || view.rows.some(row=>!row.session?.runtime?.nodeReleased))throw Error(changed);
+    if(!view?.ready || !group || group.merge || releaseIssue(view) ||
+      view.rows.some(row=>!row.session?.runtime?.nodeReleased))throw Error(changed);
     if(targets(view).length || missingTargets(view).length){
       const audit=await reviewOutputs(driver,projectId,taskId,view);
       next.phase='reviewing';

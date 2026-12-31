@@ -6,13 +6,24 @@ type View=NonNullable<ReturnType<typeof parallelView>>;
 type Row=View['rows'][number];
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 
+export function releaseIssue(view:View){
+  return view.rows.flatMap(({session},i)=>{
+    const error=session?.runtime?.nodeReleaseError;
+    return error?['分工 '+(i+1)+' · '+error]:[];
+  }).join('；') || undefined;
+}
+
 function failed(s:Session){
-  return s.status==='failed' || s.status==='cancelled' || s.status==='paused' && s.runtime?.incident?.kind==='failure';
+  const incident=s.runtime?.incident;
+  return s.status==='failed' && incident?.status!=='recovering' || s.status==='cancelled' ||
+    s.status==='paused' && incident?.kind==='failure' && incident.status==='open';
 }
 export function needsRelease({source,session}:Row,halted=false,explicit=false) {
   const rt=session?.runtime;
-  if(!session || !rt || rt.nodeReleased && !rt.nodeReleaseError || rt.nodeReleaseError && !explicit ||
-     session.dispatchPhase==='unknown' || session.dispatchPhase==='submitting' || rt.controlPending)return false;
+  const confirmed=rt?.nodeStopPending && rt.stoppedConfirmed && !rt.nodeReleased;
+  if(!session || !rt || rt.nodeReleased && !rt.nodeReleaseError || rt.nodeReleaseError && !explicit && !confirmed ||
+     session.dispatchPhase==='unknown' || session.dispatchPhase==='submitting' || rt.controlPending ||
+     !halted && (rt.disconnected || rt.request || Object.keys(rt.requests??{}).length))return false;
   return !!source || halted || !!failed(session) || !!rt.nodeFinished || !!rt.nodeStopReason;
 }
 
@@ -25,6 +36,20 @@ export async function releaseNodes(projectId:string,taskId:string,view:View,deps
     const session=row.session!,source=row.source;
     try{
       if(!session.runtime!.stoppedConfirmed){
+        // A provider may acknowledge our cleanup with "cancelled". Persist
+        // why we asked it to stop, even if the first acknowledgement is lost.
+        if(!halted && !source && failed(session) && session.status!=='cancelled' &&
+            !session.runtime!.nodeFinished && !session.runtime!.nodeStopReason){
+          deps.base.mutateRuntimeProject(projectId,d=>{
+            const task=checkTask(d,projectId,taskId,deps);
+            const live=parallelView(d,task)?.rows.find(r=>r.member.id===row.member.id)?.session;
+            if(!live?.runtime || live.id!==session.id || live.runtime.sequence!==session.runtime!.sequence ||
+               live.runtime.dispatchId!==session.runtime!.dispatchId || !failed(live) || live.status!==session.status ||
+               live.runtime.nodeFinished || live.runtime.nodeReleased || live.runtime.controlPending ||
+               live.runtime.request || live.runtime.disconnected || task.routing?.master?.halted)throw Error(changed);
+            live.runtime.nodeStopReason??='failed';
+          });
+        }
         const result=await deps.stopNode(session.id,source || session.runtime!.nodeFinished?'archive':'cancel');
         if(!result.ok)throw Error(result.message||'请等待分工停止回执。');
       }
@@ -42,6 +67,7 @@ export async function releaseNodes(projectId:string,taskId:string,view:View,deps
         rt.context.prompt='';
         s.rounds=s.rounds.filter(r=>r.id===source?.roundId);
         s.subAgents=[];
+        delete rt.nodeStopPending;
         delete rt.nodeReleaseError;
         delete rt.controlDeliveries;
         delete rt.requests;
@@ -51,15 +77,20 @@ export async function releaseNodes(projectId:string,taskId:string,view:View,deps
         runId:rt.runId,dispatchId:rt.dispatchId,projectId,taskId,groupId:rt.parallelGroupId,memberId:rt.workItemId,
       });
     }catch(cause){
-      const message=cause instanceof Error?cause.message:'请核对分工的停止回执。';
+      const message=cause instanceof Error && cause.message || '请核对分工的停止回执。';
       deps.base.mutateRuntimeProject(projectId,d=>{
         const rt=d.sessions[session.id]?.runtime;
-        if(rt && rt.parallelGroupId===view.group.id && rt.dispatchId===session.runtime!.dispatchId)rt.nodeReleaseError=message;
+        if(!rt || rt.parallelGroupId!==view.group.id || rt.dispatchId!==session.runtime!.dispatchId)throw Error(changed);
+        if(!rt.stoppedConfirmed)rt.nodeStopPending=true;
+        else delete rt.nodeStopPending;
+        rt.nodeReleaseError=message;
       });
       errors.push(row.name+' · '+message);
     }
   }
-  if(errors.length)throw Error(errors.join('；'));
+  // During normal scheduling each failed stop fences just that responsibility.
+  // A user-requested halt, however, must account for every live session.
+  if(halted && errors.length)throw Error(errors.join('；'));
 }
 
 /** Fence the task before requesting any stops. A late result cannot start a new round. */

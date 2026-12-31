@@ -125,6 +125,8 @@ export interface RuntimeExecutionMeta {
   nodeStopReason?:'failed'|'empty'|'cancelled'|'interrupted';
   nodeReleased?:boolean;
   nodeReleaseError?:string;
+  /** Awaiting a delayed stop receipt, distinct from a failed transcript cleanup. */
+  nodeStopPending?:true;
   parallelGroupId?:string;
   relay?: boolean;
   workbenchBrief?:boolean;

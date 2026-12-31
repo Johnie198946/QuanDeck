@@ -116,13 +116,11 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
             return;
           }
           const failures=lines.find(line=>line.startsWith('{"未完成"'));
-          const redispatch=failures?JSON.parse(failures).未完成.flatMap(row=>
-            row.reason==='额度不足' && row.agents.includes('A2')?[{source:row.source,agent:'A2',instruction:'补充核实交通凭据'}]:[]):[];
           result={turn:expected.turn,overall:'核对费用、容量和重复项后统一交付',assessments:input.待评.map(({source,round,reply})=>{
             const fix=corrections?.find(row=>row.source===source && (row.round??1)===round);
             return {source,verdict:fix?.keep?'partial':fix?'reject':'full',
               reason:fix?.reason||(fix?'报价超出预算':'证据通过核对'),keep:fix?.keep||[],correction:fix?.instruction||''};
-          }),...(failures && {redispatch})};
+          }),...(failures && {redispatch:[]})};
         }
         setTimeout(()=>emit(run,{status:'waiting_reply',turnCompleted:true,reply:{id:crypto.randomUUID(),text:JSON.stringify(result)}}),10);
       };

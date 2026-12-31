@@ -179,7 +179,8 @@ async function parallel(){
     assert(launched.ok,launched.message);
     await assign();await phase('nodes');
     const [lead,peer]=(await view()).rows;
-    driver.emit('run-2',quota);
+    // Only an empty, normally completed turn leaves the choice to the review.
+    driver.reply(1,'');
     driver.reply(2,'容量依据');
     await phase('reviewing');
     assert(!(await api.handoffSession(lead.session!.id,'custom-writer')).ok);
@@ -205,6 +206,31 @@ async function parallel(){
     driver.reply(0,'合并后的正文');
     await api.flushRuntime();
     assert.equal(currentRelayReply(await read(),taskId)?.round.reply,'合并后的正文');
+  }finally{api.dispose();}
+}
+
+async function namedCoordinator(){
+  const {api,driver,group,send,assign,phase,view,evaluate}=await project();
+  try{
+    const launch=await send({...group,plan:{...group.plan,coordinatorId:'custom-writer'}});
+    assert(launch.ok,launch.message);
+    await assign();await phase('nodes');
+    const [first,second]=(await view()).rows;
+    driver.emit('run-2',quota);
+    await until(async()=>driver.records.length===4,'同协议下仍需使用原主 Agent 的指定连接接手');
+    await phase('nodes');
+    const current=await view();
+    assert.equal(current.group.coordinatorId,'custom-writer');
+    assert.equal(current.rows[0].member.id,first.member.id);
+    assert.equal(current.rows[1].member.sessionId,second.member.sessionId);
+    assert.equal(driver.records[3].connectionId,'test-custom-writer');
+    assert.equal(driver.records[3].agentId,driver.records[0].agentId);
+    assert.notEqual(driver.records[3].sessionId,driver.records[0].sessionId);
+    assert.equal(driver.turns.length,0);
+    driver.reply(2,'容量凭证');driver.reply(3,'预算凭证');
+    await evaluate([full(1),full(2)]);await phase('delivery');
+    assert.equal((await view()).merge?.id,launch.sessionId);
+    assert.match(driver.turns.at(-1)!.prompt,/预算凭证.*容量凭证/);
   }finally{api.dispose();}
 }
 
@@ -271,6 +297,7 @@ async function run(){
   await pairs();
   await race();
   await parallel();
+  await namedCoordinator();
   await explicitChoice();
   await wrongReceipt();
   await rejected();
