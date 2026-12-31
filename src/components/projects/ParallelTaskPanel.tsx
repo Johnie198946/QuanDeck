@@ -205,10 +205,11 @@ function Team({snapshot,task,view,renderReply,related,history,initialMemberId}:P
       state:assessment?.source.sessionId===member.sessionId && assessment.verdict!=='full'?'blocked':source?'ready':blocked?'blocked':active?'running':'waiting',
       caption:master?'第 '+(member.round??1)+' 轮 · '+caption:caption};
   });
-  const collecting=!!merge && !closed && merge.dispatchPhase==='acknowledged' &&
+  const coordinating=!closed && !master?.issue && !master?.halted;
+  const collecting=coordinating && !!merge && merge.dispatchPhase==='acknowledged' &&
     (merge.status==='running'||merge.status==='queued') && !merge.runtime?.disconnected;
   const notice=collecting && !milestones.some(row=>row.kind==='merge') ? coordinator+' 正在核对并整理结果' :
-    !group.merge && ready && !group.attention ? coordinator+' 正在逐份评估结果' : '';
+    coordinating && !group.merge && ready && !group.attention ? coordinator+' 正在逐份评估结果' : '';
   const flow=<>
     {master && <MasterProgress snapshot={snapshot} task={task} details={planRef}/>}
     {initialMemberId && members}

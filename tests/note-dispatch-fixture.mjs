@@ -73,10 +73,12 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
             {id:'cancel',label:'取消请求',scope:'cancel'}]}});
         await window.noteDispatchRuntime.flushRuntime();
       };
-      if(parallel)window.exhaustQuota=async index=>{
-        const run=visible[index];
-        emit(run,{status:'failed',error:'可用额度不足',incident:{kind:'failure',code:'quota',id:'limit-'+index,
+      function exhaust(run){
+        emit(run,{status:'failed',...(run.masterTurn&&{turnInterrupted:true}),error:'可用额度不足',incident:{kind:'failure',code:'quota',id:'limit-'+run.runId,
           status:'open',title:'可用额度不足',message:'当前账户的额度不足',detectedAt:new Date().toISOString()}});
+      }
+      if(parallel)window.exhaustQuota=async index=>{
+        exhaust(visible[index]);
         await window.noteDispatchRuntime.flushRuntime();
       };
       if(parallel)window.completePart=async(index,text)=>{
@@ -108,6 +110,11 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
             assignments:jobs.map(row=>({...row,boundary:'只核实分配的事项，保留独立版本'}))};
         }else{
           const input=JSON.parse(lines.find(line=>line.startsWith('{"待评"')));
+          if(window.exhaustNextReview){
+            window.exhaustNextReview=false;
+            setTimeout(()=>exhaust(run),10);
+            return;
+          }
           const failures=lines.find(line=>line.startsWith('{"未完成"'));
           const redispatch=failures?JSON.parse(failures).未完成.flatMap(row=>
             row.reason==='额度不足' && row.agents.includes('A2')?[{source:row.source,agent:'A2',instruction:'补充核实交通凭据'}]:[]):[];

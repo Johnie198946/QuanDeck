@@ -174,9 +174,18 @@ try {
   await agent(drawer,'antigravity').click();
   await drawer.locator('.qd-member-answer').getByText(/东厅能容纳/).first().waitFor();
   await capture(drawer,'home-ready');
+  await page.evaluate(()=>{window.exhaustNextReview=true;});
   await complete(0,'东厅 3,600 元，西厅 3,200 元。');
+  const resume=button(drawer,'在原会话继续');
+  await resume.waitFor();
+  assert.match(await drawer.innerText(),/主 Agent 额度不足.*额度恢复后/);
+  assert.doesNotMatch(await drawer.innerText(),/正在逐份评估结果|正在核对并整理结果|正在汇总/);
+  assert.equal(await page.evaluate(()=>window.noteDispatchCalls.length),2);
+  await capture(drawer,'review-quota');
+  await resume.click();
   await page.waitForFunction(()=>window.noteDispatchCalls.length===3);
   await drawer.locator('[data-collecting=true]').waitFor();
+  assert.equal(await resume.count(),0);
   assert.equal(await drawer.locator('.qr-reply-actions').count(),0);
   await capture(drawer,'auto-merge');
   assert.equal(await button(drawer,'合并结果').count(),0);
