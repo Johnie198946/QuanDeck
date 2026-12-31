@@ -30,7 +30,9 @@ export function collectMasterTurn(task:Task|undefined,session:Session,event:Runt
   if(interrupted && session.dispatchPhase==='acknowledged' && !master.delivered && !master.sending &&
       !master.uncertain && master.phase!=='nodes'){
     master.interrupted=true;
-    master.issue=event.turnInterrupted?'主会话本轮中断，已核对结束回执。可在原会话继续。':'主会话执行中断，已核对停止回执。可在原会话继续。';
+    master.issue=event.incident?.code==='quota' && event.incident.status!=='resolved'?
+      '主 Agent 额度不足，本轮已结束。已保留分工和回执，请在额度恢复后从原会话继续。':
+      event.turnInterrupted?'主会话本轮中断，已核对结束回执。可在原会话继续。':'主会话执行中断，已核对停止回执。可在原会话继续。';
     delete master.answer;
     return true;
   }
@@ -172,16 +174,17 @@ export async function advanceMaster(projectId:string,taskId:string,deps:Dependen
   let planned:ReturnType<typeof readPlan>;
   let nextGroup=group;
   let prompt='';
-  const repair=(description:string)=>{
+  const repair=(description:string,detail?:string)=>{
     if(master.repair && !explicit)throw Error(description+'，请复核后重试。');
     next.repair=true;
     next.turn=crypto.randomUUID();
-    prompt=description+'。仅修正上一轮结构，不得执行工作、授权或重新派发。逐项核对原协议和来源，返回完整 JSON。将 turn 改为 '+JSON.stringify(next.turn)+'。';
+    prompt=description+'。'+(detail??'')+'仅修正上一轮结构，不得执行工作、授权或重新派发。逐项核对原协议和来源，返回完整 JSON。将 turn 改为 '+JSON.stringify(next.turn)+'。';
   };
   const goal=taskObjective(task,brief?.fields)||task.originalTitle||task.title;
   if(master.phase==='planning') {
     if(pin.indexHash!==route.memoryHash)throw Error('规划期间项目记忆有变化，未派发。');
-    planned=readPlan(master.answer?.text??'',master,route.pool,goal);
+    let detail:string|undefined;
+    planned=readPlan(master.answer?.text??'',master,route.pool,goal,reason=>{detail=reason;});
     if(master.interrupted){
       const candidates=taskAgents(snapshot,task,driver);
       const pool=route.pool.map(pin=>{
@@ -192,7 +195,7 @@ export async function advanceMaster(projectId:string,taskId:string,deps:Dependen
       });
       next.turn=crypto.randomUUID();
       prompt=planningPrompt(next,pool,goal,projectOverlap(snapshot,task));
-    }else if(!planned)repair('主 Agent 尚未给出有效的目标、方法、验收条件及分工。请核对 quote 与 evidence 的逐字来源，evidence 仅含本份所需的原句');
+    }else if(!planned)repair('主 Agent 的分工计划未通过校验，尚未派发',detail);
     else {
       next.plan=planned.plan;
       delete next.manual;

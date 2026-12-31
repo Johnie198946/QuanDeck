@@ -34,6 +34,12 @@ function fakeAgy() {
     const finish=text=>{chunk(text);respond({stopReason:'end_turn',usage:{totalTokens:13}});};
     chunk('foreign','agent_message_chunk','someone-else');
     chunk('hidden','agent_thought_chunk');
+    if(mode==='quota'){
+      const notice='⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 1h4m30s.';
+      if(text.endsWith('cite'))return finish('以下为故障提示示例：'+notice);
+      chunk('\n⚠ Individual quo');
+      return finish(notice.slice('⚠ Individual quo'.length)+'\n');
+    }
     if(text.includes('Connection test from QuanDeck'))return finish(mode==='bad'?'bad':'{"reply":"hello"}');
     if (text.endsWith('permission')) {
       pending=finish;
@@ -122,6 +128,32 @@ test('agy validates protocol, tests the model in a disposable directory and repo
     assert.equal(result.status,'failed');
     if (mode==='login') assert.match(result.message,/agy login/);
   }
+});
+
+test('agy standalone quota notice is a failed turn, never a successful task, probe or chat answer', {timeout:15000},async t=>{
+  const {connect,probe,service,bus,events}=await fixture(t,'quota');
+  const {connectionId,tool}=await connect();
+  const result=await probe(connectionId);
+  assert.equal(result.status,'failed');
+  assert.match(result.message,/可用额度不足/);
+  const onFailure=new Promise(resolve=>{
+    const off=service.runtime.subscribe(event=>{
+      if(event.status==='failed'||event.reply){off();resolve(event);}
+    });
+  });
+  const run=await service.runtime.run({connectionId,dispatchId:'quota-1',relay:true,purpose:'execution',
+    projectId:'p',taskId:'t',agentId:tool,parallelGroupId:'team-'+'b'.repeat(36),prompt:'report'});
+  const failed=await onFailure;
+  assert.equal(failed.runId,run.runId);
+  assert.equal(failed.incident?.code,'quota');
+  assert(!failed.reply && !failed.turnCompleted && failed.turnInterrupted);
+  assert(!events.some(e=>e.reply||e.turnCompleted));
+  const chat={kind:'project-chat',requestId:'quota-chat',tool,connectionId,projectId:'p',agentRelay:true,
+    noteThread:{noteId:'quota-note'},prompt:'report',timeoutMs:5000};
+  await assert.rejects(service.runtime.assist(chat),{code:'SYSTEM_PROVIDER_FAILED',incident:'quota'});
+  const normal=once(bus,'reply');
+  await service.runtime.run({connectionId,dispatchId:'quote-in-article',prompt:'cite'});
+  assert.match((await normal)[0].text,/提示示例.*Individual quota/);
 });
 
 test('agy uses the owned output directory, exact public deltas, usage and the same source on resume',async t=>{

@@ -47,6 +47,8 @@ User-directed notes can use Hermes and Antigravity ACP, the WorkBuddy streaming 
 
 ## Driver
 
+Antigravity can end a turn with a standalone “Individual quota reached” subscription notice. The connection probe, chat driver and system assistance treat the complete notice as a quota failure. A quotation, a partial stream or a normal answer discussing quotas is not a failure. Formal tasks keep the incident as a missing result and exclude that executor from reassignment within the same task group only.
+
 `createRuntimeDriver({getConnection,commandInvocation,initialRuns,saveRuns,onPersistenceError})` exposes:
 
 - `run(input)` returns only after source acknowledgement. Concurrent same-dispatch submissions await one admission. `acceptance` distinguishes `acknowledged`, `unknown`, and `rejected`.

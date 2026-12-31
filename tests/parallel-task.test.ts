@@ -362,6 +362,7 @@ async function masterTransfer(){
   await phase('reviewing');
   assert.equal(driver.records.length,3);
   assert.match(driver.turns[0].prompt,/额度不足/);
+  assert.match(driver.turns[0].prompt,/"reason":"额度不足".*"agents":\["A2"\]/);
   assert(!(await api.handoffSession(first.sessionId,'antigravity')).ok);
   await decide({overall:'报价未返回，由另一会话核实',assessments:[approved(2)],
     redispatch:[{source:1,agent:'A2',instruction:'核实含税费用'}]});

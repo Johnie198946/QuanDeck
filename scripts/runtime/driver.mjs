@@ -1,4 +1,4 @@
-import { acpAgent, initializeAcp, openAcpSession } from './acp.mjs';
+import { acpAgent, acpQuotaNotice, initializeAcp, openAcpSession } from './acp.mjs';
 import { codexSessionModel } from './codex-model.mjs';
 import { parallelOutputNames, prepareTaskWorktree, sameGitPath, taskWorktreeInstructions, verifyTaskWorktree } from './task-worktree.mjs';
 import { openCodexThread } from './codex-approval-mode.mjs';
@@ -716,8 +716,13 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
           turn.acknowledge();
           const total = result.usage?.totalTokens;
           if (Number.isFinite(total) && total >= 0) emit(run, { tokens: (run.tokens ?? 0) + total });
-          const reply = { id: turn.id, text: turn.text };
           run.turnEnded = true;
+          if (acpQuotaNotice(run.connection.tool,turn.text)) {
+            emit(run,{status:'failed',error:label+' 额度不足',incidentCode:'quota',
+              ...(run.input.parallelGroupId && {turnInterrupted:true})});
+            return;
+          }
+          const reply = { id: turn.id, text: turn.text };
           emit(run, { message: reply, reply, status: 'waiting_reply', turnCompleted: true });
         }).catch(error => {
           if (!turn.acknowledged) reject(error);

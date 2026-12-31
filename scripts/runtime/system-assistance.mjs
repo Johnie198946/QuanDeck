@@ -1,4 +1,4 @@
-import { acpAgent } from './acp.mjs';
+import { acpAgent, acpQuotaNotice } from './acp.mjs';
 import { createNativeConversations } from './native-conversations.mjs';
 import { createCodexConversations, confirmCodexAccount } from './codex-conversations.mjs';
 import {travelServers} from '#travel-mcp';
@@ -609,6 +609,7 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
         if(result?.stopReason!=='end_turn')throw error('SYSTEM_PROVIDER_FAILED',acpAgent(connection.tool).label+' 未完成本次回复。');
         acknowledge();
         modelUsage(result.usage?.totalTokens);
+        if(acpQuotaNotice(connection.tool,reply))throw providerFailure(acpAgent(connection.tool).label,'额度不足');
         const output=readReply(reply);
         finishedNormally=true;
         return {output,toolPolicy:'agent-defaults',...(session.model && {effectiveModel:session.model})};

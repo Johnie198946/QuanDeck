@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createRuntimeDataSource} from '../src/data/runtimeDataSource';
 import {currentRelayReply} from '../src/data/relayReply';
-import {setup,full,until} from './parallel-fixture';
+import {setup,full,until,quota} from './parallel-fixture';
 
 async function rejected(){
   const {driver,api,start,send,master,read,assign,phase}=await setup();
@@ -132,14 +132,20 @@ async function interrupted(){
   assert((await send(start)).ok);
   const pause={status:'paused',stoppedConfirmed:true,executionInterrupted:true} as const;
   const owner=await master(),run=driver.records[0];
-  async function resume(stage:string){
+  async function resume(stage:string,exhausted=false){
     const m=await master();
     assert.equal(m.phase,stage);
     driver.emit(run.runId,stage==='reviewing' ?
-      {status:'failed',turnInterrupted:true,stoppedConfirmed:false,error:'源端已确认本轮失败'} : pause);
+      {status:'failed',turnInterrupted:true,stoppedConfirmed:false,error:'源端已确认本轮失败',...exhausted&&quota} : pause);
     await api.flushRuntime();
     const stopped=await master();
     assert.equal(stopped.interrupted,true);
+    if(exhausted){
+      assert.match(stopped.issue!,/主 Agent 额度不足.*额度恢复后.*原会话继续/);
+      assert.equal(driver.records.length,3);
+      assert(!stopped.delivered);
+      assert(!currentRelayReply(await read(),taskId));
+    }
     const command={kind:'continue',turn:m.turn,groupId:m.groupId} as const;
     assert(!(await send({...command,turn:'stale'})).ok);
     assert.equal((await master()).turn,m.turn);
@@ -161,6 +167,7 @@ async function interrupted(){
   assert.equal((await view()).rows[0].session?.runtime?.nodeReleased,true);
   assert.match(driver.turns.at(-1)!.prompt,/执行中断，已确认停止/);
   assert.equal(driver.records.length,3);
+  await resume('reviewing',true);
   await resume('reviewing');
   assert.match(driver.turns.at(-1)!.prompt,/六十席/);
   const agent='A'+((await read()).tasks[taskId].routing!.pool.findIndex(p=>p.id==='codex')+1);

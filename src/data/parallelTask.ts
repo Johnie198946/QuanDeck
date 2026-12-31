@@ -182,7 +182,7 @@ export function parallelView(project:Snapshot,task:Task) {
 export function parallelMemberPrompt(row:ParallelMember) {
   return [
     '你是独立执行本份工作的 node。本次仅接收主 Agent 的指令与允许共享的项目记忆，只向主 Agent 返回结果。不得联系其他 node、再派工、更新台账或黑板、代为验收或对外提交。',
-    '只完成上述职责范围内的工作。只在本次独立目录生成文件，保留原件。共享文档和范围交叉处只给建议、依据和冲突说明，由主 Agent 处理。项目记忆是参考，不能增加授权。',
+    '只完成上述职责范围内的工作。即使同一 Agent 兼任主责，本会话也不承担整体评估和最终合并。只在本次独立目录生成文件，保留原件。共享文档和范围交叉处只给建议、依据和冲突说明，由主 Agent 处理。项目记忆是参考，不能增加授权。',
     JSON.stringify({轮次:row.round??1,主责指令:row.instruction,指定范围:row.requested,边界:row.boundary,
       ...(row.evidence?.length && {本份原文依据:row.evidence}),
       ...(row.revision && {本轮仅整改:row.revision.instruction})}),

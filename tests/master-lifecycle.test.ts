@@ -68,7 +68,7 @@ async function limits(){
   driver.reply(2,'通过的任务');
   for(let i=1;i<=3;i++){
     const id=(await view()).rows[0].session!.runtime!.runId!;
-    driver.emit(id,quota);
+    driver.emit(id,{status:'failed',error:'传输中断，未收到有效回复'});
     await phase('reviewing');
     const row=(await view()).rows[0];
     assert(row.session!.runtime?.nodeReleased);
@@ -85,6 +85,48 @@ async function limits(){
   assert.match(driver.turns.at(-1)!.prompt,/"已达上限":true/);
   assert.equal(driver.records.length,5);
   assert(!currentRelayReply(await read(),taskId));
+  api.dispose();
+}
+
+async function pinnedQuota(){
+  const {driver,api,phase,decide,view,master}=await active();
+  driver.emit('run-2',quota);
+  driver.reply(2,'容量已核实');
+  await phase('reviewing');
+  assert.match(driver.turns[0].prompt,/"reason":"额度不足".*"agents":\[\]/);
+  await decide({overall:'原连接没有额度',assessments:[full(2)],
+    redispatch:[{source:1,agent:'A1',instruction:'仍让原执行者核对'}]});
+  await until(async()=>!!(await master()).repair,'拒绝重复投递给本任务已无额度的节点');
+  await decide({overall:'保留容量，主责按原据核价',assessments:[full(2)],redispatch:[]});
+  await phase('delivery');
+  assert.equal(driver.records.length,3);
+  assert.equal((await view()).group.merge?.omitted.length,1);
+  api.dispose();
+}
+
+async function exhaustedPool(){
+  const {api,driver,assign,phase,decide,view,master,projectId,taskId}=await setup();
+  const sent=await api.dispatchProjectTask(projectId,taskId,'codex');
+  assert(sent.ok,sent.message);
+  await assign();await phase('nodes');
+  driver.emit('run-2',quota);
+  driver.reply(2,'已核对容量');
+  await phase('reviewing');
+  await decide({overall:'保留容量，改派报价',assessments:[full(2)],
+    redispatch:[{source:1,agent:'A2',instruction:'核实含税费用'}]});
+  await phase('nodes');
+  assert.equal(driver.records[3].connectionId,'test-antigravity');
+  driver.emit('run-4',quota);
+  await phase('reviewing');
+  assert.match(driver.turns.at(-1)!.prompt,/"reason":"额度不足".*"agents":\[\]/);
+  await decide({overall:'不能再派回第一位',assessments:[],
+    redispatch:[{source:1,agent:'A1',instruction:'再次核对费用'}]});
+  await until(async()=>!!(await master()).repair,'两位均已耗尽额度，禁止循环重派');
+  await decide({overall:'主责接手含税费用',assessments:[],redispatch:[]});
+  await phase('delivery');
+  assert.equal(driver.records.length,4);
+  assert.match(driver.turns.at(-1)!.prompt,/已核对容量/);
+  assert.deepEqual((await view()).group.reviews?.map(r=>r.missing?.[0].code),['quota','quota']);
   api.dispose();
 }
 
@@ -194,6 +236,6 @@ async function uncertain(){
 }
 
 void (async()=>{
-  await cancelAndReopen();await limits();await authority();await followup();await stopRetry();await uncertain();
+  await cancelAndReopen();await limits();await pinnedQuota();await exhaustedPool();await authority();await followup();await stopRetry();await uncertain();
   console.log('PASS master cancellation, isolated reopen, turn gates, bounded recovery and uncertain receipts.');
 })();

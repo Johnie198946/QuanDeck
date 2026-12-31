@@ -41,6 +41,7 @@ async function rounds(){
   assert.equal((await api.controlSession((await view()).rows[1].member.sessionId,'reply',{prompt:'追加'})).ok,false);
   driver.reply(1,'场租三千已核实。税费五万未核实。');
   await evaluate([partial(1,['场租三千已核实。'],'仅核实税费，提供依据'),full(2)]);
+  assert.match(driver.turns[0].prompt,/存在可独立采用的正确片段.*必须选 partial/);
   await phase('nodes');
   assert.equal(driver.records.length,4);
   const revised=driver.records[3];
@@ -108,6 +109,8 @@ async function scopedEvidence(){
     assert.equal(parse(invalid),undefined);
   await decide(plan(['伪造的结论']));
   await until(async()=>!!(await master()).repair,'原主会话校正证据');
+  assert.match(driver.turns.at(-1)!.prompt,/assignments\[0\]\.evidence/);
+  assert.doesNotMatch(driver.turns.at(-1)!.prompt,/伪造的结论/);
   assert.equal(driver.records.length,1);
   assert.equal((await master()).sessionId,start.sessionId);
   await decide(plan([audit]));
@@ -164,4 +167,53 @@ async function slideDelivery(){
   await api.flushRuntime();
   api.dispose();
 }
-void rounds().then(scopedEvidence).then(slideDelivery).then(()=>console.log('PASS one master, isolated nodes, bound receipts and three rounds.'));
+async function repairPlan(extraFailure:boolean){
+  const left='东区签收十件。',right='西区退回两件。';
+  const {api,projectId,taskId,decide,driver,master,read,phase}=await setup(left+right+'两份分开核对，主责汇总。');
+  const start=await api.dispatchProjectTask(projectId,taskId,'codex',undefined,false);
+  assert(start.ok,start.message);
+  const initial=await master();
+  const plan={objective:'核对签收',actions:'分别查账',method:'逐笔核对',overlap:'主责合并',
+    criteria:['区分签收和退回'],assignments:[left,right].map((line,i)=>({
+      agent:'A'+(i+1),instruction:'复核'+line,boundary:'只回报本区',quote:line,evidence:[line]}))};
+  const malformed={...plan,assignments:plan.assignments.map(a=>({...a,criteria:['不得传播的计划内容']}))};
+  const wrongTypes={...plan,actions:['第一步','第二步'],assignments:plan.assignments.map(a=>({...a,agent:'codex'}))};
+  await decide(extraFailure?wrongTypes:malformed);
+  await until(async()=>!!(await master()).repair,'原会话纠正嵌套的验收条件');
+  assert.equal(driver.records.length,1);
+  const request=driver.turns[0];
+  assert.equal(request.runId,driver.records[0].runId);
+  assert.match(request.prompt,/criteria.*顶层/);
+  assert.match(request.prompt,/agent.*instruction.*boundary.*quote.*evidence/);
+  assert.match(request.prompt,/actions.*字符串/);
+  assert.match(request.prompt,/agent.*roster.*key.*A1.*A2/);
+  assert.doesNotMatch(request.prompt,/不得传播的计划内容/);
+  assert.notEqual((await master()).turn,initial.turn);
+  assert.equal((await master()).sessionId,initial.sessionId);
+  if(extraFailure){
+    await decide({...plan,assignments:[{...plan.assignments[0],'外来字段勿复述':'私有值'}]});
+    await until(async()=>!!(await master()).issue,'纠正仍无效时等待处理');
+    assert.equal(driver.turns.length,1);
+    assert.equal(driver.records.length,1);
+    assert.doesNotMatch((await master()).issue!,/外来字段勿复述|私有值/);
+    assert(!(await read()).tasks[taskId].parallel);
+    assert(!currentRelayReply(await read(),taskId));
+    const failed=await master();
+    const cmd={kind:'continue' as const,groupId:failed.groupId,turn:failed.turn};
+    assert(!(await api.runParallelTask(projectId,taskId,{...cmd,turn:initial.turn})).ok);
+    assert((await api.runParallelTask(projectId,taskId,cmd)).ok);
+    assert.equal(driver.turns.length,2);
+    assert.doesNotMatch(driver.turns[1].prompt,/外来字段勿复述|私有值/);
+  }
+  await decide(plan);
+  await phase('nodes');
+  assert.equal(driver.records.length,3);
+  assert.equal((await master()).sessionId,initial.sessionId);
+  assert.equal((await master()).repair,undefined);
+  assert.match(driver.records[1].prompt,/东区签收十件/);
+  assert.doesNotMatch(driver.records[1].prompt,/西区退回|不得传播的计划内容|区分签收和退回/);
+  assert.deepEqual((await read()).tasks[taskId].parallel!.members.map(m=>m.round),[1,1]);
+  api.dispose();
+}
+void rounds().then(scopedEvidence).then(slideDelivery).then(()=>repairPlan(false)).then(()=>repairPlan(true))
+  .then(()=>console.log('PASS one master, precise plan repairs, isolated nodes, bound receipts and three rounds.'));

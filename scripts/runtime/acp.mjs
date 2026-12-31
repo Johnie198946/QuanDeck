@@ -9,6 +9,11 @@ const agents = new Map([
 ]);
 export const acpAgent = tool => agents.get(tool);
 
+// Some agy versions finish a quota refusal as an ordinary end_turn. Match the
+// complete provider banner only, never a partial stream, quote or explanation.
+export const acpQuotaNotice = (tool, text) => tool==='antigravity' && typeof text==='string' &&
+  text.length<=320 && /^⚠\uFE0F?\s+Individual quota reached\.\s+Please upgrade your subscription to increase your limits\.(?:\s+Resets in (?:\d{1,5}[dhms]){1,4}\.)?$/u.test(text.trim());
+
 export async function initializeAcp(rpc, tool, timeout) {
   const agent = agents.get(tool);
   const info = await rpc.call('initialize', {
@@ -88,6 +93,7 @@ export async function probeAntigravity(connection, initialize, options) {
     const result = await rpc.call('session/prompt',{sessionId:session.id,prompt:[
       {type:'text',text:'Connection test from QuanDeck. Reply with exactly {"reply":"hello"}. Do not call any tools or perform other work.'},
     ]},60000);
+    if(result?.stopReason==='end_turn' && acpQuotaNotice(connection.tool,text))throw new Error('Antigravity 额度不足');
     let reply;
     try { reply = JSON.parse(text.trim()); } catch {}
     if (result?.stopReason !== 'end_turn' || reply?.reply !== 'hello' || Object.keys(reply).length !== 1)
