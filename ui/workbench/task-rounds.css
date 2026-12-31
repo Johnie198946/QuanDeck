@@ -85,22 +85,12 @@ html[data-workbench=desktop] .qps-task-drawer .qps-task-composer textarea:focus-
 .qps-task-composer textarea::placeholder {color:var(--qr-muted)}
 .qps-task-composer .qps-task-compose-actions {gap:5px;flex-wrap:wrap}
 .qps-task-composer .qps-task-compose-actions button {font-size:13px;min-height:32px;gap:5px;white-space:nowrap;border-radius:999px}
-.qps-task-composer .qps-task-compose-actions select {max-width:min(140px,100%);font-size:12px}
 .qps-task-composer .qps-task-compose-actions button[type=submit] {margin-left:0}
-.qps-task-composer .qps-assign {display:flex;align-items:center;margin-left:auto;gap:2px}
-.qps-task-composer .qps-assign button {color:var(--qr-copy);font-weight:550;padding:4px 9px}
-.qps-task-composer .qps-assign button+button {color:var(--qr-copper);background:var(--qr-peach);padding-inline:12px}
-.qps-available {display:inline-flex;align-items:center;padding-inline:2px}
-.qps-available>* {background:var(--qr-surface);border-radius:50%;box-shadow:0 0 0 2px var(--qr-surface)}
-.qps-available>*+* {margin-left:-3px}
-@container(max-width:500px) {
-  .qps-available {display:none}
-}
+.qps-task-composer .qps-assign {margin-left:auto;color:var(--qr-copy);font-weight:550;padding:4px 9px}
 .qps-task-composer .qps-task-compose-actions button:not(.qps-send):hover:enabled {background:var(--qr-hover);color:var(--qr-ink)}
 .qps-task-composer .qps-task-compose-actions .qps-send {width:auto;height:34px;padding:4px 12px;max-width:100%;font-weight:550;color:var(--qr-surface);background:var(--qr-ink)}
 .qps-task-composer .qps-send .qd-ai-button-label {display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;position:relative}
 .qps-task-composer .qps-task-compose-actions .qps-send:disabled {background:var(--qr-hover);color:var(--qr-muted);opacity:1}
-.qps-task-composer .qps-choose {margin:0 0 8px 3px;color:var(--qr-copper)}
 @container(max-width:450px) {
   .qps-task-composer .qps-task-compose-actions {gap:4px}
   .qps-task-composer .qps-task-compose-actions button {font-size:12px;padding-inline:6px}

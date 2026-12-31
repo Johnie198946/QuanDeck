@@ -17,20 +17,3 @@ export function noteTaskLabel(text: string) {
   const glyphs=Array.from(label);
   return glyphs.length>24 ? glyphs.slice(0,23).join('')+'…' : label;
 }
-
-export interface TaskLabelAnswer {answer:string; labels: {item:number; title:string}[]}
-export function readTaskLabels(answer:string): TaskLabelAnswer | undefined {
-  const value=answer.trim().replace(/^`{3}(?:json)?\s*|\s*`{3}$/gu,'');
-  if (!value.startsWith('{')) return;
-  try {
-    const result=JSON.parse(value);
-    if(typeof result.answer!=='string' || !result.answer.trim() || !Array.isArray(result.labels)) return;
-    const labels:TaskLabelAnswer['labels']=[];
-    for(const row of result.labels){
-      if(Number.isInteger(row?.item) && row.item>0 && typeof row.title==='string' &&
-        Array.from(row.title.trim()).length>=2 && Array.from(row.title.trim()).length<=24 && !/[\r\n<>]/u.test(row.title))
-        labels.push({item:row.item,title:row.title.trim()});
-    }
-    return {answer:result.answer,labels};
-  } catch { return; }
-}

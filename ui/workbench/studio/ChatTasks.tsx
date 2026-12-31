@@ -1,10 +1,6 @@
 import {useId,useLayoutEffect,useRef,useState} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {ActivityReply} from '../../../src/components/deck/ActivityReply';
-import {ReceiptMessage} from '../../../src/components/knowledge/NoteReceiptDetails';
-import {TaskReplyActions} from '../../../src/components/projects/TaskReplyActions';
-import {confirmableNoteReply} from '../../../src/data/noteReceipts';
-import {markNoteReceiptsRead} from '../../../src/data/knowledgeStore';
 import {TaskOwnerMark} from '../../../src/components/projects/TaskOwnerMark';
 import type {ChatTask} from '../../../src/data/projections/chatTasks';
 import {taskKey} from '../../../src/data/workNote';
@@ -14,27 +10,15 @@ import {useSidebar} from './StudioInspector';
 import './chat-tasks.css';
 
 function TaskUpdate({row,hold,fold}:{row:ChatTask;hold:()=>void;fold:()=>void}){
-  const {note,activity,openReceipt,prepare,sent,announce}=useSidebar()!;
-  const [reading,read]=useState<string>();
-  const [error,fail]=useState('');
-  const expandButton=useRef<HTMLButtonElement>(null);
+  const {note,activity,openReceipt,prepare,sent,announce,work}=useSidebar()!;
   const {snapshot,task,scope,title,latest,request,personal,attention,unread,live,done,preview}=row;
   const target={projectId:scope.project,taskId:task.id,originNoteId:note.id};
   const open=()=>openReceipt(target);
-  const message=!live&&!request&&!row.review&&latest?.kind==='回复'?latest:undefined;
-  const full=message&&message.id===reading?message:undefined;
-  const confirm=full&&confirmableNoteReply(snapshot,full);
-  const next=request?'处理请求':live?'查看进度':row.review?'去验收':message?full?'收起回复':'查看回复':
-    latest?.kind==='成果'?'查看成果':attention?'去处理':'查看任务';
+  const message=!live&&!request&&!row.review&&latest;
+  const next=request?'处理请求':live?'查看进度':row.review?'去验收':message?'查看'+message.kind:attention?'去处理':'查看任务';
   function act(){
-    if(!message){
-      openReceipt({...target,...(request??(!live?latest:undefined)),reviewArtifact:!request&&!live?row.review:undefined});
-      return;
-    }
-    fail('');
-    read(full?undefined:message.id);
-    if(!full&&unread)void markNoteReceiptsRead(note.id,[message.id]).catch(()=>fail('已读标记未保存。'));
-    requestAnimationFrame(()=>expandButton.current?.closest('article')?.scrollIntoView({block:'nearest'}));
+    if(message){work({id:'receipt:'+message.id,exact:true});return;}
+    openReceipt({...target,...(request??(!live?latest:undefined)),reviewArtifact:!request&&!live?row.review:undefined});
   }
   const agent=!!(live||task.noteWork?.agentId||task.plannedAgentId||task.scheduleDispatch||task.owner==='agent');
   const fresh=sent&&!sent.linked&&!done&&!attention&&!latest;
@@ -66,20 +50,14 @@ function TaskUpdate({row,hold,fold}:{row:ChatTask;hold:()=>void;fold:()=>void}){
     </button>
     {notice&&<span className="qd-chat-linked" role="status">{notice}</span>}
     {live?.pending?<ActivityReply key={live.key} session={live.session} snapshot={snapshot} projectDialog requestsOnly onOpen={open}/>:
-      full?<div className="qd-chat-reply" tabIndex={0} role="region" aria-label="完整任务回复">
-        {note.receiptEdits?.[full.id]!==undefined&&<small>以下是 Agent 的原始回复</small>}
-        <ReceiptMessage row={full} project={snapshot}/>
-      </div>:preview&&<p className="qd-chat-task-preview">{preview}</p>}
-    {!full&&row.taskNext&&<p className="qd-chat-task-preview">下一步 · {row.taskNext}</p>}
-    {error&&<small role="alert">{error}</small>}
+      preview&&<p className="qd-chat-task-preview">{preview}</p>}
+    {row.taskNext&&<p className="qd-chat-task-preview">下一步 · {row.taskNext}</p>}
     <div className="qd-chat-task-actions">
       {!done&&<ProjectScheduleButton project={snapshot} taskId={task.id} sourceNoteId={note.id} appointments={slots}/>}
       {!done&&row.deadline&&<span className="qd-chat-deadline">{row.deadline} 截止</span>}
       {progress?<ProgressButton projects={[snapshot]} initial={target} origin={{kind:'note',noteId:note.id}} prepare={prepare}/>:
-        !live?.pending&&<button type="button" className="qd-chat-next" data-primary={attention&&!full||undefined}
-          ref={expandButton} aria-expanded={message?!!full:undefined} onClick={act}>
-          {next}<Icon name={message?'chevron-down':'arrow-right'} size={14}/></button>}
-      {confirm&&!done&&<TaskReplyActions project={snapshot} taskId={task.id} reply={confirm} surface="receipt" confirmOnly/>}
+        !live?.pending&&<button type="button" className="qd-chat-next" data-primary={attention||undefined} onClick={act}>
+          {next}<Icon name="arrow-right" size={14}/></button>}
     </div>
   </article>;
 }

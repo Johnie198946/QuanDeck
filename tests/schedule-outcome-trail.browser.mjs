@@ -1,13 +1,11 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {mkdir} from 'node:fs/promises';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser=await chromium.launch({headless:true,channel:'chrome'});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const out=process.env.QUANDECK_UI_OUTPUT || 'output/agenda';
 await mkdir(out,{recursive:true});
-let page;
+await withIsolatedPage({locale:'zh-CN',timezoneId:'Asia/Shanghai',viewport:{width:1360,height:920}},async page=>{
 try {
-  page=await browser.newPage({locale:'zh-CN',timezoneId:'Asia/Shanghai',viewport:{width:1360,height:920}});
   const errors=[];
   page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
   page.setDefaultTimeout(10000);
@@ -149,4 +147,5 @@ try {
   await page.getByRole('region',{name:'日程',exact:true}).screenshot({path:path.join(out,'result-lineage.png')});
   assert.deepEqual(errors,[]);
   console.log('PASS saved schedule progress via homepage, read current and linked earlier events at their source-line pins, moved source, reopened, checked Markdown isolation; one material with a searchable three-schedule history, same contact in a different project stayed separate.');
-}catch(err){console.error((await page?.locator('body').innerText())?.slice(0,2200));throw err;}finally{await browser.close();}
+}catch(err){console.error((await page?.locator('body').innerText())?.slice(0,2200));throw err;}
+});

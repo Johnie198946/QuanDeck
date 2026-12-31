@@ -101,7 +101,10 @@ await withBrowser(async newPage=>{
     await record.getByRole('button',{name:'写进展'}).click();
     await record.getByRole('textbox').fill(text);
     if(title==='确认温泉旅馆'){
-      await record.getByRole('group',{name:'当天的项目与笔记'}).waitFor();
+      await record.getByRole('button',{name:'切换日程'}).waitFor();
+      const time=record.locator('.qh-entry-time');
+      assert.equal((await time.innerText()).split('13:30').length,2);
+      assert.match(await time.innerText(),/原定 2026-11-23/);
       await record.getByRole('list',{name:'进展记录'}).waitFor();
       await record.screenshot({path:path.join(out,'agenda-editor.png')});
     }

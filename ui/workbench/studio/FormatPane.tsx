@@ -15,6 +15,7 @@ export interface FormatSource{
   preferred:boolean;
   hasWork:boolean;
   focusTodo?:string;
+  workId?:string;
   activity?:ReturnType<typeof noteChatActivity>&{appointments?:ReturnType<typeof taskAppointments>};
   openReceipt:OpenNoteReceipt;
 }

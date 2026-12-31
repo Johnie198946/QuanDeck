@@ -112,6 +112,14 @@ Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
   answer.status = 'waiting_reply';
   const rt = answer.runtime!;
   Object.assign(rt, {relay:true, taskId:linkedTask.id, taskInputIds:[inputId], finalReplyId:'final-reply'});
+  // This fixture moves the execution to an older task. A binding to the
+  // original task must not be accepted as evidence for the new owner.
+  if(rt.collaboration?.runId){
+    const invalid=projectNoteActivity([linked],[note]).receipts.get(note.id);
+    assert(!invalid?.some(a=>a.receipts.some(r=>r.kind==='回复')));
+    assert(!invalid?.some(a=>a.sources?.some(s=>s.taskId===linkedTask.id&&s.received)));
+    delete rt.collaboration;
+  }
   const first = projectNoteActivity([linked],[note]).receipts.get(note.id)?.find(anchor=>anchor.receipts.some(row=>row.kind==='回复'));
   assert(first?.sources?.some(source=>source.taskId===linkedTask.id && source.received), 'snapshot records real input acceptance');
   const noteRow = first.receipts.find(row=>row.kind==='回复')!;

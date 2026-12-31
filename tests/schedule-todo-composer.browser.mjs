@@ -76,6 +76,9 @@ await withIsolatedPage(options, async page => {
   await button('取消',page.getByRole('dialog',{name:'选择时间'})).click();
   assert(await focused(time));
 
+  const adjust=dialog.locator('summary[aria-label=调整时段]');
+  assert.equal(await dialog.getByLabel('日历预留时长').isVisible(),false);
+  await adjust.press('Enter');
   await dialog.getByLabel('日历预留时长').selectOption('480');
   await button('提前 15 分钟').click();
   await dialog.getByText('23:40 – 次日 07:40',{exact:true}).waitFor();
@@ -163,7 +166,8 @@ await withIsolatedPage({...options,reducedMotion:'reduce'}, async page => {
   await check('2026-12-28','16:00');
   assert.equal(await title.inputValue(),meeting);
   assert(await title.evaluate(input=>input===document.activeElement));
-  await create.getByText('16:00 提醒',{exact:true}).waitFor();
+  await create.locator('summary[aria-label=调整时段]').getByText('仅提醒',{exact:true}).waitFor();
+  assert.equal((await create.innerText()).split('16:00').length,2);
   if (process.env.QUANDECK_UI_OUTPUT) await create.screenshot({path:process.env.QUANDECK_UI_OUTPUT+'/todo-time.png',animations:'disabled'});
   await title.press('Enter');
   await create.waitFor({state:'detached'});
@@ -187,6 +191,7 @@ await withIsolatedPage({...options,reducedMotion:'reduce'}, async page => {
   await button('确定',calendar).click();
   await title.fill('后天17:20 交稿');
   await check('2026-12-31','17:20');
+  await create.locator('summary[aria-label=调整时段]').click();
   await button('推后 15 分钟',create).click();
   await title.fill('明天 13:30 提交终稿');
   await check('2026-12-31','17:35');

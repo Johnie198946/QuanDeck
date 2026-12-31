@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
-const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser = await chromium.launch({headless:true, channel:'chrome'});
-try {
-  const page = await browser.newPage({timezoneId:'Asia/Shanghai', locale:'zh-CN', viewport:{width:1009,height:866}});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+await withIsolatedPage({timezoneId:'Asia/Shanghai', locale:'zh-CN', viewport:{width:1009,height:866}},async page=>{
   const errors = [];
   page.on('pageerror',error => errors.push(error.message));
   page.setDefaultTimeout(8000);
@@ -89,9 +87,12 @@ try {
 
   await choose('2026-12-02').click();
   await edit('设计讨论');
-  assert.equal(await editor.getByRole('group',{name:'所属项目'}).innerText(),'日程编辑项目 / 设计讨论');
+  const owner=editor.getByRole('group',{name:'所属项目'});
+  assert.equal(await editor.getByLabel('日程标题').inputValue(),'设计讨论');
+  assert.equal(await owner.innerText(),'日程编辑项目');
   assert.equal(await editor.getByLabel('待办所属项目').count(),0);
   await editor.getByLabel('日程标题').fill('不会保存');
+  assert.equal(await owner.innerText(),'日程编辑项目 / 设计讨论');
   await editor.getByRole('button',{name:'取消'}).click();
   await edit('设计讨论');
   await editor.getByLabel('日程标题').fill('复盘设计方案');
@@ -107,6 +108,4 @@ try {
   assert.deepEqual([plan.start,plan.minutes,plan.scheduleTitle],['14:00',45,'复盘设计方案']);
   assert.deepEqual(errors,[]);
   console.log('Agenda UI verified: empty day, note title/date/time, source, cancel, project plan, reload.');
-} finally {
-  await browser.close();
-}
+});

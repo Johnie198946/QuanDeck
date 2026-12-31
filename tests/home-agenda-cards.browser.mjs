@@ -85,11 +85,9 @@ await withIsolatedPage({viewport:{width:1320,height:900},timezoneId:'Asia/Shangh
   await task.press('Enter');
   await detail.getByText('本次进展',{exact:true}).waitFor();
   await detail.getByRole('list',{name:'进展记录'}).getByText(longUpdate,{exact:true}).waitFor();
-  const history = detail.getByRole('button',{name:'全部 1 条'});
-  await history.press('Enter');
+  assert.equal(await detail.getByRole('button',{name:'全部 1 条'}).count(),0);
   const full = detail.getByRole('list',{name:'进展记录'}).getByText(longUpdate,{exact:true});
   assert(await full.evaluate(el=>el.clientHeight>=el.scrollHeight-1));
-  await history.press('Enter');
   await close();
   await personal.press('Enter');
   const checkbox = detail.getByRole('checkbox',{name:'完成「'+noteTitle+'」'});

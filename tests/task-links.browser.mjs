@@ -88,6 +88,7 @@ try{
   await openWorkspace(page);
   await checkState(false);
   await btn('查看日程 '+task,agenda).click();
+  await detail.locator('summary[aria-label=更多日程操作]').click();
   await btn('完成任务 · '+task,detail).click();
   await shot('confirm');
   await confirm('确认完成');

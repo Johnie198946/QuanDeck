@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {noteWorkThreads,workTaskKey} from '../src/data/projections/noteWorkThreads';
-import {excerptMarkdown,planResultAppend,resultParts,verifyResultExcerpts} from '../src/data/noteResultExcerpts';
+import {excerptMarkdown,planResultAppend,resultParts,resultPositions,resultProposal,verifyResultExcerpts} from '../src/data/noteResultExcerpts';
+import {taskNotes} from '../src/data/projections/noteConnections';
+import {taskFollowUp,taskReplyHistory,replyMaterial} from '../src/data/projections/taskReplyHistory';
 import {workPassages} from '../src/data/noteWorkWriting';
 import {createEmptySnapshot} from '../src/data/projectStorage';
 import {makeSelection,type KnowledgeNote} from '../src/data/knowledgeNotes';
@@ -53,6 +55,62 @@ const rows=groups[0].rows;
 assert.equal(rows.length,4,'identical titles and repeated sources must not collapse or multiply tasks');
 const [ask]=rows,east=rows.find(r=>r.taskId==='east')!;
 assert.equal(ask.taskId,'ask');
+{
+  const s=structuredClone(project),{east,west,ask}=s.tasks,projectId=s.project.id;
+  delete s.tasks.removed;
+  for(const child of [east,west]){
+    delete child.inputs;
+    child.followUp=taskFollowUp(projectId,child===east?ask.id:east.id);
+    s.sessions[child.id].runtime!.taskInputIds=[];
+  }
+  const before=JSON.stringify(s);
+  const anchors=()=>projectNoteReceipts([s],[note]).get(note.id)??[];
+  const replies=()=>anchors().flatMap(a=>a.receipts.filter(r=>r.taskId===west.id));
+  assert.deepEqual(replies().map(r=>r.text),['西线','旧回复']);
+  const target=anchors().filter(a=>a.sources?.some(t=>t.taskId===west.id));
+  assert.equal(target.length,1);
+  assert.equal(target[0].selection?.quote,title,'same-source duplicates keep one unambiguous paragraph');
+  assert.equal(target[0].acknowledged?.taskId,ask.id);
+  assert.equal(target[0].sources?.find(t=>t.taskId===west.id)?.received,false);
+  assert.equal(taskNotes([note],s,west)[0].results.length,2);
+  assert.equal(noteWorkGroups(note,[s],anchors())[0].rows.filter(r=>r.taskId===west.id).length,1);
+  assert.equal(JSON.stringify(s),before);
+  const owner=(project:string,sub?:string)=>({...note,studio:{work:{owner:{project,sub}}}} as KnowledgeNote);
+  for(const n of [owner('other'),owner(projectId,'other'),{...note,archivedAt:at}])assert.deepEqual(taskNotes([n],s,west),[]);
+  const previous=taskReplyHistory(s,east.id)[0];
+  west.followUp=taskFollowUp(projectId,east.id,undefined,previous);
+  assert.deepEqual(replies(),[],'a reply pointer alone never authorizes an inherited source');
+  west.brief={preparation:{excerpts:[replyMaterial(previous)]}} as typeof west.brief;
+  assert.equal(replies().length,2);
+  west.followUp.reply!.hash='superseded';
+  assert.deepEqual(replies(),[]);
+  west.followUp=taskFollowUp(projectId,east.id);
+  east.followUp=taskFollowUp('not-this-project',ask.id);
+  assert.deepEqual(replies(),[]);
+  east.followUp=taskFollowUp(projectId,west.id);
+  assert.deepEqual(replies(),[]);
+  east.followUp=taskFollowUp(projectId,ask.id);
+  east.subprojectId='elsewhere';
+  assert.deepEqual(replies(),[]);
+  delete east.subprojectId;
+  east.manualClosure={manual:'discard',at};
+  assert.deepEqual(replies(),[]);
+  east.manualClosure={manual:'complete',at};
+  const extra=ask.inputs![1];
+  extra.noteSource={noteId:note.id,lineIndex:2,selection:makeSelection(body,body.lastIndexOf('\n')+1,body.length)};
+  const multiple=anchors().filter(a=>a.sources?.some(t=>t.taskId===west.id));
+  assert.equal(multiple.length,1);
+  assert.equal(receiptSelection(multiple[0],body),undefined,'two source passages only identify the note');
+  extra.noteSource.noteId='foreign';
+  assert.deepEqual(replies(),[],'a partial library cannot resolve two different notes');
+  delete extra.noteSource;
+  extra.id='note-'+'a'.repeat(64);
+  assert.deepEqual(replies(),[],'an unavailable legacy note cannot be ignored');
+  ask.inputs!.pop();
+  s.deletedTasks={[ask.id]:{task:ask,deletedAt:at}};
+  assert.deepEqual(replies(),[]);
+}
+
 {
   const sample=structuredClone(project),task=sample.tasks.east;
   const heading='整理上次活动的现场反馈，给出本次工作坊的安排建议';
@@ -158,6 +216,46 @@ async function excerpts(){
   assert.equal(excerptMarkdown('[附件](attachment:other) [原件](./private.md) [文档](https://example.org/public)'),
     '附件 原件 [文档](https://example.org/public)');
   const first={item:original,parts:resultParts(original.text)};
+  {
+    const body='## 调研\n\n原始结论\n\n~~~txt\n## 示例标题\n~~~\n\n## 建议\n\n![图](attachment:image)';
+    const local={...note,body,todos:undefined};
+    const source=(quote:string,text=body)=>({...east.anchor,selection:makeSelection(text,text.indexOf(quote),text.indexOf(quote)+quote.length)});
+    const anchor=source('原始结论');
+    const positions=resultPositions(local,anchor);
+    assert.deepEqual(positions.map(p=>p.label),['笔记末尾','「调研」末尾','原段之后','替换原选段']);
+    const replace=positions.at(-1)!;
+    const proposed=(title:string,reply:string)=>[...resultProposal(body,title,resultParts(reply),positions).values()].map(i=>positions[i].label);
+    assert.deepEqual(proposed('重写调研并补充附录','## 调研\n\n一项新结论\n\n## 附录\n\n参考资料'),['替换原选段','笔记末尾','笔记末尾']);
+    assert.deepEqual(proposed('补充原段','新资料'),['原段之后']);
+    assert.deepEqual(proposed('不要替换原句，只补充调研','## 调研\n\n新资料'),['「调研」末尾']);
+    assert.deepEqual(proposed('请改写原句','原始结论'),[]);
+    assert.deepEqual(proposed('改写选中的一句','## 建议\n\n其他段落'),['笔记末尾']);
+    assert.deepEqual(proposed('改写原句','- 清单'),['原段之后']);
+    assert.deepEqual(proposed('改写原句','只替换这一句。'),['替换原选段']);
+    assert.deepEqual([...resultProposal(body,'替换开头',resultParts('另一段'),resultPositions(local)).values()],[0]);
+    const anchors=new Map([[first.item.taskId,anchor]]);
+    const replacing={...first,parts:[{...first.parts[0],position:replace}]};
+    const edit=planResultAppend(local,'field',[replacing],anchors);
+    assert.equal(edit.body,body.replace('原始结论',first.parts[0].text));
+    assert.equal(edit.added.quote,first.parts[0].text);
+    assert.throws(()=>planResultAppend(local,'field',[replacing]),/写入位置/);
+    assert.throws(()=>planResultAppend(local,'field',[{...first,parts:[{...first.parts[0],position:{...replace,at:0}}]}],anchors),/写入位置/);
+    assert.throws(()=>planResultAppend({...local,body:body.replace('原始','更正')},'field',[replacing],anchors),/写入位置/);
+    const combined=planResultAppend(local,'field',[{...first,parts:[{offset:998,text:'附录'},...replacing.parts]}],anchors);
+    assert.equal(combined.body,edit.body+'\n\n附录');
+    assert.deepEqual(combined.changes.map(c=>c.quote),['原始结论','']);
+    assert.equal(combined.keys.length,2);
+    assert.equal(combined.added.quote,edit.added.quote);
+    const changed={...local,body:body+'\n\n'+first.parts[0].text,projectWritebacks:edit.keys};
+    assert.throws(()=>planResultAppend(changed,'field',[{...first,parts:[...replacing.parts,{offset:999,text:'新段'}]}],anchors),/已在笔记/);
+    for(const text of ['- 代办事项','| 名字 | 金额 |','~~~txt\n原始结论\n~~~','![原图](attachment:x)','[资料](https://example.org)','## 提要']){
+      assert.equal(resultPositions({...local,body:text},source(text,text)).some(p=>p.quote),false,text);
+    }
+    assert.equal(resultPositions(note,source('通知参会者',note.body)).some(p=>p.quote),false);
+    const repeated=resultPositions({...local,body:'# 计划\n\n周一\n\n# 计划\n\n周二\n\n# 结论'});
+    assert.notEqual(repeated[1].label,repeated[2].label);
+  }
+
   const second={item:ask.material!,parts:resultParts(ask.material!.text)};
   const never=async()=>{throw Error('未选择原件时不应读取文件')};
   await verifyResultExcerpts(note,project,[first,second],never);
@@ -170,7 +268,7 @@ async function excerpts(){
   assert.throws(()=>planResultAppend(appended,'field',[first]),/已在笔记/);
   assert.throws(()=>planResultAppend({...note,body:'空'.repeat(49999)},'field',[first]),/超过/);
   assert.throws(()=>planResultAppend({...note,body:'~~~js\nlet a = 0;'},'field',[first]),/结束代码/);
-  assert.deepEqual(planResultAppend({...appended,body},'field',[first,second]),{body:plan.body,keys:[]});
+  assert.deepEqual(planResultAppend({...appended,body},'field',[first,second]),{...plan,keys:[]});
   const repeat=planResultAppend(note,'field',[{item:original,parts:[parts[1],parts.at(-1)!]}]);
   assert.ok(repeat.body.endsWith('\n\n第一段\n\n第一段'));
   assert.equal(repeat.keys.length,2);

@@ -50,18 +50,6 @@ export function reportRound(snapshot:Snapshot,report:PresentedResult) {
   return typeof round==='number' && round>=0?'第 '+(round+1)+' 轮':'';
 }
 
-export function reportKind(report:PresentedResult,fallback:string) {
-  if(report.record.attachments?.length)return fallback;
-  const links=report.record.links??[];
-  if(links.some(link=>{
-    try {const url=new URL(link.url);return ['https:','http:'].includes(url.protocol) &&
-      (['github.com','gitlab.com','bitbucket.org','gitee.com'].includes(url.hostname.toLowerCase()) || url.pathname.endsWith('.git'));}
-    catch {return false;}
-  }))return '代码仓库';
-  if(links.length)return '链接';
-  return report.record.text?.trim()?'文字':fallback;
-}
-
 /** Only a decision on the current submission belongs on the task itself.
  * The history and explicitly opened versions keep their own review state. */
 export function taskReviewFollowUp(snapshot:Snapshot,taskId:string,itemId?:string|null) {
@@ -120,25 +108,6 @@ export function taskDeliveries(snapshot:Snapshot,taskId:string,itemId?:string):T
   }
   return rows.sort((a,b)=>b.at.localeCompare(a.at) || (b.artifact?.version??0)-(a.artifact?.version??0));
 }
-
-export function requestedChoices(snapshot:Snapshot,taskId:string,itemId?:string) {
-  const task=snapshot.tasks[taskId];
-  const scope=snapshot.collaboration?.tasks[taskKey(taskId,itemId)];
-  if(!task || task.manualClosure || task.completion || scope?.archived || ['done','cancelled'].includes(scope?.status??''))return [];
-  return Object.values(snapshot.sessions).flatMap(session=>{
-    const runtime=session.runtime;
-    if(session.linkedAsHistory || runtime?.handedOffTo || !runtime?.runId || runtime.purpose!=='execution' ||
-      runtime.projectId!==snapshot.project.id || runtime.taskId!==taskId || session.taskId!==taskId || runtime.workItemId!==itemId ||
-      ['archived','cancelled','failed','paused'].includes(session.status))return [];
-    const binding=runtime.collaboration;
-    if(binding && (binding.projectId!==snapshot.project.id || binding.taskId!==taskId || binding.workItemId!==itemId ||
-      scope?.activeRunId && binding.runId!==scope.activeRunId))return [];
-    const requests=Object.values(runtime.requests ?? (runtime.request?{[runtime.request.id]:runtime.request}:{}))
-      .filter(request=>request.kind==='question' && request.questions?.some(q=>q.options?.length));
-    return requests.length?[{session,requests}]:[];
-  });
-}
-
 
 export function legacyDeliveryAgent(snapshot:Snapshot,taskId:string,itemId?:string) {
   const tree=snapshot.orchestrations?.[taskId];

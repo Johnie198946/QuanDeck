@@ -107,12 +107,15 @@ html[data-workbench=desktop] .qd-product-shell.qd-home-shell .qd-product-home[da
   .qh-quick-state button[aria-pressed=true]{background:var(--qr-copy);color:white}
   .qr-agenda .qh-filter-band{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:15px 0 10px;border-bottom:1px solid #f1efed}
   .qr-agenda .qh-filter-band>.qh-quick-state{padding:0;max-width:100%;overflow:auto;scrollbar-width:thin}
-  .qh-filter-band>section{flex:1 1 100%;min-width:0}
-  .qh-filter-band>section:has(.q-work-progress-home>strong){flex:0 0 auto;margin-left:auto}
+  .qh-filter-band>section{flex:0 1 auto;min-width:0;margin-left:auto}
+  .qh-filter-band>section:has(.q-day-progress-list){flex-basis:100%}
+  .qh-filter-band .q-day-progress-list{margin:6px 0 0}
   .qh-filter-band .q-work-progress-home{margin:0;padding:0}
   .qh-filter-band .q-work-progress-home>strong{display:none}
-  .qh-filter-band .q-work-progress-home>strong+button{min-height:30px;padding:4px 9px;font-size:12px}
-  .qh-filter-band .q-day-toggle{min-width:0}
+  .qh-filter-band .q-work-progress-home>.q-work-progress-trigger{min-height:30px;padding:4px 9px;font-size:12px}
+  .qh-filter-band .q-day-toggle{min-width:0;min-height:30px;align-items:center}
+  .qh-filter-band .q-day-toggle strong{font-size:13px;font-weight:500;color:var(--qr-note);white-space:nowrap;gap:3px}
+  .qh-filter-band .q-day-toggle:hover strong{color:var(--qr-copy)}
   .qr-agenda .qh-quick-state button[aria-pressed=true]{color:var(--qr-copy);background:var(--qd-blue-soft)}
   .qr-agenda>.qh-panel-scroll{display:flex;flex-direction:column;min-height:0;overflow:auto}
   .qr-agenda .qh-agenda-records{display:flex;flex-direction:column;min-height:104px;flex:1;overflow:auto;margin:0;scrollbar-width:thin}
@@ -133,7 +136,7 @@ html[data-workbench=desktop] .qd-product-shell.qd-home-shell .qd-product-home[da
   .qh-schedule-foot{flex:none;border-top:1px solid #f1efed;min-height:44px;padding-top:10px;margin-top:auto}
   .qh-schedule-foot button,.qh-project-notes header button{margin-left:auto}
   .qh-schedule-foot button:hover,.qh-project-notes header button:hover{color:var(--qr-copy)}
-  .qh-schedule-foot progress,.qh-project-notes progress{width:65px;height:5px;appearance:none}
+  .qh-project-notes progress{width:65px;height:5px;appearance:none}
   progress::-webkit-progress-bar{background:var(--qr-line);border-radius:5px}
   progress::-webkit-progress-value{background:var(--qd-accent-gradient);border-radius:5px}
   .qh-empty-day,.qhb-first-task{margin:auto;color:var(--qr-note);text-align:center}
@@ -204,7 +207,7 @@ html[data-workbench=desktop] .qd-product-shell.qd-home-shell .qd-product-home[da
     .qh-week button{min-height:56px;border-radius:11px}
     .qh-week button strong,.qh-week button:is([aria-current=date],[aria-pressed=true]) strong{font-size:16px}
     .qh-quick-state button{font-size:12px;padding:5px 9px}
-    .qh-filter-band .q-work-progress-home>strong+button{min-height:27px;line-height:1.35;padding-block:3px}
+    .qh-filter-band .q-work-progress-home>.q-work-progress-trigger{min-height:27px;line-height:1.35;padding-block:3px}
     .qh-workspace[data-dashboard]{padding:14px;--desk-gap:13px;--desk-pad:15px}
     .qh-home-heading-row{gap:6px}
     .qh-home-heading-row .qh-home-controls button:is(.qh-home-add,.qr-open-week){width:31px;padding:0}

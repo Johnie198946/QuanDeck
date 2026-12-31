@@ -79,6 +79,11 @@ const grid:[string,ChatChannel|undefined,DeliveryStage,MethodId][]=[
   ['做一个竞品分析PPT','research','presentation-outline','research.benchmark'],
   ['把旅行规划做成PPT','travel','presentation-outline','travel.consult'],
   ['先别起草，只讨论大纲',undefined,'outline','note'],
+  ['准备业务规划，先给我一个大致思路','briefing','outline','briefing.planning'],
+  ['做一份竞品分析报告，先说说解决的逻辑','research','outline','research.benchmark'],
+  ['先帮我梳理整体框架，标出缺少的证据',undefined,'outline','note'],
+  ['请按确认过的模板设计 PPT 每一页的内容',undefined,'presentation-outline','note'],
+  ['按已确认的文案，只给第 2 页的静态 SVG，供我自己在 PowerPoint 里重画',undefined,'presentation-outline','note'],
 ];
 // Direct writing and explicit verification both reach the chosen Agent.
 // Neither project memory nor the answer template changes the requested channel.
@@ -130,6 +135,29 @@ for(const q of ['解释一下PPT是什么','总结一下这份PPT','做一个PPT
   assert.equal(routeRequest(q).stage,'answer',q);
 }
 assert.equal(routeRequest('大纲已确认，现在写全文',undefined,{stage:'outline',channel:'research'}).edition,'study');
+{
+  const prior={stage:'presentation-outline',channel:'briefing'} as const;
+  const copy='参考模板，按现有逻辑写每页文案和布局';
+  const svg='按我改过的标题给第 2 页画一个 SVG';
+  const plan=selectMethod(copy,routeRequest(copy,undefined,prior))!;
+  assert.equal(routeRequest(copy,undefined,prior).via,'context');
+  assert.equal(routeRequest(svg,undefined,prior).channel,'briefing');
+  assert.equal(routeRequest('按这版方案输出 HTML',undefined,prior).edition,'briefing');
+  assert.equal(routeRequest('将第 2 页改成 HTML 报告',undefined,prior).stage,'draft');
+  assert.equal(routeRequest('只写第二章内容，保留附件和原图',undefined,{stage:'outline',channel:'research'}).stage,'outline');
+  assert.equal(routeRequest('先了解前端框架的历史').stage,'answer');
+  assert.equal(methodLabel(plan,svg)?.endsWith('单页 SVG'),true);
+  assert.equal(methodLabel(plan,copy)?.endsWith('逐页文案'),true);
+  assert.match(methodGuidance(plan,copy),/上屏.*图表.*证据.*布局.*不出图/);
+  assert.match(methodGuidance(plan,svg),/文案.*一个 svg 代码块.*viewBox.*5000.*外链/);
+  assert.match(methodGuidance(plan,'按定稿生成每一页的 SVG'),/一次一页/);
+  for(const text of ['第 2 页怎么画 SVG？','参考“请生成第 2 页的 SVG”','只列大纲，不要生成第 2 页 SVG',
+    '先给第 2 页的文案，不要生成 SVG','写脚本生成第 2 页 SVG','生成第 2 页和第 3 页的 SVG','第 2 页 SVG 改成 HTML']){
+    assert.doesNotMatch(methodGuidance(plan,text),/一个 svg 代码块/,text);
+  }
+  assert.doesNotMatch(methodGuidance({...plan,stage:'draft'},svg),/一个 svg 代码块/);
+}
+
 const studyText='将这些资料整理成研究报告';
 const step=(phase?:'revise'|'write')=>studioMethodPlan(undefined,studyText,{
   mode:'note',channel:'research',action:'study',studyPhase:phase,lens:'benchmark'});

@@ -121,6 +121,15 @@ Tailwind emits utility classes in `@layer utilities`, and CSS outside any cascad
 
 聊天交付同样使用这一顺序。先给简明的可比航班卡片，让用户选；选定后展开对应票价档位和预订入口。示例航线只是流程示例。
 
+## QuanDeck 修复后的两步交付
+
+修复或功能调整通过验收后，默认完成以下两步。合并同批任务时先逐项核对范围，保留远端已有改动。用户指定仅本地、仅讨论或暂缓发布时遵从当次要求。
+
+1. **更新 GitHub。** 依照项目发布检查，将本次改动合入目标分支并推送到 GitHub，回读远端提交号和版本，核对每项修复都已包含。说明是否另行发布了安装包，不能用本地提交代替远端验证。
+2. **更新本机客户端。** 从同一份已验证源码构建签名应用。保留旧版回滚副本和用户数据，确认能安全退出后再替换本机安装。核对已安装版本、签名和启动结果，必要时恢复原运行状态。不强制终止正在进行的工作。
+
+在本机交付记录中分别写明两步的版本、证据和未验证项。任一步受阻时明确告知尚未完成的部分，不将生成安装包视为已经安装。
+
 ## Release platforms
 
 As requested on 2026-11-16, future desktop releases include Apple Silicon Mac (arm64 DMG) and Windows x64 installers only. Do not build or require Intel Mac installers. Historical release artifacts are not removed.

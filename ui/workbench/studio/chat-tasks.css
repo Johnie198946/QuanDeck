@@ -56,7 +56,6 @@
   margin:2px 0 4px;
   font:400 var(--qr-task-body)/1.6 var(--qr-studio-font);color:var(--qr-copy);
 }
-.qd-chat-reply {max-height:min(42dvh,360px);overflow:auto;overscroll-behavior:contain;white-space:normal;padding:4px 2px}
 .qd-chat-task .qd-activity-reply {min-width:0;max-width:100%}
 .qd-chat-task-actions .q-work-progress-trigger[data-from=note] span {display:inline}
 .qd-chat-task-actions .qr-reply-actions {margin-inline-start:auto}

@@ -1,9 +1,10 @@
+import {documentSpans} from './documentText';
 import {noteQuoteLabel} from './noteDispatchPictures';
 
 // Cues are for the writer. Only the short labels are inserted, never sample
 // answers or product claims. The resulting list remains ordinary Markdown.
 export const writingGuides=[
-  {title:'做方案',question:'帮我理清这段方案的目标和限制，指出最影响选择的两个问题。信息不够的地方请直接问我。',fields:[
+  {title:'做方案',question:'先理清方案要解决的问题和论证顺序。每节列一个判断，指出缺哪项证据或配图，先不写正文。',fields:[
     ['背景','谁遇到了什么问题？'],
     ['目标','希望谁做出什么改变？'],
     ['任务','先比较哪些方案，最终要交付什么？'],
@@ -30,26 +31,13 @@ export interface WorkPassage {label:string;start:number;end:number}
 // Computing a full NoteSelection searches the entire note, so defer it until
 // the user chooses a paragraph.
 export function workPassages(body:string):WorkPassage[]{
-  const passages:WorkPassage[]=[];
-  let offset=0,start=-1,fenced=false;
-  function finish(){
-    if(start<0)return;
-    const raw=body.slice(start,offset);
-    const text=raw.trim();
-    const first=start+raw.indexOf(text);
-    const label=noteQuoteLabel(text).replace(/\s+/g,' ').trim();
-    if(text)passages.push({label:label||'附件段落',start:first,end:first+text.length});
-    start=-1;
-  }
-  for(const line of body.split('\n')){
-    if(fenced){
-      if(/^\s*`{3}\s*$/.test(line))fenced=false;
-    }else if(/^\s*`{3}quandeck\b/.test(line)){
-      finish();fenced=true;
-    }else if(!line.trim()||line.includes('`quandeck-idea:'))finish();
-    else if(start<0)start=offset;
-    offset+=line.length+1;
-  }
-  finish();
-  return passages;
+  return documentSpans(body).flatMap(span=>{
+    if(span.card||span.code)return [];
+    const text=body.slice(span.start,span.end).replace(/^.*\x60quandeck-idea:.*$/gm,line=>' '.repeat(line.length));
+    return [...text.matchAll(/^[^\n]*\S[^\n]*(?:\n(?![ \t\r]*\n)[^\n]+)*/gm)].map(match=>{
+      const value=match[0].trim();
+      const start=span.start+match.index+match[0].indexOf(value);
+      return {start,end:start+value.length,label:noteQuoteLabel(value).replace(/\s+/g,' ').trim()||'附件段落'};
+    });
+  });
 }

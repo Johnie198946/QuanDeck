@@ -75,28 +75,6 @@ function changePlan(snapshot: Snapshot, input: DeliveryChangeInput): GoalPlanVer
     slots: [],
   };
 }
-/** Creates a delivery definition only; it never approves a direction or starts execution. */
-export function ensureTaskDeliveryPlan(
-  snapshot: Snapshot,
-  taskId: string,
-  workItemId?: string,
-): string {
-  const planId = `delivery:${workItemId ? `${taskId}::${workItemId}` : taskId}`;
-  const plan = changePlan(snapshot, {
-    planId,
-    taskId,
-    workItemId,
-    expectedVersion: 0,
-    idempotencyKey: "definition",
-    reason: "定义任务交付",
-    operations: [],
-  });
-  if (!plan) failure("NOT_FOUND", "任务不存在");
-  const c = snapshot.collaboration!;
-  c.goalPlans ??= {};
-  c.goalPlans[planId] ??= [plan];
-  return planId;
-}
 function preview(snapshot: Snapshot, input: DeliveryChangeInput): DeliveryChangeResult {
   const c = snapshot.collaboration,
     plan = changePlan(snapshot, input);

@@ -1,6 +1,7 @@
 import {agendaStatus} from '../agendaSchedule';
 import {explicitTasks} from '../noteTaskIdentity';
 export {explicitTasks};
+import {isCommentReceipt,projectNoteReceipts} from '../noteReceipts';
 import type {KnowledgeNote} from '../knowledgeNotes';
 import type {Snapshot,Task} from '../types';
 import {scopeKey,taskKey,type WorkScope} from '../workNote';
@@ -30,10 +31,18 @@ export function scheduleNotes(notes:KnowledgeNote[],row:Occurrence){
     n.relatedWork?.some(link=>link.kind==='schedule'&&connectionId(link)===key));
 }
 
-export function taskNotes(notes:KnowledgeNote[],project:string,task:Task){
-  const sources=new Set(task.inputs?.map(input=>input.noteSource?.noteId));
-  return notes.filter(n=>!n.archivedAt&&(sources.has(n.id)||n.relatedWork?.some(r=>r.kind==='task'&&r.project===project&&r.task===task.id)||
-    (explicitTasks(n,project).has(task.id)&&(!n.studio?.work?.owner?.sub||task.subprojectId===n.studio.work.owner.sub))));
+export function taskNotes(notes:KnowledgeNote[],snapshot:Snapshot,task:Task){
+  const project=snapshot.project.id;
+  const receipts=projectNoteReceipts([snapshot],notes);
+  return notes.flatMap(n=>{
+    if(n.archivedAt)return [];
+    const anchors=receipts.get(n.id)?.filter(a=>a.sources?.some(r=>r.taskId===task.id));
+    const sub=n.studio?.work?.owner?.sub;
+    if(!anchors?.length&&!(sub&&sub!==task.subprojectId?n.relatedWork?.some(r=>r.kind==='task'&&r.project===project&&r.task===task.id):
+      explicitTasks(n,project).has(task.id)))return [];
+    const results=anchors?.flatMap(a=>a.receipts.filter(r=>r.taskId===task.id&&!r.itemId&&!r.silent&&!r.replyTurn?.discarded&&isCommentReceipt(r)))??[];
+    return [{id:n.id,title:n.title,results}];
+  }).sort((a,b)=>Number(!!b.results.length)-Number(!!a.results.length));
 }
 
 export type NoteDestination=

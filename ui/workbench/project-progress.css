@@ -160,7 +160,6 @@ dialog.q-work-progress-dialog::backdrop {background:rgb(0 0 0 / 47%)}
 .q-progress-welcome p{font-size:14px;color:var(--muted);line-height:1.65}
 .q-progress-body>.q-progress-tabs{margin-top:16px;flex:none}
 .qh-task-activity summary{cursor:pointer;font-size:13px;color:var(--qr-muted);padding:6px 0}
-.qh-reading-tools>.qd-link-summary{width:100%;margin-bottom:5px}
 .q-progress-project:has(.q-by-slot) .q-progress-overview{padding-bottom:14px}
 .q-progress-body .q-progress-follow{overflow-wrap:anywhere}
 @media(max-width:1020px) {

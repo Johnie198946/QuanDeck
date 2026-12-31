@@ -1032,12 +1032,16 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     for (const task of Object.values(draft.tasks)) {
       const record = draft.collaboration?.tasks[task.id];
       const plans = roots.get(task.id) ?? [];
-      let bound = plans.find(plan=>plan.id===task.schedulePlanId);
-      if (!bound && (task.schedulePlanId || task.owner==='agent' || record?.owner==='agent' || task.inputs?.some(input=>input.noteSource))) {
-        bound=plans.find(plan=>!plan.cancelled) ?? plans[0];
-        if (bound) {task.schedulePlanId=bound.id;changed=true;}
-      }
+      const assigned=task.owner==='agent'||record?.owner==='agent'||task.inputs?.some(input=>input.noteSource);
+      const closed=task.manualClosure||task.completion||record?.archived||record?.status==='cancelled'||record?.status==='done';
+      const automatic=!closed&&(assigned||task.splitApproval||task.personalChecklist||
+        task.sessionIds.some(id=>draft.sessions[id]?.runtime?.purpose==='execution'&&!draft.sessions[id]?.linkedAsHistory));
+      const bound=plans.find(plan=>plan.id===task.schedulePlanId)??
+        (task.schedulePlanId||assigned||automatic?plans.find(p=>!p.cancelled)??plans[0]:undefined);
+      const ref=task.inputs?.find(input=>input.noteSource?.todoId)?.noteSource;
+      const priorReminder=()=>ref?.todoId&&historic?historic().get('note:'+ref.noteId+':'+ref.todoId):undefined;
       if (bound) {
+        if(task.schedulePlanId!==bound.id){task.schedulePlanId=bound.id;changed=true;}
         if (bound.cancelled) continue;
         const oldTitle = previous?.tasks[task.id]?.title;
         if (oldTitle && oldTitle!==task.title && bound.title===oldTitle) { bound.title=task.title; changed=true; }
@@ -1049,9 +1053,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
           bound.timing='immediate';bound.minutes=0;changed=true;
         }
         if (bound.timing==='immediate') {
-          const source=task.inputs?.find(input=>input.noteSource?.todoId)?.noteSource;
-          const old=(!bound.reminder || bound.reminder.source==='default') && source?.todoId && historic ? historic().get('note:'+source.noteId+':'+source.todoId) : undefined;
-          const next=taskReminder(draft,task,bound,old);
+          const next=taskReminder(draft,task,bound,!bound.reminder||bound.reminder.source==='default'?priorReminder():undefined);
           if (!next && bound.reminder) {
             delete bound.reminder; changed=true;
           } else if (next && (bound.reminder?.at!==next.at || bound.reminder?.source!==next.source || bound.reminder?.sourceKey!==next.sourceKey)) {
@@ -1060,25 +1062,16 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
         }
         continue;
       }
-      if (task.manualClosure || task.completion || record?.archived || record?.status === 'cancelled' || record?.status === 'done') continue;
-      // A confirmed responsibility without a date is not an appointment.
-      // A later explicit deadline or execution still uses the normal calendar.
-      if (task.workIntake && !task.due && !draft.projectPlanning?.tasks[task.id]?.end &&
-          !task.sessionIds.length && !task.scheduleDispatch && !task.firstExecutionAt) continue;
-      if (!task.splitApproval && !task.personalChecklist && task.owner !== 'agent' && record?.owner !== 'agent' && !task.inputs?.some(input=>input.noteSource) &&
-          !task.sessionIds.some(id=>draft.sessions[id]?.runtime?.purpose==='execution' && !draft.sessions[id]?.linkedAsHistory)) continue;
-      const prior=plans.find(plan=>!plan.cancelled) ?? plans.find(plan=>plan.cancelled);
-      if (prior) task.schedulePlanId=prior.id;
-      else {
-        let created=Date.parse(task.createdAt);
-        if (!Number.isFinite(created)) {
-          try { created=Date.parse(instant(task.createdAt,previous?.date ?? draft.date,zone)); }
-          catch { continue; }
-        }
-        const ref=task.inputs?.find(input=>input.noteSource?.todoId)?.noteSource;
-        const source=ref?.todoId && historic ? historic().get('note:'+ref.noteId+':'+ref.todoId) : undefined;
-        SampleWorkdeckDataSource.makeTaskSchedule(draft,task,created,undefined,source);
+      if (!automatic) continue;
+      // Starting a follow-up does not reserve another time slot. Keep explicit dates and existing plans.
+      if (!task.due && !draft.projectPlanning?.tasks[task.id]?.end &&
+          (task.followUp || task.workIntake && !task.sessionIds.length && !task.scheduleDispatch && !task.firstExecutionAt)) continue;
+      let created=Date.parse(task.createdAt);
+      if (!Number.isFinite(created)) {
+        try { created=Date.parse(instant(task.createdAt,previous?.date ?? draft.date,zone)); }
+        catch { continue; }
       }
+      SampleWorkdeckDataSource.makeTaskSchedule(draft,task,created,undefined,priorReminder());
       changed=true;
     }
     return changed;

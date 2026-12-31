@@ -50,7 +50,7 @@ import './project-space-collection.css';
 
 const dateLabel=new Intl.DateTimeFormat('zh-CN',{month:'short',day:'numeric'});
 const formatDate=(at:string)=>Number.isFinite(Date.parse(at))?dateLabel.format(new Date(at)):'';
-export type OpenCollectionNote=(id:string|{noteId:string;progressId:string},todoId?:string,lineIndex?:number,quote?:string,selection?:NoteSelection,answerId?:string,tripSources?:boolean)=>void;
+export type OpenCollectionNote=(id:string|{noteId:string;progressId?:string;workId?:string},todoId?:string,lineIndex?:number,quote?:string,selection?:NoteSelection,answerId?:string,tripSources?:boolean)=>void;
 
 function ReferenceInTrip({library,snapshot,items,open,fileId,compact}:{library:KnowledgeLibrary;snapshot:Snapshot;
   items:ProjectCollectionItem[];open:OpenCollectionNote;fileId?:string;compact?:boolean}){

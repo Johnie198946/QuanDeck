@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useState,type ReactNode} from 'react';
 import type {agendaEntryResults} from '../../data/agendaEntryResults';
 import {Icon} from '../ui/Icon';
 import {AgendaResultPreview} from './AgendaResultPreview';
@@ -23,15 +23,21 @@ export function AgendaQuote({title, quote, selection, onOpen}: {title:string; qu
   </details>{onOpen && <button type="button" title={'打开笔记「'+title+'」'} onClick={onOpen}>回到笔记<Icon name="arrow-right" size={13}/></button>}</div>;
 }
 
-export function AgendaReplies({replies,reply}: Pick<ReturnType<typeof agendaEntryResults>, 'replies'> & {reply?:RelayReply}) {
+export function AgendaReplies({replies,reply,write}: Pick<ReturnType<typeof agendaEntryResults>, 'replies'> & {reply?:RelayReply;write?:ReactNode}) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [latest, ...earlier] = replies;
   if (!latest) return null;
   const {project,receipt}=latest;
-  return <section className="qh-reading-replies" aria-label="任务结果">
+  return <section className="qh-reading-replies" data-long={receipt.text.length>300||undefined} aria-label="任务结果">
     <div className="qh-reading-caption">
-      <strong>{receipt.kind === '成果' ? '成果' : '任务回复'}</strong><ReplyStamp at={receipt.at}/>
-      {reply && <TaskReplyActions project={project} taskId={receipt.taskId} itemId={receipt.itemId} reply={reply} surface="agenda"/>}
+      <div className="qa-reply-label">
+        <strong>{receipt.kind==='成果'?'成果':'任务回复'}</strong><ReplyStamp at={receipt.at}/>
+        {reply?.confirmed&&<small>已确认</small>}
+      </div>
+      <div className="qa-reply-controls">
+        {write}
+        {reply&&<TaskReplyActions project={project} taskId={receipt.taskId} itemId={receipt.itemId} reply={reply} surface="agenda" confirmOnly/>}
+      </div>
     </div>
     <AgendaResultPreview key={latest.receipt.id} result={latest}/>
     {earlier.length > 0 && <details className="qh-reading-disclosure" onToggle={e=>{

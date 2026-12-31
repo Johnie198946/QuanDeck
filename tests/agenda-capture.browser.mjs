@@ -2,10 +2,9 @@ import assert from 'node:assert/strict';
 import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
 import {pickWorkLink} from './fixtures/pick-work-link.mjs';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
-const page=await browser.newPage({viewport:{width:1440,height:872},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:'reduce'});
+await withIsolatedPage({viewport:{width:1440,height:872},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:'reduce'},async page=>{
 const errors=[],key='quandeck.personal-knowledge.v1';
 page.setDefaultTimeout(10000);
 page.on('pageerror',e=>errors.push(e.message));
@@ -245,6 +244,7 @@ try{
   const passage='青穗工坊把新的灯笼送到了。';
   await para.fill(passage);
   await para.press('ControlOrMeta+a');
+  await button('更多选段操作').click();
   await button('记进展').click();
   const selection=dialog('将选段记为进展');
   assert.equal(await selection.getByLabel('进展内容').isEditable(),false);
@@ -327,4 +327,5 @@ try{
 } catch(e) {
   await shot('error');
   console.error((await page.locator('body').innerText()).slice(0,850));throw e;
-} finally {await browser.close()}
+}
+});

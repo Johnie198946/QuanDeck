@@ -1,15 +1,17 @@
-import { needsSplitReview } from './splitReview';
+import {noteTaskOrigins} from './noteTaskIdentity';
+import {taskExecutionTurns} from './ledgerMappings';
+import {parallelMergeSession} from './parallelTask';
 import { deliveryPresentation, deliverySlotEntry } from './deliveryPresentation';
 import { automaticReceiptRepair } from './automaticReceiptRepair';
-import { intakeInputId,legacyNoteSources, type NoteSourceRef } from './noteTaskSource';
+import { intakeInputId,legacyNoteSources } from './noteTaskSource';
 import { locateSelection, makeSelection, type KnowledgeNote, type NoteSelection } from './knowledgeNotes';
 import { todoLineText } from './noteTodos';
 import { selectProductAttention } from './productAttention';
 import { taskDisplayTitle } from './taskDisplayTitle';
 import type { PresentedResult } from './resultPresentation';
-import { currentRelayReply, matchesRelayReply, relayReplyRound, replyIncludesNoteInput, type RelayReplyRef } from './relayReply';
+import { currentRelayReply, matchesRelayReply, replyIncludesNoteInput, type RelayReplyRef } from './relayReply';
 import { taskKey } from './collaboration';
-import type { Session, Snapshot } from './types';
+import type { Task, Snapshot } from './types';
 
 import {noteTravelReplyFields, type NoteTravelReplyFields} from './noteTravelContext';
 
@@ -65,30 +67,35 @@ export function noteReplyStatus(row:NoteReceipt, current:ReturnType<typeof confi
   return current ? '待确认' : '历史回复';
 }
 
-// Only project a finished public reply back onto the note input sent in that run.
-export function sourceReplies(snapshot: Snapshot, session: Session, taskId: string, inputId: string, confirmations?: ReadonlySet<string>): NoteReceipt[] {
-  if (session.taskId !== taskId || session.linkedAsHistory) return [];
-  const currentFinal = relayReplyRound(session)?.id;
-  const discarded = snapshot.tasks[taskId]?.manualClosure?.discardedReply;
-  return [session, ...(session.previousTurns ?? [])].flatMap(turn => {
-    const runtime = turn.runtime;
-    if (!runtime?.relay || runtime.purpose !== 'execution' || runtime.workItemId ||
-        runtime.projectId !== snapshot.project.id || runtime.taskId !== taskId || turn.dispatchPhase !== 'acknowledged') return [];
-    const finalId = turn === session ? currentFinal : !runtime.request && runtime.finalReplyId;
-    // Scope historical public replies to the original run and note input.
-    return session.rounds.flatMap(reply => {
-      const confirmed = !!runtime.runId && !!confirmations?.has(JSON.stringify([session.id,runtime.runId,reply.id]));
-      if ((!confirmed && reply.id !== finalId && !runtime.publicReplyIds?.includes(reply.id)) || !reply.reply.trim() || !replyIncludesNoteInput(runtime,inputId,reply.at)) return [];
-      return [{
-        ...(runtime.runId && {replyTurn:{sessionId:session.id,runId:runtime.runId,roundId:reply.id,confirmed:confirmed || runtime.confirmedReplyId===reply.id,
-          ...(discarded?.sessionId===session.id && discarded.runId===runtime.runId && discarded.roundId===reply.id && {discarded:true})}}),
-        ...noteTravelReplyFields(snapshot.tasks[taskId],session,runtime,reply),
-        kind:'回复' as const, id:JSON.stringify([snapshot.project.id,taskId,'reply',session.id,reply.id]),
-        title:taskDisplayTitle(snapshot.tasks[taskId], []), text:reply.reply, at:reply.at,
-        projectId:snapshot.project.id, projectName:snapshot.project.name, taskId,
-      }];
+// Use the same verified public turns as the task drawer and ledger. Group once
+// per snapshot. A direct assignment still has to prove which input was sent.
+export function sourceReplies(snapshot:Snapshot) {
+  type Turn=ReturnType<typeof taskExecutionTurns> extends Generator<infer T>?T:never;
+  const byTask=new Map<string,Turn[]>();
+  for(const turn of taskExecutionTurns(snapshot)){
+    if(turn.rt.workItemId)continue;
+    const turns=byTask.get(turn.key)??[];
+    turns.push(turn);
+    byTask.set(turn.key,turns);
+  }
+  const {id:projectId,name:projectName}=snapshot.project;
+  return (task:Task,inputId:string|undefined)=>{
+    const taskId=task.id,discarded=task.manualClosure?.discardedReply;
+    const turns=(inputId||task.followUp?byTask.get(taskId):undefined)??[];
+    const acknowledged=!!inputId&&turns.some(({rt})=>rt.taskInputIds?.includes(inputId)||rt.controlDeliveries?.['input:'+inputId]?.status==='sent');
+    const receipts:NoteReceipt[]=turns.flatMap(({session,rt,runId,replies})=>{
+      if(task.parallel&&parallelMergeSession(snapshot,task)!==session)return [];
+      return replies.flatMap(({round,confirmed})=>{
+        if(inputId&&!replyIncludesNoteInput(rt,inputId,round.at))return [];
+        const ref={sessionId:session.id,runId,roundId:round.id};
+        return [{replyTurn:{...ref,confirmed,...(discarded?.sessionId===session.id&&discarded.runId===runId&&discarded.roundId===round.id&&{discarded:true})},
+          ...noteTravelReplyFields(task,session,rt,round),kind:'回复' as const,
+          id:JSON.stringify([projectId,taskId,'reply',session.id,round.id]),title:taskDisplayTitle(task,[]),
+          text:round.reply,at:round.at,projectId,projectName,taskId}];
+      });
     });
-  });
+    return {acknowledged,receipts};
+  };
 }
 
 /** Notes keep anchors and read acknowledgements. The project owns the authoritative result. */
@@ -100,33 +107,28 @@ export function projectNoteActivity(projects: Snapshot[], notes: KnowledgeNote[]
   for (const snapshot of projects) {
     const projectId = snapshot.project.id, projectName = snapshot.project.name;
     if (!projectId || snapshot.project.deletedAt) continue;
-    const confirmedReplies = new Map<string, Set<string>>();
-    for (const event of snapshot.collaboration?.events ?? []) {
-      if (event.type !== 'relay_reply_confirmed' || !event.taskKey) continue;
-      const confirmations = confirmedReplies.get(event.taskKey) ?? new Set<string>();
-      confirmations.add(event.detail);
-      confirmedReplies.set(event.taskKey, confirmations);
-    }
+    const replies=sourceReplies(snapshot);
     const sources = new Map<string, ReceiptAnchor[]>();
     const byAnchor = new Map<string, ReceiptAnchor>();
     for (const task of Object.values(snapshot.tasks)) {
-      if (needsSplitReview(snapshot, task)) continue;
       const archived=snapshot.collaboration?.tasks[task.id]?.archived;
       const noteIds = new Set<string>();
-      for (const input of task.inputs ?? []) {
-        const ref: NoteSourceRef | undefined = input.noteSource ?? legacy.get(input.id);
-        if (!ref || !known.has(ref.noteId)) continue;
+      const origins=noteTaskOrigins(snapshot,task,legacy);
+      for (const {input,ref,inherited,whole} of origins) {
+        const note=known.get(ref.noteId);
+        if(!note)continue;
+        const owner=note.studio?.work?.owner;
+        if(inherited&&(note.archivedAt||owner&&(owner.project!==projectId||owner.sub&&owner.sub!==task.subprojectId)))continue;
         noteIds.add(ref.noteId);
         const quote = ref.selection?.quote || input.text.replace(/^来自笔记《[^\n]*》\n/,'');
-        const arrangement=!!ref.prepared||!!task.workIntake&&input.id===intakeInputId(task.workIntake);
-        const key = JSON.stringify([projectId, ref.noteId, arrangement?input.id:ref.selection ?? (ref.todoId?['todo',ref.todoId]:ref.lineIndex), quote]);
+        const arrangement=whole||!!ref.prepared||!!task.workIntake&&input.id===intakeInputId(task.workIntake);
+        const key = JSON.stringify([projectId, ref.noteId, arrangement?(inherited?task.id:input.id):ref.selection ?? (ref.todoId?['todo',ref.todoId]:ref.lineIndex), quote]);
         let anchor = byAnchor.get(key);
         if (!anchor) {
           // A schedule owns an explicit todo ID. Re-anchor a repeated line
           // only while the current todo, text and saved body still agree.
           let selection=ref.selection,lineIndex=ref.lineIndex;
           if(ref.todoId&&!selection&&!arrangement){
-            const note=known.get(ref.noteId)!;
             const todo=note.todos?.find(t=>t.id===ref.todoId&&!t.follows);
             if(todo&&todo.text===quote){
               const lines=note.body.split('\n');
@@ -141,21 +143,9 @@ export function projectNoteActivity(projects: Snapshot[], notes: KnowledgeNote[]
           anchor = { key, ...arrangement&&{arrangement}, ...ref.prepared&&{prepared:ref.prepared}, noteId:ref.noteId, lineIndex, selection, quote, receipts:[] };
           byAnchor.set(key, anchor);
         }
-        const acknowledged = task.sessionIds.some(id=>{
-          const session=snapshot.sessions[id];
-          return session && session.taskId === task.id && !session.linkedAsHistory && [...(session.previousTurns??[]),session].some(turn=>{
-            const run=turn.runtime;
-            return run?.purpose==='execution' && run.projectId===projectId && run.taskId===task.id && !run.workItemId &&
-              (turn.dispatchPhase==='acknowledged' && run.taskInputIds?.includes(input.id) ||
-                run.controlDeliveries?.['input:'+input.id]?.status==='sent');
-          });
-        });
-        for (const sessionId of task.sessionIds) {
-          const session = snapshot.sessions[sessionId];
-          if (!session) continue;
-          for (const reply of sourceReplies(snapshot, session, task.id, input.id, confirmedReplies.get(task.id))) {
-            if (!anchor.receipts.some(row => row.id === reply.id)) anchor.receipts.push(reply);
-          }
+        const {acknowledged,receipts}=replies(task,inherited?undefined:input.id);
+        for (const reply of receipts) {
+          if (!anchor.receipts.some(row => row.id === reply.id)) anchor.receipts.push(reply);
         }
         if(archived)continue;
         if(acknowledged) anchor.acknowledged={projectId,taskId:task.id};

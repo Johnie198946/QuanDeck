@@ -39,7 +39,7 @@ export function clearProgressDraft(key: string, id: string) {
   if (progressDraft(key)?.id === id) localStorage.removeItem(draftKey(key));
 }
 
-export function ScheduleProgressLog({ startWriting=false,entryKey,sourceNote,resolveNote,openNote, experienceSource, date, records = [], submit, dueAt, deadline = dueAt, done, renderResult, completedAction, markComplete }: {
+export function ScheduleProgressLog({ startWriting=false,entryKey,sourceNote,resolveNote,openNote, experienceSource, date, records = [], submit, dueAt, deadline = dueAt, done, taskAction, completedAction, markComplete, renderReading, writingInReply }: {
   startWriting?:boolean;
   sourceNote?:KnowledgeNote;
   resolveNote?:(id:string)=>KnowledgeNote|undefined;openNote?:(noteId:string,progressId:string)=>void;
@@ -48,7 +48,9 @@ export function ScheduleProgressLog({ startWriting=false,entryKey,sourceNote,res
   dueAt: number; deadline?: number; done: boolean;
   completedAction?: ReactNode;
   markComplete?: ReactNode;
-  renderResult?: (close: () => void, finish: () => void) => ReactNode;
+  taskAction?:ReactNode;
+  renderReading?:(write?:ReactNode)=>ReactNode;
+  writingInReply?:boolean;
   submit: (id: string, text: string, move?: ProgressMove) => Promise<void>;
 }) {
   const formId = useId(), historyId = useId();
@@ -76,7 +78,6 @@ export function ScheduleProgressLog({ startWriting=false,entryKey,sourceNote,res
   const personal=records.filter(row=>!row.source || row.source==='reply');
   const activity=records.filter(row=>!!row.source && row.source!=='reply');
   const latest=personal.at(-1),lastManual=personal.filter(row=>!row.source).at(-1);
-  const [closing,setClosing] = useState(false);
   const [changedAt,setChangedAt] = useState(() => new Date(initial?.writtenAt ?? Date.now()));
   const [override,setOverride] = useState<string | undefined>(initial?.override);
   const [planning,setPlanning] = useState<{request:{id:string; dueAt:string; expectedAt:number}; previous:ScheduleProgress; kind:'move'|'correct'; clarification?: Clarification}>();
@@ -85,11 +86,8 @@ export function ScheduleProgressLog({ startWriting=false,entryKey,sourceNote,res
   const unclear = intent.kind === 'clarify';
   const needsChoice = unclear && !override;
   const moving = override === 'skip' || done ? undefined : override || proposed;
-  function hideResult() {
-    setClosing(false);
-  }
   function finish() {
-    hideResult(); setText(''); setOverride(undefined); setEditing(false); requestId.current = undefined;
+    setText(''); setOverride(undefined); setEditing(false); requestId.current = undefined;
   }
 
   function chooseTime(value?: string) {
@@ -154,27 +152,27 @@ export function ScheduleProgressLog({ startWriting=false,entryKey,sourceNote,res
     }}><Icon name="calendar" size={12}/>应用改期</button>;
   }
 
+  const write=!done&&<button type="button" className="qa-write" hidden={editing} ref={trigger} aria-controls={formId} aria-expanded={editing} onClick={() => { setPlanning(undefined); if(!editing)setHistory(true); setEditing(!editing);  }}>
+        <Icon name="pencil" size={12}/>{'写进展'}
+      </button>;
   return <div className="qh-log">
     <div className="qh-log-actions">
-      {done ? completedAction : <button type="button" className="qa-write" hidden={editing} ref={trigger} aria-controls={formId} aria-expanded={editing} onClick={() => { setPlanning(undefined); if(!editing)setHistory(true); setEditing(!editing);  }}>
-        <Icon name="pencil" size={12}/>{'写进展'}
-      </button>}
+      {!editing && taskAction}
+      {done?completedAction:!writingInReply&&write}
       {receipt && <ExperienceSavedNotice key={receipt.id} receiptId={receipt.id} label={receipt.label} dismiss={()=>setReceipt(undefined)}/>}
       {retry && <button type="button" onClick={()=>void remember(retry.id,retry.text)}>进展已保存 · 重试记录经验</button>}
-      <div className="qh-log-more">
-        {markComplete}
-      </div>
+      {markComplete&&<div className="qh-log-more">{markComplete}</div>}
     </div>
-    {editing && <><ProgressEditor id={formId} autoFocus={!initial} label="进展内容"
+    {editing && <ProgressEditor id={formId} autoFocus={!initial} label="进展内容"
       placeholder="写下做到哪了，或下一步要做什么…" value={text} change={change} save={()=>void save(false)}
-      busy={busy} disabled={needsChoice||closing}
-      submit={closing?'':busy?'保存中…':needsChoice?'请选择时间':moving?'保存进展并改期':'保存进展'}
+      busy={busy} disabled={needsChoice}
+      submit={busy?'保存中…':needsChoice?'请选择时间':moving?'保存进展并改期':'保存进展'}
       actions={<>
-        <button type="button" disabled={busy} onClick={()=>{setPlanning(undefined);setEditing(false);setClosing(false);
+        <button type="button" disabled={busy} onClick={()=>{setPlanning(undefined);setEditing(false);
           requestAnimationFrame(()=>trigger.current?.focus());}}>收起</button>
-        {!closing && !done && text.trim() && !proposed && !moving && !unclear &&
+        {!done && text.trim() && !proposed && !moving && !unclear &&
           <button type="button" onClick={() => chooseTime(new Date(Math.max(dueAt,Date.now()+3600_000)).toISOString())}>调整时间</button>}</>}>
-      {!closing && (proposed || moving || unclear) && <div className="qh-reschedule-preview">
+      {(proposed || moving || unclear) && <div className="qh-reschedule-preview">
         {unclear ? <TimeChoices intent={intent} selected={moving} choose={chooseTime}/>
           : <label><input type="checkbox" checked={!!moving} onChange={e => chooseTime(e.target.checked ? proposed ?? new Date(deadline).toISOString() : 'skip')}/>更新本条日程</label>}
         {(moving || unclear) && <label>{unclear ? '自选时间' : '新截止'}
@@ -187,7 +185,7 @@ export function ScheduleProgressLog({ startWriting=false,entryKey,sourceNote,res
         {unclear && <button type="button" aria-pressed={override === 'skip'} onClick={()=>chooseTime('skip')}>仅记进展</button>}
         {!moving && override === 'skip' && <span>保留原时间</span>}
       </div>}
-    </ProgressEditor>{closing && renderResult?.(hideResult,finish)}</>}
+    </ProgressEditor>}
     {planning && <form className="qh-follow-preview" aria-label={planning.kind === 'correct' ? '纠正已保存时间' : '确认改期'} onSubmit={event => { event.preventDefault(); void save(true); }}>
       {planning.clarification && <TimeChoices intent={planning.clarification} selected={planning.request.dueAt}
         choose={dueAt=>setPlanning({...planning,request:{...planning.request,dueAt}})}/>}
@@ -204,11 +202,12 @@ export function ScheduleProgressLog({ startWriting=false,entryKey,sourceNote,res
         <button type="submit" disabled={busy || !planning.request.dueAt || (planning.kind === 'correct' && Date.parse(planning.request.dueAt) === deadline)}>{planning.kind === 'correct' ? '保存更正' : '确认改期'}</button></div>
     </form>}
     {error && <small role="alert">{error}</small>}
+    {renderReading?.(writingInReply?write:undefined)}
     {latest && <section className="q-work-progress-history">
       <div className="q-progress-tabs">
         <span>本次进展</span>
-        <button type="button" aria-label={'全部 '+personal.length+' 条'} aria-controls={historyId} aria-expanded={history}
-          onClick={()=>setHistory(!history)}>全部 {personal.length} 条 <Icon name="chevron-down" size={12}/></button>
+        {personal.length>1&&<button type="button" aria-label={'全部 '+personal.length+' 条'} aria-controls={historyId} aria-expanded={history}
+          onClick={()=>setHistory(!history)}>全部 {personal.length} 条 <Icon name="chevron-down" size={12}/></button>}
       </div>
       <ol id={historyId} aria-label="进展记录">{(history?[...personal].reverse():[latest]).map(record =>
         <ProgressEvent key={record.id} at={record.at} text={record.text}

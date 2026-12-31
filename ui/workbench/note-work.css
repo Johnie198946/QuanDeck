@@ -224,12 +224,7 @@ html[data-workbench=desktop] .qd-product-shell .qn-work-passages .qpc-chat .qpc-
 .qn-work-project>.qn-work-row:not([data-work-current]):is(:hover,[data-expanded],[data-recent]) {
   border-color:color-mix(in srgb,var(--qr-muted) 34%,var(--qr-surface));
 }
-.qn-work-project>.qn-work-row[data-picked]:not([data-work-current]) {
-  border-color:var(--qd-blue-mist);background:var(--qd-blue-wash);
-}
 .qn-work-project .qn-work-line {align-items:flex-start;gap:6px}
-.qn-result-check {position:relative;flex:none;margin-right:4px;cursor:pointer}
-.qn-result-check:has(input:disabled) {opacity:.45;cursor:default}
 .qn-work-project .qn-work-line>:is(.qn-work-more,.qn-work-zoom) {
   display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:7px;
   margin:-2px -3px 0 0;color:var(--qr-muted);
@@ -248,24 +243,9 @@ html[data-workbench=desktop] .qd-product-shell .qn-work-passages .qpc-chat .qpc-
 .qn-work-project .qn-work-unread {
   position:absolute;top:9px;left:-9px;width:5px;height:5px;border-radius:50%;background:var(--qd-blue);
 }
-.qn-work-project .qn-work-status {align-items:center;flex:none;white-space:nowrap;font-weight:480;line-height:23px}
+.qn-work-project .qn-work-status {display:inline-flex;vertical-align:middle;margin-right:8px;white-space:nowrap;line-height:1.5}
 .qn-work-project .qn-work-row[data-state=done] .qn-work-status {color:var(--qr-success)}
-.qn-work-quick,.qn-work-pick {display:flex;align-items:center;gap:8px;min-width:0}
-.qn-work-quick {margin-top:14px;font-size:13px;color:var(--qr-muted)}
-.qn-work-quick .qn-work-status {margin-right:auto}
-.qn-work-project .qn-work-read,.qn-work-project .qn-work-excerpt {
-  display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;
-  min-height:33px;padding:5px 9px;font-size:13px;font-weight:540;border-radius:8px;
-}
-.qn-work-project .qn-work-excerpt {
-  gap:7px;background:var(--qr-copy);color:var(--qr-surface);font-weight:590;padding-inline:12px;
-}
-.qn-work-project .qn-work-excerpt:enabled:hover {background:var(--qr-ink)}
-.qn-work-project .qn-work-excerpt:disabled {opacity:.42;cursor:default}
-.qn-work-quick .qn-work-read {color:var(--qr-muted)}
-.qn-work-quick .qn-work-read:hover {color:var(--qr-copy);background:var(--qr-subtle)}
 .qn-work-files {display:grid;gap:4px;min-width:0;margin-top:9px}
-.qn-work-project[data-selecting] .qn-work-row:has(.qn-result-check) .qn-work-files {margin-left:28px}
 .qn-work-files>span {display:flex;align-items:center;min-width:0;position:relative;color:var(--qr-copper)}
 .qn-work-files>span>svg {position:absolute;left:0;pointer-events:none}
 .qn-work-files .qd-inline-attachment {min-width:0;flex:1;background:none}
@@ -277,13 +257,6 @@ html[data-workbench=desktop] .qd-product-shell .qn-work-passages .qpc-chat .qpc-
 .qn-work-files .qd-inline-attachment>button:hover {text-decoration:underline;text-underline-offset:3px;background:none}
 .qn-work-files .qd-inline-attachment :is(.qd-inline-attachment-type,button>span:first-child:not(:last-child)){display:none}
 .qn-work-files .qd-inline-attachment>button>span:last-child {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:0;color:inherit}
-.qn-work-pick {
-  position:sticky;bottom:0;z-index:2;justify-content:space-between;margin-top:8px;
-  background:var(--qr-surface);padding:10px 0 5px;border-top:1px solid var(--qr-hairline);
-  color:var(--qr-muted);font-size:13px;font-weight:480;
-}
-.qn-work-pick [role=alert] {font-size:12px;color:var(--qr-danger)}
-.qn-work-pick [role=alert] button {padding:3px 7px;text-decoration:underline}
 .qn-work-project>.qn-work-row[data-work-current] {padding-top:0;border-color:var(--qr-line)}
 .qn-work-project>.qn-work-row[data-work-current]>.qn-work-line {
   align-items:flex-start;gap:4px;padding:13px 0 12px;min-height:0;box-shadow:none;
@@ -312,26 +285,15 @@ html[data-workbench=desktop] .qd-product-shell .qn-work-passages .qpc-chat .qpc-
 @container note-work (max-width:380px) {
   .qn-work-project>.qn-work-row {--row-space:11px}
   .qn-work-project .qn-work-description .qn-work-task {font-size:14px}
-  .qn-work-project .qn-work-quick {gap:3px}
-  .qn-work-project .qn-work-quick>button {padding-inline:6px}
   .qn-work-project .qn-work-status {font-size:11px}
   .qn-work-project .qn-work-line .qn-work-edit .qnr-edit-link {font-size:0;padding-inline:6px;gap:0}
 }
 @container note-work (max-width:325px) {
   .qn-work-project .qn-work-open {flex-wrap:wrap;gap:4px}
   .qn-work-project .qn-work-description {flex-basis:70%}
-  .qn-work-project .qn-work-quick {flex-wrap:wrap}
-  .qn-work-project .qn-work-quick .qn-work-read svg,.qn-work-project .qn-work-quick .qn-work-excerpt svg {display:none}
-  .qn-work-project .qn-work-quick button {font-size:12px}
-  .qn-work-pick .qn-work-excerpt {font-size:12px;padding-inline:8px}
 }
 @media(prefers-reduced-motion:no-preference) {
   html:not([data-motion=reduced]) .qn-work-project>.qn-work-row {transition:border-color .16s,background-color .16s}
-  html:not([data-motion=reduced]) .qn-work-project .qn-work-excerpt {transition:background-color .16s,transform .14s var(--qr-in)}
-  html:not([data-motion=reduced]) .qn-work-project .qn-work-excerpt:active:enabled {transform:scale(.97)}
-  html:not([data-motion=reduced]) .qn-work-project .qn-work-read svg {transition:transform .16s}
-  html:not([data-motion=reduced]) .qn-work-project .qn-work-read:hover svg {transform:translateY(2px)}
-  html:not([data-motion=reduced]) .qn-work-project .qn-work-pick,
   html:not([data-motion=reduced]) .qn-work-project .qn-work-text {animation:qn-reveal-result .2s var(--qr-in)}
 }
 @keyframes qn-reveal-result {from{opacity:0;transform:translateY(5px)}}

@@ -1,11 +1,14 @@
+import {intentText} from './requestRouting';
 import {hashText} from './contentHash';
-import {documentSpans,insertBlockText} from './documentText';
-import type {KnowledgeNote} from './knowledgeNotes';
-import {isCommentReceipt,projectNoteReceipts} from './noteReceipts';
+import {documentSpans,insertBlockText,lineAt,protectRange} from './documentText';
+import {makeSelection,type KnowledgeNote} from './knowledgeNotes';
+import {locateRevisionQuote,planNoteRangeEdit} from './noteRevision';
+import {isCommentReceipt,projectNoteReceipts,type ReceiptAnchor} from './noteReceipts';
 import {noteWorkGroups,receiptMaterial,workDocuments,type WorkText} from './projections/noteWork';
 import type {Snapshot} from './types';
 
-export interface ResultPart {offset:number;text:string}
+type Position={label:string;at:number;quote:string;section?:{name:string;start:number}};
+export interface ResultPart {offset:number;text:string;position?:Position}
 export interface ResultExcerpt {
   item:WorkText;
   parts:ResultPart[];
@@ -86,26 +89,110 @@ export async function verifyResultExcerpts(
       if(parts.some(p=>allowed.get(p.offset)!==p.text))throw Error(stale);
     }
   }
+  return new Map(rows.map(row=>[row.taskId,row.anchor]));
 }
 
-export function planResultAppend(note:KnowledgeNote,projectId:string,cuts:ResultExcerpt[]){
-  const known=new Set(note.projectWritebacks);
-  const keys=new Set<string>(),paragraphs:string[]=[];
+// Positions refer to the exact body in the picker. Ignore headings in code,
+// local editor cards and lookalike paragraphs. Replacement is never implicit.
+export function resultPositions(note:KnowledgeNote,anchor?:ReceiptAnchor){
+  const {body}=note;
+  const positions:Position[]=[{label:'笔记末尾',at:body.length,quote:''}];
+  const headings=documentSpans(body).flatMap(span=>span.code||span.card?[]:
+    [...body.slice(span.start,span.end).matchAll(/^ {0,3}#{1,6}[ \t]+(.+)$/gm)].map(m=>({title:m[1].trim(),at:span.start+m.index})));
+  const titles=new Set<string>();
+  for(const [i,h] of headings.entries()){
+    const at=headings[i+1]?.at;
+    const name=titles.has(h.title)?(i+1)+' · '+h.title:h.title;
+    titles.add(h.title);
+    const section={name:headingName(h.title),start:h.at};
+    if(at===undefined)positions[0].section=section;
+    else positions.push({label:'「'+name+'」末尾',at,quote:'',section});
+  }
+  const source=!anchor?.arrangement&&anchor?.selection;
+  const at=source?locateRevisionQuote(body,source):undefined;
+  if(source&&at!==undefined){
+    const end=at+source.quote.length;
+    try{protectRange(body,{start:at,end});}catch{return positions;}
+    const line=lineAt(body,end).end;
+    if(line<body.length)positions.push({label:'原段之后',at:line,quote:''});
+    const first=body.slice(0,at).split('\n').length-1,last=first+source.quote.split('\n').length-1;
+    if(!/!\[|attachment:|\x60quandeck|^\s*#{1,6}\s|\]\(/m.test(body.slice(lineAt(body,at).start,line))&&
+      !note.todos?.some(todo=>todo.lineIndex>=first&&todo.lineIndex<=last))
+      positions.push({label:'替换原选段',at,quote:source.quote});
+  }
+  return positions;
+}
+
+const headingName=(text:string)=>text.normalize('NFKC').replace(/^(?:第?[一二三四五六七八九十\d]+[章节、. )]+\s*)/u,'').replace(/\s+/g,'').toLowerCase();
+
+// Only prefill the currently opened public reply. A heading can locate an
+// addition, but never authorizes replacing a paragraph by itself.
+export function resultProposal(body:string,title:string,parts:ResultPart[],positions:Position[]){
+  const proposal=new Map<number,number>();
+  const replace=positions.findIndex(p=>p.quote);
+  const revise=replace>=0&&/(?:改写|重写|润色|替换|修订|优化|改成|更新|修改(?!的))/.test(intentText(title))&&
+    !/(?:不改|保留|勿改|不替换|不要|不用|别改|只补|仅补)/.test(title);
+  const heading=(p?:ResultPart)=>p?.text.match(/^#{1,6}\s+(.+)$/)?.[1];
+  let destination=Math.max(0,positions.findIndex(p=>p.label==='原段之后')),canReplace=parts.length===1;
+  for(const [i,part] of parts.entries()){
+    const name=heading(part);
+    if(name){
+      const matches=positions.filter(p=>p.section?.name===headingName(name));
+      const section=matches.length===1?matches[0]:undefined;
+      destination=section?positions.indexOf(section):0;
+      canReplace=!!section&&replace>=0&&section.section!.start<positions[replace].at&&positions[replace].at<section.at;
+      if(section)continue;
+    }
+    if(body.includes(part.text))continue;
+    const rewrite=revise&&canReplace&&(!parts[i+1]||heading(parts[i+1]))&&!/^[#>|~\x60]|^[-*+]\s|^\d+[.)、]/m.test(part.text);
+    proposal.set(part.offset,rewrite?replace:destination);
+    canReplace=false;
+  }
+  return proposal;
+}
+
+// Every position refers to the same original body. Review and commit use this
+// one plan. Apply from right to left so a replacement never moves another cut.
+export function planResultAppend(note:KnowledgeNote,projectId:string,cuts:ResultExcerpt[],anchors?:ReadonlyMap<string,ReceiptAnchor>){
+  const known=new Set(note.projectWritebacks),keys=new Set<string>();
+  const edits=new Map<number,Position & {text:string}>();
   for(const {item,parts} of cuts){
     const version=hashText(JSON.stringify([item.id,item.document?hashText(item.text):undefined]));
-    for(const {offset,text} of parts){
+    const positions=resultPositions(note,item.taskId?anchors?.get(item.taskId):undefined);
+    for(const [i,{offset,text,position=positions[0]}] of parts.entries()){
       if(!text.trim())continue;
+      const {at,quote,label}=position;
+      if(!positions.some(p=>p.at===at&&p.quote===quote&&p.label===label))throw Error('写入位置已变化，请核对后重新选段。');
       const key=JSON.stringify(['excerpt',projectId,item.taskId,item.sourceId,version,offset,hashText(text)]);
-      if(keys.has(key)||known.has(key)&&note.body.includes(text))continue;
+      if(keys.has(key))continue;
+      if(known.has(key)&&note.body.includes(text))throw Error('所选内容已在笔记中，请取消勾选已合并的段落。');
       keys.add(key);
-      paragraphs.push(text);
+      const block=edits.get(at);
+      if(!block)edits.set(at,{at,quote,label,text});
+      else if(block.quote!==quote)throw Error('写入位置重叠，请换一个位置。');
+      else{
+        const previous=parts[i-1];
+        const adjacent=previous&&block.text.endsWith(previous.text)&&item.text.slice(previous.offset,offset)===previous.text+'\n';
+        block.text+=(adjacent&&/^(?:[-*+]|\d+[.)、])\s/.test(text)?'\n':'\n\n')+text;
+      }
     }
   }
-  if(!paragraphs.length)throw Error('所选内容已在笔记中。');
-  const end=note.body.length;
-  const body=insertBlockText(note.body,{start:end,end},paragraphs.join('\n\n')).body.trimEnd();
+  const changes=[...edits.values()].sort((a,b)=>a.at-b.at);
+  let body=note.body,start=0,end=0;
+  for(let i=changes.length-1;i>=0;i--){
+    const {at,quote,text}=changes[i];
+    if(quote){
+      if(at+quote.length>changes[i+1]?.at)throw Error('原选段有重叠，请分开合并。');
+      const change=planNoteRangeEdit(body,at,at+quote.length,text);
+      if(change.ok===false)throw Error(change.message);
+      body=change.body;start=at;end=change.end;
+    }else{
+      const next=insertBlockText(body,{start:at,end:at},text);
+      body=at===body.length?next.body.trimEnd():next.body;
+      start=body.indexOf(text,at);end=start+text.length;
+    }
+  }
+  if(body===note.body)throw Error('所选内容已在笔记中。');
   if(body.length>50_000)throw Error('加入后笔记将超过 5 万字，请少选几段。');
-  // If a paragraph was manually removed, restore it without taking ownership
-  // of the pre-existing marker when the user undoes this particular insertion.
-  return {body,keys:[...keys].filter(key=>!known.has(key))};
+  return {body,changes,added:makeSelection(body,start,end),keys:[...keys].filter(key=>!known.has(key))};
 }

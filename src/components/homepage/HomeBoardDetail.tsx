@@ -33,7 +33,7 @@ import { agendaDisplayAt, boardCardStatus, type BoardCard } from '../../data/pro
 
 export interface BoardNavigation {
   onOpenSchedule?: (key: string, at: number, detail?: boolean) => void;
-  onOpenNote: OpenNoteSource;
+  onOpenNote: import('../../../ui/workbench/ProjectSpaceCollection').OpenCollectionNote;
   onOpenMonitor: (id: string) => void;
   onOpenBoardTask: (projectId: string, taskId: string, itemId?: string, resultId?: string) => void;
   onOpenProject: (projectId: string) => void;

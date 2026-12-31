@@ -2,9 +2,12 @@
 export function menuSpace(anchor:HTMLElement) {
   const viewport=window.visualViewport;
   const edge=6, gap=4;
-  const left=(viewport?.offsetLeft??0)+edge, top=(viewport?.offsetTop??0)+edge;
-  const right=left+(viewport?.width??innerWidth)-2*edge, bottom=top+(viewport?.height??innerHeight)-2*edge;
-  const rect=anchor.getBoundingClientRect();
+  // Viewport coordinates include the window's CSS zoom. Fixed popovers use layout pixels.
+  const zoom=document.documentElement.currentCSSZoom||1;
+  const left=(viewport?.offsetLeft??0)/zoom+edge, top=(viewport?.offsetTop??0)/zoom+edge;
+  const right=left+(viewport?.width??innerWidth)/zoom-2*edge, bottom=top+(viewport?.height??innerHeight)/zoom-2*edge;
+  const box=anchor.getBoundingClientRect();
+  const rect=zoom===1?box:new DOMRect(box.x/zoom,box.y/zoom,box.width/zoom,box.height/zoom);
   return {left,right,top,bottom,rect,gap,
     above:Math.max(0,rect.top-gap-top),
     below:Math.max(0,bottom-rect.bottom-gap)};

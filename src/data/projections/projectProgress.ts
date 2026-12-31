@@ -106,13 +106,7 @@ export function writtenProgress(task:Task):ProgressPoint[]{
 // the exact same visibility boundary and receipt ID across all three reports.
 export function replyProgress(snapshot:Snapshot,legacy?:{has:(id:string)=>boolean},from=-Infinity,until=Infinity){
   const seen=new Set<string>(),points:(ProgressPoint & {task:string})[]=[];
-  const confirmations=new Map<string,Set<string>>();
-  for(const event of snapshot.collaboration?.events??[]){
-    if(event.type!=='relay_reply_confirmed' || !event.taskKey)continue;
-    const ids=confirmations.get(event.taskKey)??new Set<string>();
-    ids.add(event.detail);
-    confirmations.set(event.taskKey,ids);
-  }
+  const replies=sourceReplies(snapshot);
   for(const task of Object.values(snapshot.tasks)){
     if(task.id.startsWith('planning:') || !task.sessionIds?.length)continue;
     const inputs=task.inputs?.filter(input=>input.noteSource || legacy?.has(input.id));
@@ -122,19 +116,14 @@ export function replyProgress(snapshot:Snapshot,legacy?:{has:(id:string)=>boolea
       return origin?.kind==='reply' && at>=from && at<until
         ? [JSON.stringify([origin.sessionId,origin.runId,origin.roundId])] : [];
     }));
-    for(const id of task.sessionIds){
-      const session=snapshot.sessions[id];
-      if(!session || session.taskId!==task.id || session.linkedAsHistory ||
-        !session.rounds.some(round=>{const at=Date.parse(round.at);return at>=from && at<until;}))continue;
-      for(const input of inputs)for(const reply of sourceReplies(snapshot,session,task.id,input.id,confirmations.get(task.id))){
-        const at=Date.parse(reply.at);
-        if(seen.has(reply.id) || !(at>=from && at<until))continue;
-        const ref=reply.replyTurn;
-        if(ref && recorded.has(JSON.stringify([ref.sessionId,ref.runId,ref.roundId])))continue;
-        seen.add(reply.id);
-        points.push({task:task.id,id:reply.id,at:reply.at,text:reply.text,origin:'agent',
-          noteId:input.noteSource?.noteId,runId:reply.replyTurn?.runId});
-      }
+    for(const input of inputs)for(const reply of replies(task,input.id).receipts){
+      const at=Date.parse(reply.at);
+      if(seen.has(reply.id) || !(at>=from && at<until))continue;
+      const ref=reply.replyTurn;
+      if(ref && recorded.has(JSON.stringify([ref.sessionId,ref.runId,ref.roundId])))continue;
+      seen.add(reply.id);
+      points.push({task:task.id,id:reply.id,at:reply.at,text:reply.text,origin:'agent',
+        noteId:input.noteSource?.noteId,runId:reply.replyTurn?.runId});
     }
   }
   return points;

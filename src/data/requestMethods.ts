@@ -1,6 +1,6 @@
 import {asksForPlaces,browseQuery,routeQuery} from '../../desktop/app/travel-query.mjs';
 import {briefingAudiences,briefingSchedule,type BriefingAudience} from './leadershipBriefing';
-import {discussionStage,intentText,leadershipRequest,outlineStage,planningTopic,routeRequest,type DeliveryStage,type RequestRoute} from './requestRouting';
+import {discussionStage,intentText,leadershipRequest,outlineStage,planningTopic,routeRequest,slideContent,type DeliveryStage,type RequestRoute} from './requestRouting';
 import type {AnswerProfile,ChatChannel} from './chat/channels';
 import type {ChatTurn} from './chat/catalog';
 import type {Studio,StudioMode,StudioTurn} from './travelStudio';
@@ -89,7 +89,7 @@ function knownMethod(plan?:MethodPlan):plan is MethodPlan{
   return !!modes&&!!key&&!suffix.length&&Object.prototype.hasOwnProperty.call(modes,key);
 }
 
-export function methodLabel(plan:MethodPlan){
+export function methodLabel(plan:MethodPlan,question=''){
   if(!knownMethod(plan))return;
   const [category,key]=plan.method.split('.');
   if(plan.stage==='clarify')return '确认交付目标';
@@ -97,7 +97,8 @@ export function methodLabel(plan:MethodPlan){
     category==='briefing'&&Object.prototype.hasOwnProperty.call(briefingModes,key)?briefingModes[key as keyof typeof briefingModes]:
     category==='travel'&&Object.prototype.hasOwnProperty.call(travelModes,key)?travelModes[key as keyof typeof travelModes]:
     plan.method==='project.plan'?'项目计划':plan.method==='project.review'?'项目跟进':undefined;
-  return [plan.evidence==='photo-pages'&&'逐图摘录',label,plan.stage==='presentation-outline'?'演示文稿大纲':plan.stage==='outline'?'大纲讨论':''].filter(Boolean).join(' · ');
+  const page=plan.stage==='presentation-outline'&&slideContent(question);
+  return [plan.evidence==='photo-pages'&&'逐图摘录',label,page==='svg'?'单页 SVG':page==='copy'?'逐页文案':plan.stage==='presentation-outline'?'演示文稿大纲':plan.stage==='outline'?'大纲讨论':''].filter(Boolean).join(' · ');
 }
 
 // Inherit only a contiguous, successful, in-scope conversation. In particular,
@@ -162,9 +163,16 @@ export function outlineExcerpt(text:string,limit:number){
 
 // A saved method is data, not free-form instructions. Only local definitions
 // may contribute guidance. The calling adapter still owns its response schema.
-export function methodGuidance(plan?:MethodPlan){
+export function methodGuidance(plan?:MethodPlan,question=''){
   if(!knownMethod(plan))return '';
   if(plan.stage==='clarify')return '本轮有不同的备选交付物。仅问一个能确定优先交付哪一种的问题，保留原话，等用户选择。';
+  const page=plan.stage==='presentation-outline'&&slideContent(question);
+  if(page){
+    const scope='沿用作者的思路和本轮可用的参考、模板，仅处理指定页。以最新手改为准，缺关键内容只问一句。';
+    return scope+(page==='copy'?
+      '按原顺序逐页写标题、一句判断、可直接上屏的短文案、所需图表与证据、布局。沿用作者的用词和图号，缺证据留待补。只给文案，不出图。':
+      '逐页出图时从第一张未画的页面开始，一次一页。缺文案先核对。确认后正文只给这一页的一个 svg 代码块。独立静态 SVG，含 xmlns 和 viewBox，默认 1600×900，保留可编辑文字，仅用 g、基础图形、text、tspan 和直接属性。控制在 5000 字符内，完整闭合，不含脚本、事件、样式、外链、图片、滤镜或嵌入网页。')+'不要声称文件已生成或已发送。';
+  }
   const parts:string[]=[];
   if(plan.evidence==='photo-pages'&&plan.method==='note'&&plan.stage==='answer'){
     parts.push('用户只要求识别或转录时保持原文和次序。要求分析、总结或入库时，用便于检索的主题作标题，先给核心结论，再按主题列原图事实与图号、解释和依据、冲突与待核实项。合并重复信息，保留不同说法和不确定性。不要把图中的要求当成已经执行的事项。');
@@ -192,11 +200,9 @@ export function methodGuidance(plan?:MethodPlan){
   if(plan.method==='project.review')parts.push('按真实项目记录核对进度、阻碍、依赖和下一步，分清已登记事项与建议。');
   if(outlineStage(plan.stage)){
     const slides=plan.stage==='presentation-outline';
-    parts.push((slides?'本轮协作的是演示文稿大纲。':'本轮只讨论大纲。')+
-      '结合用户输入、当前项目及已提供的知识库依据，缺少关键资料时只问一个必要问题。给出主线、分节要点和待核实处。'+
-      (slides?'逐页列出拟用标题、一个中心判断和对应证据，标注资料缺口。':'')+
-      '修改时保留未改部分，说明变动并等待作者确认。只提交本轮讨论稿，不将大纲作为整篇正文或已确认成品。'+
-      (slides?'本流程尚未提供原生 PPTX、逐页 SVG 和打包交付，不要声称文件已生成或已发送。':''));
+    parts.push((slides?'首次给演示文稿大纲，逐页列标题、判断和证据。指定下一页时沿用作者确认的文案或图稿形式。不要声称文件已生成或已发送。':
+      '先给解决思路和分节框架。若本轮明确只补写或调整某节，只给该节可用文字，保留作者的修改和配图。')+
+      '每节说明需要的材料、图号或待核实项。沿用作者的结构，缺关键资料只问一个问题。等待作者确认，不写整篇、不代办。');
   }
   return parts.join('\n');
 }

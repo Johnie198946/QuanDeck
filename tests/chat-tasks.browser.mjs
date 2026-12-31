@@ -96,6 +96,7 @@ try{
   const saved=await appointments();
   assert.equal(saved.length,1);
   await adjust.click();
+  if(await edit.locator('.qr-time-settings:not([open])').count())await edit.locator('summary[aria-label=调整时段]').click();
   const forward=button('推后 15 分钟',edit);
   await forward.waitFor();
   await (await forward.isEnabled()?forward:button('提前 15 分钟',edit)).click();

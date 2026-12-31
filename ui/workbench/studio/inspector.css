@@ -97,15 +97,8 @@ html[data-workbench=desktop] .qds-work .qds-format-pane .qr-reading-main .qd-wri
 }
 .qds-note-empty strong {color:var(--qr-copy);font-size:16px;font-weight:620}
 .qds-note-empty>svg {box-sizing:content-box;padding:12px;color:var(--qr-sienna);background:var(--qr-peach);border-radius:15px;margin-bottom:6px}
-.qds-work .qds-quick-tools .qds-open-chat {
-  display:flex;align-items:center;gap:5px;min-height:32px;color:var(--qr-copy);font-size:13px;
-  font-weight:550;white-space:nowrap;margin-right:auto;flex:none
-}
-.qds-open-chat>svg:first-child{color:var(--qr-sienna)}
-.qds-open-chat>svg:last-child{color:var(--qr-muted)}
-.qds-open-chat:hover {text-decoration:underline;text-underline-offset:4px}
 .qds-work .qds-side-head ~ .qds-quick-tools {flex-wrap:wrap;gap:3px 7px;margin-block:0 1px;padding-top:9px;border-top:1px solid var(--qr-hairline)}
-.qds-work .qds-inspector:not([hidden]):has(.qn-work-annotation,.qn-work-ask) ~ :is(.qds-quick-tools,.qds-compose,.promptArea) {display:none}
+.qds-work .qds-inspector:not([hidden]):has(.qn-work-annotation,.qn-work-ask,.qn-work-row[data-work-current] .qn-comment-chat textarea) ~ :is(.qds-quick-tools,.qds-compose,.promptArea) {display:none}
 .qds-work .qds-citation {
   display:flex;align-items:center;gap:4px;min-width:0;max-width:100%;font:450 13px/1.5 var(--font-sans);
   color:var(--qr-copper);background:var(--qr-peach);border-radius:10px;padding:4px 6px 4px 9px;margin:0 0 9px;

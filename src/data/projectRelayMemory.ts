@@ -604,13 +604,13 @@ export function buildProjectRelayMemory(
   }));
   delete projectNotebook.appointments;
   // Only public note receipts, never tool logs or private session history.
+  const replies=sourceReplies(snapshot);
   const recentReplies = Object.values(snapshot.tasks).flatMap(task => {
     if (snapshot.collaboration?.tasks[task.id]?.archived) return [];
     const reply=facts.get(task.id)?.reply;
     if(!reply?.inputId || !reply.noteId)return [];
-    const session=snapshot.sessions[reply.sessionId];
-    const latest=session && sourceReplies(snapshot,session,task.id,reply.inputId).find(item=>
-      item.replyTurn?.runId===reply.runId && item.replyTurn.roundId===reply.roundId);
+    const latest=replies(task,reply.inputId).receipts.find(({replyTurn:turn})=>
+      turn?.sessionId===reply.sessionId && turn.runId===reply.runId && turn.roundId===reply.roundId);
     if(!latest)return [];
     const flights = latest.travelCards?.flatMap(card=>card.kind==='flights' ?
       card.offers.map(({flightNumber,departure,arrival,segments,returnSegments})=>({

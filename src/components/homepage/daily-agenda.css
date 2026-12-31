@@ -48,11 +48,6 @@ html[data-workbench=desktop] .qd-home-shell .qd-product-home .qh-modules .qr-age
     position:relative; display:grid; grid-template-columns:minmax(0,1fr); align-content:start;
     gap:0; min-height:0; padding:10px 12px; border:1px solid var(--qr-line); border-radius:10px; background:var(--qr-surface);
   }
-  .qh-entry-emblem:has(> .qd-note-thumbnail:not(.has-picture)) { display:none; }
-  .qh-schedule-list > li:has(> .qh-entry-emblem > :is(.has-picture,.qh-entry-picture)) { grid-template-columns:32px minmax(0,1fr); column-gap:8px; }
-  .qh-entry-emblem { grid-area:1 / 1; display:grid; place-items:center; width:32px; height:32px; border-radius:6px; background:var(--qr-canvas); color:var(--qr-muted); }
-  .qh-entry-emblem :is(.qd-note-thumbnail,.qh-entry-picture) { display:grid; place-items:center; width:100%; height:100%; border-radius:inherit; overflow:hidden; color:inherit; }
-  .qh-entry-emblem svg { width:15px; height:15px; }
   .qh-entry-picture img { width:100%; height:100%; object-fit:cover; }
   .qh-entry-copy { grid-area:1 / -2; min-width:0; }
   .qh-entry-time { grid-row:auto; display:flex; flex-wrap:wrap; align-items:center; gap:3px 5px; color:#6b6b6b; margin:3px 0 0; }

@@ -247,7 +247,8 @@ try{
   await add.waitFor({state:'hidden'});
   await ready();await btn('首页').click();
   await btn('查看日程 布置展架').first().click();
-  await detail.getByText(/冬季展览 \/ 美术馆 \/ 布置展架/).first().waitFor();
+  await detail.getByRole('heading',{name:'布置展架',exact:true}).waitFor();
+  assert.equal(await detail.getByTitle('冬季展览 / 美术馆 / 布置展架').innerText(),'冬季展览 / 美术馆');
   await btn('关闭详情',detail).click();
   const verify=await page.evaluate(async ({project})=>{
     const {localDataSource:api}=await import('/src/data/repository.ts');
@@ -293,6 +294,7 @@ try{
   await pickWorkLink(projectEvent,'选择关联任务',title);
   await btn(/调整原日程 · 2026-12-22/,projectEvent).click();
   const editor=dialog('编辑日程');
+  if(await editor.locator('.qr-time-settings:not([open])').count())await editor.locator('summary[aria-label=调整时段]').click();
   await btn('推后 15 分钟',editor).click();
   await btn('保存',editor).click();
   await editor.waitFor({state:'hidden'});await projectEvent.waitFor({state:'hidden'});

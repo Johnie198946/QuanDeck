@@ -17,7 +17,7 @@ import { useWorkdeck } from '../../state/WorkdeckContext';
 import { useProductAttention } from '../deck/ProductExecution';
 import { ModalDialog, DialogCloseButton } from '../ui/ModalDialog';
 import { InboxTaskDetail } from './InboxTaskDetail';
-import type { OpenNoteSource } from './NoteDispatchTrail';
+import type {OpenCollectionNote} from '../../../ui/workbench/ProjectSpaceCollection';
 
 export type LinkedTask=InboxTarget & { taskId:string; memberId?:string; resultId?:string; originNoteId?:string };
 
@@ -27,7 +27,7 @@ export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote
   onAsk?:(target:LinkedTask)=>void;
   onOpenGuide?:(project:string,key:string)=>void;
   recordActions?:ReactNode;cover?:string;initialTab?:0|1|'latest';
-  target:LinkedTask;projects:Snapshot[];onClose:()=>void;onAttention:(id:string)=>void;onOpenNote:OpenNoteSource
+  target:LinkedTask;projects:Snapshot[];onClose:()=>void;onAttention:(id:string)=>void;onOpenNote:OpenCollectionNote
 }) {
   const {refreshProjects,toast}=useWorkdeck();
   const {library}=useKnowledgeLibrary();
@@ -62,6 +62,7 @@ export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote
   const row=useMemo(()=>project && inboxRows([project],scope,state,now).find(r=>r.task.id===scope.taskId),[project,scope,state,now]);
   const schedules=useMemo(()=>taskSchedules(projects,library.notes,scope.projectId,scope.taskId,scope.itemId),
     [projects,library.notes,scope.projectId,scope.taskId,scope.itemId]);
+  const notes=useMemo(()=>project&&branch&&!branch.item?taskNotes(library.notes,project,branch.task):[],[project,branch,library.notes]);
   const [checked,setChecked]=useState(false);
   useEffect(()=>{
     // A new note dispatch may be visible just before its project snapshot arrives.
@@ -99,9 +100,9 @@ export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote
   const landing=scope.memberId ? 0 : scope.replyId ? 1 : scope.tab??(decision&&!directed ? (recover?3:2) : requested==='latest' ? 1 : requested);
   return <ProjectSpaceTaskDrawer key={JSON.stringify(scope)} snapshot={project} branch={branch} onClose={onClose}
     ask={onAsk&&(()=>onAsk(scope))}
-    notes={!branch.item?taskNotes(library.notes,project.project.id,branch.task):[]}
+    notes={notes}
     openGuide={onOpenGuide&&((key)=>{onClose();onOpenGuide(project.project.id,key);})}
-    openNote={(id,todoId)=>{onClose();onOpenNote(id,todoId)}} schedules={schedules}
+    openNote={(...args)=>{onClose();onOpenNote(...args);}} schedules={schedules}
     openSchedule={onOpenSchedule&&((key,at)=>{onClose();onOpenSchedule(key,at);})}
     initialMemberId={scope.memberId} initialReplyId={scope.replyId} openTask={navigate} back={trail.length?()=>navigate():undefined}
     initialReportId={scope.resultId} recordActions={trail.length?undefined:recordActions} cover={cover}

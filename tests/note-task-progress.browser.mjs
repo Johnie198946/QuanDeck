@@ -172,8 +172,9 @@ await withIsolatedPage({viewport:{width:1440,height:940},timezoneId:'Asia/Shangh
   assert.equal(await task.count(),0);
   await conversation.click();
   await summary.getByRole('button',{name:'查看回复'}).click();
-  await summary.getByRole('region',{name:'完整任务回复'}).getByText('已完成航班比较。').waitFor();
-  await summary.getByRole('button',{name:'收起回复'}).click();
+  await panel.locator('.qn-work-text').getByText('已完成航班比较。').waitFor();
+  assert.equal(await annotations.getAttribute('aria-selected'),'true');
+  await panel.getByRole('button',{name:'合并到笔记'}).first().waitFor();
   assert.equal(await page.evaluate(()=>window.replies.length),1);
   assert.deepEqual(errors,[]);
   console.log('Note task progress, source requests, in-session handoff and final replies passed.');

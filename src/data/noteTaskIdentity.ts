@@ -1,7 +1,10 @@
 import {materialBoundary} from './taskPreparation';
 export {materialBoundary} from './taskPreparation';
 import type {KnowledgeNote} from './knowledgeNotes';
-import {intakeInputId} from './noteTaskSource';
+import {intakeInputId,type NoteSourceRef} from './noteTaskSource';
+import {checkedFollowUp} from './projections/taskReplyHistory';
+import {isDiscarded} from './taskClosure';
+import {needsSplitReview} from './splitReview';
 import {isBusinessTask} from './projectWorkflow';
 import type {Snapshot,Task} from './types';
 
@@ -12,6 +15,36 @@ export function explicitTasks(note:KnowledgeNote,project:string){
   if(prior&&!prior.pending&&prior.project===project&&info?.owner?.project===project)
     for(const id of prior.linked)keys.add(id);
   return keys;
+}
+
+// A follow-up can return a public result to one note. The source is a
+// display anchor only, never a new input, acknowledgement or schedule.
+export function noteTaskOrigins(s:Snapshot,task:Task,legacy:ReadonlyMap<string,NoteSourceRef>){
+  const seen=new Set<string>();
+  let current=task;
+  for(;;){
+    if(seen.has(current.id)||s.deletedTasks?.[current.id]||needsSplitReview(s,current))return [];
+    seen.add(current.id);
+    const inputs=(current.inputs??[]).flatMap(input=>{
+      const ref=input.noteSource??legacy.get(input.id);
+      return ref?[{input,ref,inherited:current!==task,whole:false}]:[];
+    });
+    if(current===task&&inputs.length)return inputs;
+    if(current.inputs?.some(i=>!i.noteSource&&/^note-[a-f0-9]{64}$/.test(i.id)&&!legacy.has(i.id)))return [];
+    const state=s.collaboration?.tasks[current.id];
+    if(state?.archived||isDiscarded(current.manualClosure)||state?.status==='cancelled'&&!current.manualClosure)return [];
+    if(inputs.length){
+      const [{ref}]=inputs;
+      if(inputs.some(r=>r.ref.noteId!==ref.noteId))return [];
+      const whole=inputs.some(r=>JSON.stringify(r.ref)!==JSON.stringify(ref));
+      return [{...inputs[0],whole}];
+    }
+    const source=current.followUp;
+    if(!source||source.itemId||s.tasks[source.taskId]?.subprojectId!==task.subprojectId)return [];
+    try {checkedFollowUp(s,source,current.brief?.preparation);}
+    catch {return [];}
+    current=s.tasks[source.taskId];
+  }
 }
 
 // Only the approved goal identifies a note assignment. Changes to its display

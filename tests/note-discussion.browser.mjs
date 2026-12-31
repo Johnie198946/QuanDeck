@@ -184,6 +184,9 @@ async function roundtrip(kind){
     await button('给选段加批注').click();
   }else{
     await editor.waitFor();
+    assert.equal(await button('查看批注与任务').count(),0);
+    assert.equal(await button('整理成').count(),1);
+    await chat.click();
     // A late frame from the sidebar must not take focus from a newer edit.
     assert.ok(await field.evaluate(async el=>{
       document.querySelector('.qds-comment-entry').click();

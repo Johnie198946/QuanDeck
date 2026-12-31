@@ -2,14 +2,12 @@ import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
 
-const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser = await chromium.launch({channel:'chrome',headless:true});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const output = process.env.QUANDECK_UI_OUTPUT;
 const longTitle = '核对贵船口换乘时刻表，并补充末班车、步行距离及雨雪天气下的备用路线';
 const taskTitle = '整理京都街区散步地图';
 
-try {
-  const page = await browser.newPage({viewport:{width:1440,height:900},timezoneId:'Asia/Shanghai',locale:'zh-CN'});
+await withIsolatedPage({viewport:{width:1440,height:900},timezoneId:'Asia/Shanghai',locale:'zh-CN'},async page=>{
   const resume=page.getByRole('navigation',{name:'继续上次工作',exact:true});
   const errors = [];
   page.on('pageerror',error => errors.push(error.message));
@@ -207,8 +205,8 @@ try {
   await lane.getByRole('button',{name:'查看任务 '+taskTitle,exact:true}).waitFor();
   if (output) await progress.screenshot({path:path.join(output,'project-task-board.png')});
   const cards = progress.getByRole('article');
-  assert.equal(await cards.count(),4,'the project includes its three tasks and one separate project appointment');
-  await lane.getByRole('article',{name:'游览备忘会',exact:true}).waitFor();
+  assert.equal(await cards.count(),3,'Only the three tasks appear on the task board.');
+  assert.equal(await lane.getByRole('article',{name:'游览备忘会',exact:true}).count(),0);
   assert.equal(await page.getByText('0/4 项完成',{exact:true}).count(),0);
   await page.setViewportSize({width:480,height:860});
   assert(await progress.evaluate(p=>p.scrollWidth<=p.clientWidth+1),'the board stays inside the narrow panel');
@@ -220,27 +218,29 @@ try {
   await search.fill('京都街区');
   assert.equal(await progress.getByRole('button',{name:/^查看任务 /}).count(),1);
   await search.clear();
-  assert.equal(await progress.getByRole('button',{name:/^查看任务 /}).count(),4);
+  assert.equal(await progress.getByRole('button',{name:/^查看任务 /}).count(),3);
   await record.click();
   await dialog.getByRole('button',{name:'编辑排期：'+taskTitle}).click();
   await page.getByRole('dialog',{name:'任务排期'}).waitFor();
   await page.keyboard.press('Escape');
   await dialog.getByRole('button',{name:'关闭任务面板'}).click();
   await view('时间线');
-  await progress.getByRole('button',{name:'日程',exact:true}).click();
   await progress.locator('.qht-row-action').filter({hasText:taskTitle}).click();
   await dialog.getByText(taskTitle,{exact:true}).first().waitFor();
   await page.keyboard.press('Escape');
   await progress.locator('.qht-row-action').filter({hasText:'游览备忘会'}).waitFor();
-  await view('看板');
-  await progress.getByRole('button',{name:'查看任务 游览备忘会',exact:true}).click();
+  await view('日程');
+  await page.getByRole('main',{name:'项目空间'}).getByRole('button',{name:'查看日程 游览备忘会',exact:true}).click();
   const eventRow = agenda.getByRole('button',{name:'查看日程 游览备忘会',exact:true});
+  await dialog.getByRole('heading',{name:'游览备忘会',exact:true}).waitFor();
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'hidden'});
   await eventRow.and(page.locator(':focus')).waitFor();
   await eventRow.press('Enter');
-  await dialog.getByText('游览备忘会',{exact:true}).first().waitFor();
+  await dialog.getByRole('heading',{name:'游览备忘会',exact:true}).waitFor();
   await page.keyboard.press('Escape');
   await eventRow.and(page.locator(':focus')).waitFor();
 
   assert.deepEqual(errors,[]);
   console.log('PASS compact agenda and task records, dialogs and side drawers, full title, full-row click, keyboard activation and focus return on desktop and narrow screens.');
-} finally { await browser.close(); }
+});

@@ -2,12 +2,11 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4385';
 const out = process.env.QUANDECK_UI_OUTPUT || 'output/home-todos';
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ headless: true, channel: 'chrome' });
-const page = await browser.newPage({ viewport: { width: 1440, height: 930 }, timezoneId: 'Asia/Shanghai', locale: 'zh-CN' });
+await withIsolatedPage({ viewport: { width: 1440, height: 930 }, timezoneId: 'Asia/Shanghai', locale: 'zh-CN' }, async page=>{
 const errors = [];
 let repositoryUrl;
 page.on('request', request=>{
@@ -35,7 +34,8 @@ const homeLine = text => personal.getByRole('button', { name: '查看日程 '+te
 async function completeAtHome(text) {
   if (!await agendaDetail(text).isVisible()) await homeLine(text).click();
   const linked=agendaDetail(text).getByRole('button',{name:'完成任务 · '+text});
-  if(await linked.count()){
+  if(!await checkboxAtHome(text).count()){
+    await agendaDetail(text).locator('summary[aria-label=更多日程操作]').click();
     await linked.click();
     const dialog=page.locator('dialog.qd-task-disposition:modal');
     await dialog.getByLabel(/完成说明/).fill('民宿已确认入住安排');
@@ -154,7 +154,9 @@ try {
   assert(await records.isVisible());
   assert.doesNotMatch(await aiRow.innerText(),/至 24:00/);
   await aiRow.getByRole('button',{name:'写进展'}).click();
+  await aiRow.locator('summary[aria-label=更多日程操作]').click();
   await aiRow.getByRole('button',{name:/^完成任务 · /}).waitFor();
+  await page.keyboard.press('Escape');
   assert.equal(await aiRow.locator('.qh-reading-tools').evaluate(el=>getComputedStyle(el).position),'static');
   await aiRow.getByRole('textbox',{name:'进展内容'}).fill('已记录车站联络方式。');
   await aiRow.getByRole('button',{name:'保存进展',exact:true}).click();
@@ -205,7 +207,7 @@ try {
   await page.getByRole('checkbox', { name: '完成待办 · ' + lines[1] }).waitFor();
   await nav('首页').click();
   await homeLine(lines[1]).click();
-  await aiRow.getByRole('button',{name:'完成任务 · '+lines[1]}).waitFor();
+  await aiRow.locator('summary[aria-label=更多日程操作]').waitFor();
 
   // Completing a todo leaves it on the schedule. Removing that state keeps the note text.
   await completeAtHome(lines[1]);
@@ -346,4 +348,5 @@ try {
   if (errors.length) console.error(errors);
   await page.screenshot({path: path.join(out, 'home-note-failure.png')}).catch(()=>{});
   throw error;
-} finally { await browser.close(); }
+}
+});

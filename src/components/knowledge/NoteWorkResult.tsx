@@ -35,10 +35,10 @@ import './note-work-result.css';
 export function WorkReplyDialog({row,title,onClose}:{row:NoteWorkRow;title:string;onClose:()=>void}){
   const {work}=useReadingDetail()!;
   const [host,attach]=useState<HTMLSpanElement|null>(null);
-  const initialLength=useRef(work.body.length);
+  const initial=useRef(work.revisionEdit.added);
   useEffect(()=>{
-    if(work.revisionEdit.active&&work.revisionEdit.appendedAt===initialLength.current)onClose();
-  },[work.revisionEdit.active,work.revisionEdit.appendedAt,onClose]);
+    if(work.revisionEdit.active&&work.revisionEdit.added&&work.revisionEdit.added!==initial.current)onClose();
+  },[work.revisionEdit.active,work.revisionEdit.added,onClose]);
   return <ModalDialog className="qn-paper-dialog qn-reply-dialog" aria-label="阅读任务回复"
     initialFocus="[data-qd-dismiss]" onDismiss={onClose} dismissOnBackdrop>
     <header>
@@ -116,7 +116,7 @@ function WorkBody({row,editHost}:{row?:NoteWorkRow;editHost?:HTMLElement|null}){
   const pending=answer&&conversation.pending.filter(p=>p.parentAnswerId&&work.index.byId.get('answer:'+p.parentAnswerId)===thread);
   const inputs=answer?.ideaInputs??work.ideaRuns.find(run=>run.projectId===receipt?.projectId&&run.taskId===receipt?.taskId)?.inputs;
   const canLocate=turn.selection&&locateRevisionQuote(source,turn.selection)!==undefined;
-  const canRevise=turn.selection && canLocate && !turn.adopted;
+  const canRevise=answer&&turn.selection&&canLocate&&!turn.adopted;
   const canUndo=revisionEdit.active&&revisionEdit.commentId===turn.id;
   async function feedback(id:string,value:'up'|'down'){
     fail('');
@@ -142,6 +142,8 @@ function WorkBody({row,editHost}:{row?:NoteWorkRow;editHost?:HTMLElement|null}){
       <ul>{inputs.map(input=><li key={input.version}>{input.text}</li>)}</ul>
     </details>}
     {answer&&<SavedAnswerStatus connection={answer.agentConnectionId} durationMs={answer.generationDurationMs}/>}
+    {latest&&receipt?.replyTurn?.sessionId===task?.parallel?.merge?.sessionId&&!!task?.parallel?.merge?.omitted.length&&
+      <small>汇总时有 {task.parallel.merge.omitted.length} 份分工未返回。</small>}
     <div className="qn-work-text" ref={content} data-work-turn={turn.id} data-work-note={noteId}
       data-clip-note={clip?noteId:undefined} data-clip-receipt={clip?.id}
       data-clip-project={clip?.projectId} data-clip-task={clip?.taskId}>
@@ -164,12 +166,12 @@ function WorkBody({row,editHost}:{row?:NoteWorkRow;editHost?:HTMLElement|null}){
       <time dateTime={turn.at}>{when(turn.at)}</time>
       <details className="qn-work-secondary" onToggle={event=>{if(event.currentTarget.open) visit(true)}}>
         <summary onMouseDown={e=>e.preventDefault()}>原文与反馈</summary>
-        {(!answer||!canRevise) && (canLocate||turn.adopted?<button type="button" className="qn-work-quote" title="定位原文"
+        {!canRevise && (canLocate||turn.adopted?<button type="button" className="qn-work-quote" title="定位原文"
           onClick={()=>work.onRecall(turn.adopted??turn.selection)}>{(turn.adopted??turn.selection)?.quote}</button>:<small>原选段已更改</small>)}
         {visited&&turn.selection&&canRevise&&<NoteRevisionActions content={content} selectionFirst markdown={body}
           target={{selection:turn.selection,apply:(selection,replacement)=>revisionEdit.apply(selection,replacement,{commentId:turn.id})}}/>}
         <div className="qn-work-actions-line">
-          {answer&&canRevise&&<button type="button" title="定位原文" onClick={()=>work.onRecall(turn.selection)}>定位原文</button>}
+          {canRevise&&<button type="button" title="定位原文" onClick={()=>work.onRecall(turn.selection)}>定位原文</button>}
           {(['up','down'] as const).map(value=><button type="button" key={value} aria-label={value==='up'?'有帮助':'无帮助'}
             aria-pressed={note.commentFeedback?.[turn.id]===value} onClick={()=>void feedback(turn.id,value)}>
             <Icon name={value==='up'?'thumb-up':'thumb-down'} size={16}/></button>)}
@@ -195,7 +197,7 @@ function WorkBody({row,editHost}:{row?:NoteWorkRow;editHost?:HTMLElement|null}){
           {turn.edited&&review.reviewable?<><Icon name="check-square" size={14}/>审阅原件</>:undefined}
         </ResultReviewEntry>}
         {!closed&&!showReview&&(!turn.edited&&reply&&(!reply.confirmed||canCompleteReply(project,receipt.taskId,reply,api.mode==='live'))?
-          <TaskReplyActions project={project} taskId={receipt.taskId} itemId={receipt.itemId} surface="comment" reply={reply}/>:
+          <TaskReplyActions project={project} taskId={receipt.taskId} itemId={receipt.itemId} surface="comment" reply={reply} confirmOnly/>:
           !receipt.itemId&&<TaskDispositionButton action="complete" snapshot={project} taskId={receipt.taskId}/>)}
       </div>}
       {answer?<div className="qn-comment-chat">{conversation.compose(answer)}</div>:

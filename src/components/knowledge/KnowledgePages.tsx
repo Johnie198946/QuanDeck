@@ -36,10 +36,10 @@ function useKnowledgeIndex() {
   return { ...state, index };
 }
 
-export function NotesPage({ backAction, tripSources,onDesk,destination, onOpenWorkspaceSource, noteId, progressId, answerId, todoId, lineIndex, quote, selection, initialDraft, projects, onOpenReceipt }: { backAction?:BackAction; tripSources?:boolean; onDesk?:(view:'projects'|'schedule')=>void; destination:NoteDestination; onOpenWorkspaceSource:(target:WorkspaceTarget)=>void; projects: Snapshot[]; onOpenReceipt: OpenNoteReceipt; selection?: NoteSelection; answerId?: string; progressId?:string; noteId?: string | null; todoId?: string; lineIndex?: number; quote?: string; initialDraft?: NoteDraft }) {
+export function NotesPage({ backAction, tripSources,onDesk,destination, onOpenWorkspaceSource, noteId, progressId, workId, answerId, todoId, lineIndex, quote, selection, initialDraft, projects, onOpenReceipt }: { backAction?:BackAction; tripSources?:boolean; onDesk?:(view:'projects'|'schedule')=>void; destination:NoteDestination; onOpenWorkspaceSource:(target:WorkspaceTarget)=>void; projects: Snapshot[]; onOpenReceipt: OpenNoteReceipt; selection?: NoteSelection; answerId?: string; progressId?:string; workId?:string; noteId?: string | null; todoId?: string; lineIndex?: number; quote?: string; initialDraft?: NoteDraft }) {
   const { library, error, ready } = useKnowledgeLibrary();
   return <main className="qd-knowledge-page">{ready
-    ? <NotesWorkspace backAction={backAction} tripSources={tripSources} onDesk={onDesk} destination={destination} onOpenWorkspaceSource={onOpenWorkspaceSource} library={library} target={noteId} progressId={progressId} answerId={answerId} todoId={todoId} lineIndex={lineIndex} quote={quote} selection={selection} initialDraft={initialDraft} error={error} projects={projects} onOpenReceipt={onOpenReceipt} />
+    ? <NotesWorkspace backAction={backAction} tripSources={tripSources} onDesk={onDesk} destination={destination} onOpenWorkspaceSource={onOpenWorkspaceSource} library={library} target={noteId} progressId={progressId} workId={workId} answerId={answerId} todoId={todoId} lineIndex={lineIndex} quote={quote} selection={selection} initialDraft={initialDraft} error={error} projects={projects} onOpenReceipt={onOpenReceipt} />
     : <LoadingState size="page">正在读取笔记</LoadingState>}</main>;
 }
 

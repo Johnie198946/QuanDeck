@@ -400,7 +400,7 @@ export function ProgressButton(props:Omit<Props,'onDismiss'>){
 }
 
 /** Keep the day summary cheap. Pre-group records once per snapshot or calendar change. */
-export function ProjectDay({projects,notes,date,zone,onOpenNote}:{onOpenNote?:OpenCollectionNote;projects:Snapshot[];notes:KnowledgeNote[];date:string;zone:string}){
+export function ProjectDay({projects,notes,date,zone,onOpenNote,compact=false}:{compact?:boolean;onOpenNote?:OpenCollectionNote;projects:Snapshot[];notes:KnowledgeNote[];date:string;zone:string}){
   const [expandedDay,setExpandedDay]=useState<string>();
   const [target,setTarget]=useState<Target>();
   const expanded=expandedDay===date;
@@ -448,10 +448,10 @@ export function ProjectDay({projects,notes,date,zone,onOpenNote}:{onOpenNote?:Op
   const latest=day.points[0];
   return <section aria-label="当天项目进展">
     <div className="q-work-progress-home">
-      {latest ? <button type="button" className="q-day-toggle" aria-label="查看当天项目进展" aria-expanded={expanded}
+      {latest ? <button type="button" className="q-day-toggle" aria-label="查看当天项目进展" aria-expanded={expanded} title={latest.name+' · '+latest.text}
         onClick={()=>setExpandedDay(expanded?undefined:date)}>
         <strong>项目进展 · {day.points.length}<Icon name={expanded?'chevron-down':'chevron-right'} size={14}/></strong>
-        {!expanded && <small title={latest.name+' · '+latest.text}>{latest.name} · {latest.text}</small>}
+        {!compact&&!expanded && <small>{latest.name} · {latest.text}</small>}
       </button> : <strong>项目进展</strong>}
       <ProgressButton onOpenNote={onOpenNote} projects={projects} notes={notes} origin={{kind:'home'}} date={date}/>
     </div>

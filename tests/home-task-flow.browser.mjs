@@ -59,6 +59,7 @@ try{
   const row=schedule.getByRole('list',{name:'日程事项'}).getByRole('listitem').filter({hasText:'AI 核对报告'});
   await row.getByRole('button',{name:'查看日程 AI 核对报告',exact:true}).click();
   const detail=page.getByRole('dialog',{name:'AI 核对报告',exact:true});
+  await detail.locator('summary[aria-label="更多日程操作"]').click();
   await detail.getByRole('button',{name:'完成任务 · AI 核对报告',exact:true}).click();
   const completion=page.getByRole('dialog').filter({has:page.getByRole('button',{name:'确认完成'})});
   await completion.getByLabel(/完成说明/).fill('人工跟进结束');

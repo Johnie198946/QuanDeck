@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {dispatchableProfiles,reusableAgentProfiles} from '../src/integration/agentProfiles';
+import {SampleWorkdeckDataSource} from '../src/data/repository';
 import {taskSchedules,scheduleFollowUps} from '../src/data/projections/taskSchedule';
 import {createScheduleTodo,readKnowledge} from '../src/data/knowledgeStore';
 import {registerProjectTodo} from '../src/data/projectTodo';
@@ -52,6 +53,32 @@ async function run(){
   assert.deepEqual(scheduleFollowUps(s,row('a')).map(t=>t.id),[next.taskId]);
   assert.deepEqual(scheduleFollowUps(s,row('b')),[]);
   assert.deepEqual(taskSchedules([s],notes,'unrelated',id),[]);
+  {
+    const copy=structuredClone(s),child=copy.tasks[next.taskId];
+    child.owner='agent';
+    const third=copy.tasks.third={...child,id:'third',followUp:{projectId,taskId:child.id}};
+    SampleWorkdeckDataSource.fillAgentSchedules(copy);
+    assert.equal(copy.plans.some(p=>p.taskId===child.id||p.taskId===third.id),false);
+    assert.deepEqual(taskSchedules([copy],notes,projectId,third.id).map(e=>e.slot.todoId),['a']);
+    assert.deepEqual(scheduleFollowUps(copy,row('a')).map(r=>r.id),[child.id,third.id]);
+    child.followUp={projectId,taskId:third.id};
+    assert.deepEqual(taskSchedules([copy],notes,projectId,third.id),[]);
+    child.followUp={projectId,taskId:id};
+    child.due={date:'2032-05-21',time:'09:15',precision:'time',rawText:'5月21日 09:15'};
+    SampleWorkdeckDataSource.fillAgentSchedules(copy);
+    const planned=copy.plans.filter(p=>p.taskId===child.id);
+    assert.equal(planned.length,1);
+    assert.equal(child.schedulePlanId,planned[0].id);
+    assert.deepEqual(scheduleFollowUps(copy,row('a')).map(r=>r.id),[child.id]);
+    delete child.due;
+    planned[0].title='我手动保留的日程';
+    planned[0].timing='scheduled';
+    const saved=structuredClone(planned);
+    SampleWorkdeckDataSource.fillAgentSchedules(copy);
+    assert.deepEqual(copy.plans.filter(p=>p.taskId===child.id),saved);
+    assert.equal(copy.plans.filter(p=>p.taskId===third.id).length,0);
+  }
+
   const anchor=projectNoteReceipts([s],notes).get(first.noteId)!.find(a=>a.sources?.some(t=>t.taskId===id))!;
   assert.equal(receiptSelection(anchor,notes.find(n=>n.id===first.noteId)!.body)?.offset,0);
   const batch={project:projectId,title:'会议组织',request:'整理会议预算和交通',expectedRevision:s.projectPlanning?.revision??0,linked:[],

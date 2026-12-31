@@ -85,7 +85,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
  const narrow=useMemo(()=>matchMedia('(max-width:800px)'),[]);
  const [compact,setCompact]=useState(narrow.matches);
  useLayoutEffect(()=>{
-   const update=()=>{setCompact(narrow.matches);if(narrow.matches)onChat(!!studioJob(note.id))};
+   const update=()=>{setCompact(narrow.matches);if(narrow.matches&&!ref.current?.querySelector('dialog[open]'))onChat(!!studioJob(note.id))};
    narrow.addEventListener('change',update);
    return ()=>narrow.removeEventListener('change',update);
  },[narrow,note.id]);

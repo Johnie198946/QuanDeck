@@ -118,7 +118,7 @@ function Workbench({ offerAgentWelcome }: { offerAgentWelcome: boolean }) {
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [runtimeOffline, setRuntimeOffline] = useState(false);
   const online = useOnline();
-  const [selectedNote, setSelectedNote] = useState<{ id: string; arrival: number; tripSources?:boolean; progressId?: string; todoId?: string; lineIndex?: number; quote?: string; selection?: NoteSelection; answerId?: string }>();
+  const [selectedNote, setSelectedNote] = useState<{ id: string; arrival: number; tripSources?:boolean; progressId?: string; workId?: string; todoId?: string; lineIndex?: number; quote?: string; selection?: NoteSelection; answerId?: string }>();
   const [selectedIdea, setSelectedIdea] = useState<{ noteId: string; flow?:string; canvas?:"note"|"link"; boardId?:string; templateId?: string }>();
   const [selectedAttention, setSelectedAttention] = useState<string>();
   const [sourceSchedule,setSourceSchedule]=useState<{key:string;at:number;nonce:number;detail?:boolean}>();
@@ -199,8 +199,8 @@ function Workbench({ offerAgentWelcome }: { offerAgentWelcome: boolean }) {
     return () => window.removeEventListener('keydown', shortcut);
   }, [openSearch, page, workspace]);
 
-  const selectNote = useCallback((id: string|{noteId:string;progressId:string}, todoId?: string, lineIndex?: number, quote?: string, selection?: NoteSelection, answerId?: string, tripSources?:boolean) => {
-    setSelectedNote({ ...(typeof id==='string'?{id}:{id:id.noteId,progressId:id.progressId}), arrival: ++navigationId.current, todoId, lineIndex, quote, selection, answerId,tripSources });
+  const selectNote = useCallback((id: Parameters<import('../ui/workbench/ProjectSpaceCollection').OpenCollectionNote>[0], todoId?: string, lineIndex?: number, quote?: string, selection?: NoteSelection, answerId?: string, tripSources?:boolean) => {
+    setSelectedNote({ ...(typeof id==='string'?{id}:{id:id.noteId,progressId:id.progressId,workId:id.workId}), arrival: ++navigationId.current, todoId, lineIndex, quote, selection, answerId,tripSources });
     setNoteDraft(undefined);
   }, []);
   const openNote = useCallback((...args:Parameters<typeof selectNote>) => {
@@ -554,7 +554,7 @@ function Workbench({ offerAgentWelcome }: { offerAgentWelcome: boolean }) {
         data-project-surface={activePage==='projects'&&!workspace&&(projectView==='space'||projectView==='hub')?projectView:undefined}>
         {!online ? <div className="qd-product-offline" role="status">当前离线，仍可在本机编辑和保存笔记、灵感及任务。</div>
           : runtimeOffline && <div className="qd-product-offline" role="status">执行连接暂不可用。这里显示最近一次记录。</div>}
-        {(visitedNotes || activePage === 'notes') && <Activity mode={activePage === 'notes' ? 'visible' : 'hidden'}><PageRenderBoundary label="笔记" key={selectedNote?.arrival}><NotesPage backAction={activePage==='notes' ? sourceBack : undefined} tripSources={selectedNote?.tripSources} onDesk={view=>{if(view==='projects')openLibraryDestination('projects');else{navigate('home');visitAgenda(n=>n+1)}}} destination={noteDestination} onOpenWorkspaceSource={openWorkspaceSource} noteId={selectedNote?.id} progressId={selectedNote?.progressId} answerId={selectedNote?.answerId} todoId={selectedNote?.todoId} lineIndex={selectedNote?.lineIndex} quote={selectedNote?.quote} selection={selectedNote?.selection} initialDraft={noteDraft} projects={projects} onOpenReceipt={openReceipt} /></PageRenderBoundary></Activity>}
+        {(visitedNotes || activePage === 'notes') && <Activity mode={activePage === 'notes' ? 'visible' : 'hidden'}><PageRenderBoundary label="笔记" key={selectedNote?.arrival}><NotesPage backAction={activePage==='notes' ? sourceBack : undefined} tripSources={selectedNote?.tripSources} onDesk={view=>{if(view==='projects')openLibraryDestination('projects');else{navigate('home');visitAgenda(n=>n+1)}}} destination={noteDestination} onOpenWorkspaceSource={openWorkspaceSource} noteId={selectedNote?.id} progressId={selectedNote?.progressId} workId={selectedNote?.workId} answerId={selectedNote?.answerId} todoId={selectedNote?.todoId} lineIndex={selectedNote?.lineIndex} quote={selectedNote?.quote} selection={selectedNote?.selection} initialDraft={noteDraft} projects={projects} onOpenReceipt={openReceipt} /></PageRenderBoundary></Activity>}
         {keep('search') && <Activity mode={activePage === 'search' ? 'visible' : 'hidden'}>
           <SearchPage key={search.revision} initialQuery={search.query} inputRef={searchInput}
             onOpenTask={openMonitoredTask} onOpenNote={openSourceNote} onOpenProject={id => void openProject(id)}

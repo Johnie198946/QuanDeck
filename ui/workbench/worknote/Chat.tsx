@@ -35,7 +35,7 @@ import {StreamingResponse,useVisibleReply} from '../../../src/components/ui/ai/S
 import {streamingMarkdownPreview} from '../../../src/components/ui/ai/streamPacing';
 import {InlineAiStatus} from '../../../src/components/ui/ai/InlineAiStatus';
 import {WebSearch} from '../../../src/components/ui/ai/WebSearch';
-import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
+import {ResultMarkdown,slideReply} from '../../../src/components/results/ResultDocument';
 import {Author,InterruptedContent,TurnQuestion} from '../studio/StudioChat';
 import {MessageText} from '../studio/MessageSelection';
 import {ChatTasks} from '../studio/ChatTasks';
@@ -86,9 +86,10 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
  useLayoutEffect(()=>{if(live?.progress.text||live?.progress.excerpt)received.current=true},[live?.progress.text,live?.progress.excerpt]);
  const text=useVisibleReply(answer,!!reply&&!received.current);
  const typing=text!==answer;
+ const slide=useMemo(()=>typing?undefined:slideReply(answer,m.methodPlan?.stage),[answer,typing,m.methodPlan]);
  const response=useMemo(()=><StreamingResponse text={text} active={typing}>
-   <ResultMarkdown text={typing?streamingMarkdownPreview(text):text}/>
- </StreamingResponse>,[text,typing]);
+   {slide?.image??<ResultMarkdown text={typing?streamingMarkdownPreview(text):text}/>}
+ </StreamingResponse>,[text,typing,slide]);
  const photos=useMemo(()=>m.media?.photoBrief&&<PhotoBriefSources note={side.note} turn={m}/>,[side.note,m]);
  const progress=live?.progress,search=['research','photo','table','study'].includes(action);
  const label=progress&&studioWaitLabel(progress)||(m.impact?'正在检查修改影响':progress?.stage==='rechecking'?action==='photo'?'正在补找照片':'正在复核结果':progress?.stage==='photos'?'正在核对原图':progress?.stage==='checking'?'正在核对结果':
@@ -148,7 +149,7 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
       }}><I n="clock" size={14}/>持续跟进</button>}
     {!typing&&last&&action==='research'&&!!info?.links.length&&<button className="follow" onClick={()=>p.pick('table')}><I n="table" size={14}/>整理成对比表</button>}
    </>:<><p className="workIssue">{m.error==='系统分析未成功完成'?'Agent 这次没有完成回复，正文已保留。可点下方「重新生成」重试。':m.error||'上次请求未完成，原话已保留。'}</p>{!!m.photoCheckpoint?.length&&last&&<small>已读 {m.photoCheckpoint.length} 张，重新生成时会核对原图后继续。</small>}<InterruptedContent noteId={n.id} turn={m}/></>}
-   {!live&&!typing&&<div className="workActions"><SaveReply turn={m}/>{reply&&<CopyAction value={()=>answer}/>}{(!m.impact||!reply)&&<RetryAction disabled={!!job||n.locked} onRetry={()=>m.impact?void side.check.run():p.send(retryDraft(m),m.reference)}/>}</div>}
+   {!live&&!typing&&<div className="workActions"><SaveReply turn={m}/>{reply&&<CopyAction label={slide?'复制 SVG 源码':undefined} value={()=>slide?.source??answer}/>}{(!m.impact||!reply)&&<RetryAction disabled={!!job||n.locked} onRetry={()=>m.impact?void side.check.run():p.send(retryDraft(m),m.reference)}/>}</div>}
   </article>
  </>;
 }

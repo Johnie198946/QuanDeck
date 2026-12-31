@@ -257,12 +257,7 @@ async function exercise(page,mode){
       await field.dispatchEvent('keydown',{key:'Enter',code:'Enter',isComposing:true,keyCode:229});
       assert.equal(await field.inputValue(),follow);
       await field.press('Enter');
-      await drawer.locator('.qps-choose').waitFor();
-      assert.equal(await page.evaluate(()=>document.activeElement.textContent),'派新任务');
-      await page.keyboard.press('Escape');
-      assert(await field.evaluate(e=>e===document.activeElement));
-      assert.equal(await field.inputValue(),follow);
-      await hit(drawer,'提交给 AI · 追问 Codex');
+      assert.equal(await setup.count(),0,'Enter follows the current thread');
       await drawer.locator('.qps-stream').waitFor();
       await button(drawer,'查看第 1 轮回复').waitFor();
       assert((await drawer.innerText()).includes(follow));
@@ -318,10 +313,10 @@ async function exercise(page,mode){
       await field.press('Control+Enter');
       await drawer.getByText('个人记录已保存。').waitFor();
       await field.fill(follow);
-      await hit(drawer,'并行分工');
+      await hit(drawer,'派新任务');
+      await setup.getByLabel('执行方式').selectOption('@adjust');
     }else if(mode==='auto'){
-      await field.press('Enter');
-      await page.keyboard.press('Enter');
+      await button(drawer,'派新任务').press('Enter');
     }else if(mode==='older'){
       await hit(drawer,'提交给 AI · 追问 Codex');
       await button(drawer,'查看第 1 轮回复').waitFor();
@@ -331,7 +326,7 @@ async function exercise(page,mode){
       await hit(drawer,'基于这版派新任务');
       await setup.getByLabel('任务名称').fill(follow);
     }else{
-      if(mode==='only')assert.equal(await button(drawer,'并行分工').count(),0);
+      assert.equal(await button(drawer,'并行分工').count(),0);
       await hit(drawer,'派新任务');
     }
     await setup.waitFor();
@@ -407,6 +402,7 @@ async function exercise(page,mode){
     assert.equal(tasks.length,2);
     const next=tasks.find(t=>t.id!==original.taskId);
     assert.equal(next.followUp.taskId,original.taskId);
+    assert.equal(snapshot.plans.some(p=>p.taskId===next.id),false,'executing a follow-up does not create a calendar item');
     assert.equal(!!next.followUp.reply,mode!=='single');
     assert.equal(snapshot.tasks[original.taskId].sessionIds.length,1);
     const runs=(await calls()).slice(1);

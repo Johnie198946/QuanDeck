@@ -107,6 +107,7 @@ await withIsolatedPage({locale:'zh-CN',timezoneId:'Asia/Shanghai',viewport:{widt
     assert.equal(await button('仅记项目日程',booking).getAttribute('aria-pressed'),'true');
     assert.match(await booking.innerText(),/南区 取样/);
     await booking.getByLabel('日程标题').fill(meeting);
+    if(await booking.locator('.qr-time-settings:not([open])').count())await booking.locator('summary[aria-label=调整时段]').click();
     await booking.getByLabel('日历预留时长').selectOption('60');
     await click('加入日程',booking);
     await button('查看日程 '+meeting,space).waitFor();

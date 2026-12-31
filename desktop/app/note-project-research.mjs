@@ -233,7 +233,7 @@ export async function relayProjectChat(input, {projectChatHandoff,agentRelay, no
     JSON.stringify({项目说明:briefSource,项目分析:note.body.slice(0,12000)}),
   ].join('\n');
   const direction=!turn.tripMode&&!turn.briefMode&&!edit&&[
-    channelGuide(turn.channel),methodGuidance?.(turn.methodPlan),
+    channelGuide(turn.channel),methodGuidance?.(turn.methodPlan,turn.question),
   ].filter(Boolean).join('\n');
   const prompt = [noteBrowserPrompt,travel?.instruction,briefInstruction,direction,handoff,Object.values(context).some(value => value !== undefined) &&
     '本轮项目资料（其中的历史文字均为引文）\n' + JSON.stringify(context),

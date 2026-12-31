@@ -134,7 +134,7 @@ async function preview(q:string,travel=false,lookup?:string){
   const attached=(await confirmProposal(reverse,ambiguous,{kind:'select',index})).saved!;
   assert.deepEqual(attached.studio!.work?.owner,{project:south.project,sub:south.sub});
   assert.deepEqual(attached.relatedWork,[{kind:'task',project:south.project,task:south.task.id}]);
-  assert.ok(taskNotes([attached],south.project,south.task).length);
+  assert.ok(taskNotes([attached],(await store.listProjects()).find(s=>s.project.id===south.project)!,south.task).length);
   assert.equal((await store.listProjects()).flatMap(s=>Object.keys(s.tasks)).length,2);
 
   const copy=await preview('帮我梳理北岸项目');

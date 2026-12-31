@@ -67,7 +67,7 @@ await withIsolatedPage({viewport:{width:1440,height:900},timezoneId:'Asia/Shangh
   const drawer=page.locator('dialog.qps-task-drawer[open]');
   const close=()=>drawer.getByRole('button',{name:'关闭任务面板'}).click();
   const showTasks=async()=>{
-    await page.getByRole('button',{name:'查看批注与任务',exact:true}).click();
+    if(!await tasks.isVisible())await page.getByRole('button',{name:'查看批注与任务',exact:true}).click();
     await tasks.waitFor();
   };
   const unread=async n=>page.waitForFunction(count=>{
@@ -98,10 +98,14 @@ await withIsolatedPage({viewport:{width:1440,height:900},timezoneId:'Asia/Shangh
   await result.locator('.qn-work-text').getByText('京都出发，在天王寺停留半天，再前往和歌山。',{exact:true}).waitFor();
   assert.equal(await drawer.count(),0);
   await unread(1);
-  await result.getByRole('button',{name:'查看任务详情'}).click();
+  const selected=tasks.locator('.qn-work-row').filter({hasText:'京都多住一晚'}).first();
+  await selected.getByRole('button',{name:'收起结果'}).click();
+  await selected.getByRole('button',{name:/更多操作/}).click();
+  await selected.getByRole('button',{name:'任务详情',exact:true}).click();
   await drawer.getByText(/方案 B · 京都经天王寺|京都出发，在天王寺停留半天/).first().waitFor();
   await drawer.screenshot({path:path.join(output,'note-receipt-detail.png')});
-  await close();await unread(1);
+  await close();
+  await selected.getByRole('button',{name:/查看成果/}).click();await unread(1);
   assert.equal(await history.locator('option').count(),2);
   await history.selectOption({index:1});
   await unread(0);

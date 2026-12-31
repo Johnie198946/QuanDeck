@@ -1,4 +1,3 @@
-import {ParallelEntry} from '../../src/components/projects/TaskComposer';
 import {TaskMemoryReceipt} from '../../src/components/projects/ProjectDispatchPreview';
 import {HomeTaskDialog} from '../../src/components/homepage/HomeTaskDialog';
 import {statusTone} from '../../src/components/homepage/statusTone';
@@ -17,8 +16,7 @@ import {newParallelPlan} from '../../src/components/projects/ParallelPlanEditor'
 import {TaskHandoff} from '../../src/components/projects/TaskHandoff';
 import {handoffFailure,quotaExhausted} from '../../src/data/relayHandoff';
 import {useTaskAgents} from '../../src/components/projects/useTaskAgents';
-import {parallelScope,parallelTaskIssue,type ParallelPlan} from '../../src/data/parallelTask';
-import {needsSplitReview} from '../../src/data/splitReview';
+import type {ParallelPlan} from '../../src/data/parallelTask';
 import {pathLabel,taskScope} from '../../src/data/projections/projectProgress';
 import {TaskDispositionButton} from '../../src/components/projects/TaskDispositionButton';
 import {SaveTaskToLibrary} from '../../src/components/settings/MarkdownVaultSettings';
@@ -44,7 +42,9 @@ import { ActivityReply } from '../../src/components/deck/ActivityReply';
 import { FigureCode } from '../../src/components/runtime/FigureCode';
 import {PersonalProgress} from './ProjectProgress';
 import { TaskDrawerResize, useTaskDrawerWidth } from './TaskDrawerResize';
-import { projectSpaceExecutionState } from '../../src/data/projections/taskExecutionStream';
+import {TaskExecutionButton,briefSetupPart} from './TaskExecutionButton';
+import {canPrepareTask,selectedExecutionAction,taskExecutionAction} from '../../src/data/projections/taskExecutionActions';
+import {TaskOptions} from './TaskOptions';
 import {TaskOutputButton} from '../../src/components/outputs/OutputDialog';
 import type {taskReviewFollowUp} from '../../src/data/projections/projectTaskDeliveries';
 import {TaskBriefCards,TaskReviewNotice} from './TaskBriefCards';
@@ -54,7 +54,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } fro
 import { createPortal } from 'react-dom';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { formatInboxTime, inboxPausedExecution } from '../../src/data/projections/agentInboxData';
+import { formatInboxTime } from '../../src/data/projections/agentInboxData';
 import {ChatAgent,ChatAgentScope,taskRecipient} from '../../src/components/chat/ChatAgent';
 import { ReplyAgent,replyIdentity } from '../../src/components/ui/ReplyAgent';
 import { AgentLogo } from '../../src/components/ui/AgentLogo';
@@ -73,11 +73,11 @@ import { projectSpaceTaskActivity, type TaskActivity, type TaskActivityKind } fr
 import { sendProjectSpaceTaskInput,taskHandoffAction } from '../../src/data/projectTaskInput';
 import {useTaskQuestions} from '../../src/components/chat/useTaskQuestions';
 import { ProjectSpaceTaskComposer,taskDraftKey } from './ProjectSpaceTaskComposer';
-import { analysisAdmission, type AnalysisTaskRun } from '../../src/data/projections/analysisTaskExecution';
-import type { RuntimeCommands } from '../../src/data/runtimeContracts';
-import { buildProjectBranches } from '../../src/data/projections/projectBranches';
+import { type AnalysisTaskRun } from '../../src/data/projections/analysisTaskExecution';
 import type { ProjectBranch } from '../../src/data/projections/projectBranches';
 import { deliveryReview, directAcceptanceCommand, pendingReviewSubmission } from '../../src/data/deliveryReview';
+import {workTaskKey} from '../../src/data/projections/noteWorkThreads';
+import type {OpenCollectionNote} from './ProjectSpaceCollection';
 import { projectSpaceTaskReports, selectedTaskReport } from './projectSpaceTaskReports';
 import { ProjectSpaceTaskReport } from './ProjectSpaceTaskReport';
 import { ProjectSpaceCriteria } from './ProjectSpaceCriteria';
@@ -89,10 +89,6 @@ import './task-sheet.css';
 interface Props {
   snapshot: Snapshot;
   onOpenWorkflow: (taskId: string, itemId?: string) => void;
-}
-
-function isProjectSpaceTaskRunning(branch: ProjectBranch) {
-  return projectSpaceExecutionState(branch).running;
 }
 
 function taskOwner(branch: ProjectBranch) {
@@ -180,22 +176,6 @@ function TaskStatus({ branch }: { branch: ProjectBranch }) {
   return <span className="qps-task-status" role="status" data-tone={statusTone(status)}>
     <i aria-hidden="true"/>{status}
   </span>;
-}
-
-function TaskOptions({children}:{children:ReactNode}) {
-  // Close the popover before a confirmation takes focus. Its return target
-  // must remain visible, even when the action lives in a collapsed menu.
-  const trigger=useRef<HTMLElement>(null);
-  return <details className="qps-task-options">
-    <summary ref={trigger} aria-label="更多任务操作" title="更多任务操作">
-      <span aria-hidden="true">•••</span>
-    </summary>
-    <div className="qps-task-options-panel" onClickCapture={event=>{
-      if(!(event.target instanceof Element) || event.target.closest('button:enabled')?.parentElement!==event.currentTarget)return;
-      event.currentTarget.closest('details')!.open=false;
-      trigger.current?.focus({preventScroll:true});
-    }}>{children}</div>
-  </details>;
 }
 
 const activityLabels: Record<TaskActivityKind, { label: string; icon: IconName }> = {
@@ -378,114 +358,6 @@ function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark,str
   </div>;
 }
 
-function taskExecutionAction(snapshot: Snapshot, branch: ProjectBranch) {
-  const {task,taskId,itemId,row}=branch;
-  const session=row.session;
-  if (isProjectSpaceTaskRunning(branch)) {
-    const runtime=session?.runtime;
-    return session?.status==='running' && runtime?.purpose==='execution' && runtime.projectId===snapshot.project.id &&
-      runtime.taskId===taskId && runtime.workItemId===itemId && !session.linkedAsHistory
-      ? {kind:'stop' as const,id:session.id} : undefined;
-  }
-  if (returnedRelayReply(snapshot,taskId,itemId,session)?.confirmed===false)return;
-  if (session && inboxPausedExecution(row)?.available) return {kind:'resume' as const,id:session.id};
-  const admission=analysisAdmission(snapshot,task,row,itemId);
-  if (admission.retrySession) return {kind:'retry' as const,id:admission.retrySession.id};
-  const agentId=assignedAgent(snapshot,taskId,itemId);
-  if (admission.mayStart) return {kind:'start' as const,id:agentId ?? ''};
-}
-
-function selectedExecutionAction(snapshot:Snapshot,branch:ProjectBranch,agentChoice:string) {
-  if (!agentChoice) return taskExecutionAction(snapshot,branch);
-  const handoff=taskHandoffAction(snapshot,branch);
-  if (handoff) return handoff;
-  const action=taskExecutionAction(snapshot,branch);
-  return action?.kind==='start' ? action : undefined;
-}
-
-function briefSetupPart(message:string) {
-  return ['任务背景','验收方案','输出物'].find(label=>message.includes(label) && /^请先填写|中引用的成果/u.test(message));
-}
-
-function TaskExecutionButton({snapshot,branch,agentChoice,agents,onSetup,onExecuting,clearAgentChoice,editing}:{snapshot:Snapshot;agents:ReadonlyMap<string,string>;branch:ProjectBranch;editing:boolean;
-  agentChoice:string;onExecuting:(busy:boolean)=>void;clearAgentChoice:()=>void;onSetup:(message:string,part?:string)=>void}) {
-  const {api,refreshProjects,toast}=useWorkdeck();
-  const command=api as typeof api & Partial<RuntimeCommands>;
-  const [busy,setBusy]=useState(false);
-  const pending=useRef(false);
-  const [picking,pick]=useState(false);
-  const trigger=useRef<HTMLButtonElement>(null);
-  const running=isProjectSpaceTaskRunning(branch);
-  const action=selectedExecutionAction(snapshot,branch,agentChoice);
-  const label=action?.kind==='handoff'?'使用新 Agent 执行':running?'暂停任务':action?.kind==='resume'?'恢复任务':action?.kind==='retry'?'重试任务':'启动任务';
-  const recipient=action?.kind==='start' && !agentChoice && !agents.has(action.id) && !branch.task.scheduleDispatch &&
-    !branch.task.noteWork && !branch.task.plannedAgentId && !branch.itemId ? agents.keys().next().value : action?.id;
-  const available=api.mode==='live' && !!action && (!agentChoice || agents.has(agentChoice)) &&
-    (action.kind!=='start'||agents.has(agentChoice||recipient||'')) &&
-    (action.kind==='handoff' ? !!api.handoffSession : action.kind==='start' ? !!command.dispatchProjectTask : action.kind==='retry' ? !!api.retryDispatch : !!command.controlSession);
-  async function run(confirmedScope?:string) {
-    if (!available || pending.current || editing && !running) return;
-    pending.current=true;
-    setBusy(true);
-    onExecuting(true);
-    onSetup('');
-    try {
-      const fresh=(await api.listProjects()).find(project=>project.project.id===snapshot.project.id && !project.project.deletedAt);
-      const current=fresh && buildProjectBranches(fresh).find(item=>item.taskId===branch.taskId && item.itemId===branch.itemId);
-      const next=fresh && current && selectedExecutionAction(fresh,current,agentChoice);
-      if (!next || next.kind!==action.kind || next.id!==action.id ||
-          (next.kind==='handoff' && action.kind==='handoff' && next.submissionId!==action.submissionId))
-        throw Error('任务或成果已更新，请重新选择执行 Agent。');
-      if (agentChoice && !fresh.agents.some(agent=>agent.id===agentChoice))
-        throw Error('所选 Agent 已移除，请重新选择。');
-      if(next.kind==='start'&&!branch.itemId){
-        if(parallelScope(fresh,current!.task)!==(confirmedScope??parallelScope(snapshot,branch.task)))
-          throw Error('任务或素材已变化，请核对后再开始。');
-        if(!confirmedScope&&await needsMaterialReview(fresh,current!.task)){
-          pick(true);return;
-        }
-      }
-      if (next.kind==='start' || next.kind==='retry') {
-        if (next.kind==='start' && !recipient && !agentChoice) {
-          onSetup('请选择执行 Agent。','agent');
-          return;
-        }
-      }
-      const result=next.kind==='handoff'
-        ? await api.handoffSession(next.id,agentChoice,next.submissionId)
-        : next.kind==='start'
-        ? await command.dispatchProjectTask!(snapshot.project.id,branch.taskId,agentChoice || recipient!,branch.itemId,false,undefined,agentChoice?'single':'auto')
-        : next.kind==='retry' ? await api.retryDispatch(next.id)
-        : await command.controlSession!(next.id,next.kind);
-      if (!result.ok) throw Error(result.message || '操作未成功。');
-      clearAgentChoice();
-      // The drawer already shows the current Agent and state. Keep any
-      // separate notices (e.g. a reminder that could not be synced).
-      if (!('dispatchReceipt' in result && result.dispatchReceipt)) {
-        if (next.kind==='handoff' && result.message) onSetup(result.message);
-        else if (result.message || next.kind==='stop') toast(result.message || '任务暂停请求已提交。');
-      }
-    } catch (cause) {
-      const message=cause instanceof Error ? cause.message : '操作未成功。';
-      onSetup(message,briefSetupPart(message));
-    } finally {
-      try { await refreshProjects(); } catch { toast('任务状态暂未刷新。','error'); }
-      pending.current=false;
-      setBusy(false);
-      onExecuting(false);
-    }
-  }
-  if(!action && branch.started && !busy && !picking)return null;
-  const text=action?.kind==='handoff'?'转交并执行':action?.kind==='retry'?'重试任务':!branch.started&&action?.kind==='start'?'开始任务':undefined;
-  return <><button ref={trigger} className="qps-task-execution" data-start={text?true:undefined} type="button" aria-label={label}
-    title={available?label:api.mode!=='live'?'请在已连接 Agent 的桌面端操作':'当前状态下不可操作'}
-    disabled={busy || !available || editing && !running} aria-busy={busy || undefined} onClick={()=>void run()}>
-    <Icon name={running && action?.kind!=='handoff'?'pause':'play'} size={16}/>{text&&<span>{text}</span>}
-  </button>
-    {picking&&<SavedTaskMaterialPicker project={snapshot} task={branch.task} view="start" returnFocus={trigger} close={()=>pick(false)} after={scope=>void run(scope)}/>}
-  </>;
-}
-
 function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,selectedArtifact,onError,replyOnly,confirmOnly}:{
   replyOnly?:boolean;
   confirmOnly?:boolean;
@@ -506,7 +378,7 @@ function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,selectedArtifa
   const interrupted=!branch.itemId && !view?.reviewable && interruptedDispatch(snapshot,branch.taskId);
   if (interrupted) return <TaskReplyActions project={snapshot} taskId={branch.taskId} interrupted={interrupted} surface="task" onError={onError}/>;
   if (reply) return <TaskReplyActions project={snapshot} taskId={branch.taskId} itemId={branch.itemId}
-    reply={reply} surface="task" confirmOnly={confirmOnly} onError={onError}/>;
+    reply={reply} surface="task" confirmOnly={!branch.task.parallel||confirmOnly} onError={onError}/>;
   if (!view) return null;
   const disabled=busy || !!branch.task.manualClosure || !view?.reviewable;
   async function accept() {
@@ -534,7 +406,7 @@ function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,selectedArtifa
 }
 
 export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askProject,cover,notes,openNote,schedules=[],openSchedule,openGuide,decision,pendingReviewReply,initialTab=0,initialReportId,initialReplyId,initialMemberId,openTask,back,recordActions,management,managementArtifact }: Pick<Props,'snapshot'> & {
-  notes:Pick<import('../../src/data/knowledgeNotes').KnowledgeNote,'id'|'title'>[];openNote:(id:string,todoId?:string)=>void;
+  notes:ReturnType<typeof import('../../src/data/projections/noteConnections').taskNotes>;openNote:OpenCollectionNote;
   schedules?:import('../../src/data/projections/taskSchedule').TaskSchedule[];openSchedule?:(key:string,at:number)=>void;
   openGuide?:(key:string)=>void;
   decision?:ReturnType<typeof taskReviewFollowUp>;
@@ -555,15 +427,14 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
   const [replyId,selectReply]=useState(initialReplyId);
   const [locate,setLocate]=useState<string>();
   const [followUp,setFollowUp]=useState<FollowUpDraft>();
-  function follow(reply?:TaskReplyEdition,draft?:TaskInputDraft,parallel?:boolean) {
+  function follow(reply?:TaskReplyEdition,draft?:TaskInputDraft) {
     const source=schedules.find(s=>!s.inherited&&s.primary);
-    setFollowUp({taskId:branch.taskId,itemId:branch.itemId,title:branch.title,subprojectId:branch.task.subprojectId,reply,draft,parallel,
-      schedule:source?{when:source.when,inNote:!!source.slot.noteId}:undefined});
+    setFollowUp({taskId:branch.taskId,itemId:branch.itemId,title:branch.title,subprojectId:branch.task.subprojectId,reply,draft,schedule:source?.when});
   }
   const failedDispatch=!branch.itemId&&interruptedDispatch(snapshot,branch.taskId);
   const started=branch.started||stream.running||!!initialReportId||!!failedDispatch||!!replies.length||!!reports.length||!!initialReplyId;
   const pinnedReply=!branch.itemId&&currentRelayReply(snapshot,branch.taskId);
-  const hasDiscardAction=!!failedDispatch || (pinnedReply && !pinnedReply.confirmed);
+  const awaitingReply=pinnedReply && !pinnedReply.confirmed;
   const tabs=[2,...(started?[0,1]:[]),...(management?[3]:[])];
   const active=tabs.includes(selectedTab)?selectedTab:started?0:2;
   // Once the reader opens a reply, a late receipt must not replace the
@@ -623,12 +494,10 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
     resultSession.dispatchPhase!=='unknown' && !resultSession.runtime?.disconnected;
   const teamResult=team && currentRelayReply(snapshot,task.id);
   const pendingTeam=team && (!team.merge || collecting) && !task.manualClosure && !task.completion;
-  const mayPlan=(available.size>1 || !!plan) && !item && !team && !!runtime.runParallelTask && !needsSplitReview(snapshot,task) &&
-    taskExecutionAction(snapshot,branch)?.kind==='start' && !parallelTaskIssue(snapshot,task,true);
+  const mayPlan=(available.size>1 || !!plan) && !item && !team && !!runtime.runParallelTask &&
+    taskExecutionAction(snapshot,branch)?.kind==='start' && canPrepareTask(snapshot,task);
   const editPlan=mayPlan && plan;
-  const planEntry=useRef(false);
-  const requestPlan=(direct=false)=>{
-    planEntry.current=direct;
+  const requestPlan=()=>{
     void needsMaterialReview(snapshot,task).then(review=>review?pick('parallel'):editParallel(),
       ()=>setSetupMessage('读取素材失败，请重新核对。'));
   };
@@ -639,7 +508,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
   };
   const closePlan=()=>{
     setPlan(undefined);
-    requestAnimationFrame(()=>dialog.current?.querySelector<HTMLButtonElement>(planEntry.current?'.qh-follow-team':'.qps-agent-trigger')?.focus());
+    requestAnimationFrame(()=>dialog.current?.querySelector<HTMLButtonElement>('.qps-agent-trigger')?.focus());
   };
   const planning=planningTask(snapshot,task.id,item?.id), deadline=planning.end;
   const handoff=!team && taskHandoffAction(snapshot,branch);
@@ -713,28 +582,38 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
   const path=pathLabel(taskScope(snapshot,task))+(branch.parentTitle?' / '+branch.parentTitle:'');
   const teamContext=active===0 && (pendingTeam || !!finalEvent);
   const reviewNotice=active===2 && decision && !stream.running;
+  const report=active===1&&!readingReply?selectedTaskReport(reports,reportId)?.record:undefined;
   const noteLinks=(!!notes.length||!!schedules.length) && <nav className="qnc-task-notes" aria-label="关联笔记">
+    {notes.map(n=>{
+      const slot=schedules.find(s=>s.slot.noteId===n.id)?.slot;
+      const version=readingReply?n.results.find(r=>r.replyTurn?.sessionId===readingReply.sessionId&&
+        r.replyTurn.runId===readingReply.runId&&r.replyTurn.roundId===readingReply.roundId):
+        report&&n.results.find(r=>r.entry?.record.id===report.id&&r.at===report.at);
+      const workId=version?'receipt:'+version.id:!readingReply&&!report&&n.results.length?workTaskKey(snapshot.project.id,task.id):undefined;
+      return <button key={n.id} type="button" title={slot?n.title+' · '+slot.title:n.title}
+        onClick={()=>edits.leave(()=>openNote(workId?{noteId:n.id,workId}:n.id,slot?.todoId))}>
+        <Icon name="document" size={14}/><span>{workId?'回到笔记':'关联笔记'}《{n.title||'未命名笔记'}》</span><Icon name="arrow-right" size={13}/>
+      </button>;
+    })}
     {openSchedule&&schedules.map(({slot,when,status,inherited})=><button type="button" key={slot.key}
       title={slot.title+' · '+status} onClick={()=>edits.leave(()=>openSchedule(slot.key,slot.at))}>
       <Icon name="calendar" size={14}/><span>{inherited?'前置日程':'日程'} · {when}</span>
     </button>)}
-    {schedules.filter(s=>s.slot.noteId&&s.note!==undefined).map(({slot,note,inherited})=>
+    {schedules.filter(s=>s.slot.noteId&&s.note!==undefined&&!notes.some(n=>n.id===s.slot.noteId)).map(({slot,note,inherited})=>
       <button type="button" key={'source:'+slot.key} title={note+' · '+slot.title}
         onClick={()=>edits.leave(()=>openNote(slot.noteId!,slot.todoId))}>
-        <Icon name="document" size={14}/><span>{inherited?'帮你记 · 前置任务原文':notes.some(n=>n.id===slot.noteId)?
-          '关联笔记《'+(note||'未命名笔记')+'》':'帮你记 · 日程原文'}</span>
+        <Icon name="document" size={14}/><span>{inherited?'帮你记 · 前置任务原文':'帮你记 · 日程原文'}</span>
       </button>)}
-    {notes.filter(n=>!schedules.some(s=>s.slot.noteId===n.id)).map(n=><button key={n.id} type="button" title={n.title} onClick={()=>edits.leave(()=>openNote(n.id))}>
-      <Icon name="document" size={14}/><span>关联笔记《{n.title||'未命名笔记'}》</span><Icon name="arrow-right" size={13}/>
-    </button>)}
   </nav>;
+  const finish=!item&&!personal&&!completesReply&&<TaskDispositionButton key={task.id} snapshot={snapshot} taskId={task.id}
+    action={branch.tone==='done'?'reopen':'complete'} disabled={executing||edits.blocked}/>;
   const utilities=<div className="qps-task-utilities">
     <SaveTaskToLibrary projectId={snapshot.project.id} taskId={task.id} itemId={item?.id}/>
-    {!item && !personal && !completesReply && <TaskDispositionButton key={task.id} snapshot={snapshot} taskId={task.id}
-      action={branch.tone==='done'?'reopen':'complete'} disabled={executing||edits.blocked}/>}
+    {!awaitingReply&&finish}
     <TaskOptions>
-      {!item && branch.tone!=='done' && !hasDiscardAction && <TaskDispositionButton snapshot={snapshot} taskId={task.id}
-        disabled={executing||edits.blocked} onSaved={onClose}/>}
+      {awaitingReply&&finish}
+      {!item && branch.tone!=='done' && !failedDispatch && !(team&&awaitingReply) && <TaskDispositionButton snapshot={snapshot} taskId={task.id}
+        disabled={executing||edits.blocked} onSaved={awaitingReply?undefined:onClose}/>}
       <DeleteWorkButton projectId={snapshot.project.id} taskId={task.id} workItemId={item?.id} title={branch.title} menuItem/>
     </TaskOptions>
   </div>;
@@ -785,7 +664,6 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
           {!team && <TaskAgentPicker key={branch.key} available={available} snapshot={snapshot} branch={branch} value={selectedAgent}
             busy={executing||edits.blocked} select={next=>{setAgentChoice(next);setSetupMessage('');if(next && readOnlyReply)showProgress();}}
             edit={mayPlan?requestPlan:undefined}/>}
-          {mayPlan&&<ParallelEntry agents={available} busy={executing||edits.blocked} open={()=>requestPlan(true)}/>}
           <button type="button" aria-label={'编辑排期：'+branch.title} onClick={()=>setEditingPlan(true)}>
             <Icon name="calendar" size={15}/>{deadline ? <time dateTime={deadline}>{deadline} 截止</time> : '排期'}
           </button>
@@ -895,7 +773,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
       </article>}
     </div>
     {active===0 && !pendingTeam && <HtmlAnnotationScope scope={composerScope} source={replySource && {sessionId:replySource.sessionId,runId:replySource.runId}}><ProjectSpaceTaskComposer key={branch.key} branch={branch} ask={ask}
-      follow={(draft,parallel)=>follow(replies.at(-1),draft,parallel)} planAgents={runtime.runParallelTask ? available : undefined}
+      follow={draft=>follow(replies.at(-1),draft)} planAgents={runtime.runParallelTask ? available : undefined}
       hasReply={!!replies.length} running={stream.running} selectedAgent={available.has(selectedAgent) ? selectedAgent : undefined} pendingAgentChange={!!selectedAgent && (!available.has(selectedAgent)||!mayPlan&&!chatTarget) || executing} onSetup={message=>{
       const part=briefSetupPart(message);
       if (part) setup(message,part);

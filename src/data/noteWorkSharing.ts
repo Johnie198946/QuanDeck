@@ -540,27 +540,6 @@ export function renderNoteWorkBoundary(s: Snapshot, taskId: string) {
   ].join("\n");
 }
 
-export function noteWorkBoard(s: Snapshot) {
-  const tasks = Object.values(s.tasks).filter((task) => task.noteWork && active(s, task));
-  if (!tasks.length && !s.noteWorkChanges?.length) return "";
-  return [
-    "## 笔记派工分工",
-    ...tasks.map(
-      (task) =>
-        "- " +
-        task.id +
-        " · " +
-        task.noteWork!.agentId +
-        " · " +
-        task.noteWork!.units.join("；") +
-        (task.noteWork!.waitsFor.some((id) => s.tasks[id] && workDirectory(s, s.tasks[id]) === workDirectory(s, task) && active(s, s.tasks[id]))
-          ? " · 等待协调"
-          : ""),
-    ),
-    ...(s.noteWorkChanges ?? []).slice(-8).map((row) => "- " + row.title + "：" + row.detail),
-  ].join("\n");
-}
-
 function shareUnit(task: Task, peer: Task, unit: string) {
   const work = task.noteWork!;
   work.units = work.units.filter((line) => unitKey(line) !== unitKey(unit));

@@ -1,49 +1,107 @@
-/* Schedule-specific details in the shared progress workspace. */
-.qa-progress .q-progress-overview strong {font-size:21px;font-weight:670;color:#111}
+/* Let a short appointment size itself to its contents. Long answers scroll below the heading. */
+dialog.qh-agenda-dialog.qa-progress {
+  --agenda-gutter:26px;
+  width:min(580px,calc(100vw - 28px));max-height:calc(100dvh - 32px);overflow:hidden;
+}
+dialog.qh-agenda-dialog.qa-progress:has(.qh-reading-replies[data-long],.qh-reading-replies :is(table,pre,video,iframe)) {
+  width:min(clamp(620px,76vw,940px),calc(100vw - 28px));
+}
+.qh-agenda-dialog.qa-progress .q-progress-page {max-height:inherit}
+.qh-agenda-dialog.qa-progress .q-progress-body {
+  display:block;flex:0 1 auto;min-height:0;overflow:auto;
+  padding:4px var(--agenda-gutter) 24px;
+}
 .qa-progress .q-progress-body>h2 {font-size:22px;margin:0 0 8px;line-height:1.42;letter-spacing:-.02em}
-.qa-progress .q-progress-page>header {padding-bottom:12px}
-.qa-progress .q-progress-page>header>span {min-width:0;font:450 var(--qd-type-meta)/1.5 var(--font-sans)}
-.qa-progress .q-progress-page>header span.qa-breadcrumb,
-.qa-progress .q-progress-page:has(.q-progress-body[data-reading])>header span.qa-current-title {
-  min-width:0;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+.qa-heading {
+  display:flex;flex:none;align-items:center;gap:5px;
+  padding:13px calc(var(--agenda-gutter) - 10px) 10px var(--agenda-gutter);
+  color:var(--qr-muted);font:450 var(--qd-type-meta)/1.5 var(--font-sans);
 }
-.qa-progress .q-progress-page:has(.q-progress-body[data-reading])>header {box-shadow:0 1px var(--qr-hairline);z-index:1}
-.qa-progress .q-progress-page>header span.qa-current-title {color:var(--qr-copy);font-weight:615}
-.qa-progress .q-progress-page:has(.q-progress-body[data-reading])>header span.qa-breadcrumb,
-.qa-progress .q-progress-page:not(:has(.q-progress-body[data-reading]))>header span.qa-current-title {display:none}
-.qa-progress .q-work-progress-tasks button small{flex:none;margin-left:auto;color:var(--qr-muted);font-variant-numeric:tabular-nums;font-size:12px}
-.qa-progress .qa-group-name,.qa-progress .qa-group-short {display:none}
-@media(min-width:761px) {
-  .qh-agenda-dialog.qa-progress:has(.qh-reading-replies) {
-    width:min(1120px,calc(100vw - clamp(32px,4.4vw,64px)));
-  }
-  .qa-progress .q-progress-layout[data-extended] {
-    height:min(clamp(686px,82dvh,920px),calc(100dvh - 40px));
-  }
-  .qa-progress .qa-group-name {
-    display:block;font-size:var(--qd-type-caption);font-weight:550;line-height:1.5;
-    color:var(--qr-note);padding:12px 10px 5px;overflow-wrap:anywhere
-  }
-  .qa-progress .qa-group-short {display:block}
-  .qa-progress .qa-group-full {display:none}
-  .qa-progress .q-progress-overview {padding:21px 22px 18px}
-  .qa-progress .q-progress-tree {padding-block:4px 10px}
-  .qa-progress .q-progress-tree .q-progress-branch {font-weight:500;font-size:var(--qd-type-label);padding:10px 8px;line-height:1.5}
-  .qa-progress .q-progress-tree button.q-progress-branch[aria-pressed=true] {font-weight:630;color:var(--qr-copy)}
-  .qa-progress .q-progress-tree .q-work-progress-tasks {margin:0 1px 5px 15px;gap:2px}
-  .qa-progress .q-progress-tree .q-work-progress-tasks button {border-radius:10px;align-items:baseline;padding:9px 12px;line-height:1.55}
-  .qa-progress .q-progress-tree .q-work-progress-tasks button i {align-self:flex-start;margin-top:3px}
-  .qa-progress .q-progress-tree .q-work-progress-tasks button[aria-pressed=true] {background:var(--qr-surface);box-shadow:inset 0 0 0 1px var(--qr-hairline),0 2px 4px #22170905;font-weight:550}
+.qa-heading .qd-link-picker {flex:0 1 auto;min-width:0;margin-inline-start:-8px}
+.qa-progress .qa-heading .qd-link-picker button.qd-link-trigger {
+  gap:6px;min-height:34px;padding:6px 8px;border:0;color:inherit;font-size:13px;background:transparent;
 }
-.qa-progress .qh-reading-replies .qh-reading-caption {padding-block:10px 3px;border-top:1px solid var(--qr-hairline)}
-.qa-progress .qh-reading-replies .qh-reading-caption strong {font-size:var(--qd-type-label);color:var(--qr-copy);font-weight:615}
+.qa-progress .qa-heading .qd-link-picker button.qd-link-trigger:is(:hover,[aria-expanded=true]) {background:var(--qr-hover)}
+.qa-heading .qa-date {display:inline-flex;align-items:center;white-space:nowrap;gap:7px;margin-right:8px}
+.qa-heading :is(.qa-breadcrumb,.qa-current-title) {
+  flex:1;min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;
+  padding-inline:12px 4px;line-height:1.2;border-left:1px solid var(--qr-line);
+}
+.qa-heading .qa-current-title {color:var(--qr-copy);font-weight:600}
+.qa-progress .q-progress-page:has(.q-progress-body[data-reading]) .qa-heading {box-shadow:0 1px var(--qr-hairline);z-index:1}
+.qa-progress .q-progress-page:has(.q-progress-body[data-reading]) .qa-breadcrumb,
+.qa-progress .q-progress-page:not(:has(.q-progress-body[data-reading])) .qa-current-title {display:none}
+.qa-heading button[data-qd-dismiss] {
+  display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:10px;color:var(--qr-ink);
+}
+.qa-heading button[data-qd-dismiss]:hover {background:var(--qr-hover)}
+.qa-progress.qh-agenda-dialog .qh-agenda-facts {gap:2px 10px}
+.qa-progress.qh-agenda-dialog .qh-agenda-facts .qh-entry-time {gap:4px 9px;font-size:13px;min-width:0}
+.qa-progress .qh-entry-time button {
+  display:inline-flex;align-items:center;gap:6px;border-radius:8px;padding:6px;margin-inline:-4px 0;color:var(--qr-muted);
+}
+.qa-progress .qh-entry-time button:hover,.qa-progress .qa-cancel:hover {color:var(--qr-copy);background:var(--qr-hover)}
+.qa-progress .qh-entry-time button svg:last-child {margin-inline-start:2px}
 .qa-progress.qh-agenda-dialog .qh-reading-main {padding:0;gap:10px}
-.qa-progress .qh-agenda-detail .qh-reading-tools {padding:14px 0 0;border-top:0}
-.qa-progress .qh-log-actions {flex-wrap:wrap;gap:10px;margin:0 0 10px}
+.qa-progress.qh-agenda-dialog .qh-reading-main:not(:empty) {margin-top:14px}
+.qa-progress .qh-agenda-detail .qh-reading-tools {padding:18px 0 0;border-top:0}
+.qa-progress .qh-reading-replies .qh-reading-caption {
+  align-items:center;gap:10px;padding-block:14px 3px;border-top:1px solid var(--qr-hairline);
+}
+.qa-reply-label,.qa-reply-controls {display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}
+.qa-reply-label small {font-size:12px;color:var(--qr-muted)}
+.qa-reply-controls:empty {display:none}
+.qa-progress .qh-reading-replies .qh-reading-caption strong {font-size:var(--qd-type-label);color:var(--qr-copy);font-weight:615}
+.qa-progress .qh-log-actions {flex-wrap:wrap;gap:10px;margin:0}
+.qa-progress .qh-log-actions:not(:last-child) {margin-bottom:14px}
 .qa-progress .qh-log-actions .qh-log-more {display:flex;gap:8px;margin-left:auto}
-.qa-progress .qh-log-actions button[aria-controls] {color:#fff;background:#141414;padding:6px 14px;font-weight:570;gap:6px;border-radius:22px;border:0}
-.qa-progress .qh-log-actions button[hidden] {display:none}
-.qa-progress .qh-log-actions:has(.qa-write[hidden]):not(:has(.qh-log-more button,.qa-write~button,[role])) {display:none}
+.qa-progress .qh-log-actions .qh-entry-completion {padding:4px 0;border:none;font-size:13px;gap:6px;min-height:34px}
+.qa-progress .qh-log-actions button:is(.qa-write,.qa-primary,.qps-task-execution),.qa-progress .qa-cancel {
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;
+  padding:7px 16px;border-radius:24px;font-size:13px;font-weight:560;white-space:nowrap;
+}
+.qa-progress .qh-log-actions button:is(.qa-write,.qa-primary,.qps-task-execution),
+.qa-progress .qh-reading-caption .qr-reply-actions>.qd-btn {
+  color:var(--qr-surface);background:var(--qr-ink);border:0;
+}
+.qa-progress .qh-log-actions button:is(.qa-write,.qa-primary,.qps-task-execution):enabled:hover,
+.qa-progress .qh-reading-caption .qr-reply-actions>.qd-btn:enabled:hover {background:#333;color:#fff}
+.qa-progress .qh-log-actions .qa-primary~button.qa-write,
+.qa-progress .qh-reading-caption button.qa-write {
+  color:var(--qr-copy);background:transparent;box-shadow:inset 0 0 0 1px var(--qr-line);
+}
+.qa-progress .qh-reading-caption button.qa-write {
+  margin-left:auto;display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:6px 12px;border-radius:20px;font-size:13px;
+}
+.qa-progress .qh-reading-caption button.qa-write[hidden] {display:none}
+.qa-reply-controls>.qr-reply-actions {margin-left:0}
+.qa-progress .qh-log-actions .qa-primary~button.qa-write:hover,
+.qa-progress .qh-reading-caption button.qa-write:hover {background:var(--qr-hover);color:var(--qr-copy)}
+.qa-progress .qh-log-actions button[hidden],.qa-progress .qh-log-actions:empty,
+.qa-progress .qh-log-actions:has(.qa-write[hidden]):not(:has(.qh-log-more button,.qa-write~button,[role])),
+.qa-progress .qh-log-actions .qa-dispatch~button.qa-write {display:none}
+.qa-dispatch,.qa-recipient,.qa-recipient .qh-task-route {display:flex;align-items:center;gap:8px;min-width:0}
+.qa-dispatch {width:100%;flex-wrap:wrap;font-size:13px}
+.qa-dispatch :is([role=alert],.qa-target) {flex-basis:100%;overflow-wrap:anywhere}
+.qa-dispatch [role=alert] .qd-link {margin-left:8px;text-decoration:underline}
+.qa-dispatch .qa-recipient {flex:1;margin-right:auto}
+.qa-recipient>span {white-space:nowrap;color:var(--qr-muted)}
+.qa-recipient strong,.qa-recipient .qh-task-route span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qa-recipient .qh-task-route {position:relative;border-radius:10px;background:var(--qr-subtle,#f5f5f5);padding:8px 10px;min-height:36px}
+.qa-recipient .qh-task-route:hover {background:var(--qr-hover)}
+.qa-recipient .qh-task-route svg {flex:none}
+.qa-recipient .qh-task-route select {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.qa-dispatch button.qa-cancel {color:var(--qr-muted);padding-inline:10px}
+@media(max-width:540px) {
+  dialog.qh-agenda-dialog.qa-progress {--agenda-gutter:18px;max-height:calc(100dvh - 22px)}
+  .qa-heading {padding-block:10px 7px;gap:2px;flex-wrap:wrap}
+  .qa-heading :is(.qa-date,.qd-link-picker) {margin-right:auto}
+  .qa-heading :is(.qa-breadcrumb,.qa-current-title) {order:1;flex-basis:100%;padding:4px 0;border:none}
+  .qa-progress .q-progress-body>h2 {font-size:20px;text-wrap:balance}
+  .qa-dispatch .qa-recipient {flex-basis:100%;margin-bottom:4px}
+  .qa-dispatch button.qa-cancel {margin-inline-start:auto}
+  .qa-progress.qh-agenda-dialog .q-progress-body {padding-bottom:18px}
+}
 .qa-progress .q-progress-editor>footer>button:first-child {background:transparent;color:#626262}
 .qa-progress .q-progress-tabs {align-items:center;justify-content:space-between}
 .qa-progress .q-progress-tabs span {font-size:14px;font-weight:620;border-bottom:2px solid #111;margin-bottom:-1px;padding:9px 0}
@@ -51,23 +109,6 @@
 .qa-progress .q-progress-editor .qh-reschedule-preview {display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:10px 12px;border-radius:12px;padding:10px;background:#f7f7f7}
 .qa-progress .qh-reschedule-preview input {max-width:100%;min-width:0}
 .qa-progress .q-progress-editor footer {flex-wrap:wrap}
-.qa-progress .qh-entry-completion {margin-top:14px}
 .qa-progress .q-work-progress-history {min-height:0}
+.qa-progress.qh-agenda-dialog .q-work-progress-history>ol {overflow:visible;max-height:none}
 .qa-progress .q-progress-tabs button[aria-expanded=true] svg {transform:rotate(180deg)}
-
-/* Keep the close control in reach while reading a long reply. */
-@media(max-width:760px) {
-  .qa-progress .q-progress-layout[data-extended] {display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:min(686px,calc(100dvh - 24px))}
-  .qa-progress .q-progress-tree {max-height:min(138px,22dvh)}
-  .qa-progress .q-progress-tree .q-progress-branch {flex:none;max-width:95%}
-  .qa-progress .q-progress-body {overflow:auto;flex:1}
-  .qa-progress .q-progress-page>header>span {max-width:100%}
-  .qa-progress .q-progress-page>header span svg {display:inline;margin-right:7px}
-}
-@media(max-width:760px) and (max-height:540px) {
-  .qa-progress .q-progress-overview {padding:10px 50px 5px 15px}
-  .qa-progress .q-progress-select {margin:0}
-  .qa-progress .q-progress-eyebrow {margin:0}
-  .qa-progress .q-progress-count {display:none}
-  .qa-progress .q-progress-tree {padding:5px 0;max-height:17dvh}
-}

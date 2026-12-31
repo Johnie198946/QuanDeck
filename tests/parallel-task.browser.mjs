@@ -148,7 +148,7 @@ try {
   await complete(1,'东厅能容纳 50 人，西厅能容纳 40 人。');
   await page.getByRole('tab',{name:'批注与任务',exact:true}).click();
   const work=page.locator('.qn-work-row[data-comment-kind=task]').filter({hasText:action}).first();
-  await work.getByText('Codex、Antigravity',{exact:true}).waitFor();
+  await work.getByText(/Codex、Antigravity/).waitFor();
   assert.doesNotMatch(await work.innerText(),/尚未派发|暂无回复/);
   await work.getByRole('button',{name:/查看并行分工/}).click();
   await drawer.locator('.qd-parallel-progress').waitFor();

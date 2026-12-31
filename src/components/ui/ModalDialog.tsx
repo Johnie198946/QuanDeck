@@ -94,7 +94,8 @@ export function ModalDialog({
       }
     }}
     onClick={event => {
-      if (!dismissOnBackdrop || busy || event.target !== event.currentTarget || startedInside.current) return;
+      // A double click that opened a smaller dialog can land its second click on the new backdrop.
+      if (!dismissOnBackdrop || busy || event.detail > 1 || event.target !== event.currentTarget || startedInside.current) return;
       if (outside(event.currentTarget, event.clientX, event.clientY)) (onBackdropDismiss ?? onDismiss)();
     }}>
     {children}

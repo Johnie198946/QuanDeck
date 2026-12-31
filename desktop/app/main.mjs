@@ -1979,7 +1979,7 @@ if (ownsInstance) app.whenReady().then(async () => {
         // Structured studies already get the same selected lens from editionContext.
         methodGuide:!input.direct&&!input.interpret&&input.work?.action!=='study'&&savedTurn&&
           savedTurn.question===input.question&&savedTurn.channel===input.channel&&
-          methodGuidance(savedTurn.methodPlan),
+          methodGuidance(savedTurn.methodPlan,savedTurn.question),
         recommendationCatalog,
         dialogueScope:input.dialogue?JSON.stringify([owner?.project,owner?.sub,scopeRevision,briefRevision]):undefined,
         discovery:discovery&&{...discovery,catalog},

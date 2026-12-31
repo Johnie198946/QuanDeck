@@ -127,6 +127,7 @@ flowchart TD
 | 项目分析和任务讨论先提问，Agent 尚未答复 | 以前讨论记录有原文，派发只看已回答。现在普通新请求可带未答标记，禁止携带半截模型回复。重试检查尝试 ID，任务、子项和比较对象分开 | 回放 · `projectChatStore.beginChatTurn`、`projectRelayMemory.agentProjectRecords`、`note-project-research.mjs` |
 | 项目手填名称、目标、交付、验收标准、范围、说明、子项目和资料 | 从项目、任务规格、原始输入、明确选择和成果读取。修改规格时需要重新判定旧交付及来源是否仍有效。不能拿旧模型答复填补已清除的字段 | 既有 · `projectMemoryFacts`、`taskRequirements`、`ledger-autofill.test.ts`、`task-handoff.test.ts` |
 | 个人待办、项目日程、进展、排期、补记、移交和撤回 | 日程时间、进展时间、实际完成和验收分开。进展按来源关联，撤回后重新投影。独立日程首次转入要核对可共享的进展 | 既有 · `projectAgendaMemory`、`projectTodoMemory`、`progress-project-memory.test.ts` |
+| 从日程派发既有任务 | 同名待办按原始编号区分。原任务和日程上的仅本机限制在缩短标题后仍有效。展开、切换、取消、任务输入已变化或连接失效时不派发。确认后只调用选定的执行人一次。回复、任务完成与正式验收分别回读，重开不重发 | `taskExecutionActions`、`agenda-dispatch.browser.mjs`、`dispatch-calendar.browser.mjs`、`home-relay-receipts.browser.mjs` |
 | 日程待办笔记的项目、选段和追问 | 按日程和任务的原始编号回读。独立预约在首条进展前就能查到。仅在所有日程明确指向同一范围时为本篇问答读取项目记忆。整篇归档须另行确认，改绑和撤回后拒收旧回执 | `scheduleNoteProjects`、`schedule-project-memory.test.ts`、`schedule-project-memory.browser.mjs`、`desktop/travel-studio.test.mjs` |
 | 派工、子项、并行、接手、评审、重新打开 | 输入先存到任务。旧流程在业务完成后仍会连回原生会话。现在完成后封存执行，重开时保留进展、旧交付和验收链，再派发使用新执行。等待核对与未完成的返工保持原身份 | 回放 · `sessionHistory`、`runtimeDataSource`、`runtime-data.test.ts`、`task-handoff-transfer.test.ts` |
 | 地点、玩法、酒店、餐厅、营业时间和路线 | 以前日期表单、同行人和手工想去可以保存在本篇，却不在接手资料中。现在明确条件、想去和人工固定的安排按当前计划和版本读取。选择题补充只取用户实际回答 | 回放 · `tripInputs`、`projectPlanContext`、`tripContinuity`、`memory-architecture.test.ts` |
@@ -134,7 +135,7 @@ flowchart TD
 | 先排行程、再查机票 | 只认本轮作者明确要求的顺序。地点意愿不能触发推荐。逐日预览与写入分开，查票前复核项目、原请求、收藏、行程版本和全部日期。停止、未完成、被替换或仍有严重冲突时不接续。查票只传相关口岸、时段和约束，不创建预订 | 回放 · `trip-continuity.test.ts`、`trip-writeback.test.ts`、`flight-choices.test.ts`、`travel-draft-fit.test.mjs`、`travel-agent-first.test.mjs`。隔离页面 · `trip-first.browser.mjs` |
 | 手排、代填、锁定、已订、撤销、重复保存 | 在原对象中区分预览、写入、撤销、确认。写入时校验笔记和计划版本，投影保留受保护项的 ID、时间与状态。旧表单不能覆盖新修改，撤回后下一次读取不能复活 | 回放 · `chatActions.saveNoteAction`、`setStudioPlan`、`trip-operations.test.ts`、`trip-bookings.test.ts` |
 | 选段、图片、文件、链接、资料库、私人地图点、卡片和勾选批注 | 保存引用、版本、可用性及用户动作。原件、工具输出和引用不是指令。只取明确获选且可读的材料，私有路径、凭据、未共享原件和已移除引用排除 | 既有 · `workRequest`、`noteContinuation`、`tripMaterials`、`workspace-chat.test.ts` |
-| 项目任务选段加入本篇 | 任务卡、原地展开和放大阅读共用本篇笔记写入器。只保存确认的段落或当前回合的划选文字及其去重标记。未选回复、原件与任务历史不并入正文。取消不写入，版本变化后重新选择，撤销同步移除新增标记 | 回放 · `noteResultExcerpts`、`note-work.test.ts`、`note-result-excerpts.browser.mjs` |
+| 项目任务选段加入本篇 | 同范围后续任务可沿已核实的前置关系找到唯一来源。只传用户勾选的资料，不继承发送回执或排期。成员草稿不进正文。只在本机预览当前回复。确认合并时复核来源、回合、正文位置与预览结果。混合新增和替换一次提交、一次撤销，重试去重 | 回放 · `noteResultExcerpts`、`note-result-excerpts.browser.mjs`、`note-work.test.ts`、`dispatch-calendar.test.ts`、`parallel-task.test.ts`、`note-result-excerpts.browser.mjs` |
 | 搜索、监控、看板、汇报、设置、经验与个人偏好 | 纯查看不改业务状态。已保存设置只影响相应能力。用户明示的经验与候选、已确认规则分层。单项目预算、一次搜索或一次收藏不能自动写入长期个人偏好 | 既有 · `chat/catalog`、`assistantThread`、`experienceEvidence`、`memory-consumption.test.ts` |
 | 多篇同行程、多个项目、解绑再绑、撤销权限、旧版本迁移 | 同名和最近打开不能决定归属。项目已有正式行程优先，否则只采信唯一有效的关联行程。切换后重新校验，旧范围聊天与新范围隔离。用户明确移动的业务对象按当前归属读取 | 回放与限定 · `projectSpaceCollection.linkedTripNote`、`conversationInputs`、`studioStore.changeMembership` |
 

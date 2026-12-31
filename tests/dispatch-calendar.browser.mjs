@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
-import {installNoteBridge} from './note-dispatch-fixture.mjs';
+import {calendarFixture,seedAgenda} from './fixtures/agenda-dispatch.mjs';
 const base=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const out=process.env.QUANDECK_UI_OUTPUT||'output/dispatch-calendar';
 const title='整理开放日内部启动会发言提纲';
@@ -15,62 +15,37 @@ await withIsolatedPage({viewport:{width:1440,height:874},locale:'zh-CN',reducedM
   page.setDefaultTimeout(11000);
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
-  await installNoteBridge(page,{projectName:'开放日筹备',relayTasks:true,parallel:true,agentCount:4,multiTurn:true,withBrief:true});
-  await page.addInitScript(()=>{
-    const ids=['codex','antigravity','claude','hermes'];
-    const profiles=ids.map((tool,i)=>({id:'id-'+tool,agentId:tool,tool,scope:'application',
-      displayName:['Codex','Antigravity','Claude Code','Hermes'][i],projectPath:'/isolated/notes-ui',
-      connectionId:i?'isolated-'+tool:'isolated',capabilities:{dispatch:true}}));
-    localStorage.setItem('quandeck.configured-agents.v1',JSON.stringify(profiles));
-    window.availableCount=2;
-    // One obsolete project binding, one live connection with no task capability.
-    window.addEventListener('DOMContentLoaded',()=>{
-      window.quandeckDesktop.agentGateway=async route=>route==='/v1/connections'
-        ?{connections:[...profiles.slice(0,window.availableCount),{...profiles[3],capabilities:{dispatch:false}}]}:{};
-      window.dispatchEvent(new Event('quandeck:agent-configured'));
-    });
-  });
-  const change=n=>page.evaluate(n=>{window.availableCount=n;window.dispatchEvent(new Event('quandeck:agent-configured'));},n);
-  const calls=()=>page.evaluate(()=>window.noteDispatchCalls);
+  const {change,calls}=await calendarFixture(page);
   const shot=async key=>page.screenshot({path:out+'/'+key+'.png',scale:'css',animations:'disabled'});
   const drawer=page.locator('dialog.qps-task-drawer:visible').last();
-  const agenda=page.locator('.qh-reading-tools:visible');
-  const seeNote=()=>hit(agenda,'帮你记 · 日程原文');
+  const agenda=page.locator('dialog.qh-agenda-dialog:visible');
+  const more=()=>agenda.locator('summary[aria-label=更多日程操作]').click();
+  const seeNote=async()=>{await more();await hit(agenda,'帮你记 · 日程原文');};
   try{
-    await page.goto(base,{timeout:45000});
-    await page.waitForFunction(()=>!!window.noteDispatchRuntime);
-    const ref=await page.evaluate(async title=>{
-      const api=window.noteDispatchRuntime;
-      const project=(await api.listProjects())[0].project.id;
-      const {createScheduleTodo}=await import('/src/data/knowledgeStore.ts');
-      const {registerProjectTodo}=await import('/src/data/projectTodo.ts');
-      const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
-      const day=(await import('/src/data/timeline.ts')).dateInZone(Date.now(),zone);
-      const ref=await createScheduleTodo(title,day,'15:00',zone,'first');
-      await createScheduleTodo(title,day,'18:00',zone,'second');
-      const id=await registerProjectTodo(api,project,ref);
-      if(await registerProjectTodo(api,project,ref)!==id)throw Error('duplicate task');
-      return {id,...ref};
-    },title);
-    await page.reload({timeout:45000});
+    const ref=await seedAgenda(page,base,title);
     const first=page.locator('[data-agenda-key$=":first"]:visible').first();
     await first.getByRole('button',{name:/查看日程/}).click();
-    await button(agenda,'并行分工').waitFor();
+    await button(agenda,'派任务').waitFor();
     await shot('schedule-before');
+    await more();
+    await shot('schedule-options');
     await hit(agenda,'打开任务');
-    await button(drawer,'并行分工').waitFor();
+    const picker=button(drawer,'选择执行 Agent');
+    await picker.waitFor();
+    assert.equal(await button(drawer,'并行分工').count(),0);
     const schedule=drawer.getByRole('button',{name:/^日程 · .*15:00/});
     assert.equal(await schedule.count(),1);
     assert.equal(await drawer.getByText(/18:00/).count(),0);
     await shot('task-before');
     await change(0);
-    await button(drawer,'并行分工').waitFor({state:'hidden'});
+    await picker.waitFor({state:'hidden'});
     assert.ok(await button(drawer,'启动任务').isDisabled()||!await button(drawer,'启动任务').count());
     await change(1);
     await page.waitForFunction(()=>document.querySelector('dialog .qps-task-execution:enabled'));
     assert.equal(await button(drawer,'并行分工').count(),0);
     await change(2);
-    await hit(drawer,'并行分工');
+    await picker.click();
+    await hit(drawer,'调整分工');
     await drawer.locator('.qf-agent').first().waitFor();
     const roster=drawer.locator('.qf-agent');
     assert.equal(await roster.count(),2);
@@ -115,9 +90,11 @@ await withIsolatedPage({viewport:{width:1440,height:874},locale:'zh-CN',reducedM
     const next='起草下一次展位复盘议程';
     const field=drawer.getByLabel('记录进展或补充任务要求');
     await field.fill(next);
-    await hit(drawer,'并行分工');
+    assert.equal(await button(drawer,'并行分工').count(),0);
+    await hit(drawer,'派新任务');
     const setup=page.getByRole('dialog',{name:'派新任务'});
-    await setup.getByText(/新任务会在原日程和帮你记中单独列出/).waitFor();
+    await setup.getByText(/关联 .* 的日程，不另排时间/).waitFor();
+    if(!await setup.locator('.qf-agent').count())await setup.locator('select[data-parallel-entry]').selectOption('@adjust');
     assert.equal(await setup.locator('.qf-agent').count(),2);
     assert.doesNotMatch(await setup.innerText(),/Hermes|Claude Code|更多 Agent/);
     await shot('follow-up');

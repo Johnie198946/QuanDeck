@@ -91,8 +91,9 @@ await withIsolatedPage({viewport:{width:1344,height:820},locale:'zh-CN',timezone
       await live.waitFor({state:'hidden'});
       if(i===7){
         await drawer.getByRole('button',{name:/^日程 · /}).click();
-        const agenda=page.locator('.qh-reading-tools:visible');
+        const agenda=page.locator('dialog.qh-agenda-dialog:visible');
         await page.getByText(text,{exact:false}).first().waitFor();
+        await agenda.locator('summary[aria-label=更多日程操作]').click();
         await button(agenda,'帮你记 · 日程原文').click();
         const source=page.locator('.qn-work-slot:visible');
         await source.first().waitFor();

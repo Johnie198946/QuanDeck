@@ -67,7 +67,7 @@ import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDia
 import {Icon} from '../../../src/components/ui/Icon';
 import {ReplyAgent,providerTool,replyIdentity} from '../../../src/components/ui/ReplyAgent';
 import {TOOL_LABELS} from '../../../src/integration/contracts';
-import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
+import {ResultMarkdown,slideReply} from '../../../src/components/results/ResultDocument';
 import {sentStudioPreviews,sentStudioText,editStudio,applyDraft,acceptItinerary,linkedGuide,stopStudio,type studioJob} from '../../../src/data/studioStore';
 import {dayHeading,dayDetails,discoveryOrder,subjectCover,modeName,planFromResult,resultPlaces,referenceSources,placeIdeaIntent,
   draftDayLabel,previousIdeaPlaces,isPlaceRecommendation,publicFollowUp,type StudioPlace,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult} from '../../../src/data/travelStudio';
@@ -125,7 +125,7 @@ export function Author({name,turn,connection=turn?.agentConnectionId}:{name?:str
   const tool=providerTool(name);
   const title=connection&&(!name||tool)?replyIdentity({connection,provider:name})?.agent.name??name:tool?TOOL_LABELS[tool]:name;
   const channel=turn&&turnChannel(turn);
-  const method=turn?.methodPlan&&methodLabel(turn.methodPlan);
+  const method=turn?.methodPlan&&methodLabel(turn.methodPlan,turn.question);
   return <div className="qds-author">
     <ChatAgent author={title}><ReplyAgent provider={name} connection={(!name||tool)?connection:undefined} size={22} pending={!turn&&!name}/></ChatAgent>
     <b>{title||'一起梳理'}</b>
@@ -414,6 +414,7 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
   const issue=receipt?.answerIssue??p?.answerIssue;
   const display=useVisibleReply(answer,!turn.dialogue&&!!receipt&&!receipt.catalog?.reused&&fresh.current&&!received.current&&turn.mode!=='flights'&&!receipt.planning);
   const typing=display!==answer;
+  const slide=useMemo(()=>typing?undefined:slideReply(answer,turn.methodPlan?.stage),[answer,typing,turn.methodPlan]);
   const doc=!!s&&(!!s.document||!!s.days.length);
   const written=!doc&&s&&note.projectTripPlan&&sameTripRequest(studio,turn)&&(!turn.operation||currentOperation(note,turn))?writtenOptions(turn):[];
   const checks=s?.check.filter(text=>!written.some(o=>o.original===text));
@@ -423,7 +424,7 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
   const filled=active&&turn.fillItinerary?turn.filledDays??turn.candidates?.shape.days.length:undefined;
   const pendingDays=!!turn.filledDays&&!!s&&s.days.length>turn.filledDays;
   const answerMessage=<MessageText role="answer" id={turn.id}><StreamingResponse text={display} active={typing}>
-    <ResultMarkdown text={typing?streamingMarkdownPreview(display):display}/>
+    {slide?.image??<ResultMarkdown text={typing?streamingMarkdownPreview(display):display}/>}
   </StreamingResponse></MessageText>;
   const latest=studio.turns.at(-1)?.id===turn.id;
   // The IPC write can finish before the refreshed note reaches this
@@ -506,7 +507,7 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
   const replyTools=receipt&&s&&!typing&&<div className="qds-reply-tools" data-slot="streaming-response-actions">
         <SaveReply turn={turn}/>
         {latest&&following&&!turn.direct&&!turn.impact&&turn.applied&&<button type="button" title="根据后续材料核对笔记" disabled={busy} onClick={()=>following.start()}><Icon name="clock" size={14}/>持续跟进</button>}
-        <CopyAction value={()=>s.answer}/>
+        <CopyAction label={slide?'复制 SVG 源码':undefined} value={()=>slide?.source??s.answer}/>
         {!turn.impact&&!turn.imageCount&&<RetryAction disabled={busy} onRetry={retry}/>}
         <button type="button" aria-label="有帮助" title="有帮助" aria-pressed={turn.feedback==='up'} onClick={()=>vote('up')}><Icon name="thumb-up" size={14}/></button>
         <button type="button" aria-label="没帮助" title="没帮助" aria-pressed={turn.feedback==='down'} onClick={()=>vote('down')}><Icon name="thumb-down" size={14}/></button>
@@ -740,8 +741,6 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
         <NoteChatIntro travel={studio.kind==='travel'}/>}
     </div></div>
     <div className="qds-quick-tools" data-idle={studio.kind==='travel'&&!text&&!channel&&!direct&&!reference&&!quote&&!side?.selected||undefined}>
-      {side?.selected&&<button type="button" className="qds-open-chat" onClick={side.chat}>
-        <Icon name="message" size={15}/>{busy?'正在回答':studio.turns.length?'查看对话':'和 Agent 对话'}<Icon name="chevron-right" size={12}/></button>}
       {!reference&&!side?.selected&&<ChannelPicker selected={channel} suggested={auto.channel}
         direct={direct} canDirect={!quote} pick={(value,raw)=>{pick(value,raw);field.current?.focus()}}/>}
       {jump}

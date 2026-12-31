@@ -54,7 +54,7 @@ export function followPlan(note:KnowledgeNote,f:NoteFollow,now:number,project?:S
  const task=f.target.kind==='matrix'?'核对指定表格。row 为待替换数据行的一起始序号，第 0 行是表头，不改表头。after 为该行完整的字符串数组，列数不变，未变单元格保持原样，每格限 500 字。只建议有确切证据的行。':
    f.target.kind==='quote'?'仅核对选段。有必要时返回一项，row 为 0，after 为只含完整新选段的字符串数组，保留前后文语气，不要标题。':
    '起草一段可独立追加到文末的文字，row 为 0，after 为只含完整草稿的字符串数组，限 3600 字。';
- const guidance=methodGuidance(selectMethod(f.goal,routeRequest(f.goal,weekly?'briefing':undefined)));
+ const guidance=methodGuidance(selectMethod(f.goal,routeRequest(f.goal,weekly?'briefing':undefined)),f.goal);
  plan.prompt=[
    '本次跟进由 QuanDeck 按已确认条件发起。定时和后续调度由 QuanDeck 负责，本轮交付物是待审建议。用户的要求原文如下',f.goal,'触发方式 · '+followSummary(t),
    t.kind==='condition'&&'关键词已匹配。还需核对材料是否真的齐全。缺少数据或计算前提时，请列出还缺什么，edits 留空。',

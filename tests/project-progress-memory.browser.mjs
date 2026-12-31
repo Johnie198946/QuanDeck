@@ -4,12 +4,11 @@ import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {pickWorkLink} from './fixtures/pick-work-link.mjs';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const out=process.env.QUANDECK_UI_OUTPUT||'output/progress-memory';
 await mkdir(out,{recursive:true});
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({locale:'zh-CN',timezoneId:'Asia/Shanghai',viewport:{width:1440,height:920}});
+await withIsolatedPage({locale:'zh-CN',timezoneId:'Asia/Shanghai',viewport:{width:1440,height:920}},async page=>{
 page.setDefaultTimeout(10000);
 page.setDefaultNavigationTimeout(45000);
 const errors=[];
@@ -25,7 +24,6 @@ const open=async()=>{
   await button('协作黑板',memory).click();
   await section.waitFor();
 };
-try{
   await page.route('**/*',r=>new URL(r.request().url()).origin===new URL(url).origin?r.continue():r.abort());
   await page.clock.setFixedTime(new Date('2031-04-09T08:30:00+08:00'));
   await page.goto(url);
@@ -141,4 +139,4 @@ try{
   }
   assert.deepEqual(errors,[]);
   console.log('First filing, concurrent edit guard, existing task, same-note isolation, live refresh, reload, keyboard, widths and independent completion passed');
-}finally{await browser.close()}
+});

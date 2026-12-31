@@ -31,15 +31,25 @@ await withBrowser(async newPage=>{
   const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
   const row=(scope,index=0)=>button(scope,'查看任务 '+taskTitles[index]);
   const filter=label=>board.getByRole('navigation',{name:'筛选任务状态'}).getByRole('button',{name:new RegExp('^'+label)}).click();
+  const result=page.getByRole('region',{name:'任务结果'});
   const drawer=page.locator('dialog.qps-task-drawer[open]');
   const modal=page.getByRole('dialog',{name:'废止任务？',exact:true});
   const actions=scope=>scope.getByRole('group',{name:'处理任务回复'});
-  const discard=scope=>button(actions(scope),'废止任务');
+  const more=scope=>scope.locator('summary[aria-label="更多任务操作"]');
+  const discard=scope=>scope===drawer?scope.getByRole('button',{name:/^废止任务 · /}):button(actions(scope),'废止任务');
   async function checkActions(scope) {
     const pair=actions(scope);
-    await discard(scope).waitFor();
+    await button(pair,'确认并完成').waitFor();
     assert.equal(await pair.count(),1);
     const buttons=pair.getByRole('button');
+    if(scope===drawer||scope===result){
+      assert.deepEqual(await buttons.allTextContents(),['确认并完成']);
+      assert.equal(await discard(scope).count(),0);
+      assert.equal(await scope.getByRole('button',{name:/^完成任务/}).count(),0);
+      assert.ok(await buttons.evaluate(b=>b.getBoundingClientRect().right<=innerWidth));
+      return;
+    }
+    await discard(scope).waitFor();
     assert.deepEqual(await buttons.allTextContents(),['确认并完成','废止任务']);
     const [first,second]=await buttons.evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().toJSON()));
     assert.ok(Math.abs(first.y-second.y)<1,'both buttons stay on one line during focus transitions');
@@ -49,6 +59,7 @@ await withBrowser(async newPage=>{
   }
   async function checkCancel(scope,escape=false) {
     await checkActions(scope);
+    if(scope===drawer)await more(scope).press('Enter');
     const trigger=discard(scope);
     if (escape) await trigger.press('Enter');
     else await trigger.click();
@@ -60,14 +71,19 @@ await withBrowser(async newPage=>{
     if (escape) await page.keyboard.press('Escape');
     else await button(modal,'取消').click();
     await modal.waitFor({state:'hidden'});
-    await trigger.and(page.locator(':focus')).waitFor();
+    await (scope===drawer?more(scope):trigger).and(page.locator(':focus')).waitFor();
   }
   const entry=button(schedule,'查看日程 '+taskTitles[0]);
   await entry.click();
-  const reading=page.getByRole('dialog',{name:taskTitles[0],exact:true});
-  await checkCancel(reading);
-  await page.keyboard.press('Escape');
+  const reading=page.getByRole('dialog',{name:taskTitles[0],exact:true}).and(page.locator('.qh-agenda-dialog'));
+  await button(actions(reading),'确认并完成').waitFor();
+  assert.equal(await discard(reading).count(),0);
+  await reading.locator('summary[aria-label="更多日程操作"]').press('Enter');
+  await button(reading,'打开任务').click();
   await reading.waitFor({state:'hidden'});
+  await checkCancel(drawer);
+  await page.keyboard.press('Escape');
+  await drawer.waitFor({state:'hidden'});
   await filter('待处理');
   await row(board).click();
   await checkCancel(drawer,true);
@@ -79,6 +95,10 @@ await withBrowser(async newPage=>{
   await page.setViewportSize({width:900,height:740});
   await page.evaluate(()=>{document.documentElement.style.zoom='1.5';});
   await checkActions(drawer);
+  await more(drawer).click();
+  await discard(drawer).click({trial:true});
+  const menu=await drawer.locator('.qps-task-options-panel').boundingBox();
+  assert.ok(menu.x>=0 && menu.y>=0 && menu.x+menu.width<=900 && menu.y+menu.height<=740,JSON.stringify(menu));
   await discard(drawer).click();
   await modal.waitFor();
   for(const region of [drawer,modal]) {
@@ -93,7 +113,6 @@ await withBrowser(async newPage=>{
   assert.equal(await button(drawer,'结束任务').count(),0);
   await page.keyboard.press('Escape');
   await drawer.waitFor({state:'hidden'});
-  const result=page.getByRole('region',{name:'任务结果'});
   async function openNote() {
     await go('帮你记');
     await button(page,noteTitle).click();
@@ -103,7 +122,7 @@ await withBrowser(async newPage=>{
     await result.waitFor();
   }
   await openNote();
-  await checkCancel(result,true);
+  await checkActions(result);
   const receipt=page.locator('.qn-work-row').filter({hasText:taskTitles[0]});
   await button(receipt,'收起结果').click();
   await button(receipt,'更多操作 · '+taskTitles[0]).click();
@@ -143,6 +162,7 @@ await withBrowser(async newPage=>{
   assert.match(await row(finished).getAttribute('aria-description'),/已废止/);
   await row(progress,1).click();
   await checkActions(drawer);
+  await more(drawer).click();
   await discard(drawer).click();
   await button(modal,'确认废止').press('Enter');
   await modal.waitFor({state:'hidden'});
@@ -190,9 +210,10 @@ await withBrowser(async newPage=>{
   const home=live.getByRole('region',{name:'任务管理',exact:true});
   await home.getByRole('button',{name:/^查看任务 /}).click();
   const panel=live.locator('dialog.qps-task-drawer[open]');
-  await discard(panel).click();
+  await more(panel).click();
+  await panel.getByRole('button',{name:/^废止任务 · /}).click();
   const confirmation=live.getByRole('dialog',{name:'废止任务？',exact:true});
-  await confirmation.getByText(/本轮会话将停止/).waitFor();
+  await confirmation.getByText(/将先停止此任务关联的/).waitFor();
   await live.evaluate(()=>{
     const test=window.inboxTest;
     test.controls=[];
@@ -203,10 +224,10 @@ await withBrowser(async newPage=>{
   });
   const description=confirmation.getByRole('textbox');
   await description.fill('行程取消');
-  await button(confirmation,'确认废止').click();
+  await button(confirmation,'停止并废止').click();
   await confirmation.getByRole('alert').filter({hasText:'会话临时离线'}).waitFor();
   assert.equal(await description.inputValue(),'行程取消');
-  await button(confirmation,'确认废止').click();
+  await button(confirmation,'停止并废止').click();
   await confirmation.waitFor({state:'hidden'});
   await panel.getByText('已废止',{exact:true}).first().waitFor();
   const execution=await live.evaluate(async()=>{
@@ -216,5 +237,5 @@ await withBrowser(async newPage=>{
   });
   assert.deepEqual(execution,{controls:[['run0','stop','v1'],['run0','stop','v1']],runs:1,note:'行程取消'});
   assert.deepEqual(errors,[]);
-  console.log('PASS: 回复操作并排、键盘取消与焦点、消息及项目废止、保留回复、刷新与未读状态');
+  console.log('PASS: 任务与笔记只保留确认，废止收进更多，回执保留独立操作、键盘取消与焦点、消息及项目废止、保留回复、刷新与未读状态');
 });

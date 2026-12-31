@@ -9,12 +9,11 @@ import {ScheduleProgressLog} from '../../src/components/homepage/ScheduleProgres
 import {DialogCloseButton,ModalDialog} from '../../src/components/ui/ModalDialog';
 import {Icon} from '../../src/components/ui/Icon';
 import {recordProgress} from '../../src/data/progressCommands';
-import {progressOccurrences,whenLabel,type ProgressSlot} from '../../src/data/projections/progressTargets';
+import {agendaPath,progressOccurrences,whenLabel,type ProgressSlot} from '../../src/data/projections/progressTargets';
 import {useWorkdeck} from '../../src/state/WorkdeckContext';
 import {ProgressDialog} from './ProjectProgress';
 import {makeSelection,type KnowledgeNote,type NoteSelection} from '../../src/data/knowledgeNotes';
 import {noteDueLabel,type NoteTodo} from '../../src/data/noteTodos';
-import {TaskParallelEntry} from '../../src/components/projects/TaskParallelEntry';
 import type {OpenNoteReceipt} from '../../src/components/knowledge/NoteReceiptMarks';
 import {agendaStatus,compareAgendaRows} from '../../src/data/agendaSchedule';
 import {scheduleFollowUps} from '../../src/data/projections/taskSchedule';
@@ -121,10 +120,9 @@ export function NoteWorkAgenda({targetTodo,groups,onOpen,note,body,todos,project
             data-tone={statusTone(agendaStatus(occurrence.entry))}
             aria-label={action+' · '+label} title={agendaStatus(occurrence.entry)+' · '+action} aria-haspopup="dialog" onClick={()=>void open(todo)}>
             <Icon name="pencil" size={13}/><span>{action}</span></button>}
-          {occurrence?.slot.projectId&&<p className="qn-work-log-line">{occurrence.path}</p>}
+          {occurrence?.slot.projectId&&<p className="qn-work-log-line">{agendaPath(occurrence)}</p>}
           {project&&task&&occurrence&&<div className="qn-agenda-links">
             <button type="button" onClick={()=>openTask(task.id)}>{row?.status||agendaStatus(occurrence.entry)} · {reply?'查看回复':'打开任务'} <Icon name="arrow-right" size={13}/></button>
-            {!occurrence.entry.done&&<TaskParallelEntry snapshot={project} task={task} disabled={busy} onStarted={()=>openTask(task.id)}/>}
             {reply&&reply!==summary&&<p>{resultExcerpt(reply,120)}</p>}
             {scheduleFollowUps(project,occurrence.entry).map(next=><button type="button" key={next.id}
               onClick={()=>openTask(next.id)}>后续任务 · {next.title} {next.status}</button>)}

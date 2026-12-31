@@ -900,14 +900,12 @@ function NoteEditor({ backControl, embedded = false, note, library, onOpenWorksp
       ideaRuns={ideaRuns}
       onOpenAnswer={id=>{setDrawerPassage(undefined);followUp(undefined);dismissPassage();setIdeaRequest(undefined);setIdeaAnswer({id});}}/>
     {revisionEdit.active && (!revisionEdit.commentId) && <div className="qn-revision-feedback" role="status">
-      <span>{revisionEdit.issue || (revisionEdit.appendedAt!==undefined ? '已加入笔记末尾' : revisionEdit.insertion ? (revisionEdit.undone ? '已撤销插入' : '已插入所选文字') : (revisionEdit.undone ? '已恢复原选段' : '已替换原选段'))}</span>
-      {revisionEdit.appendedAt!==undefined&&<button type="button" onClick={()=>{
-        const start=revisionEdit.appendedAt!;
-        const cut=view.body.slice(start);
+      <span>{revisionEdit.issue || (revisionEdit.undone?'已撤销':'已')+revisionEdit.action}</span>
+      {revisionEdit.added&&<button type="button" onClick={()=>{
         if(sourceBody!==view.body)setIndexedBody(view.body);
-        recallWork(makeSelection(view.body,start+cut.length-cut.trimStart().length,view.body.length));
+        recallWork(revisionEdit.added);
       }}>查看位置</button>}
-      <button type="button" onClick={()=>void revisionEdit.toggle()}>{revisionEdit.insertion ? (revisionEdit.undone ? '重做插入' : '撤销插入') : (revisionEdit.undone ? '重做替换' : '撤销替换')}</button>
+      <button type="button" onClick={()=>void revisionEdit.toggle()}>{(revisionEdit.undone?'重做':'撤销')+revisionEdit.action}</button>
       <button data-qd-dismiss type="button" aria-label="关闭替换提示" onClick={revisionEdit.close}><Icon name="close" size={13}/></button>
     </div>}
     <input type="file" multiple hidden ref={chooseFiles} aria-label="选择附件"
@@ -1165,7 +1163,7 @@ type NoteLocation = {
   sourceNote?: ExperienceSource;
 };
 
-export function NotesWorkspace({ backAction, tripSources,onDesk,destination, library, onOpenWorkspaceSource, target, progressId, answerId, todoId, lineIndex, quote, selection, initialDraft, error, projects, onOpenReceipt }: { backAction?: BackAction; tripSources?:boolean; onDesk?:(view:'projects'|'schedule')=>void; destination:NoteDestination; onOpenWorkspaceSource:(target:WorkspaceTarget)=>void; selection?: NoteSelection; projects: Snapshot[]; onOpenReceipt: OpenNoteReceipt; library: KnowledgeLibrary; target?: string | null; progressId?:string; answerId?: string; todoId?: string; lineIndex?: number; quote?: string; initialDraft?: NoteDraft; error?: string }) {
+export function NotesWorkspace({ backAction, tripSources,onDesk,destination, library, onOpenWorkspaceSource, target, progressId, workId, answerId, todoId, lineIndex, quote, selection, initialDraft, error, projects, onOpenReceipt }: { backAction?: BackAction; tripSources?:boolean; onDesk?:(view:'projects'|'schedule')=>void; destination:NoteDestination; onOpenWorkspaceSource:(target:WorkspaceTarget)=>void; selection?: NoteSelection; projects: Snapshot[]; onOpenReceipt: OpenNoteReceipt; library: KnowledgeLibrary; target?: string | null; progressId?:string; workId?:string; answerId?: string; todoId?: string; lineIndex?: number; quote?: string; initialDraft?: NoteDraft; error?: string }) {
   const [location, move] = useState<NoteLocation>({destination,view:destination.view,selected:target ?? undefined});
   // A fresh navigation takes precedence on the first render, including when
   // React reveals a hidden editor. A source-page return keeps the same request.
@@ -1291,7 +1289,7 @@ export function NotesWorkspace({ backAction, tripSources,onDesk,destination, lib
   const noteEditor=<NoteEditor backControl={backControl} embedded={unified} initialAnswerId={sourceNote?.noteId === chosen.id ? sourceNote.answerId : chosen.id === target ? answerId : undefined} answerPassage={sourceNote?.noteId === chosen.id ? answerPassage : undefined} library={library} onOpenWorkspaceSource={onOpenWorkspaceSource} projects={projects} key={chosen.id} linkedTasks={tasksByNote.get(chosen.id)} receiptAnchors={receipts.get(chosen.id)} onOpenReceipt={onOpenReceipt} selection={sourceNote?.noteId === chosen.id && !sourceNote.answerId ? sourceNote.selection : chosen.id === target ? selection : undefined} targetTodo={chosen.id === target ? todoId : undefined} targetLine={chosen.id === target ? lineIndex : undefined} quote={chosen.id === target ? quote : undefined} note={chosen} isSaved={saved.has(chosen.id)}
     initialDraft={staged?.note.id===chosen.id?staged.draft:undefined} onSaved={setLatest}/>;
   const preferred=!chosen.studio||!saved.has(chosen.id)||!!sourceNote||
-    chosen.id===target&&!!(answerId||todoId||lineIndex!==undefined||selection||quote)||!!unsavedEditTime(chosen.id);
+    chosen.id===target&&!!(workId||answerId||todoId||lineIndex!==undefined||selection||quote)||!!unsavedEditTime(chosen.id);
   const hasWork=!!(chosen.annotations?.length||chosen.expansions.length||chosen.todos?.length||
     tasksByNote.get(chosen.id)?.length||receipts.get(chosen.id)?.length||chosen.ideaFlow);
   return <>
@@ -1312,7 +1310,7 @@ export function NotesWorkspace({ backAction, tripSources,onDesk,destination, lib
     /> : unified ? (StudioWorkspace ?
       <StudioWorkspace discovery={!!preview} backLabel={sourceBack?.label} tripReceipts={receipts.get(chosen.id)} tripSources={chosen.id===target&&tripSources} key={chosen.id} openNote={openFromLibrary} progressId={chosen.id===target?progressId:undefined}
         library={library} note={inStudio(chosen)} back={sourceBack?.onClick??showLibrary}
-        formatting={{openDestination:onOpenWorkspaceSource,pane:noteEditor,preferred,hasWork,focusTodo:chosen.id===target?todoId:undefined,activity,openReceipt:onOpenReceipt,flush:()=>flushDraft(noteDraftSession(chosen,saved.has(chosen.id)),true)}}/>
+        formatting={{openDestination:onOpenWorkspaceSource,pane:noteEditor,preferred,hasWork,workId:chosen.id===target?workId:undefined,focusTodo:chosen.id===target?todoId:undefined,activity,openReceipt:onOpenReceipt,flush:()=>flushDraft(noteDraftSession(chosen,saved.has(chosen.id)),true)}}/>
       : <LoadingState size="page">正在读取笔记</LoadingState>) :
       <div className="qd-knowledge-split qd-notebook qr-library-editor">
       {noteEditor}

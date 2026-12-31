@@ -53,6 +53,9 @@ export function useNoteSidebar({impact,formatting,note,editing,folded,reveal,edi
     show(true);
     reveal();
   }
+  useEffect(()=>{
+    if(formatting.workId)work({id:formatting.workId,exact:formatting.workId.startsWith('receipt:')});
+  },[formatting.workId]);
   function chat(){show(false);reveal()}
   function locate(turnId:string){
     chat();
@@ -88,7 +91,7 @@ export function EmptyAnnotations(){
 export function InspectorActions({selection}:{selection?:NoteSelection}){
   const side=useSidebar();
   const done=useContext(EditingControls);
-  if(!side)return done;
+  if(!side||(!side.travel&&side.visible&&!selection))return done;
   const count=side.note.annotations?.length;
   return <>
     <button type="button" className="qds-comment-entry" aria-expanded={side.visible}

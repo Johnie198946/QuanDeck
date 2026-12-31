@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {LocalWorkdeckDataSource} from '../src/data/repository';
 import {createRuntimeDataSource} from '../src/data/runtimeDataSource';
 import {deriveProjectActivity,activityTaskTarget} from '../src/data/projectActivity';
+import {projectNoteReceipts} from '../src/data/noteReceipts';
+import {blankNote} from '../src/components/knowledge/noteDraft';
 import {parallelView,validateParallelPlan} from '../src/data/parallelTask';
 import {currentRelayReply,relayTaskProgress} from '../src/data/relayReply';
 import {buildProjectBranches} from '../src/data/projections/projectBranches';
@@ -90,7 +92,7 @@ async function full() {
   api.dispose();
 }
 async function failure(retry:boolean) {
-  const {driver,api,send,start,view,merge}=await setup();
+  const {driver,api,send,start,view,merge,taskId,projectId,read}=await setup();
   driver.reject.add('antigravity');
   assert((await send(start)).ok);
   driver.reply(0,'已到的公开材料');
@@ -112,6 +114,19 @@ async function failure(retry:boolean) {
     const result=await merge(true);assert(result.ok,result.message);
     assert.match(driver.records.at(-1)!.prompt!,/本次缺失/);
     assert.equal((await view()).group.merge!.omitted.length,1);
+    const note=blankNote();
+    const receipts=async()=>{
+      const s=structuredClone(await read()),at=s.tasks[taskId].createdAt;
+      s.tasks.source={id:'source',title:'场地',createdAt:at,manualLock:false,completion:null,sessionIds:[],
+        inputs:[{id:'anchor',at,text:'场地',noteSource:{noteId:note.id,lineIndex:0,prepared:true}}]};
+      s.tasks[taskId].followUp={projectId,taskId:'source'};
+      return projectNoteReceipts([s],[note]).get(note.id)?.flatMap(a=>a.receipts.filter(r=>r.kind==='回复').map(r=>r.text));
+    };
+    assert.deepEqual(await receipts(),[],'member material stays in the task until a public merge');
+    driver.reply(2,'场地容量仍待核对，先按上午一场规划。');
+    await view();
+    assert.deepEqual(await receipts(),['场地容量仍待核对，先按上午一场规划。']);
+
   }
   api.dispose();
 }

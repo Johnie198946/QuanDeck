@@ -43,11 +43,11 @@ html[data-workbench=desktop] .qd-home-shell .qd-product-home .qh-modules .qr-age
   .qh-log-actions, .qh-log-more { display:flex; align-items:center; flex-wrap:wrap; justify-content:flex-start; gap:4px 8px; }
   .qh-log-more:empty, .qh-log-actions:not(:has(button)) { display:none; }
   .qh-log-actions button { flex:0 0 auto; font-size:13px; cursor:pointer; }
-  .qh-question-action, .qh-pending-review, .qh-log-actions > .qr-result-action {
+  .qh-question-action, .qh-log-actions > .qr-result-action {
     display:inline-flex; align-items:center; justify-self:start; min-height:26px; padding:2px 9px; gap:5px; border:1px solid var(--qr-line);
     border-radius:999px; background:var(--qr-surface); color:var(--qr-ink); font-weight:550;
   }
-  .qh-log-actions > button:is(:hover,[aria-expanded=true]) { background:var(--qr-hover); border-color:var(--qr-muted); }
+  .qh-log-actions > .qr-result-action:is(:hover,[aria-expanded=true]) { background:var(--qr-hover); border-color:var(--qr-muted); }
   .qh-log-actions .qh-log-more > button {
     min-height:28px; padding:3px 5px; gap:4px; border:0; border-radius:5px;
     background:transparent; color:var(--qr-muted); font-weight:500;

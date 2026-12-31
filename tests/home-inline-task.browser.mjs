@@ -23,7 +23,9 @@ await withIsolatedPage({viewport:{width:1280,height:850}},async page=>{
   const title='比较京都到和歌山的路线。';
   await schedule.getByRole('button',{name:'查看日程 '+title,exact:true}).waitFor();
   const progress=schedule.getByRole('region',{name:'当天项目进展'});
+  await progress.getByRole('button',{name:'查看当天项目进展'}).click();
   await progress.getByText(/比较京都到和歌山的路线/).first().waitFor();
+  await progress.getByRole('button',{name:'查看当天项目进展'}).click();
   assert.doesNotMatch(await schedule.innerText(),/源代码|\.worktrees/);
   await tile.click();
   const dialog = page.getByRole('dialog');

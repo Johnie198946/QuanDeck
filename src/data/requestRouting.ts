@@ -40,6 +40,7 @@ export const leadershipRequest=/(?:向|给|跟|面向).{0,8}(?:领导|老板|高
 const projectDraft=/(?:做|写|制作|起草|准备|生成|编制|整理成|改[成为]|转[成为]|给我|制定|输出|形成).{0,40}项目(?:管理|计划|看板|方案|执行计划)/u;
 const publication=/(?:写|做|生成|输出|整理|改|转|给|起草|导出|形成|准备|制作).{0,45}(?:html|markdown|\.md\b|网页|演示稿)|(?:html|markdown|\.md\b|网页).{0,16}(?:报告|汇报|简报|项目计划)/iu;
 const outline=/(?:只|仅|先|反复|一起|来回|讨论|修改|调整|确认|打磨|优化|梳理|拟定|出|列|给|写|做|整理|要|准备|起草|生成|输出).{0,16}(?:大纲|提纲)|(?:大纲|提纲).{0,8}(?:先|改|调整|讨论|确认)/u;
+const framework=/(?:先|只)(?:和我|帮我|跟我|给我)?(?:理一?下|梳理|理清|聊聊?|说说?|讲讲?|了解|讨论|看看?|列出|给出?|问问?).{0,14}(?:思路|(?:解决|论证|大致)的?逻辑|(?<!开发|技术|前端|后端|软件|测试|应用|开源)框架)/u;
 const slides=/(?:pptx?|power\s*point|幻灯片|演示文稿|演示胶片)/iu;
 const makeSlides=/(?:做|写|制作|整理|起草|改成|改为|转成|转为|准备|生成|输出|设计|给我|需要|创建|产出|导出|打包|画|要一份).{0,36}(?:pptx?|power\s*point|幻灯片|演示文稿|演示胶片)|(?:pptx?|power\s*point|幻灯片|演示文稿|演示胶片)\s*(?:大纲|提纲|逐页|每一?页|怎么排|排版|设计稿)/iu;
 const example=/(?:怎么写|如何写|如何做|怎么做|写法|教程|例子|范文|语法|示例代码|生成器|打开|新建|保存到|模板[。!?]?$)/u;
@@ -106,6 +107,15 @@ function competingTargets(s:string){
 // A presentation is an output form, not a fifth business channel. Only a
 // request to produce one starts outline collaboration. Reading a .pptx or
 // converting slides to a report must not activate the presentation workflow.
+export function slideContent(text:string){
+  const s=intentText(text);
+  if(!s||publication.test(s)||/(?:如何|怎么|教程|脚本|插件|生成器|转换器|解释|提取|解析|示例代码|或者|还是)|(?:只|先)?读(?:取|一下)?(?:这|第)|(?:只|仅|先)(?!按|根据).{0,8}(?:大纲|提纲|思路|框架)|不(?:画|出).{0,8}图/u.test(s))return;
+  if(s.match(/(?:第\s*[零一二两三四五六七八九十百\d]{1,4}\s*页|[这上下每]一?页|逐页|封面页|末页|最后一页)/gu)?.length===1&&
+    /(?:出|生成|画|制作|改成|做成|给|设计|要|补|重做).{0,32}svg|svg.{0,8}(?:画出来|发我|给我)/iu.test(s))return 'svg';
+  if(/(?:逐页|每一?页|第\s*[零一二两三四五六七八九十百\d]{1,4}\s*页).{0,16}(?:文案|讲稿|内容|版式|布局|标题)/u.test(s)&&
+    /(?:写|生成|出|给|做|设计|展开|整理|补齐|修改|细化)/u.test(s))return 'copy';
+}
+
 function presentation(s:string){
   if(!slides.test(s))return false;
   const clauses=s.split(/[,。;!?\n]/u);
@@ -126,24 +136,26 @@ export function routeRequest(input:string,selected?:ChatChannel,prior?:Prior):Re
   const s=intentText(input);
   const target=targetChannel(s);
   const subject=target??subjectChannel(s);
-  const deck=presentation(s);
+  const page=slideContent(input);
+  const deck=presentation(s)||!!page&&(slides.test(s)||page==='svg'||prior?.stage==='presentation-outline');
   // A requested edit to one slide may mention a different business topic.
   // It does not convert the whole manuscript or open a second workflow.
-  if(prior?.stage&&outlineStage(prior.stage)&&(!selected||selected===prior.channel)&&
-    editSection.test(s)&&!newTopic.test(s)&&!/(?:整篇|整份|全文|另写|另外写|单独写)/u.test(s))
+  if(prior?.stage&&outlineStage(prior.stage)&&!publication.test(s)&&(!selected||selected===prior.channel)&&
+    (editSection.test(s)&&!page||page&&prior.stage==='presentation-outline')&&!newTopic.test(s)&&!/(?:整篇|整份|全文|另写|另外写|单独写)/u.test(s))
     return {stage:prior.stage,channel:prior.channel,via:'context'};
   if(prior?.stage==='outline'&&prior.channel&&prior.channel!=='travel'&&(!selected||selected===prior.channel)&&
      !deck&&!target&&!newTopic.test(s)&&(!subject||subject===prior.channel)&&
      /(?:按(?:这份|这个|上版)?大纲|大纲.{0,4}(?:确认|定稿|通过)|继续|直接|现在|可以|请).{0,8}(?:写|出|扩写|起草|生成).{0,3}(?:全文|完整稿|成稿|正文)/u.test(s))
     return {channel:prior.channel,edition:prior.channel==='research'?'study':prior.channel,stage:'draft',via:'context'};
   const follows=outlineStage(prior?.stage)&&!!s&&continueOutline.test(s)&&!newTopic.test(s)&&
-    !target&&!wantsCopy(s)&&(!selected||selected===prior?.channel)&&(!subject||subject===prior?.channel);
+    !target&&!wantsCopy(s)&&!publication.test(s)&&(!selected||selected===prior?.channel)&&(!subject||subject===prior?.channel);
   const presentationOutline=deck||follows&&prior?.stage==='presentation-outline';
-  const channel=selected??(presentationOutline&&!target&&(leadershipRequest.test(s)||/(?:工作|项目|业务)进展|董事会|管理层|向领导/u.test(s))?'briefing':subject)??(follows?prior?.channel:undefined);
-  const via=selected?'selected':target?'target':subject?'subject':follows?'context':'unspecified';
+  const inherit=outlineStage(prior?.stage)&&!newTopic.test(s)&&(follows||publication.test(s)||page&&deck);
+  const channel=selected??(presentationOutline&&!target&&(leadershipRequest.test(s)||/(?:工作|项目|业务)进展|董事会|管理层|向领导/u.test(s))?'briefing':subject)??(inherit?prior?.channel:undefined);
+  const via=selected?'selected':target?'target':subject?'subject':inherit?'context':'unspecified';
   if(!selected&&competingTargets(s))return {stage:'clarify',via:'unspecified'};
   if(presentationOutline)return {channel,via,stage:'presentation-outline'};
-  if(follows||outline.test(s)&&!example.test(s)&&!/(?:大纲|提纲).{0,10}(?:已确认|已定稿|已通过|确认了|改成|转成|扩写成)/u.test(s))
+  if(follows||(framework.test(s)||outline.test(s))&&!example.test(s)&&!/(?:大纲|提纲).{0,10}(?:已确认|已定稿|已通过|确认了|改成|转成|扩写成)/u.test(s))
     return {channel,via,stage:'outline'};
   const lastClause=input.trim().replace(/[。!！]+$/u,'').split(/[，,。;；\n]/u).at(-1)??'';
   const edition=/[?？]|怎么|如何|为什么|举例/u.test(s)||noDraft.test(s)||holdCopy.test(lastClause)?undefined:manuscript(s,channel);

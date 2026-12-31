@@ -124,13 +124,15 @@ await withBrowser(async newPage=>{
   await row.locator('.qn-work-open').click();
   const result=row.getByRole('region',{name:'任务结果'});
   const confirm=result.getByRole('button',{name:'确认并完成',exact:true});
+  const beforeClose=await page.evaluate(()=>Object.values(JSON.parse(localStorage.getItem('quandeck.projects.v1')).projects));
   await confirm.press('Enter');
-  await result.getByText('已完成',{exact:true}).first().waitFor();
+  await row.and(page.locator('[data-state=done]')).waitFor();
   assert.equal(await row.locator('[aria-label="有新回复"]').count(),0);
   assert.equal(await page.getByRole('button',{name:/新动态/}).count(),0,'cross-page confirmations clear note notifications');
   assert.equal(await confirm.count(),0);
   assert.equal(await result.getByText('基于选段',{exact:false}).count(),0);
   await row.locator('.qn-work-open').click();
+  await row.getByText('已完成',{exact:true}).waitFor();
   assert.equal(await row.locator('[aria-label="有新回复"]').count(),0);
   await navigation.getByRole('button',{name:'首页',exact:true}).click();
   await checkHome(2);
@@ -195,28 +197,38 @@ await withBrowser(async newPage=>{
   assert.equal(mark.document.runId,'run-1');assert.equal(mark.document.path,'briefing.html');
   assert.equal(mark.quote,'参展变化');assert.equal(mark.startOffset,8);assert.equal(mark.endOffset,12);
   assert.deepEqual(mark.start.path,[2]);assert.match(mark.document.version,/^[a-f0-9]{64}$/);
-  const routed=await page.evaluate(async title=>{
+  const routed=await page.evaluate(async ({title,beforeClose})=>{
     const {sendProjectSpaceTaskInput}=await import('/src/data/projectTaskInput.ts');
-    const projects=Object.values(JSON.parse(localStorage.getItem('quandeck.projects.v1')).projects);
-    const target=projects.find(p=>Object.values(p.tasks).some(t=>t.title===title));
+    const closed=Object.values(JSON.parse(localStorage.getItem('quandeck.projects.v1')).projects);
+    const target=closed.find(p=>Object.values(p.tasks).some(t=>t.title===title));
     const task=Object.values(target.tasks).find(t=>t.title===title);
     const input=task.inputs.find(i=>i.id.startsWith('qps-send-'));
-    const session=target.sessions[input.annotationSource.sessionId];
     const controls=[];
-    // Capture the Agent command on the live route, using an isolated transport that acknowledges this input.
-    const commands={mode:'live',listProjects:async()=>projects,controlSession:async(id,op,payload)=>{
-      controls.push({id,op,payload});
-      session.runtime.taskInputIds.push(payload.inputId);
-      return {ok:true};
-    }};
-    const send=()=>sendProjectSpaceTaskInput(commands,target.project.id,task.id,undefined,input.id);
-    await send();
+    // Replaying an input on a closed task must never wake the old run.
+    const send=projects=>{
+      const commands={mode:'live',listProjects:async()=>projects,controlSession:async(id,op,payload)=>{
+        controls.push({id,op,payload});
+        projects.find(p=>p.project.id===target.project.id).sessions[id].runtime.taskInputIds.push(payload.inputId);
+        return {ok:true};
+      }};
+      return sendProjectSpaceTaskInput(commands,target.project.id,task.id,undefined,input.id);
+    };
+    let blocked='';
+    try {await send(closed);}catch(e){blocked=e.message;}
+    const closedCalls=controls.length;
+    // Exercise the original live route on the separate pre-confirmation fixture.
+    const active=beforeClose.find(p=>p.project.id===target.project.id);
+    active.tasks[task.id].inputs.push(input);
+    const session=active.sessions[input.annotationSource.sessionId];
+    await send(beforeClose);
     session.runtime.taskInputIds=session.runtime.taskInputIds.filter(id=>id!==input.id);
     session.runtime.runId='superseding-run';
     let stale='';
-    try{await send();}catch(e){stale=e.message;}
-    return {controls,stale,source:input.annotationSource};
-  },taskTitles[1]);
+    try{await send(beforeClose);}catch(e){stale=e.message;}
+    return {controls,stale,source:input.annotationSource,blocked,closedCalls};
+  },{title:taskTitles[1],beforeClose});
+  assert.equal(routed.closedCalls,0);
+  assert.match(routed.blocked,/原会话暂时无法接收补充/);
   assert.deepEqual(routed.source,{sessionId:'session-1',runId:'run-1'});
   assert.equal(routed.controls.length,1);assert.equal(routed.controls[0].id,'session-1');
   assert.equal(routed.controls[0].op,'reply');assert.equal(routed.controls[0].payload.prompt,submitted[0].text);

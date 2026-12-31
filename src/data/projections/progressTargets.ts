@@ -23,6 +23,10 @@ export function slotLabel(slot:ProgressSlot,zone?:string){
 export function occurrenceLabel(o:Occurrence){
   return o.path+' · '+(o.task&&o.path.endsWith(' / '+o.slot.title)?whenLabel(o.slot):o.label);
 }
+/** The title is already shown next to the path. Never shorten a different task or an unavailable link. */
+export function agendaPath({scopePath,path,slot,task}:Occurrence){
+  return task&&scopePath&&path===scopePath+' / '+slot.title?scopePath:path;
+}
 export function sameSlot(a:ProgressSlot,b:ProgressSlot){
   return a.key===b.key&&a.at===b.at&&!!a.dayEnd===!!b.dayEnd&&a.title===b.title&&
     a.projectId===b.projectId&&a.subprojectId===b.subprojectId&&a.taskId===b.taskId&&

@@ -1380,7 +1380,7 @@ async function testDiscardReply() {
     assert.equal(buildProjectBranches(snapshot).find(row=>row.taskId===taskId)?.status,'已废止');
     assert.equal(taskCloseouts(snapshot).get(taskId)?.root.label,'已废止');
     assert.equal(projectTaskReminders(snapshot,[]).length,0);
-    const rows=sourceReplies(snapshot,session,taskId,'hours');
+    const rows=sourceReplies(snapshot)(task,'hours').receipts;
     const last=rows.find(row=>row.replyTurn?.roundId===ref.roundId)!;
     assert.equal(last.text,'周二开放');
     assert.equal(noteReplyStatus(last,undefined),'已废止');

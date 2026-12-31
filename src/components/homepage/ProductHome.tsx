@@ -168,7 +168,7 @@ export function ProductHome({ homeDraft, onManageAgents, onNotes, onProjects,age
       <HomeDeleteProvider>
       <HomeCompletionProvider projects={projects} notes={notes} showBriefs={!expanded}>
       <div ref={modules} className="qh-modules" data-panel-focus={expanded ?? 'split'}>
-        <HomeSchedule compact={!expanded} expand={()=>setSelection('schedule')} review={review} onOpenBoard={openBoard} focusRequest={focusRequest}
+        <HomeSchedule compact={!expanded} review={review} onOpenBoard={openBoard} focusRequest={focusRequest}
           showResults={showResults} setShowResults={setShowResults} inactive={!!expanded && expanded !== 'schedule'}
           expandControl={expandButton('schedule',showResults ? '成果库' : '日程')}
           onScheduleFocused={() => setFocusRequest(undefined)} notes={notes} projects={projects} ready={ready} error={error}

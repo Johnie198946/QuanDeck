@@ -20,7 +20,6 @@
   color: var(--qr-muted); font: 400 12px/1.4 var(--font-sans, system-ui);
 }
 .qh-agenda-dialog .qh-agenda-facts .qh-entry-time :is(time, small) {font: inherit}
-.qh-agenda-dialog .qh-agenda-facts .qh-detail-action {padding: 4px 12px; font-size: 13px}
 .qh-reading-replies, .qh-reading-past {display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0}
 .qh-reading-replies > * {min-width: 0}
 .qh-reading-caption {display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px}
@@ -50,10 +49,6 @@
 .qh-agenda-dialog .qh-reading-tools .qh-log {margin: 0}
 .qh-reading-project {display: flex; align-items: center; gap: 6px; color: var(--qr-muted); font-size: 12px}
 .qh-agenda-dialog .qh-reading-nav {display: flex; flex-wrap: wrap; gap: 8px; align-items: center}
-.qh-reading-commands {display: inline-flex; align-items: center; gap: 8px; margin-inline-start: auto}
-.qh-reading-commands:empty {display: none}
-.qh-reading-board {display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--qr-muted)}
-.qh-reading-board:hover {background: var(--qr-hover); color: var(--qr-ink)}
 .qh-agenda-dialog .qfc-inline-preview {margin: 0}
 .qh-agenda-dialog .qfc-inline-preview > header time {display: inline; margin-inline-start: auto; color: var(--qr-muted); font-size: 12px}
 .qh-agenda-dialog .qnr-inline-original {margin: 0; padding: 0}

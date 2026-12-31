@@ -23,21 +23,6 @@
 .qh-agenda-facts .qh-entry-status { align-self: center; }
 .qh-agenda-facts time, .qh-agenda-facts > span { color: var(--qr-muted); font-size: 13px; }
 html[data-workbench=desktop] .qd-home-shell .qd-product-home .qh-modules .qr-agenda .qh-agenda-detail .qh-entry-time :is(time, small) { font-size: 13px; }
-.qh-agenda-detail .qh-detail-action {
-  display: inline-flex;
-  justify-self: start;
-  align-items: center;
-  gap: 5px;
-  min-height: 28px;
-  padding: 3px 10px;
-  border: 1px solid var(--qr-line);
-  border-radius: 999px;
-  background: var(--qr-surface);
-  color: var(--qr-ink);
-  font-size: 12px;
-}
-.qh-agenda-facts > .qh-detail-action { margin-inline-start: auto; }
-.qh-agenda-detail .qh-detail-action:hover { background: var(--qr-hover); }
 .qh-agenda-detail .qh-entry-detail, .qh-agenda-detail blockquote { margin: 0; }
 .qh-agenda-detail blockquote {
   border-inline-start: 2px solid var(--qr-line);
@@ -45,5 +30,3 @@ html[data-workbench=desktop] .qd-home-shell .qd-product-home .qh-modules .qr-age
   color: var(--qr-muted);
   white-space: pre-wrap;
 }
-.qh-agenda-detail .qh-pending-review { justify-self: start; }
-.qh-agenda-detail .qh-entry-completion { border-top: 1px solid var(--qr-line); width: 100%; padding-top: 10px; }

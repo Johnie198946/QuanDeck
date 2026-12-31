@@ -7,7 +7,7 @@ import {readWorkDocument} from '../../data/workDocument';
 import {useWorkdeck} from '../../state/WorkdeckContext';
 import { flushDraft, syncSavedNote, type DraftSession } from './noteDraft';
 
-interface RevisionEdit { before:string; after:string; undone:boolean; insertion:boolean; commentId?:string; adopted?:NoteSelection; writebacks?:string[] }
+interface RevisionEdit { before:string; after:string; undone:boolean; action:'插入'|'替换'|'合并'; commentId?:string; adopted?:NoteSelection; writebacks?:string[] }
 interface SaveRevision {
   commentId?:string;
   anchor?:NoteSelection;
@@ -45,21 +45,22 @@ export function useNoteRevisionEdit(session:DraftSession, shell:RefObject<HTMLEl
     const note=result.notes.find(n=>n.id===session.noteId);
     if(note)syncSavedNote(session,note);
   },[session]);
-  const appendResult=useCallback(async (projectId:string,cuts:ResultExcerpt[],expectedBody:string)=>{
+  const appendResult=useCallback(async (projectId:string,cuts:ResultExcerpt[],expectedBody:string,preview?:string)=>{
     if(lock.current)throw Error('正在保存上一次修改。');
     lock.current=true;
     try{
       const note=await flushDraft(session,true);
       if(!note||session.discarded||note.body!==expectedBody)throw Error('笔记已变化，请核对后重新选段。');
       const project=(await api.listProjects()).find(p=>p.project.id===projectId);
-      await verifyResultExcerpts(note,project,cuts,readWorkDocument);
-      const {body,keys}=planResultAppend(note,projectId,cuts);
+      const anchors=await verifyResultExcerpts(note,project,cuts,readWorkDocument);
+      const {body,keys,added,changes}=planResultAppend(note,projectId,cuts,anchors);
+      if(preview!==undefined&&body!==preview)throw Error('合并预览已变化，请重新选择。');
       await save(note.body,body,{writebacks:keys,verify:current=>{
         if(current.revision!==note.revision||session.view.dirty||
           cuts.some(({item})=>current.receiptEdits?.[item.sourceId]!==note.receiptEdits?.[item.sourceId]))
           throw Error('笔记或任务结果已变化，请重新选段。');
       }});
-      setLast({before:note.body,after:body,writebacks:keys,undone:false,insertion:true});
+      setLast({before:note.body,after:body,writebacks:keys,adopted:added,undone:false,action:changes.length>1?'合并':changes[0].quote?'替换':'插入'});
       revealEditor?.();
       setIssue('');
     }finally{lock.current=false;}
@@ -78,7 +79,7 @@ export function useNoteRevisionEdit(session:DraftSession, shell:RefObject<HTMLEl
       if(plan.body===before)throw Error('选段已经是这段内容。');
       const adopted=commentId ? makeSelection(plan.body,plan.start,plan.end) : undefined;
       await save(before,plan.body,{commentId,anchor:adopted});
-      setLast({before,after:plan.body,undone:false,commentId,adopted,insertion:!selection.quote});setIssue('');
+      setLast({before,after:plan.body,undone:false,commentId,adopted,action:selection.quote?'替换':'插入'});setIssue('');
     } finally { lock.current=false; }
   },[session,save]);
   const expected=last && (last.undone ? last.before : last.after);
@@ -109,6 +110,6 @@ export function useNoteRevisionEdit(session:DraftSession, shell:RefObject<HTMLEl
     document.addEventListener('keydown',handle,true);
     return ()=>document.removeEventListener('keydown',handle,true);
   },[shell,active,last,toggle]);
-  const appendedAt=last?.writebacks&&!last.undone?last.before.length:undefined;
-  return {apply,appendResult,appendedAt,active,commentId:last?.commentId,insertion:last?.insertion,undone:last?.undone,toggle,issue,close:()=>setLast(undefined)};
+  const added=last?.writebacks&&!last.undone?last.adopted:undefined;
+  return {apply,appendResult,added,active,commentId:last?.commentId,action:last?.action,undone:last?.undone,toggle,issue,close:()=>setLast(undefined)};
 }

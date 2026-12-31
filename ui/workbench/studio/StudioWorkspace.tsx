@@ -163,7 +163,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
       const narrow=width<=840;
       if(narrow===narrowRef.current)return;
       narrowRef.current=narrow;setCompact(narrow);
-      hide(narrow?!studioJob(note.id):manualCollapse.current);
+      if(!panel.current?.querySelector('dialog[open]'))hide(narrow?!studioJob(note.id):manualCollapse.current);
     };
     measure(panel.current.clientWidth);
     const watcher=new ResizeObserver(([entry])=>measure(entry.contentRect.width));
@@ -381,7 +381,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
         ...secondary.map(t=>({icon:glyph[t],name:tabs[t],run:()=>go(t)})),
         {icon:'calendar',name:'旅行条件',run:()=>configure(note)},{icon:'grid',name:'费用',run:()=>estimate(true)},
         ...(canFinish?[{icon:'document' as const,name:completed?'查看文档':'生成文档',run:finish}]:[])
-      ]}/>:<ComposeAs/>}
+      ]}/>:folded&&<ComposeAs/>}
     </div>;
   return <ReceiptNote.Provider value={note}><StudioContext.Provider value={tools}><NoteSidebar.Provider value={side}><FollowContext value={travel?undefined:following.controls}>{!travel&&following.dialog}
     {output&&<Organize kind={output.kind||'study'} note={note} text={output.text} close={()=>chooseOutput(undefined)} openNote={openNote} sent={output.sent}

@@ -97,6 +97,8 @@ export function ScheduleTodoComposer({ date, initial, another, seed, initialProj
   }
   const [minutes,setMinutes] = useState(defaultMinutes);
   const [h,m]=time.split(':').map(Number), start=h*60+m;
+  const end=start+minutes;
+  const endLabel=!time?'':(end>1440?'次日 ':'')+clockLabel(end>1440?end%1440:end);
   function step(direction:-1|1, resize=false){
     const next=adjustSlot(start,minutes,direction,resize,'overnight');
     setTime(clockLabel(next.start)); setMinutes(next.minutes);
@@ -138,19 +140,25 @@ export function ScheduleTodoComposer({ date, initial, another, seed, initialProj
               <Icon name="clock" size={16}/><span>{time || '全天'}</span><Icon name="chevron-down" size={14}/>
             </button>
           </div>
-          {time&&<section className="qr-time-span" aria-label="调整时段" onKeyDown={event=>{
-            if(!['ArrowLeft','ArrowRight'].includes(event.key)||event.target instanceof HTMLSelectElement||event.shiftKey&&durationLocked)return;
-            event.preventDefault();step(event.key==='ArrowRight'?1:-1,event.shiftKey);
-          }}>
-            <div>
-              <button aria-label="提前 15 分钟" title="提前 15 分钟" type="button" disabled={saving||start<quarter} onClick={()=>step(-1)}><Icon name="chevron-left" size={15}/></button>
-              <strong aria-live="polite">{time}{minutes>0?' – '+(start+minutes>1440?'次日 ':'')+clockLabel(start+minutes>1440?(start+minutes)%1440:start+minutes):' 提醒'}</strong>
-              <button aria-label="推后 15 分钟" title="推后 15 分钟" type="button" disabled={saving||start+quarter>=1440} onClick={()=>step(1)}><Icon name="chevron-right" size={15}/></button>
+          {time&&<details className="qr-time-settings" open={defaultMinutes>0}>
+            <summary aria-label="调整时段">
+              <span>{minutes?'预留 '+minutes+' 分钟，至 '+endLabel:'仅提醒'}</span>
+              调整时段<Icon name="chevron-down" size={13}/>
+            </summary>
+            <div className="qr-time-span" onKeyDown={event=>{
+              if(!['ArrowLeft','ArrowRight'].includes(event.key)||event.target instanceof HTMLSelectElement||event.shiftKey&&durationLocked)return;
+              event.preventDefault();step(event.key==='ArrowRight'?1:-1,event.shiftKey);
+            }}>
+              <div>
+                <button aria-label="提前 15 分钟" title="提前 15 分钟" type="button" disabled={saving||start<quarter} onClick={()=>step(-1)}><Icon name="chevron-left" size={15}/></button>
+                <strong aria-live="polite">{time}{minutes>0?' – '+endLabel:''}</strong>
+                <button aria-label="推后 15 分钟" title="推后 15 分钟" type="button" disabled={saving||start+quarter>=1440} onClick={()=>step(1)}><Icon name="chevron-right" size={15}/></button>
+              </div>
+              {durationLocked?<span>{minutes} 分钟</span>:<select aria-label="日历预留时长" disabled={saving} value={minutes} onChange={event=>setMinutes(Number(event.target.value))}>
+                {Array.from(new Set([0,15,30,45,60,90,120,180,240,360,480,minutes])).sort((a,b)=>a-b).map(n=><option key={n} value={n}>{n?n+' 分钟':'仅提醒'}</option>)}
+              </select>}
             </div>
-            {durationLocked?<span>{minutes} 分钟</span>:<select aria-label="日历预留时长" disabled={saving} value={minutes} onChange={event=>setMinutes(Number(event.target.value))}>
-              {Array.from(new Set([0,15,30,45,60,90,120,180,240,360,480,minutes])).sort((a,b)=>a-b).map(n=><option key={n} value={n}>{n?n+' 分钟':'仅提醒'}</option>)}
-            </select>}
-          </section>}
+          </details>}
         </div>
         {brief&&project&&chosen?<section className="qr-link-fields">
           <div className="qr-todo-linked" role="group" aria-label="关联任务">
@@ -203,7 +211,7 @@ export function ScheduleTodoComposer({ date, initial, another, seed, initialProj
         </>}
         {(linked||history)&&<div className="qr-todo-linked" role="group" aria-label="所属项目">
           <Icon name="folder" size={15}/><span>{!linked?'个人日程':!owner||linked.task&&!task?'原关联已不可用':
-            task?pathLabel(taskScope(owner,task))+' / '+task.title:[owner.project.name,group&&group.name,'仅项目日程'].filter(Boolean).join(' / ')}
+            task?[pathLabel(taskScope(owner,task)),task.title!==title&&task.title].filter(Boolean).join(' / '):[owner.project.name,group&&group.name,'仅项目日程'].filter(Boolean).join(' / ')}
             {history&&<small>已记录进展，保留原关联。</small>}</span>
         </div>}
       </div>
