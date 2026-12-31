@@ -8,7 +8,7 @@ import {routeOptions} from '../src/data/maps/itineraryMap';
 import {cachedRail,resolveRail,stationPairs} from '../src/data/maps/itineraryRail';
 import {itineraryJourney} from '../src/data/maps/routeEvidence';
 import {mapRequest} from '../src/data/maps/documentMapRoutes';
-import {publicTripLayers,publicPath,routeShape,railSource} from '../src/data/maps/publicTrip';
+import {groundPins,publicTripLayers,publicPath,routeShape,railSource} from '../src/data/maps/publicTrip';
 import {printTrip} from '../src/data/maps/printTrip';
 import {planFromResult,newStudio,type JourneyMode,type JourneyRow,type StudioResult} from '../src/data/travelStudio';
 import {scheduleEntry,reviseRide} from '../src/data/studioSchedule';
@@ -100,11 +100,52 @@ for(const invalid of [named('train','不坐 HARUKA','関西空港駅','京都駅
   {...outbound,stops:routeStops(outbound).map(s=>({...s,lat:30}))},
   {...outbound,legs:[{...routeLegs(outbound)[0],label:'其他线路'}]}])
   assert.equal(publicTripLayers(invalid).paths.length,0);
+// The train's intermediate stops cut the same directed shape. No connection
+// from a station centroid to the line, and no extra ride from the terminus.
+const trainSection=(title:string,from:string,to:string)=>publicTripLayers(named('train',title,from,to)).paths[0];
+const express=trainSection('特急はるか','新大阪駅','関西空港駅');
+assert.equal(express.relation,6665863);
+assert.deepEqual(express.points.slice(1),publicTripLayers(inbound).paths[0].points.slice(64));
+assert.deepEqual(trainSection('HARUKA','京都駅','新大阪駅').points.at(-1),express.points[0]);
+assert.equal(trainSection('JR HARUKA 28号','天王寺站','大阪站').relation,18635200);
+assert.equal(trainSection('雷鸟号','京都站','敦贺站').relation,1943358);
+assert.equal(trainSection('特急サンダーバード','敦賀駅','京都駅').relation,9827260);
+assert.equal(trainSection('雷鸟号','京都站','金泽站'),undefined);
+assert.equal(trainSection('雷鸟号','京都站','京都站'),undefined);
+const busA='高山浓飞巴士中心',busB='白川乡巴士总站';
+const depart=named('bus','去程',busA,busB),returnBus=named('bus','濃飛バス',busB,busA);
+for(const [route,id,size] of [[depart,20687396,700],[returnBus,20687394,718]] as const){
+  const layers=publicTripLayers(route);
+  assert.equal(layers.requests.length,0);
+  assert.deepEqual(layers.paths.map(p=>[p.mode,p.relation,p.points.length,p.schematic]),[['bus',id,size,false]]);
+  assert.equal(layers.pins.length,2);
+  const [a,b]=routeStops(route);
+  assert.ok(routeShape(layers.paths[0].points,[a.lon!,a.lat!],[b.lon!,b.lat!],20));
+}
+assert.equal(itineraryPoint({label:'荻町',locality:'白川乡'}).lon,undefined);
+assert.equal(itineraryPoint({label:'荻町城跡展望台',locality:'白川乡'}).openSource,'https://www.openstreetmap.org/node/2325707789');
+assert.equal(itineraryPoint({label:busA,locality:'高山'}).openSource,'https://www.openstreetmap.org/node/4485247589');
+for(const bad of [named('bus','去程','高山駅',busB),named('bus','回程',busB,'高山'),
+  named('bus','浓飞巴士',busA,'白川乡'),named('bus','EX100',busA,busB),
+  named('bus','不搭浓飞巴士',busA,busB),named('train','浓飞巴士',busA,busB),
+  {...depart,stops:routeStops(depart).map(p=>({...p,locality:'京都'}))},
+  {...depart,stops:routeStops(depart).map(p=>({...p,personalPin:true as const}))},
+  {...depart,stops:routeStops(depart).map(p=>({...p,lon:139}))},
+  {...depart,legs:routeLegs(depart).map(l=>({...l,suggested:true as const}))}])
+  assert.equal(publicTripLayers(bad).paths.length,0);
 const openGate:GoogleNotePoint={label:'香港国际机场'};
 const flightAndDrive:GoogleNoteRoute={from:openGate,mode:'transit',showSequence:true,itinerary:{view:'day'},
   stops:[openGate,{label:'关西国际机场 (KIX)'},{label:'东口',lon:135.35,lat:34.51,openSource:'https://www.openstreetmap.org/node/123'}],
   legs:[{from:0,to:1,mode:'transit',crossing:'flight'},{from:1,to:2,mode:'driving'}]};
 const gateLayers=publicTripLayers(flightAndDrive);
+assert.deepEqual(groundPins(flightAndDrive,gateLayers.pins),[1,2]);
+assert.deepEqual(groundPins({...flightAndDrive,itinerary:{view:'overview'}},gateLayers.pins),[1,2]);
+assert.deepEqual(groundPins({...flightAndDrive,itinerary:undefined},gateLayers.pins),[]);
+assert.deepEqual(groundPins(flightAndDrive,gateLayers.pins.slice(0,2)),[]);
+assert.deepEqual(groundPins({...flightAndDrive,legs:[
+  {from:0,to:1,mode:'transit',crossing:'flight'},
+  {from:1,to:2,mode:'transit',crossing:'flight'}
+]},gateLayers.pins),[]);
 assert.equal(gateLayers.paths.length,1);
 assert.equal(gateLayers.requests.length,0);
 assert.deepEqual(gateLayers.paths[0].points,[[113.914862,22.31184],[135.244003,34.427299]]);

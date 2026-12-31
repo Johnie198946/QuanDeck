@@ -38,6 +38,14 @@ subject(['白川乡','白川郷','白川村'],'白川郷バスターミナル',1
 subject(['高山','高山市','飞驒高山','飛騨高山'],'高山駅',137.2513778,36.1411861,'高山站');
 subject(['大阪','田尻町'],'関西空港駅',135.2434917,34.4359111,'关西机场站','關西機場站');
 
+// © OpenStreetMap contributors (ODbL), 2027-01-01. Station node v9 and
+// viewpoint v8. Neither the adjacent railway station nor the village is an alias.
+register(['高山','高山市','飞驒高山','飛騨高山'],
+  ['高山濃飛バスセンター','高山濃飛バスターミナル','高山浓飞巴士中心','高山濃飛巴士中心','高山浓飞巴士总站','高山濃飛巴士總站'],
+  {lon:137.2514759,lat:36.1420561,openSource:'https://www.openstreetmap.org/node/4485247589'});
+register(['白川乡','白川郷','白川村','荻町'],['荻町城跡展望台','荻町城迹展望台','荻町城址展望台'],
+  {lon:136.9079634,lat:36.2629545,openSource:'https://www.openstreetmap.org/node/2325707789'});
+
 // Only a presentation copy is enriched. Keep original authoring, private
 // locations, explicit addresses and independently resolved selections intact.
 export function itineraryPoint(point:GoogleNotePoint):GoogleNotePoint{

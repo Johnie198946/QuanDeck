@@ -26,7 +26,7 @@ export function isOnLocalMap(place: LocatedStop) {
 }
 
 type Props = {
-  overview?:{ground:number[]};
+  overview?:boolean;ground?:number[];
   zooms?:(number|undefined)[];cameraMode?:'overview'|'stop';cameraRevision?:number;
   details?:GoogleNotePoint[];ordered?:boolean;numbers?:number[][];paths?:PublicPath[];onBase?:(source:BaseSource)=>void;night?:boolean;
   selected: LocatedStop; stops: ReadingStop[]; stopIndex: number; local: boolean; frameStops?: boolean; onSelect: (index: number) => void;
@@ -48,7 +48,7 @@ function withLineBounds(bounds:L.LatLngBounds,paths?:PublicPath[]){
   }
   return bounds;
 }
-export function PlaceMap({selected, stops, stopIndex, local, frameStops = false, onSelect,details,ordered,numbers,paths,onBase,night=false,zooms,cameraMode,cameraRevision,overview}: Props) {
+export function PlaceMap({selected, stops, stopIndex, local, frameStops = false, onSelect,details,ordered,numbers,paths,onBase,night=false,zooms,cameraMode,cameraRevision,overview,ground}: Props) {
   const canvas = useRef<HTMLDivElement>(null);
   const instance = useRef<L.Map | null>(null);
   const markers = useRef(new Map<number, L.Marker>());
@@ -65,7 +65,7 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
   const sequence=ordered??source.length>1;
   const faces=source.map((stop,i)=>{
     const info=details?.[i],tier=info?.priceTier;
-    return {glyph:placeIcon(info?.kind||stop.locationType,stop.label),planned:!sequence&&!!info?.planned,
+    return {glyph:placeIcon(info?.kind||stop.locationType,overview&&info?.label||stop.label),planned:!sequence&&!!info?.planned,
       price:!sequence&&tier!=null&&Number.isInteger(tier)&&tier>=0&&tier<=4?(tier?'¥'.repeat(tier):'免费'):''};
   });
   const markerData = JSON.stringify(source.map(({label, lat, lon},i) => [label,lat,lon,numbers?.[i],sequence,faces[i],zooms?.[i]]));
@@ -73,6 +73,9 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
   const fitOverview=useEffectEvent((map:L.Map)=>showAll(map));
   const reportSource=useEffectEvent((source:BaseSource)=>onBase?.(source));
   const numbered=!!numbers;
+  // The night preview uses integer native frames. On a tiled itinerary a
+  // full zoom step can collapse an entire group of towns into one pin.
+  const fineZoom=overview!==undefined&&!night;
   const frameMany=useEffectEvent(()=>{
     const rows=source.filter(hasPoint);
     return frameStops&&rows.length>1&&rows.some(row=>row.lat!==rows[0].lat||row.lon!==rows[0].lon);
@@ -169,7 +172,7 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
   useLayoutEffect(() => {
     if (!canvas.current) return;
     const map = L.map(canvas.current, {
-      zoomControl: false, attributionControl: false, zoomSnap: local ? 0 : 1, zoomDelta: local ? 0.5 : 1,
+      zoomControl: false, attributionControl: false, zoomSnap: local ? 0 : fineZoom ? 0.25 : 1, zoomDelta: local ? 0.5 : 1,
       minZoom: 2, maxZoom: local ? 20 : 19, maxBoundsViscosity: 1, scrollWheelZoom: false,
       zoomAnimation: !effectsReduced(),
     });
@@ -229,7 +232,7 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
       map.remove();
       instance.current = null;
     };
-  }, [local, numbered, night, frameStops]);
+  }, [local, numbered, night, frameStops, fineZoom]);
   // An import first knows its endpoints, then receives the selected route.
   // Rebuild only the markers while preserving the map, its tiles and camera.
   useLayoutEffect(()=>{
@@ -340,10 +343,10 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
         const map=instance.current;
         if(map)showAll(map,!effectsReduced());
       }}><Icon name="expand" size={15}/></button>}
-      {!!overview?.ground.length&&<button type="button" className="qr-fit-ground" aria-label="放大地面行程" title="放大地面行程" onClick={()=>{
+      {!!ground?.length&&<button type="button" className="qr-fit-ground" aria-label="放大地面行程" title="放大地面行程" onClick={()=>{
         const map=instance.current;
         if(!map)return;
-        const bounds=withLineBounds(L.latLngBounds(overview.ground.map(i=>source[i]).filter(hasPoint).map(p=>L.latLng(p.lat,p.lon))),paths);
+        const bounds=withLineBounds(L.latLngBounds(ground.map(i=>source[i]).filter(hasPoint).map(p=>L.latLng(p.lat,p.lon))),paths);
         if(!bounds.isValid())return;
         adjusted.current=true;
         map.fitBounds(bounds,{...routeInsets(map),maxZoom:16,animate:!effectsReduced()});

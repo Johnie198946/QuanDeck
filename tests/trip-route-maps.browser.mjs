@@ -92,6 +92,9 @@ await withIsolatedPage({viewport:{width:1440,height:905},locale:'zh-CN',reducedM
     assert.equal(await daily.locator('.leaflet-overlay-pane path[stroke-dasharray]').count(),0);
     assert.deepEqual(await labels(daily),names.slice(0,3).map((s,i)=>(i+1)+'. '+s));
     assert.equal(await daily.getByRole('button',{name:'放大地面行程'}).count(),0);
+    const markers=daily.locator('.qd-public-trip[data-scheduled="day"] .qr-map-marker');
+    assert.ok(await markers.count()>1);
+    assert.ok(await markers.evaluateAll(nodes=>nodes.every(n=>getComputedStyle(n,'::before').display==='none')));
     await shot('day');
     const dates=atlas.getByRole('group',{name:'选择地图日期'});
     await dates.getByRole('button',{name:'全程路线',exact:true}).click();

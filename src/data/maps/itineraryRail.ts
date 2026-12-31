@@ -1,7 +1,7 @@
 import {railStationQuery} from '../../../desktop/app/rail-stop-name.mjs';
 import {travelHub} from '../../../desktop/app/travel-route-policy.mjs';
 import {destinationArea} from '../../../desktop/app/travel-query.mjs';
-import {scheduledTransit} from './atlasKansaiTransit';
+import {scheduledTransit} from './scheduledTransit';
 import type {MapBridge} from '../../integration/mapBridge';
 import {routeLegs,routeStops,type GoogleNotePoint,type GoogleNoteRoute,type RailwayTrack} from '../noteMap';
 import {railSource,routeShape,usableOpenPoint,railSections,validSections} from './publicTrip';

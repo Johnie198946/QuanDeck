@@ -11,6 +11,9 @@ const types:[PlaceSymbol,RegExp][]=[
   ['bar',/酒吧|居酒屋|酒馆|清吧|\b(?:bar|pub|brewery|night club)\b/iu],
   ['fork-knife',/餐[廳厅馆館饮飲]|美食|早午餐|猪排店|牛排店|炸物店|天妇罗|[早餐中午晚夜]餐|饭[店馆]|食堂|食事|[料割]理|寿司|鮨|[拉荞]面|烧肉|焼肉|烤肉|大排档|小吃|火锅|餃子|蕎麦|うどん|ラーメン|レストラン|飲食店|\b(?:restaurant|dining|eatery|lunch|dinner|breakfast|ramen|sushi|bistro|food|meal takeaway)\b/iu],
   ['bed',/住宿|入住|住在|宿于|温泉旅[馆館]|酒店|旅[馆館店]|民宿|度假村|客栈|旅舍|ホテル|\b(?:stay|hotel|resort|hostel|lodging|motel|ryokan|guest house|staying at)\b/iu],
+  // An airport railway or bus station is a separate stop from its terminal.
+  ['bus',/(?:机场|機場|空港|airport)\s*(?:公交站|巴士站|巴士总站|バス停|バスターミナル|bus (?:station|stop|terminal))$/iu],
+  ['train',/(?:机场|機場|空港|airport)\s*(?:地铁站|地鐵站|站|駅|(?:railway |train )?station)$/iu],
   ['airplane',/机场|機場|空港|航站楼|\bairport\b/iu],
   ['bus',/公交|巴士|客运站|バス|\bbus\b/iu],
   ['ferry',/码头|碼頭|渡口|渡轮|轮渡|フェリー|\b(?:ferry|pier|marina)\b/iu],

@@ -1,6 +1,6 @@
 import {useEffect,useMemo,useState} from 'react';
 import {routeLegs,routeStops,mapNodes,type GoogleNoteRoute} from '../../../src/data/noteMap';
-import {publicTripLayers,publicPath,associationRecord,lodgingRecord,venueSource,railSource,railCredit,railLicence,type PublicPath} from '../../../src/data/maps/publicTrip';
+import {groundPins,publicTripLayers,publicPath,associationRecord,lodgingRecord,venueSource,railSource,railCredit,railLicence,type PublicPath} from '../../../src/data/maps/publicTrip';
 import {airportSource,flightPins} from '../../../src/data/maps/airportReference';
 import {areaZoom} from '../../../src/data/maps/areaReference';
 import {PlaceMap} from './PlaceMap';
@@ -32,7 +32,7 @@ export function PublicTripMap({request,selected,onSelect,cameraMode,cameraRevisi
     return ()=>{alive=false};
   },[lookup,original,pairs,retry]);
   const route=resolved??original;
-  const {pins,missing,paths,requests,labels,numbers,usesRail,usesAirports,association,lodging,venues,details,ordered,zooms,overview}=useMemo(()=>{
+  const {pins,missing,paths,requests,labels,numbers,usesRail,usesAirports,association,lodging,venues,details,ordered,zooms,ground}=useMemo(()=>{
     const layers=amapPreview?{...amapLayers(route),requests:[]}:publicTripLayers(route);
     const visible=new Map(mapNodes(route).map((node,i)=>[node.stop,i+1]));
     const numbers=layers.pins.map(pin=>pin.visits.map(k=>visible.get(k)??k+1));
@@ -40,18 +40,13 @@ export function PublicTripMap({request,selected,onSelect,cameraMode,cameraRevisi
     const venues=[...new Set(route.stops?.flatMap(p=>venueSource(p)||[]))];
     const legs=routeLegs(route);
     const ordered=legs.length>0;
-    // A long flight can compress an entire region into a few pixels. Frame
-    // the remaining stops on demand, without dropping or changing any leg.
-    const surface=new Set(legs.flatMap(leg=>leg.crossing==='flight'?[]:[leg.from,leg.to]));
-    const airOnly=new Set(legs.flatMap(leg=>leg.crossing==='flight'?[leg.from,leg.to]:[]).filter(i=>!surface.has(i)));
-    const ground=layers.pins.flatMap((pin,i)=>pin.visits.some(v=>!airOnly.has(v))?[i]:[]);
-    const overview=route.itinerary?.view==='overview'?{ground:ground.length>1&&ground.length<layers.pins.length?ground:[]}:undefined;
+    const ground=groundPins(route,layers.pins);
     const stops=routeStops(route);
     const details=layers.pins.map(pin=>stops[pin.visits[0]]??pin);
     const zooms=layers.pins.map(pin=>areaZoom(stops[pin.visits[0]]??route.from));
     const labels=routeLegs(route).map(l=>stops[l.from]?.label+' → '+stops[l.to]?.label);
     const requests=checking?layers.requests.filter(q=>!pairs.some(p=>p.index===q.leg)):layers.requests;
-    return {...layers,paths,requests,labels,numbers,details,ordered,zooms,venues,overview,lodging:route.stops?.some(p=>lodgingRecord(p.openSource)),association:route.stops?.some(p=>associationRecord(p.openSource)),usesAirports:!amapPreview&&flightPins(route).size>0,usesRail:layers.paths.some(p=>p.railway)||route.stops?.some(p=>p.openSource===railSource)};
+    return {...layers,paths,requests,labels,numbers,details,ordered,zooms,venues,ground,lodging:route.stops?.some(p=>lodgingRecord(p.openSource)),association:route.stops?.some(p=>associationRecord(p.openSource)),usesAirports:!amapPreview&&flightPins(route).size>0,usesRail:layers.paths.some(p=>p.railway)||route.stops?.some(p=>p.openSource===railSource)};
   },[route,amapPreview,checking,pairs,retry]);
   // Resolving a rail station can update the map while a road or bus lookup
   // is in flight. Keep each answer (including an empty one) for this attempt.
@@ -89,10 +84,10 @@ export function PublicTripMap({request,selected,onSelect,cameraMode,cameraRevisi
   const incomplete=new Set(lines.filter(p=>p.partial).map(p=>p.leg));
   const gaps=labels.flatMap((name,i)=>ready.has(i)?[]:[name+(incomplete.has(i)?' · 部分轨迹待核':'')]);
   const busy=!!waiting||checking;
-  const osm=lines.some(p=>p.relation||!p.localOnly&&!p.railway&&!p.schematic);
+  const osm=route.stops?.some(p=>p.openSource?.startsWith('https://www.openstreetmap.org/'))||lines.some(p=>p.relation||!p.localOnly&&!p.railway&&!p.schematic);
   const flight=lines.some((v:PublicPath)=>v.mode==='flight');
-  return <div className="qd-public-trip" data-base={base} data-drawn={lines.length} data-unavailable={busy?undefined:gaps.length} data-night={amapPreview||undefined}>
-    <PlaceMap overview={overview} selected={point} stops={pins} stopIndex={index} local={false} frameStops details={details} ordered={ordered} zooms={zooms} cameraMode={cameraMode} cameraRevision={cameraRevision} paths={lines} onBase={setBase} night={amapPreview}
+  return <div className="qd-public-trip" data-scheduled={route.itinerary?.view} data-base={base} data-drawn={lines.length} data-unavailable={busy?undefined:gaps.length} data-night={amapPreview||undefined}>
+    <PlaceMap overview={route.itinerary&&route.itinerary.view==='overview'} ground={ground} selected={point} stops={pins} stopIndex={index} local={false} frameStops details={details} ordered={ordered} zooms={zooms} cameraMode={cameraMode} cameraRevision={cameraRevision} paths={lines} onBase={setBase} night={amapPreview}
       numbers={numbers} onSelect={k=>{
         const options=pins[k].visits,position=options.indexOf(selected);
         onSelect?.(options[(position+1)%options.length]);

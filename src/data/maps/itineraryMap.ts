@@ -11,7 +11,7 @@ import {travelDay} from '../travelTime';
 import type {Studio,StudioPlace} from '../travelStudio';
 import type {TripDay,TripItem,TripPlan} from '../tripPlan';
 import {areaPoint} from './areaReference';
-import {scheduledTransit} from './atlasKansaiTransit';
+import {scheduledTransit} from './scheduledTransit';
 import {sameMapPlace} from './replyMapLayers';
 import type {dailyJourney} from './studioRoute';
 

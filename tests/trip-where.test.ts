@@ -53,6 +53,10 @@ assert.equal(placeIcon('hotel','咖啡馆旁边的酒店'),'bed');
 assert.equal(placeIcon('公交站','天安门东'),'bus');
 assert.equal(placeIcon('地铁站','前海湾(地铁站)'),'train');
 assert.equal(placeIcon('', '深圳宝安国际机场 T3 航站楼'),'airplane');
+assert.equal(placeIcon('', '関西空港駅'),'train');
+assert.equal(placeIcon('', '关西机场站'),'train');
+assert.equal(placeIcon('', '国际机场巴士站'),'bus');
+assert.equal(placeIcon('', 'Kansai Airport Station'),'train');
 assert.equal(placeIcon('', 'Bo space购物中心'),'shopping-bag');
 assert.deepEqual(cases.map(c=>c[2]).sort(),Object.keys(symbols).sort());
 for(const [kind,label,glyph] of cases){

@@ -1,5 +1,5 @@
 import {flightPins} from './airportReference';
-import {scheduledTransit} from './atlasKansaiTransit';
+import {scheduledTransit} from './scheduledTransit';
 import {isAreaPoint} from './areaReference';
 import {desktopHost} from '../../integration/desktop';
 import {routeLegs,routeStops,mapNodes,nodeLabel,type RailSections,type GoogleNoteLeg,type GoogleNotePoint,type GoogleNoteRoute} from '../noteMap';
@@ -120,6 +120,18 @@ export function publicTripLayers(route:GoogleNoteRoute,readCached=false){
     }
   }
   return {pins,missing,paths,requests};
+}
+
+// Keep only the camera bounds different. A flight over a distant region
+// must never collapse the plan or remove a leg from the map.
+export function groundPins(route:GoogleNoteRoute,pins:TripPin[]):number[] {
+  if(!route.itinerary||pins.length<3)return [];
+  const legs=routeLegs(route);
+  if(!legs.some(leg=>leg.crossing==='flight'))return [];
+  const surface=new Set(legs.flatMap(leg=>leg.crossing==='flight'?[]:[leg.from,leg.to]));
+  const airOnly=new Set(legs.flatMap(leg=>leg.crossing==='flight'?[leg.from,leg.to]:[]).filter(i=>!surface.has(i)));
+  const ground=pins.flatMap((pin,i)=>pin.visits.some(v=>!airOnly.has(v))?[i]:[]);
+  return ground.length>1&&ground.length<pins.length?ground:[];
 }
 
 export async function publicPath(request:PathRequest):Promise<PublicPath|undefined>{
