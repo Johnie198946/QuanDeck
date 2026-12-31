@@ -34,7 +34,9 @@ export function BodyEditor({
   append,
   disabled,
   travel,
+  page,
 }: {
+  page?:boolean;
   body: string;
   note: PictureOwner;
   images: Map<string,File>;
@@ -222,7 +224,7 @@ export function BodyEditor({
               <textarea
                 data-slot-index={i}
                 key={i}
-                aria-label={i ? '正文内容 · ' + (1 + i / 2) : '正文内容'}
+                aria-label={i ? '正文内容 · ' + (1 + i / 2) : page?'子页正文':'正文内容'}
                 rows={1}
                 value={partAt(i).value}
                 disabled={disabled}
@@ -231,7 +233,12 @@ export function BodyEditor({
                   record(i, e.target);
                   save(update(i, e.target.value), undefined, false);
                 }}
-                onPaste={e=>paste(i,e)}
+                onPaste={e=>{
+                  if(!page){paste(i,e);return}
+                  if(e.clipboardData.files.length&&!e.clipboardData.getData('text/plain')){
+                    e.preventDefault();warn('可在 SVG 素材库中导入矢量图。');
+                  }
+                }}
                 onFocus={(e) => record(i, e.currentTarget)}
                 onSelect={(e) => record(i, e.currentTarget)}
               />

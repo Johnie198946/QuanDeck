@@ -1,9 +1,10 @@
+import {presentationPreview} from './office-slides.mjs';
 import { unzipSync, strFromU8 } from 'fflate';
 import { XMLParser } from 'fast-xml-parser';
 
 // Office relationships address entries inside the ZIP package.
 function packagePath(folder, target) {
-  const segments = target.startsWith('/') ? [] : [folder];
+  const segments = target.startsWith('/') ? [] : folder.split('/');
   for (const part of target.split('/')) {
     if (!part || part === '.') continue;
     if (part === '..') {
@@ -26,7 +27,7 @@ const parseXml = (bytes, parser = xmlParser) => {
   if (/<!DOCTYPE|<!ENTITY/i.test(value)) throw new Error('不支持包含外部实体的文档');
   return parser.parse(value);
 };
-function officeEntries(bytes) {
+function officeEntries(bytes, preview=false) {
   let expanded = 0, count = 0;
   // Inspect ALL directory entries before allocating decompressed buffers.
   unzipSync(bytes, { filter(entry) {
@@ -34,7 +35,7 @@ function officeEntries(bytes) {
     if (expanded > 40 * 1024 * 1024 || entry.originalSize > 10 * 1024 * 1024 || count > 2000) throw new Error('文档过大，请在本地应用中查看');
     return false;
   } });
-  return unzipSync(bytes, { filter: entry => /^(?:docProps\/thumbnail\.(?:png|jpe?g)|ppt\/(?:presentation.xml|_rels\/presentation.xml.rels|slides\/slide\d+\.xml)|word\/document.xml|xl\/(?:workbook.xml|_rels\/workbook.xml.rels|sharedStrings.xml|styles.xml|worksheets\/[^/]+.xml))$/.test(entry.name) });
+  return unzipSync(bytes, { filter: entry => preview && /^ppt\/(?:media\/[^/]+\.(?:png|jpe?g)|slides\/_rels\/slide\d+\.xml\.rels|slideLayouts\/slideLayout\d+\.xml)$/.test(entry.name) || /^(?:docProps\/thumbnail\.(?:png|jpe?g)|ppt\/(?:presentation.xml|_rels\/presentation.xml.rels|slides\/slide\d+\.xml)|word\/document.xml|xl\/(?:workbook.xml|_rels\/workbook.xml.rels|sharedStrings.xml|styles.xml|worksheets\/[^/]+.xml))$/.test(entry.name) });
 }
 function documentPreview(entries) {
   if (!entries['word/document.xml']) throw new Error('Word 文档内容无效');
@@ -212,30 +213,6 @@ function spreadsheetPreview(entries) {
   if (!sheets.length) throw new Error('没有可预览的工作表');
   return { kind: 'spreadsheet', sheets, truncated, note: '显示已保存的数据；完整格式和图表请查看原文件。' };
 }
-function presentationPreview(entries) {
-  if (!entries['ppt/presentation.xml']) throw new Error('幻灯片内容无效');
-  const presentation = children(parseXml(entries['ppt/presentation.xml'], presentationParser), 'presentation')[0];
-  const listed = children(one(presentation?.presentation, 'sldIdLst'), 'sldId');
-  const relations = children(one(parseXml(entries['ppt/_rels/presentation.xml.rels']), 'Relationships'), 'Relationship');
-  const slides = [];
-  const relationAttribute = Object.keys(presentation?.[':@'] ?? {})
-    .find(key => key.startsWith('@_xmlns:') && /\/relationships$/.test(attr(presentation, key.slice(2)) ?? ''));
-  const relationName = (relationAttribute?.slice('@_xmlns:'.length) || 'r') + ':id';
-  for (const item of listed.slice(0, 80)) {
-    const link = relations.find(node => attr(node, 'Id') === attr(item, relationName));
-    if (!link || attr(link, 'TargetMode') === 'External') continue;
-    const target = attr(link, 'Target') || '';
-    const file = packagePath('ppt', target);
-    if (!/^ppt\/slides\/slide\d+\.xml$/.test(file) || !entries[file]) continue;
-    const slide = one(parseXml(entries[file]), 'sld');
-    const shapes = children(one(one(slide, 'cSld'), 'spTree'), 'sp');
-    const lines = shapes.flatMap(shape => children(one(shape.sp, 'txBody'), 'p')
-      .map(paragraph => textOf(paragraph.p).trim().slice(0, 1000)).filter(Boolean));
-    slides.push(lines.slice(0, 24));
-  }
-  if (!slides.length) throw new Error('没有可预览的幻灯片');
-  return {kind: 'slides', slides, truncated: listed.length > slides.length, note: '可按页阅读文字，完整排版请打开原文件。'};
-}
 function officeCover(entries) {
   for (const name of ['docProps/thumbnail.png', 'docProps/thumbnail.jpeg', 'docProps/thumbnail.jpg']) {
     const bytes = entries[name];
@@ -246,9 +223,9 @@ function officeCover(entries) {
   }
   return {};
 }
-export function parseOfficePreview(bytes, kind) {
+export function parseOfficePreview(bytes, kind, visual=false) {
   if (bytes.length > 20 * 1024 * 1024) throw new Error('文件过大，无法在此预览');
-  const entries = officeEntries(bytes);
-  const result = kind === 'document' ? documentPreview(entries) : kind === 'spreadsheet' ? spreadsheetPreview(entries) : presentationPreview(entries);
+  const entries = officeEntries(bytes, visual && kind === 'slides');
+  const result = kind === 'document' ? documentPreview(entries) : kind === 'spreadsheet' ? spreadsheetPreview(entries) : presentationPreview(entries,visual,{parseXml,presentationParser,one,attr,children,textOf,packagePath});
   return { ...result, ...officeCover(entries) };
 }

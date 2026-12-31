@@ -1,11 +1,20 @@
 import type {OutputAttachment} from './types';
 import {validateTaskAttachments} from './taskAttachments';
 import {hashText} from './contentHash';
+import {notePages,pageLabel,pageAllowed,type NotePage} from './notePages';
 import {readableDocument} from './documentText';
 import type {KnowledgeLibrary,KnowledgeNote} from './knowledgeNotes';
 import {isAnalysisNoteId} from './projectAnalysisIdentity';
 import {scopeKey} from './workNote';
 import {maskedExcerpt,type PreparedMaterials,type PreparationExcerpt} from './taskPreparation';
+
+export function pageExcerpt(page:NotePage,number:number):PreparationExcerpt|undefined{
+  if(page.hidden||!pageAllowed(page))return;
+  const text=readableDocument(page.body).trim();
+  if(!text)return;
+  const source=pageLabel(number)+' · '+page.title;
+  return {key:hashText(JSON.stringify(['page',page.id,page.version,source,text])),source,text};
+}
 
 // Excerpts are snapshots of visible text. No conversation, neighbouring
 // paragraph, todo metadata or attachment is included implicitly.
@@ -38,6 +47,10 @@ export function preparationChoices(note:KnowledgeNote){
     }
     if(part.length>600)for(const line of part.split('\n'))add(chapter,'正文',line);
     else add(chapter,'正文',part);
+  }
+  for(const [i,page] of notePages(note).entries()){
+    const excerpt=pageExcerpt(page,i+1);
+    if(excerpt)items.push(excerpt);
   }
   for(const clip of note.studio?.clips??[])add(clip.id,'素材 · '+clip.title,[clip.body,clip.url].filter(Boolean).join('\n'));
   for(const ref of note.studio?.work?.refs??[])add(ref.key,'参考 · '+ref.label,ref.text);

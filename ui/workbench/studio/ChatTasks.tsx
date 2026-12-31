@@ -17,7 +17,7 @@ function TaskUpdate({row,hold,fold}:{row:ChatTask;hold:()=>void;fold:()=>void}){
   const message=!live&&!request&&!row.review&&latest;
   const next=request?'处理请求':live?'查看进度':row.review?'去验收':message?'查看'+message.kind:attention?'去处理':'查看任务';
   function act(){
-    if(message){work({id:'receipt:'+message.id,exact:true});return;}
+    if(message){work({id:'receipt:'+message.id});return;}
     openReceipt({...target,...(request??(!live?latest:undefined)),reviewArtifact:!request&&!live?row.review:undefined});
   }
   const agent=!!(live||task.noteWork?.agentId||task.plannedAgentId||task.scheduleDispatch||task.owner==='agent');

@@ -69,7 +69,7 @@ function packet<T extends {id:string;question:string;memoryInput?:true}>(rows:T[
 }
 
 export function studioChatHandoff(studio:Studio,current:StudioTurn,temporary=false){
-  if(!temporary&&!current.agentConnectionId||current.memoryOmitted||current.direct||current.impact||current.originalId||
+  if(!temporary&&!current.agentConnectionId&&!current.page||current.memoryOmitted||current.direct||current.impact||current.originalId||
     current.workspace||!sameNotebook(studio,current))return;
   return packet(studio.turns,current,row=>{
     if(temporary&&row.stopped)return;
@@ -77,11 +77,13 @@ export function studioChatHandoff(studio:Studio,current:StudioTurn,temporary=fal
       row.impact||row.reference||row.originalId||row.imageCount||row.media||row.work?.refs?.length||
       row.work?.remarks?.length||row.work?.guided||row.work?.feedback||row.work?.action==='review'||
       row.direct&&row.memoryScope===undefined||row.feedback==='down')return;
-    if(row.error||row.stopped)return excerpt(row.question,undefined,true);
+    const question=row.page?'〔当时第 '+row.page.number+' 页 · 版本 '+row.page.version+'〕'+row.question:row.question;
+    if(row.page&&excludedFromContext(row.question))return;
+    if(row.error||row.stopped)return excerpt(question,undefined,true);
     if(!row.result||row.result.work?.issue)return;
     const places=studio.kind==='travel'&&row.result.shape?.places?.slice(0,12).map(place=>place[1]).join('、');
     const answer=[row.result.work?.answer||row.result.shape?.answer,places].filter(Boolean).join('\n');
-    return excerpt(row.question,answer);
+    return excerpt(question,answer);
   });
 }
 

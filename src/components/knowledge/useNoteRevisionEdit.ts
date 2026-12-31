@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import {insertBlockText} from '../../data/documentText';
 import { planNoteRevision, planNoteRangeEdit } from '../../data/noteRevision';
 import { makeSelection, updateNote, type KnowledgeNote, type NoteSelection } from '../../data/knowledgeNotes';
 import { mutateKnowledge } from '../../data/knowledgeStore';
@@ -45,6 +46,18 @@ export function useNoteRevisionEdit(session:DraftSession, shell:RefObject<HTMLEl
     const note=result.notes.find(n=>n.id===session.noteId);
     if(note)syncSavedNote(session,note);
   },[session]);
+  const appendReply=useCallback(async (before:string,text:string,check:(note:KnowledgeNote)=>void)=>{
+    if(lock.current)throw Error('正在保存上一次修改。');
+    lock.current=true;
+    try{
+      await flushDraft(session,true);
+      const after=insertBlockText(before,{start:before.length,end:before.length},text.trim()).body.trimEnd();
+      if(!text.trim()||after===before)throw Error('请先选择要写入的段落。');
+      await save(before,after,{verify:check});
+      setLast({before,after,undone:false,action:'插入'});
+      setIssue('');revealEditor?.();
+    }finally{lock.current=false}
+  },[session,save,revealEditor]);
   const appendResult=useCallback(async (projectId:string,cuts:ResultExcerpt[],expectedBody:string,preview?:string)=>{
     if(lock.current)throw Error('正在保存上一次修改。');
     lock.current=true;
@@ -111,5 +124,5 @@ export function useNoteRevisionEdit(session:DraftSession, shell:RefObject<HTMLEl
     return ()=>document.removeEventListener('keydown',handle,true);
   },[shell,active,last,toggle]);
   const added=last?.writebacks&&!last.undone?last.adopted:undefined;
-  return {apply,appendResult,added,active,commentId:last?.commentId,action:last?.action,undone:last?.undone,toggle,issue,close:()=>setLast(undefined)};
+  return {apply,appendReply,appendResult,added,active,commentId:last?.commentId,action:last?.action,undone:last?.undone,toggle,issue,close:()=>setLast(undefined)};
 }

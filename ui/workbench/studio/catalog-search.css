@@ -31,7 +31,9 @@
   .qds-trip-start.qds-catalog-head>div:first-child{max-width:calc(100% - 96px)}
 }
 @container(max-width:470px){
-  .qds-catalog-head:has(.qds-catalog-search[data-expanded])>:first-child{display:none}
+  /* Keep :has() on its target. A universal descendant after :has() also
+     invalidates the whole writing surface on the first keystroke. */
+  .qds-catalog-head>:first-child:has(~.qds-catalog-search[data-expanded]){display:none}
   .qds-catalog-search[data-expanded]{width:100%}
 }
 @media(prefers-reduced-motion:no-preference){

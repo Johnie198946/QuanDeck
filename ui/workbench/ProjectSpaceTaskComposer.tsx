@@ -10,7 +10,7 @@ import {ChatRevisionQuote} from './ChatMessages';
 import {ChatComposer,ChatSendButton} from './ChatComposer';
 import {ExperienceHint} from './ExperienceHint';
 import {ExperienceSavedNotice} from './ExperienceSavedNotice';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useImperativeHandle, type Ref } from 'react';
 import { useWorkdeck } from '../../src/state/WorkdeckContext';
 import { Icon } from '../../src/components/ui/Icon';
 import { clearTaskInputDraft, hasTaskInput, newTaskInputDraft, readTaskInputDraft, storeTaskInputDraft, type TaskInputDraft } from '../../src/data/taskInput';
@@ -25,9 +25,10 @@ import { submissionInputId } from '../../src/data/projections/projectSpaceTaskAc
 
 export const taskDraftKey=({projectId,taskId,itemId}:ProjectBranch)=>'quandeck.task-activity.'+JSON.stringify([projectId,taskId,itemId??null]);
 
-export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,selectedAgent,comment=false,suggestion,ask,follow,planAgents,hasReply,running}:{
+export type TaskDraftFocus=(prefix?:string)=>void;
+export function ProjectSpaceTaskComposer({branch,focusDraft,onSetup,pendingAgentChange,selectedAgent,comment=false,suggestion,ask,follow,planAgents,hasReply,running}:{
   follow?:(draft:TaskInputDraft)=>void;planAgents?:ReadonlyMap<string,string>;hasReply?:boolean;running?:boolean;
-  branch:ProjectBranch;ask?:TaskQuestion;suggestion?:{label:string;text:string;quote?:string;icon:import('../../src/components/ui/Icon').IconName};comment?:boolean;pendingAgentChange?:boolean;selectedAgent?:string;onSetup?:(message:string)=>void}) {
+  branch:ProjectBranch;focusDraft?:Ref<TaskDraftFocus>;ask?:TaskQuestion;suggestion?:{label:string;text:string;quote?:string;icon:import('../../src/components/ui/Icon').IconName};comment?:boolean;pendingAgentChange?:boolean;selectedAgent?:string;onSetup?:(message:string)=>void}) {
   const annotations=useHtmlAnnotations();
   const annotationText=htmlAnnotationFeedback(annotations?.marks);
   const {api,refreshProjects}=useWorkdeck(), {taskId,itemId,projectId}=branch;
@@ -54,6 +55,18 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,sele
     try{storeTaskInputDraft(localStorage,storageKey,next);}
     catch{if(alive.current)setError('草稿暂时只保留在当前窗口。');}
   }
+  useImperativeHandle(focusDraft,()=>prefix=>{
+    const current=latest.current;
+    if(prefix&&!locked.current&&!current.text.includes(prefix)){
+      const text=current.text?[current.text.trimEnd(),prefix].join('\n'):prefix;
+      if(text.length>5000){setError('草稿空间不足，原有输入已保留。');return}
+      update(newTaskInputDraft(text,current.attachments));
+    }
+    requestAnimationFrame(()=>{
+      const el=field.current;
+      if(el){el.focus({preventScroll:true});el.setSelectionRange(el.value.length,el.value.length);el.scrollIntoView({block:'nearest'})}
+    });
+  });
   async function attach(files:File[]) {
     if(locked.current||!files.length)return;
     locked.current=true;setBusy(true);
@@ -141,7 +154,13 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,sele
   const prefix=suggestion?.quote?suggestion.text+'\n\n':'';
   const quoted=prefix&&draft.text.startsWith(prefix)?prefix:'';
   const following=draft.text.slice(quoted.length);
+  const recipient=selectedAgent || branch.row.session?.agentId || branch.node.agentId;
+  const recipientName=planAgents?.get(recipient??'') || branch.row.snapshot.agents.find(a=>a.id===recipient)?.name || recipient;
   if(comment) return <div className="qpc-chat qr-note-chat-composer">
+    <div className="qnr-reply-to">
+      <Icon name="reply" size={14}/><span>{isLocalOnly(draft.text)?'仅在本机查询':busy?'正在提交…':
+        '追问'+(branch.task.parallel?'汇总人 ':' ')+(recipientName||'任务执行者')}</span>
+    </div>
     {suggestion && !busy && !hasTaskInput(draft) && !annotationText &&
       (prefix.length>5000?<small>修改版超过单次追问限额，请摘录要改的部分。</small>:
       <button className="qfc-light" type="button" title="填入追问框，确认后再发送" onClick={()=>{
@@ -164,9 +183,7 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,sele
       send={<ChatSendButton aria-label="发送追问" disabled={!canSend}/>}/>
     {feedback}
   </div>;
-  const recipient=selectedAgent || branch.row.session?.agentId || branch.node.agentId;
   const transferring=!!selectedAgent&&!!branch.row.session&&selectedAgent!==branch.row.session.agentId;
-  const recipientName=planAgents?.get(recipient??'') || branch.row.snapshot.agents.find(a=>a.id===recipient)?.name || recipient;
   const local=!!ask && !draft.attachments?.length && !annotationText && isLocalOnly(draft.text);
   const label=local?'本机提问':transferring?'转交给 '+recipientName+' 并发送':hasReply && recipientName && !pendingAgentChange ? '追问 '+recipientName : recipientName ? '发给 '+recipientName : '发给 AI';
   const waiting=running && hasReply && !local && !transferring;

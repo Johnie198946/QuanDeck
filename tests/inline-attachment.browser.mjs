@@ -6,7 +6,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createAttachmentPreview } from '../desktop/app/attachment-preview.mjs';
 
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/inline-attachment';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4271';
 await mkdir(output, { recursive: true });
@@ -17,8 +17,7 @@ const files = { spec: path.join(directory, '设计说明.md'), check: path.join(
 await writeFile(files.spec, '# 设计说明\n\n这是隔离的附件阅读样本。');
 await writeFile(files.check, '验收记录：附件保留在原句中。');
 await writeFile(files.literal, '文件名中的百分号保留。');
-const browser = await chromium.launch({ headless: true, ...(process.env.QUANDECK_BROWSER_EXECUTABLE ? { executablePath: process.env.QUANDECK_BROWSER_EXECUTABLE } : { channel: 'chrome' }) });
-const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+try { await withIsolatedPage({ viewport: { width: 1440, height: 1000 } },async page=>{
 const errors = [], requests = [], revealed = [];
 page.on('pageerror', error => errors.push(error.message));
 try {
@@ -99,4 +98,5 @@ try {
   await page.screenshot({ path: path.join(output, 'failure.png'), fullPage: true });
   await writeFile(path.join(output, 'failure.txt'), JSON.stringify({ errors, body: await page.locator('body').innerText() }, null, 2));
   throw error;
-} finally { await browser.close(); await rm(base, { recursive: true, force: true }); }
+}
+}); } finally { await rm(base, { recursive: true, force: true }); }

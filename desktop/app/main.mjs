@@ -1837,7 +1837,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
     return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
       if(input?.temporary!==undefined)return temporary.ask(event.sender,input,signal,askAgentPermission);
-      const [{composeStudio},{resolveTripMaterial,reusableAgentProfiles,studioChatHandoff,checkResearchRequest,parseWorkAnswer,readCardMedia,readAgentFlightReply,tripFlightInstructions,itineraryBrief,operationContext,tripOperationContext,readAlternatives,attachDirectNoteReply,studioClock,projectFollowUp,isLocalOnly,previousClarification,checkNoteContinuation,outlineScope,tripPlaceScope,tripStopScope,methodGuidance,admitDiscovery,discoverySource,checkScheduleBinding,scheduleConversation}]=await Promise.all([
+      const [{composeStudio},{resolveTripMaterial,reusableAgentProfiles,studioChatHandoff,checkResearchRequest,parseWorkAnswer,readCardMedia,readAgentFlightReply,tripFlightInstructions,itineraryBrief,operationContext,tripOperationContext,readAlternatives,attachDirectNoteReply,studioClock,projectFollowUp,isLocalOnly,previousClarification,checkNoteContinuation,notePageContext,outlineScope,tripPlaceScope,tripStopScope,methodGuidance,admitDiscovery,discoverySource,checkScheduleBinding,scheduleConversation}]=await Promise.all([
         import('./travel-studio.mjs'),import('./workdeck-core.mjs')]);
       if(isLocalOnly(input?.question||''))throw Error('这条消息要求仅在本机处理，已停止发送。');
       const directClock=input.direct===true?studioClock():undefined;
@@ -1872,6 +1872,7 @@ if (ownsInstance) app.whenReady().then(async () => {
       checkCalendar(note);
       const conversation=scheduleConversation(studio,binding);
       if(savedTurn?.continuation)checkNoteContinuation(conversation,savedTurn,input);
+      if(savedTurn?.page)input={...input,context:notePageContext(note,savedTurn,input)};
       const checkStudy=checkResearchRequest(note,savedTurn,input);
       if(savedTurn?.media?.photoBrief!==input.photoBrief)
         throw Error('照片整理方式已变化，请重新发送。');
@@ -1997,6 +1998,11 @@ if (ownsInstance) app.whenReady().then(async () => {
         current:(id,revision,starting)=>{
           checkOwner();
           const latest=readTrip();
+          if(starting&&savedTurn?.page){
+            const admitted=latest?.studio?.turns.find(t=>t.id===savedTurn.id);
+            if(!admitted?.page||admitted.page.id!==savedTurn.page.id||notePageContext(latest,admitted,input)!==input.context)
+              throw Error('当前页已修改，请核对后重新发送。');
+          }
           return !deletedNoteQuestions.has(id)&&!!latest&&latest.id===id&&(!starting||latest.revision===revision);
         },
         assist:(request,progress,options)=>{

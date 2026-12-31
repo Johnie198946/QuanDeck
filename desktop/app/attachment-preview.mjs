@@ -7,14 +7,15 @@ import { constants } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { storedMethodBoards } from './workspace-evidence.mjs';
+import { imageArchive, offlineSlides } from './slide-images.mjs';
 import { parseOfficePreview } from './office-preview.mjs';
 
-export const PREVIEW_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'mp4', 'webm', 'mov', 'pdf', 'docx', 'xlsx', 'pptx', 'csv', 'txt', 'md', 'html', 'htm'];
-const types = { svg: ['image', 'image/svg+xml'], png: ['image', 'image/png'], jpg: ['image', 'image/jpeg'], jpeg: ['image', 'image/jpeg'], gif: ['image', 'image/gif'], webp: ['image', 'image/webp'], mp4: ['video', 'video/mp4'], mov: ['video', 'video/quicktime'], webm: ['video', 'video/webm'], pdf: ['pdf', 'application/pdf'], docx: ['document'], xlsx: ['spreadsheet'], pptx: ['slides'], csv: ['text'], txt: ['text'], md: ['text'], diff: ['text'], patch: ['text'], html: ['html'], htm: ['html'] };
+export const PREVIEW_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'mp4', 'webm', 'mov', 'pdf', 'docx', 'xlsx', 'pptx', 'csv', 'txt', 'md', 'html', 'htm', 'zip'];
+const types = { svg: ['image', 'image/svg+xml'], png: ['image', 'image/png'], jpg: ['image', 'image/jpeg'], jpeg: ['image', 'image/jpeg'], gif: ['image', 'image/gif'], webp: ['image', 'image/webp'], mp4: ['video', 'video/mp4'], mov: ['video', 'video/quicktime'], webm: ['video', 'video/webm'], pdf: ['pdf', 'application/pdf'], docx: ['document'], xlsx: ['spreadsheet'], pptx: ['slides'], csv: ['text'], txt: ['text'], md: ['text'], diff: ['text'], patch: ['text'], html: ['html'], htm: ['html'], zip: ['gallery'] };
 const sourceExtension = /\.(?:c|cc|cpp|h|hpp|java|kt|swift|go|rs|py|rb|ts|tsx|js|jsx|mjs|cjs|vue|svelte|css|scss|sql|sh|json|ya?ml|toml|xml|diff|patch)$/i;
 const kindOf = file => types[path.extname(file).slice(1).toLowerCase()];
 const inside = (root, file) => file !== root && file.startsWith(root + path.sep);
-const maximum = kind => kind === 'video' ? 120 * 1024 * 1024 : 20 * 1024 * 1024;
+const maximum = kind => (kind === 'video' ? 120 : kind === 'gallery' || kind === 'html' ? 48 : 20) * 1024 * 1024;
 export function parseAttachment(bytes, file) {
   const type = kindOf(file); if (!type) throw new Error('此文件格式暂不支持预览');
   if (bytes.length > maximum(type[0])) throw new Error('文件过大，无法在此预览');
@@ -23,9 +24,13 @@ export function parseAttachment(bytes, file) {
     const head=bytes.subarray(0,4096).toString('utf8').replace(/^\uFEFF/, '').trimStart();
     if (!/^(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg(?:\s|>)/i.test(head)) throw Error('SVG 图片内容无效');
   }
+  if (type[0] === 'gallery') return imageArchive(bytes);
+  if (type[0] === 'html' && bytes.length > 20 * 1024 * 1024) return offlineSlides(bytes);
   if (type[0] === 'html') return { kind: 'html', html: bytes.toString('utf8') };
   if (['document', 'spreadsheet', 'slides'].includes(type[0])) {
-    return parseOfficePreview(bytes, type[0]);
+    const result=parseOfficePreview(bytes, type[0], true);
+    if (result.kind==='slides') result.fileVersion=createHash('sha256').update(bytes).digest('hex');
+    return result;
   }
   if (type[0] === 'text') return { kind: 'text', text: bytes.toString('utf8').slice(0, 100000), truncated: bytes.length > 100000 };
   if (type[0] === 'pdf' && !bytes.subarray(0, 1024).includes(Buffer.from('%PDF-'))) throw new Error('PDF 文件内容无效');

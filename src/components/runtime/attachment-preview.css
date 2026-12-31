@@ -99,3 +99,21 @@ dialog.qd-output-preview.is-expanded{width:calc(100vw - 32px);max-width:none;hei
 .qd-attachment-paper .qn-note-excerpt th{background:var(--qr-canvas,#fafafa)}
 .qd-attachment-paper .qn-note-excerpt li+li{margin-top:6px}
 @media(max-width:520px){.qd-inline-attachment-dialog>header[data-document-views]{flex-wrap:wrap;gap:8px}}
+
+.qd-slides-preview .qd-slide-frame {
+  position:relative;container-type:inline-size;overflow:hidden;margin:auto;width:100%;min-width:min(100%,240px);
+  box-shadow:0 0 0 1px var(--qd-line);font-family:"PingFang SC",system-ui,sans-serif;line-height:1.17;
+}
+.qd-slides-preview .qd-slide-frame>div { position:absolute;overflow:hidden;display:flex;flex-direction:column }
+.qd-slides-preview .qd-slide-frame span { white-space:pre-wrap;overflow-wrap:anywhere;letter-spacing:normal }
+.qd-slides-preview .qd-slide-frame img { width:100%;height:100%;object-fit:fill }
+.qd-slides-preview .qd-slide-photo { margin:0 auto;text-align:center;overflow-wrap:anywhere }
+.qd-slide-photo figcaption { font-size:12px;color:var(--qd-muted);margin-top:6px }
+.qd-slides-preview .qd-slide-photo img { max-height:max(14rem,calc(100dvh - 310px));max-width:100%;object-fit:contain }
+.qd-slides-preview nav { gap:8px;flex-wrap:wrap;line-height:1.4;margin-top:12px }
+.qd-slides-preview nav label { position:relative;font-variant-numeric:tabular-nums;display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:6px;background:var(--qd-inset);border:1px solid var(--qd-line) }
+.qd-slides-preview nav label::after { content:'';width:6px;height:6px;border-right:1px solid;border-bottom:1px solid;transform:translateY(-2px) rotate(45deg) }
+.qd-slides-preview nav label:focus-within { outline:2px solid var(--qd-blue) }
+.qd-slides-preview nav select { inset:0;position:absolute;width:100%;height:100%;opacity:0;cursor:pointer }
+.qd-slides-preview nav button[aria-pressed] { background:var(--qd-inset);border-radius:6px }
+.qd-slides-preview>section { overflow-wrap:anywhere;white-space:pre-wrap;line-height:1.75 }

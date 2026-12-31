@@ -1,3 +1,5 @@
+import {AttachmentActions} from '../runtime/AttachmentActions';
+import {withoutFileLists} from '../../data/projections/noteResultFiles';
 import {TravelReceiptContent} from './TravelReceiptContent';
 import {NoteResultCard,ContinueInChat} from './NoteResultCard';
 import { CaptureReceiptSections, ReceiptNote } from '../results/receiptMarkdownSections';
@@ -69,7 +71,8 @@ export function NoteDelivery({ project, entry, taskId, workingBody, receipt, sho
   const embedded = new Set(Array.from(body.matchAll(/!\[[^\]]*\]\(([^)]+)\)/g), match => outputPicture(pictureScope, match[1])?.id));
   const previews = outputId ? files.filter(file => isVisualDocument(file) && (compact || bodyRunId || !embedded.has(file.id))) : [];
   const others = files.filter(file => !previews.includes(file));
-  const prose=<div className="qnr-content"><ResultContent text={body} runId={bodyRunId}/></div>;
+  const filesShown=useContext(AttachmentActions)?.files;
+  const prose=<div className="qnr-content"><ResultContent text={workingBody===undefined?withoutFileLists(body,filesShown):body} runId={bodyRunId}/></div>;
   const document = <>
     <OutputPictures.Provider value={pictureScope}>
       {receipt ? <TravelReceiptContent reply={receipt} body={body} edited={workingBody!==undefined && workingBody!==original.body}>{prose}</TravelReceiptContent> : body && prose}
@@ -159,12 +162,14 @@ export function ReceiptMessage({ row, project, workingBody }: Pick<Props, 'row' 
   // complete explanation one disclosure away when it adds more context.
   const paragraphs = canContinue ? body.split(/\n\s*\n/) : [body];
   const [reason, ...context] = paragraphs;
+  const filesShown=useContext(AttachmentActions)?.files;
+  const text=workingBody===undefined?withoutFileLists(reason??'',filesShown):reason??'';
   return <>
     {row.kind==='回复'
       ? <TravelReceiptContent reply={row} body={reason ?? ''} edited={workingBody!==undefined && workingBody!==original.body}>
-          <div className="qnr-content"><ResultContent text={reason ?? ''} runId={row.replyTurn?.runId}/></div>
+          <div className="qnr-content"><ResultContent text={text} runId={row.replyTurn?.runId}/></div>
         </TravelReceiptContent>
-      : reason && <div className="qnr-content"><ResultContent text={reason} runId={row.replyTurn?.runId}/></div>}
+      : reason && <div className="qnr-content"><ResultContent text={text} runId={row.replyTurn?.runId}/></div>}
     {canContinue && <details className="qnr-recover">
       <summary><Icon name="reply" size={15}/>补充材料并继续原任务</summary>
       <BlockedTaskMaterials key={session.id} snapshot={project} session={session}/>

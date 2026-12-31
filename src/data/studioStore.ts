@@ -1,3 +1,4 @@
+import {notePageContext} from "./notePages";
 import {discussionStage} from './requestRouting';
 import {tripInputs} from './projections/tripInputs';
 import {studioMethodPlan} from './requestMethods';
@@ -1125,6 +1126,7 @@ export function openIdeaAlbum(noteId:string,place:StudioPlace,coverSignal?:Abort
 // Requests live outside React so switching tabs, opening another note and Activity
 // remounts can never submit a second run or deliver to the selected note by mistake.
 export interface StudioSubmission {
+  page?:StudioTurn['page'];
   calendar?:{binding:ScheduleBinding;projects:import('./types').Snapshot[]};
   agentConnectionId?:string;
   continuation?:StudioTurn['continuation'];
@@ -1259,7 +1261,7 @@ async function runStudioTurn(note:KnowledgeNote,mode:StudioMode,question:string,
     basedOnPlan:mode==='plan'||mode==='ideas'||submission?.bookingFor||operation?note.projectTripPlan?.revision??0:undefined,
     basedOnBrief:['plan','ideas','flights','consult'].includes(mode)||submission?.updateView?note.studio?.briefRevision||0:undefined});
   const agentConnectionId=submission?.agentConnectionId;
-  const initial:StudioTurn={id:requestId,...agentConnectionId&&{agentConnectionId},...submission?.continuation&&{continuation:submission.continuation},...replyTo&&{replyTo},...impact&&{impact:{revision:note.revision,stamp:impact.stamp,from:impact.from,through:impact.through},memoryOmitted:true},...original&&{originalId:original.id},...direct&&{direct:true},
+  const initial:StudioTurn={id:requestId,...submission?.page&&{page:submission.page},...agentConnectionId&&{agentConnectionId},...submission?.continuation&&{continuation:submission.continuation},...replyTo&&{replyTo},...impact&&{impact:{revision:note.revision,stamp:impact.stamp,from:impact.from,through:impact.through},memoryOmitted:true},...original&&{originalId:original.id},...direct&&{direct:true},
     ...note.studio?.kind==='travel'&&submission?.updateView&&{updateView:submission.updateView},
     ...binding&&{scheduleStamp:binding.stamp},
     ...(binding||note.studio?.kind==='note')&&{memoryScope:scopeKey(binding?.scope??note.studio?.work?.owner),
@@ -1348,6 +1350,7 @@ async function runStudioTurn(note:KnowledgeNote,mode:StudioMode,question:string,
       }
       checkWork(s);
       if(calendar)checkScheduleBinding(current,calendar.projects,initial);
+      if(initial.page)notePageContext(current,initial);
       if(work)checkResearchStep(current,work.selection);
       if(!interpret)setKind(s);
       if(mode==='ideas'){
@@ -1425,7 +1428,7 @@ async function runStudioTurn(note:KnowledgeNote,mode:StudioMode,question:string,
       const source=original&&saved.studio?.collected?.find(c=>c.id===original.id&&!c.archived);
       if(original&&!source)throw Error('素材已移除，请重新选择。');
       const background=source&&original?{recognizeOriginal:true,context:recognitionContext(source,original.excerpt,!!pictures?.length)}:direct?{}:operation?{operation,context:tripOperationContext(saved,initial)}:
-        tickets??{context:impact?.context??context??work?.context??studioContext(forContext(saved),mode,profile,user,initial.reuse)};
+        tickets??{context:initial.page?notePageContext(saved,initial):impact?.context??context??work?.context??studioContext(forContext(saved),mode,profile,user,initial.reuse)};
       const reply=await run({channel:profile,...workspace&&{workspace},...background,
         ...initial.expansion&&saved.studio&&{expandIdeas:{
           seen:studioPlaces(saved.studio).slice(0,240).map(p=>[p.name,p.region,p.local] as [string,string,string])}},
@@ -1562,6 +1565,7 @@ async function runStudioTurn(note:KnowledgeNote,mode:StudioMode,question:string,
       if(turn.updateView&&(turn.mode==='ideas'||turn.mode==='explore')){
         turn.addedPlaces=studioPlaces(s).filter(p=>p.turn===turn.id&&!p.earlierIdea&&!p.rounds?.some(id=>id!==turn.id)).length;
       }
+      if(turn.page)return;
       fillEmptyItinerary(current,s,turn,note,library);
       if(work&&turn.work&&s.work){
         if(result.work){

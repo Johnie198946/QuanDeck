@@ -1,6 +1,6 @@
 import {hashText} from './contentHash';
 import {projectDispatchRecords} from './projectRelayMemory';
-import {retainedText,NODE_ROUNDS,latestAssessment} from './semanticRouting';
+import {retainedText,NODE_ROUNDS,latestAssessment,type Assessment} from './semanticRouting';
 import type {ParallelTask} from './parallelTask';
 import type {CollaborationContext} from './collaboration';
 import type {Snapshot} from './types';
@@ -38,20 +38,26 @@ export function nodeMemory(snapshot:Snapshot,taskId:string) {
 }
 
 /** Re-read immutable sources at use time, even when a later revision replaced the active session. */
+export function retainedSource(snapshot:Snapshot,taskId:string,group:ParallelTask,assessment:Assessment) {
+  const {source,agentId,round}=assessment;
+  const session=snapshot.sessions[source.sessionId],rt=session?.runtime;
+  const reply=session?.rounds.find(r=>r.id===source.roundId);
+  const index=group.members.findIndex(m=>m.id===source.memberId);
+  if(assessment.verdict==='reject' || index<0 || !reply || !rt?.stoppedConfirmed || !rt.nodeReleased ||
+     rt.node?.memberId!==source.memberId || rt.node.round!==round || !snapshot.tasks[taskId].sessionIds.includes(source.sessionId) ||
+     session.id!==source.sessionId || session.taskId!==taskId || session.agentId!==agentId || rt.runId!==source.runId ||
+     rt.projectId!==snapshot.project.id || rt.taskId!==taskId || rt.parallelGroupId!==group.id || rt.nodeFinished!==source.roundId)
+    throw Error('分工的原始回执与采用依据不符，已暂停合并。');
+  return {index,session,parts:retainedText(assessment,reply.reply)};
+}
+
 export function retainedEvidence(snapshot:Snapshot,taskId:string,group:ParallelTask) {
   return (group.reviews??[]).flatMap(review=>review.assessments.flatMap(assessment=>{
     if(assessment.verdict==='reject')return [];
-    const {source,agentId,round}=assessment;
-    const s=snapshot.sessions[source.sessionId],rt=s?.runtime;
-    const reply=s?.rounds.find(r=>r.id===source.roundId);
-    const index=group.members.findIndex(m=>m.id===source.memberId);
-    if(index<0 || !reply || !rt?.stoppedConfirmed || !rt.nodeReleased || rt.node?.memberId!==source.memberId ||
-       rt.node.round!==round || !snapshot.tasks[taskId].sessionIds.includes(source.sessionId) ||
-       s.taskId!==taskId || s.agentId!==agentId || rt.runId!==source.runId || rt.projectId!==snapshot.project.id ||
-       rt.taskId!==taskId || rt.parallelGroupId!==group.id || rt.nodeFinished!==source.roundId)
-      throw Error('分工的原始回执与采用依据不符，已暂停合并。');
-    return [{来源:index+1,轮次:round,保留:retainedText(assessment,reply.reply),依据版本:source.hash,
-      ...(assessment.verdict==='full' && {目录:rt.taskWorkspace?.directory,起点:rt.taskWorkspace?.baseSha})}];
+    const {index,session,parts}=retainedSource(snapshot,taskId,group,assessment);
+    const workspace=session.runtime?.taskWorkspace;
+    return [{来源:index+1,轮次:assessment.round,保留:parts,依据版本:assessment.source.hash,
+      ...(assessment.verdict==='full' && {目录:workspace?.directory,起点:workspace?.baseSha})}];
   }));
 }
 

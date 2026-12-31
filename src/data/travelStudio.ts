@@ -240,6 +240,7 @@ export interface StudioResult extends StudioAnswers {
   };
 }
 export interface StudioTurn {
+  page?:import('./notePages').PageTarget;
   agentConnectionId?:string;
   /** Reference identity at origin, never a grant to read the source again. */
   temporarySource?:import('./temporaryConversation').TemporarySource;

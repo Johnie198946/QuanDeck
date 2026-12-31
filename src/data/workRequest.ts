@@ -235,7 +235,7 @@ export function makeOffer(input:WorkInput,result:WorkAnswer,turnId:string):WorkO
 }
 export function turnOffer(t:StudioTurn,p:Paper):WorkOffer|undefined{
  if(t.work?.research&&t.work.research.phase!=='write')return;
- if(t.impact||t.work?.noteAction==='questions'||discussionStage(t.methodPlan?.stage)||t.result?.clarification||t.workspace&&!t.workspaceContent)return;
+ if(t.page||t.impact||t.work?.noteAction==='questions'||discussionStage(t.methodPlan?.stage)||t.result?.clarification||t.workspace&&!t.workspaceContent)return;
  const result=t.result;
  if(!result)return;
  if(t.work?.offer)return t.work.offer;

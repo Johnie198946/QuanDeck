@@ -242,3 +242,5 @@
     button:active:enabled {scale:none}
   }
 }
+.qprep-studio .qprep-actions:has(.qprep-attach-page){flex-wrap:wrap}
+.qprep-studio .qprep-actions button.qprep-attach-page[aria-pressed=true]{color:var(--qr-info);background:var(--qr-selected)}

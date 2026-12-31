@@ -285,6 +285,12 @@ function NoteEditor({ backControl, embedded = false, note, library, onOpenWorksp
     saveDraft:()=>flushDraft(session,true),
     replaceBody:body=>{localBody.current=undefined;editDraft(session,{body});}});
   const revisionEdit=useNoteRevisionEdit(session,shell,chatSide?.revealEditor);
+  const insert=chatSide?.insert;
+  useLayoutEffect(()=>{
+    if(!insert)return;
+    insert.current=revisionEdit.appendReply;
+    return ()=>{insert.current=undefined};
+  },[insert,revisionEdit.appendReply]);
   const showList=useCallback(()=>showWork({id:'list'}),[]);
   useNoteTextDrop(shell,session,revisionEdit.apply,setFileNotice,chatSide?.revealEditor??showList,chatSide?.showTextDrop);
   const writer = useRef<WriterHandle | undefined>(undefined);

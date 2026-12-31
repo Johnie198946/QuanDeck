@@ -9,6 +9,7 @@ import { sameTableSizes, type NoteTableSizes } from './noteTableSizes';
 import { isInspirationBoard, type InspirationBoard } from './inspirationCanvas';
 import { matchingNoteLines, noteTodosForBody, validNoteTodos, type NoteTodo } from './noteTodos';
 import type { OutputAttachment } from './types';
+import type { PageBook } from './notePages';
 
 export const KNOWLEDGE_STORAGE_KEY = 'quandeck.personal-knowledge.v1';
 export const KNOWLEDGE_FILES = 'personal-knowledge';
@@ -146,6 +147,8 @@ export interface GuideCrop {x:number;y:number;zoom:number}
 export interface GuideCoverSettings {coverId:string;albumId?:string;originalUrl?:string;crop:GuideCrop}
 
 export interface KnowledgeNote {
+  /** Optional pages share this document's identity, owner and conversation. */
+  pageBook?:PageBook;
   /** Explicit, device-local delegations. Never implicit context for an ordinary conversation. */
   agentFollows?:import('./noteFollow').NoteFollow[];
   /** Local working draft, never part of an ordinary Agent request or export. */
@@ -309,6 +312,8 @@ export function parseKnowledge(raw: string | null, mode: 'read' | 'edit' = 'read
         typeof note.createdAt !== 'string' || typeof note.updatedAt !== 'string' || !Number.isInteger(note.revision) ||
         !Array.isArray(note.attachments) || !Array.isArray(note.expansions) || !Array.isArray(note.history))
       throw new Error('识别不了笔记内容，已保留原文件');
+    if (note.pageBook !== undefined && !validPageBook(note.pageBook))
+      throw Error('识别不了笔记中的子页或素材，已保留原文件');
     if (note.removedFollowUps !== undefined && (!Array.isArray(note.removedFollowUps) ||
         !note.removedFollowUps.every((entry: NonNullable<KnowledgeNote['removedFollowUps']>[number]) =>
           entry?.answer && typeof entry.answer.id === 'string' && typeof entry.answer.question === 'string' &&
@@ -361,6 +366,25 @@ export function parseKnowledge(raw: string | null, mode: 'read' | 'edit' = 'read
     } else value.notes = retainedNotes(value);
   }
   return value;
+}
+
+// Shape only. Rendering, import, clipboard and export also require staticSvg.
+function validPageBook(book:PageBook){
+  const id=(s:unknown)=>typeof s==='string'&&!!s;
+  const version=(n:number)=>Number.isSafeInteger(n)&&n>0;
+  if(!book||!version(book.version)||!Array.isArray(book.items)||
+    book.graphics!==undefined&&(!Array.isArray(book.graphics)||
+      !book.graphics.every(g=>g&&id(g.id)&&typeof g.name==='string'&&id(g.source))))return false;
+  const graphics=new Set(book.graphics?.map(g=>g.id));
+  const pins=(ids?:string[])=>ids===undefined||Array.isArray(ids)&&
+    ids.every(key=>graphics.has(key))&&new Set(ids).size===ids.length;
+  return graphics.size===(book.graphics?.length??0)&&pins(book.mainGraphics)&&book.items.every(p=>
+    p&&id(p.id)&&version(p.version)&&id(p.title)&&typeof p.body==='string'&&id(p.updatedAt)&&
+    (p.hidden===undefined||p.hidden===true)&&pins(p.graphics)&&
+    (p.slide===undefined||p.slide&&version(p.slide.number)&&id(p.slide.fileId)&&id(p.slide.version))&&
+    (p.from===undefined||p.from&&typeof p.from==='object'&&('turnId' in p.from?id(p.from.turnId):
+      [p.from.receiptId,p.from.projectId,p.from.taskId].every(id))))&&
+    new Set(book.items.map(p=>p.id)).size===book.items.length;
 }
 
 function isAgentGraph(graph: AgentKnowledgeGraph) {

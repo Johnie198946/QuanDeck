@@ -5,6 +5,7 @@ import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import type {OpenNoteReceipt} from '../../../src/components/knowledge/NoteReceiptMarks';
 import type {noteChatActivity} from '../../../src/data/projections/chatTasks';
 import type {taskAppointments} from '../../../src/data/projections/progressTargets';
+import {PageTools} from './NotePages';
 import {EditingControls} from './StudioInspector';
 import {Icon} from '../../../src/components/ui/Icon';
 
@@ -47,8 +48,8 @@ export function FormatPane({source,done,at}:{source:FormatSource;done:()=>void;a
     finally{pending(false)}
   }
   return <section ref={pane} className="qds-format-pane" aria-label="正文排版">
-    <EditingControls.Provider value={<button className="qds-action" type="button" disabled={saving}
-      onClick={()=>void finish()}><Icon name="check" size={15}/>{saving?'保存中':'完成'}</button>}>
+    <EditingControls.Provider value={<><PageTools/><button className="qds-action" type="button" disabled={saving}
+      onClick={()=>void finish()}><Icon name="check" size={15}/>{saving?'保存中':'完成'}</button></>}>
       {source.pane}
     </EditingControls.Provider>
   </section>;

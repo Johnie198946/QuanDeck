@@ -1,13 +1,17 @@
 import { ModalDialog } from '../ui/ModalDialog';
 import { LoadingState } from '../ui/LoadingState';
 import { Icon } from '../ui/Icon';
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {AttachmentActions} from './AttachmentActions';
+import {fileIdentity} from '../../data/projections/noteResultFiles';
+import {staticSvg,svgLimit} from '../../data/pageGraphics';
+import { lazy, Suspense, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { desktopHost, type RuntimeAttachment, type RuntimeAttachmentPreview } from '../../integration/desktop';
 import './attachment-preview.css';
 import { readPhotoRouteSvg } from './photoRouteFolio';
 import { PhotoRouteSpread } from './PhotoRouteSpread';
 import { useItineraryDiagram } from './useItineraryDiagram';
+import { SlidePreview } from './SlidePreview';
 import { HtmlPreview } from './HtmlPreview';
 import { readNoteFilePreview } from '../../data/noteFilePreview';
 import type { OutputAttachment } from '../../data/types';
@@ -33,7 +37,12 @@ function FileAction({ missing, retry, reveal }: { missing: boolean; retry: () =>
 /** Inline links stay part of the sentence. Only visible local images are read
  * automatically, through the same run-bound service as an explicit preview. */
 type InlineSource = { runId: string; noteFile?: never } | { runId?: never; noteFile: { noteId: string; file: OutputAttachment } };
-export function InlineAttachmentPreview({ runId, noteFile, attachment, featured = false, compact = false }: InlineSource & { attachment: RuntimeAttachment; featured?: boolean;compact?:boolean }) {
+export function InlineAttachmentPreview({ runId:ownerRun, noteFile, attachment, featured = false, compact = false, origin }: InlineSource & { attachment: RuntimeAttachment; featured?: boolean;compact?:boolean;origin?:{number:number;version:string} }) {
+  const actions=useContext(AttachmentActions);
+  const file=ownerRun&&actions?.files?.find(f=>fileIdentity(f.path)===fileIdentity(attachment.path));
+  const runId=file?file.runId:ownerRun;
+  const start=origin?origin.number-1:0;
+  const [sheet,selectSheet]=useState(start);
   const [open, setOpen] = useState(false), [visible, setVisible] = useState(false);
   const [data, setData] = useState<RuntimeAttachmentPreview | null>(null), [error, setError] = useState(''), [loading, setLoading] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -45,6 +54,7 @@ export function InlineAttachmentPreview({ runId, noteFile, attachment, featured 
   const folioInline = featured && !!folio;
   const trigger = useRef<HTMLButtonElement>(null);
   const id = useId();
+  const graphic=useMemo(()=>actions?.graphic&&data?.kind==='image'&&data.mime==='image/svg+xml'&&data.bytes.length<=svgLimit&&staticSvg(new TextDecoder().decode(data.bytes)),[data,actions?.graphic]);
   const markdown=data?.kind==='text'&&/\.(md|markdown)$/i.test(attachment.path);
   const fileType=attachment.path.match(/\.([a-z0-9]{1,5})$/i)?.[1]?.toUpperCase()??'文件';
   const image = featured || /\.(svg|png|jpe?g|gif|webp)(?:[?#]|$)/i.test(attachment.path);
@@ -61,12 +71,17 @@ export function InlineAttachmentPreview({ runId, noteFile, attachment, featured 
     if (!requested) return;
     let active = true; setLoading(true); setError(''); setData(null);
     const host = desktopHost();
-    (noteFile ? readNoteFilePreview(noteFile.noteId, noteFile.file) : host?.previewRunAttachment ? host.previewRunAttachment(runId, attachment.path) : Promise.reject(new Error('请在 QuanDeck 桌面客户端中预览本地附件')))
-      .then(result => { if (active) setData(result); })
+    (noteFile ? readNoteFilePreview(noteFile.noteId, noteFile.file) : host?.previewRunAttachment ? host.previewRunAttachment(runId!, attachment.path) : Promise.reject(new Error('请在 QuanDeck 桌面客户端中预览本地附件')))
+      .then(result => {
+        if(!active)return;
+        if(origin&&(result.kind!=='slides'||result.fileVersion!==origin.version||!result.slides[start]))
+          throw Error('原演示稿已变化。请从任务结果预览新版，本页手稿仍保留。');
+        setData(result);
+      })
       .catch(reason => { if (active) setError(attachmentError(reason)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [runId, noteFile?.noteId, noteFile?.file.id, noteFile?.file.size, attachment.path, requested, attempt]);
+  }, [runId, noteFile?.noteId, noteFile?.file.id, noteFile?.file.size, attachment.path, requested, attempt, start, origin?.version]);
   useEffect(() => {
     setThumbnail('');
     if (data?.kind !== 'image') return;
@@ -83,8 +98,8 @@ export function InlineAttachmentPreview({ runId, noteFile, attachment, featured 
     ? <img className="qr-itinerary-diagram" src={diagram} alt={folio?.title + ' · 行程图'}/>
     : <LoadingState>正在载入行程图</LoadingState>;
   return <span className={['qd-inline-attachment', featured && 'is-figure', folioInline && 'is-folio'].filter(Boolean).join(' ')}>
-    <button ref={trigger} type="button" title={compact?'预览原件 · '+attachment.name:undefined} className={image ? 'has-picture' : ''} aria-label={`预览附件：${attachment.name}`} aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => { setView('diagram'); setOpen(true); }}>
-      {compact?<span>{fileType}</span>:folioInline ? diagramImage : <>
+    <button ref={trigger} type="button" title={compact?'预览原件 · '+attachment.name:undefined} className={image ? 'has-picture' : ''} aria-label={`预览附件：${attachment.name}`} aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => { selectSheet(start); setView('diagram'); setOpen(true); }}>
+      {origin?<><Icon name="document" size={14}/>原稿 · 第 {origin.number} 页</>:compact?<span>{fileType}</span>:folioInline ? diagramImage : <>
         {thumbnail ? <img src={thumbnail} alt="" onError={() => setThumbnail('')} /> : <span className="qd-inline-attachment-type" aria-hidden="true">{image ? loading ? '读取中' : error ? '预览失败' : '图片' : '文件'}</span>}
         <span>{attachment.name}</span>
       </>}
@@ -114,9 +129,21 @@ export function InlineAttachmentPreview({ runId, noteFile, attachment, featured 
           <article className="qd-attachment-paper">
             <NoteExcerpt text={data.text}/>
           </article>:data && (!folio || view === 'source') &&
-          <PreviewBody data={data} runId={runId} artifactId={noteFile?.file.id} onMarked={() => setOpen(false)}/>}
+          <PreviewBody data={data} initialSheet={start} onSheet={selectSheet} runId={runId} artifactId={noteFile?.file.id} onMarked={() => setOpen(false)}/>}
       </div>
       <footer>
+        {data&&runId&&actions&&<span className="qnr-preview-actions">
+          {data.kind==='slides'&&actions.outline&&file&&data.slides.some(page=>page.length>0)&&
+            <button type="button" onClick={()=>{setOpen(false);actions.outline!(file,data.slides,data.fileVersion)}}>按页建子页</button>}
+          {graphic&&<button type="button" onClick={()=>{setOpen(false);actions.graphic!(data)}}>选用 SVG</button>}
+          {actions.ask&&<button type="button" onClick={()=>{
+            const page=data.kind==='slides'?data.slides[sheet]:undefined;
+            const name=data.name.split(/[\\/]/).at(-1)?.slice(0,160)??'这份附件';
+            const title=page?.[0]?.trim().slice(0,90);
+            setOpen(false);
+            actions.ask!('关于《'+name+'》'+(page?'第 '+(sheet+1)+' 页'+(title?'「'+title+'」':''):'')+'，');
+          }}>{data.kind==='slides'?'追问这一页':'追问附件'}</button>}
+        </span>}
         {folio && diagram && <a className="qr-diagram-save" href={diagram} download={folio.title.replace(/[\\/:*?"<>|]/g, '-') + '-行程图.svg'}>保存行程图 SVG</a>}
         {data?.truncated && <span>预览已截取部分内容，完整内容请查看原文件。</span>}
         {data?.note && <span>{data.note}</span>}
@@ -144,17 +171,18 @@ function CodeDiff({ text, truncated }: { text: string; truncated?: boolean }) {
   </section>;
 }
 
-export function PreviewBody({ data, runId, artifactId, onMarked }: { data: RuntimeAttachmentPreview; runId?: string; artifactId?: string; onMarked?: () => void }) {
+export function PreviewBody({ data, runId, artifactId, onMarked, onSheet, initialSheet=0 }: { data: RuntimeAttachmentPreview;initialSheet?:number;onSheet?:(n:number)=>void; runId?: string; artifactId?: string; onMarked?: () => void }) {
   const [source, setSource] = useState<{owner: RuntimeAttachmentPreview; url: string}>();
   const url = source?.owner === data ? source.url : '';
   const [decoded, setDecoded] = useState('');
-  const [sheet, setSheet] = useState(0), [mediaError, setMediaError] = useState('');
+  const [sheet, setSheet] = useState(initialSheet), [mediaError, setMediaError] = useState('');
   useEffect(() => {
     setMediaError('');
     if (!('bytes' in data) || data.kind === 'pdf') return;
     const local = URL.createObjectURL(new Blob([Uint8Array.from(data.bytes)], { type: data.mime }));
     setSource({owner:data,url:local}); return () => { URL.revokeObjectURL(local); };
   }, [data]);
+  useEffect(()=>{onSheet?.(sheet)},[sheet,onSheet]);
   if (mediaError) return <p className="qd-attachment-error" role="alert">{mediaError}</p>;
   if (data.kind === 'image' || data.kind === 'video') {
     const pending = !url || decoded !== url;
@@ -175,12 +203,7 @@ export function PreviewBody({ data, runId, artifactId, onMarked }: { data: Runti
     ? <CodeDiff text={data.text} truncated={data.truncated} />
     : <pre className="qd-attachment-text">{data.text}</pre>;
   const cover = data.cover && <figure className="qd-office-cover"><PreviewBody data={{kind:'image', ...data.cover, path:'', name:data.name + ' · 文档封面'}} /><figcaption>原文件自带封面</figcaption></figure>;
-  if (data.kind === 'slides') {
-    const index = Math.min(sheet, data.slides.length - 1);
-    return <div className="qd-slides-preview">{index === 0 && cover}<section aria-label={`第 ${index + 1} 页文字`}>
-      {data.slides[index]?.length ? <><h3>{data.slides[index][0]}</h3>{data.slides[index].slice(1).map((line,i) => <p key={i}>{line}</p>)}</> : <p>本页未包含可读取的文字，请打开原演示稿查看。</p>}
-    </section><nav aria-label="幻灯片翻页"><button type="button" disabled={index <= 0} onClick={() => setSheet(index - 1)}>上一页</button><span>{index + 1} / {data.slides.length}</span><button type="button" disabled={index >= data.slides.length - 1} onClick={() => setSheet(index + 1)}>下一页</button></nav></div>;
-  }
+  if (data.kind === 'slides') return <SlidePreview data={data} sheet={sheet} go={setSheet} cover={cover}/>;
   if (data.kind === 'document') return <div className="qd-attachment-document">{cover}{data.blocks.map((block, index) => block.kind === 'table' ? <div className="qd-attachment-table-scroll" key={index} tabIndex={0} role="region" aria-label={`文档表格 ${index + 1}`}><table><tbody>{block.rows.map((row, r) => <tr key={r}>{row.map((cell, c) => <td key={c}>{cell}</td>)}</tr>)}</tbody></table></div> : block.kind === 'heading' ? <p className={`qd-attachment-heading level-${block.level}`} key={index}>{block.text}</p> : <p className={block.kind === 'list' ? 'qd-attachment-list' : ''} key={index}>{block.text}</p>)}</div>;
   if (data.kind === 'spreadsheet') {
     if (!data.sheets.length) return <p role="status">没有可预览的工作表。</p>;
@@ -200,7 +223,7 @@ export function AttachmentPreview({ runId, attachment, initialOpen=false }: { ru
     if (!expanded || data) return;
     let active = true; setLoading(true); setError('');
     const host = desktopHost();
-    (host?.previewRunAttachment ? host.previewRunAttachment(runId, attachment.path) : Promise.reject(new Error('请在 QuanDeck 桌面客户端中预览本地附件')))
+    (host?.previewRunAttachment ? host.previewRunAttachment(runId!, attachment.path) : Promise.reject(new Error('请在 QuanDeck 桌面客户端中预览本地附件')))
       .then(result => { if (active) setData(result); }).catch(reason => { if (active) setError(attachmentError(reason)); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [runId, attachment.path, expanded, data, attempt]);

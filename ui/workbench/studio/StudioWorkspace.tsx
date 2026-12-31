@@ -57,6 +57,9 @@ import {DayPreview} from './TripChoices';
 import {EditionReader} from './EditionReader';
 import {Document,Sources,ExportDocument,TextEditor} from './Document';
 import {Organize,type OutputType} from '../worknote/Organize';
+import {PageBookContext,useNotePages} from './useNotePages';
+import {PageSurface} from './NotePages';
+import {PageDialogs} from './PageDialogs';
 import {WorkWorkspace} from '../worknote/WorkWorkspace';
 import {TripInbox} from './TripInbox';
 import {currentUpdate} from '../../../src/data/projections/tripUpdates';
@@ -224,6 +227,8 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
       locate:line=>{openEdit();locateFormat({line:line-1})}},
     revealEditor:compact?()=>hide(true):undefined,
     empty:!formatting.hasWork&&tab==='body',startInChat:!!job||travel||!formatting.hasWork});
+  const book=useNotePages(note,{enabled:!travel&&!discovery,flushMain:format?formatting.flush:async()=>note,
+    showBody:page=>{if(page&&side.selected)side.chat();if(tab!=='body')show('body');if(compact)hide(true)}});
   useConversationEntry('note',panel,side.chat,side.field,()=>discovery?undefined:noteEntry(note,recipient.connection));
   const ask=(mode:StudioMode,q:string,pics?:string[],submission?:StudioSubmission)=>{
     if(!submission?.impact&&recipient.connection)submission={...submission,agentConnectionId:recipient.connection};
@@ -312,6 +317,9 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   };
   const activate=(t:Tab)=>{
     if(chatting&&t===tab){hide(true);return}
+    if(book.page&&t!=='body'){
+      void book.flush().then(()=>{book.display();go(t)},book.fail);return;
+    }
     if(t==='edition'&&format&&tab==='body'){
       void formatting.flush().then(()=>go(t),e=>notice(message(e),true));return;
     }
@@ -383,7 +391,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
         ...(canFinish?[{icon:'document' as const,name:completed?'查看文档':'生成文档',run:finish}]:[])
       ]}/>:folded&&<ComposeAs/>}
     </div>;
-  return <ReceiptNote.Provider value={note}><StudioContext.Provider value={tools}><NoteSidebar.Provider value={side}><FollowContext value={travel?undefined:following.controls}>{!travel&&following.dialog}
+  return <ReceiptNote.Provider value={note}><StudioContext.Provider value={tools}><NoteSidebar.Provider value={side}><PageBookContext.Provider value={book}><PageDialogs/><FollowContext value={travel?undefined:following.controls}>{!travel&&following.dialog}
     {output&&<Organize kind={output.kind||'study'} note={note} text={output.text} close={()=>chooseOutput(undefined)} openNote={openNote} sent={output.sent}
       flush={format?async()=>(await formatting.flush())||note:undefined}/>}
     <section ref={panel} className="qds-work" aria-label="一起梳理与笔记" data-focus={focus||undefined} data-folded={folded||undefined} data-compact={compact||undefined}
@@ -446,7 +454,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
             adjust((e.clientX-area.left)*100/area.width);
           }}/>}
         <div className="qds-paper" hidden={compact&&!folded&&!side.textDrop} data-text-drop={compact&&!folded&&side.textDrop||undefined}>
-          {!compactTrip&&toolbar}
+          {!compactTrip&&(!book.page||folded&&!compact)&&toolbar}
           {travel&&(tab==='schedule'||tab==='calendar'||tab==='guide'||tab==='body'&&(!completed||canUndo))&&<div className="qds-plan-actions">
             <button type="button" className="qds-text" onClick={()=>configure(note)}><Icon name={placeIcon(undefined,destination)} size={14}/>{destination||'旅行条件'}</button>
             <span role="status" className="qds-trip-update" aria-atomic="true">{tripUpdate&&<span key={tripUpdate}>{tripUpdate}</span>}</span>
@@ -454,7 +462,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
             {canUndo&&before&&<button type="button" className="qds-text" onClick={()=>void undoScheduleEdit(note,before).then(()=>{restore(undefined);tripChange('已恢复调整前的行程')},e=>notice(message(e),true))}>撤销调整</button>}
             {canFinish&&!(completed&&tab==='body')&&<button type="button" className="qr-primary-action" onClick={finish}><Mark name="body" size={14}/>{completed?'查看文档':diff?'同步时间':studio.generated?'更新文档':'生成文档'}</button>}
           </div>}
-          <div className="qds-scroll" data-view={tab} ref={main} id="qds-article" role="tabpanel" aria-labelledby={'qds-tab-'+tab}>
+          <PageSurface inactive={tab!=='body'}><div className="qds-scroll" data-view={tab} ref={main} id="qds-article" role="tabpanel" aria-labelledby={'qds-tab-'+tab}>
             {diff&&['body','schedule','calendar'].includes(tab)&&<div className="qds-reconnect">
               <span><b>{diff.item.title}</b> 的时间在正文改成了 {diff.to}，行程仍为 {diff.from}。</span>
               <button type="button" className="qds-action" onClick={finish}>查看影响</button>
@@ -465,7 +473,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
               tab==='schedule'?<Schedule/>:tab==='map'?<MapPage routeTarget={routeTarget}
                 key={typeof routeTarget==='object'?routeTarget.route.checkedAt:routeTarget||located?.key||JSON.stringify(mapKeys)||String(single)}
                 located={located} origin={mapOrigin} single={single} subset={!!mapKeys} keys={mapKeys??(mapOrigin==='explore'||mapOrigin==='saved'?filters.current[mapOrigin].keys:undefined)}/>:<Sources append={value=>editing('\n\n'+value)}/>}
-          </div>
+          </div></PageSurface>
         </div>
       </div>
       {arrangement&&<WorkArrangementDialog notes={notes} request={arrangement.request} existing={arrangement.source}
@@ -498,5 +506,5 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
           else if(!picker.item||picker.prefill||tab==='ideas')go('schedule');
         }}/>}
     </section>
-  </FollowContext></NoteSidebar.Provider></StudioContext.Provider></ReceiptNote.Provider>;
+  </FollowContext></PageBookContext.Provider></NoteSidebar.Provider></StudioContext.Provider></ReceiptNote.Provider>;
 }

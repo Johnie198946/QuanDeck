@@ -1,3 +1,4 @@
+import {PageReply,PagePrompt,usePageComposer} from '../studio/PageReply';
 import {ChatAgent,useChatConnection} from '../../../src/components/chat/ChatAgent';
 import {useFollowing} from './FollowContext';
 import {useCallback,useLayoutEffect,useMemo,useRef,useSyncExternalStore} from 'react';
@@ -86,7 +87,7 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
  useLayoutEffect(()=>{if(live?.progress.text||live?.progress.excerpt)received.current=true},[live?.progress.text,live?.progress.excerpt]);
  const text=useVisibleReply(answer,!!reply&&!received.current);
  const typing=text!==answer;
- const slide=useMemo(()=>typing?undefined:slideReply(answer,m.methodPlan?.stage),[answer,typing,m.methodPlan]);
+ const slide=useMemo(()=>typing?undefined:slideReply(answer,m.page?'presentation-outline':m.methodPlan?.stage),[answer,typing,m.methodPlan,m.page]);
  const response=useMemo(()=><StreamingResponse text={text} active={typing}>
    {slide?.image??<ResultMarkdown text={typing?streamingMarkdownPreview(text):text}/>}
  </StreamingResponse>,[text,typing,slide]);
@@ -149,7 +150,7 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
       }}><I n="clock" size={14}/>持续跟进</button>}
     {!typing&&last&&action==='research'&&!!info?.links.length&&<button className="follow" onClick={()=>p.pick('table')}><I n="table" size={14}/>整理成对比表</button>}
    </>:<><p className="workIssue">{m.error==='系统分析未成功完成'?'Agent 这次没有完成回复，正文已保留。可点下方「重新生成」重试。':m.error||'上次请求未完成，原话已保留。'}</p>{!!m.photoCheckpoint?.length&&last&&<small>已读 {m.photoCheckpoint.length} 张，重新生成时会核对原图后继续。</small>}<InterruptedContent noteId={n.id} turn={m}/></>}
-   {!live&&!typing&&<div className="workActions"><SaveReply turn={m}/>{reply&&<CopyAction label={slide?'复制 SVG 源码':undefined} value={()=>slide?.source??answer}/>}{(!m.impact||!reply)&&<RetryAction disabled={!!job||n.locked} onRetry={()=>m.impact?void side.check.run():p.send(retryDraft(m),m.reference)}/>}</div>}
+   {!live&&!typing&&<div className="workActions">{reply&&<PageReply text={answer} from={{turnId:m.id}}/>}<SaveReply turn={m}/>{reply&&<CopyAction label={slide?'复制 SVG 源码':undefined} value={()=>slide?.source??answer}/>}{(!m.impact||!reply)&&<RetryAction disabled={!!job||n.locked} onRetry={()=>m.impact?void side.check.run():p.send(retryDraft(m),m.reference)}/>}</div>}
   </article>
  </>;
 }
@@ -166,6 +167,12 @@ function ChatPanel({p,children}:{p:Inputs;children:React.ReactNode}){
  const {n,job,drafts,open}=p,scope=n.info.refs;
  const {draft,preview}=useSyncExternalStore(drafts.subscribe,drafts.view);
  const {action,text,quote}=draft,{update}=drafts;
+ const book=usePageComposer(prompt=>{
+   if(drafts.read().text.trim()||drafts.read().action||drafts.read().quote||drafts.read().remarks?.length||side.reference)
+     toast('输入框里已有草稿，已为你保留。');
+   else update({text:prompt});
+   side.field.current?.focus();
+ });
  const plan=useCallback(()=>p.plan(preview),[p.plan,preview]);
  const {thread,latest,jump}=useReplyScroll(n.chat.at(-1)?.id,p.hidden||side.selected);
  const {toast}=useWorkdeck();
@@ -200,10 +207,11 @@ function ChatPanel({p,children}:{p:Inputs;children:React.ReactNode}){
    {jump&&<div className="qds-work-tools">{jump}</div>}
    <div className="composer" data-slot="prompt-box" {...pasted.drop}>
     {local?<small className="readingLocal">本机处理 · 不附加正文</small>:direct?<small className="readingLocal">{pasted.has?'直接对话 · 包含所选附件':'直接对话 · 只发原话'}</small>:command?<small className="readingLocal">工作台查询</small>:
+     book?.page&&!action&&!hasMarks&&!quote&&!side.reference&&draft.channel!=='travel'?<PagePrompt/>:
      !hasMarks&&!side.selected&&<NoteReading plan={plan} project={p.project} choose={choose} active={draft.noteAction}
        refs={scope.length} quote={quote?.range} format={p.format} canChoose={canChoose} automatic={!action&&!quote&&!side.reference}/>}
     {side.reference&&<ReferencePreview value={side.reference} remove={()=>side.attach(undefined)}/>}
-    {!direct&&(!!scope.length||quote||action)&&<div className="included">
+    {!direct&&(!!scope.length&&!book?.page||quote||action)&&<div className="included">
       {action&&<button title="清除工具" aria-label={'清除工具 '+(draft.noteAction?noteActions[draft.noteAction]:brief[action])} onClick={()=>update({...draft,action:undefined,noteAction:undefined})}><span>{draft.noteAction?noteActions[draft.noteAction]:brief[action]}</span><I n="close" size={12}/></button>}
       {quote&&<button title="移除选段" onClick={()=>update({...draft,quote:undefined})}><span>「{quote.range}」</span><I n="close" size={12}/></button>}
       {scope.map(r=><button key={r.key} title={'移除参考 '+r.label} onClick={()=>p.omit(r.key)}><I n="folder" size={13}/><span>{r.title} · {r.label}</span><I n="close" size={12}/></button>)}</div>}
@@ -213,7 +221,7 @@ function ChatPanel({p,children}:{p:Inputs;children:React.ReactNode}){
     {hasMarks&&<Comments marks={draft.remarks!} go={p.go} blocks={n.paper.blocks} write={remarks=>update({...draft,remarks:remarks.length?remarks:undefined})}/>}
     {pasted.tray}
     <PromptField nativeDraft onPaste={pasted.paste} ref={side.field} id="work-prompt" aria-label="向 Agent 提问" rows={2} maxLength={6000}
-     placeholder={hasMarks?'可补充整体要求，点发送统一修改…':action&&hints[action]||(side.reference?.kind==='annotation'?'围绕这条批注，问问 Agent…':side.reference?.kind==='message'?'围绕这段对话追问…':quote||side.reference?'说说这段想怎么改…':side.selected?'和 Agent 聊聊这篇笔记…':'找资料、改选段，或写一句进展…')} value={text}
+     placeholder={book?.page&&!direct&&!action&&!quote&&!hasMarks&&!side.reference?'这一页想怎么改？':hasMarks?'可补充整体要求，点发送统一修改…':action&&hints[action]||(side.reference?.kind==='annotation'?'围绕这条批注，问问 Agent…':side.reference?.kind==='message'?'围绕这段对话追问…':quote||side.reference?'说说这段想怎么改…':side.selected?'和 Agent 聊聊这篇笔记…':'找资料、改选段，或写一句进展…')} value={text}
      onBlur={drafts.flush} onChange={e=>{
        drafts.type(e.target.value);
        if(!job&&!n.locked&&e.target.value.trim()&&!isLocalOnly(e.target.value))prepareConversation(n.info.owner?.project,'studio',agentConnectionId);

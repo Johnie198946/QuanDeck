@@ -12,9 +12,13 @@ export function projectFilePath(value?: string) {
 }
 
 /** A submitted document can describe a file even when there is no stored attachment. Do not treat sample code as a file declaration. */
-export function markdownFileReferences(markdown: string) {
+export function markdownFileReferences(markdown: string, localSpaces=false) {
   const prose = markdown.replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[^\n]*$|(?![\s\S]))/gm, '').replace(/(`+)[^\n]*?\1/g, '');
-  return [...prose.matchAll(/(!?)\[([^\]\n]*)\]\(\s*(?:<([^>\n]+)>|([^\s)]+))(?:\s+["'][^\n]*?["'])?\s*\)/g)].map(match => ({
+  // Agent Markdown may contain an unescaped absolute path with spaces.
+  // Only opt in for the display of known local attachments, not for indexing.
+  const links=localSpaces?prose.replace(/(!?\[[^\]\n]*\]\()((?:\/(?!\/)|[a-z]:[\\/]|file:\/\/\/|\.\.?\/)[^()<>\r\n"]{1,8192}\.[a-z0-9]{1,8})\)/gi,
+    (_,prefix:string,file:string)=>prefix+'<'+file+'>)'):prose;
+  return [...links.matchAll(/(!?)\[([^\]\n]*)\]\(\s*(?:<([^>\n]+)>|([^\s)]+))(?:\s+["'][^\n]*?["'])?\s*\)/g)].map(match => ({
     label: match[2], address: match[3] ?? match[4], image: match[1] === '!',
   }));
 }

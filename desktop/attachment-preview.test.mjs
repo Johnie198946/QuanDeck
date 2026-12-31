@@ -389,3 +389,38 @@ test('a production archive can be read only through its owning note and verified
     assert.equal(knowledgeAttachment(library,undefined,file.id)==null,true);
   }
 });
+
+import {pixel,slidesFixture} from '../tests/fixtures/slide-deck.mjs';
+test('slides keep reading order and inherited positions without external or active content',()=>{
+  const value=parseAttachment(slidesFixture(),'春季提案.pptx');
+  assert.deepEqual(value.slides,[['一把椅子的诞生','用一块旧木料，做一件带得走的作品。'],['讲师安排','讲师先演示，随后分组练习。']]);
+  assert.equal(value.pictures.length,1);
+  assert.equal(value.frames.length,2);
+  const first=value.frames[0];
+  assert.equal(first.background,'#F2F5FB');
+  assert.equal(first.layers.filter(l=>l.kind==='picture').length,1);
+  assert.equal(first.layers[1].text,value.slides[0][0]);
+  assert.equal(first.layers[1].x,68/960);
+  assert.equal(first.layers[1].color,'#17294A');
+  assert.ok(!JSON.stringify(value).includes('example.invalid'));
+});
+test('image archives only expose bounded static pages in natural order',()=>{
+  const parse=entries=>parseAttachment(Buffer.from(zipSync(entries)),'页面.zip');
+  const deck=parse({'展览/第10页.png':pixel,'展览/第2页.png':pixel,'__MACOSX/._bad.png':pixel,'preview.html':strToU8('<script>fake</script>')});
+  assert.deepEqual(deck.pictures.map(p=>p.name),['第2页.png','第10页.png']);
+  assert.equal(deck.kind,'slides');
+  assert.deepEqual(deck.slides,[[],[]]);
+  assert.throws(()=>parse({'../outside.png':pixel}),/路径无效/);
+  assert.throws(()=>parse({'fake.png':strToU8('<script>throw Error()</script>')}),/图片无法读取/);
+  assert.throws(()=>parse({'alone.pdf':pixel}),/没有可读取/);
+  assert.throws(()=>parse(Object.fromEntries(Array.from({length:81},(_,i)=>[i+'.png',pixel]))),/80 页/);
+});
+test('oversized offline slides return only embedded static images, ordinary HTML keeps its original limit',()=>{
+  const src='data:image/png;base64,'+pixel.toString('base64');
+  const parse=html=>parseAttachment(Buffer.concat([Buffer.from(html),Buffer.alloc(20*1024*1024,32)]),'离线放映.html');
+  const value=parse('<img src="'+src+'"/><script>throw Error()</script><img src="'+src+'"/>');
+  assert.equal(value.kind,'slides');
+  assert.equal(value.pictures.length,2);
+  assert.equal(value.html,undefined);
+  assert.throws(()=>parse('<img src="'+src+'"/>'),/文件过大/);
+});

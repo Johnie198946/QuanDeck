@@ -12,7 +12,7 @@ import {readableDocument} from '../../src/data/documentText';
 import type {Snapshot} from '../../src/data/types';
 
 const pageSize=40;
-export function WorkExcerptDialog({snapshot,rows,onClose}:{snapshot:Snapshot;rows:NoteWorkRow[];onClose:()=>void}){
+export function WorkExcerptDialog({snapshot,rows,onClose,pickOnly}:{snapshot:Snapshot;pickOnly?:boolean;rows:NoteWorkRow[];onClose:()=>void}){
   const {work}=useReadingDetail()!;
   // Keep the original note and receipts together until the single save.
   const [note]=useState(()=>({...work.note,body:work.body}));
@@ -32,7 +32,7 @@ export function WorkExcerptDialog({snapshot,rows,onClose}:{snapshot:Snapshot;row
     const {item,parts,positions,title}=groups[0],turn=work.turn?.receipt;
     const current=turn?turn.id===item.sourceId:groups.length===1;
     const selected=new Map<string,number>();
-    if(current&&parts.length<=pageSize){
+    if(!pickOnly&&current&&parts.length<=pageSize){
       const task=snapshot.tasks[rows[0].taskId];
       for(const [offset,index] of resultProposal(note.body,task?.originalTitle||title,parts,positions))
         selected.set(item.id+':'+offset,index);

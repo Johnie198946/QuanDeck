@@ -81,6 +81,8 @@ import {useMemo} from 'react';
 import {budgetFor} from '../../../src/data/studioBudget';
 import {ComposeAs,Mark} from './StudioTools';
 import {ChatTasks} from './ChatTasks';
+import {usePageBook} from './useNotePages';
+import {PagePrompt,PageReply,TurnPage,usePageComposer} from './PageReply';
 import {NoteSidebarHead,ReferencePreview,SaveReply,useSidebar} from './StudioInspector';
 
 type Job=ReturnType<typeof studioJob>;
@@ -113,6 +115,7 @@ export function TurnQuestion({note,turn}:{note:KnowledgeNote;turn:StudioTurn}){
   const count=media?.imageIds?.length;
   const caption=questionCaption(turn.question,media);
   return <>
+    <TurnPage turn={turn}/>
     {continuation&&<small>{continuation.text} · 沿用原问题{count?'和 '+count+' 张图片':''}</small>}
     {caption&&<MessageText role="question" id={turn.id}>{caption}</MessageText>}
     {continuation&&count?null:<NoteMessageMedia note={note} media={media}
@@ -414,7 +417,7 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
   const issue=receipt?.answerIssue??p?.answerIssue;
   const display=useVisibleReply(answer,!turn.dialogue&&!!receipt&&!receipt.catalog?.reused&&fresh.current&&!received.current&&turn.mode!=='flights'&&!receipt.planning);
   const typing=display!==answer;
-  const slide=useMemo(()=>typing?undefined:slideReply(answer,turn.methodPlan?.stage),[answer,typing,turn.methodPlan]);
+  const slide=useMemo(()=>typing?undefined:slideReply(answer,turn.page?'presentation-outline':turn.methodPlan?.stage),[answer,typing,turn.methodPlan,turn.page]);
   const doc=!!s&&(!!s.document||!!s.days.length);
   const written=!doc&&s&&note.projectTripPlan&&sameTripRequest(studio,turn)&&(!turn.operation||currentOperation(note,turn))?writtenOptions(turn):[];
   const checks=s?.check.filter(text=>!written.some(o=>o.original===text));
@@ -450,7 +453,15 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
   const prepareQuestion=useWorkspaceRequest();
   const agentConnectionId=useChatConnection();
   // Older versions saved both setup and typed discovery as consultations.
+  const book=usePageBook();
   const retry=()=>{
+    if(turn.page){
+      if(!book?.page||book.page.id!==turn.page.id||book.page.version!==turn.page.version){
+        notify('请回到原页核对新版后再提问。',true);return;
+      }
+      void book.ask(turn.question,{agentConnectionId,channel:turn.channel,media:turn.media}).catch(book.fail);
+      return;
+    }
     if(turn.impact){void side?.check.run();return}
     if(turn.scheduleStamp&&turn.scheduleStamp!==scheduleBinding?.stamp){
       notify('日程的关联项目已变化，请在当前笔记重新提问。',true);return;
@@ -505,7 +516,7 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
     if(t)t.feedback=t.feedback===v?undefined:v;
   },true).catch(e=>notify(message(e),true));
   const replyTools=receipt&&s&&!typing&&<div className="qds-reply-tools" data-slot="streaming-response-actions">
-        <SaveReply turn={turn}/>
+        <PageReply text={receipt.work?.answer||receipt.shape.answer} from={{turnId:turn.id}}/><SaveReply turn={turn}/>
         {latest&&following&&!turn.direct&&!turn.impact&&turn.applied&&<button type="button" title="根据后续材料核对笔记" disabled={busy} onClick={()=>following.start()}><Icon name="clock" size={14}/>持续跟进</button>}
         <CopyAction label={slide?'复制 SVG 源码':undefined} value={()=>slide?.source??s.answer}/>
         {!turn.impact&&!turn.imageCount&&<RetryAction disabled={busy} onRetry={retry}/>}
@@ -637,6 +648,12 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
   const question=plainTrip?text.trim():'';
   const search=useTripSearch(question);
   const clearSent=()=>change(current=>current===text?'':current);
+  const book=usePageComposer(prompt=>{
+    if(text.trim()||quote||reference)notify('输入框里已有草稿，已为你保留。');
+    else{change(prompt);pick(undefined)}
+    field.current?.focus();
+  });
+  const pageInput=book?.page&&!direct&&!quote&&!reference&&!requiresLocalHandling(text)&&channel!=='travel';
   const linkOnly=/^https?:\/\/\S+$/i.test(question)&&!requiresLocalHandling(question);
   const replies=useMemo(()=>studio.turns.map(t=><Reply key={t.id} turn={t}
     onWrite={()=>field.current?.focus()} visible={visible} live={jobs?.find(j=>j.id===t.id)}/>),[studio.turns,field,visible,jobs]);
@@ -649,6 +666,17 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
   }
   const linked=()=>{change('');write(undefined)};
   const send=(action?:StudioMode)=>{
+    if(!action&&pageInput&&book){
+      const q=pasted.has?pasted.question(text.trim()):text.trim();
+      if(!q||busy)return;
+      const prior=!pasted.has&&!channel?failedNoteTurn(conversation,q):undefined;
+      const retry=prior?.page?.id===book.page?.id&&prior?.page?prior:undefined;
+      latest();side?.chat();
+      void book.ask(retry?.question??q,{agentConnectionId,channel:retry?.channel??channel,
+        continuation:retry?{turnId:retry.id,text:q}:undefined,paste:pasted.draft,media:retry?.media,
+        onSaved:()=>{clearSent();pasted.clear();pick(undefined)}}).catch(book.fail);
+      return;
+    }
     if(!action&&search.mapShare){search.dispatch(clearSent);return}
     if(pasted.has){
       if(busy)return;
@@ -686,7 +714,7 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
       return;
     }
     const prior=onlyText&&!direct&&!channel?failedNoteTurn(conversation,q):undefined;
-    if(prior){
+    if(prior&&!prior.page){
       latest();
       ask(prior.mode,prior.question,undefined,{...resumeSubmission(prior,q),
         onSaved:()=>{change(current=>current===text?'':current);pick(undefined)}});
@@ -756,6 +784,7 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
           await refreshProjects().catch(()=>toast('请重新打开项目查看最新进展。','error'));
         }}/></div>}
     <form className="qds-compose" data-slot="prompt-box" {...studio.kind==='note'?pasted.drop:{}} onSubmit={e=>{e.preventDefault();send()}}>
+      {pageInput&&<PagePrompt/>}
       {reference&&<ReferencePreview value={reference} remove={()=>side.attach(undefined)}/>}
       {quote&&<button type="button" className="qds-quote" onClick={clear} aria-label="移除选段">{quote.slice(0,60)} <Icon name="close" size={13}/></button>}
       {pasted.tray}
@@ -769,13 +798,13 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
         const clip=e.clipboardData.getData('text/plain');
         if(!e.clipboardData.files.length&&(plainTrip&&mapShareOnly(clip)||travel&&tripShare(clip)))return;
         pasted.paste(e);
-      }} hints={quote||reference||side?.selected?undefined:studio.kind==='travel'?['记想法、搜地点，或贴攻略链接…','说说路线，或问问时间够不够…']:['把这一段整理成清单…','还想补充哪些细节？']} ref={field} value={text}
+      }} hints={pageInput||quote||reference||side?.selected?undefined:studio.kind==='travel'?['记想法、搜地点，或贴攻略链接…','说说路线，或问问时间够不够…']:['把这一段整理成清单…','还想补充哪些细节？']} ref={field} value={text}
         onChange={e=>{
           change(e.target.value);
           if(!travel&&!busy&&e.target.value.trim()&&!isLocalOnly(e.target.value)&&!(plainTrip&&mapShareOnly(e.target.value)))
             prepareConversation(projectId,'studio',agentConnectionId);
         }} rows={1} maxLength={6000}
-        placeholder={direct&&!quote&&!reference?'只发原话，沿用本篇直接对话…':reference?.kind==='annotation'?'围绕这条批注，问问 Agent…':reference?.kind==='message'?'围绕这段对话追问…':reference?'想怎么修改这段原文？':side?.selected?'直接提问，或选中正文带到对话…':studio.kind==='travel'?'继续说说你的想法…':'选一段修改，或补充新想法…'} aria-label="继续梳理"
+        placeholder={pageInput?'这一页想怎么改？':direct&&!quote&&!reference?'只发原话，沿用本篇直接对话…':reference?.kind==='annotation'?'围绕这条批注，问问 Agent…':reference?.kind==='message'?'围绕这段对话追问…':reference?'想怎么修改这段原文？':side?.selected?'直接提问，或选中正文带到对话…':studio.kind==='travel'?'继续说说你的想法…':'选一段修改，或补充新想法…'} aria-label="继续梳理"
         onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)send()}}}/>
       <div className="qds-actions">
         <ChatAgent raw={direct}/>

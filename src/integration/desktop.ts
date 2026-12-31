@@ -15,9 +15,14 @@ export interface ResultFilePreview { fingerprint: string; files: { name: string;
 export interface RuntimeAttachment { name: string; path: string; size?: number }
 export type AttachmentBlock = { kind: 'heading' | 'paragraph' | 'list'; text: string; level?: number } | { kind: 'table'; rows: string[][] };
 export interface PreviewSheet { name: string; rows: { number: number; cells: { text: string; formula?: string }[] }[] }
+export type PreviewPicture={mime:'image/png'|'image/jpeg';bytes:Uint8Array;name?:string};
+export type SlideFrame={ratio:number;background:string;layers:({x:number;y:number;w:number;h:number}&(
+  {kind:'picture';image:number} | {kind:'box';text:string;fill?:string;stroke?:string;size:number;color:string;
+    bold:boolean;radius:number;align:'left'|'right'|'center';anchor:'flex-start'|'flex-end'|'center'}
+))[]};
 export type RuntimeAttachmentPreview = RuntimeAttachment & { truncated?: boolean; note?: string; cover?: { mime: string; bytes: Uint8Array } } & (
   { kind: 'image' | 'video' | 'pdf'; mime: string; bytes: Uint8Array } |
-  { kind: 'slides'; slides: string[][] } |
+  { kind: 'slides'; slides: string[][]; fileVersion?:string; frames?:(SlideFrame|null)[]; pictures?:PreviewPicture[] } |
   { kind: 'document'; blocks: AttachmentBlock[] } |
   { kind: 'spreadsheet'; sheets: PreviewSheet[] } |
   { kind: 'text'; text: string } |

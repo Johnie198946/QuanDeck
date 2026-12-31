@@ -3,12 +3,12 @@ import {ReplyAgent} from '../ui/ReplyAgent';
 import {isStayList} from '../../data/maps/stayInfo';
 import {useLayoutEffect,useMemo,useState,type ReactNode} from 'react';
 import {useTaskAgents} from '../projects/useTaskAgents';
-import {taskHandoffAction} from '../../data/projectTaskInput';
+import {taskHandoffAction,currentTaskExecution,sendProjectSpaceTaskInput} from '../../data/projectTaskInput';
 import {createPortal} from 'react-dom';
 import {ChatUserMessage,ChatRevisionQuote,ChatAssistantMessage} from '../../../ui/workbench/ChatMessages';
 import {fareReferences,isFlightQuery} from '../../data/receiptFlightResults';
 import {needsFlightFormat} from '../../data/flightReplyFormats';
-import {ProjectSpaceTaskComposer} from '../../../ui/workbench/ProjectSpaceTaskComposer';
+import {ProjectSpaceTaskComposer,type TaskDraftFocus} from '../../../ui/workbench/ProjectSpaceTaskComposer';
 import {buildProjectBranches} from '../../data/projections/projectBranches';
 import {useTaskQuestions} from '../chat/useTaskQuestions';
 import {projectSpaceTaskActivity} from '../../data/projections/projectSpaceTaskActivity';
@@ -36,7 +36,26 @@ export function TaskRequestMessage({id,text,revision,after}:{id:string;text?:str
   </ChatUserMessage>;
 }
 
-export function TaskCommentConversation({project,row,revision,tail}:{project:Snapshot;row:NoteReceipt;revision?:string;tail:HTMLElement|null}) {
+import {useWorkdeck} from '../../state/WorkdeckContext';
+
+function Resend({project,row,id}:{project:Snapshot;row:NoteReceipt;id:string}){
+  const {api,refreshProjects}=useWorkdeck();
+  const [pending,wait]=useState(false),[error,fail]=useState('');
+  if(api.mode!=='live')return null;
+  async function send(){
+    if(pending)return;
+    wait(true);fail('');
+    try{
+      const execution=currentTaskExecution(project,row.taskId,row.itemId).identity;
+      await sendProjectSpaceTaskInput(api,row.projectId,row.taskId,row.itemId,id,execution);
+    }catch(e){fail(e instanceof Error?e.message:'未能发送。')}
+    finally{await refreshProjects().catch(()=>fail('尚未刷新回执，请重新打开检查。'));wait(false)}
+  }
+  return <><button className="qnr-retry" type="button" disabled={pending} onClick={()=>void send()}>{pending?'核对中…':'重试这条追问'}</button>
+    {error&&<small role="alert">{error}</small>}</>;
+}
+
+export function TaskCommentConversation({project,row,revision,tail,focusDraft}:{focusDraft?:React.Ref<TaskDraftFocus>;project:Snapshot;row:NoteReceipt;revision?:string;tail:HTMLElement|null}) {
   const branch=useMemo(()=>buildProjectBranches(project).find(item=>item.taskId===row.taskId && item.itemId===row.itemId),
     [project,row.taskId,row.itemId]);
   const {available}=useTaskAgents(project);
@@ -76,7 +95,8 @@ export function TaskCommentConversation({project,row,revision,tail}:{project:Sna
   return <ChatAgentScope value={recipient}><section className="qn-comment-chat" aria-label="继续追问">
     {tail&&createPortal(turns.map(turn=>{
       const files=turn.files?.map(file=>file.name).join('、');
-      const meta=<>{files&&<p>{files}</p>}{turn.status&&<small role="status" className="qn-input-state">{turn.status}</small>}</>;
+      const meta=<>{files&&<p>{files}</p>}{turn.status&&<small role="status" className="qn-input-state">{turn.status}</small>}
+        {turn.retryable&&turn.inputId&&<Resend project={project} row={row} id={turn.inputId}/>}</>;
       return <div className="qpc-turn" key={turn.id}>
         {turn.actor==='user'?<TaskRequestMessage id={turn.id} after={meta} text={turn.body} revision={revision}/>:
           <ChatAssistantMessage sourceId={turn.id} label={turn.title} avatar={<ReplyAgent provider={turn.tool} agent={project.agents.find(a=>a.id===turn.agentId)}/>}>
@@ -88,6 +108,6 @@ export function TaskCommentConversation({project,row,revision,tail}:{project:Sna
           </ChatAssistantMessage>}
       </div>;
     }),tail)}
-    {branch && !branch.task.manualClosure && !project.collaboration?.tasks[row.taskId]?.archived && <ProjectSpaceTaskComposer key={branch.key} branch={branch} ask={ask} comment selectedAgent={selected||undefined} pendingAgentChange={!!selected&&(!recipient||!available.has(selected))} suggestion={suggestion}/>}
+    {branch && !branch.task.manualClosure && !project.collaboration?.tasks[row.taskId]?.archived && <ProjectSpaceTaskComposer key={branch.key} focusDraft={focusDraft} branch={branch} ask={ask} comment selectedAgent={selected||undefined} pendingAgentChange={!!selected&&(!recipient||!available.has(selected))} suggestion={suggestion}/>}
   </section></ChatAgentScope>;
 }

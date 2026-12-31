@@ -20,6 +20,10 @@ import {initialWork} from '../../../src/data/workBrief';
 import {scopeKey,type NotePoint} from '../../../src/data/workNote';
 import type {ProductionBrief} from '../../../src/data/workProduction';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
+import {NoteResults} from '../studio/NoteResults';
+import {usePageBook} from '../studio/useNotePages';
+import {pageExcerpt} from '../../../src/data/taskExcerpts';
+import {pageLabel,checkPage,pageTarget} from '../../../src/data/notePages';
 import {useSidebar} from '../studio/StudioInspector';
 import {ExcerptPicker,PreparationFields,PreparationPreview} from './PreparationFields';
 import {WorkArrangementDialog} from './WorkArrangementDialog';
@@ -30,7 +34,7 @@ import './prepare-studio.css';
 const message=(e:unknown)=>e instanceof Error?e.message:String(e);
 type Panel='project'|'time'|'materials'|'none';
 type Context={notes:KnowledgeNote[];allowSplit?:boolean;preset?:ProductionBrief;opened?:(saved:KnowledgeNote)=>void};
-type Props=Context&{note:KnowledgeNote;point?:NotePoint;close:()=>void;opener:RefObject<HTMLButtonElement|null>};
+type Props=Context&{note:KnowledgeNote;freshPage?:boolean;point?:NotePoint;close:()=>void;opener:RefObject<HTMLButtonElement|null>};
 
 // CSS cannot interpolate the old auto height after the content has changed.
 // Retarget from the current frame, including rapid switches mid-animation.
@@ -79,13 +83,19 @@ function traceExcerpt(from:HTMLButtonElement){
   });
 }
 
-function PrepareDialog({note,notes,point,close,opener,allowSplit=true,preset,opened}:Props){
+function PrepareDialog({note,notes,point,close,opener,allowSplit=true,preset,opened,freshPage}:Props){
+  const book=usePageBook();
+  const index=book?.page&&!point?book.index:-1;
+  const page=index>=0?note.pageBook?.items.find(p=>!p.hidden&&p.id===book?.page?.id):undefined;
+  const excerpt=page&&pageExcerpt(page,index+1);
   const [value,set]=useState<TaskPreparation>(()=>{
+    if(page&&freshPage)return emptyPreparation();
     if(note.taskPreparation)return note.taskPreparation;
     if(point)return checkQuestionDraft(note,point);
     const goal=arrangementAppointment(note)?.text??initialWork(note.studio);
     return {...emptyPreparation(),goal:goal&&goal.length<=1000?goal:''};
   });
+  const attached=!!excerpt&&value.excerpts.some(row=>row.key===excerpt.key);
   const [merge,choose]=useState(point&&note.taskPreparation?point:undefined);
   const [preview,show]=useState(false);
   const measure=useSheetResize();
@@ -110,7 +120,7 @@ function PrepareDialog({note,notes,point,close,opener,allowSplit=true,preset,ope
   const text=preparationText(value);
   const source:NoteTaskSource={noteId:note.id,noteTitle:note.title,lineIndex:0,prepared:true,text,
     preparation:{scope:scopeKey(owner),goal:value.goal}};
-  const dirty=JSON.stringify(value)!==JSON.stringify(savedDraft.current.taskPreparation??initial.current);
+  const dirty=JSON.stringify(value)!==JSON.stringify(freshPage&&savedDraft.current===note?initial.current:savedDraft.current.taskPreparation??initial.current);
   function change(edit:Partial<TaskPreparation>){
     set({...value,...edit});issue('');confirm(false);
   }
@@ -184,7 +194,7 @@ function PrepareDialog({note,notes,point,close,opener,allowSplit=true,preset,ope
         已脱敏 {masked} 份摘录，笔记原文不变。<button type="button" disabled={locked} onClick={restore}>还原摘录</button>
       </p>;
     const goal=preview?<PreparationPreview value={value}/>:
-      <textarea id="qprep-goal" disabled={locked} placeholder="例如，把会议记录整理成一页行动计划，列出负责人和时间" value={value.goal}
+      <textarea id="qprep-goal" disabled={locked} placeholder={page?'想让 Agent 怎么改这页？需要附原文时，勾选下方的本页文字。':'例如，把会议记录整理成一页行动计划，列出负责人和时间'} value={value.goal}
         maxLength={1000} rows={3} onChange={e=>change({goal:e.target.value})}/>;
     const destination=<button type="button" className="qprep-project" title={'目标项目 · '+model.projectLabel}
       aria-expanded={selected==='project'&&!preview} onClick={()=>toggle('project')} disabled={locked}>
@@ -237,6 +247,11 @@ function PrepareDialog({note,notes,point,close,opener,allowSplit=true,preset,ope
                 {hasExisting?<ExistingTasks rows={model.existing} hint="已有相同目标。打开原任务补充材料，或修改目标。"
                   busy={locked} open={taskId=>void save({projectId:model.project!,taskId})}/>:<>
                   {!preview&&<div className="qprep-actions">
+                    {page&&<button type="button" className="qprep-attach-page" disabled={locked||!excerpt} aria-pressed={attached}
+                      title={excerpt?excerpt.source+' · 仅附此页文字':'本页无可用的公开文字，未附上'}
+                      onClick={()=>{if(excerpt)change({excerpts:attached?value.excerpts.filter(row=>row.key!==excerpt.key):
+                        [...value.excerpts,{...excerpt,kind:'data'}]})}}>
+                      <I n={attached?'check':'plus'} size={14}/>{attached?'已附':'附上'}{pageLabel(index+1)}文字</button>}
                     <button type="button" ref={materialsButton} disabled={locked} aria-expanded={picking}
                       aria-controls="qprep-materials qprep-library" onClick={()=>toggle('materials')}>
                       <I n="document" size={15}/>取材与要求{!!count&&<small key={count}>{count}</small>}</button>
@@ -315,6 +330,7 @@ export function PrepareTask({flush,disabled,prepare,...context}:Context&{
 }){
   const side=useSidebar()!;
   const {toast}=useWorkdeck();
+  const book=usePageBook();
   const opener=useRef<HTMLButtonElement>(null);
   const [note,edit]=useState<KnowledgeNote>();
   const [busy,wait]=useState(false);
@@ -325,10 +341,11 @@ export function PrepareTask({flush,disabled,prepare,...context}:Context&{
     if(disabled||busy||note||source)return;
     wait(true);
     try{
-      const written=await flush();
+      const written=book?.page&&!passage&&!seed?await book.flush():await flush();
       const latest=(await readKnowledge()).notes.find(n=>n.id===side.note.id&&!n.archivedAt);
       if(!written||!latest)throw Error('请先保存笔记。');
       if(latest.revision!==written.revision)throw Error('正文已修改，请重新打开核对。');
+      if(book?.page&&!passage&&!seed)checkPage(latest,pageTarget(written,book.page.id));
       if(seed&&scopeKey(latest.studio?.work?.owner)!==scopeKey(side.note.studio?.work?.owner))throw Error('所属项目已变化，请重新核对。');
       if(passage){
         const selection=workQuoteSelection(passage.blocks,passage.quote,latest.body);
@@ -359,9 +376,10 @@ export function PrepareTask({flush,disabled,prepare,...context}:Context&{
       title={hasDraft?'继续任务草稿':'派发一项任务，或分项安排工作'} disabled={disabled||busy} onClick={()=>void begin()}>
       <I n="plane" size={15}/>安排工作{hasDraft&&<small>草稿</small>}
     </button>
+    <NoteResults/>
     {source&&<NoteTaskDialog notes={context.notes} source={source} onClose={()=>review(undefined)}
       onOpenTask={target=>{review(undefined);side.openReceipt({...target,originNoteId:side.note.id})}}
       onDispatched={receipt=>{review(undefined);side.dispatched(receipt)}}/>}
-    {note&&createPortal(<PrepareDialog {...context} note={note} point={point} opener={opener} close={()=>edit(undefined)}/>,document.body)}
+    {note&&createPortal(<PrepareDialog {...context} note={note} freshPage={!!book?.page&&!hasDraft&&!point} point={point} opener={opener} close={()=>edit(undefined)}/>,document.body)}
   </>;
 }

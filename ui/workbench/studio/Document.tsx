@@ -90,6 +90,7 @@ function Outline({job,trip}:{job:NonNullable<Job>;trip:boolean}){
   </div>;
 }
 function shortDate(iso:string){return Number(iso.slice(5,7))+' 月 '+Number(iso.slice(8))+' 日'}
+import {PageTools} from './NotePages';
 export function Document({job,edit,quote,undo}:{job:Job;edit:(component?:string)=>void;undo?:()=>void;quote:(v:string)=>void}){
   const {note,studio,tab,places,plan,result,go,selectDay,ask,busy,open,dates,day,arrange,addMaterial}=useStudio();
   const content=useRef<HTMLElement>(null);
@@ -146,7 +147,8 @@ export function Document({job,edit,quote,undo}:{job:Job;edit:(component?:string)
       <button type="button" className="qds-text" onClick={addMaterial}><Icon name="attachment" size={14}/>素材</button>
       </>}
       {plan&&<BudgetButton/>}
-      {(!ready||editing)&&<button type="button" className="qds-icon qds-edit-text" title="编辑正文" aria-label="编辑正文" onClick={()=>edit()}><Icon name="pencil" size={14}/></button>}
+      {!travel&&<PageTools/>}
+      {(!travel||!ready||editing)&&<button type="button" className={(travel?'qds-icon':'qds-text')+' qds-edit-text'} title="编辑正文" aria-label="编辑正文" onClick={()=>edit()}><Icon name="pencil" size={14}/>{!travel&&'编辑正文'}</button>}
       {(!ready||editing||tools.undo)&&<button type="button" className="qds-icon" title={tools.caption} aria-label={tools.caption} disabled={busy||!tools.undo} onClick={tools.undo}><Icon name="undo" size={16}/></button>}
       {ready&&!editing&&<button type="button" className="qds-text qds-edit-text" onClick={()=>go('schedule')}><Icon name="list-bullets" size={14}/>调整行程</button>}
     </div>}

@@ -6,6 +6,7 @@ import {PaperRow,type RowActions} from './PaperRow';
 import {replaceField} from '../../../src/data/workFields';
 import {ExpiredField,fieldReview} from './FieldReview';
 import {useFollowing} from './FollowContext';
+import {PageTools} from '../studio/NotePages';
 import React,{useEffect,useRef,useState} from 'react';
 import {I,Btn,hostOf,Editable,Cover,useCloseOutside,type DialogType} from './common';
 import {SourceStack} from '../../../src/components/ui/ai/SourceStack';
@@ -221,6 +222,7 @@ export function Paper(props:Props){
  }
  const promptSelection=(s:string)=>{if(!sel)return;const q=sel;clear(); getSelection()?.removeAllRanges();props.suggest(s,s==='润色选段'?'rewrite':undefined,q)};
  const tools=activeView==='body'&&<div className="tools" role="toolbar" aria-label="文档工具栏">
+    <PageTools/>
     <span className="paperUndo" onMouseDown={e=>e.preventDefault()}>
       <Btn i="undo2" label="撤销上一步" disabled={!n.undo.length||n.locked} run={()=>{clear();props.undoField()}} size={16}/>
       <Btn i="redo" label="重做上一步" disabled={!n.redo.length||n.locked} run={()=>{clear();props.undoField(true)}} size={16}/>

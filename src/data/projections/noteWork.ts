@@ -1,5 +1,5 @@
 import type {KnowledgeNote} from '../knowledgeNotes';
-import {localFile,markdownFileReferences} from '../projectFilePath';
+import {noteResultFiles,type WorkDocument} from './noteResultFiles';
 import type {NoteReferenceOutput} from '../noteReferenceOutputs';
 import {hashText} from '../contentHash';
 import {isCommentReceipt, projectNoteReceipts, type NoteReceipt, type ReceiptAnchor} from '../noteReceipts';
@@ -17,7 +17,7 @@ import type {ProjectCollectionItem} from './projectSpaceCollection';
 
 export {scheduleNoteDate} from '../noteTodos';
 
-export interface WorkDocument {name:string; path:string; runId:string}
+export type {WorkDocument} from './noteResultFiles';
 export interface WorkText extends ProjectCollectionItem {document?:WorkDocument}
 export interface NoteWorkRow {
   taskId:string;
@@ -32,6 +32,7 @@ export interface NoteWorkRow {
   reviewArtifact?:string;
   anchor:ReceiptAnchor;
   latest?:NoteReceipt;
+  history?:NoteReceipt[];
   request?:NoteReceipt;
   replies:number;
   files?:WorkDocument[];
@@ -41,18 +42,6 @@ export interface NoteWorkRow {
 export interface NoteWorkGroup {
   snapshot:Snapshot;
   rows:NoteWorkRow[];
-}
-
-function runDocuments(row:NoteReceipt) {
-  const runId=row.replyTurn?.runId;
-  if(!runId)return;
-  const files=new Map<string,WorkDocument>();
-  for(const {label,address,image} of markdownFileReferences(row.text)){
-    if(image||!localFile(address)||!(/\.(html?|md|txt|pdf|docx|xlsx|pptx|csv)$/i.test(address)))continue;
-    const name=label&&!label.includes('/')&&!label.includes('\\')?label:address.split(/[\\/]/).at(-1)!;
-    files.set(address,{name,path:address,runId});
-  }
-  return [...files.values()];
 }
 
 const workTextPrefix='note-work:';
@@ -119,14 +108,14 @@ export function noteWorkGroups(note:KnowledgeNote, projects:Snapshot[], anchors:
       if(!task||!view||ledger?.archived||isDiscarded(task.manualClosure)||
           (ledger?.status==='cancelled'&&!task.manualClosure))continue;
       const title=taskDisplayTitle(task,[]);
-      const replies=new Set<string>();
+      const replies=new Map<string,NoteReceipt>();
       let latest:NoteReceipt|undefined,request:NoteReceipt|undefined,anchor=sources[0];
       for(const source of sources)for(const row of source.receipts){
         if(row.projectId!==projectId||row.taskId!==taskId)continue;
         if(row.kind==='提醒'&&(row.requestSessionId||row.blockedSessionId))request=row;
         if(row.itemId||row.replyTurn?.discarded||
             row.silent||!isCommentReceipt(row))continue;
-        replies.add(row.id);
+        replies.set(row.id,row);
         if(latest&&latest.at>=row.at)continue;
         latest=row;
         anchor=source;
@@ -141,7 +130,8 @@ export function noteWorkGroups(note:KnowledgeNote, projects:Snapshot[], anchors:
       const status=!done&&request?.blockedSessionId?'受阻':view.label;
       rows.push({taskId,title,heading:readableHeading(task,title),anchor,latest,request:done?undefined:request,replies:replies.size,done,attention,personal,progress,taskNext,
         status,reviewArtifact:reviewableArtifact(state),
-        files:latest&&runDocuments(latest),material:latest&&receiptMaterial(note,latest,title)});
+        ...(replies.size>1&&{history:[...replies.values()].filter(r=>r.id!==latest?.id).sort((a,b)=>b.at.localeCompare(a.at))}),
+        files:latest&&noteResultFiles(snapshot,latest),material:latest&&receiptMaterial(note,latest,title)});
     }
     rows.sort((a,b)=>Number(b.attention)-Number(a.attention)||Number(a.done)-Number(b.done)||
       a.anchor.lineIndex-b.anchor.lineIndex);

@@ -47,6 +47,7 @@ export function useNoteSidebar({impact,formatting,note,editing,folded,reveal,edi
   const [request,requestWork]=useState<WorkTarget>();
   const [reference,attach]=useState<NoteReference>();
   const field=useRef<HTMLTextAreaElement>(null);
+  const insert=useRef<((body:string,text:string,check:(note:KnowledgeNote)=>void)=>Promise<void>)>(undefined);
   function work(target?:WorkTarget){
     if(!travel&&!editing&&(!empty||target))edit();
     requestWork(target);
@@ -72,7 +73,7 @@ export function useNoteSidebar({impact,formatting,note,editing,folded,reveal,edi
   }
   const selected=(travel||editing||empty)&&(list??(startOnList&&(!activity?.rows.length||!!formatting.focusTodo)));
   const check=useDocumentImpact(note,impact,chat,locate);
-  return {check,activity,openReceipt:formatting.openReceipt,prepare:editing?formatting.flush:undefined,
+  return {check,activity,insert,edit,openReceipt:formatting.openReceipt,prepare:editing?formatting.flush:undefined,
     hasTasks:!!(sent||activity?.rows.length),sent,dispatched,announce,id,travel,note,host,mount,actions,mountActions,options,field,request,requestWork,reference,attach,
     selected,editing,visible:selected&&!folded,work,chat,cite,locate,revealEditor,textDrop,showTextDrop};
 }

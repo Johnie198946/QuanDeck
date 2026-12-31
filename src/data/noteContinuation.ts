@@ -65,7 +65,7 @@ export function checkNoteContinuation(studio:Studio,turn:StudioTurn,request?:Stu
       JSON.stringify(request.imageIds??[])!==JSON.stringify(turn.media?.imageIds??[])))
     throw Error('本次提问与已保存的内容不符，请从原消息重新生成。');
   if(!source||turn.stopped||turn.dismissed||turn.result||turn.error||
-      source.id!==link.turnId||source.question!==turn.question||!!source.direct!==!!turn.direct||
+      JSON.stringify(source.page)!==JSON.stringify(turn.page)||source.id!==link.turnId||source.question!==turn.question||!!source.direct!==!!turn.direct||
       !sameScope(turn,studio)||!routed&&source.channel!==turn.channel||
       JSON.stringify(source.media)!==JSON.stringify(turn.media)||
       JSON.stringify(source.reference)!==JSON.stringify(turn.reference))

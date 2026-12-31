@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import {LocalWorkdeckDataSource} from '../src/data/repository';
 import {createRuntimeDataSource} from '../src/data/runtimeDataSource';
 import {deriveProjectActivity,activityTaskTarget} from '../src/data/projectActivity';
+import {currentTaskExecution,sendProjectSpaceTaskInput} from '../src/data/projectTaskInput';
+import type {RuntimeDriver} from '../src/data/runtimeContracts';
+import {taskInputDeliveryState} from '../src/data/projections/projectSpaceTaskActivity';
+import {noteResultFiles} from '../src/data/projections/noteResultFiles';
 import {projectNoteReceipts} from '../src/data/noteReceipts';
 import {blankNote} from '../src/components/knowledge/noteDraft';
 import {parallelView,validateParallelPlan} from '../src/data/parallelTask';
@@ -55,14 +59,14 @@ async function full() {
   assert.deepEqual(activityTaskTarget(activeProject,{...entries[0],sessionId:undefined,itemId:'child'}),{projectId,taskId,itemId:'child'});
   assert.equal((await api.dispatchProjectTask(projectId,taskId,'codex')).ok,false);
   assert.equal((await send(start)).ok,false);
-  driver.reply(2,'容量报告：可接待四十人');
+  driver.reply(2,'容量报告：可接待四十人\n\n[现场版](./现场 复核.pptx)\n\n`[示例](./sample.pdf)`');
   await api.flushRuntime();
   const partial=await read();
   assert.deepEqual(relayTaskProgress(partial,taskId)?.receipts,[false,true],'keep original assignment order when the second reply arrives first');
   const card=homeBoardCards([partial],[],new Map(),Date.now()).find(row=>row.taskId===taskId);
   assert.deepEqual(card?.parallelReceipts,[false,true]);
   assert.equal((await merge(true)).ok,false);
-  driver.reply(1,'预算报告：两千元');
+  driver.reply(1,'预算报告：两千元\n\n[预算版](/demo/space one/budget.pptx)\n\n[无权发布](/demo/others/unrelated.svg)');
   const ready=await view(), draft=await read();
   assert(!analysisAdmission(draft,draft.tasks[taskId]).mayStart);
   assert.equal(ready.label,'正在整理结果');
@@ -89,12 +93,79 @@ async function full() {
   assert.equal(done.group.merge?.sources.length,2);
   const snapshot=await read();
   assert.equal(currentRelayReply(snapshot,taskId)?.round.reply,'汇总结果待确认');
+  // The coordinator did not repeat either file in the public summary.
+  // Resolve only the pinned public member rounds, never adjacent directories.
+  const merged=structuredClone(snapshot);
+  const summary=parallelView(merged,merged.tasks[taskId])!.merge!;
+  const receipt={id:'result',projectId,taskId,projectName:'春季会议',title:'汇总',text:'汇总结果待确认',
+    kind:'回复' as const,at:summary.lastActivity,replyTurn:{confirmed:false,sessionId:summary.id,runId:summary.runtime!.runId!,roundId:summary.rounds.at(-1)!.id}};
+  for(const [i,row] of done.rows.entries()){
+    const s=merged.sessions[row.session!.id];
+    s.runtime!.taskWorkspace={role:'folder',directory:i?'/demo/field':'/demo/space one',source:'/demo'};
+    s.rounds.push({id:'late',at:summary.lastActivity,reply:'[迟到](./late.pptx)'});
+  }
+  const inline=noteResultFiles(merged,{...receipt,text:'![插图](./preview.jpg) ![图形](./editable.svg) [原图](./photo.png)'});
+  assert.deepEqual(inline.map(f=>f.name),['图形','原图']);
+  const docs=noteResultFiles(merged,receipt);
+  assert.deepEqual(docs.map(d=>d.name),['预算版','现场版']);
+  assert.deepEqual(docs.map(d=>d.path),['/demo/space one/budget.pptx','/demo/field/现场 复核.pptx']);
+  assert.deepEqual(docs.map(d=>d.runId),done.rows.map(r=>r.source!.runId));
+  assert.equal(noteResultFiles(merged,{...receipt,projectId:'other'}).length,0);
+  assert.equal(noteResultFiles(merged,{...receipt,replyTurn:{...receipt.replyTurn,discarded:true}}).length,0);
+  assert.equal(noteResultFiles(merged,{...receipt,replyTurn:{...receipt.replyTurn,roundId:'wrong'}}).length,0);
+  const restricted=structuredClone(merged);
+  const verdicts=restricted.tasks[taskId].parallel!.reviews!.flatMap(r=>r.assessments);
+  const budget=verdicts.find(a=>a.source.sessionId===done.rows[0].session!.id)!;
+  budget.verdict='partial';
+  budget.keep=[{start:0,end:'预算报告：两千元'.length}];
+  assert.deepEqual(noteResultFiles(restricted,receipt).map(d=>d.name),['现场版']);
+  budget.keep=[{start:0,end:19},{start:19,end:done.rows[0].round!.reply.length-1}];
+  assert.deepEqual(noteResultFiles(restricted,receipt).map(d=>d.name),['现场版']);
+  budget.verdict='reject';
+  assert.deepEqual(noteResultFiles(restricted,receipt).map(d=>d.name),['现场版']);
+  delete restricted.tasks[taskId].parallel!.reviews;
+  assert.deepEqual(noteResultFiles(restricted,receipt),[]);
+  delete restricted.tasks[taskId].routing;
+  assert.deepEqual(noteResultFiles(restricted,receipt),docs,'legacy public merges still resolve their pinned files');
+  const edited=merged.sessions[done.rows[0].session!.id].rounds.find(r=>r.id===done.rows[0].round!.id)!;
+  edited.reply+=' 已在汇总后更改';
+  assert.deepEqual(noteResultFiles(merged,receipt).map(d=>d.name),['现场版']);
   assert.equal(currentRelayReply(snapshot,taskId)?.confirmed,false);
   assert.equal(snapshot.tasks[taskId].completion,null);
   assert.equal(snapshot.collaboration!.tasks[taskId].status,'ready');
   assert.equal((await api.controlSession(done.rows[0].session!.id,'reply',{prompt:'重复修改'})).ok,false);
   const reopened=await new LocalWorkdeckDataSource().getProjectSnapshot(projectId);
   assert.deepEqual(reopened?.tasks[taskId].parallel,done.group);
+  const executor=currentTaskExecution(snapshot,taskId);
+  assert.equal(executor.session?.id,summary.id);
+  const inputId='revise-slide',question='关于《现场版》第 2 页，请保留标题，删掉重复的场次。';
+  const captured:{runId:string;prompt:unknown}[]=[];
+  const original=driver.control.bind(driver);
+  (driver as RuntimeDriver).control=async(runId,action,payload)=>{
+    if(action==='reply'){
+      const pending=await read();
+      assert.equal(pending.tasks[taskId].inputs.find(i=>i.id===inputId)?.text,question);
+      captured.push({runId,prompt:payload?.prompt});
+    }
+    return original(runId,action,payload);
+  };
+  assert((await api.addTaskInput(projectId,taskId,question,inputId,[])).ok);
+  await sendProjectSpaceTaskInput(api,projectId,taskId,undefined,inputId,executor.identity);
+  await sendProjectSpaceTaskInput(api,projectId,taskId,undefined,inputId,executor.identity);
+  assert.equal(captured.length,1);
+  assert.equal(captured[0].runId,summary.runtime!.runId);
+  assert.match(String(captured[0].prompt),/第 2 页，请保留标题/);
+  assert.equal(taskInputDeliveryState(await read(),taskId,undefined,inputId),'accepted');
+  driver.reply(0,'现场版第二页只保留一组场次。');
+  await view();
+  const continued=await read();
+  const revision=currentRelayReply(continued,taskId)!.round;
+  assert.equal(revision.reply,'现场版第二页只保留一组场次。');
+  assert.deepEqual(noteResultFiles(continued,{...receipt,text:revision.reply,
+    replyTurn:{...receipt.replyTurn,roundId:revision.id}}),[],'follow-ups must not re-issue previous decks');
+  const history=structuredClone(merged);
+  history.sessions[summary.id]=continued.sessions[summary.id];
+  assert.deepEqual(noteResultFiles(history,receipt).map(d=>d.name),['现场版'],'history keeps the unmodified sources');
   api.dispose();
 }
 async function failure(retry:boolean) {

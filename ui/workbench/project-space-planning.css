@@ -64,8 +64,10 @@
 .qsb-week-days button[data-range]::before {
   content:""; position:absolute; inset:auto 0 0; height:36px; background:var(--qd-blue-line);
 }
-/* Preview a draft range without changing the selected days. */
-.qsb-week-days[data-await-end] button:enabled:where(:has(~ button:enabled:is(:hover,:focus-visible)))::before,
+/* Only dates before the start (or the entire week) are disabled. Every
+   later day after an enabled date is therefore available. Keeping :enabled
+   outside :has() avoids re-styling open notes when Send becomes enabled. */
+.qsb-week-days[data-await-end] button:enabled:where(:has(~ button:is(:hover,:focus-visible)))::before,
 .qsb-week-days[data-await-end] button:enabled:where(:hover,:focus-visible)::before {
   content:""; position:absolute; inset:auto 0 0; height:36px; background:var(--qd-blue-soft);
 }

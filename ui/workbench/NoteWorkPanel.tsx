@@ -9,7 +9,7 @@ import {noteCommentIcon} from '../../src/components/knowledge/NoteCommentKind';
 import {workTaskKey,type WorkThread} from '../../src/data/projections/noteWorkThreads';
 import {replyHighlights} from '../../src/data/projections/replyHighlights';
 import {WorkAnnotation} from './WorkAnnotation';
-import {InlineAttachmentPreview} from '../../src/components/runtime/AttachmentPreview';
+import {ReplyFiles} from './studio/ResultActions';
 import {Icon} from '../../src/components/ui/Icon';
 import type {OpenNoteReceipt} from '../../src/components/knowledge/NoteReceiptMarks';
 import type {KnowledgeNote,NoteSelection,NoteExpansion} from '../../src/data/knowledgeNotes';
@@ -314,6 +314,8 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onRecall
           </button>
           {current&&<>
             <span ref={attach} className="qn-work-edit"/>
+            {hasResult&&!live&&<button type="button" className="qn-work-zoom" aria-label="查看任务详情" title="查看任务详情"
+              aria-haspopup="dialog" onClick={()=>task(taskId)}><Icon name="list-bullets" size={16}/></button>}
             {hasResult&&<button type="button" className="qn-work-zoom" aria-label="放大阅读" title="放大阅读"
               aria-haspopup="dialog" onClick={()=>read(taskId)}><Icon name="expand" size={16}/></button>}
           </>}
@@ -339,11 +341,7 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onRecall
           {progress.nextStep&&<p><strong>下一步</strong>{progress.nextStep}</p>}
           {!row.done&&row.taskNext&&<p><strong>任务下一步</strong>{row.taskNext.nextStep}</p>}
         </div>}
-        {!current&&!!row.files?.length&&<div className="qn-work-files">{row.files.map(file=>
-          <span key={file.runId+':'+file.path} title={file.name}>
-            <Icon name="attachment" size={15}/>
-            <InlineAttachmentPreview runId={file.runId} attachment={file}/>
-          </span>)}</div>}
+        {!current&&<ReplyFiles row={row}/>}
         {(expanded||current&&!hasResult&&!live&&fromIdea(key))&&<div className="qn-work-actions" role="group" aria-label={title+' · 操作'}>
           {source?<button type="button" onClick={()=>onRecall(source)} aria-label={'定位原文 · '+title}>
             <Icon name="marquee" size={14}/>原文</button>:<small title={row.anchor.quote}>{row.anchor.prepared?'笔记任务':row.anchor.arrangement?'工作分工':'原文已变'}</small>}

@@ -43,6 +43,7 @@ export { isLocalOnly } from './chat/privacy';
 export { previousClarification } from './studioIntents';
 export {admitDiscovery,discoverySource} from './tripDiscovery';
 export { checkNoteContinuation } from './noteContinuation';
+export { notePageContext } from './notePages';
 export { reconcileRecapRows } from './dailyRecap';
 export { reportNoteEdits } from './knowledgeNotes';
 export { studioClock } from './studioProgress';

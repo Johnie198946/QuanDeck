@@ -1,3 +1,7 @@
+import {noteResultFiles} from '../../data/projections/noteResultFiles';
+import {AttachmentActions} from '../runtime/AttachmentActions';
+import {ReplyFiles,ResultActions} from '../../../ui/workbench/studio/ResultActions';
+import type {TaskDraftFocus} from '../../../ui/workbench/ProjectSpaceTaskComposer';
 import {ChatAgentScope,useChatRecipient} from '../chat/ChatAgent';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
@@ -93,6 +97,7 @@ function WorkBody({row,editHost}:{row?:NoteWorkRow;editHost?:HTMLElement|null}){
   const {answer,receipt}=turn;
   const recipient=useChatRecipient(JSON.stringify([noteId,answer?.id]),answer?.agentConnectionId,undefined,!!answer?.discussionProjectId);
   const latest=thread.latest===turn;
+  const focusDraft=useRef<TaskDraftFocus>(null);
   const [tail,setTail]=useState<HTMLDivElement|null>(null);
   const [error,fail]=useState('');
   const [visited,visit]=useState(false);
@@ -185,7 +190,7 @@ function WorkBody({row,editHost}:{row?:NoteWorkRow;editHost?:HTMLElement|null}){
     {canUndo&&<div className="qn-work-revision"><button type="button" onClick={()=>void revisionEdit.toggle()}>{revisionEdit.undone?'重做替换':'撤销替换'}</button>
       {revisionEdit.issue&&<span role="alert">{revisionEdit.issue}</span>}</div>}
   </>;
-  return <ChatAgentScope value={answer&&latest?recipient:undefined}><HtmlAnnotationScope scope={scope} source={receipt?.replyTurn??(receipt?.entry?.sessionId?{sessionId:receipt.entry.sessionId,runId:receipt.entry.runId}:undefined)}>
+  const result=<ChatAgentScope value={answer&&latest?recipient:undefined}><HtmlAnnotationScope scope={scope} source={receipt?.replyTurn??(receipt?.entry?.sessionId?{sessionId:receipt.entry.sessionId,runId:receipt.entry.runId}:undefined)}>
     {receipt&&latest?<ReceiptTextEdit noteId={noteId} receiptId={receipt.id} original={original}
       working={turn.edited?body:undefined}>{rendered}</ReceiptTextEdit>:rendered()}
     {latest&&pending?.map(p=><div key={p.answerId} className="qn-work-wait">
@@ -202,9 +207,15 @@ function WorkBody({row,editHost}:{row?:NoteWorkRow;editHost?:HTMLElement|null}){
           !receipt.itemId&&<TaskDispositionButton action="complete" snapshot={project} taskId={receipt.taskId}/>)}
       </div>}
       {answer?<div className="qn-comment-chat">{conversation.compose(answer)}</div>:
-        receipt&&project&&annotate&&<TaskFollowUp closed={closed}><TaskCommentConversation row={receipt} project={project} tail={tail} revision={turn.edited?body:undefined}/></TaskFollowUp>}
+        receipt&&project&&annotate&&<TaskFollowUp closed={closed}><TaskCommentConversation focusDraft={focusDraft} row={receipt} project={project} tail={tail} revision={turn.edited?body:undefined}/></TaskFollowUp>}
     </div>}
   </HtmlAnnotationScope></ChatAgentScope>;
+  if(row&&project&&receipt&&!latest){
+    const files=noteResultFiles(project,receipt);
+    return <AttachmentActions.Provider value={{files}}><ReplyFiles row={{...row,files}}/>{result}</AttachmentActions.Provider>;
+  }
+  return row&&project&&latest&&receipt&&row.latest?.id===receipt.id?
+    <ResultActions key={receipt.id} project={project} row={row} closed={closed} focusDraft={focusDraft}>{result}</ResultActions>:result;
 }
 
 // A confirmed reply stays compact. Marking its HTML is an explicit request

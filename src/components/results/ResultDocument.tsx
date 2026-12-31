@@ -1,3 +1,4 @@
+import {staticSvg,svgLimit,svgUrl} from '../../data/pageGraphics';
 import {DocumentCode,documentParagraphs} from '../knowledge/DocumentTools';
 import {HtmlAnnotationScope,resultAnnotationScope} from '../runtime/HtmlAnnotationContext';
 import type {OutcomeNoteTemplate} from '../../data/outcomeNoteTemplate';
@@ -75,20 +76,11 @@ const itineraryComponents: Components = {...resultComponents, button: ItineraryM
 // The single-page response stays text in the original conversation. Never
 // mount model markup in the DOM or follow links from a drawing.
 export function slideReply(answer:string,stage?:string){
-  if(stage!=='presentation-outline'||answer.length>9000)return;
+  if(stage!=='presentation-outline'||answer.length>svgLimit+32)return;
   const svg=/^\s*\x60{3}svg[ \t]*\r?\n\s*(<svg\b[\s\S]*<\/svg>)\s*\n\x60{3}\s*$/i.exec(answer)?.[1];
-  if(!svg||/<[!?]|\\|url\s*\(|[\ud800-\udfff]/iu.test(svg))return;
-  const doc=new DOMParser().parseFromString(svg,'image/svg+xml');
-  const root=doc.documentElement;
-  const box=root.getAttribute('viewBox')?.trim().split(/[\s,]+/).map(Number);
-  if(root.localName!=='svg'||box?.length!==4||!box.every(Number.isFinite)||box[2]<=0||box[3]<=0)return;
-  for(const node of doc.querySelectorAll('*')){
-    if(node.namespaceURI!=='http://www.w3.org/2000/svg'||
-       !/^(svg|g|title|desc|rect|path|circle|ellipse|line|polyline|polygon|text|tspan)$/.test(node.tagName)||
-       [...node.attributes].some(a=>/^(on|style|href|src|base)/i.test(a.localName)||/url\s*\(|\\/i.test(a.value)))return;
-  }
+  if(!svg||!staticSvg(svg))return;
   return {source:svg,image:<div className="qd-artifact-thumbnail is-inline">
-    <VisualPhoto alt="单页 SVG 预览" localUrl={'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)}/></div>};
+    <VisualPhoto alt="单页 SVG 预览" localUrl={svgUrl(svg)}/></div>};
 }
 
 export function ResultMarkdown({ text, runId,documentBody,note }: { text: string; runId?: string;documentBody?:boolean;note?:PictureOwner }) {

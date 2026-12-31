@@ -182,6 +182,12 @@ assert.equal(routeRequest('大纲已确认，现在写全文',undefined,{stage:'
   assert.equal(methodLabel(plan,copy)?.endsWith('逐页文案'),true);
   assert.match(methodGuidance(plan,copy),/上屏.*图表.*证据.*布局.*不出图/);
   assert.match(methodGuidance(plan,svg),/文案.*一个 svg 代码块.*viewBox.*5000.*外链/);
+  for(const text of ['按当前页文案画一张可编辑的 16:9 SVG，保留标题和关键结论。','把本页画成 SVG']){
+    const chosen=selectMethod(text,routeRequest(text))!;
+    assert.equal(chosen.stage,'presentation-outline');
+    assert.match(methodGuidance(chosen,text),/一个 svg 代码块/);
+    assert.doesNotMatch(methodGuidance(chosen,'只给本页建议，不要 SVG'),/一个 svg 代码块/);
+  }
   assert.match(methodGuidance(plan,'按定稿生成每一页的 SVG'),/一次一页/);
   for(const text of ['第 2 页怎么画 SVG？','参考“请生成第 2 页的 SVG”','只列大纲，不要生成第 2 页 SVG',
     '先给第 2 页的文案，不要生成 SVG','写脚本生成第 2 页 SVG','生成第 2 页和第 3 页的 SVG','第 2 页 SVG 改成 HTML']){
