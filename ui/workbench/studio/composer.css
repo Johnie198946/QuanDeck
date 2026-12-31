@@ -200,9 +200,6 @@ dialog.qds-add-source[open]{width:min(430px,93vw);padding:22px}
  .qds-start.compact .qd-fold button.qd-fold-trigger{width:32px;padding:0}
 }
 
-.qds-capture-tools .qds-inline-owner{display:inline-flex;align-items:center;flex:none;gap:6px;max-width:108px;color:var(--qr-secondary,#68635f);background:#f6f5f4;border:none;border-radius:20px;padding:8px;cursor:pointer}
-.qds-capture-tools .qds-inline-owner span{font-size:12px;line-height:1.35;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.qds-capture-tools .qds-inline-owner:hover{background:var(--qd-blue-soft);color:var(--qd-blue)}
 .qds-capture-action{display:inline-flex;align-items:stretch;flex:none;background:var(--qr-copy);color:white;border-radius:22px}
 .qds-start .qds-prompt .qds-capture-action .qr-primary-action{min-width:90px;padding-inline:15px 10px;white-space:nowrap;border-radius:22px 0 0 22px;background:transparent}
 .qds-capture-switch{position:relative;display:grid;place-items:center;width:32px;border-radius:0 22px 22px 0}

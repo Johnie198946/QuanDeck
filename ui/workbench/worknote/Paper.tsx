@@ -1,3 +1,4 @@
+import {ProjectLinkButton} from '../../../src/components/ui/ProjectLinkButton';
 import {paragraphThreads,ParagraphThread,PaperRevision,revisionPosition} from './PaperRevision';
 import {paperLine,usePaperFormat} from './PaperFormat';
 import {textRange} from './PaperText';
@@ -86,9 +87,7 @@ function ProjectSources({owner,info,open,selectRef}:Pick<Props,'owner'|'open'|'s
      <button className="hintAct" aria-haspopup="dialog" onClick={()=>open('references')}><I n="plus"/>管理参考项目</button>
    </div>
    {owner?<div className="projectExcerpts">
-     <button className="sourceOwner" aria-haspopup="dialog" onClick={()=>open('project')}>
-       <I n="folder"/><span>{name}</span><I n="chevron-down" size={13}/>
-     </button>
+     <ProjectLinkButton prompt project={name} onClick={()=>open('project')}/>
      <small>所属项目{available.length>0?' · '+available.length+' 份可用摘录':''}</small>
      {!owner.materials.length?<p>已关联此项目，暂无其他笔记、项目说明或任务可供摘录。</p>
        :!available.length&&<p>此项目的摘录已全部选入参考。</p>}
@@ -99,7 +98,7 @@ function ProjectSources({owner,info,open,selectRef}:Pick<Props,'owner'|'open'|'s
      {expanded&&available.slice(limit).map(item=>excerpt(item))}
    </div>:<>
      {info.owner&&<p>所属项目暂不可用，请重新选择。</p>}
-     <button className="hintAct" aria-haspopup="dialog" onClick={()=>open('project')}><I n="folder"/>{info.owner?'重新选择项目':'关联项目'}</button>
+     <ProjectLinkButton className="hintAct" prompt missing={!!info.owner} onClick={()=>open('project')}/>
    </>}
    {!!refs.length&&<><h3>已选参考摘录</h3>{refs.map(item=>excerpt(item,true))}</>}
  </>;

@@ -8,12 +8,15 @@ import type {TripDay} from '../../../src/data/tripPlan';
 import {PlaceCover} from './Pictures';
 import {Favorite} from './PlaceFavorite';
 import {message,useStudio} from './context';
+import {useTripLanding} from '../tripRowMotion';
 
 const format='application/x-quandeck-trip-favorite';
 
 export function useFavoriteDrops(){
   const {note,selectDay,foldDay,notify,tripChange}=useStudio();
   const drag=useRef<{key:string;token:string;revision:number;brief:number}|undefined>(undefined);
+  const root=useRef<HTMLDivElement>(null);
+  const landed=useTripLanding();
   const writing=useRef(false);
   const [over,highlight]=useState<number>();
   const [moving,mark]=useState('');
@@ -28,7 +31,11 @@ export function useFavoriteDrops(){
       const row=day.items.find(t=>t.journey?.mode==='visit'&&t.journey.placeKey===key)!;
       foldDay('schedule/'+day.id,false);selectDay(index);
       tripChange(row.title+' · 第 '+(index+1)+' 天 '+row.visitTime!.start);
-      requestAnimationFrame(()=>document.getElementById('qds-agenda-'+day.id)?.scrollIntoView({block:'nearest'}));
+      requestAnimationFrame(()=>{
+        const section=root.current?.querySelector('#qds-agenda-'+CSS.escape(day.id));
+        section?.scrollIntoView({block:'nearest'});
+        landed(section?.querySelector('[data-stop="'+CSS.escape(row.id)+'"]'));
+      });
     }catch(error){notify(message(error),true)}
     finally{writing.current=false;pending(false)}
   };
@@ -59,7 +66,7 @@ export function useFavoriteDrops(){
       void place(entry.key,index);
     },
   });
-  return {moving,saving,start,end,place,target};
+  return {root,moving,saving,start,end,place,target};
 }
 
 type Drops=ReturnType<typeof useFavoriteDrops>;

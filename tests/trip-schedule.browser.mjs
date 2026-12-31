@@ -205,10 +205,20 @@ await withIsolatedPage({viewport:{width:1440,height:836}},async page=>{
   const dragEnd=grid.getByRole('button',{name:'2026-12-10 21:00 添加事件',exact:true});
   await dragEnd.scrollIntoViewIfNeeded();
   const from=await dragStart.boundingBox(),to=await dragEnd.boundingBox();
-  await page.mouse.move(from.x+from.width/2,from.y+from.height/2);
-  await page.mouse.down();
-  await page.mouse.move(to.x+to.width/2,to.y+to.height/2,{steps:8});
-  assert.equal(await grid.locator('.qpa-cal-selection').count(),1);
+  const selection=grid.locator('.qpa-cal-selection');
+  async function dragRange(){
+    await page.mouse.move(from.x+from.width/2,from.y+from.height/2);
+    await page.mouse.down();
+    await page.mouse.move(to.x+to.width/2,to.y+to.height/2,{steps:8});
+    await selection.filter({hasText:'19:00–21:00'}).waitFor();
+  }
+  await dragRange();
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  assert.equal(await selection.count(),0);
+  assert.equal(await event.count(),0,'cancel must not turn the release into a new event');
+  assert.equal(await dragStart.isVisible(),true,'the parent calendar stays open');
+  await dragRange();
   await page.mouse.up();
   await event.getByText('2026-12-10 · 19:00 · 120 分钟',{exact:true}).waitFor();
   await event.getByRole('combobox',{name:'搜索地点或地址'}).fill('海港瞭望台');

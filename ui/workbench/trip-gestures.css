@@ -1,0 +1,70 @@
+/* Drop cues keep their hit area and remain legible with motion disabled. */
+.qds-run .qds-saved-place[data-moving] {
+  opacity:.64;
+  box-shadow:inset 0 0 0 1px var(--qd-blue-light);
+}
+/* The shared segment marker paints the selected pill underneath its button. */
+.qds-run[data-dragging] .qds-day-track[data-qd-segment-paint=fill] > [data-qd-segment-selected][data-drop] {
+  outline:2px solid var(--qd-blue-mist); outline-offset:-3px; color:var(--qr-surface);
+}
+.qds-saved-place:is(:hover,:focus-within,[data-moving]) > svg,
+.qds-where-grip:is(:hover,:focus-visible,:active) { color:var(--qd-blue); }
+.qds-where button.qds-where-grip:active { cursor:grabbing; }
+.qds-where > ol > li[data-insert] { position:relative; }
+.qds-where > ol > li[data-insert]::before {
+  content:""; position:absolute; inset-inline:5px; height:2px; border-radius:2px;
+  background:var(--qd-blue); pointer-events:none; transform-origin:left;
+}
+.qds-where [data-insert=before]::before { top:-5px; }
+.qds-where [data-insert=after]::before { bottom:-5px; }
+.qtrip-sortable > li[data-dragging] > .qtrip-card {
+  border-color:var(--qd-blue-light);
+  outline:1px dashed var(--qd-blue-light); outline-offset:-1px;
+}
+.qds-agenda-day :is(.qds-section-head > button:first-child,.qds-peek-route)[aria-expanded=true] > svg:last-child { rotate:90deg; }
+
+/* Only the printed date moves. The grid and the active range follow the
+   pointer exactly, including during a direction change or a short drag. */
+[data-trip-grid] .qpa-cal-range p { translate:var(--qd-date-pan,0px) 0; }
+[data-trip-grid] .qpa-cal-selection {
+  z-index:1;
+  background:color-mix(in srgb,var(--qd-blue-line) 75%,transparent);
+  border-color:var(--qd-blue);
+}
+[data-trip-grid] .qpa-cal-selection span {
+  display:block; position:sticky; top:0; margin-inline:auto; width:max-content; max-width:100%;
+  padding:1px 3px; border-radius:4px; background:var(--qd-blue-deep); color:var(--qr-surface);
+  font-size:10px; line-height:1.4; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap;
+}
+@container collection-calendar (max-width:570px) {
+  [data-view=week] .qpa-cal-selection span { font-size:0; }
+  [data-view=week] .qpa-cal-selection span::after { content:attr(data-duration); font-size:10px; }
+}
+
+@keyframes qd-trip-insert { from { scale:.45 1; opacity:.3; } }
+@keyframes qd-trip-reveal { from { opacity:.4; translate:0 -3px; } }
+@keyframes qd-trip-range { from { opacity:.55; } }
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-motion=reduced]) {
+    & .qds-where > ol > li[data-insert]::before { animation:qd-trip-insert var(--qd-t-state) var(--qd-arrive); }
+    & .qds-where-road span::after { transition:transform var(--qd-t-expand) var(--qd-settle); }
+    & .qds-where-road span { transition:background-color var(--qd-t-state); }
+    & :is(.qds-saved-place,.qds-where > ol > li,.qtrip-sortable > li .qtrip-row) {
+      transition:opacity var(--qd-t-press),background-color var(--qd-t-press),box-shadow var(--qd-t-state);
+    }
+    & .qds-run[data-dragging] :is(.qds-agenda-day,.qds-days-nav button) {
+      transition:background-color var(--qd-t-press),color var(--qd-t-press),box-shadow var(--qd-t-press);
+    }
+    & .qds-agenda-day :is(.qds-section-head > button:first-child,.qds-peek-route)[aria-expanded] > svg:last-child {
+      transition:rotate var(--qd-t-expand) var(--qd-arrive);
+    }
+    & .qds-guide-day .qds-slot button[aria-expanded] svg { transition:transform var(--qd-t-expand) var(--qd-arrive); }
+    & .qds-dates-grid .qds-column { transition:border-color var(--qd-t-state),box-shadow var(--qd-t-state); }
+    & .qds-dates-grid .qds-column[data-current] { box-shadow:0 0 0 2px var(--qd-blue-soft); }
+    & :is(.qds-where-order,.qds-slot-more,.qtrip-sortable .qtrip-detail,.qds-plan-editor .qds-impact,[data-trip-grid] .qpa-cal-receipt) {
+      animation:qd-trip-reveal var(--qd-t-state) var(--qd-arrive);
+    }
+    & [data-trip-grid] .qpa-cal-selection { animation:qd-trip-range var(--qd-t-press) ease-out; }
+    & [data-trip-grid] .qpa-cal-slots button > * { transition:opacity var(--qd-t-press); }
+  }
+}

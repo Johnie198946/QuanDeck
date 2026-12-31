@@ -1,3 +1,4 @@
+import {ProjectLinkButton} from '../../../src/components/ui/ProjectLinkButton';
 import {LivePlaces} from './GooglePlaces';
 import {placeIcon} from '../../../src/data/maps/placeSymbol';
 import {ChatAgentScope,useStudioRecipient} from '../../../src/components/chat/ChatAgent';
@@ -75,6 +76,7 @@ import './trip-choices.css';
 import './stop-edit.css';
 import './trip-postcards.css';
 import './day-journal.css';
+import './travel-motion.css';
 
 const glyph:Record<Tab,IconName>={edition:'box',ideas:'bulb',bookings:'bed',media:'picture',body:'document',traffic:'transit',guide:'bookmark',schedule:'list-bullets',explore:'map-pin',
   saved:'star',calendar:'calendar',map:'map',inspire:'picture',sources:'link'};
@@ -107,7 +109,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   }
   const [projects,chooseProject]=useState(false);
   const owner=studio.work?.owner;
-  const project=owner?workScopePath(projectSnapshots,owner)||'重新选择项目':undefined;
+  const project=workScopePath(projectSnapshots,owner);
   const [format,formattingOpen]=useState(!travel&&(formatting.preferred||!!studio.fromExisting||formatting.hasWork));
   const following=useFollowPanel(note,format?formatting.flush:async()=>note,!!job);
   const [formatAt,locateFormat]=useState<{line:number}>();
@@ -399,7 +401,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   return <ReceiptNote.Provider value={note}><StudioContext.Provider value={tools}><LivePlaces><NoteSidebar.Provider value={side}><PageBookContext.Provider value={book}><PageDialogs/><FollowContext value={travel?undefined:following.controls}>{!travel&&following.dialog}
     {output&&<Organize kind={output.kind||'study'} note={note} text={output.text} close={()=>chooseOutput(undefined)} openNote={openNote} sent={output.sent}
       flush={format?async()=>(await formatting.flush())||note:undefined}/>}
-    <section ref={panel} className="qds-work" aria-label="一起梳理与笔记" data-focus={focus||undefined} data-folded={folded||undefined} data-compact={compact||undefined}
+    <section ref={panel} className="qds-work" data-travel={travel||undefined} aria-label="一起梳理与笔记" data-focus={focus||undefined} data-folded={folded||undefined} data-compact={compact||undefined}
       onKeyDown={e=>{
         if(e.key==='Escape'&&!document.querySelector('dialog[open],.qd-popover')){
           if(focus)expand(false);
@@ -410,9 +412,8 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
         {backLabel?<BackButton label={backLabel} onClick={back}/>:<><button className="qds-text" type="button" onClick={back}>帮你记</button>
           <Icon name="chevron-right" size={12}/></>}
         <button className="qds-name" type="button" onClick={()=>travel&&!completed?configure(note):openEdit()} title={name}>{name}<Icon name="chevron-down" size={12}/></button>
-        <button disabled={!travel&&!!job} className="qds-text qds-trip-owner" type="button" aria-haspopup="dialog"
-          aria-label={calendar?.title||'所属项目'+(project?' · '+project:'')} title={calendar?.title||project||'关联项目'} onClick={()=>chooseProject(true)}>
-          <Icon name="folder" size={14}/><span>{project||calendar?.label||'关联项目'}</span></button>
+        <ProjectLinkButton className="qds-trip-owner" project={project} calendar={calendar} missing={!!owner&&!project}
+          open={projects} disabled={!travel&&!!job} onClick={()=>chooseProject(true)}/>
         {!travel&&<FollowStatus note={note} open={following.controls.manage}/>}
         {!travel&&<PrepareTask notes={notes} disabled={!!job} flush={format?formatting.flush:async()=>note}/>}
         {!travel&&<div className="qd-impact-actions">

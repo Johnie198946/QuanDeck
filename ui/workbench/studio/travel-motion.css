@@ -1,0 +1,102 @@
+/* The tab indicator already reveals the associated panel in the direction
+   of travel. Avoid a second, vertical entrance on the same content. */
+.qds-work[data-travel] .qds-scroll > .qds-pad { animation: none; }
+.qds-work[data-travel] .qds-resize::after {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 18px) 2px;
+  background: var(--qd-blue);
+  border-radius: 5px;
+  opacity: 0;
+  pointer-events: none;
+}
+.qds-work[data-travel] .qds-resize:is(:hover,:focus-visible,:active)::after { opacity: 1; }
+.qds-work[data-travel] .qds-resize:active::before { background: var(--qd-blue-mist); }
+
+/* The form stays the actual target, including while the pointer crosses
+   child elements. A more specific card target keeps its own overlay. */
+[data-trip-drop] {
+  outline: 2px dashed var(--qd-blue);
+  outline-offset: -6px;
+  background-color: var(--qd-blue-wash);
+}
+.qds-map-find:has([data-trip-drop=map]) { box-shadow: 0 0 0 2px var(--qd-blue); }
+.qds-paper:has(.qds-ideas[data-trip-drop]) { position: relative; }
+.qds-paper:has(.qds-ideas[data-trip-drop])::after {
+  content: "松开添加地点";
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 12;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--qd-blue-deep);
+  color: var(--qr-surface);
+  box-shadow: var(--qds-shadow);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion=reduced]) {
+    & .qds-work[data-travel] {
+      & .qds-resize::after {
+        transition: opacity var(--qd-t-press), scale var(--qd-t-expand) var(--qd-settle);
+        scale: 1 .4;
+      }
+      & .qds-resize:is(:hover,:focus-visible)::after { scale: 1; }
+      & .qds-resize:active::after { scale: 1 1.45; }
+      & .qds-quick-tools { transition: opacity var(--qd-t-state); }
+      & .qds-compose { transition: border-color var(--qd-t-press), box-shadow var(--qd-t-state); }
+      & .qds-menu > .qds-text[aria-expanded] > svg:last-child {
+        transition: rotate var(--qd-t-expand) var(--qd-arrive);
+      }
+      & .qds-menu > .qds-text[aria-expanded=true] > svg:last-child { rotate: 180deg; }
+      & :is(.qds-compose .qds-citation,.qds-compose .qds-quote,.qds-trip-comments .qn-work-annotation,
+          .qds-quote-btn,.qds-material-notice,.qds-filters input[type=search],.qds-reconnect) {
+        animation: qds-reveal-action var(--qd-t-state) var(--qd-arrive);
+      }
+      & :is(.qds-original-open,.qds-booking a,.qds-media-link,.editionTools button,.qds-tile .qds-add,.qds-pick,
+          .qds-leg-option,.qds-summary-link,.qds-more,.qds-trip-start .qr-primary-action) > :is(svg,.qds-guide-cover,.qds-material-glyph) {
+        transition: translate var(--qd-t-state) var(--qd-arrive), rotate var(--qd-t-expand) var(--qd-settle),
+          scale var(--qd-t-expand) var(--qd-settle);
+      }
+      & .qds-original-open:is(:hover,:focus-visible) > :is(.qds-material-glyph,.qds-guide-cover) {
+        rotate: -4deg; translate: 0 -2px;
+      }
+      & :is(.qds-leg-option,.qds-summary-link,.qds-pick,.qds-trip-start .qr-primary-action):enabled:is(:hover,:focus-visible) > svg:last-child {
+        translate: 2px 0;
+      }
+      & :is(.qds-booking a,.qds-media-link):is(:hover,:focus-visible) > svg:last-child { translate: 1px -1px; }
+      & :is(.qds-tile .qds-add,.editionTools button,.qds-more):enabled:is(:hover,:focus-visible) > svg {
+        translate: 0 -1px; scale: 1.12;
+      }
+      & .qds-booking button[aria-pressed=true] > svg path {
+        stroke-dasharray: 24;
+        animation: qds-check-mark var(--qd-t-expand) var(--qd-arrive);
+      }
+    }
+    & :is(.qds-trip-fields,.qds-day-estimate,.qds-guide-preview,.qds-import-choices) {
+      animation: qds-reveal-action var(--qd-t-state) var(--qd-arrive);
+    }
+    & .qds-import-choices button > svg { transition: rotate var(--qd-t-expand) var(--qd-settle); }
+    & .qds-import-choices button[aria-pressed=false] > svg { rotate: 90deg; }
+    & [data-trip-drop] {
+      animation: qds-receive var(--qd-t-expand) var(--qd-arrive);
+    }
+    & .qds-paper:has(.qds-ideas[data-trip-drop])::after,
+    & :is(.qds-tile,.qds-suggestion)[data-drop]::after {
+      animation: qds-reveal-action var(--qd-t-state) var(--qd-arrive);
+    }
+  }
+}
+@keyframes qds-reveal-action {
+  from { opacity: .3; translate: 0 -4px; }
+}
+@keyframes qds-check-mark {
+  from { stroke-dashoffset: 24; }
+}
+@keyframes qds-receive {
+  from { outline-offset: -12px; outline-color: transparent; }
+}

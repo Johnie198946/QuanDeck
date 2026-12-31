@@ -185,7 +185,6 @@
   .qd-writing.qd-writing .top:has(.qd-production) {
     column-gap:1px;padding-inline:3px;
     &>.icon {width:26px}
-    &>.breadcrumb {min-width:32px;flex-basis:36px;padding-inline:3px}
     &>.qnc-arrange {padding-inline:3px;gap:2px}
   }
 }

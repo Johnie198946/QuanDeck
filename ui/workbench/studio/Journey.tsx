@@ -1,3 +1,4 @@
+import {useSurfaceChange} from '../../../src/components/ui/surfaceMotion';
 import {VisitRoute} from './VisitRoute';
 import {StopNote} from './StopNote';
 import {arrivalLabel} from '../../../src/data/travelTime';
@@ -190,6 +191,7 @@ export function Transit(){
   const {legs,current}=travelConnections(plan?.days||[],day,legId);
   const first=current?.item;
   const [view,show]=useState<'query'|'day'|'list'>(plan?'day':'query');
+  const connections=useSurfaceChange<HTMLDivElement>(['day','list','query'].indexOf(view),'step');
   const heading=useRef<HTMLDivElement>(null);
   const change=(v:typeof view,id?:string)=>{
     if(id)chooseRoute(id);
@@ -253,6 +255,7 @@ export function Transit(){
       </div>
     </div>
     <ChangedDates/>
+    <div ref={connections}>
     {plan&&view==='day'?<TransportBoard legs={legs} lookup={id=>change('query',id)} newRide={add}/>:
       plan&&view==='list'?<TransportList legs={legs} detail={id=>change('day',id)}/>:<>
     <div className="qds-section-head"><h3>查路线与时刻</h3><label className="qds-action"><Icon name="picture" size={14}/>读时刻表<input type="file"
@@ -301,5 +304,6 @@ export function Transit(){
     </details>}
     {!legs.length&&<button className="qds-action" type="button" onClick={()=>go('schedule')}>去安排行程</button>}
     </>}
+    </div>
   </section>;
 }

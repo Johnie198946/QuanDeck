@@ -1,3 +1,4 @@
+import {useSurfaceChange} from '../../../src/components/ui/surfaceMotion';
 import {useState} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {newRide,newTripItem} from '../../../src/data/tripPlan';
@@ -124,6 +125,7 @@ export function Bookings({memory}:{memory:BookingView}){
     (hasStudioFlights(t.result.shape)||t.result.shape.places.length));
   const [service,setService]=useState<Service>(()=>memory.service??(last?.result&&hasStudioFlights(last.result.shape)?'transport':
     batch.map(p=>placeService(p,plan)).find(Boolean)??'transport'));
+  const results=useSurfaceChange<HTMLDivElement>(sections.indexOf(service),'step');
   const [slot,pick]=useState(memory.slot);
   const [working,save]=useState(false);
   const [limit,more]=useState(3);
@@ -164,6 +166,7 @@ export function Bookings({memory}:{memory:BookingView}){
         <Icon name="plus" size={14}/>登记{serviceNames[service]}</button>
     </div>
     <p className="qds-meta qds-book-tip">在外部平台预订后，标记「已订」即可保留行程时段。</p>
+    <div ref={results}>
     {service==='transport'?<Transport rows={rows} memory={memory}/>:<>
       <div className="qds-heading"><h3>{serviceNames[service]}推荐</h3>
         {!!choices.length&&<button type="button" className="qds-text" onClick={()=>mapPlaces(choices)}><Icon name="map" size={14}/>在地图上看</button>}
@@ -190,6 +193,7 @@ export function Bookings({memory}:{memory:BookingView}){
       {choices.length>limit&&<button type="button" className="qds-action qds-more" onClick={()=>more(limit+6)}>更多选择 · {choices.length-limit}</button>}
     </>}
     {!!selected.length&&<><div className="qds-heading"><h3>已选 · 待预订</h3></div>{selected.map(chosen)}</>}
+    </div>
     {!!booked.length&&<><div className="qds-heading"><h3>已订 · {booked.length}</h3></div>{booked.map(chosen)}</>}
   </section>;
 }

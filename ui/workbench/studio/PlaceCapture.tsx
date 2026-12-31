@@ -1,3 +1,4 @@
+import {travelDropCue} from './travelDrop';
 import {placeIcon} from '../../../src/data/maps/placeSymbol';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,type RefObject,type DragEvent} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
@@ -253,7 +254,7 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
       <a href={link?.url} target="_blank" rel="noreferrer">打开原图 ↗</a>
     </div>
   </form>;
-  return <form className="qds-place-capture" data-card={card||undefined} aria-label="地点资料" ref={formRef}
+  return <form className="qds-place-capture" data-card={card||undefined} aria-label="地点资料" ref={formRef} {...travelDropCue('pictures')}
     onClickCapture={e=>{if(e.target instanceof Element&&e.target.closest('button'))focusField(undefined)}}
     onPaste={e=>{
       const items=droppedPictures(e.clipboardData.files);

@@ -50,17 +50,11 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--ink)}
 .crumb{padding-inline:7px}
 .crumb svg{display:none}
 .top:has(.received){flex-wrap:wrap}
-.top .breadcrumb{min-width:80px;max-width:min(31vw,412px);flex:0 1 auto;gap:7px;font-weight:595}
 @container qds (max-width:990px){
- .top .breadcrumb{max-width:20cqw}
  .top>.slim,.top .qd-impact-trigger{gap:4px;padding-inline:6px}
- .top:has(.qd-production) .breadcrumb{max-width:20cqw}
 }
 @container qds (max-width:950px){
- .top>.breadcrumb .ownerGroup{display:none}
  .top .qd-production .stageMenu>button{gap:6px}
- .top>.breadcrumb{padding-inline:5px}
- .top:has(.qd-production)>.breadcrumb{max-width:19cqw}
  .top:has(.qd-production)>svg{display:none}
  .top .qd-production{gap:4px}
  .top .qd-production>button,.top .stageMenu>button{padding-inline:7px}
@@ -71,12 +65,10 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--ink)}
  .top .qd-production{order:2;margin-left:auto}
 }
 @container qds (max-width:600px){
- .top>.breadcrumb,.top:has(.qd-production)>.breadcrumb{max-width:27cqw}
  .top>.icon{width:28px}
  .top>.slim,.top:not(:has(.qd-production))>.qd-impact-slot,.top>.received{order:2}
 }
 @container qds (max-width:412px){
- .top:has(.qd-production)>.breadcrumb{flex:1 1 46px;max-width:23cqw}
  .top>.crumb{width:28px;padding:0}
  .top>.crumb svg{display:block}
  .top>.crumb span{display:none}
@@ -98,8 +90,7 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--ink)}
 .headingChoices button{font-size:12px;padding-inline:0;font-variant-numeric:tabular-nums}
 .headingChoices button[aria-pressed=true]{background:var(--blush);color:var(--brand);font-weight:650}
 
-.breadcrumb span,.clipText span{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-.breadcrumb svg{color:var(--muted)}
+.clipText span{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .bar{height:var(--bar);flex-shrink:0;border-bottom:1px solid var(--line);background:#fff;gap:6px;padding-inline:clamp(14px,1.5vw,24px)}
 .panelTitle{display:flex;align-items:center;gap:8px;font-size:14.5px}
 .panelTitle svg{color:var(--brand)}
@@ -368,7 +359,7 @@ tr:hover td:not(:focus-within){background:#fcfbf9}
 .sources h1{font-size:27px}
 .sources h3{font-size:17px;margin:26px 0 13px}
 .sources>p,.projectExcerpts>p{color:var(--muted)}
-.sourceOwner{max-width:100%;margin-left:-8px;padding-inline:8px;font-weight:600;white-space:normal;text-align:left;overflow-wrap:anywhere}
+.projectExcerpts>button.qd-project-link{max-width:100%}
 .projectExcerpts>small{display:inline-block;margin:0 0 5px 6px}
 .projectExcerpts>p{margin-top:5px}
 .projectExcerpts>button[aria-expanded=true] svg{transform:rotate(180deg)}
@@ -608,7 +599,6 @@ dialog>.modalBody{display:block;width:100%;overflow:auto;min-height:0;padding:20
  &{--top:49px;--bar:45px}
 .dock,.resizer{display:none}
  .top{padding-block:6px;flex-wrap:wrap}
- .top .breadcrumb{max-width:38vw;min-width:46px;gap:4px;padding-inline:5px}
  .top>.icon{width:30px}
  .top:has(.qd-production) .qd-production{flex-basis:100%;order:2;margin-top:3px;padding:4px 0 0}
  .top>.slim{padding-inline:6px}
@@ -628,8 +618,8 @@ dialog>.modalBody{display:block;width:100%;overflow:auto;min-height:0;padding:20
  .toast{width:max-content;bottom:13px;max-width:90%;font-size:12.5px}
 }
 @media(max-width:490px){
- .breadcrumb svg,.top>svg{display:none}
-.crumb,.breadcrumb{padding-inline:6px}
+ .top>svg{display:none}
+.crumb{padding-inline:6px}
 .top .crumb{color:var(--brand)}
  dialog,dialog.wide{border-radius:18px;width:calc(100% - 18px);max-height:94dvh}
  dialog>header{padding:10px 10px 10px 15px}
@@ -794,14 +784,12 @@ dialog>footer button{font-size:12px;padding-inline:7px}
 .warn{color:var(--qd-violet);font-size:13px}
 .tools button.makeCard svg{color:currentColor}
 @media(max-width:540px){
- .top .breadcrumb{max-width:30vw}
  .top>.slim>svg{display:none}
  .top .received,.top>.slim,.top .qd-impact-trigger{padding-inline:5px;font-size:12px}
  .top:has(.qd-production) .stageMenu>button{padding-inline:6px}
 }
 @media(max-width:375px){
  .top .slim{gap:3px}
- .top .breadcrumb{max-width:79px}
 }
 
 

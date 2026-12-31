@@ -8,7 +8,7 @@ await withIsolatedPage({viewport:{width:1200,height:840}},async page=>{
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==','base64')}));
   await page.goto(app,{timeout:60000});
   const nav=page.getByRole('navigation',{name:'主导航'});
-  await nav.waitFor();
+  await nav.waitFor({timeout:60000});
   const name='海岸线旅行';
   await page.evaluate(async({name,photo})=>{
     const {localDataSource:api}=await import('/src/data/repository.ts');
@@ -23,6 +23,7 @@ await withIsolatedPage({viewport:{width:1200,height:840}},async page=>{
   },{name,photo});
   await page.reload({timeout:60000});
   async function openGuide() {
+    await nav.waitFor({timeout:60000});
     await nav.getByRole('button',{name:'帮你管',exact:true}).click();
     await page.getByRole('button',{name:'打开项目：'+name,exact:true}).click();
     await page.getByRole('button',{name:'行程攻略',exact:true}).click();
@@ -39,21 +40,29 @@ await withIsolatedPage({viewport:{width:1200,height:840}},async page=>{
   assert.equal(await planner.locator('.qtrip-place-chip').count(),3);
   await end.scrollIntoViewIfNeeded();
   await page.evaluate(()=>{
-    window.swapAnimations=0;
+    window.rowAnimations=[];
     const animate=Element.prototype.animate;
     Element.prototype.animate=function(...args) {
-      if(this.matches('li[data-trip-row]'))window.swapAnimations++;
-      return animate.apply(this,args);
+      const run=animate.apply(this,args);
+      if(this.matches('li[data-trip-row],li[data-trip-row] > .qtrip-card'))window.rowAnimations.push(run);
+      return run;
     };
   });
   const box=await end.boundingBox();
   await first.dragTo(end,{targetPosition:{x:40,y:box.height-5}});
   await planner.getByText('顺序已保存',{exact:true}).waitFor();
   assert.deepEqual(await titles.allTextContents(),['水族馆','灯塔','海滨公园']);
-  assert.ok(await page.evaluate(()=>window.swapAnimations>0),'neighbouring cards animate into their slots');
+  assert.ok(await page.evaluate(()=>window.rowAnimations.some(run=>run.id==='qd-trip-reorder')),'neighbouring cards animate into their slots');
+  assert.ok(await first.evaluate(button=>window.rowAnimations.some(run=>
+    run.id==='qd-trip-landing'&&run.effect?.target===button.closest('.qtrip-card'))),'only the saved card is marked');
+  await page.emulateMedia({reducedMotion:'reduce'});
   await first.focus();
+  await page.evaluate(()=>window.rowAnimations=[]);
   await first.press('Alt+ArrowUp');
   await page.waitForFunction(()=>document.querySelectorAll('.qtrip-row-copy > strong')[1]?.textContent==='海滨公园');
+  await planner.getByText('顺序已保存',{exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>window.rowAnimations.filter(run=>run.id.startsWith('qd-trip-')).length),0);
+  await page.emulateMedia({reducedMotion:'no-preference'});
   await first.dblclick();
   const detail=planner.getByRole('textbox',{name:'详情',exact:true});
   await detail.locator('strong').getByText('游览重点',{exact:true}).waitFor();

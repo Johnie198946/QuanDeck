@@ -5,7 +5,9 @@ import type {VisitCategory} from '../../src/data/tripPlan';
 import type {AgendaEntry} from '../../src/data/agendaSchedule';
 import {dateInZone,timeInZone,nextDate} from '../../src/data/timeline';
 import {scheduleDate} from '../../src/data/scheduleOccurrence';
+import {useSurfaceChange} from '../../src/components/ui/surfaceMotion';
 import './collection-calendar.css';
+import './trip-gestures.css';
 export type CalendarEntry=Pick<AgendaEntry,'key'|'title'|'at'|'end'|'dayEnd'|'done'|'calendarEvent'> & {category?:VisitCategory;icon?:IconName};
 
 const weekdays=['周日','周一','周二','周三','周四','周五','周六'];
@@ -35,7 +37,8 @@ function eventKind(entry: CalendarEntry) {
   return entry.calendarEvent ? 'event' : 'task';
 }
 
-const hourLabel=(hour:number)=>String(hour).padStart(2,'0')+':00';
+const minuteLabel=(minutes:number)=>String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
+const hourLabel=(hour:number)=>minuteLabel(hour*60);
 const dateObject=(day:string)=>new Date(day+'T00:00:00Z');
 function hourOf(at:number,zone:string){
   const [hours,minutes]=timeInZone(at,zone).split(':').map(Number);
@@ -94,12 +97,17 @@ export function CalendarGrid({zone,rows,day,setDay,label,onSlot,onPick,available
     if(end===drag.start)return;
     return {date:drag.date,start:Math.min(end,drag.start),end:Math.max(end,drag.start)};
   }
+  function cancelRange(){
+    gesture.current=undefined;
+    setSelection(undefined);
+  }
   function finishRange(event:PointerEvent<HTMLButtonElement>) {
+    if(gesture.current?.pointer!==event.pointerId)return;
     const range=readRange(event);
-    gesture.current=undefined;setSelection(undefined);
+    cancelRange();
     if(!range)return;
     suppressClick.current=true;
-    onSlot({date:range.date,start:String(Math.floor(range.start/60)).padStart(2,'0')+':'+String(range.start%60).padStart(2,'0'),
+    onSlot({date:range.date,start:minuteLabel(range.start),
       duration:range.end-range.start});
   }
   const canSchedule=(date:string)=>!available || date>=available.first && date<=available.last;
@@ -114,6 +122,7 @@ export function CalendarGrid({zone,rows,day,setDay,label,onSlot,onPick,available
     : (first.slice(0,4)===last.slice(0,4)?monthDayFormat:dateFormat).format(dateObject(last));
   const range=view==='month'?monthFormat.format(dateObject(day)):view==='day'?dateFormat.format(dateObject(day)):
     dateFormat.format(dateObject(first))+' – '+rangeEnd;
+  const heading=useSurfaceChange<HTMLParagraphElement>(selectRange?(view==='month'?monthStart:first)+view:'','week');
   const columns={gridTemplateColumns:'var(--cal-time-width) repeat('+days.length+', minmax(0, 1fr))'};
   function step(direction:number) {
     setDay(view==='month'?changeMonth(day,direction):nextDate(day,direction*(view==='week'?7:1)));
@@ -125,7 +134,7 @@ export function CalendarGrid({zone,rows,day,setDay,label,onSlot,onPick,available
   },[view,detailed]);
   const EventTag=onPick?'button':'article';
   const DayTag=onPick?'button':'span';
-  return <section className="qpa-collection-calendar" aria-label={label}>
+  return <section className="qpa-collection-calendar" data-trip-grid={selectRange||undefined} aria-label={label}>
     <div className="qpa-cal-toolbar">
       <h3><Icon name="calendar" size={16}/>日历</h3>
       {detailed && <div className="qpa-cal-legend" aria-label="行程分类">
@@ -139,7 +148,7 @@ export function CalendarGrid({zone,rows,day,setDay,label,onSlot,onPick,available
       </div>
     </div>
     <div className="qpa-cal-range">
-      <p>{range}</p>
+      <p ref={heading}>{range}</p>
       {day!==today && <button type="button" className="qpa-cal-today" onClick={()=>setDay(today)}>今天</button>}
       <button type="button" className="qpa-cal-add" aria-label="添加事件" title="添加事件" disabled={!canSchedule(day)} onClick={()=>onSlot({date:day,start:'09:00'})}><Icon name="plus" size={16}/></button>
       <button type="button" aria-label={view==='week'?'上一周':view==='month'?'上一月':'前一天'} onClick={()=>step(-1)}><Icon name="chevron-left" size={18}/></button>
@@ -178,13 +187,24 @@ export function CalendarGrid({zone,rows,day,setDay,label,onSlot,onPick,available
               <div className="qpa-cal-slots" data-select-range={selectRange||undefined}>{hours.map(hour=><button type="button" tabIndex={-1} key={hour}
                 aria-label={date+' '+hourLabel(hour)+' 添加事件'} disabled={!canSchedule(date)}
                 onPointerDown={event=>beginRange(event,date,hour)}
-                onPointerMove={event=>{if(gesture.current?.pointer===event.pointerId)setSelection(readRange(event));}}
-                onPointerUp={finishRange} onLostPointerCapture={()=>{gesture.current=undefined;setSelection(undefined);}}
+                onPointerMove={event=>{
+                  if(gesture.current?.pointer!==event.pointerId)return;
+                  const next=readRange(event);
+                  setSelection(prev=>prev?.start===next?.start&&prev?.end===next?.end?prev:next);
+                }}
+                onKeyDown={event=>{
+                  if(event.key!=='Escape'||!gesture.current)return;
+                  event.preventDefault();event.stopPropagation();
+                  suppressClick.current=true;cancelRange();
+                }}
+                onPointerUp={finishRange} onLostPointerCapture={cancelRange} onPointerCancel={cancelRange}
                 onClick={event=>{if(event.detail && suppressClick.current){suppressClick.current=false;return;}onSlot({date,start:hourLabel(hour)});}}>
                 <Icon name="plus" size={13}/><span>{hourLabel(hour)}</span>
               </button>)}</div>
               {selection?.date===date && <div aria-hidden="true" className="qpa-cal-selection"
-                style={{top:(selection.start/14.4)+'%',height:((selection.end-selection.start)/14.4)+'%'}}/>}
+                style={{top:(selection.start/14.4)+'%',height:((selection.end-selection.start)/14.4)+'%'}}>
+                <span data-duration={(selection.end-selection.start)+'′'}>{minuteLabel(selection.start)}–{minuteLabel(selection.end)}</span>
+              </div>}
               {visibleEvents(rows,date,zone,detailed ? 16 : 32).map(({entry,start,end,lane,lanes})=>
               <EventTag type={onPick?'button':undefined} onClick={onPick?()=>onPick(entry):undefined} key={entry.key} className="qpa-cal-event" data-compact={selectRange && end-start<=(detailed ? 32 : 52) || undefined} data-done={entry.done||undefined} data-kind={eventKind(entry)}
                 title={[entry.category && visitLabels[entry.category],entry.title,entry.calendarEvent?.address].filter(Boolean).join(' · ')} style={{top:(start/14.4)+'%',height:((end-start)/14.4)+'%',left:(lane/lanes*100)+'%',width:'calc('+(100/lanes)+'% - 3px)'}}>

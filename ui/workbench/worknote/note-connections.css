@@ -31,9 +31,7 @@
 .qnc-task-notes button:hover {background:var(--qr-hover);color:var(--qr-ink)}
 .qnc-task-notes span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .qnc-task-notes svg {flex:none}
-.qds-work .qds-header:has(.qnc-arrange) .qds-trip-owner span {display:block;max-width:min(16vw,190px)}
 .qds-work .qds-header:has(.qnc-arrange) .qds-text {white-space:nowrap}
-.qds-work .qds-header:has(.qnc-arrange) .qds-trip-owner {padding:0 10px}
 @container qds (max-width:970px){
   .qds-work .qds-header:has(.qnc-arrange) .qds-state {display:none}
   .qds-work .qds-header:has(.qnc-arrange) .qds-name {flex:1}
@@ -42,7 +40,6 @@
   .qds-work.qds-work .qds-header:has(.qnc-arrange) {
     height:auto;min-height:48px;flex-wrap:wrap;padding:5px 9px;gap:2px 4px
   }
-  .qds-work .qds-header:has(.qnc-arrange) .qds-trip-owner span {max-width:22vw}
   .qds-work .qds-header:has(.qnc-arrange) .qds-name {min-width:clamp(34px,14cqw,130px);max-width:40vw}
   .qds-work .qds-header:has(.qnc-arrange) :is(.qnc-arrange,.qd-impact-slot,.qf-badge) {order:2}
 }
@@ -53,6 +50,5 @@
   .qds-work .qds-header:has(.qnc-arrange) .qds-text {font-size:13px;gap:4px}
 }
 @container qds (max-width:365px){
-  .qds-work.qds-work .qds-header:has(.qnc-arrange) .qds-text:not(.qds-trip-owner) svg {display:none}
-  .qds-work .qds-header:has(.qnc-arrange) .qds-trip-owner {padding:0 5px}
+  .qds-work.qds-work .qds-header:has(.qnc-arrange) .qds-text svg {display:none}
 }

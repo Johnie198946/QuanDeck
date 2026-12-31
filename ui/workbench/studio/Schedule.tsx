@@ -32,6 +32,7 @@ import {ContinueRoute,SuggestRoute} from './SuggestRoute';
 import {TravelStrip} from './TravelStrip';
 import {TripFinder} from './TripFinder';
 import {ScheduleFavorites,useFavoriteDrops,type DayTarget} from './ScheduleFavorites';
+import '../trip-gestures.css';
 
 export const week=(iso:string)=>iso?'周'+'日一二三四五六'[new Date(iso+'T12:00:00Z').getUTCDay()]:'';
 export const dateLabel=(iso:string,i:number)=>iso?Number(iso.slice(5,7))+' 月 '+Number(iso.slice(8))+' 日':'第 '+(i+1)+' 天';
@@ -70,14 +71,14 @@ export function Calendar(){
   const cards=new Map(places.map(p=>[p.key,p]));
   const days=useAgendaDays();
   const grid=useRef<HTMLDivElement>(null),initial=useRef(day);
-  function jump(i:number){
+  function jump(i:number,manual=false){
     const column=grid.current?.children[i] as HTMLElement|undefined;
     const box=column?.closest('.qds-scroll');
     if(box&&column){
       // Stay within this pane; don't scroll the chat or the parent note.
       const bar=grid.current?.parentElement?.querySelector('.qds-days-nav');
       const offset=column.getBoundingClientRect().top-box.getBoundingClientRect().top;
-      box.scrollTop+=offset-(bar?.clientHeight||0)-6;
+      box.scrollBy({top:offset-(bar?.clientHeight||0)-6,behavior:manual&&!effectsReduced()?'smooth':'instant'});
     }
   }
   useLayoutEffect(()=>{
@@ -92,7 +93,7 @@ export function Calendar(){
     <ChangedDates/>
     {days.length>3&&<div className="qds-pills qds-days-nav" role="group" aria-label="选择日历日期">
       <TravelDates active={day}>{days.map((d,i)=><button type="button" key={d.id} aria-pressed={day===i}
-        title={d.title} onClick={()=>{selectDay(i);jump(i)}}>{compactDate(travelDay(start,i),i)}</button>)}</TravelDates>
+        title={d.title} onClick={()=>{selectDay(i);jump(i,true)}}>{compactDate(travelDay(start,i),i)}</button>)}</TravelDates>
     </div>}
     <div className="qds-dates-grid" ref={grid}>{days.map((d,i)=>{
       const iso=travelDay(start,i),label=dateLabel(iso,i);
@@ -190,7 +191,7 @@ function AgendaDay({d,i,reading,target}:{d:TripDay;i:number;reading:boolean;targ
     data-empty={!reading&&!d.items.length||undefined}
     {...target?.(i)} aria-label={reading?undefined:'第 '+(i+1)+' 天行程'}>
     <div className="qds-section-head">
-      <button type="button" aria-expanded={!closed} aria-label={(closed?'展开 ':'折叠 ')+date} onClick={()=>foldDay(key,!closed)}><b>{reading?date:'第 '+(i+1)+' 天'}</b><small>{!reading&&iso&&date+' '}{week(iso)}</small><Icon name={closed?'chevron-right':'chevron-down'} size={14}/></button>
+      <button type="button" aria-expanded={!closed} aria-label={(closed?'展开 ':'折叠 ')+date} onClick={()=>foldDay(key,!closed)}><b>{reading?date:'第 '+(i+1)+' 天'}</b><small>{!reading&&iso&&date+' '}{week(iso)}</small><Icon name="chevron-right" size={14}/></button>
       <span title={d.title}>{reading||d.items.map(t=>t.title).join(' → ')!==d.title?daySubject(d.title,iso):''}</span>
       {reading?<button type="button" className="qds-icon" aria-label={'调整 '+date+' 行程'} onClick={()=>{selectDay(i);go('schedule')}}><Icon name="pencil" size={14}/></button>:
         <button type="button" className="qds-icon" aria-label={'添加安排 · 第 '+(i+1)+' 天'} onClick={()=>arrange(newTripItem(),i)}><Icon name="plus" size={15}/></button>}
@@ -202,7 +203,7 @@ function AgendaDay({d,i,reading,target}:{d:TripDay;i:number;reading:boolean;targ
       {!!d.items.length&&<DayMap day={d} index={i} embedded/>}
     </div>:<>{content}
       {!!d.items.length&&<><button type="button" className="qds-text qds-peek-route" onClick={()=>toggle(!map)} aria-expanded={map}>
-        <Icon name="map" size={14}/>当天路线 <Icon name={map?'chevron-down':'chevron-right'} size={12}/>
+        <Icon name="map" size={14}/>当天路线 <Icon name="chevron-right" size={12}/>
       </button>{map&&<DayMap day={d} index={i}/>}</>}
     </>)}
   </section>;
@@ -287,7 +288,7 @@ export function Schedule(){
     <TripFinder/>
     <VenueReview/>
     <RouteReview/>
-    <div className="qds-run" data-vacant={!count||undefined} data-dragging={!!drop.moving||undefined}>
+    <div className="qds-run" ref={drop.root} data-vacant={!count||undefined} data-dragging={!!drop.moving||undefined}>
       <ScheduleFavorites days={days} drop={drop}/>
       <div><TravelStrip/>
         <AgendaDays rows={days} target={drop.target}/>

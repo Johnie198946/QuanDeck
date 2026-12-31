@@ -41,10 +41,6 @@
 .qds-atlas .qd-public-trip .qr-map-unavailable~.qr-map-source{max-width:calc(54% - 16px)}
 .qds-map-disclosure svg{flex:none;color:var(--qr-muted)}
 .qds-map-disclosure[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
-@media(prefers-reduced-motion:no-preference){
-  html:not([data-motion="reduced"]) .qds-map-disclosure svg:last-child{transition:transform .16s var(--qr-in)}
-  html:not([data-motion="reduced"]) .qds-map-find:has(.qds-map-disclosure)>.qds-map-options{animation:qds-map-search-open .16s var(--qr-in)}
-}
 .qds-map-options>button{padding:10px 14px}.qds-map-options>div[data-active],.qds-map-options>div:hover{background:var(--qr-hover)}
 .qds-map-option{display:flex;align-items:center;gap:11px;min-width:0;flex:1;text-align:left}
 .qds-map-option>span:first-child{border-radius:50%;background:var(--qr-copy);color:var(--qr-surface);width:22px;height:22px;line-height:22px;text-align:center;font-size:12px;flex:none}
@@ -138,10 +134,38 @@
  .qds-work .qds-map-find>form button.qds-search-trigger{padding-inline:5px;gap:4px}
  .qds-work .qds-map-find>form .qds-create-place{padding-inline:8px}
 }
+/* A scaled link would become the containing block for the absolute cover.
+   Keep the map's collision boxes and the date indicator's targets stationary. */
+.qds-work .qds-atlas :is(.qds-card-link,.qds-position,.qds-day-track button):active:enabled{scale:none}
 @media(prefers-reduced-motion:no-preference){
-  html:not([data-motion="reduced"]) .qds-map-find:not([data-minimized])>form{animation:qds-map-search-open .18s var(--qr-in)}
+  html:not([data-motion=reduced]) .qds-atlas{
+    .qds-map-disclosure svg:last-child{transition:transform .16s var(--qr-in)}
+    .qds-map-find:not([data-minimized])>form{animation:qds-map-search-open .18s var(--qr-in)}
+    .qds-map-options:not([data-creating]),.qds-map-refine,.qds-unknown[open]>div{animation:qds-map-unfold .18s var(--qr-in)}
+    .qds-map-options>div:has(>.qds-map-option){transition:background-color .14s ease}
+    .qds-unmapped li{transition:border-color .16s ease}
+    .qds-map-card{transition:opacity .18s var(--qr-in);@starting-style{opacity:.56}}
+    .qds-card-link>span:first-child,.qds-position>svg{transition:scale .2s var(--qd-settle)}
+    .qds-card-link:active>span:first-child{scale:.96}
+    .qds-position:is(:hover,:focus-visible):enabled>svg{scale:1.12}
+    .qds-position:active:enabled>svg{scale:.9}
+    /* Animate inside the marker so panning never interpolates a projected coordinate. */
+    .qr-map-marker[data-current=true] .qr-map-pin-face>svg,
+    .qd-outline-pin[aria-pressed=true]>svg,
+    .qds-map-refine [aria-pressed=true]>svg,
+    .qds-map-list[aria-expanded=true]>svg,
+    .qds-position:disabled>svg,
+    .qds-unmapped [aria-pressed=true]>b{animation:qds-map-pick .28s var(--qr-in)}
+    :is(.qds-map-head>.qds-btn:first-child,.qds-map-back,.qds-pager button,.qds-day-turn,.qds-open-map,.qds-walk-link)>svg{
+      transition:translate .18s var(--qr-in)}
+    :is(.qds-map-head>.qds-btn:first-child,.qds-map-back,.qds-pager button:first-child,.qds-day-turn:first-child):enabled:is(:hover,:focus-visible)>svg{translate:-2px 0}
+    :is(.qds-pager button:last-child,.qds-day-turn:last-child,.qds-walk-link):enabled:is(:hover,:focus-visible)>svg{translate:2px 0}
+    .qds-open-map:is(:hover,:focus-visible)>svg{translate:1px -1px}
+  }
 }
-@keyframes qds-map-search-open{from{transform:translateX(-5px);opacity:.45}to{transform:none;opacity:1}}
+@keyframes qds-map-search-open{from{translate:-5px 0;opacity:.45}}
+@keyframes qds-map-unfold{from{translate:0 -4px;opacity:.52}}
+@keyframes qds-map-pick{from{scale:.82}48%{scale:1.1}to{scale:1}}
 /* Keep action receipts clear of the selected photo and navigation buttons. */
 body:has(.qds-atlas .qds-map-card):not(:has(.qds-map-find [data-creating])) .qd-toasts:not(.is-project-space){bottom:154px}
 @media(max-width:1080px){

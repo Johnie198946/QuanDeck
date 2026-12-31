@@ -238,6 +238,7 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
   useLayoutEffect(()=>{
     const map=instance.current;
     if(!map)return;
+    const atlas=canvas.current?.closest('.qds-atlas');
     getSource().forEach((stop,index) => {
       if (!hasPoint(stop) || (local && !isOnLocalMap(stop))) return;
       const pin = document.createElement('span'), label = document.createElement('span');
@@ -248,7 +249,7 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
       label.className='qr-map-name';label.textContent=stop.label;
       const content=document.createElement('span');
       content.setAttribute('aria-hidden','true');content.append(pin);
-      if(price&&canvas.current?.closest('.qds-atlas')){
+      if(price&&atlas){
         const tier=document.createElement('small');
         tier.className='qr-pin-price';tier.textContent=price;content.append(tier);
       }
@@ -266,6 +267,8 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
         icon:L.divIcon({html:content, className:'qr-map-marker', iconSize:[34,34], iconAnchor:[17,17]}),
       }).addTo(map);
       markers.current.set(index,marker);
+      // Leaflet owns the projected anchor. The glyph provides selection feedback.
+      if(atlas)marker.getElement()?.setAttribute('data-qd-press','off');
       marker.getElement()?.setAttribute('aria-label', (sequence?'第 '+visits+' 站，':'')+stop.label);
       const activate=()=>{
         if(marker.getElement()?.dataset.cluster){

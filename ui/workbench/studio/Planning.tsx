@@ -1,3 +1,4 @@
+import {travelDropCue} from './travelDrop';
 import {GooglePlaces} from './GooglePlaces';
 import {LoadingState} from '../../../src/components/ui/LoadingState';
 import {LoadingDots} from '../../../src/components/ui/LoadingDots';
@@ -177,7 +178,7 @@ export function Ideas(){
     !latest.stopped&&!latest.error&&!latest.result&&job&&!job.cancelled&&!job.progress.ideas?.length;
   const supplements=jobs?.filter(j=>j.background&&!j.cancelled&&!j.progress.planning&&
     !studio.turns.some(t=>t.id===j.id&&t.dialogue));
-  return <section className="qds-pad qds-ideas" ref={panel}
+  return <section className="qds-pad qds-ideas" ref={panel} {...travelDropCue('ideas')}
     onDragOver={e=>{
       if(e.dataTransfer.types.some(type=>['text/plain','text/uri-list','Files'].includes(type)))e.preventDefault();
     }}

@@ -1,3 +1,4 @@
+import {travelDropCue} from './travelDrop';
 import {placeIcon} from '../../../src/data/maps/placeSymbol';
 import {useTripPlaces} from '../useTripPlaces';
 import {LoadingDots} from '../../../src/components/ui/LoadingDots';
@@ -154,7 +155,7 @@ export function TripCollector({close,initial='',saved,guide=false}:{close:()=>vo
   if(picking)return <TripProjectPicker close={()=>pick(false)} done={()=>{close();go('sources')}}/>;
   return <ModalDialog className="qds-modal qds-add-source qds-collect" aria-label={guide?'导入攻略':'添加素材'} onDismiss={close}
     initialFocus={guide?'input':'textarea'} busy={saving} dismissOnBackdrop>
-    <form onSubmit={e=>{e.preventDefault();void submit()}} onDragOver={e=>e.preventDefault()}
+    <form onSubmit={e=>{e.preventDefault();void submit()}} {...travelDropCue('source')} onDragOver={e=>e.preventDefault()}
       onDrop={e=>{if(e.dataTransfer.files.length){e.preventDefault();files(e.dataTransfer.files)}}}
       onPaste={e=>{if(e.clipboardData.files.length){e.preventDefault();files(e.clipboardData.files)}}}>
       <header><b>{guide?'导入攻略':'添加素材'}</b><DialogCloseButton label="关闭" onClick={close}/></header>

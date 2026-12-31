@@ -25,10 +25,7 @@ dialog.qds-modal.qds-trip-setup[open] {width:min(508px,calc(100vw - 28px));borde
 .qds-modal.qds-trip-setup>footer{justify-content:space-between;border:0;padding:17px 24px 22px}
 .qds-trip-setup small{font-size:12px;line-height:1.5;color:var(--qr-muted)}
 .qds-trip-setup .qr-primary-action{flex:none;white-space:nowrap}
-.qds-work .qds-header .qds-trip-owner{gap:6px;background:var(--qr-hover);font-size:12px;padding:0 10px;color:var(--qr-note);border-radius:18px}
-.qds-work .qds-trip-owner span{max-width:min(14vw,180px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:780px){
- .qds-work .qds-header .qds-trip-owner span{display:none}
  .qds-trip-setup .qds-trip-row{gap:6px;padding-inline:9px}
  .qds-modal.qds-trip-setup form.qds-dialog-scroll{padding-inline:14px}
 }

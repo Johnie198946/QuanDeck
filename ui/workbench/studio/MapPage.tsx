@@ -1,3 +1,4 @@
+import {travelDropCue} from './travelDrop';
 import {useSidebar} from './StudioInspector';
 import {routeQuery} from '../../../desktop/app/travel-query.mjs';
 import {PlaceTime} from './TimeRail';
@@ -10,6 +11,8 @@ import {PersonalPin} from './PersonalPin';
 import {useMemo,useState,useRef,useLayoutEffect,useEffect,useEffectEvent} from 'react';
 import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDialog';
 import {Icon} from '../../../src/components/ui/Icon';
+import {revealSurface} from '../../../src/components/ui/surfaceMotion';
+import {useReducedEffects} from '../../../src/components/ui/useReducedEffects';
 import {TravelDates} from './TravelDates';
 import {TripMap} from '../TripMap';
 import {sameMapPlace} from '../../../src/data/maps/replyMapLayers';
@@ -52,6 +55,23 @@ import './map-query.css';
 interface Option {day:number;item:TripItem}
 interface Stop {hub?:string;mapIndex?:number;when?:string;point:GoogleNotePoint;day?:number;item?:TripItem;place?:StudioPlace;options?:Option[]}
 type Scope='overview'|'all'|'places'|'picks'|'where'|number;
+// Map labels avoid the card's measured rectangle. Keep that box and its
+// focused controls still, moving just the new thumbnail and caption.
+function useStopChange(scope:Scope,stop:Stop|undefined,direction=0){
+  const link=useRef<HTMLButtonElement>(null);
+  const reduced=useReducedEffects();
+  const identity=stop&&JSON.stringify([scope,stop.item?.id,stop.place?.key??stop.point.label]);
+  const previous=useRef(identity);
+  useLayoutEffect(()=>{
+    const from=previous.current;
+    previous.current=identity;
+    if(reduced||!link.current||!from||identity===from)return;
+    const effects=Array.from(link.current.querySelectorAll<HTMLElement>(':scope > span'),
+      child=>revealSurface(child,'step',direction));
+    return ()=>effects.forEach(effect=>effect?.cancel());
+  },[identity,direction,reduced]);
+  return link;
+}
 const filters:[string,PlaceSymbol][]=[['餐饮','fork-knife'],['游玩','camera'],['住宿','bed'],['交通','train'],['购物','shopping-bag'],['地点','map-pin']];
 const category=(p:StudioPlace)=>symbolGroup[placeIcon(p.point.kind||p.kind,p.name)];
 function navigate(point:GoogleNotePoint){
@@ -90,7 +110,7 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
     if(located||!plan||origin==='explore'||origin==='saved')return 'places';
     return suggestions.length&&['ideas','bookings'].includes(origin)?'picks':'overview';
   });
-  const [cursor,setCursor]=useState<{index:number;key?:string}>();
+  const [cursor,setCursor]=useState<{index:number;key?:string;direction?:number}>();
   useEffect(()=>{
     if(scope==='where'&&!destinations.length){show(plan?'all':'places');setCursor(undefined)}
   },[scope,destinations.length,plan]);
@@ -296,7 +316,7 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
     e.options?.some(o=>o.item.journey?.placeKey===located.key)):-1;
   // New pages can insert a closer place. Keep the traveller's chosen
   // pin and its actions attached to the original key, never its old row.
-  function focus(i?:number){setCursor(i==null?undefined:{index:i,key:search?entries[i]?.place?.key:undefined})}
+  function focus(i?:number,direction?:number){setCursor(i==null?undefined:{index:i,key:search?entries[i]?.place?.key:undefined,direction})}
   const picked=search&&cursor?.key?entries.findIndex(e=>e.place?.key===cursor.key):-1;
   const index=picked>=0?picked:cursor?.index;
   const current=Math.max(0,Math.min(entries.length-1,index??selected));
@@ -308,7 +328,7 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
     if(row?.offsetWidth)row.scrollIntoView({block:'nearest'});
   },[current,scope,showRaw,walking]);
   function choose(value:Scope){reset();filterBy('');toggleRaw(false);guide(false);show(value);focus(undefined);if(typeof value==='number')selectDay(value)}
-  function step(by:number){focus((current+by+entries.length)%entries.length)}
+  function step(by:number){focus((current+by+entries.length)%entries.length,by)}
   const pins=route&&!route.itinerary?note.travelSnapshots?.maps?.[hashText(mapRequest(route))]?.pins:undefined;
   const pinKey=(row:Stop)=>JSON.stringify([route?.itinerary?.version,row.place?.key,row.point.label,row.point.address,row.point.placeId]);
   const resolved=target&&(pinHit?.key===pinKey(target)?pinHit.point:pins?.[target.mapIndex??current]);
@@ -321,6 +341,8 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
   };
   function pickHit(i:number){focus(i);(input.current??searchButton.current)?.focus({preventScroll:true});expand(false);browseList(false)}
   const layer=search&&matches.length>0;
+  const cardVisible=!search||layer||!expanded;
+  const cardLink=useStopChange(scope,cardVisible?target:undefined,cursor?.direction);
   const openResults=expanded&&(search||creating);
   const newPlace=shelf||creating||!projectedSearch&&!composing&&(!!query.trim()&&!matches.length&&!center||block);
   const panel=!creating&&!search&&browse&&entries.length>0;
@@ -403,7 +425,7 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
         <button className="qds-action" type="button" onClick={()=>go('explore')}>去探索</button></div>}
     {rail&&<div className="qds-map-head">
       {back}
-      {buttons.length>1&&<div className="qds-map-tabs" role="group" aria-label="选择地图日期"><TravelDates active={scope}>{buttons.map(([key,text])=>
+      {buttons.length>1&&<div className="qds-map-tabs" role="group" aria-label="选择地图日期" data-segment-motion="off"><TravelDates active={scope}>{buttons.map(([key,text])=>
         <button key={key} type="button" aria-pressed={!layer&&scope===key} onClick={()=>choose(key)}>{text}</button>)}</TravelDates></div>}
       {!!studio.mapRoutes?.length&&<button type="button" className="qds-btn qds-ride-toggle" aria-expanded={shelf&&expanded}
         onClick={()=>{reset();if(!shelf||!expanded){showShelf(true);expand(true)}}}>已存路线 {studio.mapRoutes.length}</button>}
@@ -441,7 +463,7 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
         </button>:minimized?<button type="button" ref={searchButton} className="qds-icon qds-search-trigger" aria-label="搜索地图地点" title="搜索地图地点"
           onClick={()=>{editQuery(true);requestAnimationFrame(()=>input.current?.focus())}}><Icon name="search" size={16}/><span>搜索地点</span></button>:<>
         <Icon name="search" size={16}/>
-        <input ref={input} type="search" aria-label="搜索地图地点" placeholder={shelf?'已存路线':center?'筛选附近地点':journey?'粘贴新路线，或搜索地点':'搜地点，或粘贴链接、介绍'} maxLength={32768}
+        <input ref={input} {...travelDropCue('map')} type="search" aria-label="搜索地图地点" placeholder={shelf?'已存路线':center?'筛选附近地点':journey?'粘贴新路线，或搜索地点':'搜地点，或粘贴链接、介绍'} maxLength={32768}
           value={!editingLink&&linkLabel!=null?linkLabel:query} title={journey?routeTitle(journey):clip.link?.url} onClick={()=>expand(true)} onFocus={()=>{
             expand(true);
             if(clip.link){editLink(true);requestAnimationFrame(()=>input.current?.select())}
@@ -458,15 +480,17 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
             }
           }}
           onDrop={e=>{
+            if(e.dataTransfer.files.length)e.preventDefault();
             const files=droppedPictures(e.dataTransfer.files);
-            if(files.length){e.preventDefault();e.stopPropagation();capturePlace({text:query,files,saved});return}
+            if(files.length){e.stopPropagation();capturePlace({text:query,files,saved});return}
             const text=dropText(e);if(text)change(text);
           }}
           onKeyDown={e=>{
             if(e.nativeEvent.isComposing||!matches.length||!['ArrowDown','ArrowUp'].includes(e.key))return;
             e.preventDefault();expand(true);
-            const next=(current+(e.key==='ArrowDown'?1:-1)+matches.length)%matches.length;
-            focus(next);
+            const by=e.key==='ArrowDown'?1:-1;
+            const next=(current+by+matches.length)%matches.length;
+            focus(next,by);
             requestAnimationFrame(()=>document.getElementById('qds-map-option-'+next)?.scrollIntoView({block:'nearest'}));
           }}/>
         </>}
@@ -535,7 +559,7 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
         </div>}
       </div>}
     </section>
-    {desktopHost()?.noteDeviceLocation&&<button className="qds-position" type="button" aria-label="定位并查附近" title="定位并查附近（约 1 公里精度）" disabled={nearMe}
+    {desktopHost()?.noteDeviceLocation&&<button className="qds-position" data-qd-press="off" type="button" aria-label="定位并查附近" title="定位并查附近（约 1 公里精度）" disabled={nearMe}
       onClick={()=>{browseList(false);refresh();requestPosition(true)}}>
       <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={1.7}><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.3" fill="currentColor"/></svg>
     </button>}
@@ -582,10 +606,10 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
       })}</div>
     </details>}
     {!showRaw&&(guidance||walkUrl)&&!sequence.length&&entries.length!==unknown.length&&<div className="qds-walk-shortcut">{allWalk}{guidance}</div>}
-    {target&&(!search||layer||!expanded)&&<div className="qds-map-card" aria-live="polite" onKeyDown={e=>{
+    {target&&cardVisible&&<div className="qds-map-card" aria-live="polite" onKeyDown={e=>{
       if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();step(e.key==='ArrowRight'?1:-1)}
     }}>
-      <button className="qds-card-link" type="button" onClick={()=>target.place?open(target.place):edit()}>
+      <button className="qds-card-link" ref={cardLink} data-qd-press="off" type="button" onClick={()=>target.place?open(target.place):edit()}>
         {target.place?<PlaceCover key={target.place.key} place={target.place} preview={details.get(target.place.key)?.thumbnail} compact placeArt>{cardLabel}</PlaceCover>:
           <><TripPlaceThumb point={target.point}/><span>{cardLabel}</span></>}
       </button>

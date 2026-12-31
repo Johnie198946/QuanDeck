@@ -17,7 +17,9 @@ import {StopThumb} from './TripPlaceThumb';
 import {ReadingPlaceSearch,PlaceCredits} from '../ReadingPlaceSearch';
 import {directPlace} from '../placeSuggestions';
 import '../reading-place-picker.css';
+import {useTripReorder} from '../tripRowMotion';
 import './trip-where.css';
+import '../trip-gestures.css';
 
 const empty:ReadingPlace[]=[];
 type Destination=Pick<TripBrief,'destination'|'where'>;
@@ -37,6 +39,9 @@ export function TripWhere({value,change,editing}:{value:TripBrief;change:(draft:
   const [preview,showPreview]=useState(false);
   const [problem,warn]=useState('');
   const [moving,move]=useState<number>();
+  const [over,highlight]=useState<number>();
+  const {list,capture}=useTripReorder();
+  function endDrag(){move(undefined);highlight(undefined)}
   const [order,orderAt]=useState<number>();
   const add=useRef<HTMLButtonElement>(null);
   const restore=useRef(false);
@@ -73,6 +78,7 @@ export function TripWhere({value,change,editing}:{value:TripBrief;change:(draft:
   function swap(from:number,to:number){
     if(from===to||to<0||to>=rows.length)return;
     const next=rows.slice();
+    capture(from,to);
     next.splice(to,0,...next.splice(from,1));
     finish(next);
     requestAnimationFrame(()=>add.current?.closest('.qds-where')?.querySelectorAll<HTMLButtonElement>('.qds-where-grip')[to]?.focus());
@@ -99,13 +105,19 @@ export function TripWhere({value,change,editing}:{value:TripBrief;change:(draft:
   }
   const pending=draft!==undefined&&!!text.trim()&&text.trim()!==active?.label;
   return <div className="qds-where">
-    {!!rows.length&&<ol aria-label="旅行目的地">{display.map((p,i)=>
+    {!!rows.length&&<ol ref={list} aria-label="旅行目的地">{display.map((p,i)=>
       <li key={i} data-editing={draft===i||undefined} data-moving={moving===i||undefined}
-        onDragOver={e=>{if(moving!=null)e.preventDefault()}}
-        onDrop={e=>{if(moving!=null){e.preventDefault();swap(moving,i);move(undefined)}}}>
+        data-insert={moving!=null&&moving!==i&&over===i?(moving<i?'after':'before'):undefined}
+        onDragOver={e=>{if(moving!=null){e.preventDefault();e.dataTransfer.dropEffect='move';highlight(i)}}}
+        onDragLeave={e=>{if(!(e.relatedTarget instanceof Node&&e.currentTarget.contains(e.relatedTarget)))highlight(old=>old===i?undefined:old)}}
+        onDrop={e=>{if(moving!=null){e.preventDefault();swap(moving,i);endDrag()}}}>
         {rows.length>1&&<button className="qds-where-grip" type="button" aria-label={'调整顺序 · '+p.label} title="拖动排序，或用上下键移动"
           draggable={!pending} disabled={pending} aria-expanded={order===i} onClick={()=>orderAt(order===i?undefined:i)}
-          onDragStart={e=>{e.dataTransfer.setData('text/plain',String(i));e.dataTransfer.effectAllowed='move';move(i)}} onDragEnd={()=>move(undefined)}
+          onDragStart={e=>{
+            const row=e.currentTarget.parentElement!,rect=row.getBoundingClientRect();
+            e.dataTransfer.setDragImage(row,e.clientX-rect.left,e.clientY-rect.top);
+            e.dataTransfer.setData('text/plain',String(i));e.dataTransfer.effectAllowed='move';move(i);
+          }} onDragEnd={endDrag}
           onKeyDown={e=>{if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();swap(i,i+(e.key==='ArrowUp'?-1:1))}}}>
           <Icon name="grip" size={14}/></button>}
         <StopThumb stop={p}/>

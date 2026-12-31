@@ -137,7 +137,8 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
     !active.some(a=>a.key===p.key)&&mapLink(p.capture.url)).sort((a,b)=>b.at.localeCompare(a.at)):[];
   const shown=Math.max(limit,leaders.filter(p=>visible.includes(p)).length);
   const list=visible.slice(0,shown);
-  const grid=useRef<HTMLDivElement>(null),firstNew=useRef<number|undefined>(undefined);
+  const grid=useSurfaceChange<HTMLDivElement>((rows?'list/':'grid/')+group,'page');
+  const firstNew=useRef<number|undefined>(undefined);
   useLayoutEffect(()=>{
     if(firstNew.current===undefined)return;
     centerNewRow(grid.current?.children[firstNew.current]);
@@ -374,6 +375,7 @@ export function Inspiration({memory}:{memory:{key?:string;term?:string;suggestio
   useLayoutEffect(()=>{if(initial)memory.suggestion=initial.key},[memory,initial?.key]);
   const defaultTerm=initial?inspirationQuery(initial,studio.seed):result?.shape.area||'';
   const [entry,searchFor]=useState(memory.term),[key,pick]=useState(memory.key);
+  const gallery=useSurfaceChange<HTMLDivElement>(key||'','page');
   const focus=places.find(p=>p.key===key);
   const term=entry??defaultTerm;
   const request=itineraryAlbums(note.projectTripPlan,studio,places,focus,entry);
@@ -423,7 +425,7 @@ export function Inspiration({memory}:{memory:{key?:string;term?:string;suggestio
     <div className="qds-section-head"><h3>{focus?focus.name+' · '+shots.length+' 张实景':'地点实景'}</h3>
       <button className="qds-action" disabled={busy||finding} type="button" onClick={()=>ask('explore',request.question)}>{finding?'正在查找实景':request.label} <Icon name="arrow-right" size={13}/></button>
     </div>
-    {shots.length>0&&<div className="qds-grid qds-inspiration">{shots.map(({p,photo})=>
+    {shots.length>0&&<div className="qds-grid qds-inspiration" ref={gallery}>{shots.map(({p,photo})=>
       <button type="button" key={p.key+photo.url} onClick={()=>open(p,photo.url)}><span className="qds-visual"><Picture wait photos={[photo]} alt={photo.caption}/></span><b>{p.name}</b>{sceneHint(photo,studio.seed)&&<span className="qds-meta">{sceneHint(photo,studio.seed)}</span>}</button>)}</div>}
   </section>;
 }

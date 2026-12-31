@@ -1,3 +1,4 @@
+import {ProjectLinkButton} from '../../../src/components/ui/ProjectLinkButton';
 import {ChatAgent,useChatRecipient} from '../../../src/components/chat/ChatAgent';
 import { sessionDraftWriter,sessionValues } from '../../../src/integration/protectedStorage';
 import {asksForCard} from '../../../src/data/sentenceProjection';
@@ -143,7 +144,7 @@ export function StudioStart({homeDraft,open,openGuide,dispatch,onNotes,notes,onA
     const project=work.owner&&projectSnapshots.find(s=>s.project.id===work.owner?.project);
     return project?projectEntry(project,recipient.connection,work.owner?.sub):{agentConnectionId:recipient.connection};
   });
-  const name=work.owner?workScopePath(projectSnapshots,work.owner)||'重新选择项目':undefined;
+  const name=workScopePath(projectSnapshots,work.owner);
   const value=text.trim();
   const raw=!compact&&draft.direct===true&&intent===-1&&!clips.length;
   const images=pasted.draft?.images||[];
@@ -387,8 +388,8 @@ export function StudioStart({homeDraft,open,openGuide,dispatch,onNotes,notes,onA
     <div className="qds-prompt" data-slot="prompt-box" data-trip={discovering||undefined} {...pasted.drop}>
       {compact&&<button type="button" className="qds-home-notes" aria-label="打开帮你记" onClick={onNotes}><InkArt/><span className="qd-ink-label">帮你记</span></button>}
       {(compact||intent===-1&&!images.length)&&<div className="qds-capture-tools">
-        {compact?<><button type="button" title={name||'选择所属项目'} aria-label={'所属项目'+(name?' · '+name:'')} className="qds-inline-owner" onClick={()=>show('owner')}>
-          <Icon name="folder" size={15}/>{name&&<span>{name}</span>}</button>
+        {compact?<><ProjectLinkButton className="qds-inline-owner" project={name} missing={!!work.owner&&!name}
+          open={targets==='owner'} onClick={()=>show('owner')}/>
           {travel&&!local&&!pasted.has&&primary==='ask'&&<button type="button" className="qds-trip-kind" aria-label="调整旅行条件" disabled={pending}
             onClick={()=>configure(suggestBrief(value))}><Icon name="map-pin" size={15}/>旅行<Icon name="chevron-down" size={12}/></button>}</>:
           <ChannelPicker selected={draft.channel} suggested={auto.channel}
@@ -470,8 +471,8 @@ export function StudioStart({homeDraft,open,openGuide,dispatch,onNotes,notes,onA
     {progress&&<div className="qd-writing"><NoteProgress notes={notes} initial={progress} title={progress.title} owner={work.owner}
       index={index()} directSchedule={!progress.title&&!clips.length&&!work.refs.length&&!work.owner}
       save={saveProgress} close={()=>record(undefined)}/></div>}
-    {!compact&&<div className="qdw-setup"><button type="button" onClick={()=>show('owner')} aria-label={'所属项目'+(name?' · '+name:'')}>
-      <Icon name="folder" size={15}/><span>{name||'选择所属项目'}</span><Icon name="chevron-down" size={12}/></button>
+    {!compact&&<div className="qdw-setup"><ProjectLinkButton project={name} missing={!!work.owner&&!name}
+      open={targets==='owner'} onClick={()=>show('owner')}/>
       <button type="button" onClick={()=>show('refs')}><Icon name="attachment" size={14}/>参考项目{work.refs.length?' · '+work.refs.length:''}</button></div>}
     {targets&&<div className="qd-writing"><Projects current={work} references={targets==='refs'} close={()=>show(undefined)} save={work=>edit({work})}/></div>}
     {!!clips.length&&<div className="qds-attached">{clips.map(c=><button type="button" key={c.id} title={'移除 '+c.title}

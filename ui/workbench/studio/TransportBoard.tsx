@@ -1,3 +1,4 @@
+import {useSurfaceChange} from '../../../src/components/ui/surfaceMotion';
 import {pendingArrival,travelRemark} from '../../../src/data/travelTime';
 import {currentReminder} from '../../../src/data/tripReminders';
 import {useLayoutEffect,useRef,useState} from 'react';
@@ -90,6 +91,7 @@ export function TransportBoard({legs,lookup,newRide}:{legs:Leg[];lookup:(id:stri
   const rails=legs.filter(l=>l.item.journey?.mode!=='walk');
   const matched=rails.filter(l=>checkedService(l.item,l.day,plan,result)?.selected);
   const today=legs.filter(l=>l.day===day);
+  const tickets=useSurfaceChange<HTMLElement>(day,'step');
   const days=useRef<HTMLDivElement>(null);
   useLayoutEffect(()=>{
     const host=days.current,b=host?.children[day] as HTMLElement|undefined;
@@ -114,7 +116,7 @@ export function TransportBoard({legs,lookup,newRide}:{legs:Leg[];lookup:(id:stri
       })}
     </div>
     <div className="qds-transport-grid">
-      <section>
+      <section ref={tickets}>
         <div className="qds-section-head"><h3>{current.title||'当天交通'}</h3><button type="button" className="qds-text" onClick={newRide}><Icon name="plus" size={14}/>存路线</button></div>
         {today.map(leg=><Ticket key={leg.item.id} leg={leg} lookup={lookup}/>)}
         {!today.length&&<div className="qds-empty">当天没有单独安排交通。<button type="button" className="qds-action" onClick={()=>go('schedule')}>查看行程</button></div>}

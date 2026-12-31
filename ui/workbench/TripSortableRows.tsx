@@ -1,5 +1,6 @@
-import { effectsReduced } from '../../src/components/ui/useReducedEffects';
-import {useLayoutEffect, useRef, useState, type ReactNode} from 'react';
+import {useRef,useState,type ReactNode} from 'react';
+import {useTripLanding,useTripReorder} from './tripRowMotion';
+import './trip-gestures.css';
 import type {TripItem} from '../../src/data/tripPlan';
 
 type Props = {
@@ -11,51 +12,38 @@ type Props = {
 };
 
 export function TripSortableRows({items,busy,expanded,onMove,children}:Props) {
-  const list = useRef<HTMLOListElement>(null);
+  const {list,capture}=useTripReorder();
+  const landed=useTripLanding();
   const active = useRef<string | undefined>(undefined);
-  const previous = useRef(new Map<string,number>());
   const [preview,setPreview] = useState<string[]>();
   const ids = items.map(item=>item.id);
   const byId = new Map(items.map(item=>[item.id,item]));
   const order = preview && preview.length===ids.length && preview.every(id=>byId.has(id)) ? preview : ids;
 
-  function updateOrder(next:string[]) {
-    if (order.every((id,index)=>id===next[index])) return;
-    previous.current.clear();
-    for (const row of list.current?.children ?? []) {
-      const el = row as HTMLElement;
-      previous.current.set(el.dataset.tripRow!,el.getBoundingClientRect().top);
-    }
+  function updateOrder(id:string,next:string[]) {
+    const from=order.indexOf(id),to=next.indexOf(id);
+    if(from===to)return;
+    capture(from,to);
     setPreview(next);
   }
 
-  useLayoutEffect(()=>{
-    if (!list.current || !previous.current.size) return;
-    const animate = !effectsReduced();
-    for (const row of list.current.children) {
-      const el = row as HTMLElement;
-      const old = previous.current.get(el.dataset.tripRow!);
-      el.getAnimations().forEach(animation=>animation.cancel());
-      if (animate && old!==undefined && el.dataset.tripRow!==active.current) {
-        const dy = old-el.getBoundingClientRect().top;
-        if (Math.abs(dy)>1) el.animate([{transform:'translateY('+dy+'px)'},{transform:'translateY(0)'}],
-          {duration:185,easing:'cubic-bezier(.2,.75,.25,1)'});
-      }
-    }
-    previous.current.clear();
-  },[preview]);
-
   function cancel() {
+    if(active.current)capture(order.indexOf(active.current),ids.indexOf(active.current));
     active.current=undefined;
     setPreview(undefined);
-    previous.current.clear();
   }
 
   async function finish(id:string,next:string[]) {
     active.current=undefined;
+    const from=ids.indexOf(id),to=next.indexOf(id);
+    let saved=false;
     try {
-      if (!ids.every((value,index)=>value===next[index])) await onMove(id,next[next.indexOf(id)+1]);
-    } finally { cancel(); }
+      if(from!==to)saved=await onMove(id,next[to+1]);
+    } finally {
+      if(saved)landed(list.current?.querySelector('[data-trip-row="'+CSS.escape(id)+'"] > .qtrip-card'));
+      else capture(to,from);
+      setPreview(undefined);
+    }
   }
 
   return <ol className="qtrip-sortable" ref={list}
@@ -74,7 +62,7 @@ export function TripSortableRows({items,busy,expanded,onMove,children}:Props) {
       });
       const next=[...others];
       next.splice(slot<0?others.length:slot,0,id);
-      updateOrder(next);
+      updateOrder(id,next);
     }}
     onDrop={event=>{
       if(!active.current)return;
@@ -102,7 +90,7 @@ export function TripSortableRows({items,busy,expanded,onMove,children}:Props) {
           const to=index+(event.key==='ArrowUp'?-1:1);
           if(to<0 || to>=order.length)return;
           const next=[...order];next.splice(index,1);next.splice(to,0,id);
-          updateOrder(next);
+          updateOrder(id,next);
           void finish(id,next);
         }}>
         {children(item,index)}

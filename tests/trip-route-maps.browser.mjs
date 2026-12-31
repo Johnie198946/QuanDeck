@@ -97,6 +97,33 @@ await withIsolatedPage({viewport:{width:1440,height:905},locale:'zh-CN',reducedM
     assert.ok(await markers.evaluateAll(nodes=>nodes.every(n=>getComputedStyle(n,'::before').display==='none')));
     await shot('day');
     const dates=atlas.getByRole('group',{name:'选择地图日期'});
+    await dates.locator('.qds-day-track[data-qd-segment-paint="fill"]').waitFor();
+    assert.equal(await dates.locator('[data-qd-segment-selected]').count(),1);
+    const link=atlas.locator('.qds-map-card .qds-card-link');
+    const followStop=async key=>{
+      // Sample on the commit so slow test machines cannot miss the short handoff.
+      await link.evaluate(el=>{
+        const title=()=>el.querySelector('strong').textContent;
+        const from=title();
+        window.stopChange=undefined;
+        const observer=new MutationObserver(()=>{
+          if(from===title())return;
+          observer.disconnect();
+          const motion=el.getAnimations({subtree:true}).filter(a=>a.id==='qd-change-step');
+          window.stopChange={focused:el===document.activeElement,parts:motion.filter(a=>a.effect.target.parentElement===el).length};
+        });
+        observer.observe(el,{childList:true,characterData:true,subtree:true});
+      });
+      await link.press(key);
+      return page.evaluate(()=>window.stopChange);
+    };
+    const first=await link.locator('strong').textContent();
+    assert.deepEqual(await followStop('ArrowRight'),{focused:true,parts:0});
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    assert.deepEqual(await followStop('ArrowLeft'),{focused:true,parts:2});
+    assert.equal(await link.locator('strong').textContent(),first);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.deepEqual((await read()).projectTripPlan,saved.projectTripPlan);
     await dates.getByRole('button',{name:'全程路线',exact:true}).click();
     await atlas.locator('[data-itinerary=overview] [data-drawn="3"]').waitFor();
     await page.evaluate(async k=>{

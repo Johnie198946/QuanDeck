@@ -1,0 +1,123 @@
+/* A loose sheet lifts out of the folder to preview the action. Only a
+   resolved owner gets the chain clasp. Calendar references stay distinct. */
+:is(.qds-start, .qds-work, .qd-writing) button.qd-project-link {
+  --folder: var(--qd-blue);
+  --folder-back: var(--qd-blue-mist);
+  --link-edge: var(--qd-blue-line);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  gap: 6px;
+  max-width: min(22vw, 246px);
+  min-height: 32px;
+  height: 32px;
+  padding: 0 9px 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--link-edge);
+  background: var(--qd-blue-wash);
+  color: var(--qd-blue-deep);
+  font: 560 13px/1.4 var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+  &[data-link=linked] { background: var(--qd-blue-soft); }
+  &[data-link=calendar] {
+    --folder: var(--qd-violet);
+    --folder-back: var(--qd-violet-mist);
+    --link-edge: var(--qd-violet-line);
+    background: var(--qd-violet-wash);
+    color: var(--qd-violet-deep);
+  }
+  &:enabled:is(:hover, :focus-visible, [aria-expanded=true]) {
+    background: color-mix(in srgb, var(--link-edge) 55%, var(--qr-surface));
+    border-color: var(--folder-back);
+    color: var(--folder);
+    box-shadow: 0 2px 6px color-mix(in srgb, var(--folder) 10%, transparent);
+  }
+  &:focus-visible { outline: 2px solid var(--folder); outline-offset: 2px; }
+  &:disabled { opacity: .55; cursor: default; }
+  &.qds-inline-owner { max-width: 145px; }
+  &.hintAct { margin-top: 9px; max-width: 100%; }
+}
+.qd-link-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.qd-link-chevron { flex: none; opacity: .74; }
+.qd-link-folder {
+  position: relative;
+  flex: none;
+  width: 19px;
+  height: 16px;
+  border-radius: 3px;
+  margin-top: 1px;
+  background: linear-gradient(transparent 2px, var(--folder-back) 2px);
+}
+.qd-link-folder::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 9px;
+  height: 5px;
+  background: var(--folder-back);
+  border-radius: 3px 3px 0 0;
+}
+.qd-link-page {
+  position: absolute;
+  inset: 3px 2px 2px;
+  border-radius: 2px;
+  background: var(--qr-surface);
+  box-shadow: 0 -1px 1px #0001;
+  rotate: -6deg;
+}
+.qd-link-page::before {
+  content: "";
+  position: absolute;
+  inset: 2px 4px auto 2px;
+  height: 1px;
+  background: var(--folder-back);
+}
+.qd-link-flap {
+  position: absolute;
+  inset: 4px 0 0;
+  display: grid;
+  place-items: center;
+  background: var(--folder);
+  color: var(--qr-surface);
+  border-radius: 2px 2px 3px 3px;
+  transform-origin: bottom;
+}
+.qd-link-flap svg { stroke-width: 2.4; }
+.qd-project-link[data-link=empty] .qd-link-flap svg { stroke-width: 3; }
+@container qds (max-width: 940px) {
+  .qds-work header button.qd-project-link { max-width: 18cqw; }
+}
+@container qds (max-width: 690px) {
+  .qds-work header button.qd-project-link {
+    width: 34px;
+    padding: 0;
+    & :is(.qd-link-name, .qd-link-chevron) { display: none; }
+  }
+}
+@media (max-width: 560px) {
+  .qds-start button.qd-project-link.qds-inline-owner {
+    padding: 0;
+    width: 34px;
+    & :is(.qd-link-name, .qd-link-chevron) { display: none; }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion=reduced]) .qd-project-link {
+    & .qd-link-page, & .qd-link-flap, & .qd-link-chevron {
+      transition: translate 230ms var(--qd-settle), rotate 210ms var(--qd-arrive), transform 180ms var(--qd-arrive);
+    }
+    &:enabled:is(:hover, :focus-visible, [aria-expanded=true]) {
+      & .qd-link-page { translate: 1px -5px; rotate: 7deg; }
+      & .qd-link-flap { transform: perspective(36px) rotateX(-24deg); }
+    }
+    &:enabled:active .qd-link-page { translate: 0 1px; rotate: 0deg; }
+    &[aria-expanded=true] .qd-link-chevron { rotate: 180deg; }
+  }
+}
+@media (forced-colors: active) {
+  .qd-link-folder { outline: 1px solid ButtonText; }
+  .qd-link-flap { color: ButtonText; }
+}

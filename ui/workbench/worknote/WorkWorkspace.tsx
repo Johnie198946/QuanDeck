@@ -1,3 +1,4 @@
+import {ProjectLinkButton} from '../../../src/components/ui/ProjectLinkButton';
 import {PageBookContext,useNotePages} from '../studio/useNotePages';
 import {PageSurface} from '../studio/NotePages';
 import {PageDialogs} from '../studio/PageDialogs';
@@ -469,9 +470,8 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
    <header className="top">
     {focus?<Btn i="panel" label="退出专注并展开对话" run={returnChat}/>:<button className="crumb" aria-label={backLabel??'帮你记'} title={backLabel??'返回帮你记'} onClick={()=>leave(back)}><I n="chevron-left" size={16}/><span>{backLabel??'帮你记'}</span></button>}
     <I n="chevron-right" size={13}/>
-    <button className="breadcrumb projectName" aria-label={calendar?.title||'所属项目'+(owner?' · '+ownerName:'')} title={calendar?.title||(owner?ownerName:'选择所属项目')} aria-haspopup="dialog" onClick={()=>open('project')}>
-     <I n="folder"/><span>{owner?.group&&<span className="ownerGroup">{owner.group} / </span>}{owner?.title||ownerName}</span><I n="chevron-down" size={13}/>
-    </button>
+    <ProjectLinkButton className="breadcrumb projectName" project={owner?ownerName:undefined} calendar={calendar}
+      missing={!!info.owner&&!owner} open={dialog==='project'} onClick={()=>open('project')}/>
     <WorkTracking note={note} rows={related} updates={updates} disabled={!!job||locked||!!pending||!!info.pending}
       locked={locked} show={hasAssignments&&tracking} view={track}
       openTask={(projectId,taskId)=>formatting.openReceipt({projectId,taskId,originNoteId:note.id})}

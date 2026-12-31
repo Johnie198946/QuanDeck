@@ -42,7 +42,8 @@ export function TravelDates({active,children,paging=['查看更早的日期','�
   return <>
     {!!edges&&<button type="button" className="qds-day-turn" disabled={!(edges&1)} aria-label={paging[0]}
       onClick={()=>more(-1)}><Icon name="chevron-left" size={15}/></button>}
-    <div className="qds-day-track" ref={list}>{children}</div>
+    {/* Only the choices share one indicator. An overflowing track keeps native horizontal panning. */}
+    <div className="qds-day-track" data-segment-control="" ref={list}>{children}</div>
     {!!edges&&<button type="button" className="qds-day-turn" disabled={!(edges&2)} aria-label={paging[1]}
       onClick={()=>more(1)}><Icon name="chevron-right" size={15}/></button>}
   </>;
