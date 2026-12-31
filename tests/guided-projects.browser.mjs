@@ -141,7 +141,7 @@ try{
   assert.equal(await review.getByLabel('任务名称 1.1').inputValue(),'');
   assert.equal(await review.getByLabel('修订拆分目标').inputValue(),'聚焦首次体验');
   await review.getByLabel('任务名称 1.1').fill('核对首屏体验');
-  await review.getByLabel('负责人 1.1').selectOption('me');
+  await button('负责人 1.1 · 我跟进',review).click();
   await review.getByLabel('完成条件 1.1').fill('留存人工复核结论');
   await button('保存草稿',review).click();
   await notice.waitFor();
@@ -189,11 +189,11 @@ try{
   await button('管理',project).click();
   await button('添加任务',project).click();
   await project.getByLabel('任务名称',{exact:true}).fill('汇总截图');
-  await project.getByLabel('任务负责人').selectOption('codex');
+  await project.getByLabel('任务负责人',{exact:true}).selectOption('codex');
   await button('添加',project).click();
   await button('编辑 汇总截图',project).click();
   await project.getByLabel('任务名称',{exact:true}).fill('整理截图');
-  await project.getByLabel('任务负责人').selectOption('');
+  await button('任务负责人 · 我跟进',project).click();
   await button('保存',project).click();
   await button('归档 整理截图',project).click();
   await button('确认归档',project).click();

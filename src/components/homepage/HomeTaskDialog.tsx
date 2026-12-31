@@ -5,6 +5,7 @@ import type {OutcomeActionDraft} from '../../data/outcomeActions';
 import {visibleSubprojects} from '../../data/businessTasks';
 import {TaskFollowUpSource,type FollowUpDraft} from '../projects/TaskFollowUpSource';
 import {replyMaterial,taskFollowUp} from '../../data/projections/taskReplyHistory';
+import {AUTO_AGENT} from '../projects/TaskAgentPicker';
 import {TaskComposer,ExecutionPicker,ParallelEntry} from '../projects/TaskComposer';
 import {ExistingTasks,useExistingTasks} from '../projects/TaskEntry';
 import {prepareTaskMaterials,type ProjectTaskSource} from '../../data/projectTaskMaterials';
@@ -89,7 +90,7 @@ export function HomeTaskDialog({projects,initialProject,initialSub,projectLocked
   function changeRoute(value:string) {
     if(value==='@adjust'){
       setPlan(resume(available,chosenAgent||defaultId));
-    }else{setPlan(undefined);chooseAgent(value);}
+    }else{setPlan(undefined);chooseAgent(value===AUTO_AGENT?'':value);}
     setError('');
   }
   function leave(existing?:string){
@@ -106,7 +107,7 @@ export function HomeTaskDialog({projects,initialProject,initialSub,projectLocked
   async function submit(execute=false,confirmed?:TaskMaterialDraft){
     if(pending.current || !canContinue || !title.trim())return;
     if(execute && plan && !mayExecute){setError('连接已变化，请重新安排分工。');return;}
-    if(execute && (planIssue || chosenAgent && !plan && !available.has(chosenAgent))){
+    if((execute && planIssue) || (chosenAgent && !plan && !available.has(chosenAgent))){
       setError(planIssue||'指定的 Agent 连接已变化。请选择可用连接。');return;
     }
     if(execute&&!confirmed&&!quoteReply&&!hasDraftSource(selection)&&materialQuestion(title,fields,selection.content)){
@@ -136,7 +137,8 @@ export function HomeTaskDialog({projects,initialProject,initialSub,projectLocked
       if(bound.preparation)brief.preparation=bound.preparation;
       const scope=group&&{subprojectId:group.id,expectedRevision:chosen!.projectPlanning!.revision};
       const link=followUp && taskFollowUp(id,followUp.taskId,followUp.itemId,reply);
-      const placement=scope ? {...scope,followUp:link} : link && {followUp:link};
+      const agentId=chosenAgent&&!plan?chosenAgent:undefined;
+      const placement=scope ? {...scope,followUp:link,agentId} : link || agentId ? {followUp:link,agentId} : undefined;
       const result=await api.createTaskWithAttachments(title.trim(),bound.attachments,id,undefined,'manual',brief,placement);
       if(!result.ok || !result.taskId)throw Error(result.message || '任务创建失败。');
       if(result.dispatchMode==='existing')toast('这项任务已创建，已打开原记录。');
@@ -151,7 +153,7 @@ export function HomeTaskDialog({projects,initialProject,initialSub,projectLocked
           };
           const receipt=plan ? await startPlan(plan) : chosenAgent ?
             await runtime.dispatchProjectTask(id,result.taskId,chosenAgent,undefined,false,undefined,'single')
-            : await runtime.dispatchProjectTask(id,result.taskId,defaultId);
+            : await runtime.dispatchProjectTask(id,result.taskId,defaultId,undefined,false,undefined,'auto');
           if(receipt.ok)toast(receipt.message||'任务已发送');
           else toast('任务已创建。'+(receipt.message||'执行回执待核对。'),'error');
         }catch{toast('任务已创建，执行回执待核对。','error');}
@@ -210,7 +212,7 @@ export function HomeTaskDialog({projects,initialProject,initialSub,projectLocked
             </select>
           </label>}
           {!mayExecute&&!plan&&canAdjust&&<ParallelEntry agents={available} busy={busy} open={()=>changeRoute('@adjust')}/>}
-          {(mayExecute||plan)&&<ExecutionPicker available={available} agentId={chosenAgent} canAdjust={canAdjust} adjusting={!!plan} busy={busy} change={changeRoute}/>}
+          {(mayExecute||plan)&&<ExecutionPicker available={available} defaultId={defaultId} agentId={chosenAgent||AUTO_AGENT} canAdjust={canAdjust} adjusting={!!plan} busy={busy} change={changeRoute}/>}
           {!action&&<button type="button" onClick={()=>showMore(!more)} aria-expanded={more} disabled={busy}>
             <Icon name={more?'chevron-down':'plus'} size={14}/>{more?'收起要求':'补充要求'}</button>}
         </>}>

@@ -2,13 +2,11 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4321';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/product/comparison-browser';
 await mkdir(output, { recursive: true });
-const browser = await chromium.launch({ headless: true, channel: 'chrome' });
-try {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+await withIsolatedPage({ viewport: { width: 1440, height: 900 } }, async page=>{
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
@@ -69,15 +67,20 @@ try {
     requestProductDispatch(target);
   }, target);
   await dispatch();
-  await page.getByRole('button', { name: '请多个 Agent 出方案' }).click();
-  const dialog = page.getByRole('dialog', { name: '请多个 Agent 出方案' });
-  await dialog.getByRole('button', { name: '取消' }).click();
+  const assignment=page.getByRole('dialog',{name:'分派任务'});
+  const picker=assignment.getByLabel('选择执行 Agent',{exact:true});
+  await picker.locator('option[value="codex"]').waitFor({state:'attached'});
+  assert.equal(await picker.inputValue(),'@auto');
+  await picker.selectOption('codex');
+  const compareButton=assignment.getByRole('button',{name:'请多个 Agent 出方案'});
+  await compareButton.click();
+  await assignment.getByRole('button',{name:'返回分派任务'}).click();
+  assert.equal(await picker.inputValue(),'codex');
+  await assignment.getByRole('button',{name:'取消'}).click();
   assert.equal(await page.evaluate(() => window.comparisonRequests.length), 0);
   await dispatch();
-  await page.getByRole('button', { name: '请多个 Agent 出方案' }).click();
-  await dialog.getByRole('button', { name: '取消' }).click();
-  await dispatch();
-  const assignment=page.getByRole('dialog',{name:'分派任务'});
+  assert.equal(await picker.inputValue(),'@auto');
+  await compareButton.click();
   const relay=assignment.locator('.qd-agent-relay');
   await relay.locator('.qf-pearl').waitFor();
   assert.ok(await relay.locator('input').evaluateAll(list=>list.length>1 && list.every(el=>getComputedStyle(el).opacity==='0')));
@@ -163,6 +166,4 @@ try {
   assert.equal(saved.runs, 0);
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ twoMockProposals: true, confirmationBeforeSend: true, explicitMerge: true, candidateNeedsReview: true, noExecutionLaunched: true, errors }));
-} finally {
-  await browser.close();
-}
+});

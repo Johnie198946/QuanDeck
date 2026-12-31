@@ -11,7 +11,8 @@ export function startableSplit(s:Snapshot,id:string) {
     task.manualClosure||task.completion||task.firstExecutionAt||task.scheduleDispatch||task.noteWork||
     s.orchestrations?.[task.id]||needsSplitReview(s,task))return;
   if(task.personalChecklist && state.owner==='me')return {owner:'me' as const,version:state.version};
-  if(task.plannedAgentId && state.owner==='agent')return {owner:'agent' as const,agent:task.plannedAgentId,version:state.version};
+  if(task.plannedAgentId && state.owner==='agent')return {owner:'agent' as const,
+    agent:task.plannedAutomatic && s.defaultAgent || task.plannedAgentId,automatic:task.plannedAutomatic,version:state.version};
 }
 
 // Each operation keeps its normal acknowledgement and version checks. Don't
@@ -29,7 +30,7 @@ export async function startSubprojectTasks(api:Pick<WorkdeckDataSource,'listProj
       const snapshot=(await api.listProjects()).find(p=>p.project.id===projectId&&!p.project.deletedAt);
       const now=snapshot&&startableSplit(snapshot,id);
       if(!prior||!now||prior.owner!==now.owner||prior.version!==now.version||
-          prior.agent!==now.agent||snapshot?.tasks[id].subprojectId!==before.tasks[id].subprojectId||
+          prior.agent!==now.agent||prior.automatic!==now.automatic||snapshot?.tasks[id].subprojectId!==before.tasks[id].subprojectId||
           snapshot.tasks[id].title!==before.tasks[id].title)
         throw Error('任务已变化或已开始，请核对。');
       const plan=plans?.get(id);
@@ -38,8 +39,8 @@ export async function startSubprojectTasks(api:Pick<WorkdeckDataSource,'listProj
       const result=plan?await api.runParallelTask!(projectId,id,{kind:'start',plan,expectedScope:parallelScope(before,before.tasks[id])})
         :now.owner==='me'?await api.collaborate({projectId,taskId:id,expectedVersion:now.version,
         type:'set_task_state',idempotencyKey:'start-'+id+'-'+now.version,payload:{status:'running'}})
-        :single?.has(id)?await api.dispatchProjectTask?.(projectId,id,now.agent,undefined,false,undefined,'single')
-        :await api.dispatchProjectTask?.(projectId,id,now.agent);
+        :await api.dispatchProjectTask?.(projectId,id,now.agent,undefined,false,undefined,
+          now.automatic&&!single?.has(id)?'auto':'single');
       if(!result?.ok)throw Error(result?.message||'未收到任务受理结果，请在详情中核对。');
       started.push(id);
     }catch(e){failed.push({id,message:e instanceof Error?e.message:'暂时无法开始。'});}

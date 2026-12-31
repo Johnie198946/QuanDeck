@@ -1,8 +1,9 @@
 import {useRef,type ComponentProps,type ReactNode} from 'react';
 import type {ParallelPlan} from '../../data/parallelTask';
 import {AgentLogo} from '../ui/AgentLogo';
+import {taskAgent} from './TaskAgentPicker';
 import {Icon} from '../ui/Icon';
-import {ExecutionPicker,ParallelEntry,TaskComposer} from './TaskComposer';
+import {ExecutionPicker,TaskComposer} from './TaskComposer';
 import {ParallelPlanEditor,useResumeParallelPlan} from './ParallelPlanEditor';
 import './dispatch-composer.css';
 
@@ -11,8 +12,8 @@ export const chooseSubproject='@select-group';
 
 // Show only the current recipients. A generic mark denotes a choice the
 // user has not made yet, never a predicted Agent or an execution status.
-export function DispatchHeading({children,recipients,available}:{
-  children:ReactNode;recipients:string[];available:ReadonlyMap<string,string>;
+export function DispatchHeading({children,recipients,available,defaultId}:{
+  children:ReactNode;recipients:string[];defaultId?:string;available:ReadonlyMap<string,string>;
 }){
   const ids=[...new Set(recipients)];
   const shown=ids.length>3?[...ids.slice(0,2),'+'+(ids.length-2)]:ids;
@@ -33,10 +34,10 @@ export function DispatchHeading({children,recipients,available}:{
         <path d="M37 13h6m-3-3v6m47 19h5m-2.5-2.5v5" stroke="var(--qr-sienna)" strokeWidth="1.3" strokeLinecap="round"/>
       </svg>
       <div className="qd-dispatch-flight-people">{shown.map((id,i)=>{
-        const name=available.get(id);
+        const agent=taskAgent(available,id==='@auto'?defaultId??'':id);
         return <span key={id} style={{animationDelay:(95+i*60)+'ms'}}>
-          {name?<AgentLogo agent={{id,name,color:'var(--qr-muted)'}} size={20}/>:id.startsWith('+')?id:
-            <Icon size={15} name={id==='@me'?'user':id==='@auto'?'merge':id==='@link'?'link':'bookmark'}/>}
+          {agent?<AgentLogo agent={agent} size={20}/>:id.startsWith('+')?id:
+            <Icon size={15} name={id==='@me'?'user':id==='@link'?'link':'bookmark'}/>}
         </span>;
       })}</div>
     </div>}
@@ -73,10 +74,10 @@ export function DispatchPath({parent,child,via,stamp,label='所属项目',parent
 type Route=ComponentProps<typeof ExecutionPicker>;
 // Keep a user's edits when they compare execution modes. The parent changes
 // the scope key on project switches, so no plan crosses that boundary.
-export function DispatchComposer({children,tools,available,agentId,defaultId,canAdjust,busy,choices,plan,change,disabled,existing,parallelOnly}:{
+export function DispatchComposer({children,tools,available,agentId,defaultId,canAdjust,busy,choices,plan,change,disabled,existing}:{
   children:ReactNode;tools?:ReactNode;available:Route['available'];agentId:string;defaultId:string;
   canAdjust:boolean;busy:boolean;choices:NonNullable<Route['choices']>;plan?:ParallelPlan;
-  change:(value:string,plan?:ParallelPlan)=>void;disabled?:boolean;existing?:boolean;parallelOnly?:boolean;
+  change:(value:string,plan?:ParallelPlan)=>void;disabled?:boolean;existing?:boolean;
 }){
   const resume=useResumeParallelPlan(plan);
   const root=useRef<HTMLDivElement>(null);
@@ -94,10 +95,8 @@ export function DispatchComposer({children,tools,available,agentId,defaultId,can
   const team=existing?undefined:plan;
   return <div ref={root} className="qd-dispatch-compose" data-team={!!team||undefined}>
     <TaskComposer tools={<>
-      {!existing&&(parallelOnly
-        ? canAdjust&&!plan&&<ParallelEntry agents={available} busy={busy||disabled} open={()=>select('@adjust')}/>
-        : <ExecutionPicker available={available} choices={choices} agentId={agentId} adjusting={!!plan}
-            canAdjust={canAdjust} change={select} busy={busy||!!disabled}/>)}
+      {!existing&&<ExecutionPicker available={available} defaultId={defaultId} choices={choices} agentId={agentId}
+        adjusting={!!plan} canAdjust={canAdjust} change={select} busy={busy||!!disabled}/>}
       {team&&<span className="qd-team-outcome" role="status">{team.assignments.length} 份分工<Icon name="arrow-right" size={13}/>1 份结果</span>}
       {tools}
     </>}>{children}</TaskComposer>

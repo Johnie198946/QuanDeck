@@ -314,7 +314,7 @@ async function exercise(page,mode){
       await drawer.getByText('个人记录已保存。').waitFor();
       await field.fill(follow);
       await hit(drawer,'派新任务');
-      await setup.getByLabel('执行方式').selectOption('@adjust');
+      await button(setup,'并行分工').click();
     }else if(mode==='auto'){
       await button(drawer,'派新任务').press('Enter');
     }else if(mode==='older'){
@@ -369,7 +369,7 @@ async function exercise(page,mode){
       }
       await setup.getByLabel('执行方式').selectOption('claude');
       assert.equal(await setup.locator('.qd-parallel-edit').count(),0);
-      await setup.getByLabel('执行方式').selectOption('@adjust');
+      await button(setup,'并行分工').click();
       await setup.locator('.qf-agent[data-agent=codex]').click();
       assert.equal(await setup.getByLabel('分工 1 的要求').inputValue(),parts[0]);
       await hit(setup,'收起分工');

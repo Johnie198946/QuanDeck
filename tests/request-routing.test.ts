@@ -37,6 +37,14 @@ import {scheduleConversation} from '../src/data/projections/scheduleNoteProjects
   const ask=(text:string)=>taskObjective({...task,inputs:[...task.inputs!,{id:'next',at,text}]});
   assert(forbidsSplit(ask('只要一个结果，不要分工')));
   assert.equal(namedAgent(ask('这次只用 Claude Code')),'claude');
+  const note={id:'note',at,text:'附近旧笔记写着只用 Claude Code，不要分工',noteSource:{noteId:'n',lineIndex:0}};
+  const fromNote={...task,inputs:[note]};
+  assert.equal(taskObjective(fromNote),'');
+  assert.equal(taskObjective({...fromNote,workIntake:{fingerprint:'f',index:0},noteGoal:'核对预算'}),'核对预算');
+  const todo={...note,noteSource:{...note.noteSource,todoId:'t'}};
+  assert.equal(taskObjective({...fromNote,personalChecklist:true,inputs:[todo]}),target);
+  assert.equal(taskObjective({...fromNote,personalChecklist:true}),'');
+  assert.equal(taskObjective({...fromNote,splitApproval:{at}}),target);
   const master:MasterControl={agentId:'a',sessionId:'meeting-master',groupId:'meeting-group',
     turn:'meeting-turn',phase:'planning',scopeHash:'meeting-scope',manual:{coordinatorId:'a',
       assignments:[{agentId:'b',instruction:'只核对容量'}]}};

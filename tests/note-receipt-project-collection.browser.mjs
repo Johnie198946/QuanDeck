@@ -177,7 +177,7 @@ await withIsolatedPage({viewport:{width:1470,height:950}},async page=>{
   const sendDialog=page.getByRole('dialog',{name:'发送到项目'});
   assert.equal(await sendDialog.locator('.qd-handoff-source strong').textContent(),excerpt);
   assert.equal(await sendDialog.getByLabel('目标项目').inputValue(),ids.sourceId);
-  await sendDialog.getByLabel('交给谁').selectOption('');
+  assert.ok(await sendDialog.getByLabel('交给谁',{exact:true}).isDisabled());
   await sendDialog.getByRole('button',{name:'仅保存任务',exact:true}).click();
   await page.waitForFunction(({sourceId,excerpt})=>Object.values(JSON.parse(localStorage.getItem('quandeck.projects.v1')).projects[sourceId].tasks)
     .some(task=>task.inputs?.some(input=>input.noteSource?.receiptSource?.quote===excerpt)),{sourceId:ids.sourceId,excerpt});

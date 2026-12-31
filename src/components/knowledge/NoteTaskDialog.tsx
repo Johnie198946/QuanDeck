@@ -160,7 +160,6 @@ export function NoteTaskDialog({ notes,source, onDispatched, onOpenTask, onClose
   }) : [], [findMaterial,source.text,source.noteId,source.todoId,projectId,target?.project.name,name,materialContext]);
   const {runtime,host,available,defaultId,loading}=useTaskAgents(target);
   const outline=useOutlineReview();
-  const remembered = [preferred, lastDestination].find(pref => pref?.projectId === projectId && available.has(pref.agentId));
   const [mode,setMode]=useState<'assign'|'manual'>();
   const [sub,setSub]=useState(hint.chooseSub?chooseSubproject:hint.scope?.sub??'');
   const [newName,setNewName]=useState('');
@@ -180,8 +179,8 @@ export function NoteTaskDialog({ notes,source, onDispatched, onOpenTask, onClose
   const [draftPlan,setDraftPlan]=useState<ParallelPlan>();
   const canPlan=available.size>1 && !planning && !continuing && !scheduleLater && !!runtime.runParallelTask;
   const parallel=!planning&&!continuing&&!manual&&!scheduleLater?draftPlan:undefined;
-  const automatic=canPlan && !manual && !parallel && agentChoice===undefined;
-  const agentId = manual ? '' : parallel?.coordinatorId ?? agentChoice ?? (automatic||editor?defaultId:remembered?.agentId) ?? defaultId;
+  const automatic=!!defaultId && !manual && !parallel && agentChoice===undefined;
+  const agentId = manual ? '' : parallel?.coordinatorId ?? agentChoice ?? defaultId;
   const lookup=useFormQuestion(JSON.stringify([draftKey,projectId,agentId]));
   const [notice,show]=useState('');
   const excerpt=noteQuoteLabel(source.text);
@@ -441,7 +440,7 @@ export function NoteTaskDialog({ notes,source, onDispatched, onOpenTask, onClose
         ...((fixed || canvasFiles.length || inlineIds.length < noteFiles.filter(isNoteImage).length) && {noteImageIds:inlineIds})};
       const reference=agentId&&!source.prepared&&!planning&&!retry&&!saveOnly&&assignment.trim()
         ?await toolContext(api,assignment,'',6000,id,source.noteId):'';
-      const result = agentId && !planning ? await sendNoteDispatch(runtime,{projectId:id,text:request,retry,attachments,reference,parallel,...(taskSourceDirectory && {sourceDirectory:taskSourceDirectory}),...(!automatic && !parallel && agentChoice && {mode:'single' as const}),origin:{...origin,...(instruction && !continuing && {instruction}),dispatch:{agentId,logic,customTags:instructions}}}) :
+      const result = agentId && !planning ? await sendNoteDispatch(runtime,{projectId:id,text:request,retry,attachments,reference,parallel,...(taskSourceDirectory && {sourceDirectory:taskSourceDirectory}),mode:automatic?'auto':'single',origin:{...origin,...(instruction && !continuing && {instruction}),dispatch:{agentId,logic,customTags:instructions}}}) :
         await api.createTaskWithAttachments(request,attachments,id,origin);
       if (!result.taskId) throw Error(result.message || '未创建任务，请重试');
       if (source.prepared&&result.dispatchMode==='joined'){
@@ -518,7 +517,7 @@ export function NoteTaskDialog({ notes,source, onDispatched, onOpenTask, onClose
 
   const chooseSingle=()=>{
     setMode('assign');setDraftPlan(undefined);setError('');
-    requestAnimationFrame(()=>dialog.current?.querySelector<HTMLElement>('.qh-follow-team, [data-parallel-entry]')?.focus());
+    requestAnimationFrame(()=>dialog.current?.querySelector<HTMLElement>('.qh-follow-team, .qd-task-agent select')?.focus());
   };
   function pickRoute(value:string,plan?:ParallelPlan){
     setError('');setDraftPlan(plan);
@@ -547,17 +546,17 @@ export function NoteTaskDialog({ notes,source, onDispatched, onOpenTask, onClose
           {staleSub&&<option disabled value={sub}>{groupCaption}</option>}
           <option value="">直接放入项目</option>{groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}
       </DispatchSelect>);
-  const choices={label:planning?'规划助手':editor?'执行方式':'交给谁',menuOnly:!!editor,personal:!planning&&!continuing?'我 · 个人待办':undefined,
-    save:!planning,automatic:canPlan};
+  const choices={label:planning?'规划助手':editor?'执行方式':'交给谁',personal:!planning&&!continuing?'我 · 个人待办':undefined,
+    save:!planning};
   const route=manual?'@me':automatic?'@auto':agentId;
   const destination=<DispatchPath stamp={projectId+'/'+sub} via={via} label={parentLabel}
     parent={parent} parentAction={destinationAction} child={child} childAction={childAction}/>;
   const routing=<>
     {destination}
     {!existing.length&&(continuing?<div className="qd-dispatch-compose qd-continue-execution">
-      <ExecutionPicker available={available} choices={choices} agentId={agentId} change={pickRoute} busy={busy} canAdjust={false}/>
+      <ExecutionPicker available={available} defaultId={defaultId} choices={choices} agentId={route} change={pickRoute} busy={busy} canAdjust={false}/>
     </div>:<DispatchComposer key={projectId} available={available} agentId={route} defaultId={defaultId}
-      choices={choices} parallelOnly={automatic||!!parallel} canAdjust={canPlan} plan={parallel} busy={busy} change={pickRoute}>
+      choices={choices} canAdjust={canPlan} plan={parallel} busy={busy} change={pickRoute}>
       <textarea rows={parallel?1:2} aria-label={manual?'我的任务':'给 AI 的消息'} maxLength={planning || (agentId && source.selected) ? 8000 : 1000} disabled={busy} value={assignment}
         onChange={event=>{show('');continuation.setRequirement(event.target.value)}}
         placeholder={planning?'想分成哪几项？哪些由你做，哪些交给 Agent？':manual?'写下要做的事，留空则使用选段':parallel?'补充共同要求（可选）':'想让 Agent 做什么？'}/>
@@ -616,7 +615,7 @@ export function NoteTaskDialog({ notes,source, onDispatched, onOpenTask, onClose
       destination:<>{destination}
         {creating&&<ProjectIntakeFields compact hideName value={{...intake,goal:projectGoal}} update={updateIntake} onError={setError} disabled={busy}/>}
       </>,
-      available,recipients:parallel?.assignments.map(a=>a.agentId)??[route],
+      available,defaultId,recipients:parallel?.assignments.map(a=>a.agentId)??[route],
       selectedAgent:!manual&&!parallel&&agentChoice||undefined,
       compose:(content,tools)=><DispatchComposer key={projectId} existing={!!existing.length} available={available} agentId={route} defaultId={defaultId}
         choices={choices} canAdjust={canPlan} plan={parallel} busy={busy} change={pickRoute} tools={tools}>{content}</DispatchComposer>,
@@ -650,7 +649,7 @@ export function NoteTaskDialog({ notes,source, onDispatched, onOpenTask, onClose
         <h2 id="note-task-title">{sent?.title || (parallel?'并行分工':'发送到项目')}</h2>
         <button data-qd-dismiss type="button" className="qd-icon-btn qd-mobile-close" disabled={busy} aria-label="关闭" onClick={onClose}><Icon name="close" size={18}/></button></header>
       <div className="qd-note-send-scroll">
-      <DispatchHeading available={available} recipients={sent||existing.length?[]:parallel?.assignments.map(a=>a.agentId)??[route]}>
+      <DispatchHeading available={available} defaultId={defaultId} recipients={sent||existing.length?[]:parallel?.assignments.map(a=>a.agentId)??[route]}>
         {quote}
       </DispatchHeading>
       {sent ? <p role="status" className="qd-handoff-boundary">{sent.message}</p> : <>

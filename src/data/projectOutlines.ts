@@ -66,18 +66,21 @@ function checked(value:unknown,max:number,optional=false):string {
   return value.trim();
 }
 export function readOutlineResponse(value:unknown):OutlineResponse {
+  return outlineResponse(value,false);
+}
+function outlineResponse(value:unknown,reviewed:boolean):OutlineResponse {
   const raw=value as OutlineResponse;
   const questions=raw?.questions??[];
   if(!Array.isArray(questions)||questions.length>4 || !Array.isArray(raw?.groups))
     throw Error('拆分结构无效，请重新生成。');
   const understanding=checked(raw.understanding??'',2000,true);
-  const groups=questions.length&&!raw.groups.length?[]:readSubprojectPlan(raw).groups;
+  const groups=questions.length&&!raw.groups.length?[]:readSubprojectPlan(raw,reviewed).groups;
   const planRevision=typeof raw.planRevision==='string'&&/^[a-f0-9]{64}$/.test(raw.planRevision)?raw.planRevision:undefined;
   return {understanding,groups,...(planRevision&&{planRevision}),questions:questions.map(q=>checked(q,600))};
 }
 export function readOutlineContent(raw:OutlineContent):OutlineContent {
   if(!Array.isArray(raw?.history)||raw.history.length>24)throw Error('请先整理补充要求，再继续拆分。');
-  return {...readOutlineResponse(raw),...(raw.summary!==undefined&&{summary:checked(raw.summary,2000,true)}),history:raw.history.map(item=>({
+  return {...outlineResponse(raw,true),...(raw.summary!==undefined&&{summary:checked(raw.summary,2000,true)}),history:raw.history.map(item=>({
     question:checked(item.question,3200,true),answer:checked(item.answer,4000)
   }))};
 }

@@ -143,6 +143,18 @@ async function mixedDispatch(){
     await assert.rejects(syncArrangement(api,saved),/笔记关联已有变化/);
     assert.equal(intakeTasks(await read(),saved.id).length,4);
     assert.equal(driver.records.length,0);
+    assert.equal(auto.plannedAutomatic,true);
+    assert.equal(single.plannedAutomatic,undefined);
+    const automatic=await api.dispatchProjectTask(projectId,auto.id,'codex',undefined,false,undefined,'auto');
+    assert.ok(automatic.ok,automatic.message);
+    assert.equal((await read()).tasks[auto.id].routing?.master?.agentId,'codex');
+    const pinned=await api.dispatchProjectTask(projectId,single.id,'antigravity');
+    assert.ok(pinned.ok,pinned.message);
+    const final=await read();
+    assert.equal(final.tasks[single.id].routing?.mode,'single');
+    assert.equal(final.tasks[single.id].routing?.master,undefined);
+    assert.equal(final.tasks[personal.id].sessionIds.length,0);
+    assert.deepEqual(driver.records.map(row=>row.agentId),['codex','antigravity']);
   }finally{api.dispose()}
 }
 samePassage().then(mixedDispatch).then(()=>console.log('PASS note destinations, linked appointments, project boundaries and mixed dispatch'));

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { installNoteBridge } from './note-dispatch-fixture.mjs';
 
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser = await chromium.launch({ channel:'chrome', headless:true });
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
+await withBrowser(async newPage=>{
 const url = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
 const key = 'quandeck.personal-knowledge.v1';
 const first = '会场安排：', second = '联系布展人员。', request = '请补充搬运时间';
@@ -12,10 +12,11 @@ const answer = '**会场安排：** 旧版内容。\n\n**联系布展人员。**
 const old = '**会场安排：**\n\n**\n**\n\n**联系布展人员。** 请补充搬运时间';
 
 async function verify(kind) {
-  const page = await browser.newPage({viewport:{width:1560,height:940}});
+  const page = await newPage({viewport:{width:1560,height:940}});
   page.setDefaultTimeout(8000);
   const errors = [];
   page.on('pageerror',error=>errors.push(error.message));
+  await page.route('**/*',r=>new URL(r.request().url()).origin===(process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173')?r.continue():r.abort());
   await installNoteBridge(page,{projectName:'布展计划'});
   const body = prefix + (kind === 'legacy' ? old : '待补充');
   await page.addInitScript(({body,title,key,answer,offset})=>{
@@ -88,7 +89,7 @@ async function verify(kind) {
   const saved = await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).notes[0].body,key);
   if (kind === 'legacy') assert.equal(saved,body,'opening the note does not rewrite old content');
   else assert.doesNotMatch(saved,/\*\*\n\*\*|\*{4}|旧版内容|原定上午/u);
-  await dialog.getByRole('button',{name:'发给 Codex',exact:true}).click();
+  await dialog.getByRole('button',{name:'发送任务',exact:true}).click();
   await page.locator('.qd-note-send-receipt').waitFor();
   const {calls,input} = await page.evaluate(async ()=>{
     const snapshot = await window.noteDispatchStore.load();
@@ -112,10 +113,9 @@ async function verify(kind) {
   },{anchor,saved});
   assert.equal(back,first+second+request);
   assert.deepEqual(errors,[]);
-  await page.close();
+  await page.context().close();
   console.log('PASS',kind,'selection, isolated dispatch and source after reopen');
 }
 
-try {
   for (const kind of ['enter','join','legacy']) await verify(kind);
-} finally { await browser.close(); }
+});

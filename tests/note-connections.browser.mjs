@@ -235,7 +235,7 @@ try{
   await edit.getByLabel('执行时间').selectOption('scheduled');
   await edit.getByLabel('开始时间',{exact:true}).waitFor();
   await edit.getByLabel('执行时间').selectOption('now');
-  assert.equal(await edit.getByLabel('执行方式').inputValue(),'codex');
+  assert.equal(await edit.getByLabel('执行方式').inputValue(),'@auto');
   await button('发送任务',edit).click();await edit.waitFor({state:'detached'});
   await page.waitForFunction(()=>window.noteDispatchCalls.length===1);
   const prompt=await page.evaluate(()=>window.noteDispatchCalls[0].prompt);

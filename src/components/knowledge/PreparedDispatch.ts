@@ -20,6 +20,7 @@ export interface PreparedDispatch {
   needsProject:boolean;
   available:ReadonlyMap<string,string>;
   recipients:string[];
+  defaultId:string;
   selectedAgent?:string;
   scopeChanged:boolean;
   compose:(content:ReactNode,tools:ReactNode)=>ReactNode;

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { taskKey } from '../../src/data/collaboration';
 import type { RuntimeCommands } from '../../src/data/runtimeContracts';
 import type { WorkdeckDataSource } from '../../src/data/repository';
-import { analysisAdmission, type AnalysisTaskRun } from '../../src/data/projections/analysisTaskExecution';
+import { analysisAdmission, assignedAgent, type AnalysisTaskRun } from '../../src/data/projections/analysisTaskExecution';
 
 type TaskApi=WorkdeckDataSource & Partial<Pick<RuntimeCommands,'dispatchProjectTask'>>;
 
@@ -29,8 +29,7 @@ export function useAnalysisExecution(projectId:string,api:TaskApi) {
     if(!project||!task)throw Error('任务已移除，请返回项目列表。');
     const {mayStart,retrySession}=analysisAdmission(project,task,undefined,itemId);
     if(!mayStart&&!retrySession)throw Error('任务状态已变化，请查看最新的执行记录。');
-    const item=itemId?project.orchestrations?.[taskId]?.items[itemId]:undefined;
-    const agent=retrySession?.agentId || item?.suggestedAgentId || task.noteWork?.agentId || project.defaultAgent;
+    const agent=retrySession?.agentId || assignedAgent(project,taskId,itemId);
     if(!api.dispatchProjectTask || !agent)throw Error('请在桌面端为项目连接执行 Agent。');
     const receipt=retrySession?await api.retryDispatch(retrySession.id):await api.dispatchProjectTask(projectId,taskId,agent,itemId);
     if(!receipt.ok)throw Error(receipt.message || '执行请求未受理。');

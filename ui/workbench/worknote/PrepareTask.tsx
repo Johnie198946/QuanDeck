@@ -210,7 +210,7 @@ function PrepareDialog({note,notes,point,close,opener,allowSplit=true,preset,ope
           <path d="M9 15h13M9 19h13M9 23h8" strokeLinecap="round"/>
         </svg>
         <header>
-          <DispatchHeading recipients={split||merge||model.receipt||hasExisting?[]:model.recipients} available={model.available}>
+          <DispatchHeading defaultId={model.defaultId} recipients={split||merge||model.receipt||hasExisting?[]:model.recipients} available={model.available}>
             <div className="qprep-heading">
               <h2>安排工作</h2>
               {note.title.trim()&&<span className="qprep-origin" title={note.title}>{note.title}</span>}

@@ -35,7 +35,7 @@ async function dispatch(line,mode){
   await editor.getByText(line,{exact:true}).click({clickCount:3});
   await button('发送选段到项目').click();
   const form=dialog('发送到项目');
-  if(mode==='仅保存任务')await form.getByLabel('交给谁').selectOption('');
+  if(mode==='仅保存任务')await form.getByRole('button',{name:'仅保存任务，稍后派发',exact:true}).click();
   await button(mode,form).click();
   await form.waitFor({state:'detached'});
   await card.getByText(line,{exact:true}).waitFor();
@@ -60,7 +60,7 @@ try{
   },{key,title,first,second});
   await open();
   await tab('批注与任务').click();
-  await dispatch(first,'发给 Codex');
+  await dispatch(first,'发送任务');
   await button('查看进度',card).waitFor();
   const taskStatus=card.locator('.qd-chat-task-state');
   await taskStatus.filter({hasText:/^进行中$/}).waitFor();

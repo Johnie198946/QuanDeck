@@ -73,6 +73,7 @@ export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote
     return ()=>{stale=true;};
   },[branch,row,checked,refreshProjects]);
   const management=row && <InboxTaskDetail key={JSON.stringify(scope)} row={row} itemId={scope.itemId}
+    startInHeader={!!branch}
     replyActionsInHeader={!!branch && ((!artifact && branch.status==='回复待确认') ||
       (!scope.itemId && !!interruptedDispatch(row.snapshot,scope.taskId)))}
     onArtifact={setArtifact} onReadResult={record=>{

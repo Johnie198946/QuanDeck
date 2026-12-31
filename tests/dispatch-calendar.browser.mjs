@@ -30,7 +30,7 @@ await withIsolatedPage({viewport:{width:1440,height:874},locale:'zh-CN',reducedM
     await more();
     await shot('schedule-options');
     await hit(agenda,'打开任务');
-    const picker=button(drawer,'选择执行 Agent');
+    const picker=drawer.getByLabel('选择执行 Agent',{exact:true});
     await picker.waitFor();
     assert.equal(await button(drawer,'并行分工').count(),0);
     const schedule=drawer.getByRole('button',{name:/^日程 · .*15:00/});
@@ -44,7 +44,7 @@ await withIsolatedPage({viewport:{width:1440,height:874},locale:'zh-CN',reducedM
     await page.waitForFunction(()=>document.querySelector('dialog .qps-task-execution:enabled'));
     assert.equal(await button(drawer,'并行分工').count(),0);
     await change(2);
-    await picker.click();
+    await picker.locator('option[value="antigravity"]').waitFor({state:'attached'});
     await hit(drawer,'调整分工');
     await drawer.locator('.qf-agent').first().waitFor();
     const roster=drawer.locator('.qf-agent');
@@ -94,7 +94,7 @@ await withIsolatedPage({viewport:{width:1440,height:874},locale:'zh-CN',reducedM
     await hit(drawer,'派新任务');
     const setup=page.getByRole('dialog',{name:'派新任务'});
     await setup.getByText(/关联 .* 的日程，不另排时间/).waitFor();
-    if(!await setup.locator('.qf-agent').count())await setup.locator('select[data-parallel-entry]').selectOption('@adjust');
+    if(!await setup.locator('.qf-agent').count())await hit(setup,'并行分工');
     assert.equal(await setup.locator('.qf-agent').count(),2);
     assert.doesNotMatch(await setup.innerText(),/Hermes|Claude Code|更多 Agent/);
     await shot('follow-up');

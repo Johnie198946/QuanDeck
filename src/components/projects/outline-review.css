@@ -47,7 +47,7 @@ dialog.qo-dialog.qo-review.qo-clarify[open]{width:min(620px,calc(100vw - 24px))}
 .qo-dialog .qo-history {margin:8px 0;font-size:13px;overflow-wrap:anywhere}
 .qo-dialog .qo-history summary {cursor:pointer;font-weight:580}
 .qo-dialog .qo-tree {border:0;margin:18px 0 0;padding:0;min-width:0}
-.qo-tree-lead,.qo-tree-lead span,.qo-owner{display:flex;align-items:center;gap:6px}
+.qo-tree-lead,.qo-tree-lead span{display:flex;align-items:center;gap:6px}
 .qo-tree-lead{justify-content:space-between;margin:0 2px 10px;font-size:16px}
 .qo-tree-lead span,.qo-tree-lead button{font-size:12px;color:var(--qo-secondary)}
 .qo-tree-lead button{text-decoration:underline}
@@ -63,9 +63,6 @@ dialog.qo-dialog.qo-review.qo-clarify[open]{width:min(620px,calc(100vw - 24px))}
 .qo-dialog .qo-tree li{grid-template-columns:minmax(0,1fr) auto 32px;padding:16px 0}
 .qo-dialog .qo-tree li+li{border-top:1px dashed var(--qo-border)}
 .qo-dialog .qo-tree li input{font-weight:600;font-size:15px}
-.qo-dialog .qo-owner{border:1px solid var(--qo-border);padding-left:10px;border-radius:24px;position:relative;gap:2px}
-.qo-dialog .qo-owner select{border:0;padding:5px 8px 5px 3px;max-width:134px;font-size:13px;cursor:pointer}
-.qo-dialog .qo-owner:focus-within{outline:2px solid var(--qo-accent)}
 .qo-fields{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .qo-fields label{color:var(--qo-secondary);font-size:12px;font-weight:550;display:grid;align-content:start;gap:4px;min-width:0}
 .qo-fields label:first-child{grid-column:1/-1}
@@ -112,10 +109,9 @@ dialog.qo-dialog.qo-review.qo-clarify[open]{width:min(620px,calc(100vw - 24px))}
   .qo-dialog .qo-scope h3{font-size:18px}
   .qo-dialog .qo-thinking li{font-size:14px;padding:10px;gap:8px}
   .qo-tree header{padding:9px}
-  .qo-dialog .qo-owner{padding-left:6px}
   .qo-landscape{width:80px}
-  .qo-dialog .qo-tree li {gap:2px;grid-template-columns:minmax(0,1fr) minmax(65px,auto) 30px}
-  .qo-dialog .qo-tree .qo-owner select {max-width:66px}
+  .qo-dialog .qo-tree li {gap:5px;grid-template-columns:minmax(0,1fr) 30px}
+  .qo-dialog .qo-tree .qd-planned-owner {grid-row:2;grid-column:1/-1}
 }
 
 .qo-basis {border:1px solid var(--qo-border);padding:12px 14px;border-radius:15px;margin:12px 0;color:var(--qo-secondary);font-size:12px}

@@ -124,7 +124,7 @@ await withIsolatedPage({viewport:{width:1440,height:960},timezoneId:'Asia/Shangh
   await tile('确认河边的集合点').click();
   await dialog.getByRole('button',{name:'加入项目'}).click();
   await dialog.getByLabel('目标项目').selectOption(ids.other);
-  await dialog.getByLabel('交给谁').selectOption('');
+  assert.ok(await dialog.getByLabel('交给谁',{exact:true}).isDisabled());
   await dialog.getByRole('button',{name:'仅保存任务',exact:true}).click();
   await dialog.waitFor({state:'hidden'});
   await board.getByLabel('看板项目').selectOption(ids.other);
@@ -188,6 +188,7 @@ await withIsolatedPage({viewport:{width:1440,height:960},timezoneId:'Asia/Shangh
   const schedule=page.getByRole('region',{name:'日程',exact:true});
   await schedule.locator('[data-agenda-key="note:field-notes:access"][data-located]').waitFor();
   await schedule.getByRole('button',{name:'查看日程 11点再确认展签材料'}).click();
+  await page.locator('dialog.qh-agenda-dialog:modal summary[aria-label="更多日程操作"]').click();
   await page.getByRole('button',{name:'在看板查看「11点再确认展签材料」'}).click();
   await dialog.getByRole('heading',{name:'11点再确认展签材料'}).waitFor();
   await dialog.locator('.qht-appointments li.is-target').getByRole('button',{name:/11点再确认展签材料/}).click();

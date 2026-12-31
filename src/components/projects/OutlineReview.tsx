@@ -13,6 +13,7 @@ import {useFormQuestion} from '../chat/useFormQuestion';
 import {toolContext} from '../../state/workspaceChat';
 import {useWorkdeck} from '../../state/WorkdeckContext';
 import {desktopHost} from '../../integration/desktop';
+import {AUTO_AGENT,TaskAgentPicker} from './TaskAgentPicker';
 import {useTaskAgents} from './useTaskAgents';
 import type {Snapshot} from '../../data/types';
 import {outlineKey,readOutlineContent,readOutlineResponse,type OutlineSource,type OutlineInput,type ProjectOutline} from '../../data/projectOutlines';
@@ -118,7 +119,8 @@ function NewOutline({snapshot,close}:{snapshot:Snapshot;close:()=>void}){
   const [text,setText]=useState(()=>{
     try{return localValues.getItem(key)??projectProfile(snapshot).goal??'';}catch{return projectProfile(snapshot).goal||'';}
   });
-  const [agent,setAgent]=useState('');
+  const [choice,setAgent]=useState(AUTO_AGENT);
+  const agentId=choice===AUTO_AGENT?defaultId:choice;
   const [busy,wait]=useState(false);
   const [error,fail]=useState('');
   return <ModalDialog busy={busy} className="qo-dialog qo-small" aria-label="拆子项目" onDismiss={close}>
@@ -126,13 +128,13 @@ function NewOutline({snapshot,close}:{snapshot:Snapshot;close:()=>void}){
     <div className="qo-body"><h3>{snapshot.project.name}</h3>
       <textarea rows={4} value={text} aria-label="本次目标" maxLength={8000} disabled={busy}
         placeholder="这次想完成什么？" onChange={e=>{setText(e.target.value);try{localValues.setItem(key,e.target.value);}catch{fail('无法在本机暂存，请先保留填写内容。');}}}/>
-      <label>规划助手{(agent||defaultId)&&<AgentLogo size={20} agent={snapshot.agents.find(a=>a.id===(agent||defaultId))??{id:agent||defaultId,name:available.get(agent||defaultId)||'Agent',color:'#64748b'}}/>}<select value={agent||defaultId} disabled={busy} onChange={e=>setAgent(e.target.value)}>
-        {Array.from(available,([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
+      <label>规划助手<TaskAgentPicker available={available} defaultId={defaultId} label="规划助手"
+        value={choice} busy={busy} change={setAgent}/></label>
       {!available.size&&<p>请先在设置中连接 Agent。</p>}{error&&<p role="alert">{error}</p>}
     </div>
-    <footer><button className="qd-btn primary" disabled={busy||!text.trim()||!available.has(agent||defaultId)} onClick={async()=>{
+    <footer><button className="qd-btn primary" disabled={busy||!text.trim()||!available.has(agentId)} onClick={async()=>{
       fail('');wait(true);
-      try{await propose(snapshot,{text:text.trim(),attachments:[],agentId:agent||defaultId,instruction:'只拆解本次目标，范围不清请先询问。由我确认分工。'});try{localStorage.removeItem(key);}catch{/* optional recovery */}}
+      try{await propose(snapshot,{text:text.trim(),attachments:[],agentId,instruction:'只拆解本次目标，范围不清请先询问。由我确认分工。'});try{localStorage.removeItem(key);}catch{/* optional recovery */}}
       catch(e){fail(outlineFailure(e));}finally{wait(false);}
     }}>{busy?'正在理解目标…':'生成拆分草案'}</button></footer>
   </ModalDialog>;
@@ -157,6 +159,7 @@ function OutlineEditor({draft,close,save,note,group}:{
   const lookup=useFormQuestion(id,'project');
   const [replyText,reply]=useState('');
   const snapshot=[snap,...projectSnapshots].find(row=>row.project.id===projectId);
+  const {available,defaultId}=useTaskAgents(snapshot);
   const project=snapshot?.project.name;
   const agent=snapshot?.agents.find(row=>row.id===agentId)??{id:agentId,name:agentId,color:'#64748b'};
   const question=questions.length>0;
@@ -252,7 +255,7 @@ function OutlineEditor({draft,close,save,note,group}:{
       {question&&understanding&&<details className="qo-history"><summary>{agent.name} 对目标的理解</summary><p>{understanding}</p></details>}
       {history.length>0&&<details className="qo-history"><summary>已补充 {history.length} 次</summary>{history.map((item,i)=>
         <div key={i}>{item.question&&<small>{item.question}</small>}<p>{item.answer}</p></div>)}</details>}
-      {!question&&<OutlineTree groups={groups} agent={agent} busy={busy} change={next=>edit({...content,groups:next})}/>}
+      {!question&&<OutlineTree groups={groups} available={available} defaultId={defaultId} busy={busy} change={next=>edit({...content,groups:next})}/>}
     </div>
     <div className="qo-refine">
       <textarea aria-label={question?'补充背景':'追问或调整拆分'} rows={question?3:1} maxLength={4000} disabled={busy} value={answer} onChange={e=>type(e.target.value)}

@@ -149,6 +149,8 @@ button.qd-product-agent-tag[aria-pressed=true] { outline: 1px solid var(--qd-bra
 @media(max-width:580px){.qd-product-dock{display:grid;gap:6px}.qd-product-run-line:has(.qd-product-run-progress){grid-template-columns:minmax(0,1fr) auto}.qd-product-run-progress{grid-column:1/-1}}
 
 .qd-product-monitor-card.is-selected { outline: 2px solid var(--qd-focus); outline-offset: 2px; }
+.qd-dispatch-recipients{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-block:14px 8px}
+.qd-product-dock>div>button>span{font-weight:400}
 .qd-compare-open{margin-inline-start:8px}
 .qd-task-agent-compare.qd-discussion-dialog{width:min(850px,calc(100vw - 28px));max-height:calc(100dvh - 28px);overflow:auto}
 .qd-compare-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:12px}

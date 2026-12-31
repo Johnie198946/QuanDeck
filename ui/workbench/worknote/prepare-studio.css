@@ -63,7 +63,7 @@
   .qd-shared-material .qprep-preview {margin-top:8px;max-height:24vh}
   .qprep-layout .qh-task-tools .qprep-project {order:-1;max-width:min(100%,235px)}
   .qh-task-goal .qh-task-tools {gap:7px}
-  .qh-task-goal .qh-task-tools :is(button,.qh-task-route) {background:var(--soft);color:var(--ink);
+  .qh-task-goal .qh-task-tools button {background:var(--soft);color:var(--ink);
     min-height:32px;border-radius:16px;font-size:13px}
   .qh-task-route img {object-fit:contain}
   .qh-task-goal .qh-task-tools button[aria-expanded=true],
@@ -177,7 +177,7 @@
     .qprep-pane>footer button {font-size:13px}
     .qprep-pane .qh-task-goal {gap:10px;padding:11px}
     .qh-task-goal .qh-task-tools {gap:4px}
-    .qh-task-goal .qh-task-tools :is(button,.qh-task-route) {padding-inline:7px;font-size:12px;gap:4px}
+    .qh-task-goal .qh-task-tools button {padding-inline:7px;font-size:12px;gap:4px}
     .qprep-actions {gap:2px;margin-top:8px}
     .qprep-actions button {font-size:13px;min-height:36px;gap:4px;padding-inline:7px}
     .qprep-columns {grid-template-columns:minmax(0,1fr);gap:12px;margin-top:8px;padding-top:12px}

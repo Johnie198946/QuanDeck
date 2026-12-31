@@ -95,6 +95,8 @@ await withIsolatedPage({viewport:{width:1440,height:880},timezoneId:'Asia/Shangh
     await tab('目标与验收').click();
     await criterion.locator('.qps-criterion-row').filter({hasText:'保留展项与运期'}).waitFor();
     await clock(1);
+    // This case follows a single named session through review and handoff.
+    await drawer.getByLabel('选择执行 Agent',{exact:true}).selectOption('codex');
     await button(drawer,'启动任务').click();
     const picker=page.getByRole('dialog',{name:'选择任务素材'});
     if(await picker.isVisible())await button(picker,'不加素材，直接开始').click();
@@ -154,8 +156,7 @@ await withIsolatedPage({viewport:{width:1440,height:880},timezoneId:'Asia/Shangh
     await shot('dispatch-history');
     assert.doesNotMatch(await receipt.innerText(),/2 月 20 日/);
     await clock(3);
-    await button(drawer,'选择执行 Agent').click();
-    await button(drawer.locator('.qps-agent-options'),'Antigravity').press('Enter');
+    await drawer.getByLabel('选择执行 Agent',{exact:true}).selectOption('antigravity');
     await button(drawer,'使用新 Agent 执行').click();
     await page.waitForFunction(()=>window.noteDispatchCalls.length===2);
     const second=await page.evaluate(()=>window.noteDispatchCalls[1].prompt);

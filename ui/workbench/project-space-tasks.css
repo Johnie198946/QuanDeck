@@ -174,15 +174,6 @@
 .qps-criteria-report .qbc-criteria-editor { padding:0; }
 @media(max-width:680px) { .qps-task-drawer {width:100vw;border:0;border-radius:0} }
 
-.qps-agent-picker {position:relative;min-width:0;max-width:100%}
-.qps-agent-trigger {max-width:100%;text-align:start;}
-.qps-agent-trigger span {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.qps-agent-trigger svg,.qps-agent-options button svg {flex:none;}
-.qps-agent-trigger:enabled {cursor:pointer;}
-.qps-agent-trigger:enabled:is(:hover,[aria-expanded=true]) {background:var(--qr-menu-hover,#f3f3f0);}
-.qps-agent-options:not([data-qr-menu]) {position:absolute;z-index:4;top:100%;min-width:154px;background:white;}
-.qps-agent-options p {padding:6px var(--qr-menu-inset,12px);font-size:11px;color:var(--qs-muted,#626770);}
-.qps-agent-option-name {flex:1;min-width:0;overflow-wrap:anywhere;}
 
 .qps-result-route { margin-block: 12px; min-width: 0; }
 .qps-result-route-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }

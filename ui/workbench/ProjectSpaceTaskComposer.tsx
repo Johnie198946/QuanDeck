@@ -26,9 +26,9 @@ import { submissionInputId } from '../../src/data/projections/projectSpaceTaskAc
 export const taskDraftKey=({projectId,taskId,itemId}:ProjectBranch)=>'quandeck.task-activity.'+JSON.stringify([projectId,taskId,itemId??null]);
 
 export type TaskDraftFocus=(prefix?:string)=>void;
-export function ProjectSpaceTaskComposer({branch,focusDraft,onSetup,pendingAgentChange,selectedAgent,comment=false,suggestion,ask,follow,planAgents,hasReply,running}:{
+export function ProjectSpaceTaskComposer({branch,focusDraft,onSetup,pendingAgentChange,selectedAgent,automaticAgent,comment=false,suggestion,ask,follow,planAgents,hasReply,running}:{
   follow?:(draft:TaskInputDraft)=>void;planAgents?:ReadonlyMap<string,string>;hasReply?:boolean;running?:boolean;
-  branch:ProjectBranch;focusDraft?:Ref<TaskDraftFocus>;ask?:TaskQuestion;suggestion?:{label:string;text:string;quote?:string;icon:import('../../src/components/ui/Icon').IconName};comment?:boolean;pendingAgentChange?:boolean;selectedAgent?:string;onSetup?:(message:string)=>void}) {
+  branch:ProjectBranch;focusDraft?:Ref<TaskDraftFocus>;ask?:TaskQuestion;suggestion?:{label:string;text:string;quote?:string;icon:import('../../src/components/ui/Icon').IconName};comment?:boolean;pendingAgentChange?:boolean;selectedAgent?:string;automaticAgent?:string;onSetup?:(message:string)=>void}) {
   const annotations=useHtmlAnnotations();
   const annotationText=htmlAnnotationFeedback(annotations?.marks);
   const {api,refreshProjects}=useWorkdeck(), {taskId,itemId,projectId}=branch;
@@ -91,9 +91,9 @@ export function ProjectSpaceTaskComposer({branch,focusDraft,onSetup,pendingAgent
       if(send && suggestion?.quote && text.length>5000)throw Error('修改版和要求合计超过 5000 字，请缩短后再发。');
       if(send && annotationText && text.length>5000)throw Error('回复和所选批注共超过 5000 个字符，请缩短回复或移除部分批注。');
       if(send&&!annotationText&&!quoted&&!submitted.attachments?.length){
-        const agentId=selectedAgent||branch.row.session?.agentId||branch.node.agentId||branch.item?.suggestedAgentId||
+        const agentId=selectedAgent||automaticAgent||branch.row.session?.agentId||branch.node.agentId||branch.item?.suggestedAgentId||
           (!branch.item&&(branch.task.noteWork?.agentId||branch.task.scheduleDispatch?.agentId));
-        const agentConnectionId=(selectedAgent?branch.row.snapshot.runtimeConnections?.[selectedAgent]?.connectionId:
+        const agentConnectionId=((selectedAgent||automaticAgent)&&agentId?branch.row.snapshot.runtimeConnections?.[agentId]?.connectionId:
           branch.row.session?.runtime?.connection?.connectionId)||
           branch.row.snapshot.agents.find(a=>a.id===agentId)?.runtimeConnection?.connectionId;
         const origin={projectId,taskId,itemId,agentConnectionId};
@@ -118,7 +118,7 @@ export function ProjectSpaceTaskComposer({branch,focusDraft,onSetup,pendingAgent
       if(submitted.text.trim())void rememberInput(inputId,submitted.text);
       if(send){
         const expected=currentTaskExecution(branch.row.snapshot,taskId,itemId).identity;
-        await sendProjectSpaceTaskInput(api,projectId,taskId,itemId,inputId,expected,selectedAgent);
+        await sendProjectSpaceTaskInput(api,projectId,taskId,itemId,inputId,expected,selectedAgent,automaticAgent);
         delivered=true;
         for(const mark of annotations?.marks ?? [])annotations?.remove(mark.id);
       }
@@ -154,7 +154,7 @@ export function ProjectSpaceTaskComposer({branch,focusDraft,onSetup,pendingAgent
   const prefix=suggestion?.quote?suggestion.text+'\n\n':'';
   const quoted=prefix&&draft.text.startsWith(prefix)?prefix:'';
   const following=draft.text.slice(quoted.length);
-  const recipient=selectedAgent || branch.row.session?.agentId || branch.node.agentId;
+  const recipient=selectedAgent || automaticAgent || branch.row.session?.agentId || branch.node.agentId;
   const recipientName=planAgents?.get(recipient??'') || branch.row.snapshot.agents.find(a=>a.id===recipient)?.name || recipient;
   if(comment) return <div className="qpc-chat qr-note-chat-composer">
     <div className="qnr-reply-to">
@@ -185,7 +185,7 @@ export function ProjectSpaceTaskComposer({branch,focusDraft,onSetup,pendingAgent
   </div>;
   const transferring=!!selectedAgent&&!!branch.row.session&&selectedAgent!==branch.row.session.agentId;
   const local=!!ask && !draft.attachments?.length && !annotationText && isLocalOnly(draft.text);
-  const label=local?'本机提问':transferring?'转交给 '+recipientName+' 并发送':hasReply && recipientName && !pendingAgentChange ? '追问 '+recipientName : recipientName ? '发给 '+recipientName : '发给 AI';
+  const label=local?'本机提问':transferring?'转交给 '+recipientName+' 并发送':automaticAgent?'发送任务':hasReply && recipientName && !pendingAgentChange ? '追问 '+recipientName : recipientName ? '发给 '+recipientName : '发给 AI';
   const waiting=running && hasReply && !local && !transferring;
   return <form className="qps-task-composer" data-slot="prompt-box" aria-label="任务记录编辑框" aria-busy={busy}
     onSubmit={e=>{e.preventDefault();void submit(false);}}>

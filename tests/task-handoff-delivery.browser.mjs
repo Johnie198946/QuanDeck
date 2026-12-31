@@ -39,6 +39,8 @@ for(const withInput of [false,true])await withIsolatedPage({viewport:{width:1440
     const card=page.getByRole('button',{name:new RegExp('查看任务 .*'+title)}).first();
     if(!await card.isVisible())await page.getByRole('region',{name:'任务管理',exact:true}).getByRole('button',{name:/^待处理/}).click();
     await card.click();
+    // This case follows a single named session through review and handoff.
+    await drawer.getByLabel('选择执行 Agent',{exact:true}).selectOption('codex');
     await button(drawer,'启动任务').click();
     const picker=page.getByRole('dialog',{name:'选择任务素材'});
     if(await picker.isVisible())await button(picker,'不加素材，直接开始').click();
@@ -64,11 +66,10 @@ for(const withInput of [false,true])await withIsolatedPage({viewport:{width:1440
       await live.getByRole('button',{name:/切换 Agent/}).click();
       await drawer.getByRole('menuitemradio',{name:'Antigravity'}).press('Enter');
     }else{
-      await button(drawer,'选择执行 Agent').click();
-      await button(drawer.locator('.qps-agent-options'),'Antigravity').press('Enter');
+      await drawer.getByLabel('选择执行 Agent',{exact:true}).selectOption('antigravity');
     }
     await drawer.getByText('待接手',{exact:true}).waitFor();
-    const target=await image(drawer.locator('.qps-task-owner'));
+    const target=await image(drawer.locator('.qd-header-controls .qd-task-agent'));
     assert.notEqual(original,target);
     assert.equal(await image(live),target);
     assert.equal(await page.evaluate(()=>window.noteDispatchCalls.length),1);

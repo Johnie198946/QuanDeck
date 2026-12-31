@@ -52,8 +52,8 @@ async function prepare(mode){
     const edit=dialog('安排工作');
     const objective=mode==='auto'?'调研会场的交通条件，评估活动预算，核对场地容量，汇总成一份建议':goal;
     await edit.getByLabel('希望交付什么？').fill(objective);
-    assert.equal(await button('并行分工',edit).count(),0);
-    assert.equal(await edit.locator('option[value="@adjust"]').count(),1);
+    assert.equal(await button('并行分工',edit).count(),1);
+    assert.equal(await edit.locator('option[value="@auto"]').count(),1);
     await button('取材与要求',edit).click();
     await edit.locator('.qprep-options button').filter({hasText:chosen}).click();
     if(mode==='auto'){
@@ -206,7 +206,7 @@ async function prepare(mode){
       assert.equal(await jobs.getByLabel('任务 2',{exact:true}).inputValue(),'起草入场指引');
       await button('确认并派发 2 项',jobs).click();
     }else{
-      await edit.getByLabel('执行方式').selectOption('@adjust');
+      await button('并行分工',edit).click();
       const handoff=edit;
       assert.equal(await page.locator('dialog.qd-handoff-dialog').count(),0);
       assert.equal(await button('分项安排',edit).getAttribute('aria-pressed'),'false');

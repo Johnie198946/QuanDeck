@@ -40,8 +40,9 @@ await withIsolatedPage({viewport:{width:1344,height:820},locale:'zh-CN',timezone
     });
   },ids);
   const drawer=page.locator('dialog.qps-task-drawer:visible').last();
-  const menu=drawer.locator('.qps-agent-options');
-  const change=button(drawer,'选择执行 Agent');
+  const change=drawer.getByLabel('选择执行 Agent',{exact:true});
+  const current=()=>change.locator('option:checked').textContent();
+  const trigger=drawer.locator('.qd-task-agent').filter({has:page.getByLabel('选择执行 Agent',{exact:true})});
   const execute=button(drawer,'使用新 Agent 执行');
   const live=drawer.locator('.qps-stream-agent');
   const image=async root=>root.locator('img').first().evaluate(async img=>{await img.decode();return img.currentSrc;});
@@ -60,17 +61,21 @@ await withIsolatedPage({viewport:{width:1344,height:820},locale:'zh-CN',timezone
     if(!await card.isVisible())await page.getByRole('region',{name:'任务管理',exact:true}).getByRole('button',{name:/^待处理/}).click();
     await card.click();
     await change.click();
-    await button(menu,'写作专用').waitFor();
-    assert.doesNotMatch(await menu.innerText(),/Cursor|OpenCode/);
+    await change.locator('option[value="custom-writer"]').waitFor({state:'attached'});
+    assert.equal(await change.inputValue(),'@auto');
+    assert.doesNotMatch(await change.textContent(),/Cursor|OpenCode/);
     const logo=new Map();
     for(const [id,name,tool=id] of ids){
-      const src=await image(button(menu,name));
+      const option=change.locator('option[value="'+id+'"]');
+      assert.equal(await option.textContent(),name);
+      const src=await option.evaluate(el=>new URL(JSON.parse(getComputedStyle(el,'::before').backgroundImage.slice(4,-1)),location.href).href);
       if(logo.has(tool))assert.equal(logo.get(tool),src);
       logo.set(tool,src);
     }
     assert.equal(new Set(logo.values()).size,6);
     await shot('agents');
-    await button(menu,'Codex').press('Enter');
+    await page.keyboard.press('Escape');
+    await change.selectOption('codex');
     await button(drawer,'启动任务').click();
     const picker=page.getByRole('dialog',{name:'选择任务素材'});
     if(await picker.isVisible())await button(picker,'不加素材，直接开始').click();
@@ -102,20 +107,19 @@ await withIsolatedPage({viewport:{width:1344,height:820},locale:'zh-CN',timezone
         await source.getByRole('button',{name:/查看回复/}).click();
         assert.equal((await calls()).length,8);
       }
-      await change.click();
-      await button(menu,name).press('Enter');
+      await change.selectOption(id);
       await execute.waitFor();
-      assert.equal(await image(change),logo.get(tool));
-      assert.equal(await change.innerText(),name);
+      assert.equal(await image(trigger),logo.get(tool));
+      assert.equal(await current(),name);
       assert.equal((await calls()).length,i+1);
       if(i===0){
         await page.evaluate(()=>window.changeConnections('workbuddy'));
-        await change.getByText('重新选择 Agent').waitFor();
+        await change.locator('option[value=""]').waitFor({state:'attached'});
+        assert.equal(await current(),'重新选择 Agent');
         assert(await execute.isDisabled());
-        await change.click();
-        assert.equal(await button(menu,name).count(),0);
+        assert.equal(await change.locator('option[value="'+id+'"]').count(),0);
         await page.evaluate(()=>window.changeConnections());
-        await button(menu,name).click();
+        await change.selectOption(id);
         assert.equal((await calls()).length,1);
       }
       await execute.click();
@@ -134,29 +138,28 @@ await withIsolatedPage({viewport:{width:1344,height:820},locale:'zh-CN',timezone
       assert.equal(await image(live),logo.get(tool));
       assert.equal(await drawer.locator('.qps-stream-phase strong').innerText(),name);
       assert.equal(await live.locator('[data-provider]').getAttribute('data-provider'),tool);
-      assert.equal(await image(change),logo.get(tool));
+      assert.equal(await image(trigger),logo.get(tool));
       if(i===0||id.startsWith('custom-'))await shot('active-'+id);
       if(i===3){
         await button(drawer,'关闭任务面板').click();
         await card.click();
         assert.equal(await image(live),logo.get(tool));
-        assert.equal(await change.innerText(),name);
+        assert.equal(await current(),name);
       }
     }
     await button(drawer,'暂停任务').click();
     const replacement=drawer.getByLabel('选择接手 Agent');
     await replacement.waitFor();
-    await change.click();
-    await button(menu,'WorkBuddy').click();
+    await change.selectOption('workbuddy');
     assert.equal(await replacement.inputValue(),'workbuddy');
     await replacement.selectOption('custom-editor');
-    assert.equal(await change.innerText(),'文稿编辑');
+    assert.equal(await current(),'文稿编辑');
     assert.equal((await calls()).length,9);
     await page.evaluate(()=>window.changeConnections('custom-editor'));
     await button(drawer,'重新选择接手人').waitFor();
     assert(await button(drawer,'重新选择接手人').isDisabled());
     await replacement.selectOption('claude');
-    assert.equal(await change.innerText(),'Claude Code');
+    assert.equal(await current(),'Claude Code');
     await page.evaluate(()=>window.changeConnections());
     await replacement.selectOption('custom-editor');
     await button(drawer,'让 文稿编辑 接手').click();

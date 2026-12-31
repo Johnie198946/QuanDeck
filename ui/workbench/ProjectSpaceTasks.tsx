@@ -15,6 +15,7 @@ import {ParallelTaskPanel,ParallelTaskSetup} from '../../src/components/projects
 import {newParallelPlan} from '../../src/components/projects/ParallelPlanEditor';
 import {TaskHandoff} from '../../src/components/projects/TaskHandoff';
 import {handoffFailure,quotaExhausted} from '../../src/data/relayHandoff';
+import {AUTO_AGENT,TaskAgentPicker} from '../../src/components/projects/TaskAgentPicker';
 import {useTaskAgents} from '../../src/components/projects/useTaskAgents';
 import type {ParallelPlan} from '../../src/data/parallelTask';
 import {pathLabel,taskScope} from '../../src/data/projections/projectProgress';
@@ -23,6 +24,7 @@ import {SaveTaskToLibrary} from '../../src/components/settings/MarkdownVaultSett
 import { DeleteWorkButton } from '../../src/components/projects/DeleteWorkButton';
 import { ProjectSpacePlanning } from './ProjectSpacePlanning';
 import { ProjectSpaceTaskStream, useTaskStream } from './ProjectSpaceTaskStream';
+import {fixedTaskAgent} from '../../src/data/taskRouting';
 import {assignedAgent} from '../../src/data/projections/analysisTaskExecution';
 import { rehypeReplyPhotos } from '../../src/components/results/rehypeReplyPhotos';
 import {BriefAttachmentGallery, isBriefImage} from './BriefAttachmentGallery';
@@ -114,61 +116,22 @@ function executionAgent(snapshot:Snapshot,branch:ProjectBranch) {
   return branch.row.session?.agentId || assignedAgent(snapshot,branch.taskId,branch.itemId);
 }
 
-function TaskAgentIcon({agent,tool}:{agent?:Agent;tool?:string}) {
-  return agent ? <AgentLogo size={18} agent={agent} tool={tool}/> : <Icon name="user" size={16}/>;
-}
-
-function TaskAgentPicker({snapshot,branch,value,select,busy,edit,available}:{snapshot:Snapshot;available:ReadonlyMap<string,string>;branch:ProjectBranch;
-  value:string;select:(agentId:string)=>void;busy:boolean;edit?:()=>void}) {
-  const [open,setOpen]=useState(false);
-  const trigger=useRef<HTMLButtonElement>(null);
-  const panelId=useId();
+function TaskRecipient({snapshot,branch,value,select,busy,edit,available,defaultId}:{
+  snapshot:Snapshot;available:ReadonlyMap<string,string>;defaultId:string;branch:ProjectBranch;
+  value:string;select:(agentId:string)=>void;busy:boolean;edit?:()=>void;
+}) {
+  const starting=taskExecutionAction(snapshot,branch)?.kind==='start';
   const current=executionAgent(snapshot,branch);
-  const action=taskExecutionAction(snapshot,branch);
-  const starting=action?.kind==='start';
-  const fixed=branch.task.scheduleDispatch||branch.task.noteWork||branch.task.plannedAgentId||branch.itemId;
-  const effective=value || (starting && !fixed && !available.has(current) ? available.keys().next().value : current);
-  const unavailable=!!value && !available.has(value);
-  const agent=!unavailable && (!starting||available.has(effective??''))?snapshot.agents.find(candidate=>candidate.id===effective):undefined;
-  const tool=agent && branch.row.session?.agentId===agent.id ? branch.row.session.runtime?.connection?.tool : undefined;
-  const label=available.get(effective??'') || agent?.name || (unavailable?'重新选择 Agent':'选择 Agent');
-  if(starting && !available.size)return <span className="qps-task-owner">暂无可用 Agent</span>;
-  if (!value && available.size===1 && agent && available.has(agent.id)) return <span className="qps-task-owner" aria-label="执行 Agent" title={label}><TaskAgentIcon agent={agent} tool={tool}/><span>{label}</span></span>;
-  const canChange=action?.kind==='start' || !!taskHandoffAction(snapshot,branch);
-  if (!snapshot.agents.length || (!agent && !canChange)) return <ProjectSpaceTaskOwner branch={branch}/>;
-  const automatic=!!edit && !value;
-  const hint=edit ? '自动判断是否分工，也可指定执行者' : canChange ? '选择后，点击播放执行' : '当前仅可查看执行者';
-  return <div className="qps-agent-picker">
-    <button type="button" className="qps-agent-trigger qps-task-owner" ref={trigger}
-      aria-label={canChange ? "选择执行 Agent" : "查看执行 Agent"} aria-describedby={open&&!busy?panelId:undefined}
-      aria-expanded={open&&!busy} disabled={busy} onClick={()=>setOpen(!open)}>
-      {automatic ? <><Icon name="merge" size={15}/><span>自动安排</span></> : <><TaskAgentIcon agent={agent} tool={tool}/><span>{label}</span></>}<Icon name="chevron-down" size={12}/>
-    </button>
-    {open&&!busy && <div className="qps-agent-options">
-      <p id={panelId}>{hint}</p>
-      {edit && <>
-        <button type="button" aria-pressed={automatic} onClick={()=>{select('');setOpen(false);trigger.current?.focus();}}>
-          <Icon name="merge" size={16}/><span className="qps-agent-option-name">自动安排</span>{automatic && <Icon name="check" size={13}/>}
-        </button>
-        <button type="button" aria-haspopup="dialog" onClick={()=>{setOpen(false);edit();}}>
-          <Icon name="grip" size={16}/><span className="qps-agent-option-name">调整分工</span><Icon name="chevron-right" size={13}/>
-        </button>
-      </>}
-      {Array.from(available,([id,name])=>{
-        const candidate=snapshot.agents.find(row=>row.id===id);
-        const selected=!automatic && id===effective;
-        return <button type="button" key={id} aria-pressed={selected}
-          disabled={!canChange} onClick={()=>{
-          select(!edit && id===current?'':id);
-          setOpen(false);
-          trigger.current?.focus({preventScroll:true});
-        }}>
-          <TaskAgentIcon agent={candidate}/><span className="qps-agent-option-name">{name}</span>
-          {selected && <Icon name="check" size={13}/>}
-        </button>;
-      })}
-    </div>}
-  </div>;
+  if(!starting&&(!taskHandoffAction(snapshot,branch)||!Array.from(available.keys()).some(id=>id!==current)))
+    return <ProjectSpaceTaskOwner branch={branch}/>;
+  if(!available.size)return <span className="qps-task-owner">暂无可用 Agent</span>;
+  return <>
+    <TaskAgentPicker available={available} defaultId={starting?defaultId:undefined} busy={busy}
+      label="选择执行 Agent" value={value||(starting?AUTO_AGENT:current??'')}
+      change={id=>select(id===AUTO_AGENT||!starting&&id===current?'':id)}/>
+    {edit&&<button type="button" aria-label="调整分工" title="调整分工" disabled={busy} onClick={edit}>
+      <Icon name="merge" size={15}/></button>}
+  </>;
 }
 
 function TaskStatus({ branch }: { branch: ProjectBranch }) {
@@ -445,7 +408,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
   const [setupMessage,setSetupMessage]=useState('');
   const edits=useBriefGuard();
   const dismiss=()=>edits.leave(onClose);
-  const [agentChoice,setAgentChoice]=useState('');
+  const [agentChoice,setAgentChoice]=useState(()=>branch.started?'':branch.item?.suggestedAgentId||fixedTaskAgent(branch.task)||'');
   const [editingPlan,setEditingPlan]=useState(false);
   const [executing,setExecuting]=useState(false);
   const selectedAgent=agentChoice && branch.started && (agentChoice===executionAgent(snapshot,branch) ||
@@ -496,8 +459,9 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
     resultSession.dispatchPhase!=='unknown' && !resultSession.runtime?.disconnected;
   const teamResult=team && currentRelayReply(snapshot,task.id);
   const pendingTeam=(planningMaster || team && (!team.merge || collecting)) && !task.manualClosure && !task.completion;
+  const starting=taskExecutionAction(snapshot,branch)?.kind==='start';
   const mayPlan=(available.size>1 || !!plan) && !item && !team && !master && !!runtime.runParallelTask &&
-    taskExecutionAction(snapshot,branch)?.kind==='start' && canPrepareTask(snapshot,task);
+    starting && canPrepareTask(snapshot,task);
   const editPlan=mayPlan && plan;
   const requestPlan=()=>{
     void needsMaterialReview(snapshot,task).then(review=>review?pick('parallel'):editParallel(),
@@ -510,7 +474,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
   };
   const closePlan=()=>{
     setPlan(undefined);
-    requestAnimationFrame(()=>dialog.current?.querySelector<HTMLButtonElement>('.qps-agent-trigger')?.focus());
+    requestAnimationFrame(()=>dialog.current?.querySelector<HTMLSelectElement>('.qd-task-agent select')?.focus());
   };
   const planning=planningTask(snapshot,task.id,item?.id), deadline=planning.end;
   const handoff=!master && !team && taskHandoffAction(snapshot,branch);
@@ -663,7 +627,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
       {(!team || moreTaskControls) && <div className="qps-task-facts">
         {!team && <TaskStatus branch={branch}/>}
         <div className="qd-header-controls" role="group" aria-label="执行与排期">
-          {!master && !team && <TaskAgentPicker key={branch.key} available={available} snapshot={snapshot} branch={branch} value={selectedAgent}
+          {!master && !team && <TaskRecipient key={branch.key} available={available} defaultId={defaultId} snapshot={snapshot} branch={branch} value={selectedAgent}
             busy={executing||edits.blocked} select={next=>{setAgentChoice(next);setSetupMessage('');if(next && readOnlyReply)showProgress();}}
             edit={mayPlan?requestPlan:undefined}/>}
           <button type="button" aria-label={'编辑排期：'+branch.title} onClick={()=>setEditingPlan(true)}>
@@ -776,7 +740,9 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
     </div>
     {active===0 && !pendingTeam && <HtmlAnnotationScope scope={composerScope} source={replySource && {sessionId:replySource.sessionId,runId:replySource.runId}}><ProjectSpaceTaskComposer key={branch.key} branch={branch} ask={ask}
       follow={draft=>follow(replies.at(-1),draft)} planAgents={runtime.runParallelTask ? available : undefined}
-      hasReply={!!replies.length} running={stream.running} selectedAgent={available.has(selectedAgent) ? selectedAgent : undefined} pendingAgentChange={!!selectedAgent && (!available.has(selectedAgent)||!mayPlan&&!chatTarget) || executing} onSetup={message=>{
+      hasReply={!!replies.length} running={stream.running} selectedAgent={available.has(selectedAgent) ? selectedAgent : undefined}
+      automaticAgent={starting&&!selectedAgent?defaultId:undefined}
+      pendingAgentChange={!!selectedAgent && (!available.has(selectedAgent)||!starting&&!chatTarget) || executing} onSetup={message=>{
       const part=briefSetupPart(message);
       if (part) setup(message,part);
     }}/></HtmlAnnotationScope>}

@@ -155,6 +155,10 @@ async function exercise(agenda){
       const follow=jobs.getByLabel('任务 2',{exact:true});
       await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='任务 2');
       await follow.fill('确认志愿者签到时间');
+      const row=jobs.locator('.qd-arrange-row').nth(1);
+      assert.equal(await row.getByLabel('任务 2 执行者').inputValue(),'@auto');
+      await button('我跟进',row).click();
+      assert.equal(await button('我跟进',row).getAttribute('aria-pressed'),'true');
       await button('任务 2 截止日期',jobs).click();
       await page.keyboard.press('Escape');
       assert.equal(await follow.inputValue(),'确认志愿者签到时间');
@@ -197,7 +201,7 @@ async function exercise(agenda){
       await parent.selectOption(ids.first);
       await sub.selectOption(ids.group);
       if(agenda){
-        assert.equal(await send.getByLabel('交给谁').count(),0);
+        assert.equal(await send.getByLabel('交给谁').inputValue(),'@auto');
         await send.getByLabel('给 AI 的消息').fill('列出三个核查点');
         await button('发送任务',send).click();
         await page.waitForFunction(()=>window.noteDispatchCalls.length===1);

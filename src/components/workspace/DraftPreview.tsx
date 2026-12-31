@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { docWithInherit } from "../../data/ideaEngine";
 import type { IdeaPlan, Owner, TaskDraft } from "../../data/types";
 import { useWorkdeck } from "../../state/WorkdeckContext";
-import { useConfiguredAgents } from "../../integration/configuredAgents";
+import { AUTO_AGENT, TaskAgentPicker } from "../projects/TaskAgentPicker";
+import { useTaskAgents } from "../projects/useTaskAgents";
 import { AgentConnectionSetup } from "../deck/AgentConnectionSetup";
 import { Icon } from "../ui/Icon";
 
@@ -33,15 +34,14 @@ export function DraftPreview({ plan }: { plan: IdeaPlan }) {
   const orch = snap.orchestrations?.[plan.taskId];
   const projectDirection = plan.scope === 'project';
   const doc = docWithInherit(snap, plan);
-  const { agents } = useConfiguredAgents(snap.agents);
+  const { available, defaultId } = useTaskAgents(snap);
   const [connecting, setConnecting] = useState(false);
-  const suggested = agents.find(agent => agent.id === snap.defaultAgent) ?? agents[0];
   const added = (x: TaskDraft) => !!orch && Object.values(orch.items).some((w) => w.draftKey === x.key);
   const titleOf = (k: string) => plan.drafts.find((x) => x.key === k)?.title ?? orch?.items[`w-${k}`]?.title ?? k;
   const sources = (x: TaskDraft) =>
     [...new Set(x.lineIds.map((id) => doc.sections.find((s) => s.lines.some((l) => l.id === id))?.title).filter(Boolean))].join("、");
   const chosen = plan.drafts.filter((x) => x.include).length;
-  const needsAgent = plan.drafts.some(x => x.include && !added(x) && x.owner === "agent" && !agents.some(agent => agent.id === x.agentId));
+  const needsAgent = plan.drafts.some(x => x.include && !added(x) && x.owner === "agent" && !available.has(x.agentId ?? defaultId));
 
   const add = async () => {
     if (needsAgent) { toast("请为 Agent 任务选择已配置的工具，或将负责人改为我／未安排。", "error"); return; }
@@ -98,29 +98,17 @@ export function DraftPreview({ plan }: { plan: IdeaPlan }) {
                       aria-checked={x.owner === o.key}
                       className={x.owner === o.key ? "is-on" : ""}
                       disabled={done}
-                      onClick={() => api.updateDraft(plan.id, x.key, { owner: o.key, agentId: o.key === "agent" ? (agents.some(agent => agent.id === x.agentId) ? x.agentId : suggested?.id) : undefined })}
+                      onClick={() => api.updateDraft(plan.id, x.key, { owner: o.key, agentId: o.key === "agent" ? x.agentId : undefined })}
                     >
                       {o.label}
                     </button>
                   ))}
                 </div>
                 {x.owner === "agent" && (
-                  <select
-                    className="qd-draft-agent"
-                    value={agents.some(agent => agent.id === x.agentId) ? x.agentId : ""}
-                    disabled={done}
-                    aria-label="建议 Agent"
-                    onChange={(e) => api.updateDraft(plan.id, x.key, { agentId: e.target.value })}
-                  >
-                    <option value="" disabled>{agents.length ? "请选择 Agent" : "尚未配置 Agent"}</option>
-                    {agents.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        建议 {a.name}
-                      </option>
-                    ))}
-                  </select>
+                  <TaskAgentPicker available={available} defaultId={defaultId} value={x.agentId ?? AUTO_AGENT}
+                    busy={done} label="建议 Agent" change={id => api.updateDraft(plan.id, x.key, { agentId: id === AUTO_AGENT ? undefined : id })}/>
                 )}
-                {x.owner === "agent" && !agents.length && !done && <button type="button" className="qd-link" onClick={() => setConnecting(true)}>配置 Agent</button>}
+                {x.owner === "agent" && !available.size && !done && <button type="button" className="qd-link" onClick={() => setConnecting(true)}>配置 Agent</button>}
                 {!done && (
                   <div className="qd-draft-actions">
                     <button

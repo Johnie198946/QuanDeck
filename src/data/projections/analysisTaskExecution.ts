@@ -1,3 +1,4 @@
+import {fixedTaskAgent} from '../taskRouting';
 import type { InboxRow } from './agentInboxData';
 import { canRetryDispatch } from '../dispatchRecovery';
 import {taskSessionMemory} from '../sessionHistory';
@@ -37,5 +38,5 @@ export function analysisAdmission(project:Snapshot,task:Task,row?:InboxRow,itemI
 
 export function assignedAgent(snapshot:Snapshot,taskId:string,itemId?:string) {
   const task=snapshot.tasks[taskId],tree=snapshot.orchestrations?.[taskId],item=itemId?tree?.items[itemId]:undefined;
-  return (item?.executorId && tree?.executors[item.executorId]?.agentId) || item?.suggestedAgentId || task.noteWork?.agentId || task.scheduleDispatch?.agentId || snapshot.defaultAgent;
+  return (item?.executorId && tree?.executors[item.executorId]?.agentId) || item?.suggestedAgentId || fixedTaskAgent(task) || snapshot.defaultAgent;
 }

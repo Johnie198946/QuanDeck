@@ -52,11 +52,9 @@ html[data-workbench=desktop] .qps-task-options-panel[data-qr-menu] button.qd-del
 .qps-task-status[data-tone=warning] {--state-color:var(--qr-warning)}
 .qps-task-status[data-tone=danger] {--state-color:var(--qr-danger)}
 .qps-task-facts .qd-header-controls {font-size:13px;max-width:100%;color:var(--qr-copy)}
-.qps-task-facts .qd-header-controls>.qps-agent-picker {padding:0}
 .qps-task-facts .qps-task-owner {min-width:0;max-width:clamp(144px,32cqi,300px);font:inherit;color:inherit}
 .qps-task-facts .qps-task-owner>span {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .qps-task-facts .qps-task-owner>svg {flex:none}
-.qps-task-facts .qps-agent-trigger {padding:6px 11px;border-radius:99px 0 0 99px}
 .qps-task-facts .qd-header-controls>button {flex:none;min-height:32px;padding-inline:12px;gap:7px;font-variant-numeric:tabular-nums}
 .qps-task-facts .qd-priority-pill {font-size:12px;padding:4px 9px}
 .qps-task-facts .qd-priority-pending {display:inline-flex;align-items:center;gap:6px;color:var(--qr-muted)}
@@ -255,7 +253,6 @@ html[data-workbench=desktop] .qps-task-options-panel[data-qr-menu] button.qd-del
   .qps-task-facts .qd-header-controls {order:1}
   .qps-task-facts .qd-header-controls>button {padding-inline:8px;font-size:12px}
   .qps-task-facts .qps-task-owner {max-width:136px}
-  .qps-task-facts .qps-agent-trigger {padding-inline:8px}
   .qps-task-tabs {gap:0 8px}
   .qps-task-tabs:has(>:nth-child(4)) {justify-content:space-between;gap:0}
   .qps-task-tabs button {padding-inline:1px;font-size:12px}

@@ -32,6 +32,7 @@ function taskAssignee(s:Snapshot,task:Task,owner:string|undefined,done:boolean) 
   if(team)return team;
   if(owner==='me')return '我跟进';
   const session=task.sessionIds.map(id=>s.sessions[id]).filter(row=>row?.origin==='dispatch').at(-1);
+  if(!session&&task.plannedAutomatic)return 'auto';
   const id=session?.agentId||task.noteWork?.agentId||task.plannedAgentId||task.scheduleDispatch?.agentId;
   if(id)return s.agents.find(agent=>agent.id===id)?.name||id;
   return done?'未记录执行人':'待分派';

@@ -1,5 +1,5 @@
 import {parallelScope,parallelTaskIssue} from './parallelTask';
-import {forbidsSplit,namedAgent,noAutoHandoff,taskObjective,type DispatchMode,type TaskRouting} from './taskRouting';
+import {fixedTaskAgent,forbidsSplit,namedAgent,noAutoHandoff,taskObjective,type DispatchMode,type TaskRouting} from './taskRouting';
 import {alternateIds,recordRoute,sameDirectory,taskAgents,type Candidate} from './taskAgentPool';
 import {taskConnection,taskSourceDirectory} from './taskSourceDirectory';
 import {noteWorkGuard} from './noteWorkSharing';
@@ -15,7 +15,7 @@ type Input={
   projectId:string;
   taskId:string;
   agentId:string;
-  mode:DispatchMode;
+  mode?:DispatchMode;
   reference?:string;
   closed:()=>boolean;
   single:(project:Snapshot,agentId:string,routing?:TaskRouting)=>Promise<Result>;
@@ -26,7 +26,7 @@ const changed='任务要求或连接已变化，本次没有重复派发。';
 /** The first submit captures a task revision and its provider roster. Only a
  * handshake may be retried here. Once a run is reserved, its receipts have sole authority. */
 export async function dispatchRouted(input:Input):Promise<Result>{
-  const {base,driver,projectId,taskId,agentId,mode,reference}=input;
+  const {base,driver,projectId,taskId,agentId,reference}=input;
   const read=async()=>{
     const s=await base.getProjectSnapshot(projectId);
     if(input.closed() || !s || !s.tasks[taskId] || s.project.id!==projectId || s.project.deletedAt ||
@@ -34,6 +34,9 @@ export async function dispatchRouted(input:Input):Promise<Result>{
     return s;
   };
   const initial=await read(),task=initial.tasks[taskId];
+  // Legacy callers omit mode. Preserve a saved single assignment until the
+  // user explicitly selects automatic dispatch for this unstarted task.
+  const mode=input.mode??(fixedTaskAgent(task)?'single':'auto');
   if(needsSplitReview(initial,task))throw Error('请先核对历史拆分。');
   if(task.parallel || task.routing?.master)throw Error('任务已有并行分工，请在任务中查看进展。');
   const prior=Object.values(initial.sessions).reverse().find(s=>s.taskId===taskId && s.origin==='dispatch' &&
@@ -55,12 +58,11 @@ export async function dispatchRouted(input:Input):Promise<Result>{
     return current;
   };
   const roster=taskAgents(initial,task,driver);
-  const scheduled=task.scheduleDispatch && initial.plans.some(p=>p.id===task.schedulePlanId && p.timing!=='immediate');
-  const locked=mode==='single' || !!task.plannedAgentId || !!scheduled ||
-    !!task.inputs?.some(row=>row.continuation) || !!task.breakdownKey || !!task.personalChecklist;
+  const legacyPlan=input.mode===undefined && !task.plannedAutomatic && (task.breakdownKey || task.personalChecklist);
+  const locked=mode==='single' || !!task.inputs?.some(row=>row.continuation) || !!legacyPlan;
   const goal=taskObjective(task,brief?.fields);
   const strict=locked || noAutoHandoff(goal);
-  const named=mode==='auto' && !task.plannedAgentId ? namedAgent(goal) : undefined;
+  const named=mode==='auto' && !locked ? namedAgent(goal) : undefined;
   const preferred=!strict && initial.defaultAgent && roster.some(a=>a.id===initial.defaultAgent) ? initial.defaultAgent : agentId;
   const chosen=roster.find(a=>named ? a.tool===named : a.id===preferred);
   if(named && !chosen)throw Error('指定的 Agent 尚未连接，任务未转给其他 Agent。');

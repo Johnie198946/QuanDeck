@@ -1,11 +1,10 @@
 import {useState} from 'react';
 import type {SubprojectPlan} from '../../data/subprojects';
-import type {AgentLogoIdentity} from '../ui/AgentLogo';
-import {AgentLogo} from '../ui/AgentLogo';
+import {AUTO_AGENT,PlannedOwnerPicker,type TaskRoster} from './TaskAgentPicker';
 import {Icon} from '../ui/Icon';
 
 type Groups=SubprojectPlan['groups'];
-export function OutlineTree({groups,change,agent,busy}:{groups:Groups;change:(next:Groups)=>void;agent:AgentLogoIdentity;busy:boolean}){
+export function OutlineTree({groups,change,available,defaultId,busy}:{groups:Groups;change:(next:Groups)=>void;available:TaskRoster;defaultId:string;busy:boolean}){
   const [undo,remember]=useState<Groups>();
   const blank=()=>({title:'',goal:'',owner:'me' as const});
   const edit=(update:(next:Groups)=>void,removing=false)=>{
@@ -31,11 +30,13 @@ export function OutlineTree({groups,change,agent,busy}:{groups:Groups;change:(ne
         const number=(i+1)+'.'+(j+1);
         return <li key={j}>
           <input aria-label={'任务名称 '+number} placeholder="任务名称" maxLength={160} value={task.title} onChange={e=>edit(next=>{next[i].tasks[j].title=e.target.value;})}/>
-          <label className="qo-owner">{task.owner==='me'?<Icon name="user" size={16}/>:<AgentLogo size={17} agent={agent}/>}
-            <select aria-label={'负责人 '+number} value={task.owner} onChange={e=>edit(next=>{next[i].tasks[j].owner=e.target.value==='me'?'me':'agent';})}>
-              <option value="me">我</option><option value="agent">{agent.name}</option>
-            </select>
-          </label>
+          <PlannedOwnerPicker available={available} defaultId={defaultId} label={'负责人 '+number} busy={busy}
+            value={task.owner==='me'?'':task.agentId??AUTO_AGENT} change={value=>edit(next=>{
+              const row=next[i].tasks[j];
+              row.owner=value?'agent':'me';
+              if(value&&value!==AUTO_AGENT)row.agentId=value;
+              else delete row.agentId;
+            })}/>
           <button type="button" className="qo-icon" aria-label={'移除任务 '+number} onClick={()=>edit(next=>{next[i].tasks.splice(j,1);},true)}><Icon name="close" size={15}/></button>
           <div className="qo-fields">
             <label>任务目标<textarea aria-label={'完成条件 '+number} rows={1} placeholder="要解决什么问题？" maxLength={1800}

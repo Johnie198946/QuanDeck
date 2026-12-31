@@ -53,7 +53,7 @@
    .qprep-title {flex-wrap:wrap}
    .qh-task-goal {padding:9px}
    .qh-task-goal .qh-task-tools {gap:3px}
-   .qh-task-goal .qh-task-tools :is(button,.qh-task-route) {padding-inline:6px;gap:3px;font-size:12px}
+   .qh-task-goal .qh-task-tools button {padding-inline:6px;gap:3px;font-size:12px}
    .qh-task-goal .qh-task-tools .qprep-project {max-width:116px}
    .qh-task-goal .qh-task-route span {max-width:94px}
    .qprep-stack {max-height:18vh}

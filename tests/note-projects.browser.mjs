@@ -122,7 +122,7 @@ try{
  await screenshot('group');
  await button('回到笔记',current).click();await editor.getByText(paragraph,{exact:true}).waitFor();
  await send(personal);
- await dialog.getByLabel('交给谁',{exact:true}).selectOption('@me');
+ await button('我 · 个人待办',dialog).click();
  assert.equal(await dialog.getByLabel('目标项目',{exact:true}).locator('option:checked').innerText(),projectName);
  assert.equal(await dialog.getByLabel('所属子项目').locator('option:checked').innerText(),'请选择子项目');
  await dialog.getByLabel('所属子项目').selectOption({label:'竞争分析'});
@@ -155,10 +155,10 @@ try{
  await dialog.waitFor();
  assert.match(await dialog.innerText(),/小红书产品观察/);
  assert.doesNotMatch(await dialog.innerText(),/独立笔记|抖音选段/);
- assert.equal(await button('发给 Codex',dialog).isDisabled(),true);
+ assert.equal(await button('发送任务',dialog).isDisabled(),true);
  await dialog.getByLabel('所属子项目').selectOption({label:'直接放入项目'});
  await screenshot('share');
- await button('发给 Codex',dialog).click();
+ await button('发送任务',dialog).click();
  await dialog.waitFor({state:'detached'});
  await page.waitForFunction(()=>window.noteDispatchCalls.length===1);
  const tasks=await page.evaluate(async()=>Object.values((await window.noteDispatchStore.listProjects())[0].tasks));

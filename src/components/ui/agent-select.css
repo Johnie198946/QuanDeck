@@ -90,3 +90,51 @@
     margin-inline-start: auto;
   }
 }
+
+/* Keep the closed control, native top-layer picker and its selected row at
+   the same reading weight, including inside a heading or a compact form. */
+html[data-workbench=desktop] .qd-task-agent {
+  max-width: 100%;
+  min-width: 0;
+  padding: 0;
+  font-weight: 400;
+  vertical-align: middle;
+}
+html[data-workbench=desktop] .qd-task-agent .qd-agent-select-mark {
+  display: inline-flex;
+  inset-inline-start: 10px;
+  line-height: 1;
+}
+html[data-workbench=desktop] .qd-task-agent select.qd-agent-select-control:not([multiple]):not([size]) {
+  field-sizing: content;
+  display: inline-flex;
+  width: auto;
+  min-width: 0;
+  max-width: min(100%, 240px);
+  height: auto;
+  min-height: 32px;
+  margin: 0;
+  padding: 5px 11px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--qr-subtle, #f4f5f2);
+  color: var(--qr-ink, #212322);
+  box-shadow: none;
+  font: 400 13px/1.45 var(--qr-menu-font);
+}
+html[data-workbench=desktop] .qd-task-agent.has-agent select.qd-agent-select-control:not([multiple]):not([size]) {
+  padding-inline-start: 34px;
+}
+html[data-workbench=desktop] .qd-task-agent select.qd-agent-select-control:not([multiple]):not([size]):enabled:is(:hover,:open) {
+  background: var(--qr-menu-hover);
+}
+html[data-workbench=desktop] .qd-task-agent select.qd-agent-select-control option,
+html[data-workbench=desktop] .qd-task-agent .qd-logo-fallback {
+  font-weight: 400;
+}
+html[data-workbench=desktop] .qd-task-agent select.qd-agent-select-control option[hidden] {display:none}
+html[data-workbench=desktop] .qd-task-agent select.qd-agent-select-control option::before {
+  width: 18px;
+  height: 18px;
+  font-weight: 400;
+}

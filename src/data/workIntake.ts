@@ -5,7 +5,7 @@ export {checkWorkContent} from './chat/privacy';
 import {foldName as fold,taskMatches} from './noteTaskIdentity';
 import {intakeInputId,intakeSource} from './noteTaskSource';
 import {hashText} from './contentHash';
-import {createProjectItem} from './subprojects';
+import {setPlannedRecipient,createProjectItem} from './subprojects';
 import {optionalDate,setPlanningDeadline} from './projectPlanning';
 import type {Snapshot,Task} from './types';
 import type {EditionKind} from './workNote';
@@ -94,12 +94,12 @@ export function registerIntake(snapshot:Snapshot,edit:WorkIntakeEdit,readNotes?:
        intakeFingerprint(noteId,pending)!==fingerprint)throw Error('工作安排已变化，请在原笔记重新核对。');
   }
   if(matchingBatch(snapshot,noteId,batch))throw Error('这组任务已创建，请重新打开笔记核对。');
-  batch.jobs.forEach(({title,agentId,due},index)=>{
+  batch.jobs.forEach(({title,agentId,due,automatic},index)=>{
     const key=intakeInputId({fingerprint,index});
     const task:Task=createProjectItem(snapshot,group,{owner:agentId?'agent':'me',title,goal:title},key);
     task.workIntake={fingerprint,index};
     task.noteGoal=title.trim();
-    if(agentId)task.plannedAgentId=agentId;
+    setPlannedRecipient(task,{agentId,automatic});
     task.inputs=[{id:key,at:task.createdAt,noteSource:{noteId,lineIndex:0},
       text:['本任务范围 · '+title,'来自笔记《'+batch.title+'》，以下整体需求供参考',batch.request,productionRequirements(batch.brief)].filter(Boolean).join('\n')}];
     if(!due)return;

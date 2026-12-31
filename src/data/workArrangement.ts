@@ -89,7 +89,7 @@ export async function syncArrangement(api:Source,note:KnowledgeNote){
   const single=new Set<string>();
   const dispatch=replayed?[]:(tasks||[]).flatMap((task,i)=>{
     const job=batch.jobs[i];
-    if(!job.agentId||task.plannedAgentId!==job.agentId||task.title!==job.title||
+    if(!job.agentId||task.plannedAgentId!==job.agentId||task.plannedAutomatic!==job.automatic||task.title!==job.title||
       task.subprojectId!==sub||snapshot.collaboration?.tasks[task.id]?.version!==1)return [];
     if(job.parallel)plans.set(task.id,job.parallel);
     else if(!job.automatic)single.add(task.id);

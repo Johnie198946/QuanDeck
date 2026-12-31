@@ -25,8 +25,9 @@ export function TaskExecutionButton({snapshot,branch,agentChoice,agents,onSetup,
   const running=isProjectSpaceTaskRunning(branch);
   const action=selectedExecutionAction(snapshot,branch,agentChoice);
   const label=confirmStart?'确认派发':action?.kind==='handoff'?'使用新 Agent 执行':running?'暂停任务':action?.kind==='resume'?'恢复任务':action?.kind==='retry'?'重试任务':'启动任务';
-  const recipient=action?.kind==='start' && !agentChoice && !agents.has(action.id) && !branch.task.scheduleDispatch &&
-    !branch.task.noteWork && !branch.task.plannedAgentId && !branch.itemId ? agents.keys().next().value : action?.id;
+  const recipient=action?.kind==='start' && !agentChoice
+    ? agents.has(snapshot.defaultAgent)?snapshot.defaultAgent:agents.keys().next().value
+    : action?.id;
   const available=api.mode==='live' && !!action && (!confirmStart || action.kind==='start') && (!agentChoice || agents.has(agentChoice)) &&
     (action.kind!=='start'||agents.has(agentChoice||recipient||'')) &&
     (action.kind==='handoff' ? !!api.handoffSession : action.kind==='start' ? !!command.dispatchProjectTask : action.kind==='retry' ? !!api.retryDispatch : !!command.controlSession);
@@ -43,7 +44,9 @@ export function TaskExecutionButton({snapshot,branch,agentChoice,agents,onSetup,
       if (!next || next.kind!==action.kind || next.id!==action.id ||
           (next.kind==='handoff' && action.kind==='handoff' && next.submissionId!==action.submissionId))
         throw Error('任务或成果已更新，请重新选择执行 Agent。');
-      if(confirmStart&&agentChoice&&fresh.runtimeConnections?.[agentChoice]?.connectionId!==snapshot.runtimeConnections?.[agentChoice]?.connectionId)
+      const id=agentChoice||recipient;
+      if(next.kind==='start'&&id&&(fresh.runtimeConnections?.[id]?.connectionId!==snapshot.runtimeConnections?.[id]?.connectionId||
+          !agentChoice&&fresh.defaultAgent!==snapshot.defaultAgent))
         throw Error('执行人的连接已变化，请重新选择。');
       if (agentChoice && !fresh.agents.some(agent=>agent.id===agentChoice))
         throw Error('所选 Agent 已移除，请重新选择。');

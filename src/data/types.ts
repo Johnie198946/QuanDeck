@@ -139,6 +139,8 @@ export interface Task {
   /** Set by a user decision. Older splits had no confirmation step. */
   splitApproval?:{at:string;outlineId?:string};
   plannedAgentId?:string;
+  /** The recorded Agent was the default at confirmation, not a single-recipient pin. */
+  plannedAutomatic?:true;
   /** A reviewed group of tasks from the same note, in the original order. */
   workIntake?:{fingerprint:string;index:number};
   /** Original approved goal. Never replaced by a generated display name. */

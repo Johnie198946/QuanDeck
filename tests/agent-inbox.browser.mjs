@@ -3,12 +3,12 @@ import { seedNoteAgentSession } from './fixtures/note-agent-session.mjs';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4727';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/simple-inbox';
 await mkdir(output, { recursive: true });
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
-const page = await browser.newPage({ viewport: { width: 1280, height: 850 } });
+await withBrowser(async newPage=>{
+const page = await newPage({ viewport: { width: 1280, height: 850 } });
 page.setDefaultTimeout(7500);
 const errors = [];
 page.on('pageerror', error => errors.push(error.message));
@@ -18,16 +18,17 @@ const first = '第一版建议在大阪换乘。';
 const revised = '第二版建议九点从京都站出发。';
 const transfer = '在大阪站换乘，可少走一段路。';
 
-try {
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await seedNoteAgentSession(page, {aiTitle});
   await page.goto(origin);
   const navigate = name => page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name, exact: true }).click();
   await navigate('帮你管');
-  const inbox = page.getByRole('main', { name: 'Agent 任务收件箱' });
-  await inbox.getByText('还没有发给 Agent 的任务').waitFor();
+  const projects = page.getByRole('main', { name: '项目管理', exact: true });
+  await projects.getByRole('button',{name:'打开项目：旅行计划'}).waitFor();
+  assert.equal(await projects.getByRole('button',{name:new RegExp(aiTitle)}).count(),0);
   await navigate('帮你记');
   const editor = page.getByRole('textbox', { name: '笔记正文' });
+  if (!await editor.isVisible()) await page.getByRole('button',{name:'旅行准备',exact:true}).first().click();
   await editor.getByText(quote, { exact: false }).waitFor();
   const points = await editor.evaluate((root, text) => {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -50,6 +51,7 @@ try {
   await page.mouse.up();
   await page.getByRole('button', { name: '发送选段到项目' }).click();
   const send = page.getByRole('dialog', { name: '发送到项目' });
+  await send.getByLabel('交给谁',{exact:true}).selectOption('codex');
   const submit = send.getByRole('button', { name: '发给 Codex', exact: true });
   await submit.waitFor();
   await page.screenshot({ path: path.join(output, 'send.png') });
@@ -65,17 +67,20 @@ try {
       throw Error('一次发送只能创建一个命名请求');
     return tasks[0].id;
   }, {aiTitle, quote});
-  await navigate('帮你管');
-  const task = inbox.getByRole('button').filter({ hasText: aiTitle });
-  await task.waitFor();
-  await page.screenshot({path:path.join(output, 'created-title.png')});
-  await inbox.getByRole('button', { name: /执行中/ }).first().click();
-  await task.click();
-  const detail = inbox.getByRole('region', { name: '任务详情' });
-  await detail.waitFor();
-
+  const inbox = page.getByRole('region',{name:'任务管理',exact:true});
+  const task = inbox.getByRole('button',{name:new RegExp('^查看任务 .*'+aiTitle)}).first();
+  const drawer = page.locator('dialog.qps-task-drawer:modal');
+  const detail = drawer.locator('section.qi-detail');
+  async function openDetails(){
+    await navigate('首页');
+    await task.click();
+    await drawer.getByRole('tab',{name:'任务处理'}).click();
+    await detail.waitFor({state:'attached'});
+  }
+  const closeDetails=()=>drawer.getByRole('button',{name:'关闭任务面板'}).click();
+  await openDetails();
+  await page.screenshot({path:path.join(output,'created-title.png')});
   // Paused runs without a failure message or result used to offer only "结束任务".
-  await inbox.getByRole('button', {name:/^全部/}).click();
   const ownerSessionId = await page.evaluate(async () => {
     const {api,base,projectId,runs} = window.inboxTest;
     const snapshot = await base.getProjectSnapshot(projectId);
@@ -91,14 +96,13 @@ try {
     };
     return session.id;
   });
-  if (await task.getAttribute('aria-expanded') !== 'true') await task.click();
   const resume = detail.getByRole('button',{name:'继续执行',exact:true});
   await resume.waitFor();
   const resumeColors = await resume.evaluate(button => [getComputedStyle(button).color,getComputedStyle(button).backgroundColor]);
   assert.notEqual(resumeColors[0],resumeColors[1]);
   assert(!['rgba(0, 0, 0, 0)','transparent'].includes(resumeColors[1]),'resume should have a visible primary background');
   const eligibility = await page.evaluate(async id => {
-    const {inboxRows,inboxPausedExecution} = await import('/src/components/projects/agentInboxData.ts');
+    const {inboxRows,inboxPausedExecution} = await import('/src/data/projections/agentInboxData.ts');
     const {base,projectId} = window.inboxTest;
     const row = inboxRows([await base.getProjectSnapshot(projectId)]).find(row=>row.session?.id===id);
     const state = change => {
@@ -125,7 +129,7 @@ try {
   assert(await detail.getByRole('button',{name:'正在恢复…'}).isDisabled());
   await page.evaluate(()=>window.releaseResume());
   await detail.getByText('已将继续执行的请求发给原会话。',{exact:true}).waitFor();
-  await task.filter({hasText:'执行中'}).waitFor();
+  await drawer.locator('.qps-task-status').filter({hasText:/执行中|进行中/}).waitFor();
   const restored = await page.evaluate(async () => {
     const {base,projectId,runs} = window.inboxTest;
     const snapshot = await base.getProjectSnapshot(projectId);
@@ -152,15 +156,14 @@ try {
       window.partialControls.push([id,action,payload?.prompt]);
     };
   }, ownerSessionId);
-  await navigate('帮你盯');
-  const reminder = page.locator('.qd-product-monitor-card').filter({hasText:aiTitle});
-  await reminder.getByText(partialReply).waitFor();
-  await reminder.getByRole('button',{name:'查看进展'}).click();
+  await detail.getByText(partialReply,{exact:false}).first().waitFor();
+  await closeDetails();
+  await openDetails();
   await detail.getByRole('button',{name:'继续原任务'}).waitFor();
   assert.equal(await detail.getByRole('textbox').count(),0);
-  assert.equal(await detail.getByRole('button',{name:'验收通过'}).count(),0);
+  assert.equal(await drawer.locator('.qps-task-accept:enabled').count(),0);
   await detail.getByRole('button',{name:'继续原任务'}).evaluate(button=>{button.click();button.click();});
-  await task.filter({hasText:'执行中'}).waitFor();
+  await drawer.locator('.qps-task-status').filter({hasText:/执行中|进行中/}).waitFor();
   const continuation = await page.evaluate(()=>({calls:window.partialControls, runs:window.inboxTest.runs.length}));
   assert.equal(continuation.runs,1);
   assert.deepEqual(continuation.calls.map(call=>call.slice(0,2)),[['run0','reply']]);
@@ -168,17 +171,16 @@ try {
   console.log('passed legacy partial return → same-session continuation without a duplicate dispatch or a user reply');
 
   const imageName = '换乘路线示意';
-  const picturePath = '/fixture/transfer-map.svg';
-  await page.route(origin + picturePath, route => route.fulfill({
+  const picturePath = 'https://media.example.invalid/fixture/transfer-map.svg';
+  await page.route(picturePath, route => route.fulfill({
     contentType: 'image/svg+xml',
     body: '<svg xmlns="http://www.w3.org/2000/svg" width="360" height="180"><rect width="360" height="180" fill="#eaf3f0"/><path d="M30 145L120 75L230 75L330 35" fill="none" stroke="#30655a" stroke-width="6"/></svg>',
   }));
-  await finish(0, 'v1', [first, transfer, '![' + imageName + '](' + origin + picturePath + ')'].join('\n\n'));
-  await inbox.getByRole('button', { name: /有成果/ }).first().click();
-  if (await task.getAttribute('aria-expanded') !== 'true') await task.click();
+  await finish(0, 'v1', [first, transfer, '![' + imageName + '](' + picturePath + ')'].join('\n\n'));
+  await drawer.getByRole('tab',{name:'任务处理'}).click();
   await detail.getByText(first, { exact: true }).filter({visible:true}).first().waitFor();
-  await detail.getByRole('button',{name:'验收通过'}).waitFor();
-  const full = detail.locator('summary').filter({ hasText: '查看完整成果' });
+  await drawer.getByRole('button',{name:'验收',exact:true}).waitFor();
+  const full = detail.getByRole('button',{name:'查看完整成果'});
   const propose = detail.getByText('提修改意见', { exact: true });
   await propose.waitFor();
   assert.equal(await detail.getByText(transfer, { exact: true }).isVisible(), false);
@@ -192,20 +194,36 @@ try {
   }
   await full.focus();
   await page.keyboard.press('Enter');
-  await detail.getByText(transfer, {exact:true}).waitFor();
-  await detail.getByRole('button', {name: '加载图片'}).click();
-  const illustration = detail.getByRole('img', {name: imageName});
+  const document=page.locator('dialog:modal').last();
+  await document.getByText(transfer,{exact:true}).first().waitFor();
+  // Review mode intentionally renders the alt text. The original result in the note displays its illustration.
+  await document.getByText(imageName,{exact:true}).waitFor();
+  assert.equal(await document.getByRole('img',{name:imageName}).count(),0);
+  await page.keyboard.press('Escape');
+  await full.waitFor();
+  await page.setViewportSize({width:1280, height:850});
+
+  await closeDetails();
+  await navigate('帮你记');
+  if (!await editor.isVisible()) await page.getByRole('button',{name:'旅行准备',exact:true}).first().click();
+  async function openReceipts(count){
+    await page.locator('.qds-header').getByRole('button',{name:'更多',exact:true}).click();
+    const trigger=page.locator('.qr-reply-trigger');
+    await trigger.and(page.getByRole('button',{name:new RegExp('共'+count+'条')})).click();
+    const popover=page.locator('.qr-reply-inbox');
+    if(count===2)await popover.locator('button[data-new="true"]').first().waitFor();
+    await popover.getByRole('button',{name:/全部记录/}).click();
+  }
+  await openReceipts(1);
+  const receipt=page.locator('.qr-message-list');
+  const records=receipt.locator('li[data-kind="成果"]');
+  const latest=records.first().locator('.qnr-record-head');
+  if(await latest.getAttribute('aria-expanded')!=='true')await latest.click();
+  await receipt.getByText(first, { exact: true }).waitFor();
+  const illustration = receipt.getByRole('img', {name: imageName});
   await illustration.waitFor();
   await illustration.evaluate(img => img.decode());
   assert.equal(await illustration.evaluate(img => img.naturalWidth), 360);
-  await full.press('Enter');
-  await page.setViewportSize({width:1280, height:850});
-
-  await navigate('帮你记');
-  const capsule = page.locator('.qnr-layer .qnr-pill');
-  await capsule.click();
-  const receipt = page.getByRole('dialog', { name: '笔记任务回执' });
-  await receipt.getByText(first, { exact: true }).waitFor();
   const reply = receipt.getByRole('form', { name: '回复成果' });
   assert(await reply.isHidden());
   await receipt.getByText('提修改意见', { exact: true }).click();
@@ -223,11 +241,15 @@ try {
   assert.equal(next.agentId, 'codex');
   assert.ok(next.prompt.includes(feedback) && next.prompt.includes(first));
   await finish(1, 'v2', revised);
-  const unread = receipt.locator('.qnr-record-head').filter({ has: page.getByLabel('未读', { exact: true }) });
-  await unread.first().click();
+  // An open receipt keeps the version being read. Reopen to include the new delivery.
+  await receipt.getByText(first,{exact:true}).waitFor();
+  await page.keyboard.press('Escape');
+  await receipt.waitFor({state:'hidden'});
+  await openReceipts(2);
+  const updated=records.filter({hasText:'v2'}).locator('.qnr-record-head');
+  if(await updated.getAttribute('aria-expanded')!=='true')await updated.click();
   await receipt.getByText(revised, { exact: true }).waitFor();
   // A historical receipt displays its own version even when a newer reply exists.
-  const records = receipt.locator('li[data-kind="成果"]');
   let originalReceipt;
   for (const record of await records.all()) {
     const head = record.locator('.qnr-record-head');
@@ -239,9 +261,8 @@ try {
   assert.equal(await originalReceipt.getByRole('button', { name: '打开这版成果' }).count(), 0);
   await originalReceipt.locator('.qnr-content').getByText(transfer, {exact:true}).waitFor();
   assert.equal(await originalReceipt.getByText(revised, {exact:true}).count(), 0);
-  await receipt.getByRole('button', { name: '关闭回执' }).click();
-  await navigate('帮你管');
-  await task.click();
+  await page.keyboard.press('Escape');
+  await openDetails();
   await detail.getByText(revised, { exact: true }).filter({visible:true}).first().waitFor();
   // Reading a result from another project must keep the reply on the originating task.
   const unrelated = await page.evaluate(async () => {
@@ -249,9 +270,9 @@ try {
     if (!result.ok) throw Error(result.message);
     return result.projectId;
   });
+  await closeDetails();
   await navigate('帮你记');
-  await navigate('帮你管');
-  await task.click();
+  await openDetails();
   await propose.click();
   const deskReply = detail.getByRole('form', { name: '回复成果' });
   await deskReply.getByRole('textbox').fill('请再补充预计车程。');
@@ -273,12 +294,12 @@ try {
   assert.deepEqual(third.predecessors,['run0','run1']);
   assert.ok(third.prompt.includes('请再补充预计车程。') && third.prompt.includes(revised));
   await finish(2, 'v3', '第三版补齐车程。');
-  const confirm = detail.getByRole('button', { name: '验收通过' });
+  const confirm = drawer.getByRole('button', { name: '验收',exact:true });
   await confirm.waitFor();
   assert.equal(await detail.getByRole('checkbox').count(), 0);
   assert(await confirm.isEnabled());
   await confirm.click();
-  await inbox.getByText(/v3\s*[·・]?\s*已验收/).filter({visible:true}).first().waitFor();
+  await drawer.getByText(/v3\s*[·・]?\s*已验收/).filter({visible:true}).first().waitFor();
   const accepted = await page.evaluate(async () => {
     const { base, projectId } = window.inboxTest;
     const ledger = (await base.getProjectSnapshot(projectId)).collaboration;
@@ -287,6 +308,4 @@ try {
   assert.equal(accepted, true);
   assert.deepEqual(errors, []);
   console.log('PASS: paused task → resume original session, failure and repeat click → results, review and feedback in both views on the original task.');
-} finally {
-  await browser.close();
-}
+});

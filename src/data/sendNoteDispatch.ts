@@ -26,6 +26,8 @@ export async function sendNoteDispatch(api: Source, {projectId, text, origin, re
     if (!api.runParallelTask || origin.schedule || origin.continuation || origin.analyzeOnArrival ||
         origin.dispatch.agentId!==parallel.coordinatorId) throw Error('请选择立即执行，并核对并行分工。');
   }
+  // Persist the selection separately from the concrete connection used at submit.
+  if (!parallel && mode==='auto') origin={...origin,dispatch:{...origin.dispatch,automatic:true}};
   const claimed = await api.createTaskWithAttachments(text, attachments, projectId, sourceDirectory ? {...origin,sourceDirectory} : origin);
   if (!claimed.ok || !claimed.taskId) return claimed;
   if (claimed.dispatchMode === 'joined' || claimed.dispatchMode === 'conflict') return claimed;

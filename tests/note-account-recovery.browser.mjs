@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict';
 import {installNoteBridge} from './note-dispatch-fixture.mjs';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
+await withBrowser(async newPage=>{
 const output=process.env.QUANDECK_UI_OUTPUT;
 const title='展览日程', request='请重新安排会场布置时间。';
 
 async function verify(retryInDrawer) {
-  const page=await browser.newPage({viewport:{width:1440,height:900},locale:'zh-CN'});
+  const page=await newPage({viewport:{width:1440,height:900},locale:'zh-CN'});
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   page.setDefaultTimeout(7500);
+  await page.route('**/*',r=>new URL(r.request().url()).origin===(process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173')?r.continue():r.abort());
   await installNoteBridge(page,{projectName:title,relayTasks:true});
   await page.addInitScript(({title,request})=>{
     const at=new Date().toISOString();
@@ -29,7 +30,7 @@ async function verify(retryInDrawer) {
   });
   await button(page,'发送选段到项目').click();
   const send=page.getByRole('dialog',{name:'发送到项目'});
-  await button(send,'发给 Codex').click();
+  await button(send,'发送任务').click();
   await button(page,'重试派发原任务').waitFor();
   const reason='读取 Codex 账户信息超时，任务尚未发送。请稍后重试。';
   assert.ok((await page.locator('dialog[open]').innerText()).includes(reason));
@@ -73,10 +74,9 @@ async function verify(retryInDrawer) {
   assert.equal(retry.sourceSessionId,undefined);
   assert.deepEqual(errors,[]);
   console.log('PASS',retryInDrawer?'drawer':'note','retry after metadata timeout reuses the saved task');
-  await page.close();
+  await page.context().close();
 }
 
-try {
   await verify(true);
   await verify(false);
-} finally {await browser.close();}
+});

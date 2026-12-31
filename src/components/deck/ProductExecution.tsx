@@ -1,3 +1,4 @@
+import {fixedTaskAgent} from '../../data/taskRouting';
 import {LoadingState} from '../ui/LoadingState';
 import {SavedTaskMaterialRow,SavedTaskMaterialPicker,useTaskMaterialReview,type MaterialView} from '../../../ui/workbench/worknote/TaskMaterialPicker';
 import {canPrepareMaterials} from '../../data/taskPreparation';
@@ -24,6 +25,7 @@ import { deriveProjectActivity } from '../../data/projectActivity';
 import { productReminderSnapshot, watchProductReminders, productReminderHidden, readProductReminderActions, selectProductAttention, updateProductReminder } from '../../data/productAttention';
 import type { RuntimeCommands } from '../../data/runtimeContracts';
 import {useTaskAgents} from '../projects/useTaskAgents';
+import {AUTO_AGENT,TaskAgentPicker,taskAgent} from '../projects/TaskAgentPicker';
 import {TaskParallelEntry} from '../projects/TaskParallelEntry';
 import { useConfiguredAgents } from '../../integration/configuredAgents';
 import { desktopHost } from '../../integration/desktop';
@@ -96,20 +98,25 @@ export function ProductDispatchDock({ onManage }: { onManage: () => void }) {
   const [dragTarget, setDragTarget] = useState<ProductTaskTarget>();
   const [target, setTarget] = useState<ProductTaskTarget>();
   const [comparison, setComparison] = useState<{target:ProductTaskTarget; picked?:string[]}>();
-  const [selected, setSelected] = useState<string[]>([]);
+  const [recipient,choose]=useState(AUTO_AGENT);
+  const [selected, setSelected] = useState<string[]>();
   const [over, setOver] = useState<string>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const sending = useRef(false);
   const {configured}=useConfiguredAgents(snap.agents);
-  const {available:roster}=useTaskAgents(snap);
-  const agents=snap.agents.filter(agent=>roster.has(agent.id));
+  const {available:roster,defaultId}=useTaskAgents(snap);
+  const agents=Array.from(roster.keys(),id=>taskAgent(roster,id)!);
+  const automatic=taskAgent(roster,defaultId);
+  const agentId=recipient===AUTO_AGENT?defaultId:recipient;
   const rows = useMemo(() => deriveProjectActivity(snap).entries, [snap]);
   const canSend=(id:string)=>roster.has(id);
   const prepare = (next: ProductTaskTarget) => {
     if (sending.current) return;
     setComparison(undefined);
-    setSelected(next.agentId && (next.agentId===self || canSend(next.agentId)) ? [next.agentId] : []);
+    const saved=(!next.projectId || next.projectId===snap.project.id) && !next.itemId && snap.tasks[next.taskId];
+    choose(next.agentId || (saved && fixedTaskAgent(saved)) || AUTO_AGENT);
+    setSelected(undefined);
     pick(undefined);setTarget(next); setDragTarget(undefined); setDrag(null); setOver(undefined); setError('');
   };
   useEffect(() => {
@@ -134,6 +141,7 @@ export function ProductDispatchDock({ onManage }: { onManage: () => void }) {
   const toggle = (id: string) => {
     setError('');
     setSelected(current => {
+      if (!current) return current;
       if (current.includes(id)) return current.filter(value => value !== id);
       if (comparisonMode && compareChoices.some(choice => choice.id === id)) {
         return [...current.filter(value => compareChoices.some(choice => choice.id === value)),id].slice(0,4);
@@ -143,12 +151,12 @@ export function ProductDispatchDock({ onManage }: { onManage: () => void }) {
   };
   const close = () => { if (!sending.current) {pick(undefined);setTarget(undefined);setError('');} };
   const submit = async () => {
-    if (!available || running || sending.current || !task || !target || !selected.length) return;
-    if (selected.length > 1) {
-      if (!comparisonMode || !selected.every(value=>compareChoices.some(choice=>choice.id===value))) return;
+    if (!available || running || sending.current || !task || !target) return;
+    if (selected) {
+      if (!comparisonMode || selected.length<2 || !selected.every(value=>compareChoices.some(choice=>choice.id===value))) return;
       setComparison({target,picked:selected}); close(); return;
     }
-    const id = selected[0];
+    const id = agentId;
     if (id !== self && !canSend(id)) { setError('请先连接可执行任务的 Agent。'); return; }
     sending.current = true; setPending(true); setError('');
     try {
@@ -160,7 +168,7 @@ export function ProductDispatchDock({ onManage }: { onManage: () => void }) {
         if(!item&&api.mode==='live'&&!await materialReview.review(snap,[task]))return;
         const runtime = api as typeof api & Partial<RuntimeCommands>;
         const result = api.mode === 'live' && 'dispatchProjectTask' in runtime && typeof runtime.dispatchProjectTask === 'function'
-          ? await runtime.dispatchProjectTask(snap.project.id,task.id,id,item?.id,false,undefined,'single')
+          ? await runtime.dispatchProjectTask(snap.project.id,task.id,id,item?.id,false,undefined,recipient===AUTO_AGENT?'auto':'single')
           : item ? await api.dispatchWork(task.id,item.id,id) : await api.dispatch(task.id,id);
         if (!result.ok) { setError(result.message || '未能发送，请检查连接后重试。'); return; }
         toast(result.message || '任务已发送');
@@ -169,12 +177,13 @@ export function ProductDispatchDock({ onManage }: { onManage: () => void }) {
     } catch (failure) { setError(failure instanceof Error ? failure.message : '未能发送，请重试。'); }
     finally { sending.current = false; setPending(false); }
   };
-  const choices = [{id:self, title:'我', logo:<Icon name="user" size={25}/>, available:true, detail:'自己处理'}, ...agents.map(agent => {
+  const choices = [...(automatic?[{id:AUTO_AGENT,title:'auto',logo:<AgentLogo agent={automatic} size={28}/>,available:true,detail:'自动派发'}]:[]),{id:self, title:'我', logo:<Icon name="user" size={25}/>, available:true, detail:'自己处理'}, ...agents.map(agent => {
     const current = rows.filter(row => row.agentId === agent.id);
     const active = current.some(row => row.state === 'running'), waiting = current.filter(row => row.state === 'queued').length;
     return {id:agent.id,title:agent.name,logo:<AgentLogo agent={agent} size={28}/>,available:canSend(agent.id),detail:active ? '正在执行' + (waiting ? ` · ${waiting} 项排队` : '') : waiting ? `${waiting} 项排队` : canSend(agent.id) ? '可以接收任务' : '待连接'};
   })];
   const compareChoices = choices.filter(choice => {
+    if(choice.id===AUTO_AGENT||choice.id===self)return false;
     const binding = snap.runtimeConnections?.[choice.id];
     const profile = configured.find(config => (config.agentId || config.tool) === choice.id);
     const tool = binding?.tool ?? profile?.tool;
@@ -186,25 +195,36 @@ export function ProductDispatchDock({ onManage }: { onManage: () => void }) {
       <div>{choices.map(choice => <button type="button" key={choice.id} className={over === choice.id ? 'is-over' : ''} disabled={!choice.available} onClick={() => prepare({...dragged,agentId:choice.id})}
         onDragOver={event => { if (!choice.available) return; event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; setOver(choice.id); }}
         onDragLeave={() => setOver(undefined)} onDrop={event => { if (!choice.available) return; event.preventDefault(); prepare({...dragged,agentId:choice.id}); }}>
-        {choice.logo}<strong>{choice.title}</strong><small>{over === choice.id ? '松手查看分派' : choice.detail}</small></button>)}
+        {choice.logo}<span>{choice.title}</span><small>{over === choice.id ? '松手查看分派' : choice.detail}</small></button>)}
         <button type="button" onClick={onManage}><Icon name="plus" size={25}/><strong>添加 Agent</strong></button>
       </div>
     </aside>}
-    {target && <ConfirmDialog className="qd-product-dispatch-dialog" title="分派任务" text={available ? selected.length>1 ? '每位 Agent 独立出一份文字方案，由你比较和选用。' : '选择执行者，核对随任务发送的资料。' : '这项任务目前不能分派。'} confirmLabel={pending ? '正在发送…' : selected.length>1 ? '分别生成方案' : selected[0] === self ? '确认由我处理' : '确认分派'} onClose={close} onConfirm={() => void submit()} busy={pending}
-      confirmDisabled={!available || running || !selected.length || selected.some(id => id !== self && !canSend(id))} error={error || (running ? '已有执行在进行。请先处理当前执行。' : undefined)}>
+    {target && <ConfirmDialog className="qd-product-dispatch-dialog" title="分派任务" text={available ? selected ? '每位 Agent 独立出一份文字方案，由你比较和选用。' : '选择执行者，核对随任务发送的资料。' : '这项任务目前不能分派。'} confirmLabel={pending ? '正在发送…' : selected ? '分别生成方案' : recipient === self ? '确认由我处理' : '确认分派'} onClose={close} onConfirm={() => void submit()} busy={pending}
+      confirmDisabled={!available || running || (selected ? !comparisonMode || selected.length<2 ||
+        selected.some(id=>!compareChoices.some(choice=>choice.id===id)) : agentId!==self && !canSend(agentId))} error={error || (running ? '已有执行在进行。请先处理当前执行。' : undefined)}>
       {task && <div className="qd-product-dispatch-task"><Icon name="check-square" size={20}/><div><strong>{item?.title ?? task.title}</strong><small>{snap.project.name}{item ? ` · ${task.title}` : ''}</small></div></div>}
-      <AgentRelay selected={selected} multiple={comparisonMode} busy={pending} onToggle={toggle}
-        choices={choices.map(choice=>({...choice,disabled:!choice.available ||
-          (selected.length>=4 && !selected.includes(choice.id) && compareChoices.some(c=>c.id===choice.id))}))}/>
-      {available&&task&&!item&&!running&&<TaskParallelEntry key={task.id} snapshot={snap} task={task}
-        preferred={selected.length===1?selected[0]:undefined} disabled={pending} onStarted={close}/>}
-      <button type="button" className="qd-link" disabled={pending} onClick={() => { close(); onManage(); }}>管理 Agent</button>
-      {comparisonMode && selected.length < 2 && <button type="button" className="qd-btn ghost qd-compare-open"
-        disabled={pending || running || compareChoices.length < 2} title={compareChoices.length < 2 ? '先连接两位支持只读分析的 Agent' : undefined}
-        onClick={() => { setComparison({target}); close(); }}>请多个 Agent 出方案</button>}
-      {task&&!item&&selected.length===1&&selected[0]!==self&&canPrepareMaterials(snap,task)&&
+      {selected ? <>
+        <AgentRelay selected={selected} multiple busy={pending} onToggle={toggle}
+          choices={compareChoices.map(choice=>({...choice,disabled:selected.length>=4 && !selected.includes(choice.id)}))}/>
+        <button type="button" className="qd-link" disabled={pending} onClick={()=>setSelected(undefined)}>返回分派任务</button>
+      </> : <>
+        <div className="qd-dispatch-recipients">
+          <TaskAgentPicker available={roster} defaultId={defaultId} value={recipient} busy={pending||running}
+            label="选择执行 Agent" placeholder={recipient===self?'我处理':undefined}
+            change={id=>{choose(id);setError('');}}/>
+          <button type="button" className="qd-btn ghost small" disabled={pending||running} aria-pressed={recipient===self}
+            onClick={()=>{choose(recipient===self?AUTO_AGENT:self);setError('');}}><Icon name="user" size={16}/>我处理</button>
+          {available&&task&&!item&&!running&&<TaskParallelEntry key={task.id} snapshot={snap} task={task}
+            preferred={canSend(agentId)?agentId:undefined} disabled={pending} onStarted={close}/>}
+        </div>
+        <button type="button" className="qd-link" disabled={pending} onClick={() => { close(); onManage(); }}>管理 Agent</button>
+        {comparisonMode && <button type="button" className="qd-btn ghost qd-compare-open"
+          disabled={pending || running || compareChoices.length < 2} title={compareChoices.length < 2 ? '先连接两位支持只读分析的 Agent' : undefined}
+          onClick={() => { setSelected([]); setError(''); }}>请多个 Agent 出方案</button>}
+      </>}
+      {task&&!item&&!selected&&recipient!==self&&canPrepareMaterials(snap,task)&&
         <SavedTaskMaterialRow project={snap} task={task} busy={pending} open={pick}/>}
-      <DispatchMaterials snap={snap} target={target} showFiles={selected.length<=1}/>
+      <DispatchMaterials snap={snap} target={target} showFiles={!selected}/>
     </ConfirmDialog>}
     {materialReview.dialog}
     {task&&picking&&<SavedTaskMaterialPicker key={task.id} project={snap} task={task} view={picking} close={()=>pick(undefined)}/>}

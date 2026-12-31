@@ -99,8 +99,7 @@ for(const formal of [false,true])await withIsolatedPage({viewport:{width:1512,he
     await hit('确认素材',picker);
     await hit('仅创建',create);
     if(formal){
-      await hit('选择执行 Agent',drawer);
-      await hit('Antigravity',drawer.locator('.qps-agent-options'));
+      await drawer.getByLabel('选择执行 Agent',{exact:true}).selectOption('antigravity');
     }
     await button('启动任务',drawer).press('Enter');
     await page.waitForFunction(()=>window.noteDispatchCalls.length===1);

@@ -3,6 +3,7 @@ import {createPortal} from 'react-dom';
 import {useWorkdeck} from '../../src/state/WorkdeckContext';
 import {ConfirmDialog} from '../../src/components/ui/ConfirmDialog';
 import {TaskDispositionDialog} from '../../src/components/projects/TaskDispositionButton';
+import {AUTO_AGENT,PlannedOwnerPicker,plannedRecipient} from '../../src/components/projects/TaskAgentPicker';
 import {useTaskAgents} from '../../src/components/projects/useTaskAgents';
 import {canPlanOwner,type SubprojectEdit} from '../../src/data/subprojects';
 import {buildProjectBranches} from '../../src/data/projections/projectBranches';
@@ -27,21 +28,22 @@ const labels={
 function WorkSetting({item,type,close,focus}:{item:WorkItem;type:Setting;close:()=>void;focus:Props['focus']}){
   const {api,refreshProjects,toast}=useWorkdeck();
   const {snapshot,project,task,state}=item;
-  const {available}=useTaskAgents(type==='owner'?snapshot:undefined);
+  const {available,defaultId}=useTaskAgents(type==='owner'?snapshot:undefined);
   const [title,action,description]=labels[type];
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
-  const [value,set]=useState(type==='phase'?item.phase??'':type==='owner'?task?.plannedAgentId??'':'');
-  const original=type==='phase'?item.phase??'':type==='owner'?task?.plannedAgentId??'':'';
+  const original=type==='phase'?item.phase??'':type==='owner'?(task?.plannedAutomatic?AUTO_AGENT:task?.plannedAgentId??''):'';
+  const [value,set]=useState(original);
+  const invalid=type==='owner'&&!!value&&!available.has(value===AUTO_AGENT?defaultId:value);
   const pending=useRef(false);
   const key=useRef({value:'',id:''});
   async function save(){
-    if(!state||!task||pending.current||value.trim()===original)return;
+    if(!state||!task||invalid||pending.current||value.trim()===original)return;
     pending.current=true;setBusy(true);setError('');
     try{
       const base={taskId:task.id,expectedVersion:state.version};
       const planning={kind:'subproject' as const,expectedRevision:snapshot.projectPlanning?.revision??0};
       const change:SubprojectEdit=type==='phase'?{...planning,action:'move',id:value||undefined,taskId:task.id}:
-        {...planning,...base,action:'assign',agentId:value||undefined};
+        {...planning,...base,action:'assign',...plannedRecipient(value,defaultId)};
       if(value!==key.current.value)key.current={value,id:crypto.randomUUID()};
       const result=type==='block'?await api.collaborate({...base,projectId:project.id,type:'set_task_state',
         idempotencyKey:key.current.id,payload:{status:'blocked',reason:value.trim()}}):await api.updateProjectPlanning?.(project.id,change);
@@ -54,19 +56,14 @@ function WorkSetting({item,type,close,focus}:{item:WorkItem;type:Setting;close:(
     finally{pending.current=false;setBusy(false);}
   }
   return <ConfirmDialog className="qpw-setting" title={title} text={description} subject={item.card.title} busy={busy}
-    error={error} onClose={close} confirmLabel={busy?'正在保存…':action} confirmDisabled={value.trim()===original}
+    error={error} onClose={close} confirmLabel={busy?'正在保存…':action} confirmDisabled={invalid||value.trim()===original}
     onConfirm={()=>void save()}>
     {type==='block'?<textarea maxLength={2000} rows={3} disabled={busy} aria-label="受阻原因" placeholder="受阻原因"
       value={value} onChange={e=>set(e.target.value)}/>:
-      <select value={value} disabled={busy} aria-label={type==='owner'?'任务负责人':'所属子项目'} onChange={e=>set(e.target.value)}>
-        {type==='phase'?<>
-          <option value="">项目直属任务</option>
-          {snapshot.projectPlanning?.subprojects?.map(group=><option key={group.id} value={group.id}>{group.name}</option>)}
-        </>:<>
-          <option value="">我</option>
-          {original&&!available.has(original)&&<option value={original}>{item.owner}</option>}
-          {Array.from(available,([id,name])=><option key={id} value={id}>{name}</option>)}
-        </>}
+      type==='owner'?<PlannedOwnerPicker available={available} defaultId={defaultId} value={value} change={set} busy={busy}/>:
+      <select value={value} disabled={busy} aria-label="所属子项目" onChange={e=>set(e.target.value)}>
+        <option value="">项目直属任务</option>
+        {snapshot.projectPlanning?.subprojects?.map(group=><option key={group.id} value={group.id}>{group.name}</option>)}
       </select>}
     {type==='owner'&&!available.size&&<p>当前没有已连接的 Agent。</p>}
   </ConfirmDialog>;

@@ -54,13 +54,13 @@ export function useAgentConnections(enabled:boolean,projectId?:string){
 }
 
 export function useTaskAgents(target?:Snapshot){
-  const {api}=useWorkdeck();
+  const {api,snap}=useWorkdeck();
   const {configured,reusableProfiles,tested}=useConfiguredAgents(target?.agents??[]);
   const runtime=api as typeof api & Partial<RuntimeCommands>;
   const canRun=api.mode==='live' && typeof runtime.dispatchProjectTask==='function';
   const host=desktopHost();
   const connections=useAgentConnections(canRun,target?.project.id);
-  const available=new Map<string,string>();
+  const available=Object.assign(new Map<string,string>(),{identities:target?.agents??snap.agents});
   if(canRun){
     const profiles=host?.agentGateway ? dispatchableProfiles(reusableProfiles,connections??[]) : reusableProfiles;
     for(const profile of profiles){
@@ -81,6 +81,7 @@ export function useTaskAgents(target?:Snapshot){
       if(binding?.connectionId && canAttemptAgentDispatch(undefined,binding))available.set(agent.id,agent.name);
     }
   }
-  const defaultId=target && available.has(target.defaultAgent)?target.defaultAgent:available.keys().next().value??'';
+  const preferred=(target??snap).defaultAgent;
+  const defaultId=available.has(preferred)?preferred:available.keys().next().value??'';
   return {available,defaultId,host,runtime,canRun,loading:!!(canRun&&host?.agentGateway&&!connections)};
 }

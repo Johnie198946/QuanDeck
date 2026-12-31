@@ -29,7 +29,7 @@ try {
     'requirement-consistency','conversation-constraints',
     'memory-consumption','dispatch-history','memory-workflow-regression','project-memory-governance','progress-project-memory',
     'schedule-project-memory','note-pages','slide-draft',
-    'task-handoff','task-handoff-transfer','task-reply-history','runtime-data','master-dispatch','master-lifecycle','master-native','master-recovery','master-takeover','connected-handoff','parallel-task','automatic-routing','agent-decisions','task-input-delivery','trip-continuity',
+    'task-handoff','task-handoff-transfer','task-reply-history','runtime-data','master-dispatch','master-lifecycle','master-native','master-recovery','master-takeover','connected-handoff','parallel-task','automatic-routing','note-dispatch-scope','agent-decisions','task-input-delivery','trip-continuity',
     'trip-planning-flow','trip-pace','trip-photo-delivery','trip-catalog','trip-writeback','trip-route-maps','project-route-receipt','studio-flights','flight-choices','trip-bookings','trip-operations',
   ].map(name=>'tests/'+name+'.test.ts') : testsIn('tests', 'ts');
   run([require.resolve('typescript/bin/tsc'), '--target', 'ES2022', '--module', 'commonjs', '--moduleResolution', 'node',

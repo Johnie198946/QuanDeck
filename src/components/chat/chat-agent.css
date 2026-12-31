@@ -16,7 +16,7 @@ div.qd-chat-choices {
 div.qd-chat-choices > p {font:400 12px/1.5 var(--qr-studio-font);color:var(--qr-note);margin:0;padding:7px 9px;white-space:normal}
 div.qd-chat-choices > button {
   display:flex; align-items:center; gap:9px; width:100%; min-height:38px; padding:7px 9px; cursor:pointer;
-  font:500 14px/1.45 var(--qr-studio-font); color:inherit; text-align:left; background:transparent; border:0; border-radius:10px;
+  font:400 14px/1.45 var(--qr-studio-font); color:inherit; text-align:left; background:transparent; border:0; border-radius:10px;
 }
 div.qd-chat-choices > button:is(:hover,:focus-visible) {background:var(--qr-hover);outline:none}
 div.qd-chat-choices > button > span:not(:first-child) {flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

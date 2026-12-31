@@ -3,6 +3,7 @@ import {useTaskMaterialReview} from './worknote/TaskMaterialPicker';
 import {personalOwnerLabel,TaskOwnerMark} from '../../src/components/projects/TaskOwnerMark';
 import {TaskDispositionButton} from '../../src/components/projects/TaskDispositionButton';
 import {OutlineInbox} from '../../src/components/projects/OutlineReview';
+import {AUTO_AGENT,PlannedOwnerPicker,plannedRecipient} from '../../src/components/projects/TaskAgentPicker';
 import {useTaskAgents} from '../../src/components/projects/useTaskAgents';
 import {ReviewSplitTasks} from './ReviewSplitTasks';
 import {startableSplit,startSubprojectTasks} from '../../src/data/startSubprojectTasks';
@@ -57,7 +58,7 @@ export function ProjectSubprojects({snapshot,initial,agenda,openTask,openNote,no
   const activity=useMemo(()=>progressByTask(snapshot,{includeAgent:true,notes,lookup:taskForTodo([snapshot],undefined,notes)}),[snapshot,notes]);
   const projectId=snapshot.project.id;
   const materials=useTaskMaterialReview();
-  const {runtime,available}=useTaskAgents(snapshot);
+  const {runtime,available,defaultId}=useTaskAgents(snapshot);
   const [picking,pick]=useState(false);
   const [checked,check]=useState<string[]>([]);
   const [removing,remove]=useState<string>();
@@ -113,23 +114,22 @@ export function ProjectSubprojects({snapshot,initial,agenda,openTask,openNote,no
       const name=value.trim();
       if(!name||busy)return;
       if(current && scope===current.id){
-        const agentId=draft.agentId||undefined;
+        const recipient=plannedRecipient(draft.agentId??(defaultId?AUTO_AGENT:''),defaultId);
+        if(mode==='task'&&((recipient.automatic&&!defaultId)||(recipient.agentId&&!available.has(recipient.agentId)))){
+          setError('连接已变化，请重新选择负责人。');return;
+        }
         const goal=draft.goal?.trim()||name;
         if(mode==='rename')save({action:'rename',id:scope,name},()=>edit(undefined));
-        else if(draft.id)save({action:'revise',taskId:draft.id,title:name,goal,agentId,expectedVersion:draft.version!},()=>edit(undefined));
-        else save({action:'add',name:current.name,agentId,task:name,goal},()=>edit(undefined));
+        else if(draft.id)save({action:'revise',taskId:draft.id,title:name,goal,...recipient,expectedVersion:draft.version!},()=>edit(undefined));
+        else save({action:'add',name:current.name,...recipient,task:name,goal},()=>edit(undefined));
       }
     }}>
       <input autoFocus aria-label={label} placeholder={label} value={value} disabled={busy} maxLength={mode==='task'?160:80}
         onChange={event=>edit({...draft,value:event.target.value})} onKeyDown={event=>{if(event.key==='Escape')edit(undefined);}}/>
       {mode==='task'&&<>
         <input aria-label="完成条件" placeholder="完成条件" value={draft.goal??''} maxLength={1800} disabled={busy} onChange={e=>edit({...draft,goal:e.target.value})}/>
-        <TaskOwnerMark snapshot={snapshot} id={draft.agentId&&available.has(draft.agentId)?draft.agentId:undefined} agent={!!draft.agentId}/>
-        <select aria-label="任务负责人" value={draft.agentId||''} disabled={busy} onChange={e=>edit({...draft,agentId:e.target.value})}>
-          <option value="">我 · 个人待办</option>
-          {draft.agentId&&!available.has(draft.agentId)&&<option value={draft.agentId} disabled>连接已变化</option>}
-          {Array.from(available,([key,name])=><option value={key} key={key}>{name}</option>)}
-        </select>
+        <PlannedOwnerPicker available={available} defaultId={defaultId} value={draft.agentId??(defaultId?AUTO_AGENT:'')}
+          busy={busy} change={agentId=>edit({...draft,agentId})}/>
       </>}
       <button type="button" disabled={busy} onClick={()=>edit(undefined)}>取消</button>
       <button className="qsub-save" disabled={busy||!value.trim()}>{mode==='rename'||draft.id?'保存':'添加'}</button>
@@ -138,7 +138,7 @@ export function ProjectSubprojects({snapshot,initial,agenda,openTask,openNote,no
   function renderRow(row:Row) {
     if(!current)return null;
     const {task,source,done,owner,personal,label,state,goal}=row;
-    const planned=task.plannedAgentId;
+    const planned=task.plannedAutomatic?defaultId:task.plannedAgentId;
     const updates=activity.get(task.id);
     const latest=updates?.[0];
     const progressNote=(latest?.origin==='note'||latest?.progressOrigin?.kind==='note')&&latest.noteId?{noteId:latest.noteId,progressId:latest.id}:undefined;
@@ -170,13 +170,13 @@ export function ProjectSubprojects({snapshot,initial,agenda,openTask,openNote,no
         {!picking && !manage && !done && owner==='agent' && planned && available.has(planned) && !task.sessionIds.length && !state?.activeRunId && runtime.dispatchProjectTask &&
           <button type="button" className="qsub-action" disabled={busy} onClick={()=>void perform(async()=>{
             if(!await materials.review(snapshot,[task]))return {ok:true};
-            return runtime.dispatchProjectTask!(projectId,task.id,planned);
-          })}><TaskOwnerMark snapshot={snapshot} id={planned} size={15}/>交给 {agent}</button>}
+            return runtime.dispatchProjectTask!(projectId,task.id,planned,undefined,false,undefined,task.plannedAutomatic?'auto':'single');
+          })}><TaskOwnerMark snapshot={snapshot} id={planned} size={15}/>{task.plannedAutomatic?'自动派发':'交给 '+agent}</button>}
         {!manage&&!picking&&!done&&startableSplit(snapshot,task.id)&&<TaskParallelEntry snapshot={snapshot} task={task}
           label={'并行分工 · '+task.title} disabled={busy} onStarted={()=>openTask(task.id)}/>}
         {manage&&!done&&<TaskDispositionButton snapshot={snapshot} taskId={task.id} disabled={busy}/>}
         {manage && state && startableSplit(snapshot,task.id) && <>
-          <button disabled={busy} aria-label={'编辑 '+task.title} type="button" onClick={()=>edit({mode:'task',scope:current.id,id:task.id,version:state.version,value:task.title,goal,agentId:planned})}><Icon name="pencil" size={14}/>编辑</button>
+          <button disabled={busy} aria-label={'编辑 '+task.title} type="button" onClick={()=>edit({mode:'task',scope:current.id,id:task.id,version:state.version,value:task.title,goal,agentId:task.plannedAutomatic?AUTO_AGENT:planned??''})}><Icon name="pencil" size={14}/>编辑</button>
           {removing===task.id?<><button disabled={busy} type="button" onClick={()=>remove(undefined)}>取消</button>
             <button disabled={busy} className="qsub-action" type="button" onClick={()=>void perform(()=>api.collaborate({projectId,taskId:task.id,expectedVersion:state.version,type:'archive_task',
               idempotencyKey:crypto.randomUUID(),payload:{reason:'移出子项目工作清单'}}),()=>{remove(undefined);edit(undefined);})}>确认归档</button></>:

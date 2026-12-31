@@ -87,7 +87,6 @@
 .qd-task.is-task-start .qd-task-actions { opacity: 1; }
 .qd-task.is-task-start .qd-dispatch { opacity: 1; visibility: visible; }
 .qd-task.is-task-start .qd-plane-labeled { width: auto; min-height: 34px; display: inline-flex; gap: 5px; padding-inline: 8px 4px; font-size: 13px; }
-.qd-task.is-task-start .qd-plane-more { min-width: 24px; }
 .qd-task.is-task-start .qd-closeout-summary:empty { display: none; }
 .qd-project-primary-actions .qd-idle-rail-toggle { color: var(--qd-muted); font-size: 12px; }
 .qd-project-options .qd-link { display: inline-flex; margin-block-end: 8px; }

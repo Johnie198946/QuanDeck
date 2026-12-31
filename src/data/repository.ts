@@ -129,8 +129,10 @@ function sameAttachmentSelection(left: OutputAttachment[], right: OutputAttachme
 }
 
 export type TaskTitleSource = "requirement" | "manual";
-export type TaskPlacement={subprojectId:string;expectedRevision:number;followUp?:TaskFollowUp}
-  | {subprojectId?:undefined;expectedRevision?:undefined;followUp:TaskFollowUp};
+export type TaskPlacement=(
+  | {subprojectId:string;expectedRevision:number;followUp?:TaskFollowUp}
+  | {subprojectId?:undefined;expectedRevision?:undefined;followUp?:TaskFollowUp}
+) & {agentId?:string};
 export interface NoteTaskOrigin { preparedGoal?:string; instruction?:string; organization?:NoteOrganization; assignment?:{requirement:string}; analyzeOnArrival?:boolean; sourceDueAt?:string; sourceDayEnd?:boolean; schedule?:{date:string;start:string;minutes?:number}; noteFileIds?: string[]; canvasFileIds?: string[]; noteImageIds?: string[]; continuation?: import('./resultContinuation').ResultContinuationInput; key: string; title: string; sourceDirectory?: string; noteSource?: NoteSourceRef; dispatch?: NoteDispatchSettings; logic?: NoteLogicStep[]; customTags?: string[] }
 
 export interface WorkdeckDataSource {
@@ -1090,6 +1092,10 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     if (projectId !== this.state.project.id || !text.trim()) return { ok: false, message: '项目或任务内容无效' };
     const validated = validateTaskAttachments(attachments), taskId = uid('task');
     const brief = fields && readTaskBriefFields(fields,projectId);
+    const recipient=placement?.agentId;
+    if (recipient!==undefined && (fromNote || brief?.outcomeAction || typeof recipient!=='string' ||
+        !recipient.trim() || recipient!==recipient.trim() || recipient.startsWith('@') || recipient.length>180))
+      return {ok:false,message:'请重新选择任务的执行者。'};
     if (placement?.followUp!==undefined && (fromNote || brief?.outcomeAction || !brief?.materialRequestId))
       return {ok:false,message:'请从原任务重新派发。'};
     if(brief?.outcomeAction){
@@ -1101,10 +1107,10 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     if(brief?.materialRequestId&&!fromNote){
       const prior=Object.values(this.state.tasks).find(task=>task.brief?.materialRequestId===brief.materialRequestId);
       if(prior){
-        const same=prior.subprojectId===placement?.subprojectId&&prior.originalTitle===briefOriginal(text.trim(),brief)&&
+        const same=prior.plannedAgentId===recipient&&prior.subprojectId===placement?.subprojectId&&prior.originalTitle===briefOriginal(text.trim(),brief)&&
           JSON.stringify(prior.followUp)===JSON.stringify(placement?.followUp)&&
           JSON.stringify(prior.brief)===JSON.stringify(brief)&&JSON.stringify(prior.attachments??[])===JSON.stringify(validated);
-        return same?{ok:true,taskId:prior.id,...((prior.followUp||prior.subprojectId)&&{dispatchMode:'existing' as const})}:{ok:false,message:'这次创建已保存，请在任务列表确认。'};
+        return same?{ok:true,taskId:prior.id,...((prior.followUp||prior.subprojectId||recipient)&&{dispatchMode:'existing' as const})}:{ok:false,message:'这次创建已保存，请在任务列表确认。'};
       }
     }
     let followUp:TaskFollowUp|undefined;
@@ -1113,7 +1119,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
       catch (cause) { return {ok:false,message:cause instanceof Error?cause.message:'无法确认前置任务。'}; }
     }
     if(placement!==undefined && (fromNote || !placement || this.state.project.deletedAt ||
-        (placement.subprojectId===undefined ? !followUp :
+        (placement.subprojectId===undefined ? !followUp&&!recipient :
           (placement.expectedRevision!==this.state.projectPlanning?.revision ||
            !visibleSubprojects(this.state).some(group=>group.id===placement.subprojectId)))))
       return {ok:false,message:'子项目已变化，请重新选择任务所属的子项目。'};
@@ -1183,6 +1189,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
             const task = d.tasks[taskId];
             if (goal)task.noteGoal=goal;
             if (organization)placeTask(d,task,organization);
+            if (origin.dispatch.automatic) task.plannedAutomatic=true;
             if (origin.analyzeOnArrival) task.noteIntakeRequested = true;
             if(origin.instruction?.trim())task.noteWork!.instruction=origin.instruction.trim();
             const assigned = task.noteWork!.units.join('\n');
@@ -1221,6 +1228,8 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
       const request = fromNote?.organization?.personalGoal ?? fromNote?.continuation?.requirement ?? text;
       const task = this.newTask(taskId, request, d.now);
       task.attachments = validated;
+      // The assignment belongs to the new task, independent of whether the user starts it now.
+      if (recipient) { task.plannedAgentId=recipient; task.owner='agent'; }
       if (followUp) task.followUp=followUp;
       if (placement?.subprojectId) {
         task.subprojectId=placement.subprojectId;

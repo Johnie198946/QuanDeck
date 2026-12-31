@@ -26,7 +26,10 @@ async function checkControls(limit){
   assert.deepEqual((await tabs.getByRole('tab').allTextContents()).map(s=>s.trim()),['正文','来源','成品']);
   const header=host.locator(':scope>.work>.top');
   assert.doesNotMatch(await header.innerText(),/任务与日程|已存本机|成稿预览/);
-  const count=await host.locator(':scope>.work>.top button:visible, .paperArea>.bar button:visible:not([role=tab])').count();
+  // The persistent follow and preparation launchers have their own checks.
+  assert.ok(await header.locator('button.qf-badge:visible').count()<=1);
+  assert.equal(await header.locator('button.qnc-arrange:visible').count(),1);
+  const count=await host.locator(':scope>.work>.top button:visible:not(.qf-badge,.qnc-arrange), .paperArea>.bar button:visible:not([role=tab])').count();
   assert.ok(count<=limit,'unexpected extra action in the writing header: '+count);
   assert.equal(await button('整理成',host).count(),0);
 }

@@ -90,27 +90,20 @@ html[data-workbench] dialog.qd-send-sheet .qd-dispatch-compose .qh-task-goal>tex
 html[data-workbench] dialog.qd-send-sheet .qd-dispatch-compose .qh-task-goal>textarea:focus-visible {outline:none!important}
 html[data-workbench] .qd-dispatch-compose .qh-task-goal>textarea::placeholder {color:var(--qr-muted)}
 .qd-dispatch-compose .qh-task-tools {align-items:center;gap:6px}
-html[data-workbench] .qd-dispatch-compose .qh-task-tools :is(.qh-task-route,button),
-html[data-workbench] .qd-continue-execution .qh-task-route {
+html[data-workbench] .qd-dispatch-compose .qh-task-tools button {
   position:relative;display:inline-flex;align-items:center;justify-content:center;gap:5px;
   max-width:100%;min-width:0;min-height:31px;height:auto;margin:0;padding:5px 10px;cursor:pointer;
   font-size:13px;line-height:1.4;font-weight:520;border:0;border-radius:99px;
   color:var(--qr-copy);background:var(--qr-subtle);white-space:nowrap;
 }
-html[data-workbench] .qd-dispatch-compose .qh-task-route span {max-width:min(200px,36vw)}
-html[data-workbench] dialog .qd-dispatch-compose label.qh-task-route select {
-  position:absolute;inset:0;height:100%;width:100%;min-height:0;min-width:0;max-width:100%;
-  opacity:0;cursor:pointer;margin:0;padding:0;outline:none;appearance:auto;
-}
-html[data-workbench] .qd-dispatch-compose .qh-task-tools button.qh-follow-team,
-html[data-workbench] .qd-dispatch-compose[data-team] .qh-task-route {background:var(--qr-peach);color:var(--qr-copper)}
+html[data-workbench] .qd-dispatch-compose .qh-task-tools button.qh-follow-team {background:var(--qr-peach);color:var(--qr-copper)}
 html[data-workbench] .qd-dispatch-compose .qh-task-tools button[aria-haspopup=dialog] {
   margin-inline-start:auto;background:transparent;color:var(--qr-muted);font-variant-numeric:tabular-nums;
 }
-html[data-workbench] .qd-dispatch-compose .qh-task-tools :is(button:enabled,.qh-task-route):hover {
+html[data-workbench] .qd-dispatch-compose .qh-task-tools button:enabled:hover {
   color:var(--qr-ink);background:var(--qr-hover);
 }
-html[data-workbench] .qd-dispatch-compose .qh-task-tools :is(button:focus-visible,.qh-task-route:focus-within) {
+html[data-workbench] .qd-dispatch-compose .qh-task-tools button:focus-visible {
   outline:2px solid var(--qd-blue);outline-offset:1px;
 }
 .qd-team-outcome {display:inline-flex;align-items:center;gap:4px;color:var(--qr-muted);font-size:12px;white-space:nowrap}
@@ -139,7 +132,7 @@ html .qd-dispatch-compose.qd-continue-execution {border:none;box-shadow:none}
     }
     .qd-arrange-row:nth-child(2){animation-delay:35ms}
     .qd-arrange-row:nth-child(3){animation-delay:70ms}
-    .qd-dispatch-compose .qh-task-tools :is(.qh-task-route,button) {transition:color .18s,background-color .18s,transform .2s var(--qr-in)}
+    .qd-dispatch-compose .qh-task-tools button {transition:color .18s,background-color .18s,transform .2s var(--qr-in)}
     .qd-dispatch-compose .qh-task-tools button:active {transform:scale(.97)}
     .qd-dispatch-compose .qh-task-tools button.qh-follow-team:hover svg {animation:qd-path-in .36s var(--qr-in)}
   }

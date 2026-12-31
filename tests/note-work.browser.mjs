@@ -236,7 +236,7 @@ try{
   await project.selectOption(seed.spring);
   const choose=send.getByLabel(/引用本篇结果/);
   await choose.check();
-  await send.getByLabel('交给谁').selectOption('');
+  assert.ok(await send.getByLabel('交给谁',{exact:true}).isDisabled());
   assert.equal(await send.getByLabel('这次的任务要求').inputValue(),'把选定的内容做成网页');
   assert.equal(await send.locator('.qd-continuation-row').count(),5);
   assert.doesNotMatch(await send.innerText(),/秋季开放日复盘 · |梳理参观反馈|非公开/);
@@ -253,7 +253,7 @@ try{
   assert.equal(await send.locator('.qd-continuation-row').count(),1);
   assert.equal(await send.locator('.qd-continuation-row input:checked').count(),0);
   await project.selectOption(seed.spring);await choose.check();
-  await send.getByLabel('交给谁').selectOption('');
+  assert.ok(await send.getByLabel('交给谁',{exact:true}).isDisabled());
   await send.getByLabel(/工作坊清单/).check();
   await send.getByLabel(/策划其他社区活动/).check();
   const saveOnly=button("仅保存任务",send);

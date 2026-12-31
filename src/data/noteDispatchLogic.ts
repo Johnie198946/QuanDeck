@@ -17,10 +17,10 @@ export interface NoteLogicStep {
   label: string;
   detail: string;
 }
-export interface NoteDispatchSettings { agentId: string; logic: NoteLogicStep[]; customTags?: string[] }
+export interface NoteDispatchSettings { agentId: string; automatic?: true; logic: NoteLogicStep[]; customTags?: string[] }
 
 export function validNoteDispatch(settings: NoteDispatchSettings): boolean {
-  if (!settings || typeof settings.agentId !== 'string' || !settings.agentId.trim() || settings.agentId.length > 160 ||
+  if (!settings || (settings.automatic !== undefined && settings.automatic !== true) || typeof settings.agentId !== 'string' || !settings.agentId.trim() || settings.agentId.length > 160 ||
       !Array.isArray(settings.logic) || settings.logic.length > 300) return false;
   const tags = settings.customTags;
   if (tags !== undefined && (!Array.isArray(tags) || tags.length > 50 ||

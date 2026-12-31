@@ -137,20 +137,14 @@ html[data-workbench=desktop] dialog.qps-task-drawer[data-parallel=edit][open] {
 .qd-team-references .qh-task-record-actions summary {display:flex;align-items:center;gap:5px;}
 .qd-team-references .qh-task-record-actions summary::after {content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1px 1px 0;transform:translateY(-1px) rotate(45deg);}
 .qd-team-references .qh-task-record-actions[open] summary::after {transform:translateY(2px) rotate(-135deg);}
-.qf-advice,.qf-editor-bar,.qf-switch,.qf-owner,.qf-handoff,.qf-takeover {
+.qf-advice,.qf-editor-bar,.qf-owner,.qf-handoff,.qf-takeover {
   display:flex;gap:6px;align-items:center;min-width:0;flex-wrap:wrap;
 }
 .qf-advice {justify-content:space-between;font-size:13px;color:var(--qr-muted);padding:12px 0 0;}
 .qf-config {min-width:0;}
 .qf-editor {margin-top:12px;padding:6px 12px 8px;border-radius:15px;background:var(--qr-subtle);}
 .qf-editor-bar .qf-spacer {flex:1;}
-html dialog .qd-parallel-edit .qf-switch {display:inline-flex;flex-direction:row;gap:6px;align-items:center;font-weight:600;}
-.qf-switch {position:relative;font-weight:610;font-size:14px;max-width:100%;cursor:pointer;}
 .qf-owner {font-size:12px;color:var(--qr-muted);padding-inline-start:5px;}
-html .qf-switch select:not([multiple]):not([size]) {
-  position:absolute;cursor:pointer;opacity:0;inset:0;width:100%;height:100%;margin:0;min-height:0;padding:0;
-}
-.qf-switch:focus-within {outline:2px solid var(--qd-blue);outline-offset:3px;border-radius:6px;}
 html .qd-parallel .qf-editor textarea {
   width:100%;min-height:36px;display:block;max-height:120px;overflow:auto;padding:6px 0;
   margin:0;line-height:1.55;font:inherit;field-sizing:content;resize:none;background:transparent;
@@ -167,8 +161,7 @@ html dialog .qd-parallel-edit .qf-editor textarea:focus {outline:none;box-shadow
 .qf-takeover strong {font-size:14px;font-weight:610;color:var(--qr-ink);}
 .qf-takeover p {margin:4px 0 0;color:var(--qr-note);font-size:13px;}
 .qf-handoff {background:var(--qr-surface);color:var(--qr-ink);border:1px solid var(--qr-line);border-radius:28px;gap:0;flex-wrap:nowrap;}
-.qf-handoff button {font:inherit;font-size:13px;font-weight:610;padding:8px 12px;cursor:pointer;display:flex;gap:6px;align-items:center;justify-content:center;}
-.qf-handoff .qf-switch {border-left:1px solid var(--qr-hairline);padding:3px 10px;}
+.qf-handoff button {font:inherit;font-size:13px;font-weight:400;padding:8px 12px;cursor:pointer;display:flex;gap:6px;align-items:center;justify-content:center;}
 .qf-handoff:hover {border-color:var(--qr-muted);}
 @container(max-width:430px){
   .qf-editor-bar {gap:3px;}
@@ -293,7 +286,7 @@ html dialog[data-parallel=edit] :is(button,summary):focus-visible {outline:2px s
   color:var(--qr-muted); line-height:1.55; font-size:13px; overflow-wrap:anywhere;
 }
 
-.qd-master-choice {display:flex;justify-content:center;padding:3px 0 8px;}
+.qd-master-choice {display:flex;align-items:center;gap:6px;font-weight:400;justify-content:center;padding:3px 0 8px;}
 .qd-master .qd-parallel-context>summary {flex-wrap:wrap;gap:5px 8px;}
 .qd-master .qd-parallel-context>summary strong {color:var(--qr-ink);font-weight:580;}
 .qd-master .qd-parallel-context>summary span {margin-inline-start:auto;}

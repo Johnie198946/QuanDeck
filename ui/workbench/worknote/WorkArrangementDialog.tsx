@@ -87,10 +87,12 @@ export function WorkArrangementDialog({request:input,notes,inline,preset,existin
   const [title,edit]=useState(pending?.title||seed);
   const draft=inline&&{...inline.draft,goal:intent.trim()?intent:title};
   const request=draft?preparationText(draft):appointment?.text??input;
-  const [jobs,set]=useState<WorkJob[]>(()=>pending?.jobs??(inline&&!seed?[{title:''}]:
+  // Unset drafts follow the live default, even when connections load after
+  // the form. An explicit personal choice or a pending batch is never promoted.
+  const [drafts,set]=useState<(WorkJob & {personal?:boolean})[]>(()=>pending?.jobs.map(job=>({...job,personal:!job.agentId}))??(inline&&!seed?[{title:''}]:
     inline?.agent&&brief.jobs.length===1?[{...brief.jobs[0],agentId:inline.agent}]:brief.jobs));
   const [linked,link]=useState(pending?.linked??[]);
-  const [keys,setKeys]=useState(()=>jobs.map(()=>crypto.randomUUID()));
+  const [keys,setKeys]=useState(()=>drafts.map(()=>crypto.randomUUID()));
   const form=useRef<HTMLFieldSetElement>(null);
   const [needs,fill]=useState(()=>pending?.brief||preset||suggestBriefing(intent,brief.kind||'briefing'));
   const [material,include]=useState(!!(pending?.brief||!pending&&!prepared&&brief.kind));
@@ -104,6 +106,10 @@ export function WorkArrangementDialog({request:input,notes,inline,preset,existin
     sub&&sub!==fresh&&!groups.some(g=>g.id===sub)?'原子项目不可用，请重新选择。':'';
   const {available,defaultId,runtime}=useTaskAgents(target);
   const local=isLocalOnly(request)||hasSecret(request);
+  const jobs=useMemo<WorkJob[]>(()=>drafts.map(({personal,...job})=>{
+    if(personal||pending||job.agentId&&!job.automatic||local||!defaultId)return job;
+    return {...job,automatic:true,agentId:defaultId};
+  }),[drafts,pending,local,defaultId]);
   const canPlan=!local&&available.size>=2&&!!runtime.runParallelTask;
   const zone=target?.project.timeZone||Intl.DateTimeFormat().resolvedOptions().timeZone;
   const options=useMemo(()=>target?writingDirectory([target],[]).tasks.filter(t=>!sub||t.owner.sub===sub):[],[target,sub]);
@@ -131,7 +137,7 @@ export function WorkArrangementDialog({request:input,notes,inline,preset,existin
     if(index!==undefined)form.current?.querySelector<HTMLElement>('[data-job="'+index+'"]')?.focus();
   },[keys]);
   function remove(i:number){
-    inline?.changed();set(jobs.filter((_,n)=>n!==i));setKeys(keys.filter((_,n)=>n!==i));
+    inline?.changed();set(drafts.filter((_,n)=>n!==i));setKeys(keys.filter((_,n)=>n!==i));
     nextFocus.current=Math.min(i,jobs.length-2);
   }
   function useOriginal(i:number,id:string){
@@ -139,13 +145,13 @@ export function WorkArrangementDialog({request:input,notes,inline,preset,existin
     if(!linked.includes(id))link([...linked,id]);
     warn('');
   }
-  function update(i:number,patch:Partial<WorkJob>){
+  function update(i:number,patch:Partial<WorkJob>&{personal?:boolean}){
     inline?.changed();set(current=>current.map((row,index)=>index===i?{...row,...patch}:row));
   }
   function switchScope(id:string,next:string){
     if(id===project&&next===sub)return;
     inline?.changed();select(id);under(next);touch(true);link([]);warn('');
-    if(id!==project)set(jobs.map(({agentId,parallel,automatic,...job})=>job));
+    if(id!==project)set(drafts.map(({title,due})=>({title,due})));
   }
   async function save(){
     if(admission.current||duplicate||invalidScope)return;
@@ -163,7 +169,7 @@ export function WorkArrangementDialog({request:input,notes,inline,preset,existin
         const issue=parallelPlanIssue(job.parallel,available);
         if(!canPlan||issue)throw Error(issue||'请核对并行分工。');
       }
-      if(jobs.some(j=>j.automatic&&!canPlan))throw Error('连接已变化，请重新选择执行方式。');
+      if(jobs.some(j=>j.automatic&&(!defaultId||local)))throw Error('连接已变化，请重新选择执行方式。');
       if(jobs.some(j=>j.agentId&&!available.has(j.agentId)))throw Error('请核对执行者，或先选择自己跟进。');
       if(!touched&&!pending&&existing&&inherited?.via){
         const [library,snapshots]=await Promise.all([readKnowledge(),api.listProjects()]);
@@ -229,7 +235,7 @@ export function WorkArrangementDialog({request:input,notes,inline,preset,existin
     <button type="button" className="primary" disabled={busy||!project||duplicate||!!invalidScope||!jobs.length&&!linked.length||!!inline&&(!title.trim()||jobs.some(j=>!j.title.trim()||j.agentId&&!available.has(j.agentId)))} onClick={()=>void save()}>
       {!!agents&&!busy&&<I n="plane" size={15}/>}{busy?'保存中…':agents?'确认并派发 '+agents+' 项':'确认保存'}</button>}</>;
   const fields=<fieldset ref={form} disabled={busy} className="qd-arrange" onChangeCapture={inline?.changed}>
-      <DispatchHeading available={available} recipients={requirements?[]:linked.length&&!recipients.length?['@link']:recipients}>
+      <DispatchHeading available={available} defaultId={defaultId} recipients={requirements?[]:linked.length&&!recipients.length?['@link']:recipients}>
         <label className="qd-work-topic">工作主题<input type="text" value={title} placeholder="这几项工作要一起完成什么？" maxLength={100} onChange={e=>edit(e.target.value)}/></label>
       </DispatchHeading>
       {(draft?hasMaterials(draft)||draft.goal.trim()!==title.trim():agents>0&&request!==title)&&<details className="qd-shared-material"><summary>{draft?hasMaterials(draft)?'查看共同材料':'查看共同目标':'查看原始要求'} · {request.length.toLocaleString()} 字</summary>
@@ -251,7 +257,7 @@ export function WorkArrangementDialog({request:input,notes,inline,preset,existin
       {invalidScope?<p role="alert" className="warn">{invalidScope}</p>:inherited?.choose&&!project&&<p className="helper">请为这次分工选择项目。</p>}
       <h3>分工与日程 <small>共 {jobs.length+linked.length} 项</small></h3>
       {agents>0&&jobs.length+linked.length>1&&<div className="qd-arrange-counts" role="status" aria-label="分工汇总">
-        {Array.from(counts,([id,n])=><span key={id}>{id==='@adjust'?'并行分工':id==='@auto'?'自动安排':id?available.get(id)||'执行者不可用':'我跟进'} <strong>{n} 项</strong></span>)}
+        {Array.from(counts,([id,n])=><span key={id}>{id==='@adjust'?'并行分工':id==='@auto'?'auto':id?available.get(id)||'执行者不可用':'我跟进'} <strong>{n} 项</strong></span>)}
         {!!linked.length&&<span>仅关联 <strong>{linked.length} 项</strong></span>}
       </div>}
       <div className="qd-arrange-jobs">
@@ -261,9 +267,9 @@ export function WorkArrangementDialog({request:input,notes,inline,preset,existin
         return <div className="qd-arrange-row" key={keys[i]} data-existing={!!matches[i].length||undefined}>
         <span className="qd-row-number" aria-hidden="true">{String(i+1).padStart(2,'0')}</span>
         {matches[i].length?goal:<DispatchComposer key={project} available={available} busy={busy} disabled={local}
-          choices={{label:'任务 '+(i+1)+' 执行者',personal:'我跟进',automatic:canPlan,parallelLabel:'任务 '+(i+1)+' 并行分工'}}
+          choices={{label:'任务 '+(i+1)+' 执行者',personal:'我跟进',parallelLabel:'任务 '+(i+1)+' 并行分工'}}
           agentId={job.automatic?'@auto':job.agentId||'@me'} defaultId={defaultId} canAdjust={canPlan} plan={job.parallel}
-          change={(value,parallel)=>update(i,{parallel,automatic:value==='@auto'?true:undefined,
+          change={(value,parallel)=>update(i,{parallel,personal:value==='@me',automatic:value==='@auto'?true:undefined,
             agentId:parallel?.coordinatorId??(value==='@me'?undefined:value==='@auto'?defaultId:value)})}
           tools={<JobDate job={job} index={i+1} zone={zone} change={due=>update(i,{due})}/>}>
           {goal}
@@ -283,7 +289,7 @@ export function WorkArrangementDialog({request:input,notes,inline,preset,existin
           <small>仅关联</small><button type="button" aria-label="取消关联" onClick={()=>{inline?.changed();link(linked.filter(t=>t!==id))}}><I n="close"/></button></div>;
       })}
       <div className="line qd-arrange-more"><button data-job="-1" type="button" disabled={!canAdd} onClick={()=>{
-        inline?.changed();setKeys([...keys,crypto.randomUUID()]);set([...jobs,{title:''}]);nextFocus.current=jobs.length;
+        inline?.changed();setKeys([...keys,crypto.randomUUID()]);set([...drafts,{title:''}]);nextFocus.current=jobs.length;
       }}><I n="plus"/>添加任务</button>
         {!!options.length&&<WorkLinkPicker value="" label="关联已有任务" placeholder="关联已有任务" search="搜索任务" disabled={!canAdd}
           items={options.filter(t=>!linked.includes(t.task)).map(t=>({id:t.task,title:t.title,detail:[taskContext(t),t.status].join(' · ')}))}

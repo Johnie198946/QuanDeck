@@ -11,6 +11,7 @@ export interface CreateTaskFromHandoffInput {
   title: string;
   goal?: string;
   execute?: boolean;
+  recipient?: { agentId: string; mode: 'auto' | 'single' };
   idempotencyKey: string;
   targetTaskKey?: string;
   expectedTargetVersion?: number;
@@ -32,7 +33,7 @@ export function createTaskFromHandoffIn(
   const reject = (code: string, message: string): CreateTaskFromHandoffResult => ({ ok: false, code, message });
   if (snapshot.project.id !== projectId) return reject('PROJECT_MISMATCH', '任务交接必须在当前项目内创建');
   if (!input || typeof input !== 'object' || Array.isArray(input) ||
-      Object.keys(input).some(key => !['sourceTaskKey', 'title', 'goal', 'execute', 'idempotencyKey', 'targetTaskKey', 'expectedTargetVersion', 'expectedSource'].includes(key)) ||
+      Object.keys(input).some(key => !['sourceTaskKey', 'title', 'goal', 'execute', 'recipient', 'idempotencyKey', 'targetTaskKey', 'expectedTargetVersion', 'expectedSource'].includes(key)) ||
       input.expectedSource !== undefined && (!input.expectedSource || typeof input.expectedSource !== 'object' ||
         !Number.isSafeInteger(input.expectedSource.version) || input.expectedSource.version < 1 ||
         !(['artifactId','artifactHash','submissionId','reviewId','handoffHash'] as const).every(key=>typeof input.expectedSource![key]==='string' && input.expectedSource![key].length>0)) ||
@@ -40,11 +41,16 @@ export function createTaskFromHandoffIn(
       !input.title.trim() || input.title.trim().length > 200 ||
       input.goal !== undefined && (typeof input.goal !== 'string' || !input.goal.trim() || input.goal.length > 12000) ||
       input.execute !== undefined && typeof input.execute !== 'boolean' ||
+      input.recipient !== undefined && (input.execute !== true || !input.recipient ||
+        !['auto', 'single'].includes(input.recipient.mode) || typeof input.recipient.agentId !== 'string' ||
+        !input.recipient.agentId.trim() || input.recipient.agentId.startsWith('@') || input.recipient.agentId.length > 180 ||
+        Object.keys(input.recipient).some(key => !['agentId', 'mode'].includes(key))) ||
       input.targetTaskKey !== undefined && (typeof input.targetTaskKey !== 'string' || !input.targetTaskKey || !Number.isSafeInteger(input.expectedTargetVersion)) ||
       typeof input.idempotencyKey !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(input.idempotencyKey))
     return reject('SCHEMA_INVALID', '交接任务的来源、标题或请求编号无效');
   const title = input.title.trim(), goal = input.goal?.trim() || title;
   const fingerprint = hashText(JSON.stringify({ projectId, sourceTaskKey: input.sourceTaskKey, title, goal, execute: input.execute === true,
+    recipient: input.recipient && [input.recipient.agentId, input.recipient.mode],
     targetTaskKey: input.targetTaskKey, expectedTargetVersion: input.expectedTargetVersion, expectedSource:input.expectedSource && [input.expectedSource.artifactId,input.expectedSource.artifactHash,
       input.expectedSource.version,input.expectedSource.submissionId,input.expectedSource.reviewId,input.expectedSource.handoffHash] }));
   const c = ensureCollaboration(snapshot);
@@ -89,6 +95,13 @@ export function createTaskFromHandoffIn(
   if (!result.ok) return result;
   const targetKey = target?.key ?? result.resourceId;
   if (!targetKey) return reject('HANDOFF_TARGET_INVALID', '接收任务未创建');
+  // Retain the selected recipient even when the following dispatch cannot start.
+  // A link to a pre-existing task leaves that task's plan unchanged.
+  if (!target && input.recipient) {
+    const created = snapshot.tasks[targetKey];
+    created.plannedAgentId = input.recipient.agentId;
+    if (input.recipient.mode === 'auto') created.plannedAutomatic = true;
+  }
   // applyCollaboration may replace the collaboration object when committing its draft.
   const current = ensureCollaboration(snapshot);
   const transfer: TaskHandoffTransfer = {

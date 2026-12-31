@@ -47,7 +47,7 @@ export function currentTaskExecution(snapshot:Snapshot,taskId:string,itemId?:str
 }
 
 /** Re-read the task for each action. A successful command alone is not a receipt for this input. */
-export async function sendProjectSpaceTaskInput(api:Commands,projectId:string,taskId:string,itemId:string|undefined,inputId:string,expectedExecution?:string,selectedAgent?:string) {
+export async function sendProjectSpaceTaskInput(api:Commands,projectId:string,taskId:string,itemId:string|undefined,inputId:string,expectedExecution?:string,selectedAgent?:string,automaticAgent?:string) {
   const read = async () => {
     const snapshot=(await api.listProjects()).find(s=>s.project.id===projectId && !s.project.deletedAt);
     if(!snapshot || !snapshot.tasks[taskId] || !sourceOwner(snapshot,taskId,itemId))throw Error('任务已移除。');
@@ -62,6 +62,7 @@ export async function sendProjectSpaceTaskInput(api:Commands,projectId:string,ta
   if(api.mode!=='live')throw Error('输入已保存在任务中。请在已连接 Agent 的桌面端发送。');
   if(task.manualClosure) throw Error('任务已手动结束');
   const {session,identity}=currentTaskExecution(snapshot,taskId,itemId);
+  if(automaticAgent!==undefined&&(selectedAgent||session||!automaticAgent))throw Error('执行者已变化，输入已保留。');
   if(selectedAgent && (session&&!expectedExecution || !snapshot.agents.some(a=>a.id===selectedAgent)))throw Error('执行者已变化，输入已保留。');
   if(expectedExecution&&identity!==expectedExecution)throw Error('执行会话已变化，请核对任务后重新发送。');
   const source=input.annotationSource;
@@ -98,8 +99,9 @@ export async function sendProjectSpaceTaskInput(api:Commands,projectId:string,ta
   } else if(admission.mayStart && api.dispatchProjectTask) {
     const agentId=assignedAgent(snapshot,taskId,itemId);
     if(expectedExecution&&agentId!==session?.agentId)throw Error('执行者已更改，请核对任务后重新发送。');
-    if(!agentId)throw Error('请先为任务配置执行 Agent。');
+    if(!agentId&&!selectedAgent&&!automaticAgent)throw Error('请先为任务配置执行 Agent。');
     result=selectedAgent ? await api.dispatchProjectTask(projectId,taskId,selectedAgent,itemId,false,undefined,'single')
+      :automaticAgent ? await api.dispatchProjectTask(projectId,taskId,automaticAgent,itemId,false,undefined,'auto')
       :await api.dispatchProjectTask(projectId,taskId,agentId,itemId);
   } else {
     throw Error('输入已保存。当前执行暂时无法接收补充，可在会话可用时重试。');

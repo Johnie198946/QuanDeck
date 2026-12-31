@@ -2,6 +2,7 @@ import {useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {desktopHost} from '../../../src/integration/desktop';
+import {TaskAgentPicker} from '../../../src/components/projects/TaskAgentPicker';
 import {useConfiguredAgents,configuredAgentIdentity} from '../../../src/integration/configuredAgents';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import type {FollowIntent} from '../../../src/data/requestRouting';
@@ -40,6 +41,9 @@ export function FollowSetupDialog({note,start={},close,save,fresh=false,editing}
  const agents=reusableProfiles.flatMap(p=>{
    const a=configuredAgentIdentity(p.tool,p);
    return p.connectionId?[{agentId:a.id,connectionId:p.connectionId,name:a.name}]:[];
+ });
+ const available=Object.assign(new Map(agents.map(a=>[a.agentId,a.name])),{
+   identities:reusableProfiles.map(p=>configuredAgentIdentity(p.tool,p))
  });
  const {intent}=start;
  const owner=note.studio?.work?.owner;
@@ -131,10 +135,7 @@ export function FollowSetupDialog({note,start={},close,save,fresh=false,editing}
      </label>}
      <div className="qf-setting">
       <span><I n="user"/>执行 Agent</span>
-      <label className="qf-select"><select aria-label="执行 Agent" value={agentId} onChange={e=>chooseAgent(e.target.value)}>
-       {!agent&&<option value={agentId}>{agents.length?'请重新选择':'尚未连接'}</option>}
-       {agents.map(a=><option key={a.agentId} value={a.agentId}>{a.name}</option>)}
-      </select><I n="chevron-down" size={13}/></label>
+      <TaskAgentPicker available={available} label="执行 Agent" value={agentId} change={chooseAgent} busy={saving}/>
      </div>
      {kind!=='condition'&&<div className="qf-setting">
       <span><I n="calendar"/>结束日期</span>

@@ -340,6 +340,10 @@ Codex、WorkBuddy 和 Claude Code 使用各自的原生模式并核对回执。�
 
 ## 同一任务的并行分工
 
+任务入口从 `useTaskAgents` 取得当前项目可用的连接与默认身份。`TaskAgentPicker` 复用 `AgentSelect` 与 `AgentLogo`，菜单和值共用同一份名称、自定义头像与工具标志。界面中的 `@auto` 只代表选择状态。派发参数始终传递真实 Agent 编号，并明确区分 `auto` 和 `single`。打开或选择菜单不会创建任务或发起调用。
+
+`plannedAutomatic` 区分保存当时的默认身份与用户明确指定的负责人。批量开始前重读每项任务的版本、归属和选择。未开始的任务可从指定改回自动。已有执行沿用当前会话和接手协议。交接创建时，把选择随同来源与目标纳入请求指纹，避免重复派发或在重试时换人。
+
 侧栏的 `RunningRailActivity` 用 `activityTaskTarget` 将运行活动定位到任务。普通子任务沿用 `itemId`。并行执行的 `workItemId` 只标识当前执行，不作为子任务编号。按项目、任务、分工组和会话核对后，`LinkedTaskDialog` 用稳定的 `memberId` 在任务进展里选中分工。补做或接手不会把另一份同名分工选中。未匹配到有效成员时只打开任务。打开和收起均不修改执行或回执。见 `tests/parallel-task.test.ts`、`tests/running-rail.browser.mjs` 和 `tests/parallel-task.browser.mjs`。
 
 `workIntake` 保存逐项确认的执行方式。本人跟进只登记任务，指定 Agent 走单人派发，自动安排由主 Agent 决定分工，明确的团队计划由 `runParallelTask` 执行。自动安排标记参与批次去重，旧数据保持原指纹。任务和笔记都保存成功后才启动执行，重试同步不重发已登记批次。

@@ -255,7 +255,7 @@ export function addDraftsIn(d: Snapshot, planId: string) {
       phase: parentItem?.phase ?? x.phase,
       dependsOnTaskIds: x.deps.map((k) => byKey(k)?.id ?? itemIdFor(p, k)).filter((k) => k !== id),
       owner: x.owner,
-      suggestedAgentId: x.owner === "agent" ? (x.agentId ?? "claude") : undefined,
+      suggestedAgentId: x.owner === "agent" ? x.agentId : undefined,
       status: "not_started",
       attemptIds: [],
       expected: x.expected,

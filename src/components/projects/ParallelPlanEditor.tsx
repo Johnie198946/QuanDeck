@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {MAX_PARTICIPANTS,validateParallelPlan,type ParallelPlan} from '../../data/parallelTask';
+import {filterRoster,TaskAgentPicker} from './TaskAgentPicker';
 import {ParallelFlow,type FlowNode} from './ParallelFlow';
 import {Icon} from '../ui/Icon';
 import './parallel-task.css';
@@ -60,6 +61,7 @@ export function ParallelPlanEditor({agents,plan,change,busy}:{
   // A removed member is never drawn, even for an already-open draft. Keep
   // the requested roles until the user explicitly reviews a new roster.
   const free=Array.from(agents.keys()).filter(id=>!assignments.some(row=>row.agentId===id));
+  const remaining=filterRoster(agents,id=>free.includes(id));
   const choices=[...assignments.map(m=>m.agentId),...free].slice(0,MAX_PARTICIPANTS);
   const nodes:FlowNode[]=choices.map((agentId,i)=>{
     const row=assignments[i],lead=coordinatorId===agentId;
@@ -111,10 +113,8 @@ export function ParallelPlanEditor({agents,plan,change,busy}:{
     <p role="status">{agents.size<2?'连接不足，请返回选择单人执行或重新连接 Agent。':'连接已变化，请为以下分工重新选择执行者。'}</p>
     {assignments.map((member,i)=>!agents.has(member.agentId)&&<div key={i} className="qf-editor-bar">
       <span>{assignmentLabel(member.instruction)}{coordinatorId===member.agentId&&' · 兼任主 Agent'}</span>
-      <select aria-label={'替换分工 '+(i+1)+' 的执行者'} value="" disabled={!free.length} onChange={e=>swap(i,e.target.value)}>
-        <option disabled value="">待选择</option>
-        {free.map(id=><option key={id} value={id}>{agents.get(id)}</option>)}
-      </select>
+      <TaskAgentPicker available={remaining} label={'替换分工 '+(i+1)+' 的执行者'}
+        value="" placeholder="待选择" change={id=>swap(i,id)} busy={busy}/>
       {assignments.length>1&&<button type="button" className="qd-parallel-action" onClick={()=>remove(i)}>移除这份分工</button>}
     </div>)}
   </fieldset>;
@@ -122,22 +122,16 @@ export function ParallelPlanEditor({agents,plan,change,busy}:{
     <ParallelFlow nodes={nodes} busy={busy} selected={editing} onSelect={select} onDrop={drop}
       onMaster={()=>root.current?.querySelector<HTMLSelectElement>('.qd-master-choice select')?.focus()}
       title={'已选 '+assignments.length+' 位'} detail="每份最多 3 轮"/>
-    <div className="qd-master-choice"><label className="qf-switch">
-      <Icon name="star" size={14}/>主 Agent · {agents.get(coordinatorId)||'请选择'}<Icon name="chevron-down" size={13}/>
-      <select aria-label="主 Agent" value={coordinatorId} onChange={e=>lead(e.target.value)}>
-        {!agents.has(coordinatorId)&&<option value={coordinatorId} disabled>请选择</option>}
-        {Array.from(agents,([id,name])=><option key={id} value={id}>{name}</option>)}
-      </select>
-    </label></div>
+    <div className="qd-master-choice">
+      <Icon name="star" size={14}/>主 Agent
+      <TaskAgentPicker available={agents} label="主 Agent" value={coordinatorId} change={lead} busy={busy}/>
+    </div>
     <div className="qf-config">
       {row && editing!==undefined?<div className="qf-editor" key={editing}>
         <div className="qf-editor-bar">
-          <label className="qf-switch">{agents.get(row.agentId)||'更换 Agent'}<Icon name="chevron-down" size={13}/>
-            <select aria-label={'分工 '+(editing+1)+' 的 Agent'} value={row.agentId} onChange={e=>swap(editing,e.target.value)}>
-              {!agents.has(row.agentId) && <option value={row.agentId} disabled>请选择</option>}
-              {Array.from(agents,([id,name])=><option key={id} value={id} disabled={id!==row.agentId && assignments.some(m=>m.agentId===id)}>{name}</option>)}
-            </select>
-          </label>
+          <TaskAgentPicker available={agents} label={'分工 '+(editing+1)+' 的 Agent'}
+            value={row.agentId} busy={busy} change={id=>swap(editing,id)}
+            unavailable={id=>id!==row.agentId && assignments.some(m=>m.agentId===id)}/>
           {row.agentId===coordinatorId?<span className="qf-owner"><Icon name="star" size={14}/>兼任主 Agent</span>:
             <button className="qd-parallel-action" type="button" onClick={()=>lead(row.agentId)}>设为主 Agent</button>}
           <span className="qf-spacer"/>
@@ -152,13 +146,11 @@ export function ParallelPlanEditor({agents,plan,change,busy}:{
             change({...plan,assignments:assignments.map((m,i)=>i===editing?{...m,instruction}:m)});
           }}/>
       </div>:<div className="qf-advice"><span role="status" className="qf-speak">{announcement}</span><span>点头像改分工 · 拖到中心设为主 Agent</span>
-        {agents.size>MAX_PARTICIPANTS && assignments.length<MAX_PARTICIPANTS && <label className="qf-switch">更多 Agent<Icon name="plus" size={14}/>
-          <select aria-label="添加其他 Agent" value="" onChange={e=>{
-            change({...plan,assignments:[...assignments,{agentId:e.target.value,instruction:suggestions.find(s=>!assignments.some(m=>m.instruction===s))||''}]});
+        {agents.size>MAX_PARTICIPANTS && assignments.length<MAX_PARTICIPANTS &&
+          <TaskAgentPicker available={remaining} label="添加其他 Agent" placeholder="更多 Agent" value="" busy={busy} change={agentId=>{
+            change({...plan,assignments:[...assignments,{agentId,instruction:suggestions.find(s=>!assignments.some(m=>m.instruction===s))||''}]});
             edit(assignments.length);
-          }}><option value="" disabled>选择 Agent</option>
-          {free.map(id=><option key={id} value={id}>{agents.get(id)}</option>)}</select>
-        </label>}
+          }}/>}
       </div>}
     </div>
   </fieldset>

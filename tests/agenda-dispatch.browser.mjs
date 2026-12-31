@@ -51,13 +51,13 @@ await withIsolatedPage({viewport:{width:1440,height:874},locale:'zh-CN',timezone
     await dispatch.press('Enter');
     await select.waitFor();
     assert.ok(await select.evaluate(el=>el===document.activeElement));
-    assert.deepEqual(await select.locator('option').allTextContents(),['并行分工 · 汇总为一份结果','Codex','Antigravity']);
+    assert.deepEqual(await select.locator('option').allTextContents(),['auto','Codex','Antigravity']);
     assert.equal(await button('写进展').count(),0);
     await shot('choose');
     await page.keyboard.press('Escape');
     await dispatch.and(page.locator(':focus')).waitFor();
     await dispatch.click();
-    await select.selectOption('@adjust');
+    await button('并行分工').click();
     const team=page.getByRole('dialog',{name:'并行分工',exact:true});
     await team.getByRole('button',{name:'并行派发 2 份'}).waitFor();
     await team.getByRole('button',{name:'取消分工'}).click();
@@ -67,8 +67,8 @@ await withIsolatedPage({viewport:{width:1440,height:874},locale:'zh-CN',timezone
     assert.ok(await send.isDisabled());
     await button('取消').click();
     await dispatch.click();
-    await agenda.getByText('Codex',{exact:true}).waitFor();
-    assert.equal(await select.count(),0);
+    assert.deepEqual(await select.locator('option').allTextContents(),['auto','Codex']);
+    assert.equal(await select.inputValue(),'@auto');
     await shot('one-agent');
     await button('取消').click();
     await change(0);

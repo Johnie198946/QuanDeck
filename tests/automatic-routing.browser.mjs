@@ -107,7 +107,7 @@ async function exercise(page,channel,action,errors){
       const dialog=page.locator('dialog.qd-handoff-dialog');
       if(channel!=='selection')await dialog.getByLabel('给 AI 的消息').fill(goal);
       await button(dialog,'并行分工').waitFor();
-      assert.equal(await dialog.getByLabel('交给谁').count(),0);
+      assert.equal(await dialog.getByLabel('交给谁').inputValue(),'@auto');
       assert.equal(await dialog.locator('.qd-parallel-edit').count(),0);
       await take(dialog,'auto-'+channel);
       await button(dialog,'发送任务').click();
@@ -120,7 +120,7 @@ async function exercise(page,channel,action,errors){
       await button(create,'下一步').click();
       await create.getByLabel('任务名称').fill(goal);
       if(channel==='master-only'){
-        await create.getByLabel('执行方式').selectOption('@adjust');
+        await button(create,'并行分工').click();
         await create.locator('.qf-agent[data-agent=codex]').click();
         await button(create,'移除分工 1').click();
         assert.equal(await create.getByLabel('主 Agent',{exact:true}).inputValue(),'codex');
@@ -131,7 +131,7 @@ async function exercise(page,channel,action,errors){
         await take(create,'master-only-plan');
       }
       if(channel==='edit'){
-        await create.getByLabel('执行方式').selectOption('@adjust');
+        await button(create,'并行分工').click();
         await create.locator('.qf-agent[data-state=available]').first().click();
         await create.locator('.qf-agent').first().click();
         await create.getByLabel('分工 1 的要求').fill('只查公共交通');
@@ -214,14 +214,37 @@ async function exercise(page,channel,action,errors){
       const create=page.getByRole('dialog',{name:'新建任务'});
       await create.getByLabel('任务名称').fill(goal);
       await take(create,'auto-create');
-      await button(create,channel==='save'?'仅创建':'创建并执行').click();
+      if(channel==='save-pin'){
+        const picker=create.getByLabel('执行方式',{exact:true});
+        assert.equal(await picker.inputValue(),'@auto');
+        await picker.selectOption('antigravity');
+      }
+      await button(create,channel.startsWith('save')?'仅创建':'创建并执行').click();
       await create.waitFor({state:'hidden'});
       await drawer.waitFor();
+      if(channel==='save-pin'){
+        const picker=drawer.getByLabel('选择执行 Agent',{exact:true});
+        await picker.locator('option[value="antigravity"]').waitFor({state:'attached'});
+        assert.equal(await picker.inputValue(),'antigravity');
+        const task=await page.evaluate(async()=>Object.values((await window.noteDispatchStore.load()).tasks)[0]);
+        assert.equal(task.plannedAgentId,'antigravity');
+        assert.equal(await page.evaluate(()=>window.noteDispatchCalls.length),0);
+        await button(drawer,'启动任务').click();
+        await page.waitForFunction(()=>window.noteDispatchCalls.length===1);
+        const sent=await page.evaluate(()=>window.noteDispatchCalls[0]);
+        assert.equal(sent.agentId,'antigravity');
+        assert.equal(await page.evaluate(()=>window.agentDecisionRequests.length),0);
+        assert.deepEqual(errors,[]);
+        return;
+      }
       if(channel==='save'){
         assert.equal(await page.evaluate(()=>window.noteDispatchCalls.length),0);
         await take(drawer,'auto-ready');
-        await button(drawer,'选择执行 Agent').click();
-        await take(drawer,'auto-menu');
+        const picker=drawer.getByLabel('选择执行 Agent',{exact:true});
+        assert.equal(await picker.inputValue(),'@auto');
+        await picker.click();
+        await page.screenshot({path:output+'/auto-menu.png'});
+        await page.keyboard.press('Escape');
         await button(drawer,'调整分工').click();
         assert.equal(await drawer.locator('.qf-agent[data-state=selected]').count(),2);
         await drawer.locator('.qf-agent[data-agent=codex]').click();
@@ -356,6 +379,6 @@ async function exercise(page,channel,action,errors){
   }
 }
 
-for (const channel of ['master-only','home','edit','project','repair','note','selection','save','pin']){
+for (const channel of ['save-pin','master-only','home','edit','project','repair','note','selection','save','pin']){
   await run(channel);console.log('PASS automatic dispatch '+channel);
 }

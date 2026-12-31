@@ -31,13 +31,15 @@ async function check(agentCount) {
     await button(progress,'查看任务 '+name).click();
     const drawer=page.locator('dialog.qps-task-drawer');
     await drawer.waitFor();
-    assert.equal(await button(drawer,'调整分工').count(),0);
+    const picker=drawer.getByLabel('选择执行 Agent',{exact:true});
+    await picker.locator('option[value="@auto"]').waitFor({state:'attached'});
+    assert.equal(await picker.inputValue(),'@auto');
+    assert.equal(await button(drawer,'调整分工').count(),agentCount===1?0:1);
     if (agentCount===1) {
-      assert.equal(await button(drawer,'选择执行 Agent').count(),0);
+      assert.equal(await picker.locator('option').count(),2);
       await drawer.screenshot({path:output+'/single.png'});
     } else {
-      assert.match(await button(drawer,'选择执行 Agent').innerText(),/自动安排/);
-      await button(drawer,'选择执行 Agent').click();
+      assert.equal(await picker.locator('option').count(),3);
       await button(drawer,'调整分工').click();
       assert.equal(await drawer.locator('.qf-agent').count(),2);
       assert.deepEqual(await drawer.locator('.qf-stage').evaluate(el=>el.getAnimations({subtree:true}).map(a=>a.playState)),[]);

@@ -20,6 +20,7 @@ import type { AgentId } from "../../data/types";
 import { useWorkdeck } from "../../state/WorkdeckContext";
 import { Icon } from "../ui/Icon";
 import { StatusPill } from "../ui/StatusPill";
+import {fixedTaskAgent} from '../../data/taskRouting';
 import { DispatchButton } from "./DispatchButton";
 import { InlineSessionRecord } from "./InlineSessionRecord";
 import { OrchestrationBlock } from "./OrchestrationBlock";
@@ -37,7 +38,7 @@ import { TaskAttachmentsButton } from '../workspace/TaskAttachments';
 
 export function useDispatch() {
   const { snap } = useWorkdeck();
-  return async (taskId: string, agentId: AgentId) => { requestProductDispatch({projectId:snap.project.id,taskId,agentId}); };
+  return async (taskId: string, agentId?: AgentId) => { requestProductDispatch({projectId:snap.project.id,taskId,agentId}); };
 }
 
 export function TaskRow({ taskId, model }: { taskId: string; model?:TaskCloseout }) {
@@ -263,7 +264,7 @@ export function TaskRow({ taskId, model }: { taskId: string; model?:TaskCloseout
             ? <button type="button" className="qd-btn ghost" onClick={() => openSourceSession(latestSession.id)}>查看会话<Icon name="arrow-right" size={14}/></button>
             : idea && <button type="button" className="qd-btn ghost" onClick={() => void openTaskDirection(taskId)}>查看方案</button>)}
           {!done && !returned && !hasChildren && !idea && (view === "todo" || (!isWaiting(view) && sessions.length === 0)) && (
-            <DispatchButton showLabel={starting} label={task.title} onDispatch={(agentId) => dispatch(taskId, agentId)} />
+            <DispatchButton initialAgent={fixedTaskAgent(task)} showLabel={starting} label={task.title} onDispatch={(agentId) => dispatch(taskId, agentId)} />
           )}
         </div>
       </div>

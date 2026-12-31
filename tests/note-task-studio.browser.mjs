@@ -109,8 +109,8 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',timezone
   try{
     await openWorkspace(page,url);await open();
     const initial=await work();
-    await select.locator('option[value="@adjust"]').waitFor({state:'attached'});
-    assert.equal(await button('并行分工',editor).count(),0);
+    await select.locator('option[value="@auto"]').waitFor({state:'attached'});
+    assert.equal(await button('并行分工',editor).count(),1);
     assert.equal(await select.locator('option[value="hermes"]').count(),0);
     assert.equal(await objective.inputValue(),'');
     assert.ok(await button('发送任务',editor).isDisabled());
@@ -158,7 +158,7 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',timezone
     await editor.getByText('Agent 连接已变化，请重新选择。').waitFor();
     assert.ok(await button('发送任务',editor).isDisabled());
     await page.evaluate(()=>window.connected(['codex','antigravity']));
-    await select.selectOption('@adjust');
+    await button('并行分工',editor).click();
     await editor.locator('.qf-agent[data-agent="codex"]').waitFor();
     assert.equal(await editor.locator('.qf-agent[data-agent="hermes"]').count(),0);
     await oneDialog();await checkLayout('parallel');
@@ -171,7 +171,7 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',timezone
     await field(2).fill('核对安全标识');
     await editor.getByLabel('任务 2 执行者').selectOption('antigravity');
     const assignee=editor.locator('.qd-arrange-row').nth(1).locator('.qh-task-route');
-    assert.equal(await assignee.locator(':scope > span:not([aria-hidden])').textContent(),'Antigravity');
+    assert.equal(await assignee.locator('option:checked').textContent(),'Antigravity');
     assert.equal(await assignee.locator('img').evaluate(img=>img.currentSrc),await logo());
     await checkLayout('batch',false);
     await button('单项任务',editor).click();
@@ -268,9 +268,9 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',timezone
     await shot('new-project');
     await button('选择已有项目',editor).click();
     await editor.getByLabel('目标项目',{exact:true}).waitFor();
-    await select.selectOption('@me');
+    await button('我 · 个人待办',editor).click();
     await button('加入个人待办',editor).waitFor();
-    await select.selectOption('');
+    await button('仅保存任务，稍后派发',editor).click();
     await button('仅保存任务',editor).waitFor();
     await page.keyboard.press('Escape');await editor.waitFor({state:'detached'});
     assert.deepEqual(await work(),initial);

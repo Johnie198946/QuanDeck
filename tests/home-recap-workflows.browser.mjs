@@ -15,10 +15,10 @@ const replies={
     "answer": "星舟客户端回归共 12 项，已通过 9 项，2 项为已知缓存问题，剩余 1 项原因待查。"
   }
 };
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({timezoneId:'Asia/Shanghai',locale:'zh-CN',viewport:{width:1512,height:980}});
+await withBrowser(async newPage=>{
+const page=await newPage({timezoneId:'Asia/Shanghai',locale:'zh-CN',viewport:{width:1512,height:980}});
 page.setDefaultTimeout(10000);
 const errors=[];
 page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
@@ -42,18 +42,32 @@ async function readFacts(day='2027-03-10'){
  },day);
  return dailyFacts(day,library,projects,[],ms=>new Date(ms+8*3600000).toISOString().slice(0,10),supplement,note=>note.reportEdits);
 }
+const backToNotes=page.locator('.qds-header > button:first-child,.qd-writing .top > .crumb');
+async function reopenNote(title){
+ await backToNotes.click();
+ const note=page.getByRole('button',{name:new RegExp(title)}).first();
+ const library=button('笔记库',page.locator('.qr-ink-main'));
+ await note.or(library).first().waitFor();
+ if(!await note.isVisible())await library.click();
+ await note.click();
+ await editor.waitFor();
+}
 async function writeNote(title,body){
- if(await button('返回笔记库').isVisible()) await button('返回笔记库').click();
- await page.getByRole('button',{name:/^(新建|新建笔记)$/}).first().click();
+ if(await backToNotes.isVisible()) await backToNotes.click();
+ const library=button('笔记库',page.locator('.qr-ink-main'));
+ if(await library.isVisible())await library.click();
+ const blank=button('新建空白笔记');
+ await blank.or(button('新建笔记')).first().waitFor();
+ await (await blank.isVisible()?blank:button('新建笔记')).click();
  await page.getByRole('textbox',{name:'笔记标题'}).fill(title);
  await editor.focus();
  for(const [i,line] of body.split('\n').entries()){
   if(i)await page.keyboard.press('Enter');
   await page.keyboard.insertText(line);
  }
- await button('返回笔记库').click();
+ await reopenNote(title);
  await page.waitForFunction(t=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes.some(n=>n.title===t.title&&n.body.includes(t.line)),{title,line:body.split('\n').at(-1)});
- await button(title).click();await editor.waitFor();
+
 }
 async function select(quote){
  await editor.evaluate((el,text)=>{
@@ -69,7 +83,6 @@ async function select(quote){
 async function result(type){
  await page.waitForFunction(text=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes.some(n=>n.expansions?.some(e=>e.answer===text)),replies[type].answer);
 }
-try{
  await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
  await at('08:10');
  await installNoteBridge(page,{projectName});
@@ -105,10 +118,11 @@ try{
  await select(replies.question.question);
  await button('就这段提问').click();
  await page.getByRole('textbox',{name:'补充问题'}).fill('请核算接驳费。');
- await button('发送问题',page.getByRole('form',{name:'就这段提问'})).click();
+ await button('发送问题').click();
  await result('question');
- await dialog('选段回答').waitFor();await page.keyboard.press('Escape');await dialog('选段回答').waitFor({state:'hidden'});
- await button('返回笔记库').click();await button('松风行程').click();await editor.waitFor();
+ await page.getByText(replies.question.answer,{exact:true}).first().waitFor();
+ await page.keyboard.press('Escape');
+ await reopenNote('松风行程');
  await at('10:39');
  await select(replies.idea.question);
  await page.click('[aria-label="选段添加组件"]');
@@ -120,7 +134,7 @@ try{
  await writeNote('星舟客户端开发',replies.dispatch.question);
  await select(replies.dispatch.question);
  await button('发送选段到项目').click();
- await button('发给 Codex',dialog('发送到项目')).click();
+ await button('发送任务',dialog('发送到项目')).click();
  await page.locator('.qd-note-send-receipt').first().waitFor();
  await at('11:07');
  await page.evaluate(async text=>{
@@ -146,7 +160,7 @@ try{
  const use=button('用此资料建任务',target);
  await use.click();
  await create.waitFor();
- await button('取消',create).click();
+ await button('关闭',create).click();
  assert.equal(await page.evaluate(async()=>Object.keys((await window.noteDispatchStore.listProjects())[0].tasks).length),1);
  await use.click();
  assert.match(await create.getByLabel('任务背景').inputValue(),/星舟问题定位手册.*\n对比缓存开启/);
@@ -231,4 +245,4 @@ try{
  assert.deepEqual(await readFacts('2027-03-11'),[]);
  assert.deepEqual(errors,[]);
  console.log('PASS homepage, writing, selected question, idea, dispatch, save, create and cite',facts.length);
-}finally{await browser.close()}
+});

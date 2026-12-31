@@ -707,21 +707,6 @@
 .qd-plane svg {
   transition: transform var(--qd-t-press) var(--qd-ease);
 }
-.qd-plane-more {
-  width: 22px;
-  height: 36px;
-  display: grid;
-  place-items: center;
-  color: var(--qd-faint);
-  border-radius: 0 var(--qd-r) var(--qd-r) 0;
-}
-.qd-plane-more:hover {
-  color: var(--qd-brand);
-}
-.qd-target-menu {
-  width: 300px;
-}
-
 /* 原行执行记录 */
 .qd-records {
   margin-left: var(--qd-indent);
@@ -1601,7 +1586,6 @@
   .qd-schedule {
     padding: 20px;
   }
-  .qd-target-menu,
   .qd-popover {
     min-width: 0;
     width: min(300px, calc(100vw - 32px));
@@ -2728,13 +2712,6 @@
 }
 .qd-owner-seg button:disabled {
   cursor: default;
-}
-.qd-draft-agent {
-  height: 28px;
-  border: 1px solid var(--qd-line);
-  border-radius: var(--qd-r-sm);
-  font-size: var(--qd-fs-min);
-  background: #fff;
 }
 .qd-draft-actions {
   display: flex;

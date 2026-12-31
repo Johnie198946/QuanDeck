@@ -169,7 +169,7 @@ async function checkConflictDispatch() {
     assert.equal(cancelled.calls.length,0);
     assert.equal(cancelled.tasks.length,0);
     await openPlane(true);
-    await dialog.getByRole('button',{name:/发给 Codex/}).click();
+    await dialog.getByRole('button',{name:/发送任务/}).click();
     await receipt(testPage).waitFor();
     assert.equal(await dialog.count(),0);
     const sent = await state();
@@ -183,7 +183,7 @@ async function checkConflictDispatch() {
     for(const excluded of [privateLine,otherVersion]) assert.ok(!sent.calls[0].prompt.includes(excluded));
     // A second confirmation from a keyboard line selection should resolve the same saved task.
     await openPlane(false);
-    await dialog.getByRole('button',{name:/发给 Codex/}).click();
+    await dialog.getByRole('button',{name:/发送任务/}).click();
     await receipt(testPage).waitFor();
     const repeated = await state();
     assert.equal(repeated.tasks.length,1);
@@ -290,7 +290,7 @@ async function checkIntakeAndRecall() {
     assert.equal(await dialog.getByRole('button',{name:'完整创建项目'}).count(),0);
     assert.equal(await dialog.getByLabel('负责人').count(),0);
     await dialog.getByLabel('附件 / 参考文件').setInputFiles({name:'展柜清单.txt',mimeType:'text/plain',buffer:Buffer.from('藏品三件')});
-    await dialog.getByLabel('交给谁').selectOption('');
+    await dialog.getByRole('button',{name:'仅保存任务，稍后派发',exact:true}).click();
     await dialog.getByRole('button',{name:'仅保存任务',exact:true}).click();
     await receipt(testPage).waitFor();
     const final=await projects();
@@ -316,7 +316,7 @@ async function checkResultContinuation({single = false} = {}) {
       await tab.getByRole('button',{name:'发送选段到项目'}).click();
     };
     const dialog = tab.getByRole('dialog',{name:'发送到项目'});
-    const send = dialog.getByRole('button',{name:'发给 Codex'});
+    const send = dialog.getByRole('button',{name:'发送任务'});
     await openPlane();
     await send.click();
     await receipt(tab).waitFor();
@@ -674,6 +674,7 @@ async function checkNoteLinks() {
         if(!overdue.ok)throw Error(overdue.message);
       }
     },longTitle);
+    await tab.setViewportSize({width:410,height:780});
     await tab.locator('.qds-header').getByRole('button',{name:'更多',exact:true}).click();
     await tab.locator('.qr-reply-trigger').click();
     await tab.locator('.qr-reply-inbox').getByRole('button',{name:/全部记录/}).click();
@@ -683,7 +684,6 @@ async function checkNoteLinks() {
     await active.focus();await active.press('Enter');
     assert.equal(await active.getAttribute('aria-expanded'),'true');
     const source=records.filter({hasText:ordinaryTitle}).getByRole('button',{name:'处理提醒',exact:true});
-    await tab.setViewportSize({width:410,height:780});
     await source.waitFor();
     assert.ok(await source.evaluate(el=>el.getBoundingClientRect().right<=document.documentElement.clientWidth));
     await tab.screenshot({path:path.join(output,'note-linked-tasks.png'),animations:'disabled'});
@@ -711,7 +711,7 @@ async function checkExplicitTaskTime() {
     await dialog.getByLabel('开始日期').fill('2099-07-12');
     await dialog.getByLabel('开始时间',{exact:true}).fill('13:45');
     await dialog.getByLabel('预计分钟（可选）').fill('35');
-    await dialog.getByRole('button',{name:'发给 Codex'}).click();
+    await dialog.getByRole('button',{name:'发送任务'}).click();
     await receipt(tab).filter({hasText:'已排期，到点后派发'}).waitFor();
     const state=await tab.evaluate(async()=>{
       const snap=await window.noteDispatchStore.load();
@@ -757,10 +757,10 @@ async function checkExplicitTaskTime() {
   const dialog=page.getByRole('dialog',{name:'发送到项目'});
   await dialog.waitFor();
   await page.waitForFunction(()=>document.querySelector('.qd-handoff-dialog select option[value=codex]'),null,{timeout:5000}).catch(async()=>{throw Error(await dialog.innerText());});
-  assert.equal(await dialog.getByLabel('交给谁').inputValue(),'codex');
+  assert.equal(await dialog.getByLabel('交给谁').inputValue(),'@auto');
   assert.ok(!await dialog.getByRole('combobox',{name:'执行思路'}).isVisible());
   assert.ok(!await dialog.getByRole('group',{name:'工作文件夹'}).isVisible());
-  assert.ok(await dialog.getByRole('button',{name:'发给 Codex',exact:true}).isVisible());
+  assert.ok(await dialog.getByRole('button',{name:'发送任务',exact:true}).isVisible());
   assert.ok(await dialog.locator('.qd-note-recipient img').evaluate(async img=>{
     await img.decode();
     return img.complete && img.naturalWidth>0;
@@ -778,7 +778,7 @@ async function checkExplicitTaskTime() {
   await dialog.getByText('随任务发送的 2 条连线').click();
   await dialog.getByText(method,{exact:false}).waitFor();
   await page.screenshot({path:path.join(output,'note-send.png'),animations:'disabled'});
-  await dialog.getByRole('button',{name:'发给 Codex'}).click();
+  await dialog.getByRole('button',{name:'发送任务'}).click();
   await receipt(page).waitFor();
   const data=await page.evaluate(async()=>({calls:window.noteDispatchCalls,tasks:(await window.noteDispatchStore.load()).tasks}));
   assert.equal(data.calls.length,1);
@@ -829,7 +829,7 @@ async function checkExplicitTaskTime() {
   assert.equal(await dialog.count(),0,'successful send returns to the note');
   await drag();await page.getByRole('button',{name:'发送选段到项目'}).click();
   await dialog.waitFor();
-  await dialog.getByRole('button',{name:'发给 Codex'}).click();
+  await dialog.getByRole('button',{name:'发送任务'}).click();
   await page.getByText('已有执行记录，已关联原任务。',{exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>window.noteDispatchCalls.length),1,'repeated selection has one external execution');
   assert.equal(await dialog.count(),0,'successful send returns to the note');
@@ -857,7 +857,7 @@ async function checkExplicitTaskTime() {
   await nameField.fill('取消的项目');
   await dialog.getByRole('button',{name:'选择已有项目',exact:true}).click();
   assert.equal(await dialog.getByLabel('目标项目').inputValue(),original.project.id);
-  assert.equal(await dialog.getByLabel('交给谁').inputValue(),'codex');
+  assert.equal(await dialog.getByLabel('交给谁').inputValue(),'@auto');
   await newButton.click();
   await dialog.getByRole('button',{name:'取消',exact:true}).click();
   assert.equal((await projects()).length,1,'cancel creates no project');
@@ -1085,7 +1085,7 @@ async function checkExplicitTaskTime() {
     assert.equal(await profileDialog.count(),0);
     await selectProfile();
     await profilePage.getByRole('button',{name:'发送选段到项目'}).click();
-    await profileDialog.getByRole('button',{name:'发给 Codex'}).click();
+    await profileDialog.getByRole('button',{name:'发送任务'}).click();
     await profilePage.getByText('已有执行记录，已关联原任务。',{exact:true}).waitFor();
     assert.deepEqual(await profilePage.evaluate(()=>window.workspaceChoices),custom?['/isolated/new']:[]);
     assert.equal(await profilePage.evaluate(()=>window.noteDispatchCalls.length),1);
@@ -1100,7 +1100,7 @@ async function checkExplicitTaskTime() {
   await savedDialog.getByLabel('目标项目').selectOption(savedOnly);
   const suppliedFeedback = '只比较当天仍有座位的直达班次。';
   await savedDialog.getByRole('textbox',{name:'给 AI 的消息'}).fill(suppliedFeedback);
-  await savedDialog.getByRole('button',{name:'发给 Codex'}).click();
+  await savedDialog.getByRole('button',{name:'发送任务'}).click();
   await receipt(savedOnlyPage).waitFor();
   const savedRun=await savedOnlyPage.evaluate(async()=>({calls:window.noteDispatchCalls,choices:window.workspaceChoices,snapshot:await window.noteDispatchStore.load()}));
   assert.ok(savedRun.calls[0].prompt.includes(suppliedFeedback));
@@ -1131,7 +1131,7 @@ async function checkExplicitTaskTime() {
   await anotherNote.click({clickCount:3});
   await savedOnlyPage.getByRole('button',{name:'发送选段到项目'}).click();
   assert.equal(await savedDialog.getByLabel('目标项目').inputValue(),savedOnly);
-  assert.equal(await savedDialog.getByLabel('交给谁').inputValue(),'codex');
+  assert.equal(await savedDialog.getByLabel('交给谁').inputValue(),'@auto');
   assert.ok(!await savedDialog.getByRole('combobox',{name:'执行思路'}).isVisible());
   await savedDialog.getByRole('button',{name:'取消'}).click();
   assert.equal(await savedOnlyPage.evaluate(()=>window.noteDispatchCalls.length),1);
@@ -1146,7 +1146,7 @@ async function checkExplicitTaskTime() {
   await featurePage.getByRole('button',{name:'发送选段到项目'}).click();
   const featureDialog=featurePage.getByRole('dialog',{name:'发送到项目'});
   assert.equal(await featureDialog.getByRole('checkbox',{name:'本次要修改已有产品源码'}).count(),0);
-  await featureDialog.getByRole('button',{name:'发给 Codex',exact:true}).waitFor();
+  await featureDialog.getByRole('button',{name:'发送任务',exact:true}).waitFor();
   await openOptions(featureDialog);
   await featureDialog.getByRole('button',{name:'更换文件夹'}).click();
   await featureDialog.getByText('/isolated/materials',{exact:true}).waitFor();
@@ -1155,7 +1155,7 @@ async function checkExplicitTaskTime() {
   const verification='粘贴到另一个应用后，内容与原文一致。';
   await featureDialog.getByText(verification,{exact:false}).waitFor();
   await featureDialog.screenshot({path:path.join(output,'feature-task.png'),animations:'disabled'});
-  await featureDialog.getByRole('button',{name:'发给 Codex'}).click();
+  await featureDialog.getByRole('button',{name:'发送任务'}).click();
   await receipt(featurePage).getByRole('button',{name:'打开任务继续反馈'}).click();
   const detail = featurePage.locator('dialog.qps-task-drawer:modal');
   await detail.waitFor();
@@ -1228,7 +1228,7 @@ async function checkExplicitTaskTime() {
     assert.equal(await extraDocument.isChecked(),false);
     if (includeAppendix) await extraDocument.check();
     await docDialog.getByText('其他笔记附件',{exact:false}).click();
-    await docDialog.getByRole('button',{name:'发给 Codex'}).click();
+    await docDialog.getByRole('button',{name:'发送任务'}).click();
     await documentPage.waitForFunction(()=>window.noteDispatchCalls.length===1);
     const dispatched=await documentPage.evaluate(()=>window.noteDispatchCalls[0]);
     assert.ok(dispatched.prompt.includes('请整理预算表。') && dispatched.prompt.includes('/isolated/attachments/budget.csv'));
@@ -1270,11 +1270,11 @@ async function checkExplicitTaskTime() {
   };
   const firstPicture=await pickPicture();
   await picturePage.evaluate(()=>window.rejectNextDispatch=true);
-  await firstPicture.getByRole('button',{name:'发给 Codex'}).click();
+  await firstPicture.getByRole('button',{name:'发送任务'}).click();
   await picturePage.getByRole('button',{name:'重试派发原任务'}).click();
   await receipt(picturePage).waitFor();
   const secondPicture=await pickPicture();
-  await secondPicture.getByRole('button',{name:'发给 Codex'}).click();
+  await secondPicture.getByRole('button',{name:'发送任务'}).click();
   await picturePage.getByText('已有执行记录，已关联原任务。',{exact:true}).waitFor();
   const pictureRun=await picturePage.evaluate(async()=>({tasks:(await window.noteDispatchStore.load()).tasks,calls:window.noteDispatchCalls,ids:window.receivedPictureIds}));
   assert.equal(Object.keys(pictureRun.tasks).length,1);
@@ -1296,7 +1296,7 @@ async function checkExplicitTaskTime() {
   const captionPictures=captionDialog.getByRole('group',{name:'随任务发送的原文图片'});
   assert.equal(await captionPictures.getByRole('checkbox').count(),1);
   assert.ok(await captionPictures.getByLabel('pic14.png').isChecked());
-  await captionDialog.getByRole('button',{name:'发给 Codex'}).click();
+  await captionDialog.getByRole('button',{name:'发送任务'}).click();
   await receipt(captionPage).waitFor({timeout:6000}).catch(async error => {
     throw Error((await captionPage.getByRole('dialog').allTextContents()).join(' ')+' '+error.message);
   });
@@ -1314,7 +1314,7 @@ async function checkExplicitTaskTime() {
   await item.click({clickCount:3});
   await numberedPage.getByRole('button',{name:'发送选段到项目'}).click();
   await numberedPage.evaluate(()=>{window.rejectNextDispatch=true;});
-  await numberedPage.getByRole('dialog').getByRole('button',{name:'发给 Codex'}).click();
+  await numberedPage.getByRole('dialog').getByRole('button',{name:'发送任务'}).click();
   const failed=numberedPage.getByRole('dialog',{name:'派发需要处理'});
   await failed.getByText(/连接暂时不可用/).waitFor();
   await failed.getByRole('button',{name:'重试派发原任务'}).click();
@@ -1342,7 +1342,7 @@ async function checkExplicitTaskTime() {
     await sourcePage.getByRole('textbox',{name:'笔记正文'}).click();
     await sourcePage.keyboard.press('Meta+a');
     await sourcePage.getByRole('button',{name:'发送选段到项目'}).click();
-    await sourcePage.getByRole('dialog').getByRole('button',{name:'发给 Codex'}).click();
+    await sourcePage.getByRole('dialog').getByRole('button',{name:'发送任务'}).click();
     await receipt(sourcePage).waitFor();
     const replay=await sourcePage.evaluate(async()=>({s:await window.noteDispatchStore.load(),calls:window.noteDispatchCalls}));
     assert.equal(replay.calls.length,1);

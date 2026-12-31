@@ -803,9 +803,9 @@ class RuntimeSource {
     const copy=structuredClone(command);
     return this.reserveTask(projectId,taskId,JSON.stringify(copy),()=>this.startParallel(projectId,taskId,copy));
   }
-  async dispatchProjectTask(projectId: string, taskId: string, agentId: string, itemId?: string, workbenchBrief=false,reference?:string,mode:DispatchMode='auto') {
+  async dispatchProjectTask(projectId: string, taskId: string, agentId: string, itemId?: string, workbenchBrief=false,reference?:string,mode?:DispatchMode) {
     if(reference!==undefined&&(typeof reference!=='string'||reference.length>6000))return {ok:false,message:'参考资料过长，请缩小范围。'};
-    if(mode!=='auto' && mode!=='single')return {ok:false,message:'请检查执行方式。'};
+    if(mode!==undefined && mode!=='auto' && mode!=='single')return {ok:false,message:'请检查执行方式。'};
     if(!this.driver.relayTasks || itemId)
       return this.dispatchInternal(taskId,agentId,itemId,undefined,undefined,undefined,projectId,undefined,false,workbenchBrief,reference);
     return this.reserveTask(projectId,taskId,JSON.stringify([agentId,mode,reference]),()=>dispatchRouted({
@@ -828,7 +828,8 @@ class RuntimeSource {
       if (!snapshot || !task) return { ...created, ok: false, message: '交接任务已创建，但项目或任务状态已变化，请从台帐查看' };
       const prior = task.sessionIds.map(id => snapshot.sessions[id]).find(session => session?.runtime?.purpose === 'execution');
       if (prior) return { ...created, ok: prior.dispatchPhase === 'acknowledged', sessionId: prior.id, message: prior.dispatchPhase === 'acknowledged' ? '交接任务已有执行，未重复派发' : '交接任务已有派发记录，请核对原执行，未重复派发' };
-      const dispatched = await this.dispatchProjectTask(projectId, created.taskId, snapshot.defaultAgent);
+      const dispatched = await this.dispatchProjectTask(projectId, created.taskId, input.recipient?.agentId ?? snapshot.defaultAgent,
+        undefined, false, undefined, input.recipient?.mode);
       return { ...created, ...dispatched };
     })();
     this.handoffTransfers.set(key, transfer);

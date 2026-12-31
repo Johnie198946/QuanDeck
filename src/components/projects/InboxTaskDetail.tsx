@@ -3,6 +3,8 @@ import { currentReferenceFailure, referenceCorrectionRunning } from '../../data/
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {TaskParallelEntry} from './TaskParallelEntry';
+import {AUTO_AGENT, TaskAgentPicker} from './TaskAgentPicker';
+import {fixedTaskAgent} from '../../data/taskRouting';
 import {useTaskAgents} from './useTaskAgents';
 import { TaskEndAction } from './TaskEndAction';
 import { TaskReplyActions } from './TaskReplyActions';
@@ -33,6 +35,7 @@ interface DetailProps {
   itemId?: string;
   resultId?: string;
   inlinePermissions?: boolean;
+  startInHeader?: boolean;
   replyActionsInHeader?: boolean;
   onArtifact?: (id?:string)=>void;
   onReadResult?: (record:{id:string;at:string})=>void;
@@ -44,10 +47,12 @@ interface DetailProps {
   onAttention: (id:string)=>void;
 }
 
-export function InboxTaskDetail({row,itemId,resultId,onShowTask,onOpenNote,onAttention,inlinePermissions,onArtifact,onReadResult,actionFooter,renderHeading,showHistory=true,replyActionsInHeader}: DetailProps) {
+export function InboxTaskDetail({row,itemId,resultId,onShowTask,onOpenNote,onAttention,inlinePermissions,onArtifact,onReadResult,actionFooter,renderHeading,showHistory=true,replyActionsInHeader,startInHeader}: DetailProps) {
   const {api,refreshProjects,openSourceSession,switchProject,snap} = useWorkdeck();
   const runtime = api as typeof api & Partial<RuntimeCommands>;
-  const {available}=useTaskAgents(row.snapshot);
+  const {available,defaultId}=useTaskAgents(row.snapshot);
+  const [choice,selectAgent]=useState(()=>fixedTaskAgent(row.task)??AUTO_AGENT);
+  const recipient=choice===AUTO_AGENT?defaultId:choice;
   const [version,setVersion] = useState(resultId);
   const versions=useMemo(()=>inboxResultVersions(row,itemId,resultId),[row,itemId,resultId]);
   const current = version ? findInboxVersion(versions, version) :
@@ -76,7 +81,7 @@ export function InboxTaskDetail({row,itemId,resultId,onShowTask,onOpenNote,onAtt
   const permission = inlinePermissions && attention?.kind === 'permission' && session?.id === attention.entry?.sessionId &&
     runtimeState?.runId && (Object.values(runtimeState.requests ?? {}).some(request=>request.kind==='permission') ||
       runtimeState.request?.kind==='permission');
-  const resend = !row.automaticReview && !closure && !gate && !blocked && !question && (row.canDispatch || canRetryDispatch(session));
+  const resend = !row.automaticReview && !closure && !gate && !blocked && !question && ((row.canDispatch && !startInHeader) || canRetryDispatch(session));
   const currentArtifact = current?.artifactId && row.snapshot.collaboration?.artifacts.find(artifact=>artifact.id===current.artifactId);
   const revisionPending = resend && !!currentArtifact && !!currentChangeRequestFor(row.snapshot,currentArtifact.key) &&
     !!session?.runtime?.resultRevision && session.dispatchPhase === 'rejected';
@@ -146,14 +151,15 @@ export function InboxTaskDetail({row,itemId,resultId,onShowTask,onOpenNote,onAtt
     if (pending.current) return;
     if (api.mode !== 'live' || !runtime.dispatchProjectTask) { setFeedback('请在桌面版连接 Agent 后再发送。'); return; }
     const {session,task,snapshot}=row;
-    if (!canRetryDispatch(session) && !row.canDispatch) return;
+    if (!resend || (!session && !available.has(recipient))) return;
     pending.current=true;
     setBusy(true);
     setFeedback('');
     try {
       const result = session ? await api.retryDispatch(session.id) :
-        await runtime.dispatchProjectTask(snapshot.project.id,task.id,task.noteWork!.agentId);
-      setFeedback(result.message || (result.ok?'已发给 '+row.agent:'发送失败，请重试'));
+        await runtime.dispatchProjectTask(snapshot.project.id,task.id,recipient,undefined,false,undefined,
+          choice===AUTO_AGENT?'auto':'single');
+      setFeedback(result.message || (result.ok?'已发给 '+(session?row.agent:available.get(recipient)):'发送失败，请重试'));
       await refreshProjects();
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : '暂时无法确认发送状态');
@@ -243,8 +249,11 @@ export function InboxTaskDetail({row,itemId,resultId,onShowTask,onOpenNote,onAtt
         </button>
       : <p className="qi-muted">{paused.reason}</p>}</div>}
     {resend && <div className="qi-detail-actions">
-      {(session||available.has(row.task.noteWork?.agentId??''))&&<button type="button" className="qd-btn primary" disabled={busy} onClick={()=>void retry()}>{busy?'正在发送…':session?'重试发送':'发送给 '+row.agent}</button>}
-      {!session&&!itemId&&<TaskParallelEntry snapshot={row.snapshot} task={row.task} disabled={busy} onStarted={onShowTask}/>}
+      {!session&&<TaskAgentPicker available={available} defaultId={defaultId} label="选择执行 Agent"
+        value={choice} change={selectAgent} busy={busy}/>}
+      <button type="button" className="qd-btn primary" disabled={busy||(!session&&!available.has(recipient))}
+        onClick={()=>void retry()}>{busy?'正在发送…':session?'重试发送':'发送任务'}</button>
+      {!session&&!itemId&&<TaskParallelEntry snapshot={row.snapshot} task={row.task} preferred={recipient} disabled={busy} onStarted={onShowTask}/>}
     </div>}
     {reviewOutside && attention && <div className="qi-detail-actions"><button className="qi-link" type="button" onClick={()=>onAttention(attention.id)}>{attention.action}<Icon name="arrow-right" size={13}/></button></div>}
     {feedback && <p role="status">{feedback}</p>}

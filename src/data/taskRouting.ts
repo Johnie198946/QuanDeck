@@ -4,6 +4,11 @@ import type {Task} from './types';
 import type {RuntimeAssistReceipt} from './runtimeContracts';
 
 export type DispatchMode='auto'|'single';
+/** A named assignment survives a reload. Automatic assignments follow the current default. */
+export function fixedTaskAgent(task:Task) {
+  return task.plannedAutomatic ? undefined : task.plannedAgentId || task.scheduleDispatch?.agentId || task.noteWork?.agentId;
+}
+
 export interface AgentPin {id:string; profile:string; binding?:string}
 export type DecisionReceipt=Pick<RuntimeAssistReceipt,'sourceSessionId'|'tool'|'actualTokens'|'finishedAt'>;
 export interface TaskRouting {
@@ -36,7 +41,12 @@ export function selectedNoteGoal(task:Task) {
 export function taskObjective(task:Task,fields=task.brief) {
   // Only task instructions participate. Documents, quoted notes and project memory are context, never routing commands.
   const notes=task.inputs?.some(row=>!!row.noteSource);
-  const primary=notes ? task.noteWork?.instruction || selectedNoteGoal(task) : taskRequestTitle(task);
+  // For a confirmed work arrangement the per-item goal is authored separately.
+  // The original note included for context cannot appoint a different Agent.
+  const confirmedTodo=task.personalChecklist && task.inputs?.some(row=>row.noteSource?.todoId &&
+    !row.noteSource.answerRef&&!row.noteSource.receiptSource&&!row.noteSource.ideaRun);
+  const primary=task.workIntake ? task.noteGoal : !notes||confirmedTodo||task.splitApproval ? taskRequestTitle(task)
+    : task.noteWork?.instruction || selectedNoteGoal(task);
   const input=(task.inputs??[]).filter(row=>!row.noteSource && !row.annotationSource && !row.continuation &&
     !row.autoReviewCheckpointId && !row.materialRefs?.length && !row.resultReference && !row.blockedSessionId).map(row=>row.text);
   return [...new Set([primary,fields?.plan,fields?.deliverable,...input].filter((v):v is string=>!!v?.trim()))].join('\n');

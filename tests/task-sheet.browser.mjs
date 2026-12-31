@@ -85,7 +85,8 @@ async function fit(drawer,width) {
   const segmented=drawer.getByRole('group',{name:'执行与排期'});
   const boxes=await segmented.locator(':scope > *').evaluateAll(elements=>elements.map(e=>e.getBoundingClientRect().y));
   assert.equal(await segmented.getByRole('button',{name:'并行分工',exact:true}).count(),0);
-  assert.equal(boxes.length,2);
+  const adjust=segmented.getByRole('button',{name:'调整分工',exact:true});
+  assert.equal(boxes.length,2+await adjust.count());
   assert(boxes.every(y=>Math.abs(y-boxes[0])<2),'calendar and agent share a single row at '+width);
 }
 async function check(mode){
@@ -209,9 +210,9 @@ async function check(mode){
           const project=await window.noteDispatchStore.load(),[id,task]=window.savedTask;
           return id===project.project.id&&!!project.tasks[task];
         }));
-        const agent=button('选择执行 Agent');
+        const agent=drawer.getByLabel('选择执行 Agent',{exact:true});
         await agent.click();
-        await drawer.locator('.qps-agent-options:popover-open').waitFor();
+        await agent.and(page.locator(':open')).waitFor();
         await shot('agents');
         await page.keyboard.press('Escape');
         await focused(agent);
