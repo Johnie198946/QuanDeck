@@ -492,10 +492,15 @@ async function exercise(page,mode){
       assert.equal(await viewer.frameLocator('iframe.qd-html-document').locator('#attendance').textContent(),'到场率 80%');
       await page.keyboard.press('Escape');
       await viewer.waitFor({state:'hidden'});
-      const team=button(drawer,'查看并行分工');
-      await team.waitFor();
-      assert(await team.evaluate(e=>e.scrollHeight<=e.clientHeight+2),'team label must fit without vertical wrapping');
+      const team=drawer.getByRole('tablist',{name:'结果来源'});
+      assert.equal(await team.getByRole('tab').count(),4);
+      assert.equal(await button(drawer,'查看并行分工').count(),0);
+      assert(await team.evaluate(e=>e.scrollWidth<=e.clientWidth+2),'source labels must fit on one line');
       await shot(drawer,'merged');
+      await team.getByRole('tab',{name:/^分工 2 ·/}).click();
+      await article.getByText(outputs[1]).waitFor();
+      assert.equal(await article.getByRole('button',{name:/预览附件/}).count(),0);
+      await shot(drawer,'node');
     }
     await prev.click();
     if(mode!=='single'){
@@ -505,7 +510,11 @@ async function exercise(page,mode){
     await shot(drawer,'source');
     await hit(drawer,'返回上一项任务');
     await prev.waitFor();
-    if(mode==='auto')await article.getByRole('button',{name:/预览附件/}).waitFor();
+    if(mode==='auto'){
+      await article.getByText('问卷建议增加交流时间。').waitFor();
+      await drawer.getByRole('tab',{name:'汇总',exact:true}).click();
+      await article.getByRole('button',{name:/预览附件/}).waitFor();
+    }
     await hit(drawer,'返回上一项任务');
     if(mode==='older')await article.getByText('议题清楚').waitFor();
     await tab(drawer,'进展记录');

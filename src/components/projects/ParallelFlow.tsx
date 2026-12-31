@@ -14,7 +14,7 @@ type Move={from:number;near?:number;point:Point};
 type Props={
   nodes:FlowNode[]; selected?:number; onSelect:(i:number)=>void; onMaster?:()=>void;
   onDrop?:(from:number,to:number)=>void; busy?:boolean;
-  collecting?:boolean; archived?:boolean; title:string; detail:string;
+  collecting?:boolean; archived?:boolean; reading?:boolean; title:string; detail:string;
 };
 
 const hub=-1;
@@ -23,7 +23,7 @@ const place=(p:Point):CSSProperties=>({left:p.x,top:p.y});
 
 /** Draw in measured CSS pixels, so the magnetic radius, glow and pointer
  * coordinates stay aligned when the drawer or the window is resized. */
-export function ParallelFlow({nodes,selected,onSelect,onMaster,onDrop,busy,collecting,archived,title,detail}:Props) {
+export function ParallelFlow({nodes,selected,onSelect,onMaster,onDrop,busy,collecting,archived,reading,title,detail}:Props) {
   const id='flow'+useId().replace(/[^\da-z]/gi,'');
   const surface=useRef<HTMLDivElement>(null);
   const [width,measure]=useState(560);
@@ -155,7 +155,8 @@ export function ParallelFlow({nodes,selected,onSelect,onMaster,onDrop,busy,colle
     {nodes.map((node,i)=><button className="qf-agent" key={node.key} type="button" disabled={busy}
       aria-label={node.state==='available'?'添加 '+node.name:
         ['分工 '+(i+1),node.name,node.assignment,node.caption,node.stage,node.amount,node.lead?'兼任主 Agent':''].filter(Boolean).join(' · ')}
-      aria-pressed={selected===i} aria-expanded={selected===i} data-slot={i} data-state={node.state}
+      aria-pressed={reading?undefined:selected===i} aria-expanded={reading?undefined:selected===i}
+      aria-description={reading?'阅读这份分工的结果':undefined} data-slot={i} data-state={node.state}
       data-near={lift===i||undefined} data-has-step={!!node.stage||undefined} data-lead={node.lead||undefined}
       data-agent={node.agentId} {...handlers(i)} style={editing?{...place(points[i]),width:pitch-3}:
         {left:points[i].x-radius,top:points[i].y-rowHeight/2+2,right:0,height:rowHeight-4}}>

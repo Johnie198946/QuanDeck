@@ -2,7 +2,7 @@ import {TaskMemoryReceipt} from '../../src/components/projects/ProjectDispatchPr
 import {HomeTaskDialog} from '../../src/components/homepage/HomeTaskDialog';
 import {statusTone} from '../../src/components/homepage/statusTone';
 import type {FollowUpDraft} from '../../src/components/projects/TaskFollowUpSource';
-import {taskReplyHistory,type TaskReplyEdition} from '../../src/data/projections/taskReplyHistory';
+import {parallelReply,taskReplyHistory,type TaskReplyEdition} from '../../src/data/projections/taskReplyHistory';
 import type {TaskLinkTarget} from '../../src/data/projections/taskConnections';
 import {clearTaskInputDraft,type TaskInputDraft} from '../../src/data/taskInput';
 import {TaskConnections} from './TaskConnections';
@@ -180,33 +180,34 @@ function ActivityReplyBody({ text: raw }: { text: string }) {
     urlTransform={safeResourceUrl}>{markdown}</ReactMarkdown></div>;
 }
 
-function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark,stream,part,replies,openReply,locate,clearLocate,recipient}:{
+function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark,stream,summaryId,replies,openReply,locate,clearLocate,recipient}:{
   recipient?:Agent;
   clearLocate:()=>void;
   replies:TaskReplyEdition[];openReply:(id:string)=>void;locate?:string;
-  stream:ReturnType<typeof useTaskStream>;part?:'result'|'history';
+  stream:ReturnType<typeof useTaskStream>;summaryId?:string;
   snapshot:Snapshot;branch:ProjectBranch;events:TaskActivity[];prefix:string;openReport:(id:string)=>void;cover?:string;onMark:(id:string)=>void
 }) {
   const {api,refreshProjects}=useWorkdeck();
   const [busy,setBusy]=useState<string>(),[feedback,setFeedback]=useState('');
   const lock=useRef(false);
-  const running=!part && stream.running;
+  const running=stream.running;
+  const history=!!summaryId && !running && replies.at(-1)?.activityId===summaryId;
   const [showPast,setShowPast]=useState(!!locate);
-  const current=!part && replies.at(-1)?.current ? replies.at(-1) : undefined;
-  const previous=part ? undefined : replies.at(current ? -2 : -1);
+  const current=!history && replies.at(-1)?.current ? replies.at(-1) : undefined;
+  const previous=history ? undefined : replies.at(current ? -2 : -1);
   const boundary=previous ? events.findIndex(event=>event.id===previous.activityId) : -1;
-  const compact=!part && (running || !!current) && !showPast;
+  const compact=(running || !!current) && !showPast;
   const visible=compact ? events.filter((event,index)=>{
     if(event.retryable || event.status==='回执待核对')return true;
     if(index<=boundary || ['progress','receipt'].includes(event.kind))return false;
     if(event.kind==='reply' && event.relay)return event.id===current?.activityId;
     return event.id!=='brief' && !(event.kind==='material' && event.actor==='system');
   }) : events;
-  const canExpand=!part && (running || !!current) && events.length>0;
+  const canExpand=(running || !!current) && events.length>0;
   const feed=useRef<HTMLDivElement>(null);
   useLayoutEffect(()=>{
     const content=feed.current, panel=content?.parentElement;
-    if (!content || !panel || part || showPast) return;
+    if (!content || !panel || history || showPast) return;
     if(!running && current && !locate) { panel.scrollTop=0; return; }
     let previousEnd = panel.scrollHeight - panel.clientHeight;
     // Keep the preceding answer fully visible on a short screen. Follow new
@@ -222,7 +223,7 @@ function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark,str
     observer.observe(content);
     observer.observe(panel);
     return () => observer.disconnect();
-  },[part,showPast,running,current?.id,previous?.id,locate]);
+  },[history,showPast,running,current?.id,previous?.id,locate]);
   useLayoutEffect(()=>{
     if(!locate || !showPast)return;
     const entry=document.getElementById(prefix+locate);
@@ -241,7 +242,7 @@ function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark,str
   async function download(file:NonNullable<TaskActivity['files']>[number]){
     try{await downloadOutputFile(snapshot.project.id,file);}catch(error){setFeedback(error instanceof Error?error.message:'附件暂时无法下载。');}
   }
-  return <div ref={feed} data-team-section={part}>
+  return <div ref={feed} data-team-section={history?'history':undefined}>
     {feedback&&<p role="status">{feedback}</p>}
     {canExpand && <div className="qps-round-index">
       <TaskRouteSummary branch={branch} replies={replies} open={openReply} running={running}/>
@@ -250,13 +251,14 @@ function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark,str
       </button>
     </div>}
     {compact && previous && <TaskRoundTrail branch={branch} previous={previous} open={openReply}/>}
-    {events.length ? !!visible.length && <ol className="qps-activity" aria-label={part==='history'?'此前的任务记录':'任务操作与结果'}>{visible.map(event=>{
+    {events.length ? !!visible.length && <ol className="qps-activity" aria-label={history?'此前的任务记录':'任务操作与结果'}>{visible.map(event=>{
       const agent=snapshot.agents.find(item=>item.id===event.agentId);
       const name=event.actor==='user'?'我':event.actor==='agent'?replyIdentity({agent,provider:event.tool})?.agent.name || event.tool || event.agentId || 'AI':'系统';
       const files=event.files??[];
       const {label,icon}=event.permission ? {label:'待授权',icon:'lock' as const} : activityLabels[event.kind];
       const showDetail=['progress','receipt','failure'].includes(event.kind);
       const edition=event.relay ? replies.find(r=>r.activityId===event.id) : undefined;
+      const summary=!!summaryId && event.id===summaryId;
       const source=event.relay && !edition?.current ? undefined : event.replySource;
       const result=event.delivery?.result?.record;
       const imageFiles:MaterialFile[] = files.map(file=>({file,storage:snapshot.project.id,
@@ -269,15 +271,14 @@ function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark,str
         <span className="qps-event-avatar" aria-hidden={event.actor==='agent'?undefined:true} data-actor={event.actor}>{event.actor==='agent'
           ? <ChatAgent author={name}><ReplyAgent agent={agent} provider={event.tool} size={26}/></ChatAgent>
           : event.actor==='user'?<Icon name={icon} size={14}/>:<Icon name="clock" size={14}/>}</span>
-        <div className="qps-event-main"><header><strong>{name}</strong>{part==='result' ?
-          <span className="qps-result-label">汇总结果</span> :
-          !edition && <span className="qps-event-tag" data-kind={event.kind} title={event.title}><Icon name={icon} size={12}/>{label}</span>}
-          {edition && <button type="button" className="qps-event-round" onClick={()=>openReply(edition.id)}>第 {edition.number} 轮回复<Icon name="chevron-right" size={12}/></button>}
+        <div className="qps-event-main"><header><strong>{name}</strong>{!edition && <span className="qps-event-tag" data-kind={event.kind} title={event.title}><Icon name={icon} size={12}/>{label}</span>}
+          {edition && <button type="button" className="qps-event-round" onClick={()=>openReply(edition.id)}>
+            {summary?'查看汇总':<>第 {edition.number} 轮回复</>}<Icon name="chevron-right" size={12}/></button>}
           {event.at&&<time dateTime={event.at}>{formatInboxTime(event.at)||event.at}</time>}</header>
           {showDetail && event.title && <p className="qps-event-detail">{event.title}</p>}
           <div className="qps-event-content">
           <div className="qps-event-text">
-          {event.body && (event.kind==='reply' || event.kind==='delivery'
+          {!summary && event.body && (event.kind==='reply' || event.kind==='delivery'
             ? <><HtmlAnnotationScope scope={source && !branch.task.manualClosure ? resultAnnotationScope(snapshot.project.id,branch.taskId,branch.itemId,source.roundId) : undefined}
                 source={source && {sessionId:source.sessionId,runId:source.runId}} onAdd={()=>onMark(event.id)}>
                 {event.relay || standaloneHtml(event.body)!==undefined ? <ResultContent text={event.body} runId={event.runId}/> : <ActivityReplyBody text={event.body}/>}
@@ -374,7 +375,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
   openGuide?:(key:string)=>void;
   decision?:ReturnType<typeof taskReviewFollowUp>;
   pendingReviewReply?:boolean;
-  initialReplyId?:string;openTask:(target:TaskLinkTarget,from:{tab:number;replyId?:string;resultId?:string})=>void;back?:()=>void;
+  initialReplyId?:string;openTask:(target:TaskLinkTarget,from:{tab:number;replyId?:string;resultId?:string;memberId?:string})=>void;back?:()=>void;
   ask?:()=>void;
   management?:ReactNode; managementArtifact?:string; recordActions?: ReactNode; initialTab?:number; initialReportId?:string; initialMemberId?:string; branch: ProjectBranch; run?: AnalysisTaskRun; onClose: () => void; cover?:string;
 }) {
@@ -385,6 +386,8 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
   const stream=useTaskStream(branch);
   const [selectedTab, setActive] = useState(()=>stream.running && !initialReportId && !initialReplyId && initialTab===1 ? 0 : initialTab);
   const replies=useMemo(()=>taskReplyHistory(snapshot,branch.taskId,branch.itemId),[snapshot,branch.taskId,branch.itemId]);
+  const merged=useMemo(()=>branch.itemId?undefined:parallelReply(snapshot,branch.taskId,replies),[snapshot,branch.taskId,branch.itemId,replies]);
+  const [memberId,selectMember]=useState(initialMemberId);
   const reports=useMemo(()=>projectSpaceTaskReports(snapshot,branch.taskId,branch.itemId),[snapshot,branch.taskId,branch.itemId]);
   const resultCount=replies.length+reports.length;
   const [replyId,selectReply]=useState(initialReplyId);
@@ -400,6 +403,19 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
   const awaitingReply=pinnedReply && !pinnedReply.confirmed;
   const tabs=[2,...(started?[0,1]:[]),...(management?[3]:[])];
   const active=tabs.includes(selectedTab)?selectedTab:started?0:2;
+  const landed=useRef<string|undefined>(undefined);
+  useLayoutEffect(()=>{
+    // Land on a newly delivered answer once. Respect a deliberate return to
+    // progress, an older edition, or a linked delivery that is already open.
+    const latest=merged && replies.at(-1);
+    if(!latest || landed.current===latest.id)return;
+    const opening=!landed.current;
+    landed.current=latest.id;
+    if(active!==0 || !latest.current || opening && (locate || initialReportId || initialReplyId))return;
+    if(!opening)selectMember(undefined);
+    selectReply(latest.id);
+    setActive(1);
+  },[merged,replies,active,locate,initialReportId,initialReplyId]);
   // Once the reader opens a reply, a late receipt must not replace the
   // article or silently retarget the confirmation button under their pointer.
   useLayoutEffect(()=>{
@@ -425,7 +441,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
   }
   const [reportId,setReportId]=useState(initialReportId);
   const openLinkedTask=(target:TaskLinkTarget)=>openTask(target,{
-    tab:active,replyId:active===1 ? replyId:undefined,resultId:reportId,
+    tab:active,replyId:active===1 ? replyId:undefined,resultId:reportId,memberId:readingMember?.member.id,
   });
   const sizing=useTaskDrawerWidth();
   const recordModal=!!recordActions;
@@ -433,10 +449,13 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
   const expanded=recordModal ? wideRecord : sizing.width>sizing.defaultWidth;
   const prefix=title+'-activity-';
   const openReport=(id:string)=>{selectReply(undefined);setReportId(id);setActive(1);};
-  const openReply=(id:string)=>{selectReply(id);setActive(1);requestAnimationFrame(()=>document.getElementById(title+'-panel')?.focus({preventScroll:true}));};
+  const openReply=(id:string,member?:string)=>{selectMember(member);selectReply(id);setActive(1);requestAnimationFrame(()=>document.getElementById(title+'-panel')?.focus({preventScroll:true}));};
   const openRecord=(id:string)=>{setLocate(id);setActive(0);};
   const readingReply=active!==1 ? undefined : (replyId ? replies.find(reply=>reply.id===replyId) : !reports.length ? replies.at(-1) : undefined);
-  const readOnlyReply=active===1 && (!!replyId || !reports.length && replies.length>0) && !readingReply?.current ||
+  const readingTeam=merged && readingReply?.id===merged.reply.id ? merged : undefined;
+  const teamArticle=!!(merged && readingReply);
+  const readingMember=readingTeam?.view.rows.find(r=>r.member.id===memberId);
+  const readOnlyReply=!!readingMember || active===1 && (!!replyId || !reports.length && replies.length>0) && !readingReply?.current ||
     active===0 && !!locate && replies.some(r=>r.activityId===locate && !r.current);
   const { task, item, row } = branch;
   const action=!item&&task.brief?.outcomeAction;
@@ -455,7 +474,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
   const planningMaster=master && !master.delivered && (!team || !!master.issue);
   const [moreTaskControls,setMoreTaskControls]=useState(false);
   const resultSession=team && team.merge && snapshot.sessions[team.merge.sessionId];
-  const collecting=!!resultSession && ['pending','queued','running'].includes(resultSession.status) &&
+  const collecting=!merged && !!resultSession && ['pending','queued','running'].includes(resultSession.status) &&
     resultSession.dispatchPhase!=='unknown' && !resultSession.runtime?.disconnected;
   const teamResult=team && currentRelayReply(snapshot,task.id);
   const pendingTeam=(planningMaster || team && (!team.merge || collecting)) && !task.manualClosure && !task.completion;
@@ -502,17 +521,16 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
   const scope=taskKey(task.id,item?.id);
   const activity=useMemo(()=>projectSpaceTaskActivity(snapshot,task.id,item?.id),[snapshot,task.id,item?.id]);
   const {events,ask}=useTaskQuestions(JSON.stringify([snapshot.project.id,branch.key]),activity);
-  // Promote only the exact current public reply. Keep the original event
-  // renderer and identities for annotations, resources and earlier rounds.
-  const finalEvent=teamResult && events.find(event=>event.replySource?.sessionId===teamResult.session.id &&
-    event.replySource.roundId===teamResult.round.id);
   const compactTeam=!!teamResult && !moreTaskControls;
   const showAcceptance=started && !pendingTeam && !readOnlyReply && !(decision && active===2) &&
-    (!compactTeam || !!readingReply || active===0 && !!finalEvent);
-  const renderActivity=(rows:TaskActivity[],part?:'result'|'history')=><ActivityList stream={stream}
+    (!compactTeam || !!readingReply) && !(active===0 && merged?.reply.current);
+  const acceptance=showAcceptance && <TaskAcceptanceButton snapshot={snapshot} branch={branch} replyOnly={!!readingReply}
+    confirmOnly={compactTeam} reportTab={active===1 && !readingReply} reportId={reportId}
+    selectedArtifact={active===3?managementArtifact:undefined} onError={setSetupMessage}/>;
+  const renderActivity=(rows:TaskActivity[],summaryId?:string)=><ActivityList stream={stream}
     recipient={available.has(selectedAgent) ? snapshot.agents.find(a=>a.id===selectedAgent) : undefined}
     key={branch.key} snapshot={snapshot} branch={branch} events={rows} prefix={prefix} onMark={setMarkedEvent}
-    openReport={openReport} cover={cover} part={part} replies={replies} openReply={openReply} locate={locate} clearLocate={()=>setLocate(undefined)}/>;
+    openReport={openReport} cover={cover} summaryId={summaryId} replies={replies} openReply={openReply} locate={locate} clearLocate={()=>setLocate(undefined)}/>;
 
   const [markedEvent,setMarkedEvent]=useState<string>();
   const annotatable=activity.filter(event=>event.replySource && (!event.relay || replies.some(r=>r.current && r.activityId===event.id)));
@@ -542,11 +560,13 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
   const showAttention=!showingReturn && !canTransfer && !pendingTeam && needsAttention && !pendingReview && !hasRequest && (active!==3 || rejectedEvidence);
   const duplicateIssue=showAttention && issue && plainDeliveryIssue(issue)===plainDeliveryIssue(setupMessage);
   const readyToSubmit=active===0 && pinnedReply && pinnedReply.confirmed && confirmedDeliveryReply(snapshot,branch.taskId);
-  const submit=(active===2||active===1 && !readOnlyReply||readyToSubmit)&&!pendingTeam&&!task.manualClosure&&!task.completion&&!stream.running&&
+  const submit=(active===2||active===1 && !readOnlyReply && !(teamArticle && awaitingReply)||readyToSubmit)&&!pendingTeam&&!task.manualClosure&&!task.completion&&!stream.running&&
     <TaskOutputButton taskId={branch.taskId} itemId={branch.itemId} projectId={snapshot.project.id} disabled={edits.blocked}
       reviewId={active===2&&decision&&decision.kind!=='accepted'&&decision.editable?decision.review.id:undefined}/>;
   const path=pathLabel(taskScope(snapshot,task))+(branch.parentTitle?' / '+branch.parentTitle:'');
-  const teamContext=active===0 && (pendingTeam || !!finalEvent);
+  const teamContext=active===0 && (pendingTeam || !!merged);
+  const afterMerge=merged && (stream.running || replies.at(-1)?.id!==merged.reply.id);
+  const progress=active===0 && !pendingTeam && renderActivity(events,merged?.reply.activityId);
   const reviewNotice=active===2 && decision && !stream.running;
   const report=active===1&&!readingReply?selectedTaskReport(reports,reportId)?.record:undefined;
   const noteLinks=(!!notes.length||!!schedules.length) && <nav className="qnc-task-notes" aria-label="关联笔记">
@@ -571,6 +591,12 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
         <Icon name="document" size={14}/><span>{inherited?'帮你记 · 前置任务原文':'帮你记 · 日程原文'}</span>
       </button>)}
   </nav>;
+  const connections=<TaskConnections branch={branch} open={target=>edits.leave(()=>openLinkedTask(target))}/>;
+  const context=!teamContext && !readingMember && <div className="qps-task-context">
+    {noteLinks}
+    {recordActions}
+    {!reviewNotice && submit}
+  </div>;
   const finish=!item&&!personal&&!completesReply&&<TaskDispositionButton key={task.id} snapshot={snapshot} taskId={task.id}
     action={branch.tone==='done'?'reopen':'complete'} disabled={executing||edits.blocked}/>;
   const utilities=<div className="qps-task-utilities">
@@ -611,16 +637,15 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
         {!team && utilities}
         {team && <div className="qd-team-meta">
           <TaskStatus branch={branch}/>
-          {active!==0 && <button type="button" onClick={showProgress} aria-label="查看并行分工"><Icon name="merge" size={15}/>{team.members.length} 份分工</button>}
+          {teamArticle && acceptance}
+          {active!==0 && !merged && <button type="button" onClick={showProgress} aria-label="查看并行分工"><Icon name="merge" size={15}/>{team.members.length} 份分工</button>}
           <button type="button" aria-label="任务设置" title="任务设置" aria-expanded={moreTaskControls}
             onClick={()=>setMoreTaskControls(value=>!value)}><Icon name="sliders" size={17}/></button>
         </div>}
       </div>
       <div className="qps-task-title-line">
         <h2 id={title} tabIndex={-1}>{branch.title}</h2>
-        {showAcceptance && <TaskAcceptanceButton snapshot={snapshot} branch={branch} replyOnly={!!readingReply}
-          confirmOnly={compactTeam} reportTab={active===1 && !readingReply} reportId={reportId}
-          selectedArtifact={active===3?managementArtifact:undefined} onError={setSetupMessage}/>}
+        {!teamArticle && acceptance}
         {personal&&<TaskDispositionButton snapshot={snapshot} taskId={task.id} action="complete" disabled={executing||edits.blocked}/>}
         {!personal&&(!pendingTeam||collecting) && !teamResult && !isDiscarded(task.manualClosure) && <TaskExecutionButton key={branch.key} agents={available} editing={edits.blocked} snapshot={snapshot} branch={branch} agentChoice={selectedAgent} onExecuting={setExecuting} clearAgentChoice={()=>setAgentChoice('')} onSetup={setup}/>}
       </div>
@@ -635,7 +660,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
           </button>
         </div>
         <TaskPriorityStatus snapshot={snapshot} taskId={task.id} itemId={item?.id}/>
-        {team && utilities}
+        {team && !readingMember && utilities}
       </div>}
       {teamContext && noteLinks}
     </header>
@@ -691,20 +716,16 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
             setLocate(undefined);setActive(nextIndex);
             document.getElementById(title+'-tab-'+nextIndex)?.focus();
           });
-        }}><Icon name={tabIcons[index]} size={16}/>{labels[index]}{index===1 && resultCount>0 && <span aria-hidden="true" className="qps-total" data-count={resultCount}/>}</button>)}
+        }}><Icon name={tabIcons[index]} size={16}/>{labels[index]}{index===1 && resultCount>(merged?1:0) && <span aria-hidden="true" className="qps-total" data-count={resultCount}/>}</button>)}
     </div>
     <div key={active} className="qps-task-drawer-body" data-team-progress={!!pendingTeam && active===0 || undefined} id={title+'-panel'} role="tabpanel" tabIndex={0} aria-label={tabs.length===1?labels[active]:undefined} aria-labelledby={tabs.length>1?title+'-tab-'+active:undefined}>
-      <TaskConnections branch={branch} open={target=>edits.leave(()=>openLinkedTask(target))}/>
+      {!teamArticle && connections}
       {action&&(active===0||active===2)&&<details className="qoa-source">
         <summary>来自《{action.report}》 · {action.section}</summary>
         <blockquote>{action.quote}</blockquote>
         {openGuide&&<button type="button" onClick={()=>openGuide(action.key)}>定位到成果笔记 <Icon name="arrow-right" size={13}/></button>}
       </details>}
-      {!teamContext && <div className="qps-task-context">
-        {noteLinks}
-        {recordActions}
-        {!reviewNotice && submit}
-      </div>}
+      {!teamArticle && context}
       {!teamContext&&(active===0||active===2)&&row.session&&<TaskMemoryReceipt key={row.session.id} snapshot={snapshot}
         taskId={task.id} itemId={item?.id} session={row.session}/>}
       {reviewNotice
@@ -720,14 +741,17 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
           </TaskReviewNotice>
         : teamContext && submit}
       {active===3 && management}
-      {active===0 && finalEvent && renderActivity([finalEvent],'result')}
-      {active===0 && (team||master) && <ParallelTaskPanel snapshot={snapshot} task={task} initialMemberId={initialMemberId}
-        history={finalEvent && events.length>1 ? renderActivity(events.filter(event=>event!==finalEvent),'history') : undefined}
-        related={(pendingTeam || finalEvent) && recordActions} renderReply={text=><ActivityReplyBody text={text}/>}/>}
-      {active===0 && !pendingTeam && !finalEvent && renderActivity(events)}
+      {afterMerge && progress}
+      {active===0 && (team||master) && !(afterMerge && stream.running) && <ParallelTaskPanel snapshot={snapshot} task={task} initialMemberId={initialMemberId}
+        onRead={merged ? id=>openReply(merged.reply.id,id) : undefined}
+        related={teamContext && recordActions}
+        renderReply={(text,runId)=><HtmlAnnotationScope><ResultContent text={taskOutputMarkdown(text)} runId={runId}/></HtmlAnnotationScope>}/>}
+      {!afterMerge && progress}
       {active===1 && <ProjectSpaceTaskReport branch={branch} reportId={reportId} select={setReportId}
-        reports={reports} replies={replies} replyId={replyId} selectReply={selectReply}
+        reports={reports} replies={replies} replyId={replyId} selectReply={id=>{selectMember(undefined);selectReply(id);}}
+        team={readingTeam && {view:readingTeam.view,selected:readingMember,select:selectMember}}
         running={stream.running || !!pendingTeam} showProgress={showProgress} follow={reply=>follow(reply)} expanded={expanded} toggle={recordModal ? ()=>setWideRecord(wide=>!wide) : sizing.max>sizing.defaultWidth ? ()=>sizing.setWidth(expanded?sizing.defaultWidth:sizing.max) : undefined} openRecord={openRecord}/>}
+      {teamArticle && <>{connections}{context}</>}
       {active===2 && <article className="qps-report qps-criteria-report" aria-label="任务验收标准">
         <div className="qps-report-body">
           {personal&&<PersonalProgress key={JSON.stringify([snapshot.project.id,task.id])} snapshot={snapshot} task={task}/>}

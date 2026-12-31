@@ -89,6 +89,18 @@ await withIsolatedPage({viewport:{width:1440,height:874},locale:'zh-CN',reducedM
     console.log('PASS schedule → home task → parallel → public answer → note → task; original unchanged');
     const next='起草下一次展位复盘议程';
     const field=drawer.getByLabel('记录进展或补充任务要求');
+    const sources=drawer.getByRole('tablist',{name:'结果来源'});
+    await sources.getByRole('tab',{name:'汇总',selected:true}).waitFor();
+    const article=drawer.locator('.qps-source-content');
+    assert.match(await article.innerText(),/汇总稿：请于周四/);
+    assert.doesNotMatch(await article.innerText(),/仅供汇总/);
+    await sources.getByRole('tab',{name:/^分工 2 /}).click();
+    await article.getByText('内部复核意见，仅供汇总',{exact:true}).waitFor();
+    assert.doesNotMatch(await article.innerText(),/拟写草案|汇总稿：请于周四/);
+    assert.equal(await button(drawer,'确认回复').count(),0);
+    assert.equal(await field.count(),0);
+    await drawer.getByRole('tab',{name:'进展记录'}).click();
+    assert.equal((await calls()).length,3);
     await field.fill(next);
     assert.equal(await button(drawer,'并行分工').count(),0);
     await hit(drawer,'派新任务');

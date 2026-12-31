@@ -1,6 +1,9 @@
 import { taskKey } from '../collaboration';
 import { hashText } from '../contentHash';
 import { taskExecutionTurns } from '../ledgerMappings';
+import { parallelView } from '../parallelTask';
+import { reviewedSource } from '../parallelMemory';
+import { NODE_ROUNDS } from '../semanticRouting';
 import { currentRelayReply, matchesRelayReply, replyIncludesNoteInput } from '../relayReply';
 import { cleanAnswer } from '../chat/privacy';
 import { taskDisplayTitle } from '../taskDisplayTitle';
@@ -57,6 +60,53 @@ export function taskReplyHistory(snapshot:Snapshot, taskId:string, itemId?:strin
   rows.sort((a,b)=>Date.parse(a.at)-Date.parse(b.at) || (a.sessionId===b.sessionId ?
     snapshot.sessions[a.sessionId].rounds.findIndex(r=>r.id===a.roundId)-snapshot.sessions[b.sessionId].rounds.findIndex(r=>r.id===b.roundId) : 0));
   return rows.map((row,index)=>({...row,number:index+1}));
+}
+
+/** A member is a source of one specific merged answer, never a reply edition.
+ * A later follow-up in the same session must not inherit its sources. */
+export function parallelReply(snapshot:Snapshot,taskId:string,replies:TaskReplyEdition[]) {
+  const task=snapshot.tasks[taskId];
+  if(!task?.parallel?.merge || !replies.length)return;
+  const view=parallelView(snapshot,task);
+  const master=task.routing?.master;
+  if(!view?.merge || new Set(view.rows.map(row=>row.member.id)).size!==view.rows.length ||
+    master && (master.groupId!==view.group.id || master.sessionId!==view.merge.id ||
+      master.agentId!==view.group.coordinatorId || !master.delivered))return;
+  const merge=view.merge;
+  const reply=replies.find(r=>r.sessionId===merge.id && r.agentId===merge.agentId && r.runId===merge.runtime?.runId &&
+    (master?r.roundId===master.delivered:r.current) && merge.rounds.some(turn=>turn.id===r.roundId && turn.reply===r.text));
+  if(reply)return {reply,view};
+}
+export type ParallelReply=NonNullable<ReturnType<typeof parallelReply>>;
+
+/** Read-only evidence for one assignment. A live or late session message is
+ * never a substitute for a missing receipt, even when both agents are the master. */
+export function memberReading(snapshot:Snapshot,taskId:string,row:ParallelReply['view']['rows'][number],prior?:number) {
+  const group=snapshot.tasks[taskId]?.parallel;
+  const {member}=row;
+  const latest=member.round && Number.isSafeInteger(member.round) && member.round>0 && member.round<=NODE_ROUNDS ? member.round : 1;
+  const round=prior??latest;
+  const review=group?.reviews?.flatMap(r=>r.assessments).find(a=>a.source.memberId===member.id && a.round===round);
+  const receipt=member.takeovers?.find(t=>t.round===round) ??
+    group?.reviews?.flatMap(r=>r.missing??[]).find(r=>r.memberId===member.id && r.round===round);
+  const agentId=review?.agentId??receipt?.agentId??member.agentId;
+  const takeover=member.takeovers?.find(t=>t.round===round-1);
+  function original(){
+    if(!group?.merge || !group.members.includes(member) || receipt || round<1 || round>latest)return;
+    if(review){
+      try{
+        const {session,reply}=reviewedSource(snapshot,taskId,group,review);
+        if(round===latest && (!row.source || member.sessionId!==session.id || row.source.hash!==review.source.hash ||
+          row.source.roundId!==reply.id) || round<latest && !session.linkedAsHistory)return;
+        return {reply,runId:review.source.runId,tool:session.runtime?.connection.tool};
+      }catch{return;}
+    }
+    // Pre-master versions have only the single frozen source.
+    if(!group.reviews && round===latest && row.round && row.source && row.session)
+      return {reply:row.round,runId:row.source.runId,tool:row.session.runtime?.connection.tool};
+  }
+  const source=original();
+  return {source,latest,round,agentId,takeover,receipt,review:source?review:undefined};
 }
 
 export function replyMaterial(reply:TaskReplyEdition) {

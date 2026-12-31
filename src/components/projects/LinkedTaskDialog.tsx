@@ -35,7 +35,7 @@ export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote
   type Location=LinkedTask & {replyId?:string;tab?:number};
   const [scope,setScope]=useState<Location>(target);
   const [trail,setTrail]=useState<(typeof scope)[]>([]);
-  function navigate(next?:TaskLinkTarget,from?:Pick<Location,'tab'|'replyId'|'resultId'>) {
+  function navigate(next?:TaskLinkTarget,from?:Pick<Location,'tab'|'replyId'|'resultId'|'memberId'>) {
     const previous=trail.at(-1);
     if(!next && !previous)return;
     setChecked(false);
@@ -98,7 +98,7 @@ export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote
   const retry=decision?.kind==='returned'&&row&&row.results[0]?.artifactId===decision.artifact.id&&
     inboxRowStatus(row)==='修改意见待发送';
   const recover=decision?.kind==='returned'&&decision.supplement&&management;
-  const landing=scope.memberId ? 0 : scope.replyId ? 1 : scope.tab??(decision&&!directed ? (recover?3:2) : requested==='latest' ? 1 : requested);
+  const landing=scope.replyId ? 1 : scope.memberId ? 0 : scope.tab??(decision&&!directed ? (recover?3:2) : requested==='latest' ? 1 : requested);
   return <ProjectSpaceTaskDrawer key={JSON.stringify(scope)} snapshot={project} branch={branch} onClose={onClose}
     ask={onAsk&&(()=>onAsk(scope))}
     notes={notes}
@@ -107,7 +107,7 @@ export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote
     openSchedule={onOpenSchedule&&((key,at)=>{onClose();onOpenSchedule(key,at);})}
     initialMemberId={scope.memberId} initialReplyId={scope.replyId} openTask={navigate} back={trail.length?()=>navigate():undefined}
     initialReportId={scope.resultId} recordActions={trail.length?undefined:recordActions} cover={cover}
-    decision={decision} pendingReviewReply={!!retry} initialTab={landing??(branch.task.parallel && !branch.task.parallel.merge && !scope.itemId && !scope.resultId
+    decision={decision} pendingReviewReply={!!retry} initialTab={landing??(branch.task.parallel && !scope.itemId && !scope.resultId && (!branch.task.parallel.merge || !directed)
       ? 0 : management && (scope.resultId || scope.attentionId || row?.group==='attention') ? 3 : 0)}
     management={management} managementArtifact={artifact}/>;
 }

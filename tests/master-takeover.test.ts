@@ -6,6 +6,7 @@ import {buildProjectRelayMemory,projectDispatchRecords} from '../src/data/projec
 import {coordinationLines} from '../src/data/projections/masterRecord';
 import {parallelMilestones} from '../src/data/projections/taskExecutionStream';
 import {currentRelayReply} from '../src/data/relayReply';
+import {memberReading,parallelReply,taskReplyHistory} from '../src/data/projections/taskReplyHistory';
 import type {RuntimeEvent} from '../src/data/runtimeContracts';
 
 const crash:Partial<RuntimeEvent>={status:'failed',error:'测试进程退出，内部诊断样本',stoppedConfirmed:true,
@@ -95,6 +96,30 @@ async function simultaneous(){
   await api.flushRuntime();
   const reload=(await new LocalWorkdeckDataSource().getProjectSnapshot(projectId))!;
   assert.equal(currentRelayReply(reload,taskId)?.session.id,owner.sessionId);
+  const editions=taskReplyHistory(reload,taskId);
+  assert.equal(editions.length,1);
+  const follow={...editions[0],current:true,roundId:'later',text:'同一主会话的追问'};
+  assert(!parallelReply(reload,taskId,[follow]));
+  assert(!parallelReply(reload,taskId,[{...editions[0],runId:'late'}]));
+  assert(!parallelReply(reload,taskId,[{...editions[0],text:'被替换的汇总'}]));
+  const result=parallelReply(reload,taskId,[follow,{...editions[0],current:false}])!;
+  assert.equal(result.reply.text,'三千元，六十席，十个车位。');
+  const sources=result.view.rows.map(row=>memberReading(reload,taskId,row));
+  assert.deepEqual(sources.map(m=>m.agentId),[owner.agentId,owner.agentId,owner.agentId]);
+  assert.deepEqual(sources.map(m=>m.source?.reply.reply),['三千元已核对','六十席已核对','十个车位已核对']);
+  assert.equal(new Set(sources.map(m=>m.source?.runId)).size,3);
+  assert.equal(sources[1].takeover?.reason,'执行失败');
+  const old=memberReading(reload,taskId,result.view.rows[2],1);
+  assert.equal(old.receipt?.reason,'登录失效');
+  assert(!old.source);
+  assert(!memberReading(reload,'other-task',result.view.rows[1]).source);
+  const changed=structuredClone(reload);
+  const group=changed.tasks[taskId].parallel!;
+  const row=parallelReply(changed,taskId,editions)!.view.rows[1];
+  changed.sessions[row.member.sessionId].rounds.at(-1)!.reply='其它执行的迟到文本';
+  assert(!memberReading(changed,taskId,row).source);
+  group.members[2].id=group.members[1].id;
+  assert(!parallelReply(changed,taskId,editions));
   const {ledger,blackboard}=buildProjectRelayMemory(reload,projectId);
   const trace=ledger.tasks.find(t=>t.key===taskId)!.coordination!;
   assert.equal(trace.reviews?.length,1);
@@ -110,7 +135,7 @@ async function simultaneous(){
 }
 
 async function correction(crashAgain:boolean){
-  const {api,driver,phase,view,evaluate,master,decide}=await active();
+  const {api,driver,phase,view,evaluate,master,decide,read,taskId}=await active();
   driver.reply(1,'甲项核验三千元');
   driver.reply(2,'固定席位四十个，临时席位九百个');
   await evaluate([full(1),partial(2,['固定席位四十个'],'只补临时席位的凭证')]);
@@ -144,6 +169,22 @@ async function correction(crashAgain:boolean){
   const group=(await view()).group;
   assert.equal(group.merge?.pending?.length,crashAgain?1:0);
   assert.equal(group.merge?.sources.length,crashAgain?2:3);
+  driver.reply(0,crashAgain?'固定席位四十个，临时席位待核实':'共六十席');
+  await api.flushRuntime();
+  const delivered=await read();
+  const editions=taskReplyHistory(delivered,taskId);
+  assert.equal(editions.length,1);
+  const row=parallelReply(delivered,taskId,editions)!.view.rows[1];
+  const first=memberReading(delivered,taskId,row,1);
+  assert.equal(first.source?.reply.reply,'固定席位四十个，临时席位九百个');
+  assert.equal(first.review?.verdict,'partial');
+  assert(!memberReading(delivered,taskId,row,2).source);
+  assert.equal(memberReading(delivered,taskId,row).source?.reply.reply,crashAgain?undefined:'临时席位二十个');
+  assert(!memberReading(delivered,taskId,row,4).source);
+  assert(!editions[0].text.includes('九百个'));
+  first.review!.source.hash='stale';
+  assert(!memberReading(delivered,taskId,row,1).source);
+  assert(!memberReading(delivered,taskId,row,1).review);
   api.dispose();
 }
 

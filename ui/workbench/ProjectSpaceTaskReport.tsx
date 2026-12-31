@@ -1,6 +1,8 @@
 import {ChatAgent} from '../../src/components/chat/ChatAgent';
+import { HtmlAnnotationScope } from '../../src/components/runtime/HtmlAnnotationContext';
 import {inboxHeading} from '../../src/data/taskDisplayTitle';
 import { TaskReportAnnotationThread } from './TaskReportAnnotationThread';
+import { ParallelResultReader,type ReadingSources } from './ParallelResultReader';
 import type {TaskReplyEdition} from '../../src/data/projections/taskReplyHistory';
 import {resultExcerpt} from '../../src/data/resultExcerpt';
 import { insertProjectRouteInNote } from './projectNoteWriteback';
@@ -24,8 +26,23 @@ function ReportBody({text,pictures,runId}:{text:string;pictures?:OutputPictureSc
   const body=useRef<HTMLDivElement>(null);
   const [headings,setHeadings]=useState<HTMLElement[]>([]);
   useLayoutEffect(()=>{
-    const nodes=Array.from(body.current?.querySelectorAll<HTMLElement>('.qd-result-prose h1,.qd-result-prose h2,.qd-result-prose h3')??[]);
-    setHeadings(nodes.filter(node=>node.textContent?.trim()));
+    const article=body.current;
+    if(!article)return;
+    const nodes=Array.from(article.querySelectorAll<HTMLElement>('.qd-result-prose h1,.qd-result-prose h2,.qd-result-prose h3'))
+      .filter(node=>node.textContent?.trim());
+    const reader=article.closest('.qps-source-content');
+    const panel=reader?.closest('.qps-task-drawer-body');
+    if(!panel || nodes.length<2){setHeadings(nodes);return;}
+    // Do not put a table of contents in front of an answer that fits on one screen.
+    const measure=()=>{
+      const top=(panel.querySelector('.qps-sources')?.clientHeight??0)+(reader?.querySelector('header')?.clientHeight??0);
+      setHeadings(current=>article.scrollHeight+top>panel.clientHeight ? nodes : current.length?[]:current);
+    };
+    measure();
+    const observer=new ResizeObserver(measure);
+    observer.observe(panel);
+    observer.observe(article);
+    return ()=>observer.disconnect();
   },[text]);
   return <>
     {headings.length>=2 && <details className="qps-report-outline"><summary>正文目录 · {headings.length} 节</summary><ol>
@@ -42,11 +59,11 @@ interface Props {
   expanded:boolean; toggle?:()=>void; openRecord:(activityId:string)=>void;
   reports:TaskReport[]; replies:TaskReplyEdition[]; replyId?:string;
   selectReply:(id?:string)=>void; running:boolean; showProgress:()=>void;
-  follow:(reply:TaskReplyEdition)=>void;
+  follow:(reply:TaskReplyEdition)=>void; team?:ReadingSources;
 }
 
 export function ProjectSpaceTaskReport(props:Props) {
-  const {branch,replies,reports,replyId,selectReply,running,showProgress,follow,openRecord,toggle,expanded}=props;
+  const {branch,replies,reports,replyId,selectReply,running,showProgress,follow,openRecord,toggle,expanded,team}=props;
   const reply=replyId ? replies.find(row=>row.id===replyId) : !reports.length ? replies.at(-1) : undefined;
   const agent=reply && branch.row.snapshot.agents.find(a=>a.id===reply.agentId);
   const who=(row:TaskReplyEdition)=>replyIdentity({agent:branch.row.snapshot.agents.find(a=>a.id===row.agentId),provider:row.tool})?.agent.name||row.agentId;
@@ -54,22 +71,30 @@ export function ProjectSpaceTaskReport(props:Props) {
     <header>
       <ChatAgent author={who(reply)}><ReplyAgent agent={agent} provider={reply.tool} size={23}/></ChatAgent>
       <strong>{who(reply)}</strong>
-      <span>{reply.confirmed?'已确认回复':reply.current?'回复待确认':'历史回复'}</span>
+      {(!branch.task.parallel || reply.confirmed || !reply.current) && <span>{reply.confirmed?'已确认回复':reply.current?'回复待确认':'历史回复'}</span>}
       <time dateTime={reply.at}>{formatInboxTime(reply.at)}</time>
     </header>
     {reply.request && <blockquote>{reply.request}</blockquote>}
     <ReportBody text={taskOutputMarkdown(reply.text)} runId={reply.runId}/>
+    {team && /<[a-z][^>]*>/i.test(reply.text) && <details><summary>回复原文</summary><pre>{reply.text}</pre></details>}
     <div className="qps-report-provenance">
       <button type="button" onClick={()=>openRecord(reply.activityId)}><Icon name="clock" size={14}/>定位进展记录</button>
       <button type="button" onClick={()=>follow(reply)}><Icon name="merge" size={14}/>基于这版派新任务</button>
     </div>
   </article>;
+  const answer=reply && (reply.current ? <TaskReportAnnotationThread key={reply.id} branch={branch} resultId={reply.roundId}
+    source={{sessionId:reply.sessionId,runId:reply.runId}}>{body}</TaskReportAnnotationThread> : body);
+  const label=expanded?'收起阅读':'展开阅读';
+  const expand=reply && toggle && <button type="button" className="qps-read-wide" onClick={toggle}
+    aria-pressed={expanded} aria-label={label} title={label}>
+    <Icon name={expanded?'contract':'expand'} size={14}/>{!team && label}
+  </button>;
   return <>
     {running && <button className="qps-report-running" type="button" onClick={showProgress}>
       <Icon name="clock" size={15}/>{replies.length || reports.length ? '新一轮正在执行' : '正在执行，等待首份结果'}
       <span>查看进度 <Icon name="chevron-right" size={13}/></span>
     </button>}
-    {!!replies.length && <div className="qps-editions" role="group" aria-label="成果记录">
+    {!!replies.length && (!team || reports.length>0 || replies.length>1) && <div className="qps-editions" role="group" aria-label="成果记录">
       {!!reports.length && <button type="button" aria-pressed={!replyId} onClick={()=>selectReply(undefined)}>
         正式交付 <span>{reports.length}</span>
       </button>}
@@ -83,19 +108,21 @@ export function ProjectSpaceTaskReport(props:Props) {
             第 {item.number} 轮 · {who(item)} · {resultExcerpt(item.request||item.text,42)}
           </option>)}
         </select>
-      </label> : <strong>第 {reply.number} 轮回复</strong>)}
+      </label> : !team && <strong>第 {reply.number} 轮回复</strong>)}
       {reply && replies.length>1 && <span className="qps-edition-step">
         <button type="button" aria-label="上一轮回复" disabled={reply.number===1} onClick={()=>selectReply(replies[reply.number-2].id)}><Icon name="chevron-left" size={15}/></button>
         <button type="button" aria-label="下一轮回复" disabled={reply.number===replies.length} onClick={()=>selectReply(replies[reply.number].id)}><Icon name="chevron-right" size={15}/></button>
       </span>}
       {reply && reply.number<replies.length && <button type="button" className="qps-show-latest"
         onClick={()=>selectReply(replies.at(-1)!.id)}>最新 · 第 {replies.length} 轮</button>}
-      {reply && toggle && <button type="button" className="qps-read-wide" onClick={toggle} aria-pressed={expanded}>
-        <Icon name={expanded?'contract':'expand'} size={14}/>{expanded?'收起阅读':'展开阅读'}
-      </button>}
+      {!team && expand}
     </div>}
-    {reply ? (reply.current ? <TaskReportAnnotationThread key={reply.id} branch={branch} resultId={reply.roundId}
-      source={{sessionId:reply.sessionId,runId:reply.runId}}>{body}</TaskReportAnnotationThread> : body)
+    {reply ? (team ? <ParallelResultReader key={reply.id} team={team} expand={expand} snapshot={branch.row.snapshot}
+      task={branch.task} render={(text,runId)=><HtmlAnnotationScope key={runId}>
+        <ReportBody text={taskOutputMarkdown(text)} runId={runId}/>
+      </HtmlAnnotationScope>}>
+      {answer}
+    </ParallelResultReader> : answer)
     : replyId ? <p role="status">这轮回复已不可用。<button type="button" onClick={()=>selectReply(undefined)}>返回当前成果</button></p>
     : reports.length ? <DeliveryReport {...props}/> : !running && <section className="qps-report-empty">
       <Icon name="box" size={25}/><h3>还没有回复或交付</h3><p>公开回复会按轮次保留，正式交付可以逐版验收。</p>

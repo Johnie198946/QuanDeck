@@ -1,6 +1,7 @@
 import {useRef,useState,type RefObject} from 'react';
 import {masterRecord} from '../../data/projections/masterRecord';
-import {NODE_ROUNDS,retainedText,verdictLabels,type Assessment} from '../../data/semanticRouting';
+import {NODE_ROUNDS,verdictLabels,type Assessment} from '../../data/semanticRouting';
+import {reviewedSource} from '../../data/parallelMemory';
 import type {RuntimeCommands} from '../../data/runtimeContracts';
 import type {Snapshot,Task} from '../../data/types';
 import {useWorkdeck} from '../../state/WorkdeckContext';
@@ -75,19 +76,16 @@ export function MasterProgress({snapshot,task,details}:Props & {details?:RefObje
   </div>;
 }
 
-function kept(snapshot:Snapshot,assessment:Assessment) {
-  const source=assessment.source;
-  const session=snapshot.sessions[source.sessionId];
-  const reply=session?.rounds.find(row=>row.id===source.roundId);
-  if(!reply || session.runtime?.runId!==source.runId)return;
-  try{return retainedText(assessment,reply.reply);}catch{return;}
+function kept(snapshot:Snapshot,task:Task,assessment:Assessment) {
+  if(!task.parallel || assessment.verdict!=='partial')return;
+  try{return reviewedSource(snapshot,task.id,task.parallel,assessment).parts;}catch{return;}
 }
 
-export function NodeReviews({snapshot,task,memberId}:Props & {memberId:string}) {
+export function NodeReviews({snapshot,task,memberId,round}:Props & {memberId:string;round?:number}) {
   const member=task.parallel?.members.find(m=>m.id===memberId);
   const reviews=[...member?.takeovers??[],...task.parallel?.reviews?.flatMap(r=>[
     ...r.assessments.filter(a=>a.source.memberId===memberId),...(r.missing??[]).filter(a=>a.memberId===memberId),
-  ])??[]].sort((a,b)=>a.round-b.round);
+  ])??[]].filter(a=>round===undefined||a.round===round).sort((a,b)=>a.round-b.round);
   return <>{reviews.map(a=>{
     if('itemId' in a)return <div className="qd-node-review" key={a.itemId}>
       <p><strong>第 {a.round} 轮 · {a.reason}</strong>　{snapshot.agents.find(row=>row.id===a.agentId)?.name||a.agentId} 已停止，第 {a.round+1} 轮由主 Agent 接手</p>
@@ -96,9 +94,9 @@ export function NodeReviews({snapshot,task,memberId}:Props & {memberId:string}) 
       <p><strong>第 {a.round} 轮 · {a.reason}</strong>　{a.targetId?'重新派给 '+(snapshot.agents.find(row=>row.id===a.targetId)?.name||a.targetId):'主 Agent 接手'}</p>
       {a.instruction && <p>{a.instruction}</p>}
     </div>;
-    const parts=kept(snapshot,a);
+    const parts=kept(snapshot,task,a);
     return <div className="qd-node-review" key={a.source.sessionId}>
-      <p><strong>第 {a.round} 轮 · {verdictLabels[a.verdict]}</strong>　{a.reason}</p>
+      <p>{round===undefined && <strong>第 {a.round} 轮 · {verdictLabels[a.verdict]}　</strong>}{a.reason}</p>
       {a.verdict==='partial' && (parts?parts.map((part,i)=><blockquote key={i}>采用　{part}</blockquote>):<p>采用片段的来源待核对。</p>)}
       {a.correction && <p><strong>{a.round>=NODE_ROUNDS?'主 Agent 接手':'整改'}</strong>　{a.correction}</p>}
     </div>;

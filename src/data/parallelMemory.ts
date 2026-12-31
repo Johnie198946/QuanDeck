@@ -37,18 +37,28 @@ export function nodeMemory(snapshot:Snapshot,taskId:string) {
   return {document,pin};
 }
 
-/** Re-read immutable sources at use time, even when a later revision replaced the active session. */
-export function retainedSource(snapshot:Snapshot,taskId:string,group:ParallelTask,assessment:Assessment) {
+/** Bind a review to the exact original reply, including superseded rounds.
+ * Reading a rejected round never makes it eligible for the merge. */
+export function reviewedSource(snapshot:Snapshot,taskId:string,group:ParallelTask,assessment:Assessment) {
   const {source,agentId,round}=assessment;
   const session=snapshot.sessions[source.sessionId],rt=session?.runtime;
   const reply=session?.rounds.find(r=>r.id===source.roundId);
   const index=group.members.findIndex(m=>m.id===source.memberId);
-  if(assessment.verdict==='reject' || index<0 || !reply || !rt?.stoppedConfirmed || !rt.nodeReleased ||
-     rt.node?.memberId!==source.memberId || rt.node.round!==round || !snapshot.tasks[taskId].sessionIds.includes(source.sessionId) ||
+  // reserveNodes archives each superseded execution. Its reviewed excerpts
+  // remain valid only for that exact member, run, round and content hash.
+  if(index<0 || !reply || !rt?.stoppedConfirmed || !rt.nodeReleased ||
+     snapshot.tasks[taskId]?.parallel?.id!==group.id ||
+     rt.node?.memberId!==source.memberId || rt.node.round!==round || !snapshot.tasks[taskId]?.sessionIds.includes(source.sessionId) ||
      session.id!==source.sessionId || session.taskId!==taskId || session.agentId!==agentId || rt.runId!==source.runId ||
      rt.projectId!==snapshot.project.id || rt.taskId!==taskId || rt.parallelGroupId!==group.id || rt.nodeFinished!==source.roundId)
     throw Error('分工的原始回执与采用依据不符，已暂停合并。');
-  return {index,session,parts:retainedText(assessment,reply.reply)};
+  return {index,session,reply,parts:retainedText(assessment,reply.reply)};
+}
+
+export function retainedSource(snapshot:Snapshot,taskId:string,group:ParallelTask,assessment:Assessment) {
+  if(assessment.verdict==='reject')throw Error('分工的原始回执与采用依据不符，已暂停合并。');
+  const {index,session,parts}=reviewedSource(snapshot,taskId,group,assessment);
+  return {index,session,parts};
 }
 
 export function retainedEvidence(snapshot:Snapshot,taskId:string,group:ParallelTask) {

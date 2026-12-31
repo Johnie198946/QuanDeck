@@ -3,7 +3,6 @@ import {parallelView,parallelScope,parallelTaskIssue,takingOver,type ParallelPla
 import {currentSessionProgress,parallelMilestones} from '../../data/projections/taskExecutionStream';
 import {formatInboxTime} from '../../data/projections/agentInboxData';
 import {relayReplyRound} from '../../data/relayRound';
-import {FlowDrop,FlowTrace} from './FlowArt';
 import {canRetryDispatch} from '../../data/dispatchRecovery';
 import type {RuntimeCommands} from '../../data/runtimeContracts';
 import type {CommandResult,Snapshot,Task} from '../../data/types';
@@ -22,7 +21,7 @@ import {latestAssessment,NODE_ROUNDS,verdictLabels} from '../../data/semanticRou
 import './parallel-task.css';
 
 type Scope={snapshot:Snapshot;task:Task};
-type PanelProps=Scope & {initialMemberId?:string;related?:ReactNode;history?:ReactNode;renderReply:(text:string)=>ReactNode};
+type PanelProps=Scope & {initialMemberId?:string;related?:ReactNode;onRead?:(memberId:string)=>void;renderReply:(text:string,runId?:string)=>ReactNode};
 type View=NonNullable<ReturnType<typeof parallelView>>;
 
 export function ParallelTaskSetup({snapshot,task,titleId,name,agents,plan,change,busy,setBusy,close,started}:Scope & {
@@ -83,7 +82,7 @@ export function ParallelTaskPanel(props:PanelProps) {
   </section>;
 }
 
-function Team({snapshot,task,view,renderReply,related,history,initialMemberId}:PanelProps & {view:View}) {
+function Team({snapshot,task,view,renderReply,related,onRead,initialMemberId}:PanelProps & {view:View}) {
   const {api,refreshProjects,toast,openSourceSession}=useWorkdeck();
   const {group,rows,sources,omitted,stamp,ready,merge}=view;
   const master=task.routing?.master;
@@ -95,9 +94,8 @@ function Team({snapshot,task,view,renderReply,related,history,initialMemberId}:P
   };
   const runtime=api as typeof api & Partial<RuntimeCommands>;
   const [selectedId,select]=useState(initialMemberId);
-  const selection=rows.findIndex(row=>row.member.id===selectedId);
+  const selection=onRead?-1:rows.findIndex(row=>row.member.id===selectedId);
   const [target,setTarget]=useState<{sessionId:string;agentId:string}>();
-  const [expanded,expand]=useState(!!initialMemberId);
   const {available}=useTaskAgents(snapshot);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
@@ -120,9 +118,8 @@ function Team({snapshot,task,view,renderReply,related,history,initialMemberId}:P
   };
   const attempt=(sessionId:string)=>void execute(()=>runtime.runParallelTask?.(snapshot.project.id,task.id,
       {kind:'retry',groupId:group.id,sessionId}));
-  const delivered=!!merge && !!relayReplyRound(merge);
-  const needsCheck=!!master && delivered && !!missing && !closed;
-  const members=rows.map(({member,session,name,label,round,retryable},i)=>{
+  const delivered=!!merge && (!!master?.delivered || !!relayReplyRound(merge));
+  const members=!onRead && rows.map(({member,session,name,label,round,retryable},i)=>{
     const agent=snapshot.agents.find(a=>a.id===member.agentId);
     const rt=session?.runtime;
     const stopped=!!rt?.stoppedConfirmed;
@@ -158,7 +155,7 @@ function Team({snapshot,task,view,renderReply,related,history,initialMemberId}:P
           </div>}
         </div>
         {round && <div className="qd-member-body">
-          <div className="qd-member-answer">{renderReply(round.reply)}</div>
+          <div className="qd-member-answer">{renderReply(round.reply,rt?.runId)}</div>
           {!master && !frozen && !stopped && session && <details className="qd-member-follow"><summary>追问 {name}</summary>
             <ActivityReply key={round.id} session={session} snapshot={snapshot} projectDialog onOpen={()=>openSourceSession(session.id)}/>
           </details>}
@@ -205,7 +202,7 @@ function Team({snapshot,task,view,renderReply,related,history,initialMemberId}:P
       state:assessment?.source.sessionId===member.sessionId && assessment.verdict!=='full'?'blocked':source?'ready':blocked?'blocked':active?'running':'waiting',
       caption:master?'第 '+(member.round??1)+' 轮 · '+caption:caption};
   });
-  const coordinating=!closed && !master?.issue && !master?.halted;
+  const coordinating=!closed && !delivered && !master?.issue && !master?.halted;
   const collecting=coordinating && !!merge && merge.dispatchPhase==='acknowledged' &&
     (merge.status==='running'||merge.status==='queued') && !merge.runtime?.disconnected;
   const notice=collecting && !milestones.some(row=>row.kind==='merge') ? coordinator+' 正在核对并整理结果' :
@@ -213,8 +210,9 @@ function Team({snapshot,task,view,renderReply,related,history,initialMemberId}:P
   const flow=<>
     {master && <MasterProgress snapshot={snapshot} task={task} details={planRef}/>}
     {initialMemberId && members}
-    <ParallelFlow nodes={nodes} onMaster={master?openMaster:undefined} selected={selection<0?undefined:selection} onSelect={i=>select(selection===i?undefined:rows[i].member.id)}
-      collecting={collecting} archived={delivered}
+    <ParallelFlow nodes={nodes} onMaster={master?openMaster:undefined} selected={selection<0?undefined:selection}
+      onSelect={i=>onRead?onRead(rows[i].member.id):select(selection===i?undefined:rows[i].member.id)}
+      collecting={collecting} archived={delivered} reading={!!onRead}
       title={collecting?'正在汇总':task.routing?.mode==='auto'?'自动分工':'并行分工'} detail={'已回复 '+sources.length+' / '+rows.length}/>
     {(notice || !!group.merge?.overlaps?.length) && <div className="qf-advice" role="status">
       {notice && <span><Icon name="merge" size={15}/>{notice}</span>}
@@ -227,19 +225,7 @@ function Team({snapshot,task,view,renderReply,related,history,initialMemberId}:P
   </>;
   const attention=group.attention?.stamp===stamp && group.attention.message;
   return <section className="qd-parallel qd-parallel-progress" data-member-first={!!initialMemberId||undefined} aria-label="并行分工进展">
-    {frozen&&!collecting&&(!master?.issue||master.delivered||closed)?<details className="qd-parallel-history" open={expanded} onToggle={e=>expand(e.currentTarget.open)}><summary>
-      <span className="qd-parallel-logos">{rows.filter((row,i)=>rows.findIndex(r=>r.member.agentId===row.member.agentId)===i).map(({member})=>{
-        const agent=snapshot.agents.find(a=>a.id===member.agentId);
-        return agent && <AgentLogo agent={agent} size={18} key={member.id}/>;
-      })}</span>
-      {delivered && !needsCheck && <span className="qf-receipt" aria-hidden="true">
-        <FlowTrace receipts={rows.map(row=>!!row.source)}/><FlowDrop received/>
-      </span>}
-      <span>查看分工与过程</span>
-      <span className="qf-returned">{needsCheck?'分工仍有缺项，确认回复不会完成任务':
-        <>{sources.length} 份回复{!delivered && group.merge?' · '+coordinator+' 汇总':''}</>}</span>
-      <Icon name="chevron-down" size={15}/></summary>
-      {expanded && <>{flow}{history}</>}</details>:<div className="qd-team-scroll">{flow}</div>}
+    <div className="qd-team-scroll">{flow}</div>
     {attention && !closed && <div className="qd-member-recovery"><span role="alert">{attention}</span>
       {ready && !merge && <button type="button" className="qd-parallel-action" disabled={busy}
         onClick={()=>void execute(()=>runtime.runParallelTask?.(snapshot.project.id,task.id,{kind:'merge',groupId:group.id,
