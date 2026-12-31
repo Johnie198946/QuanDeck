@@ -162,6 +162,16 @@
       "category": "product-tutorial"
     },
     {
+      "path": "docs/images/shiomachi.jpg",
+      "sha256": "006ed5ed732eb8c9f212bf7c7b2586bff574c4d246d8d45f8ff57d79ca3facab",
+      "category": "product-tutorial"
+    },
+    {
+      "path": "docs/images/windward.jpg",
+      "sha256": "41abe4bd6ced2e716a92918a4c106dcbd4fe9e3121fbb3afd022d9d9d4123e27",
+      "category": "product-tutorial"
+    },
+    {
       "path": "docs/images/workbench-current.png",
       "sha256": "44a02d93114ecee611096a8fd9320b8011fbdc021b75bb3a615bd66cdfe911fb",
       "category": "product-tutorial"

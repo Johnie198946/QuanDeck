@@ -4,7 +4,7 @@
 
 选中笔记里的一段话，交给 Codex、Claude Code、DeepSeek Harness 等 Agent 处理。你可以让它们分工、互相复核，再把有用的几段摘回原文。下次打开项目，从任务台账就能看到上次定了什么、还有什么没做。
 
-[下载桌面版](https://github.com/Johnie198946/QuanDeck/releases/latest) · [快速上手](#快速上手) · [连接 Agent](docs/local-agent-setup.md) · [旅行手册](docs/travel-workspace.md) · [本地开发](#本地开发)
+[下载桌面版](https://github.com/Johnie198946/QuanDeck/releases/latest) · [快速上手](#快速上手) · [互动手册与游戏](#互动手册与游戏) · [连接 Agent](docs/local-agent-setup.md) · [旅行手册](docs/travel-workspace.md) · [本地开发](#本地开发)
 
 [![QuanDeck 首页展示日程、项目任务和最近使用的项目](docs/images/workbench-current.png)](docs/images/workbench-current.png)
 
@@ -43,6 +43,24 @@
 
 macOS 安装包使用 ad-hoc 签名，Windows 安装包尚未使用 Authenticode 签名。
 
+## 互动手册与游戏
+
+下载后完整解压，用浏览器打开对应的 HTML。两款游戏都可以离线玩，无需安装 QuanDeck。
+
+| 风屿来信 · QuanDeck 互动手册 | 潮待町·四封信 |
+| --- | --- |
+| [![风屿来信的海岛与灯塔，标题页可选开始旅程或轻量练习](docs/images/windward.jpg)](docs/images/windward.jpg) | [![潮待町的旧照相馆，樱花树下的小路通向海边](docs/images/shiomachi.jpg)](docs/images/shiomachi.jpg) |
+| **[下载离线教学包 · 15 MB](https://github.com/Johnie198946/QuanDeck/releases/download/interactive-20261231/QuanDeck-Windward-offline.zip)**，打开 `index.html`。 | **[下载离线散步包 · 38 MB](https://github.com/Johnie198946/QuanDeck/releases/download/interactive-20261231/Shiomachi-offline.zip)**，打开 `潮待町.html`。 |
+| 风暴过后，邮船能否如期出航？接下 8 个灯塔委托，练习派工、核对记录和写周报。按 **R** 走到海风驿站，按 **E** 和岚姨交谈。只想练操作可选「轻量练习」。 | 在旧照相馆翻开第一封信。搭电车进山泡汤，坐渡船去海边看日落。按 **M** 选目的地，按 **E** 互动。也可以打开「旅途手记」，从照片直接走进场景。 |
+
+《风屿来信》以 **v0.34.313** 为教学参考，使用虚构项目，不调用真实 Agent。同目录的 `QuanDeck操作手册.html` 可搜索 87 条操作和排错说明。新版入口见[快速上手](#快速上手)。
+
+《潮待町》是独立的非商业作品，需要浏览器支持 WebGL 2 和硬件加速。请将三个 HTML 放在同一目录，保留原文件名。
+
+**潮待町作品下载**　[短片《风过小站》](https://github.com/Johnie198946/QuanDeck/releases/download/interactive-20261231/Shiomachi-film.mp4) · [720p 轻量版](https://github.com/Johnie198946/QuanDeck/releases/download/interactive-20261231/Shiomachi-film-720p.mp4) · [WAV 原声](https://github.com/Johnie198946/QuanDeck/releases/download/interactive-20261231/Shiomachi-Wind-at-the-Station.wav) · [7 个场景模型](https://github.com/Johnie198946/QuanDeck/releases/download/interactive-20261231/Shiomachi-scenes.zip) · [工程与主角原模](https://github.com/Johnie198946/QuanDeck/releases/download/interactive-20261231/Shiomachi-source.zip)
+
+[两部作品的玩法与文件说明](https://github.com/Johnie198946/QuanDeck/releases/tag/interactive-20261231) · [SHA-256 校验清单](https://github.com/Johnie198946/QuanDeck/releases/download/interactive-20261231/SHA256SUMS.txt)
+
 ## 界面预览
 
 | 并行分工 | 选段加回笔记 |
@@ -50,7 +68,7 @@ macOS 安装包使用 ad-hoc 签名，Windows 安装包尚未使用 Authenticode
 | [![三位 Agent 分别负责交付、复核和成本评估](docs/images/parallel-team.png)](docs/images/parallel-team.png) | [![在社区开放日笔记中选择两份任务结果](docs/images/note-excerpts.png)](docs/images/note-excerpts.png) |
 | 选 2 到 4 位 Agent，点头像调整分工，拖到中间指定汇总人。[并行任务说明](desktop/README.md#让多个-agent-一起完成任务) | 在「批注与任务」里展开回复。同一项目有多份结果时，可以多选，再逐段勾选要加入正文的内容。 |
 
-本页截图使用虚构项目和模拟回复，点击图片可查看大图。
+工作台截图使用虚构项目和模拟回复，点击图片可查看大图。
 
 ## 数据与协作
 
