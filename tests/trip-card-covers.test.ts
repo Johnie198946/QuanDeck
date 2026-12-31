@@ -4,6 +4,7 @@ import {atlasPlace,searchCatalog} from '../src/data/tripCatalog';
 import {cardImageFile,bundledCardPhotos,cardPhotoSubject,createCardCovers,guideSourceMatches,photoSubjectPlace} from '../src/data/tripCardCovers';
 import {placeSubject} from '../src/data/tripSubjects';
 import {byName} from './fixtures/atlas/ui';
+import refs from '../src/data/atlasPhotoRefs.json';
 
 const sample=byName('清水寺');
 const place=(name:string,region='日本·京都')=>{
@@ -80,6 +81,35 @@ test('translated card labels require the precise public map object, location, ki
   const restored=photoSubjectPlace(p);
   assert(guideSourceMatches(restored,article));
   assert.equal(cardPhotoSubject(restored)?.name,'铁道博物馆');
+});
+
+test('each additional public cover is bound to one immutable map label, kind and position',()=>{
+  const seen=new Set<string>();
+  for(const r of refs.covers){
+    const p=place(r.label,r.area);
+    p.kind=r.kind;
+    p.local=r.local;
+    const source='https://www.openstreetmap.org/'+r.ref;
+    p.point={...p.point,openSource:source,lon:r.point[0],lat:r.point[1]};
+    const saved=structuredClone(p);
+    const [cover]=bundledCardPhotos(p);
+    assert.equal(cover,r.photo,r.ref);
+    assert(cover.packagedOnly&&cover.credit&&cover.license&&cover.page);
+    assert(!seen.has(cover.page));
+    seen.add(cover.page);
+    if(r.jpeg)assert.equal(cardImageFile(cover),'travel/open-images/'+r.jpeg+'.jpg');
+    assert.equal(cardImageFile({...cover}),undefined);
+    if(r.ref==='way/465595143')assert.match(cover.caption,/クアガーデン.*2011/);
+    for(const change of [{name:'同名分店'},{region:'日本·其他'},{local:r.local+'支店'},{kind:'咖啡店'},
+      {point:{...p.point,lon:r.point[0]+0.001}},{point:{...p.point,openSource:source+'1'}},
+      {point:{...p.point,personalPin:true as const}},{profile:{...p.profile,catalogAt:undefined}}]){
+      assert.deepEqual(bundledCardPhotos({...p,...change}),[],r.ref);
+    }
+    for(const capture of [{title:'手写标题'},{album:{hidden:[cover.url],photos:[]}},{album:{hidden:[],photos:[],cover:'my-photo'}}])
+      assert.deepEqual(bundledCardPhotos({...p,capture:{version:'v1',fields:[],...capture}}),[]);
+    assert.deepEqual(bundledCardPhotos({...p,capture:{version:'v1',fields:['address']}}),[]);
+    assert.deepEqual(p,saved);
+  }
 });
 
 test('same-source search results temporarily fill an empty card across tabs without changing the original',async()=>{

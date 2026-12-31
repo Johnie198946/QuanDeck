@@ -2,6 +2,7 @@ import {readFileSync,existsSync} from 'node:fs';
 import {areaOf,stopName} from './travel-query.mjs';
 import {createNameIndex,requestedSpelling,placeName,publicLabel} from './travel-place-names.mjs';
 import links from './travel-place-links.json' with {type:'json'};
+import {guideLookup} from './travel-guide-routing.mjs';
 
 const subjects=new Map(links.places.map(row=>[row.region+'|'+row.name,row]));
 const articles=new Map(links.places.map(row=>[row.source,row]));
@@ -39,7 +40,8 @@ export function placeLookup(value,region,allow,local=''){
   const keys=new Set();
   if(exact)keys.add(exact);
   for(const candidate of resolved?.items??[]){
-    const key=[candidate.name,...candidate.forms].map(form=>allow.approved('name',stopName(form))).find(Boolean);
+    const key=guideLookup(candidate,allow)||
+      [candidate.name,...candidate.forms].map(form=>allow.approved('name',stopName(form))).find(Boolean);
     if(key&&(!exact||resolved.items.length>1))keys.add(key);
   }
   return {keys:[...keys].slice(0,4),...resolved};

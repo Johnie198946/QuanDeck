@@ -1,6 +1,7 @@
 import {recalled} from './travel-catalog.mjs';
 import {discoverPlaces,searchPlaces} from './travel-outline.mjs';
 import {publicationCards} from './travel-recommendations.mjs';
+import {hasGuideInns} from './travel-guide-routing.mjs';
 import {placeName,mappedStops,nameNotice} from './travel-place-names.mjs';
 import {resolveName,providerName} from './travel-name-lookup.mjs';
 import {distinctBranches} from './travel-fusion.mjs';
@@ -354,7 +355,8 @@ export async function agentFirst(input,options,generate,web=false){
       // A typed request is complete. Never reinterpret the prose, or
       // substitute an inn list for a requested activity or an empty page.
       const single=choice&&(choice.city||choice.cities?.length===1&&choice.cities[0]);
-      if(choice?.groups||single&&(options.placeProviders||!sources.cloud||choice?.subject)){
+      if(choice?.groups||single&&(options.placeProviders||!sources.cloud||choice?.subject||
+        choice?.publication==='温泉'&&hasGuideInns(single,options.recommendationCatalog,input.expandIdeas?.seen))){
         grouped=true;
         const groups=choice.groups?choice:{city:single,groups:[choice]};
         return readPlaceGroups(input,scope,groups,options.recommendationCatalog,stop,onLookup,previewBatch,

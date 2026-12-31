@@ -187,6 +187,49 @@ await withIsolatedPage({viewport:{width:1440,height:960},locale:'zh-CN',serviceW
     assert.deepEqual(errors,[]);
     assert.deepEqual(requests,[]);
     console.log('PASS missing native preview, equal URL, licensed fallback on both tabs and in detail');
+
+    // Populate the two tabs via the real catalog converter. Alternate
+    // between the current form and older receipts that only kept sources.
+    const {covers}=refs;
+    assert.equal(covers.length,24);
+    for(let i=0;i<covers.length;i+=6){
+      const group=covers.slice(i,i+6);
+      await page.evaluate(async({k,group})=>{
+        const {atlasPlace}=await import('/src/data/tripCatalog.ts');
+        const data=JSON.parse(localStorage.getItem(k));
+        const studio=data.notes[0].studio;
+        studio.turns=[];
+        studio.userPlaces=group.map(({ref,label,local,area,point,kind},index)=>{
+          const place=atlasPlace({name:label,region:area,kind,local,point,source:'https://www.openstreetmap.org/'+ref,
+            reason:'地图地点示例',play:'阅读公开地点介绍',localPicturesOnly:true,recorded:Math.floor(Date.now()/1000)-60},[]);
+          if(index%2)delete place.point.openSource;
+          return place;
+        });
+        studio.favorites=studio.userPlaces.map(p=>p.key);
+        localStorage.setItem(k,JSON.stringify(data));
+      },{k:storage,group});
+      await open();
+      const original=await read();
+      for(const view of ['探索','想去']){
+        await tab(view);
+        for(const entry of group){
+          const result=await dimensions(entry.label);
+          const filename=entry.jpeg?'open-images/'+entry.jpeg+'.jpg':entry.photo.preview+'.webp';
+          assert(result.w>279&&result.h>144&&result.visible&&result.url===origin+'/travel/'+filename,entry.label+' '+result.url);
+        }
+        if(i===18&&process.env.QUANDECK_UI_OUTPUT)
+          await explore.screenshot({path:process.env.QUANDECK_UI_OUTPUT+'/checked-'+(view==='探索'?'explore':'saved')+'.png'});
+      }
+      await open();
+      await tab('想去');
+      for(const entry of group)assert((await dimensions(entry.label)).visible);
+      const after=await read();
+      assert.deepEqual(after.userPlaces,original.userPlaces);
+      assert.deepEqual(after.favorites,original.favorites);
+    }
+    assert.deepEqual(errors,[]);
+    assert.deepEqual(requests,[]);
+    console.log('PASS 24 reviewed map covers in both tabs and after reopening with no network');
   }catch(error){
     console.error('Tab photo check',errors,requests,(await page.locator('body').innerText()).slice(-340));
     throw error;

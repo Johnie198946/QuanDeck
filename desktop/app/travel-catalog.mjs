@@ -1,6 +1,7 @@
 // A public venue is never a saved StudioTurn. Build a new local response,
 // with the recipient's revision and new IDs, on each read.
 import {nameIdentity,connectionNote} from './travel-place-names.mjs';
+import {guidePaused,guideRoute,publicKey,venueIdentity} from './travel-place-keys.mjs';
 import {readTiming,timeRefs} from './travel-timing.mjs';
 import {publicLink,readTravelReceipt} from './travel-receipt.mjs';
 import {publicName} from './travel-locations.mjs';
@@ -270,6 +271,17 @@ export function selection(items,topics,limit,seen){
       const clean=publicCard(row);
       if(!clean||row.photo&&!clean.photo||row.fee&&!clean.fee||row.hours&&!clean.hours||
         seen&&alreadySeen(clean,seen))continue;
+      // Apply the same closures before ranking across routes, outlines and
+      // single areas. An explicit name can still retrieve the advisory.
+      const guide=reviewed&&guideRoute(clean);
+      if(guide&&publicKey('guide',venueIdentity(clean))===guide.guide){
+        if(topic.labels?.includes('onsen')&&!guide.topics.includes('onsen'))continue;
+        if(guidePaused(guide)){
+          const notes=topic.named&&visitNotes(row.guide);
+          if(!notes)continue;
+          clean.play=notes.caution;
+        }
+      }
       if(row.recorded<Date.now()/1000-7*86400)clean.fee=clean.hours=clean.feeSource=clean.hoursSource='';
       if(reviewed&&row.kind==='露营地')clean.kind=row.kind;
       const sourcePoint=reviewed&&(/^https:\/\/(?:ja|en|th|zh)\.wikipedia\.org\/wiki\//.test(clean.source)||

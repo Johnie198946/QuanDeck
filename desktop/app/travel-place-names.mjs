@@ -1,6 +1,7 @@
 // The graph has two different edges: verified spellings can identify one
 // place. A walking route or boarding point can only suggest another stop.
-import {areaOf,publicAreas,stopName} from './travel-query.mjs';
+import {areaOf,publicAreas,stopName,destinationArea,normalizeScope} from './travel-query.mjs';
+import guideLinks from './travel-guide-links.json' with {type:'json'};
 
 const forms=new Map(('閣阁 禪禅 瀨濑 瀬濑 釋释 賀贺 歴历 歷历 滿满 満满 邊边 辺边 萬万 參参 営营 貓猫 岡冈 兒儿 児儿 飯饭 場场 溫温 寧宁 産产 鐵铁 鉄铁 館馆 園园 樂乐 櫻樱 桜樱 島岛 觀观 観观 來来 東东 龍龙 竜龙 會会 見见 區区 門门 關关 関关 內内 驛駅 廣广 広广 廳厅 舗铺 舖铺 濱滨 浜滨 灣湾 橋桥 穂穗 巖岩 澤泽 沢泽 遊游 覧览 覽览 嵐岚 藝艺 國国 畫画 臺台 雲云 湯汤 長长 貴贵 壽寿 階阶 豐丰 豊丰 藍蓝 發发 稲稻 遺遗 積积 縣县 県县 術术 鎮镇 廟庙 燈灯 條条 銀银').split(' ').map(pair=>[...pair]));
 export function foldedName(value){
@@ -20,6 +21,19 @@ const kinkaku={area:'京都',name:'金阁寺',native:'金閣寺',forms:['金阁�
 const ginkaku={area:'京都',name:'银阁寺',native:'銀閣寺',forms:['银阁寺','銀閣寺','慈照寺','Ginkaku-ji','Ginkaku-ji temple','ぎんかくじ']};
 const names=[slope3,slope2,spring,pier,walk,boat,kinkaku,ginkaku];
 const known=new Map(names.flatMap(place=>place.forms.map(form=>[foldedName(form),place])));
+const guideAreas=new Set(guideLinks.flatMap(r=>r.region.split('·').slice(1)));
+// "弘前温泉" is an area and an interest, not a one-character spelling
+// correction for a particular hotel. Only strip a complete public label.
+export function guideAreaRequest(line){
+  const match=line.normalize('NFKC').trim().replace(/^(?:请|帮我)?(?:推荐一下|推荐|查一下|找一下|找|查|搜|看看)/u,'')
+    .replace(/[?!。]+$/u,'').match(/^(.+?)(?:的|周边的?|附近的?|一带的?|周围的?|有哪些|有什么)?(?:玩法|攻略|怎么玩|怎么游|景点|景點|好玩的地方|好玩|哪里好玩|周边|周围|附近|温泉|溫泉|泡汤|泡湯|美食|美术馆|博物馆|住宿|旅[館馆]|酒店|民宿|温泉旅[馆館]|温泉酒店|温泉住宿|住哪(?:家|里)?)(?:推荐|攻略|有哪些)?$/u);
+  const city=match&&guideAreaLabel(match[1]);
+  return !!city&&guideAreas.has(city);
+}
+export function guideAreaLabel(value){
+  const label=normalizeScope(value);
+  return destinationArea(label)?.city||destinationArea(label.replace(/^(?:日本·?)?(?:秋田|青森)·?(?=.{2})/u,''))?.city&&areaOf(label);
+}
 const targets=new Map([[walk,[slope3,slope2]],[boat,[pier,spring]],[spring,[spring,pier]],[pier,[pier,spring]]]);
 export function placeName(name,region=''){
   const key=foldedName(name);
@@ -133,6 +147,12 @@ export function createNameIndex(load){
       const forms=[name,...aliases];
       return {name,region,area:region.split('·').at(-1),forms,keys:forms.map(foldedName)};
     });
+    // Standalone guides have no album. They share name resolution with
+    // photographed places, never the photo or a point of a similarly named inn.
+    for(const {forms,region} of guideLinks){
+      const area=areaOf(region);
+      lexicon.push({name:forms[0],region,area,forms,keys:forms.map(foldedName)});
+    }
     for(const row of lexicon)for(const term of new Set(row.keys)){
       if(!exactIndex.has(term))exactIndex.set(term,[]);
       exactIndex.get(term).push(row);
@@ -146,21 +166,21 @@ export function createNameIndex(load){
   function resolveName(value,region='',approximate=true){
     const mapped=mappedStops(value,region);
     if(mapped.length)return {items:mapped};
-    if(typeof value!=='string'||value.length>96||/本人|私人|个人|我家|订单|住址|密码|下次|排除|附近|周边|酒店|分店|支店|餐厅|电话|不要|不想|查找|推荐|\d{7}/u.test(value))return;
+    if(typeof value!=='string'||value.length>96||/本人|私人|个人|我家|订单|住址|密码|下次|排除|附近|周边|分店|支店|餐厅|电话|不要|不想|查找|推荐|\d{7}/u.test(value))return;
     // Commas and Japanese title marks can be part of an indexed name.
     // Only an exact spelling can use them, never a fuzzy or raw local query.
     const literal=publicLabel.test(value);
-    if(!literal&&!publicLabel.test(value.replace(/[,，「」]/gu,'')))return;
+    if(!literal&&!publicLabel.test(value.replace(/[,，「」!！+＋]/gu,'')))return;
     const term=foldedName(value);
     if(term.length<2||term.length>70)return;
     const area=areaOf(region);
     const scope=publicAreas(region);
     subjects();
-    const matches=row=>(!area||row.region.split('·').includes(area))&&
+    const matches=row=>(!area||row.area===area||row.region.split('·').includes(area))&&
       (!region||scope.length&&scope.every(a=>a.country===row.region.split('·')[0]));
     const exact=(exactIndex.get(term)??[]).filter(matches);
     if(exact.length)return exact.length===1?{items:exact}:undefined;
-    if(!literal||!approximate||term.length<4)return;
+    if(!literal||!approximate||term.length<4||guideAreaRequest(value)||/酒店|旅館|旅馆|民宿|温泉宿/u.test(value))return;
     const nearby=new Set();
     for(const n of [term.length-1,term.length,term.length+1])
       for(const row of nearIndex.get(term[0]+'|'+n)??[])nearby.add(row);
@@ -194,6 +214,7 @@ export function createNameIndex(load){
     const stop=full?.items[0];
     if(stop?.region?.startsWith('日本·')&&areaOf(stop.region)===stop.area)
       return {...full,area:stop.area,primary:stop.name};
+    if(guideAreaRequest(word))return;
     // No approximate match for a route request or a route title.
     if(word.includes('路线'))return;
     if(/[、,和与及]/u.test(word)){

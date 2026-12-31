@@ -8,9 +8,11 @@ import {areaOf} from '../../desktop/app/travel-query.mjs';
 
 const pins=new Map(Object.entries(refs.pins));
 const views=new Map(Object.entries(refs.views));
+const reviewed=new Map(refs.covers.map(item=>[item.ref,item]));
 const osm='https://www.openstreetmap.org/';
 const images=new Map(refs.images.map(item=>[item.name,item]));
 const originals=new Map<TravelPhotoRef,string>(refs.images.map(item=>[item.photo,item.preview]));
+for(const {jpeg,photo} of reviewed.values())if(jpeg)originals.set(photo,jpeg);
 // Only objects from this build's attribution index can select a bundled file.
 // An incoming profile, URL or note cannot choose a path on the user's disk.
 export function cardImageFile(photo:TravelPhotoRef){
@@ -43,6 +45,9 @@ export function guideSourceMatches(place:StudioPlace,article:string){
   if(!openSource||openSource===article)return true;
   if(!openSource.startsWith(osm))return false;
   const key=openSource.slice(osm.length);
+  // An individually reviewed view must never fall through to the whole
+  // album. Some old labels describe a shop or a facility on the grounds.
+  if(reviewed.has(key))return false;
   if(views.has(key))return photoView(place)?.source===article;
   const pin=pins.get(key);
   return pin?.[0]===article&&closeTo(place,Number(pin[1]),Number(pin[2]));
@@ -124,6 +129,11 @@ function publicName(label:string,region:string){
 export function bundledCardPhotos(place:StudioPlace):TravelPhotoRef[]{
   if(protectedCover(place)||!place.region||!place.name)return [];
   const {name,kind,region,local,point}=place;
+  const binding=point.openSource?.startsWith(osm)?reviewed.get(point.openSource.slice(osm.length)):undefined;
+  if(binding){
+    return place.profile.catalogAt&&binding.label===name&&binding.local===local&&binding.kind===kind&&
+      binding.area===region&&closeTo(place,binding.point[0],binding.point[1],8)?[binding.photo]:[];
+  }
   const pinned=point.lat!=null||point.lon!=null;
   if(/分店|支店|别馆|別館|本店|商户|酒吧|餐厅|餐饮|咖啡|商店|restaurant|branch|cafe/iu.test(kind))return [];
   const main=publicName(name,region);

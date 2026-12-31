@@ -4,12 +4,15 @@ import {readFileSync,readdirSync,writeFileSync,existsSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import {articleAlias,destinationArea} from '../desktop/app/travel-query.mjs';
+import {reviewedCardPhotos} from './reviewed-card-photos.mjs';
 
 const read=path=>JSON.parse(readFileSync(new URL('../'+path,import.meta.url),'utf8'));
 const subjects=[];
 const registry=read('desktop/app/travel-place-links.json');
 const links=registry.places;
 const reviewed=read('scripts/travel-card-subjects.json');
+const evidence=read('scripts/travel-card-evidence.json');
+const requested=new Set(evidence.cards.map(c=>c.article).filter(Boolean)),albums=new Map();
 // A historical site's photo may still depict that site. Do not turn its
 // historical entity into a current venue, search alias or navigation pin.
 const photoLinks=[...links,...reviewed.historicSites];
@@ -24,6 +27,7 @@ for(const row of read('ui/workbench/map/landmarks/catalog.json')){
 const files=readdirSync(new URL('../src/data/atlasGuides/',import.meta.url)).sort();
 for(const file of files){
   for(const guide of Object.values(read('src/data/atlasGuides/'+file))){
+    if(requested.has(guide.source))albums.set(guide.source,guide);
     if(!guide.photos.some(p=>p.preview&&p.credit&&p.license&&existsSync(new URL('../public/travel/'+p.preview+'.webp',import.meta.url))))continue;
     const {name,region}=guide;
     const alias=articleAlias(new URL(guide.source));
@@ -101,7 +105,9 @@ for(const binding of reviewed.subjects){
   views.set(ref,{local,label,area,kind,point,name:link.name,region:link.region,source:link.source});
 }
 const indexFile=new URL('../src/data/atlasPhotoRefs.json',import.meta.url);
+const covers=reviewedCardPhotos(evidence,registry,albums,views,pins);
 const indexText='{"images":[\n'+images.map(x=>JSON.stringify(x)).join(',\n')+
+  '\n],"covers":[\n'+covers.map(x=>JSON.stringify(x)).join(',\n')+
   '\n],"views":{\n'+[...views].map(([key,v])=>JSON.stringify(key)+':'+JSON.stringify(v)).join(',\n')+
   '\n},"pins":{\n'+Object.entries(pins).map(([key,v])=>JSON.stringify(key)+':'+JSON.stringify(v)).join(',\n')+'\n}}\n';
 const dest=new URL('../src/data/atlasSubjects.json',import.meta.url);

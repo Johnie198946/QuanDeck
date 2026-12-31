@@ -1,6 +1,7 @@
 import {alreadySeen,recalled} from './travel-catalog.mjs';
 import {lookupStops,queryPlaces} from './travel-search.mjs';
 import {publicationCards} from './travel-recommendations.mjs';
+import {hasGuideInns} from './travel-guide-routing.mjs';
 import {placeReadIssue,readTravelPage} from './online-client.mjs';
 import {placeAccumulator} from './travel-fusion.mjs';
 import {placeSources} from './travel-sources.mjs';
@@ -142,7 +143,7 @@ export async function readPlaceGroups(input,scope,choice,directory,signal,onLook
     google.publish(cards);
   }
   async function cloudRead(group){
-    const hit=group.publication?
+    const hit=group.publication&&!(group.publication==='温泉'&&hasGuideInns(group.city,directory,seen))?
       {rows:await publicationCards(scope.question,directory,signal,onLookup,group,seen)}:
       await queryPlaces(scope.catalog,{},signal,seen,onLookup,group);
     return receive(hit,'cloud');

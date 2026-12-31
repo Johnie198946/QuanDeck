@@ -12,7 +12,7 @@ export const APP_FILES = new Set([
   'agent-tool-library.mjs', 'agent-toolkit.mjs', 'ego-browser-rules.mjs', 'trip-mcp.mjs', 'travel-mcp.mjs',
   'online-client.mjs', 'online-place-reads.mjs', 'online-materials.mjs', 'material-index.mjs', 'travel-catalog.mjs', 'travel-timing.mjs','travel-route-policy.mjs', 'travel-topics.mjs', 'travel-query.mjs',
   'travel-outline.mjs', 'travel-agent-first.mjs', 'travel-place-command.mjs', 'travel-place-groups.mjs', 'travel-open-mcp.mjs', 'travel-open-config.mjs', 'travel-fusion.mjs', 'travel-place-names.mjs', 'travel-name-lookup.mjs', 'travel-place-photos.mjs', 'travel-street-photos.mjs', 'travel-sources.mjs', 'travel-open-places.mjs', 'travel-google.mjs', 'travel-place-keys.mjs', 'travel-search.mjs', 'travel-search-allow.json',
-  'travel-visit.mjs', 'travel-place-links.json',
+  'travel-visit.mjs', 'travel-place-links.json', 'travel-guide-links.json', 'travel-guide-routing.mjs',
   'device-keys.mjs', 'secure-envelope.mjs', 'protected-attachments.mjs', 'protected-backup.mjs',
   'workspace-protection.mjs', 'workspace-database.mjs', 'folder-identity.mjs',
   'chat-channels.mjs', 'travel-dialogue.mjs', 'travel-recommendations.mjs', 'travel-publications.json', 'window-updates.mjs',
