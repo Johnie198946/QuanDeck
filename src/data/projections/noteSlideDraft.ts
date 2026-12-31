@@ -1,18 +1,20 @@
 import type {KnowledgeNote} from '../knowledgeNotes';
 import type {NoteWorkGroup} from './noteWork';
+import {canRevise,outlineOwner} from '../outlineRevision';
 import {currentSlideTarget,sameOrigin,turnOutlineText} from '../slideDraft';
 import {taskObjective} from '../taskRouting';
 import {allowsSlideDraft,presentationInstruction} from '../requestRouting';
 import type {PageOrigin} from '../notePages';
 
-type Candidate={from:PageOrigin;text:string;mode:'create'|'repair'};
+type Candidate={from:PageOrigin;text:string;goal?:string;mode:'create'|'repair'|'revise'};
 
 // The task pane and a reopened note see the same public, non-discarded
 // receipt. Never use a worker's intermediate answer or an unrelated project.
 export function pendingSlideDraft(note:KnowledgeNote,groups:NoteWorkGroup[]):Candidate|undefined{
   const items=note.pageBook?.items??[],from=items[0]?.from;
   if(note.archivedAt||note.specProjectId||note.studio?.kind!=='note')return;
-  if(items.length){
+  const revision=!!items.length&&canRevise(note.pageBook);
+  if(items.length&&!revision){
     if(!from||items.some(p=>p.slide||p.outlineNumber||!sameOrigin(p.from,from)))return;
     if('turnId' in from){
       const text=turnOutlineText(note,from.turnId);
@@ -30,7 +32,8 @@ export function pendingSlideDraft(note:KnowledgeNote,groups:NoteWorkGroup[]):Can
         latest.silent||latest.itemId||latest.replyTurn?.discarded||latest.taskId!==taskId||latest.projectId!==projectId||
         note.receiptEdits?.[latest.id]!==undefined)continue;
       const origin={projectId,taskId,receiptId:latest.id};
-      if(from){
+      if(revision&&sameOrigin(outlineOwner(note.pageBook),origin))continue;
+      if(from&&!revision){
         if(sameOrigin(from,origin))return {from,text,mode:'repair'};
         continue;
       }
@@ -40,7 +43,7 @@ export function pendingSlideDraft(note:KnowledgeNote,groups:NoteWorkGroup[]):Can
       if(note.studio.work?.owner?.sub&&note.studio.work.owner.sub!==task.subprojectId)continue;
       if(!input||!target||!currentSlideTarget(note,target)||task.manualClosure||latest.at<input.at||
         !allowsSlideDraft(goal)||!presentationInstruction(goal))continue;
-      ready.push({from:origin,text,mode:'create'});
+      ready.push({from:origin,text,goal,mode:revision?'revise':'create'});
     }
   }
   // Two simultaneous commissions must never silently choose each other's deck.

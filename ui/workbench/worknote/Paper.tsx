@@ -1,13 +1,14 @@
 import {paragraphThreads,ParagraphThread,PaperRevision,revisionPosition} from './PaperRevision';
 import {paperLine,usePaperFormat} from './PaperFormat';
 import {textRange} from './PaperText';
+import {PaperContents} from './PaperContents';
 import {PaperPictures} from '../../../src/components/knowledge/PaperPictures';
 import {PaperRow,type RowActions} from './PaperRow';
 import {replaceField} from '../../../src/data/workFields';
 import {ExpiredField,fieldReview} from './FieldReview';
 import {useFollowing} from './FollowContext';
 import {PageTools} from '../studio/NotePages';
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useRef,useState} from 'react';
 import {I,Btn,hostOf,Editable,Cover,useCloseOutside,type DialogType} from './common';
 import {SourceStack} from '../../../src/components/ui/ai/SourceStack';
 import {webSources} from '../../../src/components/ui/ai/webSources';
@@ -118,44 +119,6 @@ function Preparation({rows}:{rows:WorkTarget[]}){
    {visible.length<rows.length&&<p>另有 {rows.length-visible.length} 项，在「更多操作」里点「查看分工」可查看全部</p>}
  </aside>;
 }
-// Only the visible outline follows scrolling. Read live positions because
-// photos and long, offscreen paragraphs may still change height.
-function PaperContents({headers,go}:{headers:Block[];go:Props['go']}){
- const rail=useRef<HTMLElement>(null);
- const [tracking,track]=useState('');
- const locate=React.useEffectEvent((box:HTMLElement)=>{
-   if(box.scrollTop>10&&box.scrollTop+box.clientHeight>=box.scrollHeight-3){
-     track(headers.at(-1)?.id||'');
-     return;
-   }
-   const top=box.getBoundingClientRect().top+110;
-   let lo=0,hi=headers.length;
-   while(lo<hi){
-     const mid=Math.floor((lo+hi)/2);
-     const heading=document.getElementById('b'+headers[mid].id);
-     if(heading&&heading.getBoundingClientRect().top<top)lo=mid+1;
-     else hi=mid;
-   }
-   track(headers[lo-1]?.id||'');
- });
- useEffect(()=>{
-   const nav=rail.current,box=nav?.parentElement;
-   if(!nav||!box)return;
-   const update=()=>locate(box);
-   const resize=new ResizeObserver(([entry])=>{
-     if(!entry.contentRect.width){box.removeEventListener('scroll',update);return}
-     box.addEventListener('scroll',update,{passive:true});
-     update();
-   });
-   resize.observe(nav);
-   return ()=>{resize.disconnect();box.removeEventListener('scroll',update)};
- },[]);
- return <nav ref={rail} className="railToc" aria-label="小节导航">
-   <button className="tocTop" onClick={()=>go('title')}><I n="toc" size={16}/><span>文档目录</span></button>
-   {headers.map(h=><button key={h.id} className={h.id===tracking?'reading':''} onClick={()=>go(h.id)} title={h.text} style={{'--level':(h.level||2)-1} as React.CSSProperties}><i/><span>{h.text||'未命名小节'}</span></button>)}
- </nav>;
-}
-
 export function Paper(props:Props){
  const following=useFollowing();
  const side=useSidebar()!;

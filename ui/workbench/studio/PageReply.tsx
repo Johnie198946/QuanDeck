@@ -2,9 +2,10 @@
 import {useLayoutEffect,useMemo,type ReactNode} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import type {StudioTurn} from '../../../src/data/travelStudio';
-import {outlinePages,pageLabel,pageTarget,type PageOrigin} from '../../../src/data/notePages';
+import {notePages,outlinePages,pageLabel,pageTarget,type PageOrigin} from '../../../src/data/notePages';
 import {numberedPages} from '../../../src/data/presentationOutline';
-import {draftOutline,proposedPage,sameOrigin} from '../../../src/data/slideDraft';
+import {draftOutline,proposedPage} from '../../../src/data/slideDraft';
+import {outlineOwner,sameOrigin} from '../../../src/data/outlineRevision';
 import {useSource} from './PageDialogs';
 import {resultParts} from '../../../src/data/noteResultExcerpts';
 import {replyGraphics} from '../../../src/data/pageGraphics';
@@ -45,7 +46,24 @@ export function OutlineAnswer({turn,children}:{turn:StudioTurn;children:ReactNod
   const book=usePageBook();
   if(!book?.enabled||turn.page||!turn.result||turn.stopped||turn.dismissed||turn.feedback==='down')return <>{children}</>;
   const from={turnId:turn.id};
-  if(!book.pages.some(page=>page.outlineNumber&&sameOrigin(page.from,from)))return <>{children}</>;
+  const owner=outlineOwner(book.note.pageBook);
+  if(!book.pages.length)return <>{children}</>;
+  if(!sameOrigin(owner,from)){
+    // Only the current manuscript is a live index. Earlier answers remain
+    // available in the conversation without repeating every page on screen.
+    const history=book.note.studio?.turns??[];
+    const prior=sameOrigin(outlineOwner(book.note.pageBook?.previousOutline),from)||
+      owner&&'turnId' in owner&&turn.methodPlan?.stage==='presentation-outline'&&
+      history.findIndex(t=>t.id===owner.turnId)>history.findIndex(t=>t.id===turn.id);
+    const count=prior?numberedPages(turn.result.work?.answer||turn.result.shape.answer).length:0;
+    if(count<2)return <>{children}</>;
+    return <div className="qnp-summary">
+      <details className="qnp-original">
+        <summary><strong>历史大纲 · {count} 页</strong><span>原文</span><Icon name="chevron-down" size={13}/></summary>
+        {children}
+      </details>
+    </div>;
+  }
   // This is a live index. Manual inserts and moves use the same numbers as the tabs.
   const pages=book.pages;
   return <div className="qnp-summary">
@@ -65,7 +83,7 @@ export function OutlineAnswer({turn,children}:{turn:StudioTurn;children:ReactNod
 
 export function PageReply({text,from,original}:{text:string;from:PageOrigin;original?:boolean}){
   const book=usePageBook(),side=useSidebar(),verify=useSource();
-  const compact='turnId' in from&&!!book?.pages.some(page=>page.outlineNumber&&sameOrigin(page.from,from));
+  const compact='turnId' in from&&!!book?.pages.length&&sameOrigin(outlineOwner(book.note.pageBook),from);
   const inIndex=compact&&!original;
   const details=useMemo(()=>{
     if(!text||!book?.enabled||inIndex)return;
@@ -78,8 +96,9 @@ export function PageReply({text,from,original}:{text:string;from:PageOrigin;orig
   const turn='turnId' in from?book.note.studio?.turns.find(t=>t.id===from.turnId):undefined;
   const source=turn?.page;
   const proposal=turn&&source&&book.page?.id===source.id?proposedPage(book.note,turn):undefined;
-  const linked=book.pages.filter(page=>sameOrigin(page.from,from));
-  const related=book.note.pageBook?.items.some(page=>sameOrigin(page.from,from));
+  const related=sameOrigin(outlineOwner(book.note.pageBook),from);
+  const linked=related?book.pages:[];
+  const updating=!!book.note.pageBook?.items.length;
   const destination=source?book.pages.findIndex(p=>p.id===source.id):book.index;
   const label=proposal?'采用'+pageLabel(destination+1):destination>=0?'摘到'+pageLabel(destination+1):source?'恢复原页':'摘到正文';
   async function act(choose:'use'|'outline'){
@@ -90,10 +109,11 @@ export function PageReply({text,from,original}:{text:string;from:PageOrigin;orig
         else book!.open({kind:'manage'});
         return;
       }
-      const op=draftOutline(saved,text,from,'create');
+      const op=draftOutline(saved,text,from,updating?'revise':'create');
       if(op){
-        await book!.apply(op,undefined,await verify(saved,from,text));
-        book!.display(op.entries[0].id);
+        const result=await book!.apply(op,undefined,await verify(saved,from,text));
+        const visible=notePages(result);
+        book!.display(visible.find(p=>p.id===book?.page?.id)?.id??visible[0]?.id);
       }else book!.open({kind:'outline',text,from});
       return;
     }
@@ -113,8 +133,8 @@ export function PageReply({text,from,original}:{text:string;from:PageOrigin;orig
   }
   return <>
     {details.outline&&!compact&&<button className="qnp-action" type="button" onClick={()=>void act('outline').catch(book.fail)}>
-      <Icon name={related?'document':'add-square'} size={14}/>
-      {related?linked.length?'查看 '+linked.length+' 页':'恢复页面':details.count>1?'按大纲建 '+details.count+' 页':'按大纲建页'}</button>}
+      <Icon name={related?'document':updating?'list-numbers':'add-square'} size={14}/>
+      {related?linked.length?'查看 '+linked.length+' 页':'恢复页面':updating?'用这版更新大纲':details.count>1?'按大纲建 '+details.count+' 页':'按大纲建页'}</button>}
     {details.graphic&&<button className="qnp-action" type="button"
       onClick={()=>book.open({kind:'graphics',initial:details.graphic})}><Icon name="picture" size={14}/>选用图形</button>}
     {details.paragraphs&&(book.page||'turnId' in from)&&<button className="qnp-action" type="button"

@@ -7,9 +7,15 @@
 .qnp-main[hidden]{display:none}
 .qnp-rail,.qnp-tools,.qnp-tabs,.qnp-page-info,.qnp-dialog header,.qnp-dialog footer,.qnp-mode,.qnp-caption,
 .qnp-drawer-tools,.qnp-pictures figcaption,.qnp-showcase figcaption{display:flex;align-items:center;min-width:0;gap:6px}
-.qnp-rail{padding:7px 16px;flex:none;min-height:48px;border-bottom:1px solid var(--qr-hairline)}
-.qnp-tabs{flex:1;gap:3px;overflow:auto hidden;scrollbar-width:none;overscroll-behavior-inline:contain}
-.qnp-tabs button,.qnp-tools button,.qnp-page-info button,.qnp-dialog :is(button:not(.qr-primary-action),a),
+.qnp-rail{padding:0 clamp(12px,1.5cqw,22px);flex:none;height:var(--bar,52px);border-bottom:1px solid var(--qr-hairline);gap:12px}
+.qnp-tabs{position:relative;flex:1;gap:3px;height:100%;overflow:auto hidden;scrollbar-width:none;overscroll-behavior-inline:contain}
+.qnp-tabs::after{content:'';position:absolute;left:0;bottom:0;height:2px;pointer-events:none;border-radius:2px 2px 0 0;background:var(--qr-info);
+  width:var(--mark-width,0px);transform:translateX(var(--mark-left,0px))}
+@media(prefers-reduced-motion:no-preference){
+  html:not([data-motion=reduced]) .qnp-tabs::after{transition:transform .26s var(--qr-in),width .26s var(--qr-in)}
+  html:not([data-motion=reduced]) :is(.qnp-tabs,.qnp-tools,.qnp-page-info) button{transition:background .16s,color .16s,opacity .16s}
+}
+.qnp-tabs button,.qnp-tools button,.qnp-page-info button,.qnp-dialog :is(button:not(.qr-primary-action,.qd-field-clear),a),
 .qnp-pictures figcaption :is(a,button),.qds-work .qnp-target,.qds-work .qnp-turn,.qds-work button.qnp-action{
   display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;white-space:nowrap;
   min-height:30px;height:auto;width:auto;max-width:100%;border-radius:8px;padding:4px 8px;line-height:1.45;
@@ -17,20 +23,24 @@
   text-decoration:none;cursor:pointer;border:0;box-shadow:none
 }
 .qnp-stack button:disabled,.qnp-dialog button:disabled{opacity:.53;cursor:default}
-.qnp-tabs button{max-width:172px;min-height:32px;padding-inline:11px;gap:7px}
+.qnp-tabs button{min-height:32px;padding-inline:10px;gap:7px}
+.qnp-tabs button[aria-selected=true],.qnp-tabs button[aria-selected=true] small{color:var(--qr-info);font-weight:630}
+.qnp-tabs button[aria-selected=true]:not(:hover){background:transparent}
 .qnp-tabs button span,.qnp-page-info span,.qnp-target span,.qnp-grid span,
-.qnp-list>div>button>span,.qnp-pictures strong,.qnp-showcase strong,.qnp-list>div>span{
+.qnp-pictures strong,.qnp-showcase strong,.qnp-list>button>span{
   min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
 }
 .qnp-tabs small,.qnp-list small{color:var(--qr-note);font:500 12px/1.4 var(--font-sans);font-variant-numeric:tabular-nums}
-.qnp-tabs button:hover,.qnp-tools button:hover,.qds-work .qnp-action:hover,.qnp-dialog :is(button:not(.qr-primary-action),a):hover:enabled,
+.qnp-tabs button:hover,.qnp-tools button:hover,.qds-work .qnp-action:hover,.qnp-dialog :is(button:not(.qr-primary-action,.qd-field-clear),a):hover:enabled,
 .qnp-page-info button:hover,.qnp-pictures figcaption :is(a,button):hover{background:var(--qr-hover);color:var(--qr-ink)}
-.qnp-tabs button[aria-selected=true],.qnp-tabs button[aria-selected=true] small,.qds-work .qnp-target{
+.qds-work .qnp-target{
   background:var(--qr-selected);color:var(--qr-info);font-weight:600
 }
 .qnp-tabs button:focus-visible{outline-offset:-2px}
 .qnp-tools{flex:none;gap:0}
-.qnp-rail .qnp-tools{padding-left:7px;border-left:1px solid var(--qr-hairline)}
+.qnp-rail .qnp-tools{padding-left:9px;border-left:1px solid var(--qr-hairline);gap:2px}
+.qnp-rail .qnp-tools button{min-width:32px;min-height:32px;color:var(--qr-note);gap:6px}
+.qnp-rail .qnp-tools button:hover{color:var(--qr-ink)}
 .qnp-tools button{gap:3px;color:var(--qr-copy);padding-inline:7px}
 .qnp-tools button svg{flex:none}
 .qnp-tools button.qnp-single{max-width:clamp(84px,14cqw,155px);color:var(--qr-info)}
@@ -47,15 +57,27 @@
 }
 .qds-work .qds-reply-tools:has(.qnp-action){flex-wrap:wrap}
 .qnp-page.qds-writing{
-  --page-inset:clamp(20px,5cqw,60px);
-  flex:1;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;padding:26px var(--page-inset) 90px;
-  font:400 var(--qd-document-size)/1.75 var(--font-sans);background:var(--qr-surface);scrollbar-width:thin
+  --page-inset:clamp(14px,3.1cqw,44px);
+  flex:1;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;padding:clamp(14px,2.2cqw,26px) var(--page-inset);
+  font:400 var(--qd-document-size)/1.75 var(--font-sans);background:var(--qr-paper);scrollbar-width:thin
 }
-.qnp-page-info{font-size:13px;color:var(--qr-note);margin-bottom:8px}
-.qnp-page-info span:nth-child(2){margin-right:auto;padding-left:10px}
-.qnp-stack .qnp-page .qnp-title{display:block;color:var(--qr-ink);width:100%;margin:0;padding:3px 0 11px;border:0;outline:0;
-  background:none;box-shadow:none;font:650 var(--qd-document-title)/1.5 var(--font-sans);border-radius:0}
-.qnp-page .qnp-title:focus{box-shadow:0 1px var(--qr-info)}
+.qnp-sheet{
+  max-width:1020px;min-height:100%;margin:0 auto;padding:clamp(16px,2.5cqw,30px) clamp(24px,5.6cqw,68px) 60px;
+  border:1px solid var(--qr-hairline);border-radius:16px;background:var(--qr-surface);box-shadow:0 2px 12px #27180305
+}
+.qnp-page-info{font-size:13px;color:var(--qr-note);margin-bottom:12px;line-height:1.5}
+.qnp-page-info>span:first-child{color:var(--qr-info);font-weight:580;font-variant-numeric:tabular-nums}
+.qnp-page-info span:nth-child(2){margin-right:auto;padding-left:8px;font-size:12px}
+.qnp-stack .qnp-page .qnp-title{display:block;color:var(--qr-ink);width:100%;margin:0;padding:0 0 17px;border:0;outline:0;
+  field-sizing:content;min-height:1.4em;resize:none;overflow:hidden;overflow-wrap:anywhere;text-wrap:pretty;
+  background:none;box-shadow:none;font:650 clamp(23px,3.4cqw,30px)/1.4 var(--font-sans);border-radius:0}
+.qnp-stack .qnp-page .qnp-title:focus{box-shadow:0 1px var(--qr-info)}
+@container note-pages (max-width:600px){
+  .qnp-page.qds-writing{padding:0;background:var(--qr-surface)}
+  .qnp-sheet{border:0;box-shadow:none;border-radius:0;padding-inline:18px}
+  .qnp-page-info{gap:1px}
+  .qnp-page-info span:nth-child(2){padding-left:4px}
+}
 .qnp-page.qds-writing .qdh-writing-actions{margin:0;padding:6px 0;border-block:1px solid var(--qr-hairline);gap:6px;display:flex;align-items:center;flex-wrap:wrap}
 .qnp-page.qds-writing .qdh-edit-body{padding:18px 0;min-height:130px;overflow:visible}
 .qnp-stack .qnp-page .qdh-edit-body>textarea{
@@ -77,7 +99,7 @@
 .qnp-issue button{margin-left:8px;text-decoration:underline}
 @container note-pages (max-width:540px){
   .qnp-rail{padding-inline:8px;gap:3px}
-  .qnp-tabs button{max-width:135px;padding-inline:8px}
+  .qnp-tabs button{padding-inline:8px}
   .qnp-tools button{padding-inline:6px}
   .qnp-tools button span{display:none}
   .qnp-page .qdh-writing-actions{gap:2px}
@@ -95,7 +117,7 @@ dialog.qnp-dialog{
   font:400 14px/1.6 var(--font-sans);box-shadow:0 18px 68px #12172424;overflow:hidden
 }
 dialog.qnp-dialog[open]{display:flex;flex-direction:column}
-.qnp-dialog::backdrop{background:rgb(15 21 36 / 23%)}
+.qnp-drawer::backdrop{background:rgb(15 21 36 / 23%)}
 .qnp-dialog header,.qnp-dialog footer{flex:none;justify-content:space-between;padding:17px 22px;gap:12px}
 .qnp-dialog header>div{min-width:0;overflow-wrap:anywhere}
 .qnp-dialog h2{font:620 18px/1.5 var(--font-sans);color:var(--qr-ink);margin:0}
@@ -114,7 +136,7 @@ dialog.qnp-dialog[open]{display:flex;flex-direction:column}
 .qnp-caption{justify-content:space-between;margin-bottom:8px}
 .qnp-dialog .qnp-caption button,.qnp-dialog button.qnp-link{color:var(--qr-info)}
 .qnp-dialog .qnp-link{margin-top:10px}
-.qnp-outline>div:not(.qnp-caption),.qnp-cut,.qnp-list>div{display:flex;align-items:flex-start;padding:10px 0;gap:10px;border-top:1px solid var(--qr-hairline)}
+.qnp-outline>div:not(.qnp-caption),.qnp-cut{display:flex;align-items:flex-start;padding:10px 0;gap:10px;border-top:1px solid var(--qr-hairline)}
 .qnp-dialog input[type=checkbox]{flex:none;accent-color:var(--qr-info);margin-top:5px;width:15px;height:15px}
 .qnp-outline>div:not(.qnp-caption)>div,.qnp-cut>span{flex:1;min-width:0}
 .qnp-dialog .qnp-outline input[type=text]{font-weight:600;padding:1px 6px;border-color:transparent}
@@ -125,10 +147,39 @@ dialog.qnp-dialog[open]{display:flex;flex-direction:column}
 .qnp-outline [open] summary::before{transform:rotate(90deg)}
 .qnp-cut{cursor:pointer;overflow-wrap:anywhere;white-space:pre-wrap;font-size:14px}
 .qnp-dialog .qnp-issue{margin-inline:22px}
-.qnp-list>div{align-items:center;padding:6px 0;gap:3px}
-.qnp-list{margin-top:12px}
-.qnp-list>div>:first-child{flex:1;justify-content:flex-start;min-width:0;text-align:left;color:var(--qr-copy)}
-.qnp-list>div>button:first-child{font-size:14px;gap:10px}
+.qnp-manage header>div{display:flex;align-items:baseline;gap:10px}
+.qnp-manage header{padding:16px 18px 12px 22px}
+.qnp-manage .qd-directory-field{margin:0 20px 10px;flex:none}
+.qnp-list{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:4px 12px 6px;position:relative;scroll-padding:4px}
+.qnp-list>p{margin:44px auto;text-align:center;color:var(--qr-note)}
+.qnp-dialog .qnp-list>button{
+  display:flex;width:100%;height:44px;gap:13px;padding:0 12px;font-size:14px;line-height:1.5;font-weight:450;
+  color:var(--qr-copy);justify-content:flex-start;text-align:start;border-radius:10px;outline-offset:-2px;user-select:none;position:relative;scale:none
+}
+.qnp-list>button>span{flex:1}
+.qnp-list>button>small,.qnp-list>button>svg:first-child{min-width:22px;text-align:center;color:var(--qr-note)}
+.qnp-list>button>small{font:500 13px/1.5 var(--font-sans);font-variant-numeric:tabular-nums}
+.qnp-dialog .qnp-list>button[aria-current],.qnp-dialog .qnp-list>button[aria-current]:hover:enabled{
+  background:var(--qr-selected);color:var(--qr-info);font-weight:570
+}
+.qnp-list>button[aria-current]>:first-child{color:inherit}
+.qnp-list>button:has([data-grip]){cursor:grab}
+.qnp-list [data-grip]{display:grid;place-items:center;color:var(--qr-note);opacity:.52;touch-action:none;width:34px;height:40px;margin-right:-9px}
+.qnp-list button:hover [data-grip]{opacity:1}
+.qnp-list>button[data-lifted],.qnp-dialog .qnp-list>button[data-lifted]:is(:hover,:enabled){
+  z-index:2;cursor:grabbing;color:var(--qr-info);box-shadow:0 4px 18px #1419261a,0 0 0 1px var(--qd-blue-line);
+  background:var(--qr-surface)
+}
+.qnp-list:has([data-lifted])>button:not([data-lifted]){pointer-events:none}
+.qnp-manage .qnp-list h3{margin:0;padding:12px 12px 4px;color:var(--qr-note);font:500 12px/20px var(--font-sans)}
+.qnp-manage .qnp-list [data-restore]{color:var(--qr-note)}
+.qnp-manage footer{padding:10px 20px 10px 14px}
+.qnp-manage footer small{font-size:12px}
+.qnp-manage footer button{color:var(--qr-info)}
+@media(prefers-reduced-motion:no-preference){
+  html:not([data-motion=reduced]) .qnp-list>button{transition:background .15s,color .15s}
+  html:not([data-motion=reduced]) .qnp-list:has([data-lifted])>button:not([data-lifted]){transition:transform .16s var(--qr-in)}
+}
 dialog.qnp-drawer{margin:10px 10px 10px auto;width:min(490px,calc(100vw - 20px));max-height:none;height:calc(100dvh - 20px)}
 .qnp-drawer .qnp-body{flex:1}
 .qnp-drawer-tools{padding:0 20px 12px;flex-wrap:wrap;gap:3px;border-bottom:1px solid var(--qr-hairline)}
@@ -153,20 +204,30 @@ dialog.qnp-drawer{margin:10px 10px 10px auto;width:min(490px,calc(100vw - 20px))
 .qnp-page-info .qd-inline-attachment>button{font-size:13px;align-items:center;white-space:nowrap;display:flex;gap:5px;background:none}
 .qnp-page-info .qd-inline-attachment>button::before{display:none}
 
-/* The close affordance shares the active tab. The list remains the durable
-   restore path even when the last visible page has been removed. */
-.qnp-tab{position:relative;display:flex;align-items:center;flex:none;min-width:0}
-.qnp-tabs .qnp-tab [role=tab]{padding-inline-end:28px}
+/* Compact decks keep the active title, every folio and the main note.
+   Reserve the close target on the selected tab, away from page jumps. */
+.qnp-tab{position:relative;display:flex;align-items:center;flex:0 1 176px;min-width:106px}
+.qnp-tabs .qnp-tab [role=tab]{width:100%;justify-content:flex-start}
+.qnp-tab[data-active] [role=tab]{padding-inline-end:28px}
 .qnp-tabs .qnp-delete{position:absolute;right:4px;min-height:22px;width:22px;height:22px;padding:0;border-radius:6px;opacity:0;pointer-events:none}
-.qnp-tab:is(:hover,:focus-within) .qnp-delete,.qnp-tab [aria-selected=true]+.qnp-delete{opacity:1;pointer-events:auto}
+.qnp-tabs:not([data-compact]) .qnp-tab:hover [role=tab]{padding-inline-end:28px}
+.qnp-tabs:not([data-compact]) .qnp-tab:hover .qnp-delete,.qnp-tab[data-active] .qnp-delete{opacity:1;pointer-events:auto}
 .qnp-tabs button.qnp-delete:hover:enabled{background:var(--qr-hairline);color:var(--qr-ink)}
+.qnp-tabs[data-compact] .qnp-tab:not([data-active]){flex:0 1 52px;min-width:32px}
+.qnp-tabs[data-compact] .qnp-tab:not([data-active]) [role=tab]{justify-content:center;padding-inline:5px}
+.qnp-tabs[data-compact] .qnp-tab:not([data-active]) [role=tab] span{display:none}
+.qnp-tabs[data-compact] .qnp-tab[data-active]{flex:none;width:max(64px,var(--active-width,160px));min-width:64px}
+.qnp-tabs[data-compact] small{font-size:13px;font-weight:540}
 .qnp-tools button.qnp-restore{color:var(--qr-info)}
-@media (hover:none){.qnp-tabs .qnp-delete{opacity:1;pointer-events:auto}}
-
-@container note-pages (min-width:600px){
-  .qnp-tabs{scroll-padding-inline-start:90px}
-  .qnp-tabs #qnp-tab-main{position:sticky;left:0;z-index:1;box-shadow:0 0 0 3px var(--qr-surface)}
-  .qnp-tabs #qnp-tab-main[aria-selected=false]{background:var(--qr-surface)}
+.qnp-tabs{scroll-padding-inline-start:90px}
+.qnp-tabs #qnp-tab-main{position:sticky;left:0;z-index:1;box-shadow:0 0 0 3px var(--qr-surface)}
+.qnp-tabs #qnp-tab-main:not(:hover){background:var(--qr-surface)}
+@container note-pages (width < 480px){
+  .qnp-tabs{scroll-padding-inline-start:64px}
+  .qnp-tabs #qnp-tab-main svg{display:none}
+  .qnp-rail .qnp-tools{padding-left:3px;gap:0}
+  .qnp-rail .qnp-tools button{min-width:28px}
+  .qnp-tabs[data-compact] .qnp-tab[data-active]{max-width:36cqw}
 }
 .qds-work .qnp-summary{font:400 14px/1.5 var(--font-sans);white-space:normal;text-align:start}
 .qds-work .qnp-original summary{display:flex;align-items:center;padding:4px 0 7px;gap:4px;cursor:pointer;list-style:none;color:var(--qr-note);font-size:12px}

@@ -1,3 +1,4 @@
+import {PaperContents} from './PaperContents';
 import {TaskEntry} from '../../../src/components/projects/TaskEntry';
 import {useState} from 'react';
 import {fromNote} from '../ProgressDestination';
@@ -35,12 +36,13 @@ export function WorkDialogs({dialog,organize,track,receipt,openTask,n,close,open
    <SourceList ids={links}/>
    {!!links.length&&<p className="helper">资料由 Agent 提供。{links.some(l=>l.checkedAt)?`客户端另读取了 ${links.filter(l=>l.checkedAt).length} 个原页。`:'客户端尚未独立复核原页。'}点击来源可核对上下文。</p>}
  </Modal>;
- if(dialog==='toc')return <Modal title="文档目录" onClose={close}><div className="tree">
-   <button onClick={()=>{close();go('title')}}><b>{n.paper.title||'无标题笔记'}</b></button>
-   {n.paper.blocks.filter(b=>b.type==='h').map(b=><button key={b.id} style={{paddingLeft:(b.level||2)*12}} onClick={()=>{close();go(b.id)}}>
-    <small>H{b.level}</small>{b.text||'未命名小节'}</button>)}
-   {!n.paper.blocks.some(b=>b.type==='h')&&<p className="helper">将段落设为 H1 至 H6 标题，就能从这里跳转。</p>}
- </div></Modal>;
+ if(dialog==='toc'){
+   const sections=n.paper.blocks.filter(b=>b.type==='h');
+   return <Modal title="文档目录" onClose={close}><div>
+     <PaperContents headers={sections} title={n.paper.title||'无标题笔记'} go={id=>{close();go(id)}}/>
+     {!sections.length&&<p className="helper">将段落设为 H1 至 H6 标题，就能从这里跳转。</p>}
+   </div></Modal>;
+ }
  if(dialog==='tasks'){
    const focus=receipt?n.info.deliveries?.[receipt]?.updates:undefined;
    const slots=n.occurrences.filter(o=>focus?focus.some(x=>x.schedule?.key===o.slot.key&&x.task===o.task&&x.schedule.projectId===o.slot.projectId):fromNote(o,n.id));

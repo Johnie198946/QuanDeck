@@ -2,7 +2,7 @@ import type {PageSeed} from './notePages';
 
 // This convention belongs inside the existing answer field. It must not
 // replace a structured provider envelope or the author's explicit format.
-export const slideOutlineGuide='逐页写大纲，每页从独立一行「## P01 短标题」开始，按原页序连续编号，标题不超过 18 字。每页分段写「结论：一句可上屏的判断」、2 至 3 行「- 短要点」、「画面：表达关系和具体标签」、「素材：依据、出处或待核实项」。封面和结束页按内容精简。每页单列，不合写 P1–P3，不把来源页码当成新页，不用表格或代码围栏包大纲。各段之间留一空行，共用素材写回各自页面。没有依据就标待补，不编造数字。';
+export const slideOutlineGuide='逐页写大纲，每页从独立一行「## P01 短标题」开始，按页序连续编号，标题不超过 18 字。更新整份大纲时只给一份合并后的新稿，沿用未变的标题和手改内容，增删后从 P01 重新连号。每页分段写「结论：一句可上屏的判断」、2 至 3 行「- 短要点」、「画面：表达关系和具体标签」、「素材：依据、出处或待核实项」。封面和结束页按内容精简。每页单列，不合写 P1–P3，不把来源页码当成新页，不用表格或代码围栏包大纲。各段之间留一空行，共用素材写回各自页面。没有依据就标待补，不编造数字。';
 export const slideTaskGuide='仅当用户本轮要制作整份 PPT、幻灯片或演示文稿，或索要其逐页纲要时，在交付正文中采用以下格式。指定格式、只改某页、单图、分析现有文件时遵从原要求。'+slideOutlineGuide;
 
 export type NumberedPage=PageSeed&{number:number};

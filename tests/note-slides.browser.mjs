@@ -137,9 +137,9 @@ try{
       await page.getByRole('tab',{name:/第 2 页 · 讲师示范/}).click();
       const source=button('预览附件：讲解稿',page.locator('.qnp-page-info'));
       await button('管理页面').click();
-      await button('前移 讲师示范').click();
+      await page.getByRole('dialog',{name:'管理页面'}).getByRole('button',{name:/讲师示范/}).press('Alt+ArrowUp');
       await page.getByRole('tab',{name:/第 1 页 · 讲师示范/}).waitFor({state:'attached'});
-      await button('完成',page.getByRole('dialog')).click();
+      await button('关闭管理页面',page.getByRole('dialog')).click();
       await source.click();
       await modal.getByRole('img',{name:'第 2 页简化预览'}).waitFor();
       await page.keyboard.press('Escape');
