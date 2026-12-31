@@ -12,8 +12,12 @@ export type PageTarget={id:string;version:number;number:number};
 export type PageOrigin={turnId:string}|{receiptId:string;projectId:string;taskId:string};
 export type NotePage={
   id:string;version:number;title:string;body:string;updatedAt:string;
-  /** Original outline position. Inserting or removing a page never retargets a reply. */
+  /** Position in the latest outline. Inserting or moving a page never retargets a reply. */
   outlineNumber?:number;
+  /** Protect deliberate inserts and edits when another outline arrives. */
+  authored?:'outline'|'edit'|'insert';
+  /** Last matching title when the author renamed the page or the outline left it out. */
+  outlineTitle?:string;
   /** The last local diagram accepted on this page. Imported artwork stays independent. */
   diagram?:string;
   hidden?:true;graphics?:string[];from?:PageOrigin;
@@ -22,6 +26,10 @@ export type NotePage={
 export type PageGraphic={id:string;name:string;source:string};
 export type PageBook={
   version:number;items:NotePage[];graphics?:PageGraphic[];mainGraphics?:string[];
+  /** null identifies a manually filed outline, absent on older notes. */
+  outline?:PageOrigin|null;
+  /** One undo step, never a second set of tabs or an editable manuscript. */
+  previousOutline?:{items:NotePage[];outline?:PageOrigin|null};
 };
 export type PageSeed={title:string;body:string};
 export const notePages=(note:KnowledgeNote)=>note.pageBook?.items.filter(p=>!p.hidden)??[];

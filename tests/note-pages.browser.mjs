@@ -180,17 +180,20 @@ for(const work of [true,false]){
       await tab(/第 2 页 · 材料/).press('ArrowRight');
       await page.waitForFunction(()=>document.querySelector('textarea[aria-label="子页正文"]')?.value.includes('第三页手写'));
       await button('管理页面').click();
-      await button('前移 讲师排班').click();
+      const row=page.getByRole('dialog',{name:'管理页面'}).getByRole('button',{name:/讲师排班/});
+      await row.press('Alt+ArrowUp');
       await tab(/第 2 页 · 讲师/).waitFor({state:'attached'});
-      await button('完成',page.getByRole('dialog')).click();
+      await button('关闭管理页面',page.getByRole('dialog')).click();
       await page.setViewportSize({width:390,height:844});
       await capture('mobile');
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
       const manager=page.getByRole('dialog',{name:'管理页面'});
       await button('管理页面').click();
-      await button('删除 来访者画像',manager).click();
-      await button('删除 材料与体验',manager).click();
-      await button('删除 讲师排班',manager).click();
+      for(const title of ['来访者画像','材料与体验','讲师排班']){
+        const item=manager.locator('[data-page]').filter({hasText:title});
+        await item.press('Delete');
+        await item.waitFor({state:'detached'});
+      }
       await manager.waitFor({state:'hidden'});
       await rail.waitFor({state:'detached'});
       assert.equal((await note()).pageBook.items.filter(p=>p.hidden).length,3);

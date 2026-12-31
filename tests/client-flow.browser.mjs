@@ -69,7 +69,7 @@ async function checkContents(page,visible) {
         }
         const top = rect.call(box).top+110;
         const expected = fraction===1 ? headings.length-1 : headings.findLastIndex(h=>rect.call(h).top<top);
-        samples.push({expected,active:buttons.findIndex(b=>b.classList.contains('reading')),reads:peak,scrolls});
+        samples.push({expected,active:buttons.findIndex(b=>b.getAttribute('aria-current')==='location'),reads:peak,scrolls});
       }
     } finally {
       box.removeEventListener('scroll',reset,true);

@@ -26,7 +26,7 @@ html[data-workbench=desktop] dialog:is(
   .qd-confirm-dialog:not(.qr-outcome-modal),.qd-archived-projects,.qd-task-attachments-dialog,
   .qd-input-reader,.qd-output-dialog,.qd-handoff-dialog:not(.qd-note-send),.qd-delivery-change-dialog,
   .qd-outline-editor,.qd-conclusion-reader,.qd-method-dialog,.qd-logic-picker,
-  .qnf-dialog,.qn-idea-dialog,.qd-daily-sheet,.qd-schedule-dialog,.qd-connection-dialog,.qd-project-dialog
+  .qnp-dialog:not(.qnp-drawer),.qnf-dialog,.qn-idea-dialog,.qd-daily-sheet,.qd-schedule-dialog,.qd-connection-dialog,.qd-project-dialog
 ) {
   max-inline-size:calc(100vw - 32px);
   max-block-size:calc(100dvh - 32px);
@@ -40,7 +40,7 @@ html[data-workbench=desktop] dialog:is(
 html[data-workbench=desktop] dialog:where(.qd-confirm-dialog,.qd-archived-projects,.qd-task-attachments-dialog,
   .qd-input-reader,.qd-output-dialog,.qd-handoff-dialog,.qd-delivery-change-dialog,
   .qd-outline-editor,.qd-conclusion-reader,.qd-method-dialog,.qd-logic-picker,
-  .qnf-dialog,.qn-idea-dialog,.qd-daily-sheet,.qd-schedule-dialog,.qd-connection-dialog,.qd-project-dialog,
+  .qnp-dialog:not(.qnp-drawer),.qnf-dialog,.qn-idea-dialog,.qd-daily-sheet,.qd-schedule-dialog,.qd-connection-dialog,.qd-project-dialog,
   .qd-direction-drawer,.qd-inline-attachment-dialog,.qd-published-reader,.qd-resource-dialog)::backdrop {
   background:rgb(0 0 0 / 48%);
 }

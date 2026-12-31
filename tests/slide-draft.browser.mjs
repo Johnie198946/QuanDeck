@@ -88,6 +88,24 @@ for(const mode of ['note','work','legacy','task']){
         await tab(/第 2 页 · 两种/).click();
         await button('原结果').waitFor();
         await shot('public-receipt');
+        await tab('主笔记').click();
+        await button('安排工作').click();
+        await dialog.getByLabel('希望交付什么？').fill('把开放日 PPT 调整成两页，请更新逐页大纲。');
+        await dialog.getByLabel('执行方式').selectOption('antigravity');
+        await button('发送任务',dialog).click();
+        await page.waitForFunction(()=>window.noteDispatchCalls.length===2);
+        const revised=deck.split('## P03')[0].trim().replace('亲手做一张木凳','本周体验木作');
+        await page.evaluate(answer=>window.completePart(1,answer),revised);
+        await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].pageBook?.items.length===2,key);
+        const next=await saved();
+        assert.equal(next.pageBook.items[0].id,note.pageBook.items[0].id);
+        assert.match(next.pageBook.items[0].body,/本周体验木作/);
+        assert.equal(next.pageBook.previousOutline.items.length,3);
+        assert.notEqual(next.pageBook.items[0].from.receiptId,note.pageBook.items[0].from.receiptId);
+        assert.equal(next.body,body);
+        await page.reload();await open();
+        await rail.waitFor();
+        assert.equal((await saved()).pageBook.items.length,2);
       }else if(mode==='legacy'){
         await tab(/第 14 页 · 总结/).waitFor({state:'attached'});
         assert.equal((await saved()).pageBook.items[5].id,'old6');

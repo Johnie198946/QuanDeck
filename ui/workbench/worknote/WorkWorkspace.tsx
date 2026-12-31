@@ -145,7 +145,8 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
        if(!effectsReduced())field.animate([{outline:'2px solid currentColor',outlineOffset:'3px'},{outline:'2px solid transparent',outlineOffset:'3px'}],{duration:700});
        return;
      }
-     el.scrollIntoView({behavior:effectsReduced()?'instant':'smooth',block:id==='pending'?'start':'center'});
+     // Land headings inside the same top band the contents tracker reads.
+     el.scrollIntoView({behavior:effectsReduced()?'instant':'smooth',block:id==='pending'||el.matches('[data-type=h]')?'start':'center'});
      if(!effectsReduced())el.animate([{backgroundColor:'var(--qd-violet-soft)'},{backgroundColor:'transparent'}],{duration:850});
    });
  };

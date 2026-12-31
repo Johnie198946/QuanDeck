@@ -378,14 +378,18 @@ function validPageBook(book:PageBook){
   const graphics=new Set(book.graphics?.map(g=>g.id));
   const pins=(ids?:string[])=>ids===undefined||Array.isArray(ids)&&
     ids.every(key=>graphics.has(key))&&new Set(ids).size===ids.length;
-  return graphics.size===(book.graphics?.length??0)&&pins(book.mainGraphics)&&book.items.every(p=>
+  const origin=(from:PageBook['outline'])=>from===undefined||from===null||typeof from==='object'&&
+    ('turnId' in from?id(from.turnId):[from.receiptId,from.projectId,from.taskId].every(id));
+  const validItems=(items:PageBook['items'])=>Array.isArray(items)&&items.every(p=>
     p&&id(p.id)&&version(p.version)&&id(p.title)&&typeof p.body==='string'&&id(p.updatedAt)&&
     (p.hidden===undefined||p.hidden===true)&&pins(p.graphics)&&
     (p.diagram===undefined||p.graphics?.includes(p.diagram))&&(p.outlineNumber===undefined||version(p.outlineNumber))&&
     (p.slide===undefined||p.slide&&version(p.slide.number)&&id(p.slide.fileId)&&id(p.slide.version))&&
-    (p.from===undefined||p.from&&typeof p.from==='object'&&('turnId' in p.from?id(p.from.turnId):
-      [p.from.receiptId,p.from.projectId,p.from.taskId].every(id))))&&
-    new Set(book.items.map(p=>p.id)).size===book.items.length;
+    (p.authored===undefined||['edit','insert','outline'].includes(p.authored))&&
+    (p.outlineTitle===undefined||id(p.outlineTitle))&&p.from!==null&&origin(p.from))&&
+    new Set(items.map(p=>p.id)).size===items.length;
+  return graphics.size===(book.graphics?.length??0)&&pins(book.mainGraphics)&&validItems(book.items)&&origin(book.outline)&&
+    (book.previousOutline===undefined||!!book.previousOutline&&validItems(book.previousOutline.items)&&origin(book.previousOutline.outline));
 }
 
 function isAgentGraph(graph: AgentKnowledgeGraph) {

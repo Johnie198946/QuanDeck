@@ -3,14 +3,16 @@ import type {KnowledgeNote} from './knowledgeNotes';
 import {mutateKnowledge,readKnowledge} from './knowledgeStore';
 import {scopeKey} from './workNote';
 import {notePages,type NotePage,type PageBook,type PageGraphic,type PageOrigin,type PageSeed} from './notePages';
+import {reviseOutline,type OutlineEdit} from './outlineRevision';
 import {pageGraphic} from './pageGraphics';
 
 type PageEdit=
   |{kind:'create';entries:(PageSeed&Pick<NotePage,'id'|'slide'>)[];from?:PageOrigin;after?:string}
-  |{kind:'outline';entries:(PageSeed&{id:string;outlineNumber:number})[];from:PageOrigin}
+  |OutlineEdit
+  |{kind:'undoOutline'}
   |{kind:'edit';id:string;value:PageSeed;from?:PageOrigin}
   |{kind:'hide'|'restore';id:string}
-  |{kind:'move';id:string;by:-1|1}
+  |{kind:'move';id:string;by:number}
   |{kind:'collect';graphics:PageGraphic[]}
   |{kind:'pin';id?:string;graphic:PageGraphic;diagram?:boolean}
   |{kind:'unpin';id?:string;graphicId:string}
@@ -46,20 +48,28 @@ export function pageBookEdit(note:KnowledgeNote,source:KnowledgeNote,op:PageEdit
   // A change in a different page does not discard an unrelated typing draft.
   if((!current||op.kind!=='edit')&&before.version!==(source.pageBook?.version??0))throw Error(conflict);
   const book={...before,items:[...before.items]};
+  // Undo is valid only for the exact book that the outline transaction wrote.
+  // The first subsequent edit ends that step. No stale undo can erase typing.
+  delete book.previousOutline;
   if(op.kind==='outline'){
-    // Reconcile a complete series in one revision. Never drop a page or
-    // assign a new identity to one that already has replies or artwork.
-    const kept=new Map(before.items.map(p=>[p.id,p]));
     const ids=new Set(op.entries.map(p=>p.id));
-    if(!op.entries.length||op.entries.length!==ids.size||before.items.some(p=>!ids.has(p.id)||p.slide))throw Error(conflict);
-    book.items=op.entries.map((entry,i)=>{
+    if(before.version!==op.version||!op.entries.length||op.entries.length!==ids.size||
+      !op.from&&note.revision!==source.revision)throw Error(conflict);
+    op.entries.forEach((entry,i)=>{
       validate(entry);
       if(!entry.id||entry.outlineNumber!==i+1)throw Error(conflict);
-      const old=kept.get(entry.id);
-      if(old?.title===entry.title&&old.body===entry.body)return {...old,outlineNumber:i+1,from:op.from};
-      if(old?.hidden||old?.graphics?.length)throw Error(conflict);
-      return {...entry,version:(old?.version??0)+1,updatedAt:at,from:op.from};
     });
+    return reviseOutline(before,op,at);
+  }else if(op.kind==='undoOutline'){
+    const prior=before.previousOutline;
+    if(!prior)throw Error(conflict);
+    const versions=new Map(before.items.map(p=>[p.id,p.version]));
+    // Bumping versions invalidates replies to the replaced text. Preserve
+    // authorship explicitly so that undo itself never looks like manual typing.
+    book.items=prior.items.map(p=>({...p,authored:p.authored??(p.version===1?'outline':'edit'),
+      updatedAt:at,version:1+Math.max(p.version,versions.get(p.id)??0)}));
+    if(prior.outline===undefined)delete book.outline;
+    else book.outline=prior.outline;
   }else if(op.kind==='create'){
     const ids=new Set(book.items.map(p=>p.id));
     if(!op.entries.length)throw Error('请至少选择一页。');
@@ -70,13 +80,17 @@ export function pageBookEdit(note:KnowledgeNote,source:KnowledgeNote,op:PageEdit
       validate(entry);
       if(!entry.id||ids.has(entry.id))throw Error('这一页已存在。');
       ids.add(entry.id);
-      book.items.splice(atIndex++,0,{...entry,title:entry.title.trim(),version:1,updatedAt:at,...op.from&&{from:op.from}});
+      book.items.splice(atIndex++,0,{...entry,title:entry.title.trim(),version:1,updatedAt:at,
+        ...op.from?{from:op.from}:op.entries.length===1?{authored:'insert' as const}:{}});
     }
   }else if(op.kind==='move'){
     const pages=notePages(note);
-    const a=book.items.indexOf(current!),b=book.items.indexOf(pages[pages.indexOf(current!)+op.by]);
-    if(a<0||b<0)return before;
-    [book.items[a],book.items[b]]=[book.items[b],book.items[a]];
+    const start=pages.indexOf(current!),end=start+op.by;
+    if(!op.by||!Number.isInteger(end)||start<0||end<0||end>=pages.length)return before;
+    pages.splice(end,0,...pages.splice(start,1));
+    // One atomic drop. Retain deleted slots and all original page identities.
+    let visible=0;
+    book.items=book.items.map(p=>p.hidden?p:pages[visible++]);
   }else if(op.kind==='collect'){
     if(!collect(book,op.graphics))return before;
   }else if(op.kind==='forget'){
@@ -88,7 +102,9 @@ export function pageBookEdit(note:KnowledgeNote,source:KnowledgeNote,op:PageEdit
     if(op.kind==='edit'){
       validate(op.value);
       if(current?.title===op.value.title&&current.body===op.value.body)return before;
-      Object.assign(next!,{title:op.value.title,body:op.value.body,...!current?.slide&&!current?.outlineNumber&&op.from&&{from:op.from}});
+      if(current?.outlineNumber&&current.title!==op.value.title)next!.outlineTitle??=current.title;
+      next!.authored=current?.authored==='insert'?'insert':'edit';
+      Object.assign(next!,{title:op.value.title,body:op.value.body,...!current?.slide&&!current?.outlineNumber&&!current?.outlineTitle&&op.from&&{from:op.from}});
     }else if(op.kind==='hide'||op.kind==='restore'){
       if(op.kind==='restore')delete next!.hidden;
       else next!.hidden=true;

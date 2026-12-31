@@ -3,6 +3,8 @@ import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import {documentKey,noteResultFiles} from '../../../src/data/projections/noteResultFiles';
 import {InlineAttachmentPreview} from '../../../src/components/runtime/AttachmentPreview';
 import {useSidebar} from './StudioInspector';
+import {useReducedEffects} from '../../../src/components/ui/useReducedEffects';
+import {revealSurface} from '../../../src/components/ui/surfaceMotion';
 import {Icon} from '../../../src/components/ui/Icon';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {sessionDraftWriter,sessionValues} from '../../../src/integration/protectedStorage';
@@ -28,9 +30,9 @@ export function PageTools({tabs=false}:{tabs?:boolean}){
     <button type="button" aria-label="新建子页" disabled={book.busy} title={initial?'按大纲或标题建页':book.page?'在本页后插入一页':'在末尾加一页'} aria-haspopup={initial?'dialog':undefined}
       onClick={()=>initial?void book.flush().then(()=>book.open({kind:'add'}),book.fail):void book.changePage('insert')}><Icon name="plus" size={15}/>{!tabs&&!only&&<span>子页</span>}</button>
     {!initial&&<button type="button" title="跳转、排序与恢复页面" aria-label="管理页面" aria-haspopup="dialog"
-      onClick={()=>book.open({kind:'manage'})}><Icon name="list-bullets" size={16}/></button>}
+      onClick={()=>void book.flush().then(()=>book.open({kind:'manage'}),book.fail)}><Icon name="list-bullets" size={16}/></button>}
     <button type="button" aria-label="SVG 素材库" title="SVG 素材库" aria-haspopup="dialog"
-      onClick={()=>void book.flush().then(()=>book.open({kind:'graphics'}),book.fail)}><Icon name="picture" size={15}/>SVG<span> 素材</span></button>
+      onClick={()=>void book.flush().then(()=>book.open({kind:'graphics'}),book.fail)}><Icon name="picture" size={16}/><span>SVG 素材</span></button>
   </div>;
 }
 
@@ -38,15 +40,32 @@ function PageTabs({book}:{book:PageControls}){
   const rail=useRef<HTMLElement>(null);
   const {page,pages,index}=book;
   useLayoutEffect(()=>{
-    rail.current?.querySelector<HTMLElement>('[aria-selected=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
     const el=rail.current;
     if(!el)return;
-    const observer=new ResizeObserver(()=>el.querySelector<HTMLElement>('[aria-selected=true]')?.scrollIntoView({block:'nearest',inline:'nearest'}));
+    const active=el.querySelector<HTMLElement>('[aria-selected=true]');
+    if(!active)return;
+    const fit=()=>{
+      if(!el.clientWidth)return;
+      // Keep short decks legible. On longer ones collapse only the other
+      // titles, never the current number or the way back to the main note.
+      el.toggleAttribute('data-compact',el.clientWidth < 96+pages.length*119);
+      const remaining=el.clientWidth-(el.firstElementChild?.clientWidth??0)-pages.length*3;
+      const room=remaining-(pages.length-1)*32;
+      el.style.setProperty('--active-width',Math.min(192,room>=112?room:Math.min(158,remaining+pages.length*3))+'px');
+      if(!page)el.scrollLeft=0;
+      else active.scrollIntoView({block:'nearest',inline:'nearest'});
+      const box=active.getBoundingClientRect();
+      el.style.setProperty('--mark-left',(box.left-el.getBoundingClientRect().left+el.scrollLeft)+'px');
+      el.style.setProperty('--mark-width',box.width+'px');
+    };
+    fit();
+    const observer=new ResizeObserver(fit);
     observer.observe(el);
+    observer.observe(active);
     return ()=>observer.disconnect();
   },[page?.id,index,pages.length]);
   return <div className="qnp-rail">
-    <nav className="qnp-tabs" ref={rail} role="tablist" aria-label="笔记分页"
+    <nav className="qnp-tabs" ref={rail} data-segment-motion="off" role="tablist" aria-label="笔记分页"
       onWheel={e=>{
         const el=e.currentTarget;
         if(!e.deltaX&&el.scrollWidth>el.clientWidth)el.scrollLeft+=e.deltaY;
@@ -61,11 +80,11 @@ function PageTabs({book}:{book:PageControls}){
       }}>
       <button type="button" role="tab" id="qnp-tab-main" aria-selected={!page} tabIndex={page?-1:0} aria-controls="qnp-main"
         onClick={()=>void book.jump()}><Icon name="document" size={14}/>主笔记</button>
-      {pages.map((p,i)=><div role="presentation" className="qnp-tab" key={p.id}>
+      {pages.map((p,i)=><div role="presentation" className="qnp-tab" data-active={i===index||undefined} key={p.id}>
         <button type="button" role="tab" id={'qnp-tab-'+p.id} tabIndex={index===i?0:-1}
         aria-selected={index===i} aria-controls={index===i?'qnp-current':undefined} aria-label={pageLabel(i+1)+' · '+p.title}
         title={p.title} onClick={()=>void book.jump(p.id)}>
-        <small>{String(i+1).padStart(2,'0')}</small><span>{p.title}</span>
+        <small>{String(i+1).padStart(2,'0')}</small><span>{p.title.split(/[：｜]|\s[|—]\s/u,1)[0]||p.title}</span>
         </button>
         <button type="button" tabIndex={-1} className="qnp-delete" aria-label={'删除'+pageLabel(i+1)} title="删除此页，可撤销" disabled={book.busy}
           onClick={()=>void book.changePage('delete',p.id)}><Icon name="close" size={13}/></button>
@@ -115,7 +134,7 @@ function PageWriter({book,page}:{book:PageControls;page:NotePage}){
   const writing=useRef(false),conflict=useRef(!!problem),timer=useRef<number>(undefined);
   const chain=useRef(Promise.resolve());
   const [images]=useState(()=>new Map<string,File>());
-  const title=useRef<HTMLInputElement>(null);
+  const title=useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(()=>{
     if(book.nameNext.current!==page.id)return;
     book.nameNext.current=undefined;
@@ -182,6 +201,7 @@ function PageWriter({book,page}:{book:PageControls;page:NotePage}){
   return <section className="qnp-page qds-writing" id="qnp-current" role={book.pages.length>1?'tabpanel':'region'}
     aria-label={book.pages.length===1?page.title:undefined} aria-labelledby={book.pages.length>1?'qnp-tab-'+page.id:undefined}
     onKeyDown={e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='s'){e.preventDefault();void flush().catch(()=>{})}}}>
+    <div className="qnp-sheet">
     <div className="qnp-page-info">
       {book.pages.length===1?<button type="button" className="qnp-back" onClick={()=>void book.jump(undefined,true)}>
         <Icon name="chevron-left" size={14}/>返回主笔记</button>:<span>{pageLabel(book.index+1)} / 共 {book.pages.length} 页</span>}
@@ -194,20 +214,36 @@ function PageWriter({book,page}:{book:PageControls;page:NotePage}){
     </div>
     {problem&&<div className="qnp-issue" role="alert">{problem}
       <button type="button" onClick={()=>install(book.note)}>读取已保存的版本</button></div>}
-    <input aria-label="子页标题" className="qnp-title" ref={title} value={value.title} maxLength={180}
-      onChange={e=>edit({title:e.target.value})} onKeyDown={e=>{
-        if(e.key==='Enter'&&!e.nativeEvent.isComposing)document.querySelector<HTMLTextAreaElement>('.qnp-page textarea')?.focus();
+    <textarea rows={1} aria-label="子页标题" className="qnp-title" ref={title} value={value.title} maxLength={180}
+      onChange={e=>edit({title:e.target.value.replace(/[\r\n]+/g,' ')})} onKeyDown={e=>{
+        if(e.key==='Enter'&&!e.nativeEvent.isComposing){
+          e.preventDefault();
+          document.querySelector<HTMLTextAreaElement>('.qnp-page .qdh-edit-body textarea')?.focus();
+        }
       }}/>
-    <BodyEditor body={value.body} change={body=>edit({body})} page={page.outlineNumber||page.slide?'slide':true} note={book.note}
+    <BodyEditor body={value.body} change={body=>edit({body})} page={page.outlineNumber||page.outlineTitle||page.slide?'slide':true} note={book.note}
       images={images} append={false} disabled={book.busy} travel={false}/>
     <PagePictures book={book}/>
+    </div>
   </section>;
 }
 
 export function PageSurface({children,inactive}:{children:ReactNode;inactive?:boolean}){
   const book=usePageBook();
+  const stack=useRef<HTMLDivElement>(null);
+  const previous=useRef({id:book?.page?.id,index:book?.index??-1});
+  const reduced=useReducedEffects();
+  const id=book?.page?.id,index=book?.index??-1;
+  useLayoutEffect(()=>{
+    const from=previous.current;
+    previous.current={id,index};
+    if(reduced||from.id===id)return;
+    const surface=stack.current?.querySelector<HTMLElement>(id?'.qnp-sheet':'.qnp-main');
+    const animation=surface&&revealSurface(surface,id?'step':'page',index-from.index);
+    return ()=>animation?.cancel();
+  },[id,index,reduced]);
   if(inactive||!book?.enabled||!book.pages.length&&!book.note.pageBook?.mainGraphics?.length)return <>{children}</>;
-  return <div className="qnp-stack">
+  return <div className="qnp-stack" ref={stack}>
     {book.pages.length>1&&<PageTabs book={book}/>}
     <div id="qnp-main" className="qnp-main" role={book.pages.length>1?'tabpanel':undefined} aria-labelledby={book.pages.length>1?'qnp-tab-main':undefined}
       hidden={!!book.page}>
