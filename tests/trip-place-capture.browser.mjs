@@ -607,6 +607,19 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
     assert.equal(await cardFor('青花寺').locator('canvas').count(),0);
     assert.equal(await cardFor('青花寺').getAttribute('data-matching'),null);
     const canvas=form.locator('.qd-agent-halo').first();
+    // Check actual paint order where the adjacent halo extends into the
+    // manual card. Temporarily include the canvas in hit testing only.
+    const manualInFront=()=>canvas.evaluate(el=>{
+      const card=el.closest('article').previousElementSibling;
+      const {left,width,bottom}=card.getBoundingClientRect();
+      const pointer=el.style.pointerEvents;
+      try{
+        el.style.pointerEvents='auto';
+        return el.getBoundingClientRect().top<bottom-1&&
+          card.contains(document.elementFromPoint(left+width/2,bottom-1));
+      }finally{el.style.pointerEvents=pointer}
+    });
+    assert.equal(await manualInFront(),true);
     const frame=await canvas.evaluate(c=>c.toDataURL());
     assert.ok(frame.length>3000);
     await snap('post-matching');
@@ -619,6 +632,7 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
     await page.evaluate(()=>window.completeMatch());
     await form.getByText('撤销配图').waitFor();
     await form.locator('.qd-agent-halo[data-fading]').first().waitFor();
+    assert.equal(await manualInFront(),true);
     await canvas.waitFor({state:'detached'});
     await page.emulateMedia({reducedMotion:'reduce'});
     assert.equal((await readNote()).studio.photoMatching.at(-1).status,'ready');

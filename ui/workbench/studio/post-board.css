@@ -11,9 +11,11 @@
 .qds-match-button:is(:hover,:focus-visible) [role=tooltip]{visibility:visible}
 .qds-post-status,.qds-post-filters,.qds-post-board small{color:var(--qr-muted);font-size:12px}
 .qds-post-status:empty{display:none}
-.qds-post-entries{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:10px 1px 5px}
+.qds-post-entries{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:10px 1px 5px;isolation:isolate}
 .qds-post-entries>article{position:relative;min-width:0;display:grid;gap:6px;border:1px solid var(--qr-line);padding:12px 13px;border-radius:14px;background:var(--qr-surface);overflow-wrap:anywhere}
 .qds-post-entries>article[data-matching]{border-color:color-mix(in srgb,var(--qd-violet-light) 55%,var(--qr-line))}
+/* Keep a neighbour's 16px halo behind idle cards across the 12px gap, including during fade-out. */
+.qds-post-entries>article:not(:has(>.qd-agent-halo)){z-index:2}
 .qd-agent-halo{display:block;position:absolute;inset:-16px;width:calc(100% + 32px);height:calc(100% + 32px);pointer-events:none;z-index:1;filter:saturate(1.65)}
 .qds-post-row{justify-content:space-between}
 .qds-post-row label{align-items:flex-start;min-width:0;cursor:pointer;gap:9px;--selection-ring:var(--qr-muted)}
