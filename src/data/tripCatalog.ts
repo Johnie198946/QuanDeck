@@ -1,3 +1,4 @@
+import {pinnedAlias} from '../../desktop/app/travel-place-names.mjs';
 import {timeRefs} from '../../desktop/app/travel-timing.mjs';
 import {areaOf,articleAlias as article,freshPlace as fresh,textKey as clean} from '../../desktop/app/travel-query.mjs';
 import {lookupTripPlaces,type AtlasReader,type AtlasReply,type AtlasRow} from './tripAtlas';
@@ -42,6 +43,11 @@ function fromRow(row:AtlasRow){
     place.profile.fit={reason:row.reason};
     place.profile.catalogAt=new Date(row.recorded*1000).toISOString();
     place.sources=[['atlas',row.name,row.source]];
+    if(row.localPicturesOnly){
+      place.profile.localPicturesOnly=true;
+      place.profile.tips=row.tips||'';
+      place.sources.push(['odbl','© OpenStreetMap contributors · ODbL 1.0','https://www.openstreetmap.org/copyright']);
+    }
     if(row.timing){
       place.profile.timing=row.timing;
       timeRefs(row.timing).forEach((ref,i)=>place.sources.push(['time'+i,'时间依据 · '+row.name,ref]));
@@ -76,7 +82,9 @@ function catalogMatch(row:AtlasRow,places:StudioPlace[]){
   const labels=[row.name,row.local].filter(Boolean).map(local);
   const matches=places.filter(p=>{
     const {openSource,lat,lon,personalPin}=p.point;
-    if(personalPin||p.capture?.pin||openSource&&openSource!==row.source)return false;
+    if(personalPin||p.capture?.pin||p.point.placeId)return false;
+    if(openSource&&openSource!==row.source)return !!p.profile.catalogAt&&!p.capture&&
+      pinnedAlias({...p,source:openSource,x:lon??undefined,y:lat??undefined},{...row,x:row.point?.[0],y:row.point?.[1]});
     if(row.point&&lat!=null&&lon!=null&&Math.hypot(lat-row.point[1],lon-row.point[0])>.0005)return false;
     if(row.point&&openSource===row.source)return true;
     return [p.name,p.local].some(name=>name&&labels.includes(local(name)))&&
@@ -87,7 +95,7 @@ function catalogMatch(row:AtlasRow,places:StudioPlace[]){
 
 export type CatalogBatch={
   fresh:StudioPlace[];known:StudioPlace[];nextPage?:number;resumeTarget?:number;
-  city?:string;around?:string;filtered?:boolean;unavailable?:boolean;issue?:AtlasReply['issue'];unrecognized?:boolean;
+  city?:string;around?:string;notice?:string;filtered?:boolean;unavailable?:boolean;issue?:AtlasReply['issue'];unrecognized?:boolean;
 };
 
 export async function searchCatalog(question:string,area:string,places:StudioPlace[],read:AtlasReader|undefined,
@@ -115,7 +123,7 @@ export async function searchCatalog(question:string,area:string,places:StudioPla
       if(old)known.push(old);
       else freshPlaces.push(fromRow(row));
     }
-    batch={fresh:freshPlaces,known,nextPage,city:reply.city,around:reply.around,
+    batch={fresh:freshPlaces,known,nextPage,city:reply.city,around:reply.around,...reply.notice&&{notice:reply.notice},
       filtered:!!(reply.labels?.length||reply.secluded||reply.named)};
     if(nextPage===undefined||freshPlaces.length>=target)break;
     page=nextPage;

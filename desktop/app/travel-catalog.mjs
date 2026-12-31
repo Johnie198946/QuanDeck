@@ -1,5 +1,6 @@
 // A public venue is never a saved StudioTurn. Build a new local response,
 // with the recipient's revision and new IDs, on each read.
+import {nameIdentity,connectionNote} from './travel-place-names.mjs';
 import {readTiming,timeRefs} from './travel-timing.mjs';
 import {publicLink,readTravelReceipt} from './travel-receipt.mjs';
 import {publicName} from './travel-locations.mjs';
@@ -243,7 +244,11 @@ const full=card=>!!(card.photo&&card.fee&&card.hours);
 // immediately repeat an unsuccessful search.
 const currentEnough=card=>card.atlas===1||full(card)||card.recorded>Date.now()/1000-86400;
 function sameVenue(a,b){
-  if(a.atlas===1&&b.atlas===1&&a.source===b.source&&a.point&&b.point)return true;
+  if(a.atlas===1&&b.atlas===1&&a.point&&b.point){
+    if(Math.hypot(a.point[0]-b.point[0],a.point[1]-b.point[1])>.0014)return false;
+    if(a.source===b.source&&a.region===b.region&&nameIdentity(a.name,a.region)===nameIdentity(b.name,b.region)&&
+      (!a.local||!b.local||nameIdentity(a.local,a.region)===nameIdentity(b.local,b.region)))return true;
+  }
   if(a.key!==b.key||fold(a.region)!==fold(b.region))return false;
   const guide=publisherGuide(a);
   return !!guide&&guide.url===publisherGuide(b)?.url||
@@ -253,7 +258,7 @@ function sameVenue(a,b){
 export function alreadySeen(card,seen){
   return seen.some(r=>Array.isArray(r)&&typeof r[0]==='string'&&typeof r[1]==='string'&&
     (matchesCity(card.region,r[1])||fold(r[1])===fold(card.region))&&
-    (fold(card.name)===fold(r[0])||sameVenue(card,{key:card.key,region:card.region,name:r[0],local:typeof r[2]==='string'?r[2]:''})));
+    ([card.name,card.local].some(a=>a&&[r[0],r[2]].some(b=>typeof b==='string'&&b&&nameIdentity(a,card.region)===nameIdentity(b,r[1])))||sameVenue(card,{key:card.key,region:card.region,name:r[0],local:typeof r[2]==='string'?r[2]:''})));
 }
 export function selection(items,topics,limit,seen){
   const groups=topics.map(topic=>{
@@ -293,7 +298,7 @@ export function recalled(input,topics,cards,sourceIds=new Map()){
   for(const [i,card] of cards.entries()){
     const id='venue'+(i+1);
     const refs=[];
-    for(const [ref,title] of [[card.source,card.name],[card.feeSource,'门票 · '+card.name],[card.hoursSource,'开放时间 · '+card.name],
+    for(const [ref,title] of [[card.source,card.name],[card.photoSource,'照片 · '+card.name],[card.feeSource,'门票 · '+card.name],[card.hoursSource,'开放时间 · '+card.name],
       ...timeRefs(card.timing).map(ref=>[ref,'时间依据 · '+card.name]),...(card.refs??[]).map(ref=>[ref,card.name])]){
       if(!ref)continue;
       let s=sources.find(r=>r[2]===ref);
@@ -314,7 +319,14 @@ export function recalled(input,topics,cards,sourceIds=new Map()){
     answer:cards.map(c=>c.name+' · '+c.play).join('\n')});
   for(const [i,profile] of shape.profiles.entries()){
     const card=cards[i];
+    const note=connectionNote(card.name,card.region);
+    if(note){
+      profile.transport=note.text;
+      if(note.access)profile.links.push(note.access);
+      if(note.link)profile.links.push(note.link);
+    }
     if(card.photo)profile.photos=[card.photo];
+    if(card.scene)profile.streetScene=card.scene;
     if(card.timing)profile.timing=card.timing;
     if(!card.open||card.refs?.length)profile.fit={reason:card.reason};
     profile.catalogAt=new Date(card.recorded*1000).toISOString();

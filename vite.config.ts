@@ -32,6 +32,14 @@ export default defineConfig(({ mode }) => {
           return html.replace("<!-- quandeck:launch -->", () => renderToStaticMarkup(createElement(LaunchScreen)));
         },
       },
+      {
+        name: "quandeck-place-labels",
+        generateBundle() {
+          // The main process uses the same public spelling index as the renderer.
+          this.emitFile({type:"asset", fileName:"travel/atlas-subjects.json",
+            source:fs.readFileSync(path.join(projectDir,"src/data/atlasSubjects.json"))});
+        },
+      },
       localPdfAssets(),
       tailwindcss(),
       figmaSiteConfiguration(siteConfiguration),

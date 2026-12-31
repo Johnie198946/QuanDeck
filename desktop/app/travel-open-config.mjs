@@ -26,10 +26,46 @@ export function openPlaceCommand(){
   }catch{return undefined}
 }
 
+// Reviewed public previews ship with the client, independently of
+// the selected immutable snapshot. Require the original ID, local spelling,
+// compatible Wikidata identity and the reviewed location before binding.
+let localCovers;
+function bundled(){
+  if(localCovers)return localCovers;
+  for(const location of ['./dist/travel/open-images/','../../public/travel/open-images/']){
+    const root=new URL(location,import.meta.url);
+    try{
+      const json=new URL('manifest.json',root);
+      if(lstatSync(json).size>64*1024)continue;
+      const covers=JSON.parse(readFileSync(json,'utf8'));
+      return localCovers={root,covers};
+    }catch{/* Some distributions omit the optional previews. */}
+  }
+  return localCovers={covers:{}};
+}
+
+export function reviewedPreview(source,name,xy,entity){
+  const entry=bundled().covers[source];
+  if(!entry?.photo||entry.name!==name||entity&&entry.entity!==entity||
+    Math.hypot(xy[0]-entry.point[0],xy[1]-entry.point[1])>.0004)return;
+  return entry.photo;
+}
+
 // Only the licensed, reviewed version of the exact Commons URL may satisfy
 // a preview. No renderer-supplied filenames, paths, MIME types or bytes.
 export async function openPlacePreview(url,signal){
   if(typeof url!=='string'||!/^https:\/\/(?:thumb|upload)\.wikimedia\.org\/wikipedia\/commons\//.test(url))return;
+  const local=bundled();
+  const cover=Object.values(local.covers).find(row=>row.photo?.url===url);
+  if(cover?.photo.credit&&cover.photo.license?.startsWith('https://creativecommons.org/')&&/^[a-f0-9]{64}$/.test(cover.preview)){
+    try{
+      const file=new URL(cover.preview+'.jpg',local.root);
+      if(!lstatSync(file).isFile()||lstatSync(file).size>1024*1024)return;
+      const bytes=await readFile(file,{signal});
+      if(bytes.subarray(0,3).toString('hex')==='ffd8ff'&&createHash('sha256').update(bytes).digest('hex')===cover.preview)
+        return 'data:image/jpeg;base64,'+bytes.toString('base64');
+    }catch{signal?.throwIfAborted()}
+  }
   const config=openPlaceCommand();
   if(!config)return;
   const root=dirname(config.command),manifest=join(root,'covers.json');

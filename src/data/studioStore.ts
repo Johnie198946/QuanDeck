@@ -37,6 +37,7 @@ import {saveOutputFile,removeOutputFile} from './outputFiles';
 import {guidePicture,newOriginal,linkOriginal,matchOriginal,recognitionContext,type TripCapture} from './tripMaterials';
 import {capturePlaces,captureQuery} from './tripCatalog';
 import {lookupTripPlaces} from './tripAtlas';
+import {attachPlacePhotos} from './tripPhotoDelivery';
 import type {OutputAttachment} from './types';
 import {KNOWLEDGE_FILES,updateNote,type KnowledgeLibrary,type KnowledgeNote} from './knowledgeNotes';
 import {projectTripNote} from './projections/projectSpaceCollection';
@@ -1578,6 +1579,18 @@ async function runStudioTurn(note:KnowledgeNote,mode:StudioMode,question:string,
           !s.activePlanId&&!current.projectTripPlan.days.some(d=>d.items.length)||
           s.turns.find(t=>t.id===s.activePlanId)?.planRevision===current.projectTripPlan.revision))installDraft(current,s,turn);
     });
+    if(initial.dialogue&&result.catalog?.providers?.includes('open')){
+      const receipt={noteId:id,requestId,revision:result.revision};
+      // This only collects work already authorized for the saved question.
+      // Keep temporary discovery results in the same in-memory preview.
+      void desktopHost()?.travelPlaces?.({kind:'photos',question:'',...receipt}).then(({additions})=>{
+        if(!additions?.length)return;
+        return mutateStudio(id,library=>{
+          const studio=library.notes.find(n=>n.id===id&&!n.archivedAt)?.studio;
+          if(studio)attachPlacePhotos(studio,receipt,additions);
+        },true);
+      }).catch(()=>{});
+    }
   }catch(ex){
     if(!active)throw ex;
     if(discovery&&!readDiscovery(id)&&stopped())return;

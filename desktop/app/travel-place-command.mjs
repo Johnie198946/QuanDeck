@@ -1,3 +1,4 @@
+import {directLookup} from './travel-name-lookup.mjs';
 import {additionalTopics,additionalPlaceTopics,placeSources,withoutSourceVetoes} from './travel-sources.mjs';
 import {alongRouteIdeas,catalogQuery,interests,publicAreas,queryAreas,routeWaypoints,travelRecordOnly} from './travel-query.mjs';
 
@@ -7,13 +8,14 @@ const {lunar,...activities}=interests;
 const filters=new Map(Object.entries({...activities,shortwalk:'少走路',quiet:'小众'}));
 const vocabulary=[...filters].map(([id,name])=>id+'='+name).join('，');
 
-function permittedAreas(scope){
+function permittedAreas(scope,direct){
   const q=scope?.question;
   const along=alongRouteIdeas(q)&&!scope.more;
   if(typeof q!=='string'||q.length<2||q.length>(along?640:110)||travelRecordOnly(q)||
     /[\r\n@]|https?:|个人资料|密码|验证码|密钥|电话|住址|我家|[0-9]{7}|只记|仅记|不用推荐|无需推荐|不想去|不去|别去|避开|除了|不推荐/iu.test(q)||
     /不要|排除|禁止/iu.test(withoutSourceVetoes(q)))return [];
   if(along&&/[「」“”"‘’]|翻译|改写|引用|复制|提醒|仅本机|护照|订单号|联系人|公司地址|私人/u.test(q))return [];
+  if(direct)return [direct.area];
   const cities=queryAreas(routeWaypoints(q));
   if(cities.length)return cities.length<=(along?8:4)?cities:[];
   // Inherit only a recognised local follow-up. An unknown destination
@@ -40,7 +42,9 @@ function venueMenu(question,city){
 // Build the prompt and validate the reply against the exact same menu.
 // A later turn or a different note cannot reuse or enlarge this authority.
 export function placeCommands(scope){
-  const permitted=permittedAreas(scope);
+  const direct=scope&&!scope.more&&directLookup(scope.question,scope.area);
+  const permitted=permittedAreas(scope,direct);
+  const stops=direct&&direct.area===permitted[0]&&direct.items;
   const japan=permitted.filter(city=>publicAreas(city).some(a=>a.country==='日本'));
   const allowed=placeSources(scope?.question);
   const extra=japan.length>0&&(allowed.open||allowed.google);
@@ -59,6 +63,9 @@ export function placeCommands(scope){
     '标记中不得放原话、私人信息、坐标、网址或检索键。'
   ].filter(Boolean).join('\n');
   function resolve({areas,terms,parallel},part=false){
+    if(stops&&terms==='named'&&!parallel&&!part&&areas===direct.area)
+      return {city:areas,groups:[{city:areas,named:stops.map(p=>p.name),primary:direct.primary,...direct.approximate&&{approximate:true}}]};
+    if(stops)return;
     if(venues&&!part){
       const requested=parallel?terms.split('+'):[terms];
       if(!extra||!venues.length||venues.length!==requested.length||!venues.every(t=>requested.includes(t)))return;
@@ -106,5 +113,9 @@ export function placeCommands(scope){
       ].filter(Boolean).join('\n')};
     }
   }
-  return {guide,resolve,compact,allowedArea:area=>permitted.includes(area),localMenu:japan.length>0,localArea:area=>area!=='日本'&&japan.includes(area)};
+  if(stops){
+    const example='[[qd:places.v1|'+direct.area+'|named]]';
+    compact={example,city:direct.area,venues:true,named:stops.map(p=>p.name),primary:direct.primary,approximate:!!direct.approximate,guide:'本轮可选地区：'+direct.area+'。只查已核对的完整名称及关联点 '+stops.map(p=>p.name).join('、')+'。不同地点分别定位，不互用照片。仅讨论、澄清或记录用 [[qd:answer]]。'};
+  }
+  return {guide:stops?compact.guide+' 使用 '+compact.example+'。':guide,resolve,compact,allowedArea:area=>permitted.includes(area),localMenu:japan.length>0,localArea:area=>area!=='日本'&&japan.includes(area)};
 }

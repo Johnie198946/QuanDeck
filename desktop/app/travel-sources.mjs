@@ -38,8 +38,16 @@ const veto=new RegExp(deny+'(?:'+list+'|'+remote+')','giu');
 const allowedList=new RegExp(include+'('+list+')','giu');
 const trailingList=new RegExp('('+list+')(?:only|就行|即可|就可以)','iu');
 const deniedList=new RegExp(deny+'('+list+')','giu');
-const offline=new RegExp(deny+remote+'|离线查|离线使用|仅离线|offlineonly|nointernet|withoutinternet','iu');
+const offline=new RegExp(deny+remote+'|离线|断网|没有网络|无网络|无网模式|offline|nointernet|withoutinternet','iu');
 const unrecognized=new RegExp(include+'(?:[^，。！？,.;]{1,12}(?:数据源|数据库|来源|官网|网站|平台|mcp|云库)|trip\\.com|携程|百度|高德|大众点评|小红书|[a-z]{3,})','iu');
+
+export function photoPolicy(question){
+  const scope=placeSources(question);
+  const text=typeof question==='string'?question.normalize('NFKC').replace(/\s+/gu,''):'';
+  if(!text||!scope.open||scope.localOnly||!scope.web||scope.explicit||/仅文字|只需文字|只要文字|不用配图|无图模式|不带图|纯文字|no(?:images?|photos?)\b/iu.test(text)||
+    /(?:别|不|无需|禁止|不用|不要|无需再)(?:要|使用|用|再|通过|从|联网|显示|查找|加载|补充|查询|看|查|搜|补|配){0,4}(?:图|照片|实景|外部|街景|wikimedia|commons|wikidata|mapillary|维基)/iu.test(text))return false;
+  return true;
+}
 
 // Ignore only complete source vetoes for the destination menu. A veto of
 // a place, activity or itinerary still closes the entire menu.

@@ -763,6 +763,8 @@ Codex 自行选择模型和推理强度。客户端读取会话回执中的模�
 
 #### 地点库的两个查询入口
 
+`travel-place-names.mjs` 共用地区、别名、关联地点和纠错规则。主进程 `travel-name-lookup.mjs` 查随包公开词表，`travel-place-groups.mjs` 分别执行 Agent 授权和独立搜索。云库只读接口未增加客户端投稿能力。已授权的后台图片工作由 `travel-place-photos.mjs` 管理，`tripPhotoDelivery.ts` 核验结果，街景只在详情里按需加载。参见[同名、别名和关联地点](travel-search.md#同名别名和关联地点)。
+
 [融合检索架构与实测](travel-search.md)说明服务安装、字段边界、权限、乱序、超时和端到端验收。下列两个入口共享地点身份规则。
 
 沿途推荐会保留 Agent 所选地点的编号和顺序。`supplementPlaces` 优先给这些地点留出回执容量，先到的候选继续使用原编号，排序在视图中完成。`tripRouteCards.ts` 只处理绑定当前旅行的已完成回复，按正文首次提及顺序优先展示推荐，补上只在清单里出现的地点，再列其他候选。补卡不修改原回复、来源编号和已接受的日程，也不触发地理编码或检索。

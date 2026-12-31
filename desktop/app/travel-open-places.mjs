@@ -1,3 +1,4 @@
+import {reviewedPreview} from './travel-open-config.mjs';
 import {publicVenuePage,venuePhotoCandidate} from './travel-catalog.mjs';
 import {additionalTopics} from './travel-sources.mjs';
 import {publicAreas} from './travel-query.mjs';
@@ -55,17 +56,27 @@ function card(item,area,recorded){
     t.takeaway==='yes'&&'可外带',t.reservation==='required'&&'需预约'].filter(Boolean);
   const facts=[area+' · '+kind,...details].join(' · ');
   const schedule=text(t.opening_hours,160);
-  const image=item.photo;
+  const image=item.photo??reviewedPreview(source,raw,[lon,lat],t.wikidata);
   const photo=image?.caption===raw&&typeof image.url==='string'&&image.url.startsWith('https://')&&
     (publicVenuePage(image.page)||image.lic&&image.license&&
       /^https:\/\/commons\.wikimedia\.org\/wiki\/File:[^?#]+$/u.test(image.page)&&
       /^https:\/\/creativecommons\.org\//u.test(image.license)&&
       /^https:\/\/(?:thumb|upload)\.wikimedia\.org\/wikipedia\/commons\//u.test(image.url))&&venuePhotoCandidate(image,name);
+  const names=[...new Set(['name','name:ja','name:zh','name:zh-Hans','name:zh-Hant','name:en','name:ja_rm','short_name','official_name','alt_name']
+    .flatMap(k=>text(t[k],160).split(';')).map(v=>text(v)).filter(v=>v&&v.length>=2))].slice(0,12);
+  const entity=/^Q[1-9]\d{0,11}$/.test(t.wikidata)?t.wikidata:undefined;
+  const file=t.wikimedia_commons;
+  const commons=typeof file==='string'&&/^(?:File|Category):[^|[\]{}<>\p{C}?#\\/:]{2,136}$/u.test(file)?file:undefined;
+  const article=/^(?:ja|en|zh):[-\p{L}\p{M}\p{N}＆()（）・' ._,]{2,98}$/u.test(t.wikipedia)?t.wikipedia:undefined;
+  const landmark=!!(t.historic||t.natural||/^(?:museum|attraction|gallery|zoo|aquarium|artwork|viewpoint|theme_park)$/.test(t.tourism)||
+    t.amenity==='place_of_worship'||/^(?:park|garden|hot_spring)$/.test(t.leisure));
+  const storefront=!!t.shop||/^(?:cafe|restaurant|bar|pub|fast_food|ice_cream|biergarten)$/.test(t.amenity);
+  const street=/^[1-9]\d{3,21}$/.test(t.mapillary)?t.mapillary:undefined;
   return {name,local,region:'日本·'+area,kind,source,recorded,point:[lon,lat],branch,address:addr,...photo&&{photo},
     play:[...details,addr].filter(Boolean).join(' · ')||text(t['name:en'])||'地图标记可供定位，出发前请核对入口。',
-    reason:facts,open:{links,aliases:[text(t['name:en']),text(t['name:ja-Hira'])].filter(Boolean)},
+    reason:facts,open:{links,names,entity,commons,article,landmark,storefront,street,source,point:[lon,lat],aliases:[...new Set([...names,text(t['name:ja-Hira'])])].filter(n=>n&&n!==name&&n!==local).slice(0,8)},
     hours:schedule?'地图记录 '+schedule+'，出发前请复核':'',
-    tips:'© OpenStreetMap contributors · '+new Date(recorded*1000).toISOString().slice(0,10)+' 快照'+
+    tips:osmCredit+' · '+new Date(recorded*1000).toISOString().slice(0,10)+' 快照'+
       (type!=='node'?'。地图标记为范围中心，入口请另核实。':'。')};
 }
 

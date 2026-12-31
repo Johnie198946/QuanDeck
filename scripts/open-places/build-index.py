@@ -28,7 +28,7 @@ name name:ja name:zh-Hans name:zh name:zh-Hant name:en name:ko name:ja-Hira name
 alt_name short_name official_name brand branch cuisine opening_hours
 website contact:website addr:full addr:street addr:housenumber addr:suburb addr:quarter
 addr:neighbourhood addr:place addr:city wheelchair internet_access outdoor_seating takeaway
-reservation diet:vegan diet:vegetarian wikidata wikipedia wikimedia_commons fee payment:credit_cards
+reservation diet:vegan diet:vegetarian wikidata wikipedia wikimedia_commons mapillary fee payment:credit_cards
 religion denomination elevation ele heritage access
 """.split())
 
@@ -89,6 +89,9 @@ def unpack(path):
         else:
             lat, lon, kind = obj.location.lat, obj.location.lon, "node"
         tags = {t.k: t.v for t in obj.tags if t.k in FIELDS and len(t.v) <= 240}
+        if not (tags.get("mapillary", "").isascii() and tags.get("mapillary", "").isdigit()
+                and 4 <= len(tags["mapillary"]) <= 22):
+            tags.pop("mapillary", None)
         if "name" not in tags:
             continue
         # Information coverage only. The agent decides relevance and recommendation order.

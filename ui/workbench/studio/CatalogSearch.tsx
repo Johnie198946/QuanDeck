@@ -134,6 +134,7 @@ export function useCatalogSearch(Tile:ComponentType<{place:StudioPlace}>){
       <span className="qds-meta" role="status">{batch?.around?batch.around+'附近':city||'地点库'}{!!batch?.fresh.length&&' · 已加载 '+batch.fresh.length+' 处新地点'}</span>
       <button type="button" className="qds-text" onClick={()=>close()}><Icon name="chevron-left" size={13}/>返回列表</button>
     </div>
+    {batch?.notice&&<p className="qds-meta" role="status">{batch.notice}</p>}
     {!!batch?.fresh.length&&<div className="qds-grid">{batch.fresh.map(p=>
       <Tile key={p.key} place={current.get(p.key)??p}/>)}</div>}
     {search.loading?(batch?<div className="qds-catalog-tail"><LoadingState size="inline">正在加载更多地点</LoadingState></div>:

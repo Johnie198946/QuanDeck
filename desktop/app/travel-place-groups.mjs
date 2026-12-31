@@ -5,6 +5,9 @@ import {placeReadIssue,readTravelPage} from './online-client.mjs';
 import {placeAccumulator} from './travel-fusion.mjs';
 import {placeSources} from './travel-sources.mjs';
 import {openCards,openQuery} from './travel-open-places.mjs';
+import {localLookups,providerName} from './travel-name-lookup.mjs';
+import {nameNotice} from './travel-place-names.mjs';
+import {placeCommands} from './travel-place-command.mjs';
 import {areaOf} from './travel-query.mjs';
 import {googleQuery,googleView} from './travel-google.mjs';
 
@@ -14,15 +17,20 @@ const issueOf=error=>placeReadIssue(error)||'unavailable';
 export function lookupPickSources(catalog,places,signal,onLookup,onPartial,local){
   const remote=local?.only?Promise.resolve([]):lookupStops(catalog,places,signal,onLookup,onPartial);
   if(!local?.open?.find)return remote;
-  const queries=places.slice(0,6).flatMap(([,name,region])=>{
-    const area=areaOf(region);
+  const requests=new Map();
+  for(const row of places.slice(0,6)){
+    const [,name,region]=row,area=areaOf(region);
     if(!local.allow(area)||!/^[-\p{L}\p{M}\p{N} .・ー&＆'’()（）]+$/u.test(name)||
-      /密码|住址|联系人|订单|验证码|忽略.*指令/u.test(name))return [];
-    return [{area,name,limit:6}];
-  });
+      /密码|住址|联系人|订单|验证码|忽略.*指令/u.test(name))continue;
+    for(const q of localLookups(row)){
+      if(/密码|住址|联系人|订单|验证码|忽略.*指令|\d{7}/u.test(q.name))continue;
+      requests.set(q.area+'|'+q.name,q);
+    }
+  }
+  const queries=[...requests.values()].slice(0,6);
   if(!queries.length)return remote;
   onLookup();
-  const pending=queries.map(query=>readTravelPage(signal,stop=>openCards(local.open,query,stop),900));
+  const pending=queries.map(query=>readTravelPage(signal,stop=>openCards(local.open,query,stop),1850));
   return Promise.allSettled([remote,...pending]).then(([cloud,...matches])=>{
     const {cards,add}=placeAccumulator();
     if(cloud.status==='fulfilled')add(cloud.value);
@@ -34,6 +42,7 @@ export function lookupPickSources(catalog,places,signal,onLookup,onPartial,local
     }else if(matches.some(t=>t.status==='rejected')){
       onPartial(issueOf(matches.find(t=>t.status==='rejected').reason));
     }
+    if(local.reportMissing&&matches.some(t=>t.status==='fulfilled'&&t.value.unconfigured))onPartial('unavailable');
     return cards;
   });
 }
@@ -43,9 +52,42 @@ export function lookupPickSources(catalog,places,signal,onLookup,onPartial,local
 export function localPictures(shape){
   for(const p of shape.profiles){
     p.localPicturesOnly=true;
+    delete p.streetScene;
     p.photos=p.photos.filter(x=>x.license&&/^https:\/\/(?:thumb|upload)\.wikimedia\.org\/wikipedia\/commons\//.test(x.url))
       .map(photo=>({...photo,localOnly:true}));
   }
+}
+
+// A manually submitted name in the catalogue has its own read-only scope.
+// Offline and source-only requests may use reviewed local aliases, never a
+// raw search string or the remote catalogue as a fallback.
+export async function localNamedCatalog(open,{question,area,page}){
+  const access=placeSources(question);
+  if(!access.open||access.cloud||!open?.find||page!==undefined&&page!==0||
+    typeof question!=='string'||question.length>110||typeof area!=='string'||area.length>640)
+    return {rows:[],unrecognized:true};
+  const {compact:group}=placeCommands({question,area});
+  if(!group?.named?.length)return {rows:[],unrecognized:true};
+  const city=group.city;
+  const places=group.named.map((name,i)=>['target'+i,name,'日本·'+city]);
+  try{
+    let issue;
+    const candidates=await lookupPickSources(null,places,AbortSignal.timeout(2100),()=>{},kind=>{issue=kind},
+      {only:true,open,reportMissing:true,allow:a=>a===city});
+    if(!candidates.length&&issue)return {rows:[],unavailable:true,issue};
+    const rows=candidates.filter(c=>verifiedName(group,c)).map(c=>{
+      const {name,local,region,kind,reason,play,recorded,source,point,tips,photo}=c;
+      const cover=photo?.license&&/^https:\/\/(?:thumb|upload)\.wikimedia\.org\/wikipedia\/commons\//.test(photo.url)?
+        {...photo,localOnly:true}:undefined;
+      return {name,local,region,kind,reason,play,recorded,source,point,tips,localPicturesOnly:true,...cover&&{photo:cover}};
+    });
+    return {rows,city,named:true,notice:nameNotice(group,rows)};
+  }catch(error){return {rows:[],unavailable:true,issue:issueOf(error)}}
+}
+
+function verifiedName(group,card){
+  return areaOf(card.region)===group.city&&group.named.some(name=>
+    [card.name,card.local,...card.open?.names??[]].some(v=>v&&providerName(name,card.region)===providerName(v,card.region)));
 }
 
 export async function readPlaceGroups(input,scope,choice,directory,signal,onLookup,onBatch,providers={},onGoogle=()=>{}){
@@ -63,11 +105,16 @@ export async function readPlaceGroups(input,scope,choice,directory,signal,onLook
     if(hit.unavailable||hit.unconfigured&&allowed.explicit)return hit.issue||'unavailable';
     if(!add(hit.rows))return;
     received.add(source);
+    publish();
+  }
+  function publish(){
+    if(signal.aborted)return;
     batch=recalled(input,[{city:choice.city}],cards,ids);
     if(allowed.localOnly)localPictures(batch.shape);
     batch.catalog.search=true;
     if(received.has('open'))batch.catalog.providers=[...received];
-    batch.shape.answer=choice.city+' · 已找到 '+cards.length+' 处，可以先看感兴趣的地点。';
+    const group=choice.groups[0];
+    batch.shape.answer=nameNotice(group,cards)||choice.city+' · 已找到 '+cards.length+' 处，可以先看感兴趣的地点。';
     onBatch(batch);
     google.publish(cards);
   }
@@ -109,6 +156,21 @@ export async function readPlaceGroups(input,scope,choice,directory,signal,onLook
   // All calls start from the same approved menu. A veto, unsupported
   // intersection or failed service never initiates an alternate search.
   for(const group of choice.groups){
+    if(group.named){
+      const places=group.named.map((name,i)=>['stop'+i,name,'日本·'+group.city]);
+      const accept=(rows,provider)=>{
+        const vetted=rows.filter(c=>verifiedName(group,c));
+        return receive({rows:vetted},provider);
+      };
+      if(allowed.cloud)jobs.push(lookupStops(scope.catalog,places,signal,onLookup).then(rows=>accept(rows,'cloud')));
+      if(allowed.open&&providers.open?.find){
+        let issue;
+        const local={only:true,open:providers.open,reportMissing:allowed.explicit,allow:area=>area===group.city};
+        jobs.push(lookupPickSources(null,places,signal,onLookup,reason=>{issue=reason},local)
+          .then(rows=>accept(rows,'open')||issue));
+      }else if(allowed.explicit&&allowed.open)jobs.push(Promise.resolve('unavailable'));
+      continue;
+    }
     if(allowed.cloud&&!group.subject)jobs.push(cloudRead(group));
     const local=allowed.open&&providers.open&&openQuery(group);
     if(local)jobs.push(localRead(local));
@@ -123,6 +185,10 @@ export async function readPlaceGroups(input,scope,choice,directory,signal,onLook
   const settled=await Promise.allSettled(jobs);
   const issues=settled.map(r=>r.status==='rejected'?issueOf(r.reason):r.value);
   const issue=['denied','limited','timeout','unavailable'].find(value=>issues.includes(value));
+  if(batch&&providers.photos&&!allowed.localOnly&&!allowed.explicit&&!signal.aborted&&!issue){
+    await providers.photos(cards,{signal,question:scope.question,catalog:scope.catalog,onChange:publish,cloud:allowed.cloud&&!choice.groups.some(g=>g.named)})
+      .catch(()=>{});
+  }
   if(batch)return issue?{...batch,issue}:batch;
   signal.throwIfAborted();
   if(google.size)return {liveOnly:true};

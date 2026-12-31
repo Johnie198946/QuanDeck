@@ -471,7 +471,7 @@ async function composeTurn(input,{connection,assist,signal,readLibrary,readAttac
     // With an exclusive source, prose and proposed names are unverified.
     // Only the current turn's explicit picks can be used as lookup inputs.
     // Never give the renderer or a saved note a copy of those suggestions.
-    if(catalogJob?.sourceOnly&&!followUp&&start.decision?.kind==='picks')
+    if(catalogJob?.resultsOnly&&!followUp&&start.decision?.kind==='picks')
       catalogJob.select?.(dialogueShape(answer).places);
     const limited=catalogJob?.sourceOnly||catalogJob?.resultsOnly&&start.decision?.kind!=='answer';
     const text=limited?followUp?'请先确认查询条件。':'本轮仅显示符合条件的地点。':answer;

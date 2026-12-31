@@ -1,3 +1,4 @@
+import {StreetScene} from './StreetScene';
 import {GooglePlaces} from './GooglePlaces';
 import {LoadingState} from '../../../src/components/ui/LoadingState';
 import {placeIcon} from '../../../src/data/maps/placeSymbol';
@@ -321,6 +322,7 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
           <Icon name="calendar" size={15}/>第 {v.day+1} 天 · {cameras.length>1&&v.item.visitTime?.start&&v.item.visitTime.start+' '}{v.item.title} <Icon name="chevron-right" size={14}/>
         </button>)}
         {visit?<VisitGuide guide={visit} onFacts={showFacts}>{recommendation}</VisitGuide>:recommendation}
+        {p.streetScene&&!p.localPicturesOnly&&!personal&&!place.capture&&<StreetScene key={p.streetScene.page} scene={p.streetScene}/>}
         <VisitSupplement place={place}/>
         {restaurant&&<DiningEvidence key={place.key} place={place} entry={supplement?.dining}/>}
         {proof&&article&&<details className="qds-sources">

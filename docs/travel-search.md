@@ -36,7 +36,7 @@ flowchart TD
 4. `travel-fusion.mjs` 合并云库与本机记录。`recalled` 构造统一的地点、资料、来源与地图引用。`supplementPlaces` 将资料与 Agent 的结构化选择对应，保留独立推荐理由。`StudioChat` 把可操作的检索卡放在持续增长的文字上方，三个收藏按钮无需先悬停。`Planning` 和 `Explore` 从同一份对象读取。
 5. `GooglePlaces.tsx` 只读本轮内存视图。切换笔记、下一轮、撤销、取消或重新打开笔记后不复用。`Ego Lite` 在用户要求核对官网、时效或争议信息时由原 Agent 使用。混合问题可以在检索指令后继续浏览，网页不占用第一批卡的等待时间。
 
-「想法」和「探索」里单独的搜索框仍可直接查询共享库。没有 Agent 的访客搜索继续走已有只读入口。上述聚合流程针对 Agent 旅行对话。参见[客户端的两个入口](client-architecture.md#地点库的两个查询入口)。
+「想法」和「探索」里单独的搜索框仍可直接查询共享库。明确只查本机地图或禁止联网时，只把已识别的完整地名送到本机，缺少已安装服务时保留失败状态。没有 Agent 的访客搜索继续走已有只读入口。上述聚合流程针对 Agent 旅行对话。参见[客户端的两个入口](client-architecture.md#地点库的两个查询入口)。
 
 ## 连接、能力和字段
 
@@ -68,7 +68,7 @@ flowchart TD
 | 本机握手 | 1,600 ms，失败不阻塞其他来源 |
 | 单次主题检索 | 本机 1,850 ms、Google 1,650 ms、云库餐厅及旅馆名录 850 ms |
 | 可选整组读取 | 从正式发起算起最多 2,100 ms。已发出分组指令、已有 Agent 卡或用户指定了来源时，正文完成后最多再等 1,400 ms。其余只有普通文字的旧流程最多再等 350 ms。两个期限取较早者 |
-| 精确核对 | 与当次剩余时间共享预算。本机按名查询另设 900 ms 上限 |
+| 精确核对 | 与当次剩余时间共享预算。本机按名查询与分类查询同为 1,850 ms 上限，仍受整轮剩余预算限制 |
 | 联网核查和图片 | 与首张卡独立。模型正文与网页查证不受上述地点读取计时器限制。首张卡不等待图片下载或解码 |
 
 保留已经交付的地点及选择。403、429、超时、无结果和来源不可用分别记录。部分失败用 `catalog.partial`，拒绝与限流不会在重开时静默补查。Agent 先失败但已授权的地点检索仍有命中时保留卡片，明确标出建议未完成。取消或条件变化后拒收迟到结果。
@@ -80,6 +80,27 @@ flowchart TD
 - 多段边界组成的地点以 OSM 原始关系编号入库。例如[日本环球影城](https://www.openstreetmap.org/relation/5695002)按分类、全称和编号查出的坐标、署名及原始来源必须一致。不完整的关系不推算中心。已确认闭馆或开放期结束的对象，在分类、全名与编号三个入口统一排除，再按原顺序补位。核对编号、原名和已有的 Wikidata 身份，保留证据并在更换快照时复核。已核实的例子包括 [NHK Studio Park 闭馆](https://www.oricon.co.jp/news/2162288/full/)和[大阪地铁限时主题乐园的开放期](https://subway.osakametro.co.jp/news/news_release/20241202_emetro_mobility_town.php)。
 - Google 在「我的设置 → 地图服务」中默认关闭。保存地图密钥、授权自动加载、启用旅行地点检索、启用评分与营业时间是独立步骤。每轮至多四个不同查询、每次至多五项。替换密钥、关闭或降档时中止旧请求。只在带 Google Maps 与第三方署名的独立列表显示。唯一匹配的项折叠到「已在上方列出」。不把自动取回的 Google 内容填入模型、云库、收藏、地图、导出或笔记，遵循 [Places 展示规则](https://developers.google.com/maps/documentation/places/web-service/policies) 和 [Google Maps 服务条款](https://cloud.google.com/maps-platform/terms/maps-service-terms)。
 - 排查缺图依次核对云端原记录、客户端回执、标签页选择、网络、解码及实际可见状态。名录照片必须与地点键、名称、来源、图注及署名一起核对。仅有图片链接不能判为成功。可以复用的 Commons 预览须与原文件摘要和许可一致。没有核验过的照片保留类别占位。禁止复制 Google 照片、用邻店图片或把占位图算入覆盖率。
+
+### 同名、别名和关联地点
+
+用户问「推荐京都的三宁坂」时，首页和帮你记先登记原话和范围。客户端只用随包词表识别可用名称。Agent 选用 `[[qd:places.v1|京都|named]]` 才并行查库。标记不携带地名，主进程根据本次输入恢复允许的名称。结构化 `picks` 同样检查地区和完整名称。外部地点库只收到通过白名单的键，本机地图只收到公开地区、完整名称和数量。一个回复里的别名不会成为下一轮的授权。
+
+| 搜索输入 | 展示和定位 |
+| --- | --- |
+| 三宁坂、三年坂、産寧坂、Sanneizaka | 对照地区和两个来源的证据，唯一命中才合并。已点过的卡保留原名、编号与坐标 |
+| 三年二坂 | 分别展示[三年坂](https://www.openstreetmap.org/way/179116810)和[二年坂](https://www.openstreetmap.org/way/30882783)，说明可步行串游 |
+| 大牧温泉、庄川峡游览船小牧港 | 关联同一段乘船行程。小牧港是[上船地点](https://shogawa-yuran.co.jp/access/)，大牧港是[下船地点](https://shogawa-yuran.co.jp/timetable/)。缺少码头独立定位时标明只找到了关联点，保留[旅馆交通说明](https://www.oomaki.jp/access/) |
+| 京都铁道博物管、Kyoto Railway Musem | 限同地区唯一的漏字、多字、错字或相邻调换，提示核对。相似名称不能证明两个地点相同，不会更改收藏或绑定新坐标 |
+
+词表由 `travel-place-names.mjs` 和现有 `atlasSubjects.json` 构成。归一化只用于找候选，保留本地文字与原始来源。短名字、带数字、分店、酒店或车站等不做近似纠错。多个地区、排除项、相近门店和同名多解不能用相似度自动消歧。
+
+### 推荐卡如何取得实拍
+
+先返回可操作卡。云库已有封面优先，其次为与地图对象绑定的本机预览。缺图且本轮允许外部照片时，按对象并行查询 [Wikimedia Commons](https://commons.wikimedia.org/) 和 [Wikidata](https://www.wikidata.org/) 的公开资料。可用线索包括对象的文件或分类、Wikidata 编号和公开条目名。仅有相似的文件名、分类或距离不足以补图。核对对象、坐标、文件页、缩略图、尺寸、作者与许可。显式链接的实体使用 P18 与 P625，无编号的景点须同时核对精确条目和位置。找不到可靠照片就留空。
+
+[Mapillary](https://www.mapillary.com/developer/api-documentation) 仅在桌面主进程启动环境提供 `QUANDECK_MAPILLARY_CLIENT_TOKEN` 时可用。应用读取后从子进程环境移除。只找地图标出的图片编号或公开地点周边 24 米内可核对朝向的街景，按[来源条款](https://www.mapillary.com/terms)标注作者和原页。街景在详情中单独展开。周边画面只作环境参考，不替代目的地封面。短期图片地址仅在主进程内存保留，过期可看原页。未配置时不请求。
+
+照片任务绑定发起窗口、笔记、请求、版本与地点来源。新请求、取消、切换归属或撤回后丢弃失效结果。取回只消费一次，不重查，不覆盖已有照片或用户相册，不更改卡片次序。离线只读本机快照和已核验预览。随包预览的文件、许可与来源见 [离线图片清单](../public/travel/open-images/manifest.json)。用离线模型才能把整个对话留在本机。
 
 ## 为什么选择该开源服务
 
@@ -93,6 +114,8 @@ flowchart TD
 | 其中餐厅 | 2,348 | 561 | 428 | 1,500 | 271 | 94 |
 
 ## 回归和验收
+
+地名和配图专项覆盖 `desktop/travel-place-enrichment.test.mjs`、`tests/trip-photo-delivery.test.ts` 和 `tests/travel-place-enrichment.browser.mjs`。检查命令发出前零查询、错字提示、独立地点、跨窗和过期拒收、图片署名、离线零外发、收藏后补图、切页及重开。
 
 1. `node scripts/open-places/verify.mjs` 直接启动本机服务核对工具、分页、同名分店、地区及参数边界。`node scripts/open-places/acceptance.mjs --public-kyoto` 显式允许匿名只读云库与本机联调，采用固定的 Agent 指令，检查首批、中途合并、真实清水寺双来源、更多与指定来源。在项目规定的隔离浏览器环境下添加 `--ui` 可从首页和「帮你记」重复检查真实来源、首批收藏和重开。继续追加 `--photos` 可核对京都、大阪和东京的可见照片、详情署名和禁止联网的两页结果，详见[验证命令](../scripts/open-places/README.md#验证)。普通融合单测不访问真实地点 API。
 2. `node --test desktop/travel-fusion.test.mjs desktop/travel-agent-first.test.mjs desktop/travel-mcp.test.mjs desktop/map-service.test.mjs` 验证到达顺序、冷启动、地名冲突、权限、撤销、超时和隐私。公共词表用 `node scripts/build-travel-mcp.mjs --check` 校验。

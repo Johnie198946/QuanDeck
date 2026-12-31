@@ -30,7 +30,7 @@ try {
     'memory-consumption','dispatch-history','memory-workflow-regression','project-memory-governance','progress-project-memory',
     'schedule-project-memory',
     'task-handoff','task-handoff-transfer','task-reply-history','runtime-data','agent-decisions','task-input-delivery','trip-continuity',
-    'trip-planning-flow','trip-pace','trip-catalog','trip-writeback','studio-flights','flight-choices','trip-bookings','trip-operations',
+    'trip-planning-flow','trip-pace','trip-photo-delivery','trip-catalog','trip-writeback','studio-flights','flight-choices','trip-bookings','trip-operations',
   ].map(name=>'tests/'+name+'.test.ts') : testsIn('tests', 'ts');
   run([require.resolve('typescript/bin/tsc'), '--target', 'ES2022', '--module', 'commonjs', '--moduleResolution', 'node',
     '--esModuleInterop', '--resolveJsonModule', '--skipLibCheck', '--outDir', temporary, 'src/integration/sessionMemory.d.ts', 'src/integration/scheduleCleanup.d.ts', 'src/integration/railStopName.d.ts', 'src/integration/travelQuery.d.ts', 'src/integration/travelTiming.d.ts', 'src/integration/tripMapLink.d.ts', 'src/integration/travelGlyphs.d.ts', ...domainTests]);
@@ -41,7 +41,7 @@ try {
     'scripts/runtime/codex-conversations.test.mjs','scripts/runtime/native-conversations.test.mjs',
     'scripts/runtime/system-assistance.test.mjs','desktop/note-project-research.test.mjs','desktop/travel-studio.test.mjs',
     'desktop/travel-draft.test.mjs','desktop/travel-route-policy.test.mjs','desktop/travel-draft-fit.test.mjs','desktop/travel-agent-first.test.mjs',
-    'desktop/travel-fusion.test.mjs','desktop/travel-mcp.test.mjs','desktop/map-service.test.mjs',
+    'desktop/travel-fusion.test.mjs','desktop/travel-place-enrichment.test.mjs','desktop/travel-mcp.test.mjs','desktop/map-service.test.mjs',
   ] : ['scripts', 'scripts/runtime', 'desktop'].flatMap(directory => testsIn(directory, 'mjs'));
   run(['--test', ...nativeTests]);
 } finally {

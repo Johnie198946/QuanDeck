@@ -1,8 +1,11 @@
+import {catalogSpelling,placeLookup} from './travel-name-lookup.mjs';
+import {nameIdentity,nameNotice} from './travel-place-names.mjs';
+import {placeSources} from './travel-sources.mjs';
 import {readFileSync} from 'node:fs';
 import {placeReadIssue,readTravelPage,TravelPageTimeout} from './online-client.mjs';
 import {publicVenuePage,selection,visitNotes} from './travel-catalog.mjs';
 import {catalogPageSize,catalogWindowKey,catalogWindowPages,filterKey,permitSearch,venueIdentity} from './travel-place-keys.mjs';
-import {freshPlace,areaOf,atlasLabel,browseQuery,catalogQuery,catalogTraits,destinationArea,stopName,textKey,routeQuery} from './travel-query.mjs';
+import {freshPlace,travelRecordOnly,areaOf,atlasLabel,browseQuery,catalogQuery,catalogTraits,destinationArea,stopName,textKey,routeQuery} from './travel-query.mjs';
 import {stopLabels,visitCard} from './travel-visit.mjs';
 import {travelTopics,venueTopic,wantsPlaces} from './travel-topics.mjs';
 
@@ -17,13 +20,18 @@ function catalogPlan(question,area){
   let exclude;
   if(question.includes('除了')){
     const part=question.match(/除了\s*(.{2,48}?)(?:以外|之外|[，,]|(?=还有|还能|还可以))/u);
-    exclude=part&&gate.approved('name',stopName(part[1]));
+    exclude=part&&placeLookup(part[1],area,gate).keys;
+    if(exclude&&!exclude.length)return;
     if(!exclude)return;
     question=question.replace(part[0],'');
   }
   const query=catalogQuery(question,area);
   const term=stopName(question);
   const literal=gate.approved('name',term);
+  if(!literal&&!exclude){
+    const mapping=catalogSpelling(question,area,gate);
+    if(mapping)return mapping;
+  }
   const mentions=[];
   const names=literal?[literal]:gate.mentions(question,name=>mentions.push(name)).slice(0,4);
   if(names.length&&!atlasLabel(question)&&(literal||!browseQuery(question,area))){
@@ -69,6 +77,7 @@ function plan({question,area='',kind='chat',center}){
   if(kind==='material')return {keys:gate.mentions(question),limit:16};
   const q=question.trim();
   if(q.length<2)return;
+  if(['catalog','suggest','chat'].includes(kind)&&(!placeSources(q).cloud||travelRecordOnly(q)))return;
   if(kind==='catalog'){
     if(/[\r\n@]|https?:|本机|个人资料|密码|验证码|密钥|电话|住址|我家|[0-9]{7}|不要去|不想去|不去|别去|排除|避开|不要推荐/iu.test(question))return;
     return catalogPlan(q,area);
@@ -81,6 +90,10 @@ function plan({question,area='',kind='chat',center}){
   }
   const literal=textKey(q.replace(/^(?:请|帮我|我)?(?:查一下|找一下|搜索|搜一下|看看|想去|查查|找找|查|搜|找)/u,'').replace(/[?？。!！]+$/u,''));
   const named=gate.approved('name',literal);
+  if(!named&&kind==='suggest'){
+    const mapped=catalogSpelling(literal,area,gate);
+    if(mapped)return mapped;
+  }
   const label=(kind==='suggest'&&destinationArea(q)?.city)||atlasLabel(q);
   const destination=label&&travelTopics(label+'旅行攻略')?.[0];
   if(named){
@@ -158,10 +171,13 @@ async function catalogRows(catalog,spec,stop,page){
   // Check raw counts. A page containing only excluded or already seen
   // records says nothing about whether the next one has new places.
   const more=keys.some(key=>result.items.filter(r=>r?.atlas===1&&r.key===key).length===catalogPageSize);
-  const allowed=exclude?rows.filter(r=>![r.name,r.local].some(s=>s&&gate.approved('name',stopName(s))===exclude)):rows;
+  const allowed=exclude?rows.filter(r=>![r.name,r.local].some(s=>s&&exclude.includes(gate.approved('name',stopName(s))))):rows;
   const scoped=preferred&&allowed.filter(row=>row.region.split('·').includes(preferred));
-  const found=scoped?.length?scoped:allowed;
-  return {rows:found,city:city||(named&&found.length===1?areaOf(found[0].region):undefined),
+  let found=scoped?.length?scoped:allowed;
+  if(spec.suggested)found=found.filter(row=>[row.name,row.local].some(label=>label&&nameIdentity(label,row.region)===nameIdentity(spec.suggested,row.region)));
+  if(named)found=[...new Map(found.map(row=>[venueIdentity(row),row])).values()];
+  const notice=nameNotice(spec.suggested?{approximate:true,primary:spec.suggested}:spec.target,found);
+  return {rows:found,...notice&&{notice},city:city||(named&&found.length===1?areaOf(found[0].region):undefined),
     named,labels,secluded,...more&&{nextPage:page+1}};
 }
 
@@ -264,9 +280,8 @@ export async function queryPlaces(catalog,request,signal,seen,onLookup,choice){
 // prose for partial matches or transmit the user's route or saved labels.
 export async function lookupStops(catalog,places,signal,onLookup,onPartial){
   const allow=permissions();
-  const targets=places.map(([id,name,,,,,local])=>({
-    id,key:allow.approved('name',stopName(name))||local&&allow.approved('name',stopName(local))
-  })).filter(t=>t.key);
+  const targets=places.flatMap(([id,name,region,,,,local])=>
+    placeLookup(name,region,allow,local).keys.map(key=>({id,key})));
   const keys=[...new Set(targets.map(t=>t.key))];
   if(!keys.length)return [];
   onLookup?.();

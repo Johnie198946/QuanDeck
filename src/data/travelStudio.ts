@@ -1,6 +1,8 @@
 import {selectedConnection,selectionTime} from './tripAtlas';
 import {timeHints} from '../../desktop/app/travel-timing.mjs';
 import {asksForPlaces,publicAreas} from '../../desktop/app/travel-query.mjs';
+import {createNameIndex} from '../../desktop/app/travel-place-names.mjs';
+import publicSubjects from './atlasSubjects.json';
 import {additionalPlaceTopics} from '../../desktop/app/travel-sources.mjs';
 import {outlineExcerpt,sameMethodScope} from './requestMethods';
 import {outlineStage} from './requestRouting';
@@ -171,6 +173,8 @@ export interface TravelProfile {
   catalogAt?:string;
   /** Pictures for a no-network request may only use the verified local preview. */
   localPicturesOnly?:true;
+  /** A separate street-level view. Only the public image page is retained. */
+  streetScene?:Omit<TravelPhotoRef,'url'|'localOnly'>;
   timing?:import('./tripAtlas').VenueTiming;
   fit?:{reason:string;day?:number;start?:string};
   aliases?:string[];
@@ -385,7 +389,8 @@ function namedVenueRequest(s:string){
   if(!additionalPlaceTopics(s).length&&!/吃喝玩乐|吃喝玩樂|美食|餐厅|好吃的|小吃|博物馆|美术馆|神社|寺庙|园林|夜市|海滩/u.test(s))return false;
   return publicAreas(s).length>0;
 }
-export const sightseeingIntent=(s:string)=>namedVenueRequest(s)||venueRequest.test(s)||asksForPlaces(s)||destinationQuestion(s)||/(?:线|線|line)\s*(?:沿[线線])?\s*(?:铁路摄影|铁道摄影|火车机位)[。！？!?.\s]*$|景点|游览|观光|打卡点|名胜古迹|好去处|好[玩逛]|值得一?[逛玩去]|逛一?逛|(?:必[去看逛]|可[逛玩])的地方|去哪[里儿]?逛|(?:能|可以)玩(?:什么|啥)|things to do in|places to visit in|what to (?:see|do) in/i.test(s);
+const {namedIntent}=createNameIndex(()=>publicSubjects);
+export const sightseeingIntent=(s:string)=>namedIntent(s)||namedVenueRequest(s)||venueRequest.test(s)||asksForPlaces(s)||destinationQuestion(s)||/(?:线|線|line)\s*(?:沿[线線])?\s*(?:铁路摄影|铁道摄影|火车机位)[。！？!?.\s]*$|景点|游览|观光|打卡点|名胜古迹|好去处|好[玩逛]|值得一?[逛玩去]|逛一?逛|(?:必[去看逛]|可[逛玩])的地方|去哪[里儿]?逛|(?:能|可以)玩(?:什么|啥)|things to do in|places to visit in|what to (?:see|do) in/i.test(s);
 export function placeIdeaIntent(text:string){
   const q=cleanQuestion(text);
   if(!discoveryOnly(q))return false;
