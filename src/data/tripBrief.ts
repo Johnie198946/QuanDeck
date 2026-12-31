@@ -1,7 +1,8 @@
 import {routeQuery} from '../../desktop/app/travel-query.mjs';
 import {durationRole} from '../../desktop/app/travel-timing.mjs';
 import {activeTripFields,activeTripSeed,sameTripOwner,tripTurns} from './tripContinuity';
-import {retainedDays} from './tripRevisions';
+import {onTripCalendar,retainedDays} from './tripRevisions';
+import {dayNumber as numeric,localDuration,sectionStart} from './tripPlanScope';
 import type {TripPlan} from './tripPlan';
 import type {Studio,StudioTurn,StudioResult} from './travelStudio';
 import {clockMinutes,clockLabel,travelDay} from './travelTime';
@@ -9,15 +10,6 @@ import {clockMinutes,clockLabel,travelDay} from './travelTime';
 import {checkWhere,destinationNames,type TripWherePlan} from './maps/tripWhere';
 
 export interface TripBrief {destination:string;when:string;companions:string;start?:string;days?:number;where?:TripWherePlan}
-const numeric=(n:string)=>{
-  if(/^\d+$/.test(n))return +n;
-  const one=(s:string)=>'零一二三四五六七八九'.indexOf(s.replace('两','二'));
-  if(n.includes('十')){
-    const [a,b]=n.split('十');
-    return (a?one(a):1)*10+(b?one(b):0);
-  }
-  return one(n);
-};
 const dateLabel=(year:number,month:number,date:number)=>{
   const proposed=year+'-'+String(month).padStart(2,'0')+'-'+String(date).padStart(2,'0');
   return travelDay(proposed,0)===proposed?proposed:'';
@@ -120,7 +112,7 @@ export function tripBrief(studio:Studio,plan?:TripPlan,pending?:StudioTurn){
   const seed=activeTripSeed(studio);
   const info=studio.trip?{...studio.trip}:suggestBrief(seed);
   if(!studio.trip){
-    const area=studio.turns.find(t=>t.id===studio.activePlanId&&sameTripOwner(studio,t))?.result?.shape.area;
+    const area=studio.turns.find(t=>t.id===studio.activePlanId&&!t.planSection&&sameTripOwner(studio,t))?.result?.shape.area;
     const route=routeQuery(seed);
     if(area?.trim())info.destination=area.trim();
     else if(route)info.destination=route.join(' → ');
@@ -135,7 +127,8 @@ export function tripBrief(studio:Studio,plan?:TripPlan,pending?:StudioTurn){
     // A duration in its own clause can precede a question about one city.
     // “11 天，京都几天？” gives a total. “11 天够吗？” does not.
     const total=q.match(/(?:^|[，,。；;\n])\s*(?:全程|一共|总共|总计|行程|共|旅行|出游|改为|改成)?\s*([0-9一二两三四五六七八九十]{1,3})\s*(?:天|日游)\s*(?=[，,。；;\n]|$)/u);
-    if(!total&&/[?？]/.test(q))continue;
+    if(t.planSection||!total&&(/[?？]/.test(q)||localDuration(q,info))||
+      total&&total.index!==0&&!/(?:一共|全程|总共|总计|共计|旅行|改为|改成)/.test(total[0])&&localDuration(q,info))continue;
     const duration=/(?:待|玩|留在|一共|全程|总共|总计|旅行|出游|改为|改成|行程|共|^)\s*[0-9一二两三四五六七八九十]{1,3}\s*(?:天|日游)/u.test(q);
     const range=/\d{1,2}\s*[月./-]\s*\d{1,2}\s*[日号]?\s*(?:到|至|[-~—～])\s*\d/.test(q);
     if(!total&&!duration&&!range)continue;
@@ -189,10 +182,23 @@ export function checkProposal(studio:Studio,plan:TripPlan|undefined,turn:StudioT
       previous=to;
     }
   }
+  const part=turn.planSection;
+  if(JSON.stringify(part)!==JSON.stringify(r?.planning?.section))return '排程范围已变化，请按当前日期重新排。';
+  if(part){
+    if(part.blocked)return part.blocked;
+    if(action==='fill'||part.days!==total||part.first<1||part.first+total-1>part.tripDays||
+      part.tripDays>60||part.tripDays<1||sectionStart(part)!==s.start||
+      plan&&(plan.days.length!==part.tripDays||(plan.schedule?.startDate||'')!==(part.tripStart||'')))
+      return '这段安排超出原行程或日期已变，请核对后再采用。';
+    const missing=retainedStops(plan,onTripCalendar(r!)).filter(x=>!x.match&&x.i>=part.first-1&&x.i<part.first-1+part.days);
+    if(missing.length)return '这段安排与已确认或锁定的项目冲突，已保留原行程。';
+    return '';
+  }
   const expected=action==='fill'?tripBrief(studio,plan):studio.trip;
   if(expected?.days&&total!==expected.days)return '当前计划是 '+expected.days+' 天，建议稿有 '+total+' 天。请核对天数。';
   if(expected?.start&&expected.start!==s.start)return '出发日期与选择不符。请先核实日期。';
   const keep=action==='adopt'?retainedDays(plan,turn):new Set<number>();
+  if(turn.keptDayIds?.some(id=>!plan?.days.some(d=>d.id===id)))return '已采用的日期发生变化，请重新补齐行程。';
   if(keep.size&&plan){
     if(total!==plan.days.length||(plan.schedule?.startDate??'')!==(s.start||''))return '只调整部分日期时，请保留原来的出发日和天数。';
     if(keep.size===total)return '所有日期都要求保留，请说明想调整哪一天。';

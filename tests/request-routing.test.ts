@@ -8,6 +8,7 @@ import {methodGuidance,methodLabel,projectRequest,selectMethod,studioMethodPlan,
 import {intentChannel,plainStudioChat,studioInput,studioIntent,studioRoute,usesCurrentTrip} from '../src/data/studioIntents';
 import {suggestBrief} from '../src/data/tripBrief';
 import {itineraryAction,afterPlanFlight} from '../src/data/tripContinuity';
+import {connectTrip,tripSection} from '../src/data/tripPlanScope';
 import {homeAction} from '../src/data/studioCapture';
 import {admitDiscovery,discoverySource} from '../src/data/tripDiscovery';
 import {admitTemporary} from '../src/data/temporaryConversation';
@@ -260,6 +261,48 @@ const images=[{type:'image/png',size:60,name:'请写周报.png'}];
   assert.notEqual(studioInput('这是我的笔记「'+ask+'」请帮我翻译',{studio}).route.mode,'plan');
   assert.equal(afterPlanFlight('只读材料\n> '+ask),undefined);
   assert.equal(afterPlanFlight('查看所有项目，'+ask),undefined);
+}
+{
+  const studio:Studio={kind:'travel',seed:'日本八天，从香港往返大阪',turns:[],favorites:[],clips:[]};
+  const trip={destination:'日本',days:8,when:'待定',companions:'独自',start:'2031-12-29'};
+  const scope=(q:string)=>tripSection(q,trip,[],undefined,[studio.seed]);
+  for(const q of ['帮我排一下京都行程','可以帮我排一下京都行程吗？','先排京都两天，再排整体','先排京都，2天']){
+    assert.equal(studioInput(q,{studio}).route.mode,'plan',q);
+    assert.equal(studioInput(q,{studio,selected:'research'}).route.channel,'research',q);
+    const part=scope(q);
+    assert.equal(part?.area,'京都',q);
+    assert.equal(part.first,2,q);
+    assert.equal(part.tripDays,8,q);
+    assert.equal(part.days,/[两2]天/.test(q)?2:1,q);
+  }
+  assert.equal(itineraryAction('可以帮我排一下京都行程吗？',true),'preview');
+  assert.equal(scope('再排整体'),undefined);
+  assert.equal(scope('先排第 1 天，然后逐天补齐')?.area,undefined);
+  assert.equal(scope('先排1月1日至3日京都行程')?.first,4);
+  assert.equal(scope('先安排 D3–D4')?.days,2);
+  assert.equal(scope('先排第七到九天')?.requested,3);
+  assert.match(scope('先排第9天')!.blocked!,/超出/);
+  assert.match(scope('先排第3、5天')!.blocked!,/不连续/);
+  assert.match(scope('先排第2、4、6天')!.blocked!,/不连续/);
+  assert.equal(scope('先排第2、3、4天')?.days,3);
+  assert.match(scope('先排12月32日京都行程')!.blocked!,/核对/);
+  assert.match(scope('先排1月1日至1月32日京都行程')!.blocked!,/核对/);
+  for(const name of ['水岸镇','海湾','河口']){
+    const q='先安排'+name+'两天';
+    assert.equal(studioInput(q,{studio}).route.mode,'plan',q);
+    assert.equal(scope(q)?.area,name,q);
+    assert.equal(scope(q)?.days,2,q);
+  }
+  assert.equal(scope('先排休息两天'),undefined);
+  for(const q of ['先不要排京都行程','把这句翻译一下「先排京都两天」','单独记下\n> 先排第3天','先查第2天的车票']){
+    assert.equal(scope(q),undefined,q);
+    assert.notEqual(studioInput(q,{studio}).route.mode,'plan',q);
+  }
+  for(const q of ['再排整体','京都行程都确认了，再排整体','第3天确认了，排剩下几天','等所有天都确定了再串联','还没确认，先别串起来','行程都确定了，但不要串起来','「全部行程都确定了，串起来」怎么翻译']){
+    assert.equal(connectTrip(q),false,q);
+  }
+  assert.equal(connectTrip('全部行程都定好了，按环线串联起来，尽量不走回头路'),true);
+  assert.equal(connectTrip('所有地点都确定了，帮我把全程串起来'),true);
 }
 {
   const question='我想去海湾';

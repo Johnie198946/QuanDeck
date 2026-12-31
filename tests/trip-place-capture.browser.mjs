@@ -15,6 +15,12 @@ const read=createTripGuideReader({resolve:async()=>[{address:'8.8.8.8',family:4}
   if(image)return {bytes:Buffer.from(images[url.pathname==='/a.jpg'?0:1],'base64')};
   requests.push(url.pathname);
   if(url.pathname==='/bad')throw Error('blocked');
+  if(url.hostname==='xhslink.com'&&url.pathname==='/o/collection')return {text:'<meta property="og:title" content="京都 - 小红书">'+
+    '<meta property="og:description" content="❶ 青花寺：安静的院子，路过石桥。 ❷ 雪庭院：傍晚有灯光。 ❸ 南山小屋：林间喝茶。">'+
+    '<meta property="og:image" content="https://image.xhscdn.com/a.jpg"><meta property="og:image" content="https://image.xhscdn.com/b.jpg">'};
+  if(url.hostname==='xhslink.com')return {text:'<meta property="og:title" content="沿海周末游❷ - 小红书">'+
+    '<meta property="og:description" content="这次分享我很喜欢的一处：南山小屋。南山小屋可以看到海边的松林，路上经过白沙温泉。">'+
+    '<meta property="og:image" content="https://image.xhscdn.com/a.jpg">'};
   if(url.pathname==='/garden')return {text:'<meta property="og:title" content="海风庭园 | 旅行指南">'+
     '<meta property="og:description" content="在海岸边看松林倒映在浅池里。"><meta property="og:image" content="/a.jpg">'+
     '<article><p>地址：南岸路 15 号</p><p>开放时间：09:00–17:00</p><img src="/b.jpg"></article>'};
@@ -46,7 +52,7 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
       '.map((r,i)=>({...r,thumbnail:{url:"https://lh3.googleusercontent.com/p/test-"+r.placeId+"-0=w80",credit:"示例图片",source:r.url}}))},location.origin)</script>'});
     return r.continue();
   });
-  await page.exposeFunction('placeReader',read);
+  await page.exposeFunction('placeReader',(url,mode)=>read(url,mode,73));
   const snap=async name=>{
     if(!process.env.QUANDECK_CAPTURE_DIR)return;
     const path=process.env.QUANDECK_CAPTURE_DIR+'/'+name;
@@ -98,7 +104,18 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
         if(mode!=='place'&&mode!=='place-images')throw Error('expected a place');
         if(url.includes('/slow'))await new Promise(resolve=>{window.resume=resolve});
         return window.placeReader(url,mode);
-      },googleNoteMapFrame:async request=>{
+      },matchPlacePhotos:async input=>{
+        const record=JSON.parse(localStorage.getItem(k)).notes[0].studio.photoMatching.at(-1);
+        if(record.requestId!==input.requestId||record.status!=='pending'||!input.matchKey||
+          Object.keys(input).sort().join()!=='matchKey,noteId,requestId')throw Error('invalid photo admission');
+        window.matchRequest=input.requestId;
+        return new Promise(resolve=>{
+          window.completeMatch=()=>resolve({requestId:input.requestId,matches:record.photos.map((photo,i)=>
+            i?{photo,cue:'context',confidence:62,place:record.places[0],reason:'普通山景'}:
+              {photo,cue:'sign',confidence:96,place:record.places[1],reason:'示例牌匾'})});
+        });
+      },stopAssistant:async id=>{if(window.matchRequest===id)window.completeMatch();return {requestId:id,stopped:true}},
+      googleNoteMapFrame:async request=>{
         if(request.purpose==='guide'&&/^Port[12]$/.test(request.from.placeId))return location.origin+'/__guide-test?id='+request.from.placeId;
         if(request.purpose!=='search')throw Error('offline map');
         window.lookups.push(request.from.label);
@@ -431,6 +448,181 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
     assert.equal(await field('地点简介').inputValue(),'');
     await button('取消填写').click();
     console.log('PASS Ideas link → custom photo, title and intro → edit → reload → repeat and cancel → map card');
+    const share='https://xhslink.com/o/local-fixture';
+    const copy='我的周末出游笔记❷ 分享一个... '+share.replace('https:','https\\:')+' 先复制再打开【小红书】，查看更多。';
+    const reopen=()=>button('编辑卡片 · 南山小屋',board).click();
+    const beforeShare=await readNote();
+    await reopen();
+    await button('补资料',form).click();
+    await source.fill(copy);
+    await form.locator('.qds-capture-photo').first().waitFor();
+    assert.match(await field('地点简介').inputValue(),/南山小屋/);
+    assert.doesNotMatch(await form.innerText(),/资料与原卡不同/);
+    await field('地点备注').fill('手写，等我核对');
+    await field('地点备注').press('Escape');
+    await form.waitFor({state:'hidden'});
+    assert.deepEqual((await readNote()).studio.userPlaces,beforeShare.studio.userPlaces);
+    assert.deepEqual((await readNote()).attachments,beforeShare.attachments);
+    await open();
+    await ideas.click();
+    await reopen();
+    await form.getByText(/已恢复未保存/).waitFor();
+    await form.locator('.qds-capture-photo').first().waitFor();
+    assert.equal(await source.inputValue(),share);
+    assert.equal(await field('地点备注').inputValue(),'手写，等我核对');
+    assert.match(await field('地点简介').inputValue(),/南山小屋/);
+    await snap('restored');
+    await button('取消填写').click();
+    await page.evaluate(()=>{window.originalRead=window.quandeckDesktop.readTripGuide;window.quandeckDesktop.readTripGuide=async()=>{throw Error('offline')}});
+    for(let attempt=0;attempt<2;attempt++){
+      if(attempt)await button('取消填写').click();
+      await reopen();
+      await form.getByText(/已恢复上次识别的文字/).waitFor();
+      assert.match(await field('地点简介').inputValue(),/南山小屋/);
+      assert.equal(await field('地点备注').inputValue(),'手写，等我核对');
+    }
+    await page.evaluate(()=>{window.quandeckDesktop.readTripGuide=window.originalRead});
+    await button('重试',form).click();
+    await form.locator('.qds-capture-photo').first().waitFor();
+    await field('地点简介').press('Control+Enter');
+    await form.waitFor({state:'hidden'});
+    const afterShare=await readNote();
+    const cabin=afterShare.studio.userPlaces.find(p=>p.name==='南山小屋');
+    assert.equal(cabin.capture.url,share);
+    assert.equal(cabin.profile.tips,'手写，等我核对');
+    assert.equal(cabin.profile.address,'山下路 17 号');
+    assert.equal(cabin.capture.album.photos.length,1);
+    assert.equal(afterShare.studio.userPlaces.length,beforeShare.studio.userPlaces.length);
+    assert.deepEqual(afterShare.studio.turns,base);
+    await reopen();
+    assert.equal(await form.getByText(/已恢复未保存/).count(),0);
+    await button('重新识别',form).click();
+    await form.locator('.qd-place-orbit').waitFor({state:'hidden'});
+    assert.equal(await form.locator('.qds-capture-photo').count(),1);
+    await button('放弃草稿',form).click();
+    await button('取消填写').click();
+    await button('编辑卡片 · 海边散步的第一站',board).click();
+    await button('补资料',form).click();
+    await source.fill(copy);
+    await form.getByText(/资料与原卡不同/).waitFor();
+    await button('放弃草稿',form).click();
+    await button('取消填写').click();
+    await button('编辑卡片 · 海边散步的第一站',board).click();
+    assert.equal(await form.getByText(/已恢复未保存/).count(),0);
+    await button('取消填写').click();
+    assert.deepEqual((await readNote()).studio.userPlaces,afterShare.studio.userPlaces);
+    console.log('PASS social headline, subject, draft restore after reload and offline, retry, explicit save, mismatch and discard');
+    const collection='https://xhslink.com/o/collection';
+    await transfer(ideas,copy.replace('/o/local-fixture','/o/collection'));
+    await form.getByText('识别到 3 个地点').waitFor();
+    await button('放弃草稿',form).click();
+    await button('取消填写').click();
+    assert.deepEqual((await readNote()).studio.userPlaces,afterShare.studio.userPlaces);
+    await reopen();
+    await button('补资料',form).click();
+    await source.fill(collection);
+    await form.getByText('识别到 3 个地点').waitFor();
+    await form.getByText('所选卡片共用 2 张原笔记配图').waitFor();
+    await snap('post-collection');
+    await button('选图 · 青花寺',form).click();
+    await button('青花寺 · 第 1 张',form).click();
+    assert.equal(await button('青花寺 · 第 1 张',form).getAttribute('aria-pressed'),'false');
+    await form.getByRole('checkbox',{name:'保存地点 · 雪庭院'}).uncheck();
+    await button('取消填写').click();
+    assert.deepEqual((await readNote()).studio.userPlaces,afterShare.studio.userPlaces);
+    await open();
+    await ideas.click();
+    await reopen();
+    await form.getByText('识别到 3 个地点').waitFor();
+    await button('选图 · 青花寺',form).click();
+    assert.equal(await button('青花寺 · 第 1 张',form).getAttribute('aria-pressed'),'false');
+    assert.equal(await button('青花寺 · 第 2 张',form).getAttribute('aria-pressed'),'true');
+    assert.equal(await form.getByRole('checkbox',{name:'保存地点 · 雪庭院'}).isChecked(),false);
+    await form.getByRole('checkbox',{name:'保存地点 · 雪庭院'}).check();
+    await button('选图 · 青花寺',form).click();
+    const magic=button('智能配图',form);
+    await magic.hover();
+    await form.getByRole('tooltip',{name:'智能配图'}).waitFor();
+    await magic.click();
+    await page.waitForFunction(()=>!!window.matchRequest);
+    assert.equal(await form.locator('.qd-agent-halo').count(),0);
+    assert.equal(await button('保存 3 个地点',form).isDisabled(),true);
+    await button('停止配图',form).click();
+    await form.getByText(/已停止，保留原选择/).waitFor();
+    assert.equal((await readNote()).studio.photoMatching.at(-1).status,'stopped');
+    assert.equal(await button('撤销配图',form).count(),0);
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await magic.click();
+    await form.locator('.qd-agent-halo').first().waitFor();
+    await page.mouse.move(0,0);
+    await page.waitForTimeout(470);
+    assert.equal(await form.locator('.qd-agent-halo').count(),3);
+    const canvas=form.locator('.qd-agent-halo').first();
+    const frame=await canvas.evaluate(c=>c.toDataURL());
+    assert.ok(frame.length>3000);
+    await snap('post-matching');
+    assert.notEqual(await canvas.evaluate(c=>c.toDataURL()),frame);
+    await page.evaluate(()=>window.completeMatch());
+    await form.getByText('撤销配图').waitFor();
+    await form.locator('.qd-agent-halo[data-fading]').first().waitFor();
+    await canvas.waitFor({state:'detached'});
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal((await readNote()).studio.photoMatching.at(-1).status,'partial');
+    await button('选图 · 青花寺',form).click();
+    assert.equal(await button('青花寺 · 第 1 张',form).getAttribute('aria-pressed'),'false');
+    assert.equal(await button('青花寺 · 第 2 张',form).getAttribute('aria-pressed'),'true');
+    await button('选图 · 雪庭院',form).click();
+    assert.equal(await button('雪庭院 · 第 1 张',form).getAttribute('aria-pressed'),'true');
+    assert.equal(await button('雪庭院 · 第 2 张',form).getAttribute('aria-pressed'),'false');
+    await snap('post-matched');
+    assert.deepEqual((await readNote()).studio.userPlaces,afterShare.studio.userPlaces);
+    await form.getByRole('checkbox',{name:'保存地点 · 青花寺'}).uncheck();
+    await button('保存 2 个地点',form).waitFor();
+    await form.getByRole('checkbox',{name:'保存地点 · 青花寺'}).check();
+    await button('保存 3 个地点',form).click();
+    await form.waitFor({state:'hidden'});
+    const afterPost=await readNote();
+    const collectionCards=afterPost.studio.userPlaces.filter(p=>p.capture?.url===collection);
+    assert.equal(collectionCards.length,3);
+    assert.equal(afterPost.studio.userPlaces.length,afterShare.studio.userPlaces.length+2);
+    assert.equal(afterPost.attachments.length,afterShare.attachments.length+2);
+    const flower=collectionCards.find(p=>p.name==='青花寺'),snow=collectionCards.find(p=>p.name==='雪庭院');
+    assert.match(flower.profile.intro,/安静的院子/);
+    assert.doesNotMatch(flower.profile.intro,/灯光/);
+    assert.equal(snow.profile.intro,'傍晚有灯光。');
+    assert.equal(collectionCards.find(p=>p.name==='南山小屋').profile.tips,'手写，等我核对');
+    assert.equal(flower.capture.album.photos.length,1);
+    assert.equal(snow.capture.album.photos.length,1);
+    assert.notEqual(flower.capture.album.photos[0].fileId,snow.capture.album.photos[0].fileId);
+    assert.ok(flower.capture.album.photos.every(p=>p.source===collection&&p.shared));
+    assert.equal(new Set(afterPost.attachments.map(p=>p.id)).size,afterPost.attachments.length);
+    await transfer(ideas,collection);
+    await button('选图 · 青花寺',form).click();
+    assert.equal(await button('青花寺 · 第 1 张',form).getAttribute('aria-pressed'),'false');
+    assert.equal(await button('青花寺 · 第 2 张',form).getAttribute('aria-pressed'),'true');
+    await button('全部共用',form).click();
+    await button('保存 3 个地点',form).click();
+    await form.waitFor({state:'hidden'});
+    const repeatedPost=await readNote();
+    assert.equal(repeatedPost.studio.userPlaces.length,afterPost.studio.userPlaces.length);
+    assert.equal(repeatedPost.attachments.length,afterPost.attachments.length);
+    const originalCabin=repeatedPost.studio.userPlaces.find(p=>p.name==='南山小屋');
+    assert.equal(originalCabin.capture.album.photos.length,2);
+    assert.ok(originalCabin.capture.album.photos.some(p=>p.fileId===cabin.capture.album.photos[0].fileId&&p.source===share));
+    const albums=repeatedPost.studio.userPlaces.filter(p=>['青花寺','雪庭院'].includes(p.name)).map(p=>
+      p.capture.album.photos.filter(i=>i.shared).map(i=>i.fileId).sort());
+    assert.equal(albums[0].length,2);
+    assert.deepEqual(albums[0],albums[1]);
+    await button('编辑卡片 · 青花寺',board).click();
+    await button('移除第 1 张照片',form).click();
+    await button('保存补充',form).click();
+    await form.waitFor({state:'hidden'});
+    const unlinked=await readNote();
+    assert.equal(unlinked.studio.userPlaces.find(p=>p.name==='青花寺').capture.album.photos.length,1);
+    assert.equal(unlinked.studio.userPlaces.find(p=>p.name==='雪庭院').capture.album.photos.length,2);
+    assert.equal(unlinked.attachments.length,afterPost.attachments.length);
+    assert.deepEqual(unlinked.studio.turns,base);
+    console.log('PASS one card per place, restored post, existing manual fields, shared image IDs, re-import, independent removal');
     assert.equal((await page.evaluate(()=>window.lookups)).includes('unexpected agent'),false);
     assert.deepEqual(errors,[]);
     console.log('PASS additive link + Google photos, Google cover and hide, slow links, keyboard reselection, no stored Maps thumbnails');

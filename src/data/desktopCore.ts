@@ -19,6 +19,7 @@ export { tripFlightInstructions } from './publicResearch';
 export { readAgentFlightReply } from './flightReplyFormats';
 export { readAgentTravelReply } from './agentTravelCards';
 export { itineraryBrief } from './itineraryDraft';
+export { currentPhotoMatch,matchCandidates } from './placePhotoMatch';
 export { tripPlaceScope,tripStopScope,missingTripCards } from './tripPlaceScope';
 export { outlineScope } from './tripOutline';
 export {operationContext,tripOperationContext} from './tripOperations';

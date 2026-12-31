@@ -4,7 +4,7 @@ import {analysisNoteId} from '../src/data/projectAnalysisIdentity';
 import {projectTripNote} from '../src/data/projections/projectSpaceCollection';
 import {dayMapRoute,tripMapOverview} from '../src/data/maps/studioRoute';
 import {itineraryBrief,resumablePlan} from '../src/data/itineraryDraft';
-import {checkProposal,nextProposal} from '../src/data/tripBrief';
+import {checkProposal,nextProposal,tripBrief} from '../src/data/tripBrief';
 import {acceptItinerary,fillingItinerary,linkedGuide,newStudio,publishGuide,scheduleItem,setStopNote,submitStudio,undoDraft,undoFilledItinerary,writeStudioAppendix,writeStudioText} from '../src/data/studioStore';
 import {dateNotice,guideHeader,placeItem,planResult,type StudioProgress,type StudioRequest,type StudioResult} from '../src/data/travelStudio';
 import {retainedDays} from '../src/data/tripRevisions';
@@ -74,6 +74,90 @@ async function begin(note=trip(),question='按收藏生成行程',others:Knowled
 }
 
 async function run(){
+  // A city suggestion and an explicitly dated slice are both compact.
+  // The wider calendar remains intact even after a complete receipt.
+  const cityNote=trip();
+  const savedTemple=selectedPlace({label:'山间院'},'日本·京都',[],'local');
+  const otherCity=selectedPlace({label:'海滨楼'},'日本·大阪',[],'local');
+  cityNote.studio!.userPlaces=[otherCity,savedTemple];
+  cityNote.studio!.favorites=[otherCity.key,savedTemple.key];
+  cityNote.studio!.trip!.destination='日本';
+  const local=await begin(cityNote,'先排京都两天');
+  const part=input.planBrief!.section!;
+  assert.equal(part.area,'京都');
+  assert.equal(part.days,2);
+  assert.equal(part.tripDays,4);
+  assert.equal(part.suggested,true);
+  assert.equal(turn().fillItinerary,false);
+  assert.deepEqual(turn().planSection,part);
+  assert.deepEqual(input.planBrief!.places.map(p=>p[1]),['山间院']);
+  const city=receipt(2);
+  Object.assign(city.planning!,{total:2,selected:1,area:'京都',section:part,phase:'daily'});
+  city.shape.days[0].name='山间赏花';
+  city.shape.days[0].events[0][3]='山间院';
+  await send(city);await local.complete(city);
+  assert.equal(read().projectTripPlan,undefined);
+  assert.equal(tripBrief(read().studio!).days,4);
+  assert.equal(checkProposal(read().studio!,undefined,turn()),'');
+  const proposalNote=read();
+  const whole=await begin(proposalNote,'再排整体行程');
+  assert.equal(input.planBrief!.section,undefined);
+  assert.equal(input.planBrief!.connect,undefined);
+  assert.equal(input.planBrief!.trip.days,4);
+  assert.equal(input.planBrief!.sections?.[0].days[0][0],'山间赏花');
+  assert.deepEqual(input.planBrief!.places.map(p=>p[1]),['海滨楼','山间院']);
+  await whole.complete();
+  const stitch=await begin(read(),'全部安排都确认了，串起来，尽量不走回头路');
+  assert.equal(input.planBrief!.connect,true);
+  await stitch.complete();
+  const omitted=structuredClone(proposalNote);
+  omitted.studio!.turns[0].memoryOmitted=true;
+  const privatePlan=await begin(omitted,'再排整体行程');
+  assert.equal(input.planBrief!.sections,undefined);
+  await privatePlan.complete();
+  const anchored=trip();
+  anchored.projectTripPlan=emptyPlan();
+  const fixed=anchored.projectTripPlan.days[0];
+  fixed.items.push({...newTripItem('已订演出'),timeLocked:true,visitTime:{start:'13:30',minutes:60},travelerNote:'从西侧进'});
+  anchored.projectTripPlan.days[3].title='保留的最后一天';
+  const span=await begin(anchored,'第2到3天，帮我排京都行程');
+  const section=input.planBrief!.section!;
+  assert.equal(section.first,2);
+  assert.equal(section.days,2);
+  const fragment=receipt(2);
+  Object.assign(fragment.planning!,{total:2,selected:0,area:'京都',section});
+  fragment.shape.start='2031-01-02';
+  fragment.shape.days[0].events[0][3]='第二天的小院';
+  fragment.shape.days[0].events[0][5]='山间院';
+  fragment.shape.days[0].events[0].push('','京都');
+  const ticket={key:'a',category:'ticket' as const,day:fragment.shape.start,i:0,k:0,label:'第二天的小院',unit:'person' as const,
+    low:12,high:12,currency:'JPY',source:'https://example.org/courtyard',note:'入场'};
+  fragment.budget={prices:[ticket],passes:[],missing:[]};
+  await span.complete(fragment);
+  assert.deepEqual(read().projectTripPlan,anchored.projectTripPlan);
+  const replaced=structuredClone(turn());
+  replaced.result!.planning!.section!.first=1;
+  assert.match(checkProposal(read().studio!,read().projectTripPlan,replaced),/范围/);
+  const sliced=await acceptItinerary(read(),turn().id);
+  assert.deepEqual(sliced.projectTripPlan!.days[0],fixed);
+  assert.deepEqual(sliced.projectTripPlan!.days[3],anchored.projectTripPlan.days[3]);
+  assert.deepEqual(sliced.projectTripPlan!.schedule,anchored.projectTripPlan.schedule);
+  assert.equal(sliced.projectTripPlan!.days[1].items[0].title,'第二天的小院');
+  assert.deepEqual(sliced.projectTripPlan!.days[1].items[0].journey!.original,[1,0]);
+  const hubs=tripMapOverview(sliced.projectTripPlan!.days)?.itinerary?.nodes;
+  assert.deepEqual(hubs?.filter(h=>h.label==='京都').map(h=>h.day),[1]);
+  assert.equal(planResult(sliced.studio!)!.budget!.prices[0].i,1);
+  assert.equal(planResult(sliced.studio!)!.shape.days.length,4);
+  const savedSection=read();
+  const follow=await begin(savedSection,'再排整体，保留已经排好的日子');
+  assert.deepEqual(input.planBrief!.kept,[2,3]);
+  assert.equal(input.planBrief!.scheduled[0][7],'锁定');
+  assert.equal(input.planBrief!.scheduled[1][0],2);
+  assert.equal(input.planBrief!.scheduled[1][4],'第二天的小院');
+  assert.equal(input.planBrief!.sections,undefined);
+  await follow.complete();
+  assert.deepEqual(read().projectTripPlan,savedSection.projectTripPlan);
+
   // The second operation belongs to the same authored request, and must
   // wait for a complete reply even when every day has just been previewed.
   const mixed='先不用推荐，帮我大概定一下行程，香港大阪往返，下班就走。然后看一下机票';

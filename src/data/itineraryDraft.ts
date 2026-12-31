@@ -3,11 +3,13 @@ import {isLocalOnly,hasSecret} from './chat/privacy';
 import {intentText} from './requestRouting';
 import {editContext} from './tripEdits';
 import {unscheduledIdeas} from './projections/tripInputs';
-import {activeTripSeed,sameTripRequest,tripMemory} from './tripContinuity';
+import {activeTripSeed,sameTripRequest,tripMemory,tripTurns,tripUserInput} from './tripContinuity';
+import {connectTrip,inSection,tripSection,type TripSection} from './tripPlanScope';
 import {tripBrief} from './tripBrief';
 import {paceHint} from './tripPace';
+import {cityOrder} from './tripCityBlocks';
 import {clockLabel,clockMinutes} from './travelTime';
-import {studioPlaces,type TravelSource,type TravelPlaceRow} from './travelStudio';
+import {studioPlaces,type Studio,type StudioTurn,type TravelSource,type TravelPlaceRow} from './travelStudio';
 import type {KnowledgeNote} from './knowledgeNotes';
 
 export type CheckState='waiting'|'running'|'done'|'partial'|'skipped';
@@ -17,6 +19,10 @@ export interface PlanningProgress {
   ownStay?:boolean; ownMeals?:boolean;
   sources:CheckState; route:CheckState; costs:CheckState;
   omitted?:string[];
+  omittedLabels?:string[];
+  section?:TripSection;
+  phase?:'daily'|'connect';
+  warnings?:string[];
   corrections?:import('./checkedSegments').SegmentReview[];
 }
 
@@ -36,15 +42,67 @@ export function resumablePlan(note:KnowledgeNote,id:string){
   return r;
 }
 
+function chosen(studio:Studio){
+  const all=studioPlaces(studio);
+  return studio.favorites.flatMap(key=>all.find(p=>p.key===key)??[]);
+}
+
+function tripHistory(studio:Studio,turn?:StudioTurn){
+  const earlier=tripTurns(studio).filter(v=>v.id!==turn?.id&&sameTripRequest(studio,v)).map(v=>v.question);
+  return [activeTripSeed(studio),...earlier];
+}
+export function bindPlanScope(note:KnowledgeNote,t:StudioTurn){
+  const {studio,projectTripPlan:plan}=note;
+  if(studio?.kind!=='travel'||t.mode!=='plan'||!tripUserInput(studio,t)||!sameTripRequest(studio,t))return;
+  t.planSection=tripSection(t.question,tripBrief(studio,plan),chosen(studio),plan,tripHistory(studio,t));
+  if(t.planSection){t.fillItinerary=false;return}
+  // Keep approved days by identity through a subsequent whole-trip preview.
+  // A fresh replan or explicit final routing request may propose a new order.
+  if(!plan||connectTrip(t.question)||/重新(?:安排|规划|排)|重排|推倒重来|打乱|重新来/.test(t.question))return;
+  const active=studio.turns.find(v=>v.id===studio.activePlanId&&v.applied&&sameTripRequest(studio,v));
+  if(!active||!plan.days.some(d=>!d.items.length))return;
+  const adopted=new Map(studio.turns.flatMap(v=>v.applied&&v.planSection&&sameTripRequest(studio,v)?
+    [[v.id,v.planSection] as const]:[]));
+  const keep=plan.days.filter((d,i)=>{
+    const part=adopted.get(active.retainedOrigins?.[i]??active.id);
+    return d.items.length&&part&&i+1>=part.first&&i<part.first-1+part.days;
+  });
+  if(keep.length){t.keptDayIds=keep.map(d=>d.id);t.fillItinerary=false}
+}
+
+// Keep the most recent unadopted proposal for each area as reference only.
+// Applied days are read from the editable schedule, including later changes.
+function priorSections(note:KnowledgeNote,request:StudioTurn){
+  const s=note.studio!,seen=new Set<string>();
+  return [...s.turns.slice(0,s.turns.indexOf(request))].reverse().flatMap(t=>{
+    const part=t.planSection,r=t.result;
+    if(!part||!tripUserInput(s,t)||!sameTripRequest(s,t)||t.error||t.applied||part.blocked||!r||
+      r.mode!=='plan'||r.unstructured||r.noteId!==note.id||r.revision!==note.revision||r.requestId!==t.id||
+      r.shape.days.length!==part.days||r.review?.left.some(v=>v.level>=40)||
+      t.basedOnPlan!==(note.projectTripPlan?.revision??0)||JSON.stringify(s.favorites)!==JSON.stringify(t.selectedKeys))return [];
+    const key=part.suggested?part.area:part.first+'-'+part.days;
+    if(seen.has(key))return [];
+    seen.add(key);
+    return [{area:part.area,...!part.suggested&&{first:part.first},days:r.shape.days.map(d=>[d.name,d.base,
+      ...d.events.filter(e=>e[2]==='visit').map(e=>e[5]||e[3])])}];
+  }).reverse();
+}
+
 // Scope the first model call to this trip. Never send the album, map cache,
 // full note body or an unrelated conversation along with the selected stops.
-export function itineraryBrief(note:KnowledgeNote,reference?:string,resume?:string){
+export function itineraryBrief(note:KnowledgeNote,reference?:string,resume?:string,requestId?:string){
   const {studio,projectTripPlan:plan}=note;
   if(!studio)return;
   const trip=tripBrief(studio,plan);
-  const all=studioPlaces(studio);
+  const turn=requestId?studio.turns.find(t=>t.id===requestId):studio.turns.at(-1);
+  const current=turn?.mode==='plan'&&sameTripRequest(studio,turn)&&tripUserInput(studio,turn)?turn:undefined;
+  const section=current?.planSection;
+  const connect=current&&connectTrip(current.question);
+  const sections=current&&!section?priorSections(note,current):[];
   const places:TravelPlaceRow[]=[],sources:TravelSource[]=[];
-  const selected=studio.favorites.flatMap(key=>all.find(p=>p.key===key)??[]);
+  const selected=chosen(studio).filter(p=>!section||section.area===trip.destination||inSection(p,section.area));
+  const blocks=!section&&!connect?cityOrder(trip,selected,plan,[...tripHistory(studio,current),current?.question||'']).blocks:undefined;
+  const kept=plan?.days.flatMap((d,i)=>current?.keptDayIds?.includes(d.id)?[i+1]:[]);
   const profiles=selected.map((p,index)=>{
     const id='p'+(index+1);
     const refs=p.sources.slice(0,3).map(([,title,url])=>{
@@ -68,19 +126,20 @@ export function itineraryBrief(note:KnowledgeNote,reference?:string,resume?:stri
   // outline. Pass only its public stop names by day, never old instructions,
   // locations, prices or an implied selection of the entire catalogue.
   const pending=studio.turns.at(-1),priorTurn=studio.turns.at(-2);
-  const named=pending?.mode==='plan'&&sameTripRequest(studio,pending)&&!pending.reference&&
+  const named=(!requestId||pending?.id===requestId)&&pending?.mode==='plan'&&sameTripRequest(studio,pending)&&!pending.reference&&
     /(?:按|照|沿用|根据)(?:照)?(?:这条|这个|刚才|上一版|上面|刚刚)(?:的)?(?:路线|规划|方案|行程)/u.test(intentText(pending.question));
   const outline=named&&priorTurn&&!priorTurn.memoryOmitted&&!priorTurn.workspace&&!priorTurn.reference&&
     !priorTurn.stopped&&!priorTurn.error&&!isLocalOnly(priorTurn.question)&&!hasSecret(priorTurn.question)&&
     currentOutline({...studio,turns:studio.turns.slice(0,-1)});
   const sequence=outline&&outline.id===priorTurn?.id&&outline.days.map((d,i)=>
     [i+1,...d.places.map(p=>p.name).filter(name=>!hasSecret(name)&&!isLocalOnly(name)&&!/[<>@\n\r]|https?:\/\//iu.test(name))]);
-  const notes=[sequence&&'本轮指明的上次路线（逐日地点，仅作参考，按本轮更正调整）'+JSON.stringify(sequence),!studio.format&&activeTripSeed(studio).slice(0,950),paceHint(selected),unscheduledIdeas(studio,plan),plan?.preface?.slice(0,480),editContext(plan),tripMemory(studio),
+  const notes=[sequence&&'本轮指明的上次路线（逐日地点，仅作参考，按本轮更正调整）'+JSON.stringify(sequence),!studio.format&&activeTripSeed(studio).slice(0,950),paceHint(selected),!section&&unscheduledIdeas(studio,plan),plan?.preface?.slice(0,480),editContext(plan),tripMemory(studio),
     ...studio.work?.refs.slice(0,6).map(r=>[r.title,r.label,r.text].join(' · ').slice(0,360))??[],
     ...studio.clips.slice(-4).map(c=>[c.title,c.body].join(' ').slice(0,200))].filter(Boolean).join('\n').slice(0,8000);
   const prior=resume?resumablePlan(note,resume):undefined;
   if(resume&&!prior)throw Error('行程已更改，请核对后再排。');
-  return {trip,places,profiles,sources,scheduled,notes:reference||notes,...prior&&{resumeDays:prior.shape.days}};
+  return {trip,places,profiles,sources,scheduled,notes:reference||notes,...section&&{section},...connect&&{connect:true},
+    ...blocks&&{blocks},...kept?.length&&{kept},...sections.length&&{sections},...prior&&{resumeDays:prior.shape.days}};
 }
 
 export {checkedDraft} from './checkedSegments';

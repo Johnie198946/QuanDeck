@@ -23,8 +23,8 @@ export function viewPhotoId(p:ViewPhoto){
 export function placeAlbum(place:StudioPlace,original:ViewPhoto[]):ViewPhoto[]{
   const album=place.capture?.album;
   if(!album)return original;
-  const local=album.photos.map(({fileId,source,credit}):ViewPhoto=>({
-    fileId,url:'attachment:'+fileId,page:source||'',caption:place.name,
+  const local=album.photos.map(({fileId,source,credit,shared}):ViewPhoto=>({
+    fileId,url:'attachment:'+fileId,page:source||'',caption:shared?'原笔记配图':place.name,
     credit:credit||(source?new URL(source).hostname:'我的照片'),
   }));
   const photos=[...local,...original.filter(p=>!album.hidden.includes(viewPhotoId(p)))];

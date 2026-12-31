@@ -3,6 +3,7 @@ import type {TripPlan} from './tripPlan';
 import {clockMinutes,timeWindow,travelDay} from './travelTime';
 import {hasSecret,isLocalOnly} from './chat/privacy';
 import {intentText,pointDirections,travelRouteOutput} from './requestRouting';
+import {sectionAction} from './tripPlanScope';
 
 // Collection words alone never expand a travel conversation to every project.
 // Explicit history, named projects and local-only commands keep their own scope.
@@ -36,6 +37,7 @@ export function itineraryAction(text:string,active:boolean):'fill'|'preview'|und
     !/(?:未定|不定|自定|固定|预定|已定|不确定|还没定|已经?.{0,5}定好|取消|是否|怎么|如何|为什么|请问|教程|翻译|定好[了的吗么]|定下来了|定出来了|定稿了)/u.test(part));
   if(!q||outsideTrip(q)||hasSecret(text)||/(?:不[要用]|别|先不|暂不|不必|取消|停止|无需|禁止).{0,6}(?:排|生成|拟定|规划|做|制定|(?:拍|敲)?定.{0,3}(?:行程|日程|路线)|(?:行程|日程|路线)(?:拍|敲)?定)/.test(q))return;
   if(!active&&/^(?:请|帮我|给我)?(?:生成|排|制定|规划)(?:一下|一份|个)?(?:行程|旅行计划|日程)[吧!。]*$/.test(q))return;
+  if(active&&/^(?:可以|能否|能不能|能|麻烦你)?(?:请你?|帮我|给我|替我)(?:安?排|规划).{1,20}(?:行程|日程|旅行计划)(?:吗|么)[?？]?$/.test(q))return 'preview';
   if(/(?:怎么|如何|怎样|在哪|哪里|为何|为什么).{0,4}(?:生成|制定|编排|写入|填写)|(?:生成|制定|排).{0,12}(?:行程|日程|旅行计划).{0,4}(?:多久|什么|多少|吗|么|没|了吗|时间|要求|步骤|教程)/.test(q))return;
   const output=travelRouteOutput(q,active);
   if(/(?:路线|线路|行程图)/.test(q)&&!output&&
@@ -45,7 +47,7 @@ export function itineraryAction(text:string,active:boolean):'fill'|'preview'|und
   const implied=active&&(/(?:帮我|给我|替我|麻烦你|你来|直接|就按|按我|用我|请你?|然后|那就|开始|现在).{0,16}(?:排(?:一?下|好|出|个|吧|起来|一排)?|安排(?:一?下|好|吧)?)[啊吧呀呢啦嘛了]*(?:[,.!?。]|$)/.test(q)||
     /^(?:安?排(?:个|一?下|好|一排|起来|吧)|排行程|排日程)[啊吧呀呢啦嘛了.!?。]*$/.test(q)||
     (tripCollection(q)||planObject.test(q))&&/(?:排一?下|排好|安排好|排进去|安排进去|排进来|放进行程|规划一下)/.test(q));
-  if(!direct&&!implied&&!settle){
+  if(!direct&&!implied&&!settle&&!(active&&sectionAction(q))){
     if(active&&tripCollection(q)&&/(?:怎么|如何|怎样).{0,6}(?:安排|排|规划)/.test(q))return 'preview';
     return;
   }

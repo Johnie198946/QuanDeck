@@ -182,7 +182,7 @@ export function matchTripPlaces(text:string,current:StudioPlace[],exact=false,ro
 export function distanceKm(a:StudioPlace,b:StudioPlace){
   return kmTo(a,b.point.lon,b.point.lat);
 }
-function kmTo(a:StudioPlace,u?:number,t?:number){
+export function kmTo(a:StudioPlace,u?:number,t?:number){
   const {lat:y,lon:x}=a.point;
   if(y==null||x==null||t==null||u==null||![x,y,t,u].every(Number.isFinite))return Infinity;
   const rad=Math.PI/180;

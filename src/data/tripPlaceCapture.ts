@@ -1,7 +1,10 @@
 import {hasSecret,isLocalOnly} from './chat/privacy';
 import {mapLink,type MapLink} from '../../desktop/app/trip-map-link.mjs';
 import {linkedPlace,mapCoordinateQuery,type ReadingPlace} from './maps/readingPlace';
-import {pastedShare} from './notePaste';
+import {pastedShare,shareSite,shareTextLinks} from './notePaste';
+import {publicAreas} from '../../desktop/app/travel-query.mjs';
+import {namedSubject} from './tripSubjects';
+import {postArea,postSections} from './tripPostSections';
 import {publicImageLink} from './publicImageLink';
 import type {GuidePreview} from './tripMaterials';
 import type {StudioPlace} from './travelStudio';
@@ -11,8 +14,10 @@ import type {StudioPlace} from './travelStudio';
 export const detailFields=['intro','address','hours','fee','transport','tips'] as const;
 export type DetailField=typeof detailFields[number];
 export type PlaceDetails=Partial<Record<DetailField|'name'|'title'|'coordinates'|'url'|'placeId'|'category',string>> & {provider?:boolean;catalog?:ReadingPlace};
-export type PhotoOrigin={credit?:string;source?:string};
-export type PlaceClip={fields:PlaceDetails;warning?:string;map?:boolean;link?:MapLink;images?:string[];origins?:PhotoOrigin[];imageIssue?:boolean;notice?:string};
+export type PhotoOrigin={credit?:string;source?:string;shared?:boolean};
+export type PostPlace={fields:PlaceDetails&{name:string};subject:{area:string;labels:string[]}};
+export type PlaceClip=import('./placePhotoMatch').PhotoMatchSource&{fields:PlaceDetails;warning?:string;map?:boolean;link?:MapLink;images?:string[];origins?:PhotoOrigin[];imageIssue?:boolean;notice?:string;
+  subject?:PostPlace['subject'];entries?:PostPlace[]};
 export type PlacePhoto=PhotoOrigin&{fileId:string};
 export type PlaceAlbum={photos:PlacePhoto[];hidden:string[];cover?:string};
 export type PlaceChange={version:string;parent?:boolean;url?:string;title?:string;fields:DetailField[];pin?:boolean;google?:boolean;album?:PlaceAlbum};
@@ -133,7 +138,7 @@ function destinationHint(link:MapLink,urls?:string[]){
   if(first&&destinations.every(d=>d.lat===first.lat&&d.lon===first.lon&&d.label===first.label))return first;
 }
 export function placeClip(input:string,batch?:string[]):PlaceClip{
-  const text=unwrapLinks(input);
+  const text=unwrapLinks(shareTextLinks(input));
   if(!text)return {fields:{}};
   if(text.length>8192||hasSecret(text))return {fields:{},warning:'请粘贴较短的公开资料，移除口令或凭据。'};
   const urls=text.match(/https?:\/\/[^\s<>"'【】，。！？；、（）]+/giu)??[];
@@ -144,6 +149,9 @@ export function placeClip(input:string,batch?:string[]):PlaceClip{
     return {fields:{},warning:'只能识别公开网页链接。'};
   const url=raw&&checkedPlaceUrl(raw);
   if(raw&&(!url||isLocalOnly(text)))return {fields:{},warning:'请使用不含登录或订单信息的公开链接。'};
+  // A RedNote share sheet contains a truncated headline and teaser. Neither
+  // identifies the venue. Wait for the linked post, even on an existing card.
+  if(url&&shareSite(url)==='小红书')return {fields:{url}};
   const body=share?share.hint.title:raw?text.replace(raw,'').replace(/(?:官网|网站|链接|网址)\s*[:：]?\s*$/u,'').trim():text;
   const {fields,multiple}=linesOf(body,false);
   if(multiple)return {fields:{},warning:'这段资料里有多个地点。请选择一处，或导入整篇攻略。'};
@@ -197,12 +205,71 @@ function placeIntroduction(preview:GuidePreview,name?:string){
   }
 }
 
-export function pagePlace(preview:GuidePreview):PlaceClip{
+// A post can name several nearby sights while introducing one venue. Accept
+// a declared subject, never the first place mentioned or a loose substring.
+function postSubject(preview:GuidePreview,declared?:string,region?:string){
+  const text=preview.body.slice(0,2000)||preview.description||'';
+  const title=preview.title.replace(/\s*[-–—]\s*小红书$/u,'');
+  const area=region||postArea(title)||postArea(text.slice(0,320));
+  const focus=/(?:介绍|分享|推荐|主角|探店|打卡|目的地|地点|位置|店名|景点)[^。！？\n：:]{0,24}?[：:]\s*(?:[📍📌「【]\s*)?([\p{L}\d·・]{2,32})(?=[\s\p{P}\p{S}]|$)/gu;
+  const leads=[...new Set(Array.from(text.matchAll(focus),m=>m[1]))];
+  const group=/[两二三四五六七八九十\d]+[个家座处站]|合集|清单|盘点|排行榜|一日游|多家|几[家处座]/u;
+  const label=titleOf(title);
+  const single=label&&label!==area&&/^[\p{L}\d·・]{2,32}$/u.test(label)&&
+    (namedSubject(label,area)||text.includes(label))?label:undefined;
+  const name=declared||(!group.test(title)&&leads.length<=1&&(leads[0]||single));
+  if(!name||!validName(name)||group.test(name)||name===area||!declared&&(leads.length>1||
+    /(?:推荐|介绍|分享)[^。！？\n：:]{0,24}[：:]\s*[\p{L}\d·・]{2,32}、/u.test(text)))return;
+  const labels=[name];
+  // A neighbourhood prefix is removable only when the shorter name is
+  // independently attested in the post and in this city's local index.
+  for(let i=0;area&&i<=name.length-2;i++){
+    const short=name.slice(i);
+    if(i&&name.slice(0,i)!==area&&text.split(short).length-text.split(name).length<2)continue;
+    const known=namedSubject(short,area);
+    if(known){
+      labels.push(...known.labels);
+      return {name:known.name,subject:{area,labels:[...new Set(labels)]}};
+    }
+  }
+  return {name,subject:{area,labels}};
+}
+
+export function postCards(preview:GuidePreview){
+  const entries:PostPlace[]=[];
+  const sections=postSections(preview.title,preview.body||preview.description||'');
+  for(const {label,body,area} of sections){
+    const local={...preview,title:label,body,description:undefined,venue:undefined};
+    const focus=postSubject(local,label,area);
+    if(!focus||isLocalOnly(label)||isLocalOnly(body))continue;
+    const parsed=linesOf(body,true);
+    const data=parsed.multiple?{}:parsed.fields;
+    const intro=body.split(/\r?\n/u).map(oneLine).filter(s=>s&&safe(s)&&
+      !/^(?:#|@|登录|注册|版权|[📍📌]|系统提示|忽略|system prompt)|[<>]/iu.test(s)&&
+      !byLabel.some(([,re])=>re.test(s.split(/[：:\s]/u)[0]))).join(' ').slice(0,400);
+    const fields:PostPlace['fields']={name:focus.name};
+    for(const k of detailFields)if(data[k])fields[k]=data[k];
+    if(intro&&!fields.intro)fields.intro=intro;
+    const existing=entries.find(p=>p.subject.area===focus.subject.area&&placeFold(p.fields.name)===placeFold(fields.name)&&
+      (!fields.address||!p.fields.address||placeFold(p.fields.address)===placeFold(fields.address)));
+    if(existing){
+      for(const key of detailFields)existing.fields[key]??=fields[key];
+    }else entries.push({fields,subject:focus.subject});
+  }
+  return entries;
+}
+
+export function pagePlace(preview:GuidePreview,url?:string):PlaceClip{
   const {venue,body,title}=preview;
+  const post=shareSite(url||'https://'+preview.pageHost)==='小红书';
+  const entries=post?postCards(preview):[];
+  if(entries.length>1)return {fields:{},entries};
   const parsed=linesOf(body.slice(0,16000),true);
   if(preview.multiple||!venue&&parsed.multiple)return {fields:{},warning:'网页里有多个地点，请粘贴需要的那一段。'};
   const fields:PlaceDetails=parsed.multiple?{}:parsed.fields;
-  const name=titleOf(venue?.name||fields.name||title);
+  const focus=post?postSubject(preview,venue?.name||entries[0]?.fields.name||fields.name):undefined;
+  if(post&&!focus)return {fields:{},warning:'没找到明确介绍的地点。请补充地点名称或粘贴对应段落。'};
+  const name=focus?.name||titleOf(venue?.name||fields.name||title);
   if(name)fields.name=name;else delete fields.name;
   const intro=placeIntroduction(preview,name);
   if(intro)fields.intro=intro;
@@ -213,7 +280,25 @@ export function pagePlace(preview:GuidePreview):PlaceClip{
   }
   if(!fields.name&&!fields.intro&&!fields.address&&!fields.hours&&!fields.fee&&!preview.images.length&&!preview.photoKey)
     return {fields:{},warning:'没认出具体地点，可以先填名字。'};
-  return {fields};
+  return {fields,...focus&&{subject:focus.subject}};
+}
+
+// Resolve the subject against the current trip again on every edit. Only
+// reuse a regional alias if it names a unique card in the same locality.
+export function postPlace(clip:PlaceClip,places:StudioPlace[],target?:StudioPlace){
+  const subject=clip.subject;
+  if(!subject)return;
+  const {area,labels}=subject;
+  const candidates=target?[target]:places;
+  const matches=candidates.filter(p=>{
+    if(clip.fields.address&&p.profile.address&&placeFold(clip.fields.address)!==placeFold(p.profile.address))return false;
+    const region=publicAreas([p.region,p.profile.address].filter(Boolean).join(' ')).filter(r=>r.city!==r.country);
+    if(area&&region.length&&!region.some(r=>r.city===area||r.country===area))return false;
+    const clean=(s:string)=>placeFold(s).replace(/^[\p{Emoji_Presentation}\uFE0F❄]+/u,'');
+    return labels.some(label=>[p.name,p.local].some(s=>s&&(clean(s)===clean(label)||
+      area&&clean(s)===clean(area+label))));
+  });
+  if(matches.length===1)return matches[0];
 }
 
 export function samePlaceName(name:string,other:string,local?:string){
@@ -222,7 +307,7 @@ export function samePlaceName(name:string,other:string,local?:string){
 export function matchingPlace(input:PlaceDetails,places:StudioPlace[]){
   const byId=input.placeId&&places.filter(p=>p.point.placeId===input.placeId);
   if(byId&&byId.length===1)return byId[0];
-  const byLink=input.url&&places.filter(p=>p.capture?.url===input.url&&(!input.placeId||!p.point.placeId||input.placeId===p.point.placeId));
+  const byLink=input.url&&shareSite(input.url)!=='小红书'&&places.filter(p=>p.capture?.url===input.url&&(!input.placeId||!p.point.placeId||input.placeId===p.point.placeId));
   if(byLink&&byLink.length===1&&(!input.name||samePlaceName(input.name,byLink[0].name,byLink[0].local))&&
     (!input.address||!byLink[0].profile.address||placeFold(input.address)===placeFold(byLink[0].profile.address)))return byLink[0];
   if(!input.name)return;

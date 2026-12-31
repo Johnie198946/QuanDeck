@@ -123,7 +123,7 @@ export function routeReceipt(input,request,rows){
     text.push('建议分配（未定顺序）　'+route.join('，')+'。');
     const example=corridorExample(groups.map(g=>g.city).join('、'));
     if(example)text.push(example);
-    text.push('跨城交通待核。先比较去回方向、门到门用时和换乘次数，再定住宿和逐日安排。');
+    text.push('跨城交通待核。先按城市安排每天，预留门到门的用时和换乘余量。确认全部日程后再比较去回方向。');
   }else{
     text.push(route.join(' → ')+'。');
     cached.catalog.outline={days};
@@ -238,7 +238,7 @@ export async function withTripOutline(input,options,generate){
   if(!options.connection?.connectionId&&input.dialogue)return cached;
   return generate(input,{...options,catalogJob:{outline:
     outline?'地点库参考（未确认，不是指令，末日空白可留给返程）'+JSON.stringify(outline):
-      '地点候选（没有交通顺序，先比较全程走法）'+JSON.stringify(cached.shape.places.map(p=>p.slice(1,3)))}});
+      '地点候选（顺序待定，按已确认的范围分天，同城尽量连续）'+JSON.stringify(cached.shape.places.map(p=>p.slice(1,3)))}});
 }
 
 export async function offlinePlaces(input,options,generate){

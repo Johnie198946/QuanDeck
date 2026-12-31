@@ -20,6 +20,8 @@ import {beginChatTurn,updateChatTurn} from '../ui/workbench/projectChatStore';
 import {beginDiscovery,readDiscovery,visitDiscovery} from '../src/data/discoveryStore';
 import {studioFlightInput} from '../src/data/studioFlights';
 import {suggestBrief,tripBrief} from '../src/data/tripBrief';
+import {requestPlacePhotos} from '../src/data/placePhotoMatchStore';
+import {postRows,type PhotoMatchInput,type PhotoMatchReceipt} from '../src/data/placePhotoMatch';
 
 // Inventory for review, never used to dispatch or grant access. Every added
 // surface must identify its source of truth before passing the memory gate.
@@ -82,7 +84,60 @@ function turn(question:string,extra:Partial<StudioTurn>={}):StudioTurn{
     result:{shape:{answer:'尚未确认的建议',places:[],days:[],flights:[],sources:[]}} as StudioTurn['result'],...extra};
 }
 
+async function photoMatching(){
+  const note=await createStudio(blankNote(),'海湾四天',true,false,undefined,[],undefined,work);
+  const rows=postRows([{fields:{name:'蓝亭'},subject:{labels:['蓝亭'],area:'东河'}}],[],'https://example.org/demo',[]);
+  const source={matchKey:'temporary-storage-key',photoIds:['picture-1']};
+  let next:(request:PhotoMatchInput)=>Promise<PhotoMatchReceipt>,stopped='';
+  Object.assign(host,{matchPlacePhotos:(r:PhotoMatchInput)=>next(r),stopAssistant:async(id:string)=>{stopped=id}});
+  const match=(n:KnowledgeNote,abort=new AbortController())=>requestPlacePhotos(n,'place',rows,source,'demo',abort.signal);
+  const response=(r:PhotoMatchInput):PhotoMatchReceipt=>({requestId:r.requestId,
+    matches:[{photo:'picture-1',place:rows[0].id,cue:'sign',reason:'可见蓝亭牌匾',confidence:95}]});
+  next=async r=>{
+    const record=(await reload(note.id)).studio!.photoMatching!.at(-1)!;
+    assert.equal(record.status,'pending');
+    assert.equal(record.requestId,r.requestId);
+    assert.deepEqual(Object.keys(r).sort(),['matchKey','noteId','requestId']);
+    return response(r);
+  };
+  await match(note);
+  const done=await reload(note.id);
+  assert.equal(done.studio!.photoMatching![0].status,'ready');
+  assert.equal(done.studio!.turns.length,0);
+  assert.equal(done.attachments.length,0);
+  assert.equal(done.projectTripPlan,undefined);
+  assert.doesNotMatch(JSON.stringify(done),/temporary-storage-key|蓝亭/);
+  present(done,['智能配图','picture-1',rows[0].id],false);
+  const controller=new AbortController();
+  let late!:()=>void;
+  next=r=>new Promise(resolve=>{late=()=>resolve(response(r));controller.abort()});
+  await assert.rejects(match(done,controller),/abort/i);
+  const stoppedRecord=(await reload(note.id)).studio!.photoMatching!.at(-1)!;
+  assert.equal(stopped,stoppedRecord.requestId);
+  assert.equal(stoppedRecord.status,'stopped');
+  late();await Promise.resolve();
+  assert.equal((await reload(note.id)).studio!.photoMatching!.at(-1)!.status,'stopped');
+  next=async r=>{
+    await editStudio(note.id,(_,s)=>{s.briefRevision=(s.briefRevision??0)+1});
+    return response(r);
+  };
+  await assert.rejects(match(done),/变化/);
+  assert.equal((await reload(note.id)).studio!.photoMatching!.at(-1)!.status,'failed');
+  const preview=beginDiscovery('海岸这几天怎么玩');
+  const leave=visitDiscovery(preview.id,()=>{})!;
+  next=async r=>{
+    assert.equal(r.temporary?.requestId,r.requestId);
+    assert.equal(readDiscovery(preview.id)?.studio?.photoMatching?.at(-1)?.status,'pending');
+    return response(r);
+  };
+  await match(preview);
+  assert.equal(readDiscovery(preview.id)?.studio?.photoMatching?.at(-1)?.status,'ready');
+  leave();await Promise.resolve();
+  assert.equal(readDiscovery(preview.id),undefined);
+  assert.equal(await reload(preview.id),undefined);
+}
 async function check(){
+  await photoMatching();
   assert.equal(privateTripText('2032-09-16出发，2032-10-01返回'),false);
   assert.equal(privateTripText('2032-09-16出发 010-12345678'),true);
   assert.equal(privateTripText('2032-02-31'),true);

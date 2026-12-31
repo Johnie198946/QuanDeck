@@ -1,4 +1,4 @@
-import {pastedShare} from './notePaste';
+import {pastedShare,shareSite} from './notePaste';
 import {hasSecret} from './chat/privacy';
 import {linkedPlace,mapCoordinateQuery} from './maps/readingPlace';
 import {publicImageLink} from './publicImageLink';
@@ -23,7 +23,7 @@ export interface TripOriginal {
 }
 // Detected text is a transient input to local matching. newOriginal never
 // copies it into the note, an Agent prompt or the shared catalogue.
-export type GuidePreview={title:string;body:string;images:string[];summary:boolean;partial:boolean;photoKey?:string;description?:string;
+export type GuidePreview=import('./placePhotoMatch').PhotoMatchSource&{title:string;body:string;images:string[];summary:boolean;partial:boolean;photoKey?:string;description?:string;
   pageHost?:string;venue?:{name:string;address:string;hours:string;coordinates?:string;description?:string;declaresMenu?:boolean};multiple?:boolean};
 export function guideLink(value:string){
   const raw=pastedShare(value)?.url;
@@ -35,7 +35,8 @@ export function guidePicture(data:string,index:number){
   const bytes=Uint8Array.from(atob(match[2]),ch=>ch.charCodeAt(0));
   return new File([bytes],'攻略配图-'+(index+1)+'.'+(match[1]==='jpeg'?'jpg':match[1]),{type:'image/'+match[1]});
 }
-export type TripCapture={body:string;guide?:GuidePreview;url?:string;file?:File;cards?:string[];detected?:string};
+export type TripCapture={body:string;guide?:GuidePreview;url?:string;file?:File;cards?:string[];detected?:string;
+  post?:{rows:import('./placePhotoMatch').PostRow[];brief?:number;membership?:number}};
 const fold=(v:string)=>v.normalize('NFKC').toLowerCase().replace(/\s/g,'');
 
 // Preserve the captured text verbatim. Only a separate validated link can
@@ -49,7 +50,7 @@ export function newOriginal({body,url,file,guide}:TripCapture):TripOriginal{
     throw Error('请选择 25 MB 以内的 PDF、PNG、JPEG 或 WebP 文件。');
   const kind=file?/\.pdf$/i.test(file.name)?'pdf':'image':link?'link':'text';
   const first=body.trim().split(/\r?\n/)[0];
-  if(guide&&(!link||file||guide.images.length>12||!guide.title.trim()||!body.trim()&&!guide.images.length))
+  if(guide&&(!link||file||guide.images.length>(shareSite(link)==='小红书'?18:12)||!guide.title.trim()||!body.trim()&&!guide.images.length))
     throw Error('请检查攻略链接与图文内容。');
   const title=guide?.title.trim().slice(0,180)||file?.name||(link&&(!first||first===body.trim()&&publicImageLink(first))?new URL(link).hostname:first.slice(0,55));
   return {id:crypto.randomUUID(),at:new Date().toISOString(),kind,title,body,...link&&{url:link},...guide&&{guide:{imageIds:[],summary:guide.summary,partial:guide.partial}}};

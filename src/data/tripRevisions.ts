@@ -1,13 +1,46 @@
 import {mentionsTripDay} from './tripContinuity';
 import type {Studio,StudioResult,StudioTurn} from './travelStudio';
 import type {TripPlan} from './tripPlan';
+import type {TripSection} from './tripPlanScope';
+
+// The chat retains the compact receipt. Shift every indexed reference once
+// when projecting it onto the trip calendar, including fares and evidence.
+export function onTripCalendar(result:StudioResult):StudioResult{
+  const part=result.planning?.section;
+  if(!part)return result;
+  const {shape,planning,ground,budget,review}=result;
+  const offset=part.first-1,move=<T extends {i:number}>(v:T)=>({...v,i:v.i+offset});
+  const issue=(v:NonNullable<typeof review>['issues'][number])=>({...v,day:v.day?v.day+offset:0,
+    ...v.comparedDay&&{comparedDay:v.comparedDay+offset}});
+  const days=Array.from({length:part.tripDays},(_,i)=>shape.days[i-offset]??{name:'',base:'',food:'',tip:'',events:[]});
+  return {...result,shape:{...shape,days,start:part.tripStart||''},
+    planning:{...planning!,section:undefined,total:part.tripDays,corrections:planning?.corrections?.map(move)},
+    ...budget&&{budget:{prices:budget.prices.map(move),missing:budget.missing.map(move),
+      passes:budget.passes.map(p=>({...p,rides:p.rides.map(([i,k]):[number,number]=>[i+offset,k])}))}},
+    ...ground&&{ground:{...ground,connections:ground.connections?.map(move),tracks:ground.tracks?.map(move),
+      rail:ground.rail.map(move),windows:ground.windows.map(move)}},
+    ...review&&{review:{...review,issues:review.issues.map(issue),left:review.left.map(issue),changed:review.changed.map(n=>n+offset)}},
+    alternatives:result.alternatives?.map(a=>({...a,day:a.day+offset}))};
+}
+
+export function sectionPlan(plan:TripPlan,part:TripSection,start:string){
+  return {...plan,days:plan.days.slice(part.first-1,part.first-1+part.days),
+    ...plan.schedule&&{schedule:{...plan.schedule,startDate:start||undefined,dayCount:part.days}}};
+}
 
 // Scope only an explicit day instruction in the author's message. The
 // provider still receives the complete question and can plan connections
 // across days. The preview and the write use the same local boundary.
 export function retainedDays(plan:TripPlan|undefined,turn:StudioTurn){
   const keep=new Set<number>();
-  if(!plan||plan.days.length<2||turn.mode!=='plan'||turn.filledDays||turn.reference)return keep;
+  if(!plan||turn.mode!=='plan'||turn.filledDays||turn.reference)return keep;
+  const part=turn.planSection;
+  if(part){
+    plan.days.forEach((_,i)=>{if(i+1<part.first||i+1>=part.first+part.days)keep.add(i)});
+    return keep;
+  }
+  if(plan.days.length<2)return keep;
+  if(turn.keptDayIds?.length)plan.days.forEach((d,i)=>{if(turn.keptDayIds!.includes(d.id))keep.add(i)});
   const q=turn.question.normalize('NFKC').replace(/[「“《"][^」”》"]*[」”》"]/gu,'').replace(/\s+/g,'');
   const days=plan.days.map((_,i)=>i);
   const day=(text:string)=>days.find(i=>mentionsTripDay(text,i,''));
@@ -39,7 +72,8 @@ export function withDayReceipts(result:StudioResult,studio:Studio,origins?:Recor
   for(const [key,id] of Object.entries(origins)){
     const i=Number(key);
     const t=studio.turns.find(t=>t.id===id&&t.applied&&t.mode==='plan');
-    const r=t?.result??t?.candidates;
+    const receipt=t?.result??t?.candidates;
+    const r=receipt&&onTripCalendar(receipt);
     if(r&&r.requestId===id&&r.noteId===result.noteId&&r.shape.start===result.shape.start&&r.shape.days[i]&&result.shape.days[i])
       byDay.set(i,r);
   }

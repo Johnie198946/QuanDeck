@@ -6,10 +6,11 @@ import {studioMethodPlan} from './requestMethods';
 import {checkPhotoSet} from './photoUpload';
 import {verifyPreparedSource} from './notePreparation';
 import {applyConnections,type ConnectionEdit} from './projections/noteConnections';
-import {finishCapturedPlace,keepCapturedPlace,keepPlace,noteLimit,reconcilePlaces,type PlaceDraft} from './tripEdits';
-import {matchingPlace,type PlaceClip} from './tripPlaceCapture';
+import {draftPlace,finishCapturedPlace,keepCapturedPlace,keepPlace,noteLimit,reconcilePlaces,type PlaceDraft} from './tripEdits';
+import {postPlace,type PlaceClip} from './tripPlaceCapture';
+import type {PostRow} from './placePhotoMatch';
 import {linkDestination,refreshScheduledPlace} from './maps/tripLocationSync';
-import {preparePlacePhotos,webPictures,type PhotoEdit} from './tripPlacePhotos';
+import {preparePlacePhotos,preparePostPhotos,webPictures,type PhotoEdit} from './tripPlacePhotos';
 import {relatedViewpoints} from './placeContinuity';
 import {bookingRow,recommendationDays,rideOptions} from './tripBookings';
 import {currentVenues} from './venueUpdate';
@@ -45,9 +46,9 @@ import {KNOWLEDGE_FILES,updateNote,type KnowledgeLibrary,type KnowledgeNote} fro
 import {projectTripNote} from './projections/projectSpaceCollection';
 import {newTripDay,type TripPlan,type TripItem} from './tripPlan';
 import {checkProposal,checkedBrief,preserveStops,type TripBrief} from './tripBrief';
-import {retainedDays,retainedOrigins} from './tripRevisions';
+import {onTripCalendar,retainedDays,retainedOrigins} from './tripRevisions';
 import {period,tripWindow,tripBrief} from './tripBrief';
-import {checkedDraft,itineraryBrief,resumablePlan} from './itineraryDraft';
+import {bindPlanScope,checkedDraft,itineraryBrief,resumablePlan} from './itineraryDraft';
 import {adoptedPhotoPass,appendIdeaPhotos,appendPlacePhotos,canFinishInBackground,placePreview,publicCover,withOpenedAlbums} from './placePreview';
 import {studioFlightInput} from './studioFlights';
 import {withFlightHistory} from './studioFlightHistory';
@@ -226,8 +227,13 @@ export async function collectTripOriginal(id:string,input:TripCapture,checkTarge
   const file=input.file&&await saveOutputFile(KNOWLEDGE_FILES,input.file);
   if(file)entry.fileId=file.id;
   const pictures:OutputAttachment[]=[];
+  let shared:Awaited<ReturnType<typeof preparePostPhotos>>|undefined;
   try{
-    if(entry.guide&&input.guide){
+    if(input.post){
+      if(!entry.url||!entry.guide||!input.guide||shareSite(entry.url)!=='小红书'||input.cards)
+        throw Error('请重新读取地点与原笔记。');
+      shared=await preparePostPhotos(entry.url,webPictures(input.guide.images,entry.url));
+    }else if(entry.guide&&input.guide){
       for(const [i,data] of input.guide.images.entries()){
         pictures.push(await saveOutputFile(KNOWLEDGE_FILES,guidePicture(data,i)));
       }
@@ -255,7 +261,10 @@ export async function collectTripOriginal(id:string,input:TripCapture,checkTarge
       if(file)note.attachments.push(file);
       note.attachments.push(...pictures);
       const places=studioPlaces(s);
-      if(input.cards?.length){
+      if(input.post&&shared&&entry.guide&&entry.url){
+        entry.guide.imageIds=shared.attachGuide(note);
+        entry.placeKeys=[...applyPostCards(note,s,input.post,entry.url,input.post.rows,shared,true)];
+      }else if(input.cards?.length){
         const chosen=new Set(input.cards);
         const hits=capturePlaces(entry.body,entry.url||'',detected,places,verified?.rows);
         for(const p of hits)if(chosen.has(JSON.stringify([p.name,p.region])))linkOriginal(s,entry.id,p,places);
@@ -267,8 +276,11 @@ export async function collectTripOriginal(id:string,input:TripCapture,checkTarge
       note.deferStoryAnalysis=true;
       note.updatedAt=now();
     });
-    return saved.notes.find(n=>n.id===id)!;
+    const result=saved.notes.find(n=>n.id===id)!;
+    await shared?.finish(result);
+    return result;
   }catch(e){
+    await shared?.rollback();
     if(file)await removeOutputFile(KNOWLEDGE_FILES,file.id).catch(()=>{});
     await Promise.allSettled(pictures.map(f=>removeOutputFile(KNOWLEDGE_FILES,f.id)));
     throw e;
@@ -352,6 +364,7 @@ export function writeStudioText(note:KnowledgeNote,title:string,body:string,resu
 function installDraft(note:KnowledgeNote,studio:Studio,turn:StudioTurn){
   const result=turn.result;
   if(!result)return;
+  if(turn.planSection||result.planning?.section)throw Error('请在行程预览中核对并采用这段安排。');
   const s=result.shape;
   const travel=turn.mode==='plan';
   if(travel?(!s.days.length||s.days.some(d=>!d.events.length)||result.review?.left.some(q=>q.level>=40)):!s.document)return;
@@ -537,8 +550,13 @@ function installItinerary(current:KnowledgeNote,s:Studio,t:StudioTurn,proposal:S
       t.retainedOrigins=retainedOrigins(s,keep);
       if(prior?.days.some(d=>d.items.length))t.fillItinerary=false;
     }
-    const next=planFromResult(proposal,prior,s,t.filledDays);
-    preserveStops(prior,proposal,next,keep);
+    const projected=onTripCalendar(proposal);
+    const next=planFromResult(projected,prior,s,t.filledDays);
+    preserveStops(prior,projected,next,keep);
+    if(t.planSection){
+      next.title=prior?.title||current.title;
+      for(const [i,d] of next.days.entries())if(!prior?.days[i]&&!d.items.length)next.days[i]=newTripDay();
+    }
     if(!t.filledDays){
       t.previous={title:current.title,body:current.body,manual:!canSync(current),appendixSize:s.generated?.appendixSize};
       t.priorPlan=prior;
@@ -576,7 +594,7 @@ function fillEmptyItinerary(current:KnowledgeNote,s:Studio,t:StudioTurn,initial:
   const proposal=t.result??t.candidates;
   const plan=current.projectTripPlan,filled=t.filledDays??0;
   if(!t.fillItinerary||t.applied&&!filled||t.dismissed||t.stopped||t.error||s.turns.at(-1)?.id!==t.id||
-    !proposal?.planning||proposal.unstructured||proposal.shape.days.length<=filled||
+    t.planSection||!proposal?.planning||proposal.planning.section||proposal.unstructured||proposal.shape.days.length<=filled||
     proposal.mode!=='plan'||proposal.requestId!==t.id||proposal.noteId!==current.id||proposal.revision!==current.revision||
     !proposal.sourceIds.includes(current.id+'@'+current.revision)||!filled&&proposal.planning.scheduled||proposal.planning.fixed||
     current.revision!==initial.revision||current.body!==initial.body||current.title!==initial.title||
@@ -612,9 +630,15 @@ function applyLastDraft(current:KnowledgeNote,s:Studio,initial:StudioTurn,note:K
   const preview=last.result??last.candidates;
   if(!preview||preview.shape.days.length!==preview.planning?.total||preview.revision!==current.revision||
     JSON.stringify(preview.shape.days)!==JSON.stringify((shown?.result??shown?.candidates)?.shape.days))return false;
+  if(last.planSection&&!/按这个|按刚才|照这个|确认|采用这版|填入行程|写入行程|排进去|排进行程/.test(initial.question))return false;
   const prior=last.fillItinerary;
   last.fillItinerary=true;
-  if(!fillEmptyItinerary(current,s,last,note,library)){
+  if(last.planSection){
+    last.fillItinerary=false;
+    if(last.applied||last.stopped||last.dismissed||preview.noteId!==current.id||preview.requestId!==last.id||
+      checkProposal(s,current.projectTripPlan,{...last,result:preview}))return false;
+    installItinerary(current,s,last,preview);
+  }else if(!fillEmptyItinerary(current,s,last,note,library)){
     last.fillItinerary=prior;
     return false;
   }
@@ -704,6 +728,43 @@ function syncTripPlace(current:KnowledgeNote,s:Studio,key:string,previous?:Studi
   delete s.lastAdjustment;
   if(linkedGuide(current))saveLinked(current,s,current.title,manualBody(plan,planResult(s)));
 }
+// A post is one user action. Check every target and write the selected
+// places together. A changed card aborts the batch and releases staged files.
+function applyPostCards(current:KnowledgeNote,s:Studio,scope:Pick<PlaceDraft,'brief'|'membership'>,url:string,
+  rows:PostRow[],pictures:Awaited<ReturnType<typeof preparePostPhotos>>,materialOnly=false){
+  const before=studioPlaces(s),keys=new Set<string>();
+  for(const {entry,target,photos,ambiguous} of rows){
+    const match=postPlace(entry,before,target);
+    if(ambiguous||match?.key!==target?.key)throw Error('地点匹配已有变化，请重新核对。');
+    const prior=target&&structuredClone(before.find(p=>p.key===target.key));
+    if(target&&(!prior||!postPlace(entry,before,prior)))throw Error('地点已更新，请重新核对。');
+    const fields={...entry.fields,name:target?.name||entry.fields.name,url};
+    const key=keepCapturedPlace(s,before,{brief:scope.brief,membership:scope.membership,
+      target,fields,subject:entry.subject,supplementOnly:true,materialOnly});
+    if(keys.has(key))throw Error('两行资料指向同一地点，请只选择其中一行。');
+    keys.add(key);
+    const saved=s.userPlaces?.find(p=>p.key===key);
+    pictures.apply(current,saved,prior,true,photos);
+    syncTripPlace(current,s,key,prior);
+  }
+  return keys;
+}
+export async function saveTripPost(id:string,scope:Pick<PlaceDraft,'brief'|'membership'>,url:string,
+  rows:PostRow[],photos:PhotoEdit['add']){
+  if(!rows.length)throw Error('请先选择地点。');
+  const pictures=await preparePostPhotos(url,photos);
+  let keys:Set<string>;
+  let note:KnowledgeNote;
+  try{
+    note=await editStudio(id,(current,s)=>{
+      keys=applyPostCards(current,s,scope,url,rows,pictures);
+    },false,true);
+  }catch(error){await pictures.rollback();throw error}
+  await pictures.finish(note);
+  const visible=studioPlaces(note.studio!);
+  return [...keys!].map(key=>visible.find(p=>p.key===key)!);
+}
+
 export async function saveTripPlace(id:string,draft:PlaceDraft,reading?:Promise<PlaceClip>,album?:PhotoEdit){
   const pictures=await preparePlacePhotos(album);
   let key='',note:KnowledgeNote;
@@ -712,7 +773,7 @@ export async function saveTripPlace(id:string,draft:PlaceDraft,reading?:Promise<
       const before=studioPlaces(s);
       // User-place records may be mutated in place. Snapshot just the
       // selected record, never the rest of the trip or past revisions.
-      const selected=draft.target?before.find(p=>p.key===draft.target?.key)??draft.target:matchingPlace(draft.fields,before);
+      const selected=draftPlace(draft,before)??draft.target;
       const prior=selected&&structuredClone(selected);
       key=keepCapturedPlace(s,before,draft);
       pictures.apply(current,s.userPlaces?.find(p=>p.key===key),prior);
@@ -722,15 +783,22 @@ export async function saveTripPlace(id:string,draft:PlaceDraft,reading?:Promise<
   await pictures.finish(note);
   const place=studioPlaces(note.studio!).find(p=>p.key===key)!;
   const url=place.capture?.url;
-  if(reading&&url)void reading.then(async({fields,warning,images,origins})=>{
+  if(reading&&url)void reading.then(async clip=>{
+    const single=clip.entries?.filter(row=>postPlace(row,[],place));
+    if(clip.entries&&single?.length!==1)return;
+    const {fields,warning,images,origins}=single?.length?{...clip,...single[0]}:clip;
     if(warning||!fields.name)return;
-    const late=await preparePlacePhotos(images?.length?{add:webPictures(images,url,origins),remove:[]}:undefined);
+    const late=await preparePlacePhotos(images?.length?{add:webPictures(images,url,origins).map(p=>
+      single?.length?{...p,shared:true,credit:'小红书 · 原笔记配图'}:p),remove:[]}:undefined);
     try{
       const updated=await mutateStudio(id,library=>{
         const current=library.notes.find(n=>n.id===id&&!n.archivedAt),s=current?.studio;
         if(!current||s?.kind!=='travel'||(s.briefRevision??0)!==(draft.brief??0)||(s.membershipRevision??0)!==(draft.membership??0))return;
-        const prior=structuredClone(studioPlaces(s).find(p=>p.key===key));
-        const saved=finishCapturedPlace(s,place,fields,prior);
+        const available=studioPlaces(s);
+        const prior=structuredClone(available.find(p=>p.key===key));
+        const source=single?.[0]??clip;
+        if(!prior||source.subject&&!postPlace(source,available,prior))return;
+        const saved=finishCapturedPlace(s,place,source.subject?{...fields,name:prior.name}:fields,prior);
         late.apply(current,saved,undefined,true);
         if(saved){syncTripPlace(current,s,key,prior);current.updatedAt=now()}
       },true,true);
@@ -1157,7 +1225,7 @@ export interface StudioSubmission {
 function nextFlight(note:KnowledgeNote,parent:string){
   const s=note.studio,t=s?.turns.at(-1),r=t?.result;
   if(!s||s.kind!=='travel'||!t||t.id!==parent||t.mode!=='plan'||t.error||t.stopped||t.dismissed||t.filledDays||
-     t.reference||t.work||t.workspace||t.direct||!sameTripRequest(s,t)||!r?.planning||r.unstructured||
+     t.reference||t.work||t.workspace||t.direct||t.planSection||!sameTripRequest(s,t)||!r?.planning||r.unstructured||
      r.requestId!==parent||r.noteId!==note.id||r.revision!==note.revision||r.planning.total!==r.shape.days.length||
      !r.shape.days.length||r.shape.days.some(day=>!day.events.length)||r.review?.left.some(item=>item.level>=40)||
      (note.projectTripPlan?.revision??0)!==(t.applied?t.planRevision:t.basedOnPlan)||
@@ -1373,6 +1441,7 @@ async function runStudioTurn(note:KnowledgeNote,mode:StudioMode,question:string,
         initial.selectedKeys=[...s.favorites];
         initial.basedOnPlan=current.projectTripPlan?.revision??0;
         if(applyLastDraft(current,s,initial,note,library))return;
+        bindPlanScope(current,initial);
       }
       if(paste||media){
         if(stopped())throw Error('已停止。');
@@ -1435,7 +1504,7 @@ async function runStudioTurn(note:KnowledgeNote,mode:StudioMode,question:string,
       const reply=await run({channel:profile,...workspace&&{workspace},...background,
         ...initial.expansion&&saved.studio&&{expandIdeas:{
           seen:studioPlaces(saved.studio).slice(0,240).map(p=>[p.name,p.region,p.local] as [string,string,string])}},
-        ...mode==='plan'&&!work&&{planBrief:itineraryBrief(saved,context,resume)},pictures,
+        ...mode==='plan'&&!work&&{planBrief:itineraryBrief(saved,context,resume,requestId)},pictures,
         work:work&&{action:work.selection.action,...work.selection.research&&{studyPhase:work.selection.research.phase},...work.selection.noteAction&&{noteAction:work.selection.noteAction},
           ...work.selection.action==='talk'&&(work.selection.guided||work.selection.feedback)&&{adviceOnly:true}}});
       if('route' in reply)throw Error('本次回复没有完成，请重试。');
@@ -1487,6 +1556,7 @@ async function runStudioTurn(note:KnowledgeNote,mode:StudioMode,question:string,
           }
           if(!work&&!s.format&&s.turns.length===1&&!s.fromExisting&&s.kind==='note'&&route.format)s.format=route.format;
           setKind(s);
+          if(mode==='plan')bindPlanScope(current,initial);
           Object.assign(turn,initial);
         });
         if(stopped())throw Error('已停止');

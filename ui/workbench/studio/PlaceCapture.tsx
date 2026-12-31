@@ -4,13 +4,19 @@ import {Icon} from '../../../src/components/ui/Icon';
 import {PlaceOrbit} from '../../../src/components/ui/LoadingState';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
 import {saveTripPlace} from '../../../src/data/studioStore';
-import {mapBatch,detailFields,fieldTitle,matchingPlace,pagePlace,placeClip,placeFold,samePlaceName,placeTitle,
+import {mapBatch,detailFields,fieldTitle,matchingPlace,pagePlace,placeClip,placeFold,samePlaceName,placeTitle,postPlace,checkedPlaceUrl,
   type PlaceClip,type PlaceDetails} from '../../../src/data/tripPlaceCapture';
+import {openPlaceDraft,placeDraftKey} from '../../../src/data/placeLinkDraft';
+import {shareTextLinks} from '../../../src/data/notePaste';
+import type {PostSelection} from '../../../src/data/placePhotoMatch';
+import {readDiscovery} from '../../../src/data/discoveryStore';
+import {tripOwner} from '../../../src/data/tripContinuity';
 import {useMapImport,type MapReading} from './useMapImport';
 import {MapBatchTabs,MapImportPanel,MapImportWait} from './MapImportPanel';
 import type {MapLink} from '../../../desktop/app/trip-map-link.mjs';
 import {CaptureLocation} from './CaptureLocation';
 import {CapturePhotos,droppedPictures,useCapturePhotos,type PhotoSelection} from './CapturePhotos';
+import {PostPlaces} from './PostPlaces';
 import type {StudioPlace} from '../../../src/data/travelStudio';
 import {desktopHost} from '../../../src/integration/desktop';
 import {message,useStudio} from './context';
@@ -34,12 +40,15 @@ function readPage(url:string){
   const text=Promise.resolve().then(async()=>{
     if(!open)throw Error();
     const preview=await open(url,'place');
-    const clip=pagePlace(preview);
-    return {clip:{...clip,images:preview.images},key:!clip.warning&&preview.photoKey};
+    const clip=pagePlace(preview,url);
+    return {clip:{...clip,images:clip.warning?[]:preview.images,photoIds:preview.photoIds,matchKey:preview.matchKey},key:!clip.warning&&preview.photoKey};
   }).catch(()=>({clip:failed,key:undefined}));
   const complete=text.then(async({clip,key}):Promise<PlaceClip>=>{
     if(!key||!open)return clip;
-    try{return {...clip,images:(await open(key,'place-images')).images}}
+    try{
+      const {images,photoIds,matchKey}=await open(key,'place-images');
+      return {...clip,images,photoIds,matchKey};
+    }
     catch{return {...clip,imageIssue:true}}
   });
   return {text,complete};
@@ -74,11 +83,18 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
   const {studio,note,places,notify,jobs}=useStudio();
   const [scope]=useState(()=>({brief:studio.briefRevision,membership:studio.membershipRevision,
     transient:!!place?.added&&!places.some(p=>p.key===place.key)}));
-  const [extra,paste]=useState(inline?'':text);
+  const [draft]=useState(()=>!inline&&!scope.transient&&!readDiscovery(note.id)?
+    openPlaceDraft(placeDraftKey(note.id,tripOwner(studio),scope.brief??0,place)):undefined);
+  const [restored,setRestored]=useState(()=>{
+    const data=draft?.draft;
+    return data&&!text&&!files?.length&&checkedPlaceUrl(data.url)===data.url&&!placeClip(data.url).map?data:undefined;
+  });
+  const [extra,paste]=useState(inline?'':text||restored?.url||'');
   const beforeRoute=useRef('');
   const [expanded,expand]=useState(false);
   const [editing,focusField]=useState<typeof editable[number]>();
-  const [edits,edit]=useState<PlaceDetails>({});
+  const [edits,edit]=useState<PlaceDetails>(restored?.edits??{});
+  const [postSelection,setPostSelection]=useState<PostSelection>(restored?.selection??{});
   const [location,setLocation]=useState<PhotoSelection>();
   const [selected,select]=useState('');
   const [pastes,resetPicker]=useState(0);
@@ -101,7 +117,9 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
   const route=!!link&&(link.kind==='route'||map.preview?.kind==='route'||link.kind==='short'&&!map.preview);
   const routeTitle=route?(link.kind==='short'&&!map.preview?'识别地图链接':'导入路线'):undefined;
   useLayoutEffect(()=>dialogTitle?.(routeTitle),[dialogTitle,routeTitle]);
-  const fromWeb=page.current?.fields;
+  const cached=restored&&url===restored.url&&page.current===failed?restored.preview:undefined;
+  const entries=page.current?.entries??(cached?restored?.entries:undefined);
+  const fromWeb=cached??page.current?.fields;
   const candidate={...fromWeb,...input};
   const verified=link?.provider==='amap'&&link.kind==='place'&&map.preview?.kind==='place'&&
     !!link.place.poi&&map.preview.verifiedPoi===link.place.poi;
@@ -111,19 +129,32 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
   }
   const name=edits.name??candidate.name??'';
   const available=places.filter(p=>!p.profile.catalogAt&&p.suggested);
-  const match=matchingPlace({...candidate,...edits,name},places);
+  const post=page.current?.subject?page.current:undefined;
+  const replaced=!!((link||post)&&edits.name!==undefined&&candidate.name&&!samePlaceName(edits.name,candidate.name));
+  const match=replaced?matchingPlace({name},places):post?postPlace(post,places):matchingPlace({...candidate,...edits,name},places);
   const chosen=place||places.find(p=>p.key===selected)||match;
   const target=(chosen&&places.find(p=>p.key===chosen.key))??chosen;
-  const different=!!(target&&candidate.name&&!samePlaceName(candidate.name,target.name,target.local)||
+  const different=!!(target&&candidate.name&&!(post?postPlace(post,places,target):samePlaceName(candidate.name,target.name,target.local))||
     !verified&&fromWeb?.name&&input.name&&!samePlaceName(fromWeb.name,input.name,target?.local));
   const conflict=!!target&&!!candidate.address&&!!target.profile.address&&placeFold(candidate.address)!==placeFold(target.profile.address);
-  const replaced=!!(link&&edits.name!==undefined&&candidate.name&&!samePlaceName(edits.name,candidate.name));
   const held=replaced||(different||conflict)&&!confirmSource;
+  const [draftIssue,setDraftIssue]=useState(false);
+  const source=place?.capture?.url;
+  const savedWeb=source&&checkedPlaceUrl(source)===source&&!placeClip(source).map?source:undefined;
+  const readingLink=!!draft&&!!url&&!link&&!clip.map;
+  useEffect(()=>{
+    if(!readingLink||!url||!draft||lock.current)return;
+    // Save only the preview of a matching source. An explicit override must
+    // be reviewed afresh and the original card stays unchanged on dismissal.
+    const preview=cached??(held||page.current?.warning?undefined:fromWeb);
+    setDraftIssue(!draft.write({url,edits,selection:postSelection,entries:entries??(!page.current?restored?.entries:undefined),
+      preview:preview??(!page.current?restored?.preview:undefined)}));
+  },[draft,readingLink,url,edits,held,page.current,fromWeb,cached,restored,entries,postSelection]);
   const google=edits.provider===undefined?
     target&&(target.capture?.google||target.point.placeId&&target.added?.lookup)?{point:target.point}:undefined:
     edits.provider?location:undefined;
   const hasSourcePhotos=!!url&&!link&&target?.capture?.album?.photos.some(photo=>photo.source===url);
-  const album=useCapturePhotos(target,url,held||hasSourcePhotos?undefined:page.current?.images,files,google,edits.catalog,edits.provider!==undefined,page.current?.origins);
+  const album=useCapturePhotos(target,url,held||hasSourcePhotos||entries?undefined:page.current?.images,files,google,edits.catalog,edits.provider!==undefined,page.current?.origins);
   const picked:PlaceDetails={name:target?.name||name,...(replaced?edits.url:url||edits.url)&&{url:replaced?edits.url:url||edits.url},
     title:edits.title,category:!held&&link?fromWeb?.category:undefined,
     placeId:edits.provider!==undefined?edits.placeId:!held?candidate.placeId:undefined,provider:edits.provider,catalog:edits.catalog};
@@ -135,7 +166,7 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
   }
   const count=editable.filter(k=>picked[k]&&edits[k]===undefined).length;
   const active=!!target&&jobs?.some(j=>j.id===target.turn&&j.background);
-  const warning=original.warning||clip.warning||(page.current===failed&&picked.name?.trim()?
+  const warning=original.warning||clip.warning||(cached&&Object.keys(cached).length?'未能重新读取，已恢复上次识别的文字，请核对。':page.current===failed&&picked.name?.trim()?
     '网页暂时无法读取，已保留链接。':page.current?.warning);
   const quick=!!(inline&&!full&&!expanded&&!url&&!count&&name&&!target&&!original.warning&&edits.provider===undefined);
   const busy=page.loading||page.gallery||active;
@@ -153,6 +184,11 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
   const update=(patch:PlaceDetails)=>{edit(e=>({...e,...patch,...patch.provider!==undefined&&{catalog:patch.catalog}}));fail('')};
   const hasEdits=!!(place||selected||Object.keys(edits).length||album.edit.add.length);
   function changeText(s:string){
+    if(s!==extra)setPostSelection({});
+    if(draft&&s!==extra){
+      setRestored(undefined);
+      if(!placeClip(s).fields.url)draft.write();
+    }
     const next=placeClip(s).link;
     const urls=next?[]:mapBatch(s);
     if((next||urls.length)&&onMapPaste&&s!==text){onMapPaste(s);return}
@@ -180,11 +216,21 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
         pending=false;
         return hasSourcePhotos?{...result,images:[]}:result;
       });
-      const saved=await saveTripPlace(note.id,{...scope,fields:values,target:place||target},supplement,album.edit);
+      const saved=await saveTripPlace(note.id,{...scope,fields:values,target:place||target,
+        ...!held&&post&&{subject:post.subject}},supplement,album.edit);
+      draft?.write();
       notify(placeTitle(saved)+(already?' 的资料已更新':' 已存到想去')+(pending?'，正在后台继续解析':''));
       done(saved);
     }catch(e){lock.current=false;save(false);fail(message(e))}
   }
+  if(url&&entries?.length)return <PostPlaces key={url} url={url} entries={entries} album={page.current}
+    selection={postSelection} change={setPostSelection} draftIssue={draftIssue}
+    reading={page.gallery} offline={!!cached} scope={scope} place={place} formRef={formRef} retry={page.retry}
+    back={!inline?()=>changeText(''):undefined} discard={draft?()=>{
+      if(!draft.write()){notify('未能清除草稿，请重试。',true);return}
+      changeText('');edit({});setLocation(undefined);resetPicker(n=>n+1);
+    }:undefined}
+    done={saved=>{draft?.write();done(saved)}}/>;
   if(route&&link){
     return <CaptureRoute key={link.url} link={link} reading={map} replace={changeText} batch={batch} onSaved={routeSaved}
       back={()=>{if(batch?.length&&replaceBatch)replaceBatch([]);else paste(beforeRoute.current)}}
@@ -212,7 +258,7 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
     onPaste={e=>{
       const items=droppedPictures(e.clipboardData.files);
       if(items.length){e.preventDefault();e.stopPropagation();album.add(items);return}
-      const text=e.clipboardData.getData('text/plain').trim();
+      const text=shareTextLinks(e.clipboardData.getData('text/plain').trim());
       const onPicker=e.target instanceof HTMLInputElement&&e.target.role==='combobox';
       const source=e.target instanceof HTMLTextAreaElement&&e.target.closest('.qds-capture-paste');
       const shared=source?placeClip(text).link:undefined;
@@ -235,12 +281,23 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
       }
     }}>
     <div className="qds-capture-body">
-      {(expanded||!inline&&(!place||!!text)||full&&!text)&&<label className="qds-capture-paste">
+      {(expanded||!inline&&(!place||!!text||!!extra)||full&&!text)&&<label className="qds-capture-paste">
         <Icon name="link" size={16}/>
         <textarea aria-label="粘贴地点资料" placeholder="粘贴地点、路线链接或分享文字" rows={1} maxLength={8192}
           value={extra} onChange={e=>changeText(e.target.value)}
           onDrop={e=>{const value=dropText(e);if(value)changeText(value)}}/>
       </label>}
+      {readingLink&&<div className="qds-capture-status">
+        <span>{draftIssue?'未能保留草稿，请在关闭前保存。':restored?'已恢复未保存的链接和文字，核对后保存补充。':'链接和文字暂存为草稿，原卡未变。'}</span>
+        <button type="button" className="qds-text" disabled={saving} onClick={()=>{
+          if(!draft?.write()){setDraftIssue(true);return}
+          changeText('');edit({});setLocation(undefined);resetPicker(n=>n+1);
+        }}>放弃草稿</button>
+      </div>}
+      {!extra&&!text&&savedWeb&&<div className="qds-capture-status">
+        <span>已保存 {new URL(savedWeb).hostname} 的链接</span>
+        <button type="button" className="qds-text" onClick={()=>changeText(savedWeb)}>重新识别</button>
+      </div>}
       {url&&!place&&available.length>0&&<label className="qds-capture-target">
         <Icon name={placeIcon(target?.point.kind||target?.kind||picked.category,picked.name||'')} size={14}/>
         <select aria-label="保存到哪个地点" value={selected} onChange={e=>{select(e.target.value);confirm(false);edit({});fail('')}}>
@@ -258,9 +315,15 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
       {!reading&&status&&<div className="qds-capture-status" role="status">
         <span>{status}</span>
         {!replaced&&!page.gallery&&(page.current===failed||!!link&&!!(notice||page.current?.imageIssue))&&<button type="button" className="qds-text" onClick={page.retry}>重试</button>}
+        {readingLink&&page.current!==failed&&<button type="button" className="qds-text" onClick={()=>{confirm(false);page.retry()}}>重新识别</button>}
         {held&&!replaced&&!warning&&<button type="button" className="qds-text" onClick={()=>confirm(true)}>仍用这份资料</button>}
       </div>}
       {held&&notice&&<small className="qds-meta">{notice}</small>}
+      {!held&&post&&target&&candidate.intro&&field('intro')!==candidate.intro&&<details className="qds-capture-manual">
+        <summary>查看笔记中的地点简介</summary>
+        <p className="qds-meta">{candidate.intro}</p>
+        <button type="button" className="qds-text" onClick={()=>update({intro:candidate.intro})}>使用这段简介</button>
+      </details>}
       {!replaced&&link?.provider==='amap'&&link.kind==='place'&&link.place.parentPoi&&!verified&&
         <small className="qds-meta">{original.fields.coordinates?'已按同批路线的终点编号定位，坐标为近似值。':
           '链接指向「'+(link.place.parentLabel||'场所')+'」内的子地点，请核对具体名称后保存。'}</small>}

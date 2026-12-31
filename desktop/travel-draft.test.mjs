@@ -23,6 +23,95 @@ const visit=(i=1)=>['09:00','10:00','visit',i===1?'白塔公园':i===2?'河口�
 const day=n=>({n,events:[visit(n)],name:'河口第'+n+'日',base:'河口镇'});
 const defer=()=>{let resolve;const promise=new Promise(r=>{resolve=r});return {promise,resolve}};
 const link='https://example.org/open';
+
+test('a city section keeps the trip window, offsets local dates and shows omitted and excess days even with a summary',async()=>{
+  const q=brief(11),calls=[],events=[];
+  q.question='这次先安排河口段的第 4 到 5 天';
+  q.context='已选日期 2032-04-01 起 11 天\n要留一天在大城购物';
+  q.planBrief.trip={destination:'海岸',start:'2032-04-01',days:11,companions:'朋友'};
+  q.planBrief.section={area:'河口',first:4,days:2,tripDays:11,tripStart:'2032-04-01'};
+  q.planBrief.scheduled=[[1,'10:00','11:00','visit','外地预约','','','锁定'],[11,'18:30','19:30','visit','返程集合','','','已确认']];
+  const answer=await composeStudio(q,opts(async req=>{
+    assert.equal(req.noteThread.channel,'itinerary-draft');
+    calls.push(req.prompt);
+    const n=calls.length;
+    return success(req,{answer:'两天在河口镇。',days:n===1?[{...day(1),events:[[...visit(1),'','河口']]}]:[{...day(2),events:[visit(3)]},day(3)],
+      ...n===2&&{omitted:['郊外亭','白塔公园'],requiredDays:3}});
+  },{trip:true,progress:p=>events.push(structuredClone(p))}));
+  assert.equal(calls.length,2);
+  for(const prompt of calls){
+    assert.match(prompt,/本段 河口 共 2 天/);
+    assert.match(prompt,/全程第 4 天对应本段第 1 天/);
+    assert.match(prompt,/出发城市.*到达或游玩城市/);
+    assert.match(prompt,/落地机场.*由近到远.*一个城市玩完/);
+    assert.doesNotMatch(prompt,/外地预约|返程集合|没有明确要求推荐就不新增|不列落选清单/);
+  }
+  const first=events.find(p=>p.planning)?.planning;
+  assert.equal(first.area,'河口');
+  assert.equal(first.total,2);
+  assert.equal(first.phase,'daily');
+  assert.equal(answer.shape.start,'2032-04-04');
+  assert.deepEqual(answer.shape.days[0].events[0].slice(12),['','河口']);
+  assert.equal(answer.shape.days.length,2);
+  assert.equal(answer.review.left.some(x=>['start','wholeDay','count'].includes(x.kind)),false);
+  assert.deepEqual(answer.planning.omitted,['河口博物馆','郊外亭']);
+  assert.match(answer.planning.warnings.join(''),/超出 1 天/);
+  assert.deepEqual(events.findLast(p=>p.preview).preview.planning.omitted,answer.planning.omitted);
+});
+
+test('day budgets are hard limits, and only the admitted confirmation may join the trip',async()=>{
+  for(const connect of [false,true]){
+    const q=brief(2);
+    q.planBrief.connect=connect;
+    q.planBrief.sections=[{area:'河口',days:[['旧建议','灯塔街']]}];
+    q.question=connect?'行程都确认了，串起来':'帮我排三天行程';
+    const requests=[];
+    const result=await composeStudio(q,opts(async req=>{
+      requests.push(req.prompt);
+      return success(req,{days:[day(requests.length)]});
+    },{trip:true}));
+    assert.equal(result.shape.days.length,2);
+    assert.equal(result.planning.phase,connect?'connect':'daily');
+    assert.ok(requests.every(p=>p.includes('旧建议')&&p.includes('用户已确认全部日程')===connect));
+    if(!connect)assert.match(result.planning.warnings.join(''),/超出 1 天/);
+  }
+  const q=brief(2);
+  q.planBrief.section={area:'河口',first:2,days:2,tripDays:2};
+  await assert.rejects(composeStudio(q,opts(()=>assert.fail('should not ask'),{trip:true})),/超出原行程/);
+});
+test('an underfilled city gets one local repair, unless the traveller wants that space',async()=>{
+  for(const limits of ['','只玩半天，不要推荐','保留原来的一站','留白']){
+    const input=brief(1);
+    input.planBrief.notes=limits;
+    input.planBrief.section={area:'河口',first:1,days:1,tripDays:1};
+    input.question='安排河口行程';
+    const first=['09:00','09:25','visit','白塔公园','','白塔公园','沿河散步','p1'];
+    if(limits.startsWith('保留'))input.planBrief.scheduled=[[1,first[0],first[1],'visit',first[3],'',first[3],'锁定']];
+    let calls=0;
+    const result=await composeStudio(input,opts(async req=>{
+      calls++;
+      const events=[first];
+      if(calls>1){
+        assert.match(req.prompt,/空档.*同城.*顺路推荐/);
+        events.push(['10:00','11:45','visit','河口博物馆','','河口博物馆','看展','p2']);
+      }
+      return success(req,{days:[{...day(1),events}]});
+    },{trip:true}));
+    assert.equal(calls,limits?1:2,limits);
+    assert.equal(result.shape.days[0].events.length,limits?1:2);
+    assert.deepEqual(result.planning.omitted,limits?['河口博物馆']:[]);
+  }
+});
+test('fixed city stays and provider overflow are reported separately without extending the trip',async()=>{
+  const q=brief(2);
+  q.planBrief.blocks={cities:[{area:'甲港',days:2,ids:['p1']},{area:'乙港',days:2,ids:['p2']}]};
+  let i=0;
+  const plan=await composeStudio(q,opts(async req=>success(req,{days:[day(++i)],requiredDays:5,
+    omitted:i===1?['码头展馆','河口博物馆']:[]}),{trip:true}));
+  assert.equal(plan.shape.days.length,2);
+  assert.deepEqual(plan.planning.omitted,['码头展馆']);
+  assert.match(plan.planning.warnings.join(''),/超出 2 天.*超出 3 天/);
+});
 const tick=()=>new Promise(r=>setImmediate(r));
 
 test('schedule output keeps city labels independent of endpoints and quote columns',async()=>{

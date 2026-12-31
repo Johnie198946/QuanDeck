@@ -44,7 +44,8 @@ import {ItineraryMaps,ChatOutline,RecentTripMaterial} from './TripOutline';
 import {findVenue} from '../../../src/data/placeContinuity';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {checkProposal,preserveStops} from '../../../src/data/tripBrief';
-import {retainedDays,retainedOrigins,withDayReceipts} from '../../../src/data/tripRevisions';
+import {retainedDays,retainedOrigins,sectionPlan,withDayReceipts} from '../../../src/data/tripRevisions';
+import {sectionLabel} from '../../../src/data/tripPlanScope';
 import {hasStudioFlights,isTripFlightSearch} from '../../../src/data/studioFlights';
 import {wantsFlightChoice} from '../../../src/data/flightChoices';
 import {ProgressDialog} from '../ProjectProgress';
@@ -315,17 +316,20 @@ function DraftReceipt({turn,close}:{turn:StudioTurn;close:()=>void}){
   const days=visibleDraftDays(!running?.cancelled?running?.progress:undefined,r);
   const drafting=!!running&&!!r.planning&&s.days.length<r.planning.total;
   const keep=useMemo(()=>turn.applied?new Set<number>():retainedDays(current,turn),[current,turn]);
-  const projection=useMemo(()=>withDayReceipts(r,studio,retainedOrigins(studio,keep)),[r,studio,keep]);
+  const part=turn.planSection,offset=(part?.first??1)-1;
+  const projection=useMemo(()=>part?r:withDayReceipts(r,studio,retainedOrigins(studio,keep)),[part,r,studio,keep]);
   const plan=useMemo(()=>{
     if(!travel||!current||turn.applied)return planFromResult(r);
-    const proposal=planFromResult(r,current,studio);
-    preserveStops(current,r,proposal,keep);
+    const previous=part?sectionPlan(current,part,s.start):current;
+    const proposal=planFromResult(r,previous,studio);
+    preserveStops(previous,r,proposal,part?undefined:keep);
     return proposal;
-  },[r,current,studio,travel,turn.applied,keep]);
+  },[r,current,studio,travel,turn.applied,keep,part,s.start]);
   const ledger=useMemo(()=>budgetFor(plan,projection),[plan,projection]);
   const gallery=useMemo(()=>resultPlaces(r),[r]);
   const changed=keep.size?current?.days.flatMap((_,i)=>keep.has(i)?[]:[i])??[]:[];
-  const scope=changed.length===1?'第 '+(changed[0]+1)+' 天':'';
+  const scope=part?sectionLabel(part):changed.length===1?'第 '+(changed[0]+1)+' 天':
+    turn.keptDayIds?.length&&changed.length?'其余 '+changed.length+' 天':'';
   const issue=travel&&!turn.applied?checkProposal(studio,current,turn):'';
   const valid=travel?!issue:!!s.document;
   const warnings=useMemo(()=>{
@@ -371,11 +375,12 @@ function DraftReceipt({turn,close}:{turn:StudioTurn;close:()=>void}){
           const span=[d.items[0]?.visitTime?.start,arrivalLabel(d.items.at(-1))].filter(Boolean).join(' – ');
           const body=dayDetails(d,i,ledger,projection);
           const rows=body.rows.map((row,j)=>({...row,icon:itemIcon(d.items[j])}));
-          return <details className="qds-proposed-day" key={r.planning?i:d.id} open={r.planning&&i===(changed[0]??0)}><summary>
-            {photos?<span className="qds-visual"><Picture photos={[photos.photo]} alt={photos.place.name}/></span>:<b>{i+1}</b>}
-            <span><strong>{dayHeading(d,i,s.start)}</strong>
+          const kept=!part&&keep.has(i);
+          return <details className="qds-proposed-day" key={r.planning?i:d.id} open={r.planning&&i===(part?0:changed[0]??0)}><summary>
+            {photos?<span className="qds-visual"><Picture photos={[photos.photo]} alt={photos.place.name}/></span>:<b>{i+1+offset}</b>}
+            <span><strong>{dayHeading(d,i+offset,part?.tripStart||s.start)}</strong>
               <NightArea base={d.advice?.base} previous={plan.days[i-1]?.advice?.base}/>
-              {(!d.advice?.base||keep.has(i))&&<small>{span}{keep.has(i)&&' · 保持原样'}</small>}</span>
+              {(!d.advice?.base||kept)&&<small>{span}{kept&&' · 保持原样'}</small>}</span>
             <Icon name="chevron-down" size={15}/>
           </summary>
           <DaySteps rows={rows}/>
@@ -385,7 +390,7 @@ function DraftReceipt({turn,close}:{turn:StudioTurn;close:()=>void}){
           </details>}
           </details>;
         })}
-        {days.slice(s.days.length).map((d,k)=><DraftDay key={'draft'+k} d={d} index={s.days.length+k}
+        {days.slice(s.days.length).map((d,k)=><DraftDay key={'draft'+k} d={d} index={s.days.length+k+offset}
           previous={days[s.days.length+k-1]} pending/>)}
       </>}
     </div>

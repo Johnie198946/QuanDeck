@@ -57,6 +57,7 @@ export type VaultStatus={connected:boolean;suggested?:string;matches?:{file:stri
 export interface DesktopHost extends AssistantQuestionBridge, MapBridge, AgentToolkitBridge {
   openTaskWebPreview?(url:string,modal?:boolean):Promise<void>;
   readTripGuide?(url:string,mode?:'place'|'place-images'):Promise<import('../data/tripMaterials').GuidePreview>;
+  matchPlacePhotos?(input:import('../data/placePhotoMatch').PhotoMatchInput):Promise<import('../data/placePhotoMatch').PhotoMatchReceipt>;
   sharedPreview?(url:string,hint?:{title?:string;source?:string;cover?:string}):Promise<{platform:string;source?:string;title?:string;description?:string;image?:string}>;
   lookupFlightReferences?(query: FlightQuery,progress?:(card:import('../data/agentTravelCards').AgentFlightCard)=>void):
     Promise<{card?:import('../data/agentTravelCards').AgentFlightCard; message?:string}>;

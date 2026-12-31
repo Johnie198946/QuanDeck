@@ -89,3 +89,5 @@ dialog.qds-project-picker[open]{width:min(580px,94vw)}
 .qds-guide-cover{width:60px;height:60px;object-fit:cover;border-radius:9px}
 .qds-guide-error .qds-text{margin:8px 14px 0 0}
 .qds-collect form{grid-template-columns:minmax(0,1fr)}
+dialog.qds-collect[open]:has(.qds-post-board){width:min(540px,93vw)}
+.qds-collect form:has(.qds-post-board)>footer{position:sticky;bottom:0;z-index:3;padding:12px 0 1px;gap:8px;flex-wrap:wrap;background:var(--qr-surface);border-top:1px solid var(--qr-line)}

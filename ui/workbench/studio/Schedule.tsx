@@ -28,7 +28,7 @@ import {useStudio} from './context';
 import {PlanPrompt,ChangedDates,DayMap,DayAdvice,Evidence} from './Journey';
 import {BudgetButton} from './Budget';
 import {TravelDates} from './TravelDates';
-import {SuggestRoute} from './SuggestRoute';
+import {ContinueRoute,SuggestRoute} from './SuggestRoute';
 import {TravelStrip} from './TravelStrip';
 import {TripFinder} from './TripFinder';
 import {ScheduleFavorites,useFavoriteDrops,type DayTarget} from './ScheduleFavorites';
@@ -279,6 +279,7 @@ export function Schedule(){
       <DateRange soft/>
       <button type="button" className="qds-text" onClick={brief}>{plan||range.days?days.length+' 天':'天数待定'} · 已安排 {count} 项<Icon name="chevron-down" size={11}/></button>
       <BudgetButton/>
+      {!!count&&<ContinueRoute/>}
       {pace&&pace.first>=0&&<button type="button" className="qds-text qds-pace-jump" title={pace.days[pace.first].notice?.reason}
         onClick={()=>showDay(pace.first)}><Icon name="clock" size={14}/>第 {pace.first+1} 天{pace.days[pace.first].notice?.issue==='connection'?'换乘偏紧':'有条建议'}<Icon name="chevron-right" size={11}/></button>}
     </div>

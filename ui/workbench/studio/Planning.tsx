@@ -9,6 +9,7 @@ import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDia
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
 import {useGridFavorites} from './favoriteMotion';
 import {routeLeaders} from '../../../src/data/tripRouteCards';
+import {shareTextLinks} from '../../../src/data/notePaste';
 import {recommendedPlaces} from '../../../src/data/tripBookings';
 import {dayHeading} from '../../../src/data/travelStudio';
 import {publishGuide,canSync} from '../../../src/data/studioStore';
@@ -76,7 +77,9 @@ class DiscoveryGrid extends Component<DiscoveryProps,{keys:string[]},ReadingPosi
     // A short final row needs just enough room to stay above the fold.
     const gap=target+scroller.clientHeight-scroller.scrollHeight;
     if(gap>0)grid.style.paddingBottom=Math.ceil(gap)+'px';
-    scroller.scrollTop=target;
+    // Writing the same pixel cancels a smooth scroll to a newly requested
+    // batch when the favourite pulse finishes just after “more”.
+    if(Math.abs(scroller.scrollTop-target)>=.5)scroller.scrollTop=target;
     if(position.focus){
       (tile.querySelector<HTMLElement>('.qds-fave')??this.all.current)?.focus({preventScroll:true});
     }
@@ -112,7 +115,7 @@ export function Ideas(){
       if(!root?.offsetWidth||event.defaultPrevented||!event.clipboardData||document.querySelector('dialog[open]')||
         !(el instanceof HTMLElement)||el.isContentEditable||el.closest('input,textarea,select,[contenteditable],.qds-tile')||
         el!==document.body&&!root.contains(el)&&!el.closest('#qds-tab-ideas,#qds-article'))return;
-      const text=event.clipboardData.getData('text/plain').trim();
+      const text=shareTextLinks(event.clipboardData.getData('text/plain').trim());
       const files=droppedPictures(event.clipboardData.files);
       if(!files.length&&!/https?:\/\//iu.test(text))return;
       event.preventDefault();

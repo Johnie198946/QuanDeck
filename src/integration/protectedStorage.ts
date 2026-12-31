@@ -4,7 +4,7 @@ import { desktopHost } from './desktop';
 // Only the desktop main process has key access. Browser-only workbenches keep
 // their own storage contract and never attempt to interpret a desktop envelope.
 const marker = 'qdv1:';
-const draft = /^(?:\["quandeck\.direction-draft",|work\.draft\.|quandeck\.(?:note-draft\.v1\.|task-input\.|task-activity\.|preview\.|work-report-drafts\.|note-chat\.|receipt-edit\.|agenda-(?:outcome|progress)-draft\.|reply-draft\.|confirmation-draft\.|outline\.edits\.|new-outline\.|result-reply\.|annotation\.|pending-capture\.|noteRouteDraft\.|trip-place-photos\.|note-map-selection\.|personal-knowledge\.|experience\.))/;
+const draft = /^(?:\["quandeck\.direction-draft",|work\.draft\.|quandeck\.(?:note-draft\.v1\.|task-input\.|task-activity\.|preview\.|work-report-drafts\.|note-chat\.|receipt-edit\.|agenda-(?:outcome|progress)-draft\.|reply-draft\.|confirmation-draft\.|outline\.edits\.|new-outline\.|result-reply\.|annotation\.|pending-capture\.|noteRouteDraft\.|trip-place-(?:photos|draft)\.|note-map-selection\.|personal-knowledge\.|experience\.))/;
 function codec() {
   return typeof window === 'undefined' ? undefined : desktopHost()?.protectDraft;
 }

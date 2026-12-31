@@ -16,6 +16,7 @@ export function sessionMemory(input, parallel = false) {
     return 'task';
   }
   if (thread?.temporary === true) return 'temporary';
+  if (input.kind === 'note-picture-analysis' && thread?.channel === 'place-photo-match') return 'request';
   if (parallel || input.workspaceChat || input.kind === 'flight-lookup') return 'request';
   if (input.kind === 'project-chat') return 'project';
   if (input.kind !== 'note-question' || !thread?.noteId) return 'operation';

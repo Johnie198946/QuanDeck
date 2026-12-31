@@ -18,7 +18,7 @@ const day=n=>({n,events:[['09:00','10:30','visit',names[n-1],'',names[n-1],'跟�
     ['14:40','16:00','visit','渔港散步','','渔港码头','看渔船归港',''],
   ]:[]],name:n===1?'山顶与渔港':n+' 号游览区',nightCity:'海湾',base:n===4?'':n===1?'南岸码头':'北岸码头'});
 const gate=()=>Promise.withResolvers();
-async function checkTrip(newPage,start){
+async function checkTrip(newPage,start,partial=false){
   const errors=[],jobs=[];
   const page=await newPage({viewport:{width:1440,height:962},locale:'zh-CN'});
   page.setDefaultTimeout(24000);
@@ -39,9 +39,11 @@ async function checkTrip(newPage,start){
   await page.exposeFunction('composeFixture',async input=>{
     const {mode,noteId,requestId,revision}=input;
     if(mode==='ideas')return {mode,noteId,requestId,revision,at:new Date().toISOString(),sourceIds:[noteId+'@'+revision],
-      shape:readTravelReceipt({answer:'选择想去的地方',area:'海湾',places:names.map((n,i)=>['k'+i,n,'海湾','景点','海风'])}),stats:[],raw:'资料'};
+      shape:readTravelReceipt({answer:'选择想去的地方',area:partial?'日本':'海湾',
+        places:names.map((n,i)=>['k'+i,n,partial?(i<3?'京都':'大阪'):'海湾','景点','海风'])}),stats:[],raw:'资料'};
     const job={id:requestId,controller:new AbortController(),first:gate(),next:gate(),checks:gate(),input,calls:[]};
     jobs.push(job);
+    if(partial)job.checks.resolve();
     let count=0,sent=Promise.resolve();
     const result=await composeStudio(input,{connection:{tool:'codex',connectionId:'test'},current:()=>true,
       signal:job.controller.signal,reader:async()=>undefined,shuttles:async()=>[],evidence:async()=>{
@@ -56,6 +58,12 @@ async function checkTrip(newPage,start){
         job.calls.push(channel);
         emit({stage:'accepted',sentPrompt:'本轮合成资料'});
         if(channel==='itinerary-draft'){
+          if(partial){
+            const local=input.planBrief.section;
+            const days=++count===1?[day(1)]:local?[day(2)]:[day(2),day(3),day(4)];
+            if(count===1)await job.first.promise;
+            return reply(req,{days,answer:'按街区慢慢走。',...local&&count>1&&{requiredDays:3}});
+          }
           if(++count===1&&!input.planBrief.resumeDays){
             emit({text:JSON.stringify({days:[day(1)]}).split(',"name"')[0]});
             await job.first.promise;
@@ -96,7 +104,7 @@ async function checkTrip(newPage,start){
     };
   },{k:key,clean});
   await mount();
-  await prompt.fill('我想去海湾玩四天'+(start?'，2031年1月1日至4日':'')+'，推荐几个景点');
+  await prompt.fill((partial?'我想去日本玩四天':'我想去海湾玩四天')+(start?'，2031年1月1日至4日':'')+'，推荐几个景点');
   await prompt.press('Enter');
   assert.equal(await page.getByRole('dialog',{name:'旅行条件'}).count(),0);
   await confirmTravelProject(page,key);
@@ -117,6 +125,81 @@ async function checkTrip(newPage,start){
   },key);
   // Start from the empty calendar. Only bound receipts may change the plan.
   await tab('行程').click();
+  if(partial){
+    const ask=async question=>{
+      const field=page.getByLabel('继续梳理',{exact:true});
+      await field.fill(question);
+      await field.press('Enter');
+      await waitNote(n=>n.studio.turns.at(-1).question===question&&jobs.at(-1)?.id===n.studio.turns.at(-1).id);
+      return jobs.at(-1);
+    };
+    const segment=await ask('这次先安排第2到3天的京都行程');
+    assert.deepEqual(segment.input.planBrief.places.map(p=>p[1]),names.slice(0,3));
+    assert.equal(segment.input.planBrief.section.first,2);
+    assert.equal(segment.input.planBrief.trip.days,4);
+    await page.locator('.qds-chat .qds-plan-checks').filter({hasText:'仅排第 2–3 天，全程 4 天'}).waitFor();
+    segment.first.resolve();
+    const proposed=await waitNote(n=>n.studio.turns.at(-1)?.result?.planning);
+    assert.equal(proposed.projectTripPlan,undefined);
+    assert.equal(proposed.studio.turns.at(-1).result.shape.start,'2031-01-02');
+    const chat=page.locator('.qds-chat');
+    await chat.locator('.qds-plan-limits').filter({hasText:names[2]}).first().waitFor();
+    await chat.locator('.qds-receipt').filter({hasText:'查看并选择'}).last().click();
+    const draft=page.getByRole('dialog',{name:'预览新稿'});
+    await draft.waitFor();
+    assert.equal(await draft.locator('.qds-proposed-day').count(),2);
+    assert.match(await draft.innerText(),/超出 1 天/);
+    assert.match(await draft.innerText(),/没排入这段行程.*湖畔美术馆/);
+    assert.doesNotMatch(await draft.innerText(),/海湾灯塔/);
+    await shot('city-days');
+    await button('更新第 2–3 天').click();
+    const applied=await waitNote(n=>n.studio.turns.at(-1)?.applied);
+    assert.deepEqual(counts(applied),[0,5,1,0]);
+    assert.equal(applied.projectTripPlan.schedule.startDate,start);
+    const maps=chat.getByRole('group',{name:'每日路线图',exact:true});
+    await maps.getByRole('button',{name:/^D2 路线图/}).waitFor();
+    await maps.getByRole('button',{name:/^D3 路线图/}).waitFor();
+    assert.equal(await maps.getByRole('button').count(),2);
+    await page.reload();
+    await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你记',exact:true}).click();
+    await button(applied.title).click();
+    await mount(false);
+    await tab('行程').click();
+    assert.equal(await button('确认并串联全程').count(),0);
+    await button('补齐其余日期').click();
+    await waitNote(n=>jobs.length===2&&n.studio.turns.at(-1)?.id===jobs[1].id);
+    const whole=jobs[1];
+    assert.deepEqual(whole.input.planBrief.kept,[2,3]);
+    assert.equal(whole.input.planBrief.section,undefined);
+    assert.equal(whole.input.planBrief.connect,undefined);
+    assert.equal(whole.input.planBrief.trip.days,4);
+    assert.deepEqual(whole.input.planBrief.scheduled.map(v=>v[0]),[2,2,2,2,2,3]);
+    whole.first.resolve();
+    const review=await waitNote(n=>n.studio.turns.at(-1)?.result?.planning);
+    assert.equal(review.studio.turns.at(-1).result.planning.phase,'daily');
+    assert.deepEqual(review.projectTripPlan,applied.projectTripPlan);
+    await chat.locator('.qds-receipt').filter({hasText:'查看并选择'}).last().click();
+    await draft.waitFor();
+    assert.equal(await draft.locator('.qds-proposed-day').filter({hasText:'保持原样'}).count(),2);
+    await button('更新其余 2 天').click();
+    await button('确认更新其余 2 天').click();
+    const filled=await waitNote(n=>n.studio.turns.at(-1)?.applied);
+    assert.deepEqual(filled.projectTripPlan.days.slice(1,3),applied.projectTripPlan.days.slice(1,3));
+    assert.ok(filled.projectTripPlan.days.every(d=>d.items.length));
+    await button('确认并串联全程').waitFor();
+    await shot('daily-ready');
+    await button('确认并串联全程').click();
+    await waitNote(n=>jobs.length===3&&n.studio.turns.at(-1)?.id===jobs[2].id);
+    assert.equal(jobs[2].input.planBrief.connect,true);
+    assert.equal(jobs[2].input.planBrief.kept,undefined);
+    jobs[2].first.resolve();
+    const final=await waitNote(n=>n.studio.turns.at(-1)?.result?.planning?.phase==='connect');
+    assert.deepEqual(final.projectTripPlan,filled.projectTripPlan);
+    assert.deepEqual(errors,[]);
+    await page.context().close();
+    console.log('City scope, date offsets, warning visibility, explicit adoption, reload and whole-trip continuation passed');
+    return;
+  }
   await button('让 Agent 排行程').click();
   await first.locator('time').first().waitFor();
   assert.match(await first.innerText(),/山顶公园/);
@@ -302,6 +385,7 @@ async function checkTrip(newPage,start){
   console.log('Travel draft',start||'flexible','chat-only progress, incremental plan, project/calendar/table sync, stable IDs, undo, stop, retry, preview, adoption, costs and reload passed');
 }
 await withBrowser(async newPage=>{
+  await checkTrip(newPage,'2031-01-01',true);
   await checkTrip(newPage);
   await checkTrip(newPage,'2031-01-01');
 });

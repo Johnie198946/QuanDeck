@@ -1,4 +1,5 @@
 import {createTripGuideReader} from './trip-guide.mjs';
+import {matchPlacePhotos} from './place-photo-match.mjs';
 import {createSharedPreview,shareThumbnail} from './shared-preview.mjs';
 import {configureBrowserRule} from './ego-browser-rules.mjs';
 import {createAgentToolkit} from './agent-toolkit.mjs';
@@ -768,7 +769,16 @@ if (ownsInstance) app.whenReady().then(async () => {
     },
   });
   handle('note-shared-preview',sharedPreview);
-  handle('trip-read-guide',createTripGuideReader(publicMedia));
+  const tripGuide=createTripGuideReader(publicMedia),guideReaders=new WeakSet();
+  ipcMain.handle('trip-read-guide',(event,raw,mode)=>{
+    requireTrusted(event);
+    const sender=event.sender,id=sender.id;
+    if(!guideReaders.has(sender)){
+      guideReaders.add(sender);
+      sender.once('destroyed',()=>tripGuide.release(id));
+    }
+    return tripGuide(raw,mode,id);
+  });
   const openTaskWebPreview = createTaskWebPreview(BrowserWindow);
   ipcMain.handle('task-web-preview', (event, url, modal) => {
     requireTrusted(event);
@@ -1857,6 +1867,27 @@ if (ownsInstance) app.whenReady().then(async () => {
     if(!cwd||maintenanceActive||deletingProjects.has(id)||event.sender.isDestroyed())return;
     await service.runtime.prepareConversation(connection.connectionId,id,cwd,kind==='project');
   });
+  ipcMain.handle('trip-match-place-photos',(event,input)=>{
+    requireTrusted(event);
+    const owner=event.sender.id,askAgentPermission=interactionFor(event);
+    return assistantRequests.run(owner,input?.requestId,async signal=>{
+      const {currentPhotoMatch,matchCandidates,reusableAgentProfiles}=await import('./workdeck-core.mjs');
+      return matchPlacePhotos(input,{
+        signal,currentPhotoMatch,matchCandidates,source:key=>tripGuide.source(owner,key),
+        selected:id=>studioConnection(reusableAgentProfiles,id),
+        readNote:id=>{
+          if(quitting||maintenanceActive||event.sender.isDestroyed()||deletedNoteQuestions.has(id))throw Error('原笔记已不可用。');
+          return readKnowledge().notes.find(n=>n.id===id);
+        },
+        active:note=>{
+          const p=note.studio.work?.owner;
+          return !p||store.hasLiveProject(p.project)&&!deletingProjects.has(p.project)&&
+            (!p.sub||store.readProject(p.project)?.projectPlanning?.subprojects?.some(s=>s.id===p.sub));
+        },
+        assist:req=>service.runtime.assist(req,undefined,{signal:AbortSignal.any([signal,graphShutdown.signal]),askAgentPermission})
+      });
+    });
+  });
   ipcMain.handle('knowledge-prepare-travel-ideas',async event=>{
     requireTrusted(event);
     if(maintenanceActive)return;
@@ -1954,6 +1985,14 @@ if (ownsInstance) app.whenReady().then(async () => {
         if(!trip||input.mode!=='plan'||input.workspace||studio.turns.at(-1)?.question!==input.question)
           throw Error('请从原来的旅行对话继续排。');
         input={...input,planBrief:itineraryBrief(note,undefined,input.requestId)};
+      }else if(trip&&input.mode==='plan'&&input.planBrief&&!input.work){
+        // Scope and earlier proposals belong to the saved request, not an
+        // arbitrary renderer payload or a different parallel plan.
+        if(!savedTurn||savedTurn.question!==input.question||savedTurn.mode!=='plan'||savedTurn.stopped||
+          savedTurn.dismissed||savedTurn.basedOnPlan!==(note.projectTripPlan?.revision??0)||
+          JSON.stringify(savedTurn.selectedKeys)!==JSON.stringify(studio.favorites))
+          throw Error('旅行条件或日程已修改，请按最新行程再排。');
+        input={...input,planBrief:itineraryBrief(note,savedTurn.reference?input.context:undefined,undefined,input.requestId)};
       }
       // A note/work intent can return the final answer without a second call.
       const selectedIntent=!!savedTurn?.agentConnectionId&&!!input.interpret&&

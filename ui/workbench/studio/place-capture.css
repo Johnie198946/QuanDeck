@@ -17,6 +17,8 @@ dialog.qds-modal.qds-capture-dialog[open]{width:min(460px,calc(100vw - 28px));bo
 .qds-place-capture{display:flex;flex-direction:column;min-height:0;--capture-inset:21px;line-height:1.5}
 .qds-capture-body{display:flex;flex-direction:column;min-height:0;gap:5px;padding:3px var(--capture-inset) 12px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 .qds-capture-body>*{flex:none;min-width:0}
+.qds-post-places .qds-capture-status strong{color:var(--qr-copy);font-size:15px}
+.qds-post-places .qds-meta{margin:0;font-size:13px;line-height:1.6}
 .qds-place-capture .qds-capture-body textarea{display:block;width:100%;resize:vertical;min-height:58px;max-height:150px;border:1px solid var(--qr-line);background:var(--qr-hover);border-radius:12px;font-size:13px;line-height:1.55;padding:10px 12px;margin-bottom:4px}
 .qds-place-capture .qds-capture-line{display:grid;grid-template-columns:62px minmax(0,1fr);align-items:center;gap:4px;min-height:36px;color:var(--qr-muted);font-size:13px}
 .qds-place-capture .qds-capture-line input{width:100%;min-width:0;border-radius:9px;border:1px solid var(--qr-line);padding:7px 9px;background:var(--qr-surface);color:var(--qr-copy);text-overflow:ellipsis}

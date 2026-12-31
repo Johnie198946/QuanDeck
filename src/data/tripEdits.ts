@@ -1,5 +1,5 @@
 import {clean,hasSecret} from './chat/privacy';
-import {detailFields,matchingPlace,placeFold,placePin,samePlaceName,validatePlace,type PlaceDetails} from './tripPlaceCapture';
+import {detailFields,matchingPlace,placeFold,placePin,postPlace,samePlaceName,validatePlace,type PlaceDetails,type PostPlace} from './tripPlaceCapture';
 import {clockLabel,clockMinutes,timeWindow} from './travelTime';
 import type {GoogleNotePoint} from './noteMap';
 import type {ReadingPlace} from './maps/readingPlace';
@@ -208,14 +208,19 @@ function writeDetails(place:StudioPlace,input:PlaceDetails,mode:'edit'|'suppleme
   }
 }
 
-export type PlaceDraft={fields:PlaceDetails;target?:StudioPlace;brief?:number;membership?:number;transient?:boolean};
+export type PlaceDraft={fields:PlaceDetails;target?:StudioPlace;brief?:number;membership?:number;transient?:boolean;
+  subject?:PostPlace['subject'];supplementOnly?:boolean;materialOnly?:boolean};
+export function draftPlace(draft:PlaceDraft,places:StudioPlace[]){
+  if(draft.target)return places.find(p=>p.key===draft.target!.key);
+  return draft.subject?postPlace(draft,places):matchingPlace(draft.fields,places);
+}
 export function keepCapturedPlace(studio:Studio,places:StudioPlace[],draft:PlaceDraft){
   const {fields,target,brief,membership}=draft;
   if(studio.kind!=='travel'||(studio.briefRevision??0)!==(brief??0)||(studio.membershipRevision??0)!==(membership??0))
     throw Error('旅行已变化，请重新打开地点。');
   const name=validatePlace(fields);
   const error='地点资料已变更，请重新打开再保存。';
-  let found=target?places.find(p=>p.key===target.key):matchingPlace(fields,places);
+  let found=draftPlace(draft,places);
   if(!found&&draft.transient&&target?.added&&!target.added.hidden&&!target.capture&&target.name===name&&
      !studio.userPlaces?.some(p=>p.key===target.key)&&!places.some(p=>samePoint(target.point,p.point))){
     keepPlace(studio,target);
@@ -223,22 +228,27 @@ export function keepCapturedPlace(studio:Studio,places:StudioPlace[],draft:Place
   }
   if(target&&(!found||found.turn!==target.turn||found.profile.id!==target.profile.id||
       found.capture?.version!==target.capture?.version||found.name!==name))throw Error(error);
-  if(!target&&!found&&!fields.address&&!fields.coordinates&&places.some(p=>samePlaceName(name,p.name,p.local)))
+  if(!target&&!found&&!fields.address&&!fields.coordinates&&places.some(p=>draft.subject?
+     postPlace(draft,places,p):samePlaceName(name,p.name,p.local)))
     throw Error('有同名地点，请选中对应的卡片，或补充地址。');
   if(!target&&found?.capture&&detailFields.some(k=>fields[k]&&found.profile[k]&&fields[k]!==found.profile[k]))
     throw Error('想去中已有同名地点，请在原卡上补充。');
   const known=studio.userPlaces??=[];
   const existing=found&&known.find(p=>p.key===found.key);
   if(existing?.added?.hidden)throw Error(error);
-  const place=existing??selectedPlace({label:found?.local||name},found?.region||studio.trip?.destination||'',[],'local');
+  const place=existing??selectedPlace({label:found?.local||name},found?.region||draft.subject?.area||studio.trip?.destination||'',[],'local');
   if(!existing&&found){
     Object.assign(place,{key:found.key,name:found.name,kind:found.kind,turn:found.turn,at:found.at});
     place.profile.id=found.profile.id;
   }
   place.capture={fields:[],...!existing&&found&&{parent:true},...place.capture,version:crypto.randomUUID()};
-  writeDetails(place,fields);
+  if(draft.supplementOnly&&found){
+    const supplement:PlaceDetails={url:fields.url};
+    for(const key of detailFields)if(fields[key]&&!found.profile[key]&&!found.capture?.fields.includes(key))supplement[key]=fields[key];
+    writeDetails(place,supplement,'supplement');
+  }else writeDetails(place,fields);
   if(!existing)keepPlace(studio,place);
-  if(!studio.favorites.includes(place.key))studio.favorites.push(place.key);
+  if(!draft.materialOnly&&!studio.favorites.includes(place.key))studio.favorites.push(place.key);
   return place.key;
 }
 

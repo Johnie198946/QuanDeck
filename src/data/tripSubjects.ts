@@ -8,6 +8,7 @@ export type PhotoSubject={name:string;region:string;bucket:string;labels:string[
 const index=new Map<string,PhotoSubject[]>();
 const byArea=new Map<string,PhotoSubject[]>();
 const forms:Record<string,string[]>={
+  '天龙寺':['天龍寺'],
   '兼六园':['兼六園','Kenrokuen'],
   '金泽21世纪美术馆':['金沢21世紀美術館','金澤21世紀美術館','金泽二十一世纪美术馆'],
 };

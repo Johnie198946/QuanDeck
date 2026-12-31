@@ -240,6 +240,8 @@ dialog.qds-modal.qds-trip-setup[open] {width:min(508px,calc(100vw - 28px));borde
 .qds-plan-draft .qds-gather strong {font-size:14px;font-weight:580}
 .qds-plan-draft .qds-meta {margin:4px 0;font-size:13px;line-height:1.6}
 .qds-plan-checks {display:flex;align-items:center;gap:6px;margin-top:10px;font-size:12px;color:var(--qr-note)}
+.qds-plan-limits {margin-block:10px;padding-inline-start:12px;border-inline-start:2px solid var(--qr-sienna);color:var(--qr-copy);font-size:14px;line-height:1.65;overflow-wrap:anywhere}
+.qds-plan-limits p {margin:4px 0}
 .qds-draft-days {max-height:42vh;overflow:auto;margin-block:10px;border-block:1px solid var(--qr-hairline)}
 .qds-draft-days .qds-proposed-day {padding:12px 2px;font-size:14px}
 .qds-draft-days .qds-proposed-day+.qds-proposed-day {border-top:1px solid var(--qr-hairline)}

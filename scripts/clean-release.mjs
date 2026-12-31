@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 export const POLICY_VERSION = 1;
 export const APP_FILES = new Set([
+  'place-photo-match.mjs',
   'temporary-conversation.mjs',
   'travel-glyphs.mjs', 'trip-map-link.mjs', 'trip-map-browser.mjs', 'trip-map-import.mjs', 'trip-map-results.mjs', 'trip-amap.mjs', 'trip-map-rail.mjs', 'trip-map-merchant.mjs',
   'trip-map-venue.mjs', 'trip-map-sync.mjs', 'trip-amap-web.mjs',

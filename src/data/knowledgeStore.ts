@@ -1,4 +1,5 @@
 import { localValues } from '../integration/protectedStorage';
+import { forgetPlaceDrafts } from './placeLinkDraft';
 import { removeTodoRows } from './taskTodoDeletion';
 import { collectMapPhoto } from './maps/tripCoverPhotos';
 import { applyNoteAction } from './noteActions';
@@ -370,6 +371,7 @@ export async function deleteKnowledgeNote(noteId:string,draftFiles:readonly stri
       throw Error('这篇笔记的内容或关联资料已变化，请重新核对。');
     eraseKnowledgeNote(library,noteId,[...draftFiles,...resultFiles]);
   });
+  forgetPlaceDrafts(noteId);
   draftKeys.forEach(key=>localStorage.removeItem(key));
   return library;
 }

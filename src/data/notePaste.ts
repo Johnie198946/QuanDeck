@@ -87,9 +87,12 @@ function shareCaption(site:string,copy:string){
   return {title:shareText(title).slice(0,180),source};
 }
 
+// Some rich-text editors escape the colon in a pasted share. Only undo
+// that escape for the scheme. The normal public URL checks still apply.
+export const shareTextLinks=(text:string)=>text.replace(/\b(https?)\\:(?=\/\/(?:xhslink\.(?:com|cn)|(?:www\.)?(?:xiaohongshu|rednote)\.com)\/)/giu,'$1:');
 export function pastedShare(text:string,anchor?:{href?:string;label?:string;title?:string}){
   if(text.length>8192)return;
-  const plain=text.trim().replace(/^[\u200b\ufeff]+|[\u200b\ufeff]+$/gu,'');
+  const plain=shareTextLinks(text).trim().replace(/^[\u200b\ufeff]+|[\u200b\ufeff]+$/gu,'');
   const md=plain.match(/^\[([^\]\r\n]*)\]\(\s*<?(https?:\/\/[^\s<>]+?)>?(?:\s+"[^"\r\n]*")?\s*\)$/iu);
   const link=md?.[2]??plain.match(/^<(https?:\/\/[^<>\s]+)>$/iu)?.[1];
   const found=link?[]:[...plain.matchAll(pastedUrls)];

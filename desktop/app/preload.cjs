@@ -141,6 +141,7 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   onOutcomeGuideProgress: callback => on('project-outcome-progress', callback),
   openTaskWebPreview: (url,modal) => ipcRenderer.invoke('task-web-preview', url,modal),
   readTripGuide: (url,mode) => ipcRenderer.invoke('trip-read-guide',url,mode),
+  matchPlacePhotos: input => ipcRenderer.invoke('trip-match-place-photos',input),
   sharedPreview: (url,hint) => ipcRenderer.invoke('note-shared-preview',url,hint),
   openGoogleTransitPlanner: input => ipcRenderer.invoke('google-transit-planner', input),
   noteRouteChoices,

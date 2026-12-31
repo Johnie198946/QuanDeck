@@ -1,9 +1,95 @@
 import assert from 'node:assert/strict';
-import {checkedPlaceUrl,matchingPlace,pagePlace,placeClip,placePin,validatePlace} from '../src/data/tripPlaceCapture';
+import {checkedPlaceUrl,matchingPlace,pagePlace,placeClip,placePin,postPlace,validatePlace} from '../src/data/tripPlaceCapture';
 import {finishCapturedPlace,keepCapturedPlace,reconcilePlaces,selectedPlace} from '../src/data/tripEdits';
 import {newStudio,recommendationPoint,studioPlaces,type StudioResult} from '../src/data/travelStudio';
+import {keepChosen,matchCandidates,postRows,selectedPostRows,type PhotoMatchRecord,type PhotoMatch} from '../src/data/placePhotoMatch';
 
 const source='https://reserve.489ban.net/client/demo/plan';
+{
+  const url='https://xhslink.com/o/synthetic';
+  const copy='周末在京都，我的私藏小寺❷ 分享一处... '+url+' 先复制再打开【小红书】，继续翻阅。';
+  for(const s of [copy,copy.replace('https:', 'https\\:'),url])assert.deepEqual(placeClip(s).fields,{url});
+  assert.equal(placeClip(copy+' '+source).fields.url,undefined);
+  assert.equal(placeClip('仅本机 '+copy).fields.url,undefined);
+  const post={title:'京都散步日记❷ - 小红书',body:'今天介绍最喜欢的一座：东山高台寺[星星]\n附近还有清水寺。\n高台寺内可以赏花。高台寺入口有树荫。',
+    summary:false,partial:false,images:[]};
+  const clip=pagePlace(post,url);
+  assert.equal(clip.fields.name,'高台寺');
+  const card=(label:string,region:string)=>selectedPlace({label},region,[],'local');
+  const temple=card('高台寺','日本·京都'),other=card('高台寺','日本·大阪'),nearby=card('清水寺','日本·京都');
+  const places=[other,temple,nearby];
+  assert.equal(postPlace(clip,places),temple);
+  assert.equal(postPlace(clip,places,other),undefined);
+  assert.equal(postPlace(clip,places,nearby),undefined);
+  assert.equal(postPlace(clip,[temple,card('高台寺','京都')]),undefined);
+  assert.equal(postPlace(clip,[],card('东山高台寺','京都'))?.name,'东山高台寺');
+  assert.ok(pagePlace({...post,title:'京都寺院合集'},url).warning);
+  assert.deepEqual(pagePlace({...post,body:'地点：西山寺\n地点：东山寺'},url).entries?.map(p=>p.fields.name),['西山寺','东山寺']);
+  assert.ok(pagePlace({...post,body:'路过好几家店，这里没有说是哪一家。'},url).warning);
+  assert.equal(pagePlace({...post,body:'',description:post.body.replace(/\n/g,' ')},url).fields.name,'高台寺');
+  const lead='今天介绍我喜欢的一座：东山高台寺[月亮R]\n石桥、小巷、茶室只是沿途的景色。\n而仅需五百日元门票的高台寺，能看见秋叶。\n高台寺内有庭园。';
+  for(const body of [lead,lead.replaceAll('\n',' ')]){
+    const result=pagePlace({...post,body},url);
+    assert.equal(result.fields.name,'高台寺');
+    assert.equal(result.entries,undefined);
+  }
+  assert.equal(pagePlace({...post,body:'店名：北岸茶坊南店'},url).fields.name,'北岸茶坊南店');
+  assert.equal(postPlace(pagePlace({...post,body:'店名：北岸茶坊南店'},url),[],card('北岸茶坊北店','京都')),undefined);
+  const collection={...post,title:'京都',multiple:true,body:[
+    '❶ 青花寺｜有一座木塔，附近经过清水寺。','地址：东山路 10 号','开放时间：08:00–16:30',
+    '2️⃣ 📍 雪庭院：可以安静看雪','门票：300 日元','3. 北岸茶坊南店','推荐点焙茶配点心。',
+    '位置：北岸茶坊北店','在河岸边喝茶。','📍青花寺','交通：东站步行 5 分钟','#海边咖啡店',
+  ].join('\n')};
+  const entries=pagePlace(collection,url).entries!;
+  assert.deepEqual(entries.map(p=>p.fields.name),['青花寺','雪庭院','北岸茶坊南店','北岸茶坊北店']);
+  assert.deepEqual(entries.map(p=>p.subject.area),Array(4).fill('京都'));
+  assert.equal(entries[0].fields.address,'东山路 10 号');
+  assert.equal(entries[0].fields.hours,'08:00–16:30');
+  assert.equal(entries[0].fields.transport,'东站步行 5 分钟');
+  assert.equal(entries[0].fields.fee,undefined);
+  assert.equal(entries[1].fields.fee,'300 日元');
+  assert.equal(entries[1].fields.address,undefined);
+  assert.equal(entries[1].fields.intro,'可以安静看雪');
+  assert.equal(entries[3].fields.intro,'在河岸边喝茶。');
+  const branches=pagePlace({...collection,body:'• 北岸茶坊｜码头旁边\n📍地址：东山路 8 号\n- 北岸茶坊｜拱桥旁边\n位置：西山路 12 号'},url).entries!;
+  assert.deepEqual(branches.map(p=>[p.fields.name,p.fields.address]),[['北岸茶坊','东山路 8 号'],['北岸茶坊','西山路 12 号']]);
+  assert.equal(new Set(postRows(branches,[],url,[]).map(p=>p.id)).size,2);
+  const rows=postRows(entries,[],url,[]);
+  const photos=['a','b','c'];
+  const preview={...collection,images:['a','b','c'],photoIds:photos};
+  const record:PhotoMatchRecord={requestId:'r',noteId:'n',owner:'travel',action:'智能配图',entry:'place',revision:1,
+    brief:0,places:[rows[2].id,rows[0].id],photos,at:'',status:'pending'};
+  const match=matchCandidates(preview,record);
+  assert.deepEqual(match.map(p=>p.name),['北岸茶坊南店','青花寺']);
+  assert.doesNotMatch(JSON.stringify(match),/东山路|木塔|清水寺|北店/);
+  assert.throws(()=>matchCandidates(preview,{...record,places:['invalid']}));
+  assert.throws(()=>matchCandidates(preview,{...record,photos:['c','b','a']}));
+  const matches:PhotoMatch[]=[
+    {photo:'a',place:rows[2].id,confidence:90,cue:'sign',reason:'店名'},
+    {photo:'b',place:rows[0].id,confidence:93,cue:'context',reason:'树'},
+    {photo:'c',place:rows[0].id,confidence:84,cue:'landmark',reason:'门楼'}
+  ];
+  rows[0].previous=['a','c'];
+  const selection={...keepChosen({manual:{[rows[3].id]:['a']}},rows,photos),matches};
+  assert.deepEqual(selectedPostRows(rows,selection,photos).map(p=>p.photos),[[0,2],[],[0],[0]]);
+  assert.deepEqual(selectedPostRows(rows,{matches,skip:[rows[3].id]},photos).map(p=>p.photos),[[],[],[0]]);
+  assert.ok(pagePlace(collection,source).warning);
+  for(const body of ['❶青花寺 看花 ❷雪庭院 赏雪','📍青花寺：看花 📍雪庭院：赏雪','1. 青花寺 2. 雪庭院',
+    '【青花寺】\n在这里看花。\n【雪庭院】\n在这里赏雪。','推荐：青花寺、雪庭院','青花寺：看花\n雪庭院：赏雪']){
+    assert.deepEqual(pagePlace({...collection,body},url).entries?.map(p=>p.fields.name),['青花寺','雪庭院'],body);
+  }
+  assert.ok(pagePlace({...post,title:'京都',body:'京都有太多好玩的地方。'},url).warning);
+  const newTrip=newStudio('大阪与京都',true);
+  const outside=card('青花寺','大阪');
+  newTrip.userPlaces=[outside];
+  for(const entry of entries)keepCapturedPlace(newTrip,studioPlaces(newTrip),{fields:{...entry.fields,url},subject:entry.subject});
+  assert.equal(newTrip.userPlaces.length,5);
+  assert.equal(outside.capture,undefined);
+  assert.equal(newTrip.favorites.length,4);
+  assert.equal(newTrip.userPlaces[1].region,'京都');
+  assert.equal(matchingPlace({url},newTrip.userPlaces),undefined);
+  assert.equal(postPlace(entries[0],studioPlaces(newTrip))?.key,newTrip.userPlaces[1].key);
+}
 const address='海湾市北岸路 8 号';
 const name='白沙温泉';
 const original='白沙温泉\n住所：'+address+'\n営業時間：09:00〜18:00\n入浴料：800 円\n交通：北岸站步行 4 分钟\n备注：带毛巾\n'+source;

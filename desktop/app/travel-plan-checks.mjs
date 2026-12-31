@@ -26,7 +26,7 @@ export async function reviewRoute(result,shape,ground,{ask,guard,check,connectio
       const charts=connection.tool==='codex'&&issues.some(s=>s.kind==='passage')
         ?await chartImages(shape,reader,readPublicStoryImage,signal):[];
       const focus=pass?'只修改以下仍有冲突的日子，其他日期一律保留。以这份最新索引为准。请保留已有检查项、来源和明确的时刻。\n':'';
-      const reviewed=await ask(focus+requestCheck({plan:shape,issues,ground,days},charts.map(p=>p.entry)),charts.map(x=>x.file),'rechecking',randomUUID());
+      const reviewed=await ask(focus+requestCheck({plan:shape,issues,ground,days,section:result.planning?.section},charts.map(p=>p.entry)),charts.map(x=>x.file),'rechecking',randomUUID());
       review.reply=reviewed.answer;
       const draft=unpackReview(review.reply);
       if(pass&&draft?.patches?.some?.(p=>!issues.some(q=>q.day===+p?.[0])))break;

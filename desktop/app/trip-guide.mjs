@@ -1,5 +1,5 @@
 import {Parser} from 'htmlparser2';
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {address,createShareReader,shareTarget} from './shared-preview.mjs';
 import {readShareDocument,blockedPage,clean} from './share-metadata.mjs';
 
@@ -90,7 +90,7 @@ export function guideDocument(page,place=false){
   const images=info.gallery?.length?info.gallery:social?info.covers:
     [...article.images,...info.declared??[]];
   return {title:title||body.split('\n')[0].slice(0,70)||url.hostname,body:body.slice(0,50000),summary,
-    partial:body.length>50000||images.length>12,images,
+    partial:body.length>50000||images.length>(name==='小红书'?18:12),images,
     ...place&&info.description&&{description:info.description.slice(0,480)}};
 }
 
@@ -145,8 +145,19 @@ function venueData(html){
 
 export function createTripGuideReader(options={}){
   const {load,thumbnail}=createShareReader(options);
-  const active=new Map(),galleries=new Map();
-  async function read(url,platform,place){
+  const active=new Map(),galleries=new Map(),sources=new Map();
+  // A short-lived, window-bound source for visual matching. Never accept
+  // renderer-supplied pixels, file paths, candidate text or map imagery.
+  function remember(result,article,owner){
+    if(!result.images.length||owner==null)return result;
+    const matchKey=randomUUID();
+    const photoIds=result.images.map(data=>createHash('sha256').update(Buffer.from(data.split(',')[1],'base64')).digest('hex'));
+    if(sources.size>=6)sources.delete(sources.keys().next().value);
+    sources.set(matchKey,{owner,preview:{title:article.title,body:article.body,description:article.description,images:result.images,photoIds}});
+    setTimeout(()=>sources.delete(matchKey),15*60*1000).unref();
+    return {...result,photoIds,matchKey};
+  }
+  async function read(url,platform,place,owner){
     const signal=AbortSignal.timeout(16000);
     const page=await load(url,platform,false,signal);
     if(place&&page.response?.bytes){
@@ -163,7 +174,7 @@ export function createTripGuideReader(options={}){
         if(place&&(/(^|\.)googleusercontent\.com$/iu.test(target.hostname)||decorative.test(target.pathname)))continue;
         candidates.set(target.href,target);
       }catch{/* Only validated HTTPS image sources are eligible. */}
-      if(candidates.size>=16)break;
+      if(candidates.size>=(page.platform.name==='小红书'?18:16))break;
     }
     const urls=[...candidates.values()];
     if(place){
@@ -171,15 +182,18 @@ export function createTripGuideReader(options={}){
       // of checked candidates without receiving or supplying any CDN URLs.
       if(!guide.body&&!data.venue&&!urls.length&&guide.title===page.url.hostname)throw Error('未读到公开地点。');
       const preview={...guide,...data,pageHost:page.url.hostname,body:guide.body.slice(0,16000),images:[]};
-      if(urls.length&&!data.multiple){
+      if(urls.length&&(!data.multiple||page.platform.name==='小红书')){
         for(const [key,entry] of galleries)if(entry.until<=Date.now())galleries.delete(key);
         if(galleries.size>=12)galleries.delete(galleries.keys().next().value);
         preview.photoKey=randomUUID();
-        galleries.set(preview.photoKey,{urls:urls.slice(0,8),platform:page.platform,until:Date.now()+60000});
+        const post=page.platform.name==='小红书';
+        galleries.set(preview.photoKey,{owner,urls:urls.slice(0,post?18:8),platform:page.platform,
+          ...post&&{article:preview},until:Date.now()+60000});
       }
       return preview;
     }
-    return imagesFor(guide,urls,page.platform,signal);
+    const result=await imagesFor(guide,urls,page.platform,signal);
+    return page.platform.name==='小红书'?remember(result,guide,owner):result;
   }
   async function imagesFor(guide,urls,platform,signal){
     const results=[];
@@ -195,29 +209,39 @@ export function createTripGuideReader(options={}){
       }
     }
     await Promise.all(Array.from({length:Math.min(urls.length,3)},worker));
-    const images=[...new Set(results.filter(Boolean))].slice(0,12);
+    const images=[...new Set(results.filter(Boolean))].slice(0,platform.name==='小红书'?18:12);
     if(!guide.body&&!images.length)throw Error('未读到公开图文。');
     return {...guide,images,partial:guide.partial||urls.length>results.filter(Boolean).length};
   }
-  return async (raw,mode)=>{
+  const reader=async (raw,mode,owner)=>{
     if(mode==='place-images'){
-      const key='gallery:'+raw;
+      const key='gallery:'+owner+':'+raw;
       if(active.has(key))return active.get(key);
       const entry=galleries.get(raw);
-      if(!entry||entry.until<=Date.now()||active.size>=6)throw Error('请重新读取图片。');
+      if(!entry||entry.owner!==owner||entry.until<=Date.now()||active.size>=6)throw Error('请重新读取图片。');
       galleries.delete(raw);
       const guide={title:'',body:'',summary:false,partial:false};
-      const job=imagesFor(guide,entry.urls,entry.platform,AbortSignal.timeout(12000)).finally(()=>active.delete(key));
+      const job=imagesFor(guide,entry.urls,entry.platform,AbortSignal.timeout(12000))
+        .then(result=>entry.article?remember(result,entry.article,owner):result).finally(()=>active.delete(key));
       active.set(key,job);
       return job;
     }
     if(mode!==undefined&&mode!=='place')throw Error('未知资料类型。');
     const {url,platform}=shareTarget(raw);
-    const key=(mode==='place'?'place:':'guide:')+url.href;
+    const key=(mode==='place'?'place:':'guide:')+owner+':'+url.href;
     if(active.has(key))return active.get(key);
     if(active.size>=3)throw Error('请稍后重试。');
-    const job=read(url,platform,mode==='place').finally(()=>active.delete(key));
+    const job=read(url,platform,mode==='place',owner).finally(()=>active.delete(key));
     active.set(key,job);
     return job;
   };
+  reader.source=(owner,key)=>{
+    const source=sources.get(key);
+    if(!source||source.owner!==owner)throw Error('原图预览已失效，请重新读取后再配图。');
+    return source.preview;
+  };
+  reader.release=owner=>{
+    for(const cache of [sources,galleries])for(const [id,value] of cache)if(value.owner===owner)cache.delete(id);
+  };
+  return reader;
 }

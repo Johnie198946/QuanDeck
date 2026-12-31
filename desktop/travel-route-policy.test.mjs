@@ -234,7 +234,7 @@ test('a light draft compares a long first transfer once before saving, without e
         return receipt(req,JSON.stringify({days:[{n:1,events,name:'海边',base:'北湾'}]}));
       }});
     assert.equal(calls.length,count);
-    if(count===2)assert.match(calls[1].prompt,/重新比较全程走法.*4 小时 15 分/);
+    if(count===2)assert.match(calls[1].prompt,/只核对当日交通.*4 小时 15 分/);
     assert.ok(saved.length);
     for(const {shape} of [result,...saved]){
       assert.equal(shape.days[0].events[0][1],accept?'09:35':'12:15');

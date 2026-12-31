@@ -10,6 +10,9 @@ const calls=[];
 const read=createTripGuideReader({resolve:async()=>[{address:'8.8.8.8',family:4}],fetchPage:async(url,_,signal,image)=>{
   if(image)return {bytes:Buffer.concat([png,Buffer.from(url.pathname)])};
   calls.push(url.pathname);
+  if(url.hostname==='xhslink.com')return {text:'<meta property="og:title" content="京都 - 小红书">'+
+    '<meta property="og:description" content="① 星桥寺：门口有花。 ② 竹林小院：参观庭园。 ③ 水车屋：在林间散步。">'+
+    '<meta property="og:image" content="https://image.xhscdn.com/a.jpg"><meta property="og:image" content="https://image.xhscdn.com/b.jpg">'};
   if(url.pathname==='/bad')return {text:'<title>安全验证</title>'};
   if(url.pathname==='/slow')await new Promise(done=>setTimeout(done,1400));
   return {text:'<article><h1>'+(url.pathname==='/slow'?'旧链接':'海湾散步攻略')+'</h1><p>从小巷走到灯塔。</p><p>黄昏看日落。</p><img src="/a.jpg"><img data-src="/b.jpg"></article>'};
@@ -21,7 +24,7 @@ try{
   page.setDefaultTimeout(7000);
   page.on('pageerror',e=>console.error(e.message));
   await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
-  await page.exposeFunction('guideReader',read);
+  await page.exposeFunction('guideReader',(url,mode)=>read(url,mode,41));
   const button=(name,parent=page)=>parent.getByRole('button',{name,exact:true}).first();
   const open=async()=>{
     await button('帮你记',page.getByRole('navigation',{name:'主导航'})).click();
@@ -86,6 +89,29 @@ try{
   assert.equal(result.note.studio.collected[0].body,'从小巷走到灯塔。\n黄昏看日落。');
   assert.equal(result.note.attachments.length,2);
   console.log('PASS',calls,'two local images, title, body, retry, stale response, duplicate rollback, zero Agent calls');
+  await url.fill('京都散步 https\\://xhslink.com/o/synthetic-guide 先复制再打开【小红书】');
+  await modal.getByText('星桥寺',{exact:true}).waitFor();
+  await button('选图 · 星桥寺',modal).click();
+  await button('星桥寺 · 第 2 张',modal).click();
+  await modal.getByRole('checkbox',{name:'保存地点 · 竹林小院'}).uncheck();
+  if(process.env.QUANDECK_UI_OUTPUT)await page.screenshot({path:process.env.QUANDECK_UI_OUTPUT+'/guide-cards.png'});
+  await button('保存攻略和 2 张卡片',modal).click();
+  await modal.waitFor({state:'hidden'});
+  const saved=await page.evaluate(k=>({note:JSON.parse(localStorage.getItem(k)).notes[0],asks:window.asks,files:window.countFiles()}),key);
+  assert.equal(saved.asks,0);
+  assert.equal(saved.files,4);
+  assert.equal(saved.note.attachments.length,4);
+  const post=saved.note.studio.collected[0],places=saved.note.studio.userPlaces;
+  assert.deepEqual(places.map(p=>p.name),['星桥寺','水车屋']);
+  assert.deepEqual(post.placeKeys,places.map(p=>p.key));
+  assert.deepEqual(places[0].capture.album.photos.map(p=>p.fileId),post.guide.imageIds.slice(0,1));
+  assert.deepEqual(places[1].capture.album.photos.map(p=>p.fileId),post.guide.imageIds);
+  assert.deepEqual(saved.note.studio.favorites,[]);
+  assert.deepEqual(saved.note.projectTripPlan,result.note.projectTripPlan);
+  await page.reload();
+  await open();
+  assert.deepEqual(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).notes[0].studio.userPlaces,key),places);
+  console.log('PASS article and selected cards reference one gallery, reopen without implicit favorite, scheduling or Agent calls');
 } catch(error){
   console.error(await context?.pages()[0]?.locator('body').innerText().catch(()=>''));throw error;
 } finally {await context?.close();await browser.close()}

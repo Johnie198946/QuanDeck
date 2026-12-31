@@ -26,7 +26,7 @@ import {findVenue,refinedIdea,citedAlias,sharedAddress,sharedAlbum,addressCandid
 import {readableDocument} from './documentText';
 import {channelFormat,turnChannel,usesLastAnswer,usesNoteBody,type ChatChannel} from './chat/channels';
 import type {TripDay,TripItem,TripPlan} from './tripPlan';
-import {withDayReceipts} from './tripRevisions';
+import {onTripCalendar,withDayReceipts} from './tripRevisions';
 import type {GoogleNotePoint,GoogleNoteRoute,RailwayTrack} from './noteMap';
 import type {KnowledgeNote} from './knowledgeNotes';
 import {canFinishInBackground} from './placePreview';
@@ -295,6 +295,8 @@ export interface StudioTurn {
   /** Number of days already written by this turn, only while the plan is incomplete. */
   filledDays?:number;
   selectedKeys?:string[];
+  planSection?:import('./tripPlanScope').TripSection;
+  keptDayIds?:string[];
   previousDates?:Studio['dates'];
   previousPlanning?:boolean;
   workspace?:import('./chat/catalog').WorkspaceScope; workspaceContent?:boolean;
@@ -316,6 +318,8 @@ export interface Studio {
   mapRoutes?:import('./tripMapImport').SavedMapRoute[];
   /** Confirmed places from the map picker have no Agent turn. */
   userPlaces?:StudioPlace[];
+  /** Scope and counts only. Image assignments remain a preview until saved. */
+  photoMatching?:import('./placePhotoMatch').PhotoMatchRecord[];
   /** Unshared originals stay out of prompts and the linked guide. */
   collected?:import('./tripMaterials').TripOriginal[];
   pendingCards?:string[];
@@ -717,7 +721,7 @@ function storedPlan(studio:Studio){
 export function planResult(studio:Studio){
   const result=storedPlan(studio);
   const active=studio.turns.find(t=>t.id===studio.activePlanId);
-  return result&&withDayReceipts(completeAnswer(result),studio,active?.retainedOrigins);
+  return result&&withDayReceipts(onTripCalendar(completeAnswer(result)),studio,active?.retainedOrigins);
 }
 // Strip an identical date only at a presentation boundary that already
 // shows it. Preserve a date that disagrees with the revised itinerary.

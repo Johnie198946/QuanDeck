@@ -92,7 +92,9 @@ readline.createInterface({input:process.stdin}).on('line', line => {
       const valid=images.length>0 && images.every(image=>image.type==='image' && image.url===png) &&
         p.sandboxPolicy?.type==='readOnly' && p.sandboxPolicy.networkAccess===false;
       if (valid) {
-        const pictures=images.map((_,index)=>({index:index+1,recognized:true,title:'测试色块',description:'单像素色块',category:'色样',
+        const pictures=p.outputSchema.properties.pictures.items.properties.candidate?
+          images.map((_,index)=>({image:index+1,candidate:0,confidence:0,cue:'none',reason:'只有一个像素'})):
+          images.map((_,index)=>({index:index+1,recognized:true,title:'测试色块',description:'单像素色块',category:'色样',
           purpose:'比对显示颜色',group:'色彩参考',groupDescription:'可用于核对显示样式的素材'}));
         send({method:'item/completed',params:{threadId:session,item:{type:'agentMessage',id:'pixels',text:JSON.stringify({pictures})}}});
       }

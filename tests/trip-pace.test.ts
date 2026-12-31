@@ -3,6 +3,7 @@ import {emptyTripPlan,newTripDay} from '../src/data/tripPlan';
 import {placeItem} from '../src/data/travelStudio';
 import {atlasPlace} from '../src/data/tripCatalog';
 import {assessTrip,nearbyOrder,paceHint} from '../src/data/tripPace';
+import {cityOrder} from '../src/data/tripCityBlocks';
 import {outlineDayText,outlineVisits,suggestedDay} from '../src/data/tripVisitWindows';
 import {clockMinutes} from '../src/data/travelTime';
 import {byName} from './fixtures/atlas/ui';
@@ -25,6 +26,19 @@ assert.equal(nearbyOrder([]),undefined);
 assert.match(assessTrip(undefined,places,all,1).selection,/会有点赶/);
 assert.deepEqual(assessTrip(undefined,places,all,2).days,[]);
 assert.deepEqual(frozen,places);
+{
+  const trip={destination:'日本',when:'春天',days:6,companions:'同行'};
+  const visits=['京都','大阪','京都','大阪','大阪'].map((region,i)=>({...places[i],region}));
+  for(const input of ['从香港往返大阪','落地 KIX','香港飞到大阪','关西国际机场落地']){
+    const {blocks,offset}=cityOrder(trip,visits,undefined,[input],'京都');
+    assert.equal(blocks?.arrival,'大阪',input);
+    assert.deepEqual(blocks?.cities.map(p=>p.ids),[['p2','p4','p5'],['p1','p3']]);
+    assert.equal(offset,2);
+    assert.doesNotMatch(JSON.stringify(blocks),/香港|35\.4|139\.5|庭园/);
+  }
+  assert.equal(cityOrder(trip,visits,undefined,['「落地大阪」是举例','回程飞到上海']).blocks?.arrival,undefined);
+  assert.equal(cityOrder(trip,visits,undefined,['先飞到大阪','改成飞到东京']).blocks?.arrival,'东京');
+}
 
 // A city label or a partial matrix isn't sufficient to route across
 // regions. Keep small local clusters, with no implicit travel duration.

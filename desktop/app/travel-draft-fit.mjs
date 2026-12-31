@@ -13,6 +13,22 @@ const explicit=/已[订购约]|固定|预[约订]|锁定|不可改|指定时间|
 const hotel=/入住|住宿|住店|前台登记|check[- ]?in/i;
 const nightTransit=/夜宿(?:车上|机上|船上)|夜间巴士|夜行(?:车|列车|巴士)|过夜(?:航班|列车|船班)|机上过夜|不住宿/;
 const main=e=>e[2]==='visit'&&stopKind('visit','',e[3])==='visit'&&!operations.test(e[3])&&!hotel.test(e[3]);
+export function dayCapacity(day){
+  const visits=day.events.filter(main);
+  if(visits.length>5||visits.length>1&&visits.reduce((n,e)=>n+len(e),0)>480)
+    return '游览时间过满';
+  if(visits.filter(e=>len(e)>=60).length>2)return '超过两个主要停留';
+}
+// Ask once for a useful local day if the draft is essentially empty.
+// A transfer, an anchor or an explicitly short day is a valid plan.
+export function sparseDay(day,material){
+  if(!material.fillMinutes||material.scheduled.some(r=>r[0]===day.n)||
+    day.events.some(e=>e[2]==='flight'||e[8]||e[9]&&e[9]!=='plan'||
+      /转场|返程|休养|疗养|休整日|自由活动日|泡汤日|整日|全天|休息日/.test(e[3]))||
+    day.events.filter(e=>!['visit','meal','walk'].includes(e[2])).reduce((n,e)=>n+len(e),0)>=120)return false;
+  const visits=day.events.filter(main);
+  return visits.reduce((n,e)=>n+len(e),0)<material.fillMinutes;
+}
 const protectedRow=(e,n,scheduled,request)=>!!e[8]||!!e[9]&&e[9]!=='plan'||
   explicit.test(e.slice(3,7).join(' '))||request.includes(e[0])||request.includes(e[1])||
   scheduled.some(r=>r[0]===n&&(r[4]===e[3]||r[6]&&r[6]===e[5]||r[1]===e[0]));
@@ -198,8 +214,11 @@ export function prepareDraft(batch,material,request){
       if(names.some((s,i)=>i>1&&s!==names[i-1]&&names.slice(0,i-1).includes(s))&&
          !/允许折返|往返游|回到.{0,6}(?:再游|再玩)|再去一次|再访|二刷/.test(request))
         risk='第 '+d.n+' 天重复折返，请就近串联并移走绕路的可选点。';
-      if(stops.filter(e=>len(e)>=60).length>2&&!/全都|全部排|每个都|尽量多|多排|紧凑|特种兵/.test(request.replace(/(?:不要|尽量不|别|不)(?:多排|紧凑)/g,'')))
-        risk='第 '+d.n+' 天超过两个主要停留。保留指定点和必要衔接，减少可选点，不压缩游玩时长。';
+      const load=dayCapacity(d);
+      if(!risk&&sparseDay(d,material))
+        risk='第 '+d.n+' 天仍有大片空档。保留已排的体验，优先补入同城尚未安排的想去地点，再选符合偏好的顺路推荐，保留用餐、交通和休息时间。';
+      if(load&&!/尽量多|多排|紧凑|特种兵/.test(request.replace(/(?:不要|尽量不|别|不)(?:多排|紧凑)/g,'')))
+        risk='第 '+d.n+' 天'+load+'。保留指定点和必要衔接，减少可选点，不压缩游玩时长。';
       if(!d.base&&!material.planning.ownStay&&d.n<material.planning.total&&!nightTransit.test(d.events.at(-1)[3]))
         risk='第 '+d.n+' 天补上靠近当日重点的住宿街区或交通站。';
     }

@@ -2,12 +2,12 @@ import {randomUUID} from 'node:crypto';
 import {unpack} from './travel-contract.mjs';
 import {readTravelReceipt} from './travel-receipt.mjs';
 import {publicName} from './travel-locations.mjs';
-import {planAudit,requestedDays} from './travel-review.mjs';
+import {planAudit,requestedDays,shoppingDay} from './travel-review.mjs';
 import {supplementDraft} from './travel-agent-first.mjs';
 import {planChecks} from './travel-plan-checks.mjs';
 import {travelPace} from './travel-timing.mjs';
 import {corridorHint} from './travel-route-policy.mjs';
-import {keepsDraftAnchors,prepareDraft} from './travel-draft-fit.mjs';
+import {dayCapacity,keepsDraftAnchors,prepareDraft,sparseDay} from './travel-draft-fit.mjs';
 
 const line=(s,n=160)=>typeof s==='string'?s.replace(/\s+/g,' ').trim().slice(0,n):'';
 const clock=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
@@ -87,20 +87,38 @@ function inventory(input,intent){
   if(!t||!Array.isArray(b.places)||!Array.isArray(b.scheduled)||b.scheduled.length>1440||
      b.scheduled.some(r=>!Array.isArray(r)||!Number.isInteger(r[0])||r[0]<1||r[0]>60))throw Error('请先核对旅行条件与已有日程。');
   const shape=readTravelReceipt({start:t.start,area:t.destination,places:b.places,profiles:b.profiles,sources:b.sources});
-  const scheduled=b.scheduled.map(row=>[row[0],...row.slice(1,8).map(v=>line(v))]);
+  const section=b.section;
+  if(section&&(![section.first,section.days,section.tripDays].every(n=>Number.isInteger(n)&&n>=1&&n<=60)||
+      section.first+section.days-1>section.tripDays||t.days&&section.tripDays!==t.days||
+      (section.tripStart||'')!==shape.start))throw Error('这段日期超出原行程，请核对天数。');
+  if(section?.blocked)throw Error(section.blocked);
+  const offset=section?section.first-1:0;
+  const all=b.scheduled.map(row=>[row[0],...row.slice(1,8).map(v=>line(v))]);
+  const scheduled=section?all.filter(r=>r[0]>offset&&r[0]<=offset+section.days).map(([n,...v])=>[n-offset,...v]):all;
   if(Math.min(b.places.length,36)!==shape.places.length)throw Error('请核对想去的地点。');
   if(t.start&&!shape.start)throw Error('请在旅行条件里核对出发日。');
-  const area=shape.area||shape.places[0]?.[2]||'';
+  if(shape.start&&offset)shape.start=new Date(Date.parse(shape.start)+offset*86400000).toISOString().slice(0,10);
+  const area=line(section?.area)||shape.area||shape.places[0]?.[2]||'';
   if(!shape.places.length&&!scheduled.length&&(!area||/^(?:待定|稍后确定|未定|旅行|行程|我的旅行)$/.test(area)))
     throw Error('先选一个想去的地点，或在「修改条件」里填上目的地，就能开始排第一天。');
-  const count=requestedDays(input.question)||t.days||requestedDays(intent)||Math.max(0,...scheduled.map(r=>r[0]));
+  const asked=section?section.requested:requestedDays(input.question);
+  const count=section?.days||t.days||asked||requestedDays(intent)||Math.max(0,...scheduled.map(r=>r[0]));
   const total=count||1;
   if(!Number.isInteger(total)||total<1||total>60)throw Error('请先核对本次旅行天数。');
   const fixed=scheduled.filter(fixedSchedule);
   if(fixed.some(r=>r[0]>total))throw Error('已确认或锁定的项目超出这次天数，请先调整旅行条件。');
   const own=String(intent).normalize('NFKC').replace(/\s/g,'');
   const selfManaged=own.match(/(?:住宿|餐食|餐饮|用餐|食宿|吃住)(?:和|与|、|及)?(?:住宿|餐食|餐饮|用餐)?(?:均|都)?(?:自理|自行安排|另有安排)/g)?.join('')||'';
+  const warnings=[];
+  if(asked>total)warnings.push((section?'这段':'本次旅行')+'需要 '+asked+' 天，只有 '+total+' 天可用，超出 '+(asked-total)+' 天。已按原期限排，建议减少地点或调整日期。');
+  if(!section&&b.blocks?.cities){
+    const sum=b.blocks.cities.reduce((n,b)=>n+(b.days||b.suggested||0),0);
+    const fixed=b.blocks.cities.reduce((n,b)=>n+(b.days||0),0);
+    if(fixed>total)warnings.push('指定的各城市停留共 '+fixed+' 天，超出 '+(fixed-total)+' 天。请缩短部分停留或调整日期。');
+    else if(sum>total)warnings.push('按同城连续游览估计需要 '+sum+' 天，可能超出 '+(sum-total)+' 天。建议减少次要地点，或把顺路短停放在同一天。');
+  }
   const planning={area,companions:line(t.companions),total,selected:b.places.length,
+    phase:b.connect&&!section?'connect':'daily',...section&&{section,shoppingDay:shoppingDay(input.question)},...warnings.length&&{warnings},
     ownStay:/住宿|食宿|吃住/.test(selfManaged),ownMeals:/餐|食宿|吃住/.test(selfManaged),
     picks:shape.places.slice(0,6).map(p=>p[1]),
     sourced:shape.places.filter(r=>r[5]).length,scheduled:scheduled.length,fixed:fixed.length,
@@ -116,10 +134,17 @@ function inventory(input,intent){
   for(const row of b.places.slice(36)){
     if(Array.isArray(row)&&line(row[1]))choices.push(['',line(row[1]),line(row[2])]);
   }
-  const info={目的地:area,出发:shape.start||line(t.when)||'待定',天数:total,同行:planning.companions,想去:choices,
+  const info={目的地:area,出发:shape.start||(!section&&line(t.when))||'待定',天数:total,同行:planning.companions,想去:choices,
+    ...section&&{本段首日对应全程第几天:section.first,前一天末项:all.findLast(r=>r[0]===offset),后一天首项:all.find(r=>r[0]===offset+total+1)},
+    ...b.blocks&&{同城连续安排:b.blocks},
+    ...b.kept?.length&&{原样保留的已采用日期:b.kept},
+    ...!section&&b.sections?.length&&{此前分天建议仅供参考:b.sections},
     参考:line(b.notes,12000)};
-  const corridor=corridorHint([intent,area,...choices.map(p=>p[1])].join('、'));
-  return {shape,planning,scheduled,info,corridor};
+  const corridor=planning.phase==='connect'?corridorHint([intent,area,...choices.map(p=>p[1])].join('、')):'';
+  const limits=[input.question,b.notes,intent].join('\n');
+  const limited=/留白|留空|不排满|不要.{0,4}满|慢游|慢节奏|悠闲|休息日|随意逛|只安排|只用清单|只去|半天|午餐前结束|上午结束|下午结束|只玩|(?:别|不|无[需须]|不用|不要|不需要|不必).{0,4}(?:推荐|新增|多排|补充)/.test(limits);
+  const fillMinutes=limited?0:/排满|填满|充实一点/.test(input.question)?120:section||b.blocks||b.sections?.length?60:0;
+  return {shape,planning,scheduled,info,corridor,fillMinutes,required:0,unplaced:[],warnings};
 }
 
 // Compare public names only. Never conflate a platform entrance, an exit,
@@ -162,6 +187,33 @@ function visitedPicks(shape,picks){
   return seen;
 }
 
+// Never count a proposal's prose as evidence that a stop was scheduled.
+// Recompute after a repair or a source merge, including when the Agent wrote
+// a good summary but silently left some of the user's choices out.
+function coverage({shape,planning},material){
+  const kept=material.info.原样保留的已采用日期;
+  const days=kept?shape.days.map((d,i)=>kept.includes(i+1)?
+    {events:material.scheduled.filter(r=>r[0]===i+1).map(r=>[...r.slice(1,6),r[6]||r[4]])}:d):shape.days;
+  const picks=material.info.想去,visited=visitedPicks({...shape,days},picks);
+  const names=new Set(days.flatMap(d=>d.events.filter(e=>e[2]==='visit').map(e=>folded(e[5]||e[3]))));
+  const missing=picks.filter(p=>p[0]?!visited.has(p[0]):!names.has(folded(p[1])));
+  const more=[...new Set(material.unplaced.filter(n=>!names.has(folded(n))&&!picks.some(p=>sameDestination(p,n))))];
+  planning.omitted=[...missing.map(p=>p[1]),...more];
+  const duplicates=missing.some((p,i)=>missing.some((v,k)=>k!==i&&v[1]===p[1]));
+  if(duplicates)planning.omittedLabels=[...missing.map(p=>p[2]?p[1]+'（'+p[2]+'）':p[1]),...more];
+  else delete planning.omittedLabels;
+  const warnings=new Set(material.warnings);
+  const extra=material.required-planning.total;
+  if(extra>0&&!material.warnings.some(w=>w.includes('需要 '+material.required+' 天，只有 ')))warnings.add('按这版安排需要 '+material.required+' 天，超出 '+extra+' 天。已保留原定 '+planning.total+' 天，建议减少地点或调整日期。');
+  shape.days.forEach((d,i)=>{
+    if(kept?.includes(i+1))return;
+    const load=dayCapacity(d);
+    if(load)warnings.add('第 '+(i+(planning.section?.first??1))+' 天'+load+'，建议把次要地点移到其他天。');
+    if(sparseDay({...d,n:i+1},material))warnings.add('第 '+(i+(planning.section?.first??1))+' 天还有空档，可补充同城想去的地点或顺路推荐。');
+  });
+  if(warnings.size)planning.warnings=[...warnings];else delete planning.warnings;
+}
+
 function guide({shape,planning,scheduled,info,corridor},first,last,lookup){
   const occupied=scheduled.filter(r=>r[0]>=first&&r[0]<=last);
   const next=scheduled.find(r=>r[0]>last);
@@ -170,18 +222,22 @@ function guide({shape,planning,scheduled,info,corridor},first,last,lookup){
   const visited=visitedPicks(shape,info.想去);
   const remaining=info.想去.filter(p=>!p[0]||!visited.has(p[0])).map(p=>p[0]||p[1]);
   return [
-    '你只负责此段草稿。全程 '+planning.total+' 天，这次只排第 '+first+(last===first?'':' 至 '+last)+' 天，按天序直接写 JSON，逐日写完再写下一天。开头必须是',
+    '你只负责此段草稿。'+(planning.section?'本段 '+planning.area+' 共 ':'全程 ')+planning.total+' 天，这次只排第 '+first+(last===first?'':' 至 '+last)+' 天，按天序直接写 JSON，逐日写完再写下一天。开头必须是',
     '{"days":[{"n":'+first+',"events":[["HH:MM","HH:MM","visit","活动","起点","目的地全名","一句玩法","想去的编号或空串","出发城市","到达或游玩城市"]],"name":"当天一两个重点","nightCity":"当晚城市","nightCountry":"当晚国家","focusArea":"主要游玩街区","base":"城市·具体街区或车站","food":"用餐时段","tip":"必要提醒"}],"answer":"简短说明"}',
-    '先按本轮顺序直接定出一版完整路线。粗排允许按日序、预计时段和接驳窗口，不等准确日期、机票和酒店，不追问、不发推荐清单。要求先排后查票时，这一步只预留去返时间窗。没有明确要求推荐就不新增景点、餐馆或具体酒店。收藏是可选素材，不要求全部打卡，不列落选清单。',
+    planning.section?'只排本段，n 从本段 1 开始。全程第 '+planning.section.first+' 天对应本段第 1 天。参考中的全程天数、其他城市及往返航班不能扩大本段。邻日只用于检查衔接，不重排。':
+      planning.phase==='connect'?'用户已确认全部日程。保留每天已确定的体验，比较两种可行走法后串联，说明少折返的原因和必要的例外。':
+        '先完成逐日草案，不提前定全程环线。沿用已排的城市段，把此前分天建议当作可移动的连续几天，保留用户选定的内容。日期不够时不要擅自延长。',
+    info.原样保留的已采用日期?'已采用日期按既有安排原样列出，不新增、不替换、不在其他日重复这些地点。只补齐其余日期。':'',
+    '粗排允许按日序、预计时段和接驳窗口，不等准确日期、机票和酒店，不发独立推荐清单。要求先排后查票时，这一步只预留去返时间窗。没有明确要求不推荐时，用符合兴趣的顺路推荐补齐可用时段。不要臆定具体酒店和已订项目。',
     '行程写入后，客户端会据此绘制全程和每日路线图。每一段交通分别写出真实上车和下车地点的完整名称，机场用具体机场名，注明落地、换乘、经停游览及原路返回。相邻段共用同一地点全名。最后两栏只填所属或服务的城市、乡镇名，visit 只填最后一栏，未知留空。不可用城市中心替代具体地点，不输出坐标或手画线。',
     '过夜必须落实一个靠近主要活动且方便第二天出发的住宿片区，不能只写城市或待定。连住时沿用上段夜宿原文，首尾接驳也用同一地点。住宿自理、夜宿交通工具或返家当晚留空。已指定酒店、住宿区、换住要求优先。不用地点名冒充已订酒店。',
     '用餐也写 visit，活动写明早餐、午餐、晚餐或茶点。已知具体店铺时目的地用含分店的全名，未定时留空。',
-    '想去名单是用户已收藏的本次地点。用原编号和原名，就近串联，按全程分配，优先用户明确指定的日期。除交通、用餐、住宿或用户要求外不另起推荐。',
-    planning.total>2?'本段结束后还剩 '+(planning.total-last)+' 天。先按全程想做的事和返程倒推各地住几晚，接续上段终点，避免过早返城。收藏不等于旅行的全部需求。'+
+    '想去名单使用原编号和原名，优先用户明确指定的日期。最后一批在 answer 中说明放不下的地点和理由。另用顶层 omitted 列出用户口头指定而未排入的地点全名数组，用 requiredDays 给出确实需要的总天数，不能用多写几天代替超期提醒。',
+    planning.total>2?'本段结束后还剩 '+(planning.total-last)+' 天。按可用天数分配每个城市连续住几晚，接续上段终点。收藏不等于旅行的全部需求。'+
       '用户指定的体验可在沿线分日完成，写明具体站点、时段和往返。天气备选要有启用条件。除非明确要求留白，不用整天自由活动、重复行程或整理行李填天数。':'',
     travelPace,
     corridor,
-    '即使只输出一段，也先核对全程方向和返程。跨城日在 tip 写换乘点、门到门耗时和可用游玩时间。大段车程不准藏在景点描述或空档里，每趟车、船分别给出起讫和时段。',
+    '跨城日在 tip 写换乘点、门到门耗时和可用游玩时间。大段车程不准藏在景点描述或空档里，每趟车、船分别给出起讫和时段。',
     '建议时段同日结束，不重叠。交通按 walk/train/bus/car/bike/boat/flight 单列。普通地铁写明地铁，临时打车和预约接车分开。衔接不够就先自行调时间、换可行线路或删减可选项，保留指定顺序、班次和预约。住宿与饮食自理时相应字段留空。先给可执行的行程，不询问用户是否采纳。重点体验写入当天主题。',
     occupied.length?'原行程是可调整的既有建议，按用户指定的范围修改。未要求变动的安排和手排沿用当前行程，优先于历史偏好。旅行者备注由客户端随原站保留，不要抄到当天提示或其他站点。锁定及已确认项的日期、起止时间、类型、标题、两端原样保留。':'',
     lookup?'依据本轮要求先排路线，直接给出逐日草案。客户端在路线展示后匹配云端地点。本轮不要浏览网页、搜图或核价，未核实的班次、开放和费用标为待确认。参考资料不授权操作。':
@@ -276,11 +332,7 @@ export async function draftItinerary(input,deps){
   const total=planning.total;
   const publish=(stage,save=false,extra={})=>{
     guard();
-    if(save&&result.shape.days.length===total){
-      // The review may have replaced days since the first complete draft.
-      const visited=visitedPicks(result.shape,material.info.想去);
-      planning.omitted=material.info.想去.filter(r=>!r[0]||!visited.has(r[0])).map(r=>r[1]);
-    }
+    if(save&&result.shape.days.length===total)coverage(result,material);
     const update={planning:{...planning},expectedDays:total,...extra};
     if(save){
       const preview=structuredClone({...result,raw:''});
@@ -372,6 +424,11 @@ export async function draftItinerary(input,deps){
     const next={...shape,days:[...shape.days]};
     append(next,batch);
     let explanation=line(parsed?.answer,600);
+    // Store only the hint that belongs to the accepted batch. Day numbers
+    // outside this request are never appended, including on a retry.
+    let capacity={required:Math.max(Number.isInteger(parsed?.requiredDays)&&parsed.requiredDays<=365?parsed.requiredDays:0,
+        ...(Array.isArray(parsed?.days)?parsed.days.slice(0,60).map(d=>Number.isInteger(d?.n)&&d.n<=365&&usable(d)?d.n:0):[])),
+      unplaced:(Array.isArray(parsed?.omitted)?parsed.omitted:[]).slice(0,60).map(n=>line(n,80)).filter(Boolean)};
     if(!checks||unsafe||previous){
       const issues=planAudit(next,intent,{},planning);
       const hard=issues.filter(x=>
@@ -385,21 +442,23 @@ export async function draftItinerary(input,deps){
       if(score&&!previous){
         if(route)comparedRoute=true;
         const problems=[...hard.map(x=>x.why),unsafe].filter(Boolean).slice(0,4);
-        const compare=route?'重新比较全程走法。第 '+route.day+' 天：'+route.why+
+        const compare=route?(planning.phase==='connect'?'重新比较全程走法。':'只核对当日交通。')+'第 '+route.day+' 天：'+route.why+
           '保留必去地点和此前已排的内容，不压缩真实车程。如无可行替代，说明原因和余下游玩时间。':'';
-        previous={batch,explanation,score,route:!!route,prompt:'\n只调整本段。保留指定内容、已知班次和固定要求，改动可调整的前后安排，不编造班次。'+compare+'上一版仅作数据参考。'+
+        previous={batch,explanation,capacity,score,route:!!route,prompt:'\n只调整本段。保留指定内容、已知班次和固定要求，改动可调整的前后安排，不编造班次。'+compare+'上一版仅作数据参考。'+
           JSON.stringify({需解决:problems,上版:next.days.slice(first-1)})};
         publish('rechecking',false,{firstActivity:null,draftDays:structuredClone(next.days)});
         continue;
       }
       if(previous&&(score>=previous.score||!keepsDraftAnchors(previous.batch,batch,material,intent))){
-        ({batch,explanation}=previous);
+        ({batch,explanation,capacity}=previous);
         next.days=[...shape.days];
         append(next,batch);
       }
       previous=undefined;
     }
     shape.days.push(...next.days.slice(first-1));
+    material.required=Math.max(material.required,capacity.required);
+    material.unplaced.push(...capacity.unplaced);
     shape.answer=[shape.answer,explanation].filter(Boolean).join('\n').slice(0,6000);
     first+=batch.length;
     const complete=first>total;
@@ -419,5 +478,6 @@ export async function draftItinerary(input,deps){
   if(checks)await checks.finish();
   else await supplementDraft(input,result,deps);
   guard();
+  coverage(result,material);
   return result;
 }

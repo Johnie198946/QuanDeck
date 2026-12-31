@@ -23,6 +23,9 @@ import {guideLink,type GuidePreview,attachedPlaces,recognitionContext,type TripO
 import {placeItem,type StudioPlace} from '../../../src/data/travelStudio';
 import {plannedVisits} from '../../../src/data/studioSchedule';
 import {capturePlaces,captureQuery,tripShare} from '../../../src/data/tripCatalog';
+import {postCards} from '../../../src/data/tripPlaceCapture';
+import {postRows,selectedPostRows,type PostSelection} from '../../../src/data/placePhotoMatch';
+import {PostBoard,albumIds} from './PostBoard';
 import {desktopHost} from '../../../src/integration/desktop';
 import {PlaceCover} from './Pictures';
 import {Favorite} from './PlaceFavorite';
@@ -92,16 +95,26 @@ export function TripCollector({close,initial='',saved,guide=false}:{close:()=>vo
   const local=useMemo(()=>!!href&&places.some(p=>p.point.openSource===href),[href,places]);
   const quick=!!href&&(local||!guide&&!!tripShare(url));
   const [requested,request]=useState('');
-  const auto=!file&&!manual&&(!quick||requested===url||!local&&!body)&&(guide||!!href&&!body&&!/\/maps(?:\/|$)|maps\.app\.goo\.gl/iu.test(href));
+  const auto=!file&&!manual&&(!quick||requested===url||!local&&!body)&&(guide||!!href&&(!body||requested===url)&&!/\/maps(?:\/|$)|maps\.app\.goo\.gl/iu.test(href));
   const {preview,error,loading,retry}=useGuide(auto?href:undefined);
   const extracted=useLocalText(file);
   const reading=!!file&&!extracted;
   const content=preview?.body??body;
   const target=href||url;
   const detected=preview?.title||extracted?.text||'';
-  const lookup=useTripPlaces(loading?'':captureQuery(content,target,detected),'','material');
-  const matches=useMemo(()=>capturePlaces(content,target,detected,places,lookup.rows),
-    [content,target,detected,places,lookup.rows]);
+  // Bind to the versions shown at recognition. A late save must never pick
+  // new targets after a different editor modified or removed a card.
+  const post=useMemo(()=>{
+    if(!preview||tripShare(target)?.site!=='小红书')return;
+    const entries=postCards(preview);
+    if(entries.length>1)return {rows:postRows(entries,places,target,note.attachments),brief:studio.briefRevision,membership:studio.membershipRevision};
+  },[preview,target]);
+  const [selection,change]=useState<PostSelection>({});
+  const [matching,match]=useState(false);
+  const chosen=post&&selectedPostRows(post.rows,selection,albumIds(preview));
+  const lookup=useTripPlaces(loading||post?'':captureQuery(content,target,detected),'','material');
+  const matches=useMemo(()=>post?[]:capturePlaces(content,target,detected,places,lookup.rows),
+    [content,target,detected,places,lookup.rows,post]);
   const [skipped,skip]=useState<string[]>([]);
   const label=(p:StudioPlace)=>JSON.stringify([p.name,p.region]);
   const cards=matches.map(label).filter(key=>!skipped.includes(key));
@@ -128,13 +141,14 @@ export function TripCollector({close,initial='',saved,guide=false}:{close:()=>vo
     choose(selected);skip([]);flag('');
   }
   async function submit(){
-    if(pending.current||saving||auto&&!preview)return;
+    if(pending.current||saving||matching||auto&&!preview)return;
     pending.current=true;wait(true);
     try{
-      const result=await collectTripOriginal(note.id,{body:content,url:target,file,guide:preview,detected:extracted?.text,cards:matches.length?cards:undefined});
+      const result=await collectTripOriginal(note.id,{body:content,url:target,file,guide:preview,detected:extracted?.text,
+        ...post&&chosen?{post:{...post,rows:chosen}}:{cards:matches.length?cards:undefined}});
       saved?.();close();go('sources');
       const total=result.studio?.collected?.[0].placeKeys?.length;
-      notify(preview?'攻略已保存到素材，含 '+preview.images.length+' 张图片':total?'已关联 '+total+' 张地点卡，现有行程未改动':'已保存素材，打开原件可继续识别地点');
+      notify(preview?'攻略已保存到素材，含 '+preview.images.length+' 张图片'+(total?'，已关联 '+total+' 张地点卡':''):total?'已关联 '+total+' 张地点卡，现有行程未改动':'已保存素材，打开原件可继续识别地点');
     }catch(e){flag(message(e));pending.current=false;wait(false)}
   }
   if(picking)return <TripProjectPicker close={()=>pick(false)} done={()=>{close();go('sources')}}/>;
@@ -146,7 +160,7 @@ export function TripCollector({close,initial='',saved,guide=false}:{close:()=>vo
       <header><b>{guide?'导入攻略':'添加素材'}</b><DialogCloseButton label="关闭" onClick={close}/></header>
       {!guide&&project&&!file&&!body&&!url&&<button type="button" className="qds-action" onClick={()=>pick(true)}><Icon name="folder" size={15}/>从项目资料引用</button>}
       <input type="text" inputMode="url" value={url} aria-label="网页链接" autoComplete="off" disabled={saving} maxLength={8192}
-        onChange={e=>{link(e.target.value);flag('');skip([]);if(!body)write(false)}} placeholder={guide?'粘贴攻略链接或分享口令':'原网页或地图链接（选填）'}/>
+        onChange={e=>{link(e.target.value);flag('');skip([]);change({});if(!body)write(false)}} placeholder={guide?'粘贴攻略链接或分享口令':'原网页或地图链接（选填）'}/>
       {auto&&<>
         {!url.trim()&&<span className="qds-meta">粘贴公开链接后，自动读取标题、正文和图片。</span>}
         {!!url.trim()&&!href&&<span role="alert">请粘贴一条可公开访问的网页链接。</span>}
@@ -159,9 +173,13 @@ export function TripCollector({close,initial='',saved,guide=false}:{close:()=>vo
         {preview&&<div className="qds-guide-preview">
           <strong>{preview.title}</strong>
           <small role="status">{preview.summary?'网页摘要':'已读取'} · {preview.body.length} 字 · {preview.images.length} 张图片{preview.partial?' · 部分内容未能导入':''}</small>
-          {!!preview.images.length&&<div className="qds-guide-images">{preview.images.map((src,i)=><img key={i} src={src} alt={'攻略配图 '+(i+1)}/>)}</div>}
-          {preview.body&&<p className="qds-captured-text" tabIndex={0}>{preview.body}</p>}
+          {!post&&!!preview.images.length&&<div className="qds-guide-images">{preview.images.map((src,i)=><img key={i} src={src} alt={'攻略配图 '+(i+1)}/>)}</div>}
+          {post?<details><summary>查看原文和配图</summary><p className="qds-captured-text">{preview.body}</p>
+            <div className="qds-guide-images">{preview.images.map((src,i)=><img key={i} src={src} alt={'攻略配图 '+(i+1)}/>)}</div>
+          </details>:preview.body&&<p className="qds-captured-text" tabIndex={0}>{preview.body}</p>}
         </div>}
+        {post&&<PostBoard key={target} entry="guide" rows={post.rows} album={preview} selection={selection} change={change}
+          busy={matching} setBusy={match} saving={saving}/>}
       </>}
       {!auto&&quick&&!file&&<button type="button" className="qds-text" onClick={()=>{write(false);request(url)}}>读取公开页面</button>}
       {!auto&&<textarea value={body} onChange={e=>text(e.target.value)} rows={4} maxLength={50000} aria-label="素材内容" placeholder="粘贴摘录，或写下想去的地方"/>}
@@ -187,7 +205,7 @@ export function TripCollector({close,initial='',saved,guide=false}:{close:()=>vo
         })}</div>
       </div>:!lookup.status&&!auto&&!guide&&!reading&&(file||url.trim()||body.trim())&&<span className="qds-meta">{file&&!extracted?.text?'本机未能读出文字。':'地点库暂未匹配。'}可粘贴摘录，或保存后手动关联地点。</span>}
       {warning&&<p role="alert">{warning}</p>}
-      <footer><span>{auto?'保存到本次旅行的素材':'保存后再选日期'}</span><button type="submit" disabled={saving||auto&&!preview||!file&&!body.trim()&&!url.trim()} className="qr-primary-action">{auto?'保存攻略':cards.length?'保存并生成 '+cards.length+' 张卡片':'保存原件'}</button></footer>
+      <footer><span>{auto?'保存到本次旅行的素材':'保存后再选日期'}</span><button type="submit" disabled={saving||matching||auto&&!preview||!file&&!body.trim()&&!url.trim()} className="qr-primary-action">{chosen?.length?'保存攻略和 '+chosen.length+' 张卡片':auto?'保存攻略':cards.length?'保存并生成 '+cards.length+' 张卡片':'保存原件'}</button></footer>
     </form>
   </ModalDialog>;
 }

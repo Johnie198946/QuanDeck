@@ -26,17 +26,40 @@ export async function preparePlacePhotos(edit?:PhotoEdit){
         if(item.source&&checkedPlaceUrl(item.source)!==item.source)throw Error('图片来源无效。');
         const image=item.source?new File([item.file],item.file.name.replace(/^攻略配图/,'地点照片'),{type:item.file.type}):item.file;
         const file=await saveOutputFile(KNOWLEDGE_FILES,image);
-        added.push({key:item.key,file,photo:{fileId:file.id,...item.source&&{source:item.source},...item.credit&&{credit:item.credit.slice(0,130)}}});
+        added.push({key:item.key,file,photo:{fileId:file.id,...item.source&&{source:item.source},...item.credit&&{credit:item.credit.slice(0,130)},...item.shared&&{shared:true}}});
+        if(item.source&&!file.sha256){
+          const hash=await crypto.subtle.digest('SHA-256',await image.arrayBuffer());
+          file.sha256=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+        }
       }
     }catch(e){await rollback();throw e}
   }
   let unlinked:string[]=[];
-  function apply(note:KnowledgeNote,place:StudioPlace|undefined,visible?:StudioPlace,late=false){
-    unlinked=[];
+  function attach(note:KnowledgeNote,{file,photo}:typeof added[number]){
+    // The guide and independently editable albums can point at one copy.
+    // Reuse is scoped to the exact source and content, even on re-import.
+    const places=note.studio?.userPlaces??[];
+    const refs=photo.shared&&file.sha256?new Set([
+      ...places.flatMap(p=>p.capture?.album?.photos?.flatMap(i=>i.shared&&i.source===photo.source?[i.fileId]:[])??[]),
+      ...note.studio?.collected?.flatMap(c=>c.url===photo.source&&c.guide?c.guide.imageIds:[])??[]
+    ]):undefined;
+    const prior=refs&&note.attachments.find(f=>refs.has(f.id)&&f.sha256===file.sha256);
+    if(prior)return prior.id;
+    if(!note.attachments.some(f=>f.id===file.id))note.attachments.push({...file,inline:true});
+    return file.id;
+  }
+  function apply(note:KnowledgeNote,place:StudioPlace|undefined,visible?:StudioPlace,late=false,selection?:number[]){
     if(!place?.capture||!edit||!added.length&&!edit.remove.length&&!edit.cover)return;
     const album=place.capture.album??={photos:[],hidden:[]};
     const existing=album.photos.filter(p=>note.attachments.some(f=>f.id===p.fileId));
-    const kept=existing.filter(p=>!edit.remove.includes(p.fileId));
+    const chosen=selection&&new Set(selection);
+    const kept=existing.filter(p=>{
+      if(edit.remove.includes(p.fileId))return false;
+      if(!chosen||!p.shared)return true;
+      const hash=note.attachments.find(f=>f.id===p.fileId)?.sha256;
+      const index=added.findIndex(a=>a.photo.shared&&a.photo.source===p.source&&hash&&a.file.sha256===hash);
+      return index<0||chosen.has(index);
+    });
     const publicPhotos=[...place.profile.photos,...visible?.profile.photos??[],...visible?.profile.photoLinks??[]];
     // A Google photo is always resolved from the selected place at render
     // time. Only the preference for a specific picture survives a session.
@@ -44,16 +67,19 @@ export async function preparePlacePhotos(edit?:PhotoEdit){
     for(const id of edit.remove)if(known(id)&&!album.hidden.includes(id))album.hidden.push(id);
     if(album.cover&&edit.remove.includes(album.cover))delete album.cover;
     const ids=new Set(kept.map(p=>p.fileId));
+    if(album.cover&&existing.some(p=>p.fileId===album.cover)&&!ids.has(album.cover))delete album.cover;
     const hashes=new Map(note.attachments.flatMap(f=>f.sha256&&ids.has(f.id)?[[f.sha256,f.id] as const]:[]));
     const fresh:PlacePhoto[]=[];
-    for(const {key,file,photo} of added){
+    for(const [i,item] of added.entries()){
+      if(chosen&&!chosen.has(i))continue;
+      const {key,file,photo}=item;
       const duplicate=file.sha256&&hashes.get(file.sha256);
       if(duplicate){if(edit.cover===key)album.cover=duplicate;continue}
       if(kept.length+fresh.length>=albumLimit)break;
-      if(file.sha256)hashes.set(file.sha256,file.id);
-      note.attachments.push({...file,inline:true});
-      fresh.push(photo);
-      if(edit.cover===key)album.cover=file.id;
+      const fileId=attach(note,item);
+      if(file.sha256)hashes.set(file.sha256,fileId);
+      fresh.push({...photo,fileId});
+      if(edit.cover===key)album.cover=fileId;
     }
     album.photos=late?[...kept,...fresh]:[...fresh,...kept];
     if(edit.cover&&(ids.has(edit.cover)||known(edit.cover)))album.cover=edit.cover;
@@ -62,7 +88,7 @@ export async function preparePlacePhotos(edit?:PhotoEdit){
     const removed=existing.filter(p=>!ids.has(p.fileId));
     if(removed.length){
       const content=JSON.stringify({...note,attachments:undefined});
-      unlinked=removed.map(p=>p.fileId).filter(id=>!content.includes(id));
+      unlinked.push(...removed.map(p=>p.fileId).filter(id=>!content.includes(id)));
       note.attachments=note.attachments.filter(f=>!unlinked.includes(f.id));
     }
     if(fresh.length)note.deferStoryAnalysis=true;
@@ -71,5 +97,10 @@ export async function preparePlacePhotos(edit?:PhotoEdit){
     const unused=added.map(a=>a.file.id).filter(id=>!note?.attachments.some(f=>f.id===id));
     await discard([...unused,...unlinked]);
   }
-  return {apply,finish,rollback};
+  return {apply,finish,rollback,attachGuide:(note:KnowledgeNote)=>added.map(item=>attach(note,item))};
+}
+
+export function preparePostPhotos(url:string,photos:PhotoInput[]){
+  if(photos.some(p=>p.source!==url))throw Error('配图来源有变化，请重新读取。');
+  return preparePlacePhotos({add:photos.map(p=>({...p,shared:true,credit:'小红书 · 原笔记配图'})),remove:[]});
 }
