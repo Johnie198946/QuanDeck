@@ -1,6 +1,6 @@
 # 本地 Agent 配置教程
 
-点击 QuanDeck 右上角头像，进入“本地 Agent”，点击“配置 Agent”，或者在任务页底部的 Agent 区域点击“配置”。首次打开时名单为空。连接测试成功并保存后，该工具才会出现在名单中。
+首次使用可从「快速开始」连接工具。以后点 QuanDeck 左下角头像，进入「Agent 管理 → 配置 Agent」。窄窗口可先点「展开导航」，从底部进入设置。测试连接并保存后，工具会出现在已配置的 Agent 名单里。
 
 本教程截图来自 2026-11-16 实际运行的 QuanDeck 页面。macOS 和 Windows 标签展示各平台的操作说明。工具安装命令来自官方文档，外部工具的 Windows 安装和登录过程尚未在 Windows 设备实测。下面的 Codex 检测结果来自当前 macOS 设备的真实版本和登录元数据读取。
 
@@ -54,7 +54,7 @@ macOS 运行 `curl -fsSL https://opencode.ai/v2/install | bash`。Windows 从官
 
 ### WorkBuddy
 
-打开 QuanDeck 的「设置 → Agent」，点击「连接 WorkBuddy」。首次连接时，QuanDeck 自动准备腾讯官方组件并打开授权页。在浏览器扫码后，QuanDeck 自动验证模型并保存配置。已登录时直接验证。配置对本机所有项目生效。[腾讯登录说明](https://www.codebuddy.cn/docs/cli/quickstart)
+打开 QuanDeck 的「设置 → Agent 管理」，点击「连接 WorkBuddy」。首次连接时，QuanDeck 自动准备腾讯官方组件并打开授权页。在浏览器扫码后，QuanDeck 自动验证模型并保存配置。已登录时直接验证。配置对本机所有项目生效。[腾讯登录说明](https://www.codebuddy.cn/docs/cli/quickstart)
 
 ### DeepSeek Harness / DSH
 

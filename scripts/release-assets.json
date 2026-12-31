@@ -132,8 +132,18 @@
       "category": "product-tutorial"
     },
     {
+      "path": "docs/images/note-excerpts.png",
+      "sha256": "35b4c26b10c486f26c1ae96c9b500a5b9d0e36366a95b6feb292b93205005258",
+      "category": "product-tutorial"
+    },
+    {
       "path": "docs/images/note-link-question-current.png",
       "sha256": "f4d2efac5ea37191fb5021f8bb859cf445e5813ce9be26b7b8c8a16be7112152",
+      "category": "product-tutorial"
+    },
+    {
+      "path": "docs/images/parallel-team.png",
+      "sha256": "25ddbe76a103e07d8df2a8a5690f40caba4d3b6484f03518e5275fc1c4c53356",
       "category": "product-tutorial"
     },
     {
@@ -153,7 +163,7 @@
     },
     {
       "path": "docs/images/workbench-current.png",
-      "sha256": "63c887859225c14ca7006bad78bb5c63a15cb9e4272da13695808d02d582c214",
+      "sha256": "44a02d93114ecee611096a8fd9320b8011fbdc021b75bb3a615bd66cdfe911fb",
       "category": "product-tutorial"
     },
     {
