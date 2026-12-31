@@ -58,7 +58,7 @@ export function checkBatch(snapshot:Snapshot,batch:WorkBatch,noteId?:string){
     if(!valid(item?.title,160)||item.agentId!==undefined&&!valid(item.agentId,180))
       throw Error('请填写任务名称并核对执行者。');
     if(item.automatic!==undefined&&(item.automatic!==true||!item.agentId||item.parallel))throw Error('请核对自动安排的执行者。');
-    if(item.parallel&&validateParallelPlan(item.parallel).coordinatorId!==item.agentId)throw Error('请核对分工和汇总人。');
+    if(item.parallel&&validateParallelPlan(item.parallel).coordinatorId!==item.agentId)throw Error('请核对分工和主 Agent。');
     if(item.due&&(!optionalDate(item.due.date)||typeof item.due.time!=='string'||!/^(?:[01]\d|2[0-3]):[0-5]\d$|^$/.test(item.due.time)))
       throw Error('请核对截止日期和时间。');
     const name=fold(item.title);

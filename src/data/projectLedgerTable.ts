@@ -112,11 +112,15 @@ export function projectLedgerTable({ledger,blackboard}:Memory) {
     const latest=updates[0];
     const updatedAt=[latest?.at,task.createdAt,comments[0]?.at,review?.at,reply?.confirmedAt,task.manualClosure?.at,
       task.specRecordedAt,...inputs.map(i=>i.at),...evidence.flatMap(e=>[e.at,e.manual?.at]),
+      task.coordination?.startedAt,task.coordination?.final?.at,task.coordination?.merge?.at,
+      ...task.coordination?.reviews?.map(r=>r.at)??[],...task.coordination?.attempts.map(a=>a.startedAt)??[],
       ...ledger.dimensions.filter(f=>f.key===task.key).map(f=>f.at)]
       .filter((at):at is string=>!!at).sort().at(-1)??null;
     return {
       reviewRequired:!!task.reviewRequired,key:task.key, taskId:task.taskId, workItemId:task.workItemId??null, subproject:task.subproject??null,
-      title:task.title, owner:task.owner, executor:current?.assignedTo??null,
+      title:task.title, owner:task.owner, executor:task.coordination?.board.agentId??current?.assignedTo??null,
+      ...(task.coordination&&{coordination:task.coordination}),
+      ...(task.pastCoordination&&{pastCoordination:task.pastCoordination}),
       state:task.state, settled:task.settled, archived:!!task.archived, accepted:!!task.accepted,
       taskVersion:task.taskVersion, specId:task.specId, specRevision:task.specRevision,
       projectId:ledger.project.id,originRevision:task.originRevision??null,assignedAgent:task.assignedAgent??null,
@@ -211,7 +215,8 @@ export function renderLedgerTable(table:ProjectRegisterTable,includeTrace=true) 
     '',...(fields.length?['## 业务字段与指标','',line(['范围','字段','内容','版本','核对']),line(Array(5).fill('---')),...fields,'']:[]),
     '## 任务台账','',line(headers),line(headers.map(()=>'---')),
     ...table.rows.map(row=>line([row.title,row.subproject?.name,registerOwner(row.owner),row.reviewRequired?'旧版拆分待核对':workStateNames[row.state]??row.state,
-      titles(row.previous),row.comments.map(c=>c.text).join(' · '),row.latest?.text,
+      titles(row.previous),row.comments.map(c=>c.text).join(' · '),
+      [row.coordination?.board.phase,row.latest?.text].filter(Boolean).join(' · '),
       row.fileIds.map(id=>files.get(id)).join('、'),row.nextStep,titles(row.following),'v'+row.specRevision])),
     '',...(table.rows.length?['## 任务要求与补充','',line(['任务','初版要求','当前要求','验收口径','选段及补充']),line(Array(5).fill('---')),
       ...table.rows.map(row=>line([row.title,row.firstRequirement?.goal,[row.requirement.goal,row.background&&'背景：'+row.background,

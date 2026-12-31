@@ -1,3 +1,4 @@
+import {masterRecord,masterSummary} from '../../data/projections/masterRecord';
 import {MemoryChoices} from './ProjectChoices';
 import {LedgerOrigin,LedgerFiles,type Section} from './LedgerSections';
 import {LedgerFieldView} from './LedgerFieldView';
@@ -143,12 +144,14 @@ export function ProjectMemoryDialog({snapshot:initial,taskId,onClose}:{snapshot:
             <span className="qm-ctx-metric">已完成 {brief.counts.completed} / {brief.counts.leafCount}</span></div>
           {brief.entries.map(item=>{
             const fact=facts.get(item.key)!;
-            const summary=item.blocker || fact.returned?.note || item.reply?.excerpt || item.latestProgress?.text ||
+            const record=masterRecord(snapshot,snapshot.tasks[item.key]);
+            const summary=item.blocker || record?.board.issue || fact.returned?.note || item.reply?.excerpt || item.latestProgress?.text ||
               (item.handoff ? item.summary : fact.checkpoint?.note);
             const next=item.nextStepsSource!=='current-state'?item.nextSteps[0]:undefined;
             return <button key={item.key} type="button" className="qm-ctx-line" onClick={()=>showTask(item.key)}>
               <span><span className="qm-ctx-kicker">{[item.subproject?.name,labels[item.owner]??item.owner,item.schedule].filter(Boolean).join(' · ')}</span>
                 <strong>{item.title}</strong>
+                {record && <span className="qm-ctx-summary">{masterSummary(snapshot,record)}</span>}
                 {summary && <span className="qm-ctx-summary">{summary}</span>}
                 {next && <span className="qm-ctx-next">下一步　{next}</span>}
               </span><span className="qm-ctx-badge" data-state={item.state}>{item.label}</span>

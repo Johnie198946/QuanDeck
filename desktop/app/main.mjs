@@ -280,13 +280,6 @@ async function ensureCore() {
     const verifyDeliveryFiles = createDeliveryFileVerifier({ snapshot: async id => await core.getProjectSnapshot(id), readRun: id => service.runtime.read(id), store,
       decodeImageSize: bytes => nativeImage.createFromBuffer(bytes).getSize() });
     const driver = Object.assign(Object.create(service.runtime), { relayTasks: true, verifyDeliveryFiles,
-      decideTask(input) {
-        // Only core dispatch builds this request. Use the same permission channel
-        // as a user's other Agent turns, without borrowing a note or chat session.
-        if (!askAgentPermission || quitting || maintenanceActive || deletingProjects.has(input.projectId))
-          throw Error('项目暂时不可用。');
-        return service.runtime.assist(input,undefined,{signal:graphShutdown.signal,askAgentPermission});
-      },
       dispatchProfiles() {
         const {profiles}=module.reusableAgentProfiles(store.read('quandeck.configured-agents.v1',[]));
         return module.dispatchableProfiles(profiles,service.listConnections().connections).map(profile=>{

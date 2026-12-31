@@ -11,6 +11,7 @@ export interface RuntimeConnectionBinding {
   capabilities?: Record<string, boolean>; model?: string; provider?: string; protocol?: string;
 }
 export interface RuntimeRunInput {
+  masterTurn?:string;
   parallelGroupId?:string;
   relay?: boolean;
   dispatchId: string; projectId: string; taskId: string; workItemId?: string;
@@ -43,6 +44,7 @@ export interface RuntimeReceipt {
   protocol?: string; controls?: { canResume: boolean; canReply: boolean; reason?: string };
 }
 export interface RuntimeEvent {
+  masterTurn?:string;
   targetSessionId?: string;
   id: string; sequence: number; at: string; runId: string; sessionId: string;
   status?: 'queued' | 'running' | 'waiting_reply' | 'waiting_permission' | 'paused' | 'done' | 'failed' | 'cancelled';
@@ -65,7 +67,7 @@ export interface ObservedRuntimeSession {
   sessionId: string; connectionId: string; title: string; updatedAt: string; startedAt?: string;
   status?: SessionStatus; tokens?: number | null; replies?: { id: string; text: string; at: string }[];
 }
-export type RuntimeRunRecord = RuntimeReceipt & Partial<RuntimeRunInput> & { acceptance?: 'acknowledged' | 'unknown' | 'rejected'; status?: RuntimeEvent['status']; events?: RuntimeEvent[]; stoppedConfirmed?: boolean };
+export type RuntimeRunRecord = RuntimeReceipt & Partial<RuntimeRunInput> & { activeMasterTurn?:string; masterDelivery?:boolean; nodeReleased?:boolean; acceptance?: 'acknowledged' | 'unknown' | 'rejected'; status?: RuntimeEvent['status']; events?: RuntimeEvent[]; stoppedConfirmed?: boolean };
 export interface RuntimeAssistInput {
   requestId: string; projectId: string; connectionId: string; tool: SourceReference['tool'];
   kind: 'classify' | 'summary' | 'title' | 'integration'; prompt: string; outputSchema: Record<string, unknown>; maxTokens?: number; timeoutMs: number;
@@ -76,17 +78,12 @@ export interface RuntimeAssistReceipt {
   budgetEnforcement: 'soft' | 'source'; tokenLimit?: number | null; budgetExceeded: boolean;
   contextPolicy: 'new-isolated-session'; toolPolicy: 'sdk-tools-disabled'|'read-only-isolated'|'isolated-no-tool-plugins';
 }
-export type TaskDecisionInput=Omit<RuntimeAssistInput,'kind'> & {kind:'task-decision';agentRelay:true};
-export type TaskDecisionReceipt=Omit<RuntimeAssistReceipt,'contextPolicy'|'toolPolicy'> & {
-  contextPolicy:'new-agent-session';toolPolicy:'agent-defaults';
-};
 export interface RuntimeDriver {
-  /** A fresh structured turn on the selected user's connection. Not a renderer command. */
-  decideTask?(input:TaskDecisionInput):Promise<TaskDecisionReceipt>;
   relayTasks?: boolean;
   dispatchProfiles?(): import('./taskAgentPool').DispatchProfile[];
   readRelayBrief?(snapshot:Snapshot,taskId:string,itemId?:string): {text:string[];files:import("./types").OutputAttachment[];fields?:import('./taskBriefFields').TaskBriefFields;requirements?:import('./projections/taskRequirements').TaskRequirements|null};
   onReviewError?(message:string):void;
+  releaseNode?(input:{projectId:string;taskId:string;groupId:string;memberId:string;runId:string;dispatchId:string}):Promise<void>;
   inspectParallelOutputs?(input:{projectId:string;taskId:string;groupId:string;memberId:string;runId:string;dispatchId:string}):Promise<{names:string[];incomplete:boolean}>;
   verifyTaskWorkspace?(runId:string):Promise<void>;
   captureClientBaseline?(projectId:string,taskKey:string):Promise<unknown>;
@@ -119,6 +116,12 @@ export interface DirectionMessage {
   draftVersion: number; conclusionId?: string; messageId: string; text: string;
 }
 export interface RuntimeExecutionMeta {
+  /** A confirmed final turn retires this disposable node once the driver has stopped. */
+  node?:{memberId:string;round:number};
+  nodeFinished?:string;
+  nodeStopReason?:'failed'|'empty'|'cancelled';
+  nodeReleased?:boolean;
+  nodeReleaseError?:string;
   parallelGroupId?:string;
   relay?: boolean;
   workbenchBrief?:boolean;

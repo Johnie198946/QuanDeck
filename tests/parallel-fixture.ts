@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {LocalWorkdeckDataSource} from '../src/data/repository';
 import {createRuntimeDataSource} from '../src/data/runtimeDataSource';
 import {parallelView,parallelScope,type ParallelCommand} from '../src/data/parallelTask';
-import type {RuntimeDriver,RuntimeRunInput,RuntimeEvent,RuntimeRunRecord,RuntimeAction,TaskDecisionInput,TaskDecisionReceipt} from '../src/data/runtimeContracts';
+import type {RuntimeDriver,RuntimeRunInput,RuntimeEvent,RuntimeRunRecord,RuntimeAction} from '../src/data/runtimeContracts';
 
 const data=new Map<string,string>();
 Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
@@ -11,7 +11,7 @@ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
 
 class Peer implements RuntimeDriver {
   relayTasks=true;
-  decideTask?:RuntimeDriver['decideTask'];
+  turns:{runId:string;prompt:string;sourceSessionId:string}[]=[];
   inspectParallelOutputs?:RuntimeDriver['inspectParallelOutputs'];
   dispatchProfiles?:RuntimeDriver['dispatchProfiles'];
   rejectQuota=new Set<string>();
@@ -54,7 +54,7 @@ class Peer implements RuntimeDriver {
   emit(runId:string,patch:Partial<RuntimeEvent>){
     const run=this.records.find(row=>row.runId===runId)!;
     const sequence=run.events!.length+1;
-    const event:RuntimeEvent={id:runId+'-'+sequence,sequence,runId,sessionId:run.sessionId,at:new Date(this.clock++).toISOString(),...patch};
+    const event:RuntimeEvent={id:runId+'-'+sequence,sequence,runId,sessionId:run.sessionId,masterTurn:run.activeMasterTurn??run.masterTurn,at:new Date(this.clock++).toISOString(),...patch};
     run.events!.push(event);
     if(event.status)run.status=event.status;
     if(event.stoppedConfirmed!==undefined)run.stoppedConfirmed=event.stoppedConfirmed;
@@ -64,17 +64,23 @@ class Peer implements RuntimeDriver {
     const {runId}=this.records[index];
     this.emit(runId,{status:'waiting_reply',turnCompleted:true,reply:{id:'reply-'+runId+'-'+this.clock,text}});
   }
-  async control(runId:string,action:RuntimeAction){
+  async control(runId:string,action:RuntimeAction,payload?:Record<string,unknown>){
+    if(action==='reply' && payload?.origin==='master-turn'){
+      const run=this.records.find(r=>r.runId===runId)!;
+      assert.equal(run.sessionId,payload.sourceSessionId);
+      assert.equal(run.parallelGroupId,payload.groupId);
+      assert.equal(run.workItemId,undefined);
+      assert.equal(payload.previousTurn,run.activeMasterTurn??run.masterTurn);
+      run.activeMasterTurn=String(payload.turn);
+      run.masterDelivery=!!payload.delivery;
+      this.turns.push({runId,prompt:String(payload.prompt),sourceSessionId:run.sessionId});
+      this.emit(runId,{message:{id:'system-'+this.clock,role:'system',text:'主会话继续'},status:'running'});
+    }
     if(action==='stop')this.emit(runId,{status:'paused',stoppedConfirmed:this.stopOk});
     if(action==='archive')this.emit(runId,{status:'done',stoppedConfirmed:this.stopOk});
     if(action==='cancel')this.emit(runId,{status:'cancelled',stoppedConfirmed:this.stopOk});
     return {stoppedConfirmed:this.stopOk};
   }
-}
-export function decision(input:TaskDecisionInput,output:unknown):TaskDecisionReceipt {
-  const time=new Date().toISOString();
-  return {...input,startedAt:time,acceptedAt:time,finishedAt:time,sourceSessionId:'source',actualTokens:42,
-    budgetEnforcement:'source',budgetExceeded:false,contextPolicy:'new-agent-session',toolPolicy:'agent-defaults',output};
 }
 export const plan={coordinatorId:'codex',assignments:[
   {agentId:'codex',instruction:'核算独立预算'}, {agentId:'antigravity',instruction:'核实现场容量'},
@@ -99,7 +105,32 @@ export async function setup(title='准备会议选址建议'){
     const v=await view();
     return send({kind:'merge',expectedSources:v.stamp,groupId:v.group.id,coordinatorId:'codex',allowPartial});
   };
-  return {driver,api,base,projectId,taskId,read,view,send,start,merge};
+  const master=async()=>(await read()).tasks[taskId].routing?.master!;
+  const decide=async(data:object)=>{
+    const m=await master();
+    const id=(await read()).sessions[m.sessionId].runtime!.runId;
+    driver.reply(driver.records.findIndex(r=>r.runId===id),JSON.stringify({turn:m.turn,...data}));
+    await api.flushRuntime();
+  };
+  const assign=async(assignments=plan.assignments,quote=title.slice(0,50))=>{
+    const task=(await read()).tasks[taskId];
+    return decide({objective:title,actions:'各自查证，统一核对',method:'比较原始凭证',overlap:'核对同名报价表',criteria:['费用不超四千元'],
+      assignments:assignments.map(a=>({agent:'A'+(task.routing!.pool.findIndex(p=>p.id===a.agentId)+1),instruction:a.instruction,
+        boundary:'只查本项，不代订，不写入其他目录',quote}))});
+  };
+  const phase=async(name:string)=>{
+    await until(async()=>{
+      const m=await master();
+      if(m?.issue)throw Error(m.issue);
+      return m?.phase===name && !m.sending && (name!=='nodes' ||
+        (await view()).rows.every(r=>r.session?.dispatchPhase!=='submitting'));
+    },name);
+  };
+  const evaluate=async(assessments:object[])=>{
+    await phase('reviewing');
+    await decide({overall:'交叉项按原始凭据对照后去重',assessments});
+  };
+  return {driver,api,base,projectId,taskId,read,view,send,start,merge,master,decide,assign,phase,evaluate};
 }
 export async function until(check:()=>Promise<boolean>,name:string) {
   const end=Date.now()+5000;
@@ -113,3 +144,7 @@ export async function until(check:()=>Promise<boolean>,name:string) {
 export const quota:Partial<RuntimeEvent>={status:'failed',error:'可用额度不足',incident:{
   id:'quota-1',code:'quota',kind:'failure',status:'open',title:'可用额度不足',message:'可用额度不足',detectedAt:new Date().toISOString(),
 }};
+
+export const full=(source:number)=>({source,verdict:'full',reason:'证据与要求一致',keep:[],correction:''});
+export const partial=(source:number,keep:string[],correction:string)=>({source,verdict:'partial',reason:'只采用已核实部分',keep,correction});
+export const reject=(source:number,correction:string)=>({source,verdict:'reject',reason:'依据不足',keep:[],correction});

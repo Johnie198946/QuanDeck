@@ -14,6 +14,7 @@ import type { Session, Snapshot, Task } from './types';
 export function currentRelayReply(snapshot: Snapshot, taskId: string, itemId?: string) {
   const task = snapshot.tasks[taskId];
   if (!task || task.manualClosure || snapshot.deletedTasks?.[taskId] || snapshot.project.deletedAt ||
+      (task.routing?.master && (!task.routing.master.delivered || task.routing.master.halted)) ||
       (task.parallel && (itemId || !task.parallel.merge))) return;
   // A completed task keeps its original, run-scoped result readable. Never
   // replace it with a different round or use that result to confirm a child.
@@ -29,7 +30,7 @@ export function currentRelayReply(snapshot: Snapshot, taskId: string, itemId?: s
     if(round)return {session,round,confirmed:true};
     return;
   }
-  const sessions = Object.values(snapshot.sessions).filter(session => isTaskExecution(snapshot,session,taskId,itemId));
+  const sessions = Object.values(snapshot.sessions).filter(session => !session.runtime?.retiredOnReopen && isTaskExecution(snapshot,session,taskId,itemId));
   // A new dispatch supersedes the answer being read in another window.
   if (sessions.some(session => ['queued','pending','running'].includes(session.status))) return;
   const latest = sessions.sort((a,b) => (b.startedAt || b.lastActivity).localeCompare(a.startedAt || a.lastActivity))[0];
@@ -69,6 +70,11 @@ export function relayTaskProgress(snapshot:Snapshot,taskId:string) {
   if(record && (record.status!=='ready' || record.archived || record.latestSubmissionId || record.requiresRevalidation ||
       record.legacyCompletion || record.blockReason || record.activeRunId || record.acceptedArtifactId))return;
   const evidence=task.inputs?.filter((i,index)=>i.noteSource || index===0 && task.splitApproval?.outlineId);
+  const master=task.routing?.master;
+  if(master && !master.delivered && (master.issue || master.phase==='planning')){
+    const label=master.stopped?'已停止':master.issue?'主会话待核对':'理解任务与拆分';
+    return {state:master.issue?'parallel_blocked' as const:'running' as const,label,phase:label,receipts:[]};
+  }
   if(task.parallel && !task.parallel.merge) {
     const view=parallelView(snapshot,task);
     if (view) return {state:(view.label==='正在整理结果'||view.label==='并行执行中')?'running' as const:'parallel_blocked' as const,

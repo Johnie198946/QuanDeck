@@ -125,7 +125,7 @@ async function exercise(page,channel,action,errors){
       if(channel==='home')await take(drawer,'auto-home');
       const route=await page.evaluate(async()=>{
         const [project]=await window.noteDispatchRuntime.listProjects();
-        return Object.values(project.tasks).find(t=>t.parallel)?.routing?.mode;
+        return Object.values(project.tasks).find(t=>t.routing?.master)?.routing?.mode;
       });
       assert.equal(route,channel==='edit'?'manual':'auto');
     }else{
@@ -162,12 +162,12 @@ async function exercise(page,channel,action,errors){
     assert(runs.every(r=>r.parallelGroupId===runs[0].parallelGroupId && r.workItemId));
     if(channel==='edit')assert.match(runs[0].prompt,/只查公共交通/);
     const decisions=await page.evaluate(()=>window.agentDecisionRequests);
-    assert.equal(decisions.length,channel==='edit'?0:1);
+    assert.equal(decisions.length,1);
     if(decisions.length){
       assert(decisions[0].prompt.includes(goal));
       assert(!decisions[0].prompt.includes(secret));
     }
-    if(channel==='note'||channel==='selection')for(const r of runs)assert(r.prompt.includes(action) && !r.prompt.includes(secret));
+    if(channel==='note'||channel==='selection')for(const r of runs)assert(!r.prompt.includes(action) && !r.prompt.includes(secret));
     if(channel==='project'){
       await drawer.locator('.qd-parallel-progress').waitFor();
       const duties=drawer.locator('.qf-duty');
@@ -199,10 +199,14 @@ async function exercise(page,channel,action,errors){
       await take(page,'auto-table');
       await open.click();
       await drawer.locator('.qd-parallel-progress').waitFor();
-      await page.evaluate(()=>window.exhaustQuota(0));
+      await page.evaluate(async()=>{
+        await window.exhaustQuota(0);
+        await window.completePart(1,'预算允许 4000 元。');
+        await window.completePart(2,'东厅有 50 个座位。');
+      });
       await page.waitForFunction(()=>window.noteDispatchCalls.length===4);
       const takeover=await page.evaluate(()=>window.noteDispatchCalls[3]);
-      assert.equal(takeover.agentId,'antigravity');assert.equal(takeover.workItemId,runs[0].workItemId);
+      assert.equal(takeover.agentId,'antigravity');assert.notEqual(takeover.workItemId,runs[0].workItemId);
       await drawer.getByText(/已接手 Codex 的分工/).waitFor();
       assert.equal(await drawer.locator('.qf-agent[data-agent=antigravity]').count(),2);
       assert.equal(await drawer.locator('.qd-team-milestones [data-kind=transfer]').count(),1);
@@ -213,6 +217,7 @@ async function exercise(page,channel,action,errors){
     const extra=channel==='project'||channel==='repair'?1:0;
     await page.evaluate(async route=>{
       await window.completePart(route==='project'?3:0,'地铁直达，步行五分钟。');
+      if(route==='project')return;
       await window.completePart(1,route==='repair'?'旧报价 5600 元。':'预算允许 4000 元。');
       await window.completePart(2,'东厅有 50 个座位。');
     },channel);
@@ -223,7 +228,7 @@ async function exercise(page,channel,action,errors){
       assert.notEqual(next.workItemId,runs[1].workItemId);
       assert.match(next.prompt,/核实含税总额/);
       await drawer.getByText(/已收到补做要求/).first().waitFor();
-      await drawer.getByText('补做中',{exact:true}).first().waitFor();
+      await drawer.getByText(/第 2 轮 · 整改中/).first().waitFor();
       await take(drawer,'auto-repair');
       await page.evaluate(()=>window.completePart(3,'修订后 3800 元，低于 4000 元。'));
     }
@@ -231,6 +236,11 @@ async function exercise(page,channel,action,errors){
     const final=await page.evaluate(()=>window.noteDispatchCalls.at(-1));
     for(const s of ['五分钟','4000','50 个座位'])assert(final.prompt.includes(s));
     assert(!final.workItemId);
+    const master=await page.evaluate(()=>window.masterRuns[0]);
+    assert.equal(final.runId,master.runId);
+    assert.equal(final.sessionId,master.sessionId);
+    assert.equal(master.agentId,'codex');
+    assert.equal(await page.evaluate(()=>window.masterRuns.length),1);
     if(channel==='repair'){
       assert.doesNotMatch(final.prompt,/旧报价 5600/);
       assert.match(final.prompt,/修订后 3800/);

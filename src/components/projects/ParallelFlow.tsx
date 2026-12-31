@@ -12,7 +12,7 @@ export type FlowNode={
 };
 type Move={from:number;near?:number;point:Point};
 type Props={
-  nodes:FlowNode[]; selected?:number; onSelect:(i:number)=>void;
+  nodes:FlowNode[]; selected?:number; onSelect:(i:number)=>void; onMaster?:()=>void;
   onDrop?:(from:number,to:number)=>void; busy?:boolean;
   collecting?:boolean; archived?:boolean; title:string; detail:string;
 };
@@ -23,7 +23,7 @@ const place=(p:Point):CSSProperties=>({left:p.x,top:p.y});
 
 /** Draw in measured CSS pixels, so the magnetic radius, glow and pointer
  * coordinates stay aligned when the drawer or the window is resized. */
-export function ParallelFlow({nodes,selected,onSelect,onDrop,busy,collecting,archived,title,detail}:Props) {
+export function ParallelFlow({nodes,selected,onSelect,onMaster,onDrop,busy,collecting,archived,title,detail}:Props) {
   const id='flow'+useId().replace(/[^\da-z]/gi,'');
   const surface=useRef<HTMLDivElement>(null);
   const [width,measure]=useState(560);
@@ -104,6 +104,7 @@ export function ParallelFlow({nodes,selected,onSelect,onDrop,busy,collecting,arc
     onPointerUp:release,onPointerCancel:clear,onLostPointerCapture:clear,
     onClick:(event:React.MouseEvent)=>{
       if(skipClick.current && event.detail>0){skipClick.current=false;return;}
+      if(index===hub && onMaster){onMaster();return;}
       onSelect(index===hub?Math.max(0,nodes.findIndex(n=>n.lead)):index);
     },
   });
@@ -146,14 +147,14 @@ export function ParallelFlow({nodes,selected,onSelect,onDrop,busy,collecting,arc
       <AgentLogo agent={{id:nodes[move.from].agentId,name:nodes[move.from].name,color:'var(--qr-muted)'}} size={22}/>
     </span>}
     <button className="qf-source" type="button" style={place(origin)} data-near={lift===hub||undefined}
-      aria-label={editing?'任务核心，拖到 Agent 分配任务':'查看牵头 Agent'} disabled={busy} {...handlers(hub)}>
+      aria-label={editing?'任务核心，拖到 Agent 分配任务':'查看主 Agent 的任务理解与评估'} disabled={busy} {...handlers(hub)}>
       <FlowDrop received={archived}/>
     </button>
     {ripple && (ripple.index===hub || points[ripple.index]) && <i className="qf-ripple" key={ripple.at} style={place(at(ripple.index))}
       onAnimationEnd={()=>pulse(undefined)} aria-hidden="true"/>}
     {nodes.map((node,i)=><button className="qf-agent" key={node.key} type="button" disabled={busy}
       aria-label={node.state==='available'?'添加 '+node.name:
-        ['分工 '+(i+1),node.name,node.assignment,node.caption,node.stage,node.amount,node.lead?'负责汇总':''].filter(Boolean).join(' · ')}
+        ['分工 '+(i+1),node.name,node.assignment,node.caption,node.stage,node.amount,node.lead?'兼任主 Agent':''].filter(Boolean).join(' · ')}
       aria-pressed={selected===i} aria-expanded={selected===i} data-slot={i} data-state={node.state}
       data-near={lift===i||undefined} data-has-step={!!node.stage||undefined} data-lead={node.lead||undefined}
       data-agent={node.agentId} {...handlers(i)} style={editing?{...place(points[i]),width:pitch-3}:
@@ -169,7 +170,7 @@ export function ParallelFlow({nodes,selected,onSelect,onDrop,busy,collecting,arc
         <span className="qf-duty" title={node.assignment}>{node.assignment}</span>
         <span className="qf-who">
           <strong>{node.name}</strong>
-          {node.lead && <span className="qf-lead">汇总</span>}
+          {node.lead && <span className="qf-lead">主责</span>}
         </span>
         {node.stage && <span className="qf-now" title={node.stage}>{node.stage}</span>}
         <span className="qf-caption">

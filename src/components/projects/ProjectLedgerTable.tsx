@@ -1,3 +1,4 @@
+import {masterSummary} from '../../data/projections/masterRecord';
 import type {Section} from './LedgerSections';
 import {useMemo,useState} from 'react';
 import type {Snapshot} from '../../data/types';
@@ -24,13 +25,13 @@ export function LedgerTable({table,snapshot,onOpen,query,onSearch,openSheet}:Pro
     const bodies=new Map(snapshot.collaboration?.artifacts.map(a=>[a.id,a.body]));
     return table.rows.map(row=>{
       const status=row.reviewRequired?'待核对':workStateNames[row.state]??row.state;
-      const holder=row.assignedAgent||row.executor||row.owner;
+      const holder=row.coordination?.board.agentId||row.assignedAgent||row.executor||row.owner;
       const agent=snapshot.agents.find(a=>a.id===holder)?.name||registerOwner(holder);
       const current=row.subproject?.name || (row.workItemId?labels.get(row.taskId):'直属任务');
       const refs=row.fileIds.map(id=>attachments.get(id)).join('、');
       const title=(key:string)=>labels.get(key)||'已移除';
       const previous=row.previous.map(title).join('、'),following=row.following.map(title).join('、');
-      const content=match([row.title,row.key,row.goal,row.background,row.approach,row.delivery,...row.readableCriteria,current,status,registerOwner(row.owner),agent,
+      const content=match([row.title,masterSummary(snapshot,row.coordination),row.key,row.goal,row.background,row.approach,row.delivery,...row.readableCriteria,current,status,registerOwner(row.owner),agent,
         ...row.comments.map(c=>c.text),...row.inputs.map(i=>i.text),
         ...table.automatic.filter(set=>set.key===row.key).flatMap(set=>Object.values(set.values)),
         ...table.dimensions.filter(set=>set.key===row.key).flatMap(set=>Object.values(set.values)),row.latest?.text,row.nextStep,refs,previous,following,
@@ -106,7 +107,7 @@ export function LedgerTable({table,snapshot,onOpen,query,onSearch,openSheet}:Pro
             {row.comments.length>1 && <small>{row.comments.length} 位作者</small>}
           </td>
           <td data-name="记录"><button type="button" onClick={()=>onOpen(row.key)}>
-            <span>{row.reviewRequired?'来自旧版拆分':row.blocker||row.latest?.text||row.nextStep||'暂无进展'}</span>
+            <span>{row.reviewRequired?'来自旧版拆分':row.blocker||masterSummary(snapshot,row.coordination)||row.latest?.text||row.nextStep||'暂无进展'}</span>
             {row.latest && Number.isFinite(Date.parse(row.latest.at)) && <small>{time.format(new Date(row.latest.at))}</small>}
           </button></td>
           <td><button className="qm-register-flow" onClick={()=>onOpen(row.key)} type="button" title={[previous,following].filter(Boolean).join(' → ')}>

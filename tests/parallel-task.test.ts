@@ -11,28 +11,32 @@ import {homeBoardCards} from '../src/data/projections/homeBoardData';
 import {inboxRows} from '../src/data/projections/agentInboxData';
 import {projectDispatchRecords} from '../src/data/projectRelayMemory';
 import {analysisAdmission} from '../src/data/projections/analysisTaskExecution';
-import {setup,plan,until,quota} from './parallel-fixture';
+import {setup,plan,until,quota,full as approved} from './parallel-fixture';
 
 async function full() {
-  const {api,driver,projectId,taskId,send,start,view,read,merge}=await setup();
+  const {api,driver,projectId,taskId,send,start,view,read,merge,assign,phase,evaluate}=await setup();
   const [a,b]=await Promise.all([send(start),send(start)]);
-  assert(a.ok,a.message);assert.deepEqual(a,b);assert.equal(driver.concurrent,2);
-  const [left,right]=driver.records;
+  assert(a.ok,a.message);assert.deepEqual(a,b);assert.equal(driver.concurrent,1);
+  await assign();await phase('nodes');
+  assert.equal(driver.concurrent,2);
+  const [root,left,right]=driver.records;
   assert.notEqual(left.workItemId,right.workItemId);assert.equal(left.parallelGroupId,right.parallelGroupId);
-  assert.deepEqual(driver.records.map(row=>row.connectionId),['test-codex','test-antigravity']);
-  for(const run of driver.records){
-    assert.match(run.prompt!,/春季会议方案/);assert.match(run.prompt!,/预算不超过四千元/);
-    assert.match(run.prompt!,/任务卡公开说明/);assert.doesNotMatch(run.prompt!,/另一个项目的私有目标/);
-    assert.equal(run.prompt!.split('项目台账（').length,2);
+  assert.deepEqual(driver.records.map(row=>row.connectionId),['test-codex','test-codex','test-antigravity']);
+  assert.match(root.prompt!,/预算不超过四千元/);
+  assert.match(root.prompt!,/任务卡公开说明/);
+  assert.equal(root.prompt!.split('项目台账（').length,2);
+  for(const run of [left,right]){
+    assert.match(run.prompt!,/春季会议方案/);
+    assert.doesNotMatch(run.prompt!,/预算不超过四千元|任务卡公开说明|另一个项目的私有目标|项目台账（/);
     assert(!run.prompt!.includes('默认只给最终正文'),'members still return evidence to the coordinator');
   }
   assert.match(left.prompt!,/核算独立预算/);assert.doesNotMatch(left.prompt!,/核实现场容量/);
   assert.match(right.prompt!,/核实现场容量/);assert.doesNotMatch(right.prompt!,/核算独立预算/);
-  const live=await view();assert.equal(live.rows[0].session!.runtime!.projectInputPin!.indexHash,live.group.memoryHash);
+  const live=await view();assert.notEqual(live.rows[0].session!.runtime!.projectInputPin!.indexHash,live.group.memoryHash);
   assert.deepEqual(live.rows[0].session!.runtime!.projectInputPin,live.rows[1].session!.runtime!.projectInputPin);
   const activeProject=await read();
   const entries=deriveProjectActivity(activeProject).entries.filter(entry=>entry.taskId===taskId);
-  assert.equal(entries.length,2);
+  assert.equal(entries.filter(row=>row.itemId).length,2);
   for(const {member} of live.rows){
     const entry=entries.find(e=>e.sessionId===member.sessionId)!;
     assert.equal(entry.itemId,member.id,'activity receipts retain the runtime work item');
@@ -51,14 +55,14 @@ async function full() {
   assert.deepEqual(activityTaskTarget(activeProject,{...entries[0],sessionId:undefined,itemId:'child'}),{projectId,taskId,itemId:'child'});
   assert.equal((await api.dispatchProjectTask(projectId,taskId,'codex')).ok,false);
   assert.equal((await send(start)).ok,false);
-  driver.reply(1,'容量报告：可接待四十人');
+  driver.reply(2,'容量报告：可接待四十人');
   await api.flushRuntime();
   const partial=await read();
   assert.deepEqual(relayTaskProgress(partial,taskId)?.receipts,[false,true],'keep original assignment order when the second reply arrives first');
   const card=homeBoardCards([partial],[],new Map(),Date.now()).find(row=>row.taskId===taskId);
   assert.deepEqual(card?.parallelReceipts,[false,true]);
   assert.equal((await merge(true)).ok,false);
-  driver.reply(0,'预算报告：两千元');
+  driver.reply(1,'预算报告：两千元');
   const ready=await view(), draft=await read();
   assert(!analysisAdmission(draft,draft.tasks[taskId]).mayStart);
   assert.equal(ready.label,'正在整理结果');
@@ -69,16 +73,18 @@ async function full() {
   assert.doesNotMatch(JSON.stringify(projectDispatchRecords(draft,taskId)),/容量报告|预算报告/);
   assert.equal(Object.keys(draft.tasks).length,1);
   assert.equal((await send({kind:'merge',groupId:ready.group.id,coordinatorId:'codex',expectedSources:'stale'})).ok,false);
-  assert.equal(driver.records.length,2);
+  assert.equal(driver.records.length,3);
   const [one,two]=await Promise.all([merge(),merge()]);
   assert(one.ok,one.message);assert.deepEqual(one,two);assert.equal(driver.records.length,3);
-  const result=driver.records.at(-1)!;
-  assert(!result.workItemId);assert.equal(result.agentId,'codex');assert(!result.sourceSessionId);
+  await evaluate([approved(2),approved(1)]);
+  await phase('delivery');
+  const result=driver.turns.at(-1)!;
+  assert.equal(result.sourceSessionId,root.sessionId);assert.equal(result.runId,root.runId);
   assert.match(result.prompt!,/默认只给最终正文/);
   assert(result.prompt!.indexOf('预算报告')<result.prompt!.indexOf('容量报告'));
   assert.equal(result.prompt!.split('容量报告').length,2);
   assert.equal((await merge()).ok,false);
-  driver.reply(2,'汇总结果待确认');
+  driver.reply(0,'汇总结果待确认');
   const done=await view();
   assert.equal(done.group.merge?.sources.length,2);
   const snapshot=await read();
@@ -92,27 +98,33 @@ async function full() {
   api.dispose();
 }
 async function failure(retry:boolean) {
-  const {driver,api,send,start,view,merge,taskId,projectId,read}=await setup();
+  const {driver,api,send,start,view,merge,taskId,projectId,read,assign,phase,decide,evaluate}=await setup();
   driver.reject.add('antigravity');
   assert((await send(start)).ok);
-  driver.reply(0,'已到的公开材料');
+  await assign();await phase('nodes');
+  driver.reply(1,'已到的公开材料');
   const old=await view();
   assert.equal(old.omitted.length,1);assert(old.ready);assert(!old.rows[0].retryable);
   assert.equal((await merge()).ok,false);
+  assert.equal((await api.retryDispatch(old.rows[1].session!.id)).ok,false);
   driver.reject.clear();
+  await phase('reviewing');
+  await decide({overall:'核对缺口',assessments:[approved(1)],
+    redispatch:retry?[{source:2,agent:'A2',instruction:'补回座位证明'}]:[]});
   if(retry) {
-    const receipt=await api.retryDispatch(old.rows[1].session!.id);
-    assert(receipt.ok,receipt.message);
-    assert.equal(driver.records.length,3);
-    assert.equal(driver.records[2].workItemId,driver.records[1].workItemId);
-    assert.notEqual(driver.records[2].dispatchId,driver.records[1].dispatchId);
-    assert.doesNotMatch(driver.records[2].prompt!,/已到的公开材料/);
+    await phase('nodes');
+    assert.equal(driver.records.length,4);
+    assert.notEqual(driver.records[3].workItemId,driver.records[2].workItemId);
+    assert.notEqual(driver.records[3].dispatchId,driver.records[2].dispatchId);
+    assert.doesNotMatch(driver.records[3].prompt!,/已到的公开材料/);
     assert.equal((await api.retryDispatch(old.rows[1].session!.id)).ok,false);
-    driver.reply(2,'重试收到了');
-    assert((await merge()).ok);assert.equal((await view()).group.merge!.omitted.length,0);
+    driver.reply(3,'重试收到了');
+    await evaluate([approved(2)]);
+    await phase('delivery');
+    assert.equal((await view()).group.merge!.omitted.length,0);
   } else {
-    const result=await merge(true);assert(result.ok,result.message);
-    assert.match(driver.records.at(-1)!.prompt!,/本次缺失/);
+    await phase('delivery');
+    assert.match(driver.turns.at(-1)!.prompt,/未取得有效结果/);
     assert.equal((await view()).group.merge!.omitted.length,1);
     const note=blankNote();
     const receipts=async()=>{
@@ -123,17 +135,18 @@ async function failure(retry:boolean) {
       return projectNoteReceipts([s],[note]).get(note.id)?.flatMap(a=>a.receipts.filter(r=>r.kind==='回复').map(r=>r.text));
     };
     assert.deepEqual(await receipts(),[],'member material stays in the task until a public merge');
-    driver.reply(2,'场地容量仍待核对，先按上午一场规划。');
+    driver.reply(0,'场地容量仍待核对，先按上午一场规划。');
     await view();
     assert.deepEqual(await receipts(),['场地容量仍待核对，先按上午一场规划。']);
 
   }
   api.dispose();
 }
+
 async function cancelFirst(){
-  const {driver,api,send,start,view,merge,read,taskId}=await setup();
-  await send(start);
-  driver.reply(1,'第二份');
+  const {driver,api,send,start,view,read,taskId,phase,evaluate,assign}=await setup();
+  await send(start);await assign();await phase('nodes');
+  driver.reply(2,'第二份');
   const v=await view();
   assert((await api.controlSession(v.rows[0].session!.id,'cancel')).ok);
   const partial=await view();
@@ -142,19 +155,19 @@ async function cancelFirst(){
   assert.equal(homeBoardCards([snapshot],[],new Map(),Date.now()).find(row=>row.taskId===taskId)?.state,'running');
   assert.equal(buildProjectBranches(snapshot).find(row=>row.taskId===taskId)?.status,'正在整理结果');
   assert(inboxRows([snapshot]).some(row=>row.task.id===taskId));
-  assert((await merge(true)).ok);
+  await evaluate([approved(2)]);await phase('delivery');
   const merged=await view();
   assert((await api.controlSession(merged.merge!.id,'cancel')).ok);
   await view();
   assert(homeBoardCards([await read()],[],new Map(),Date.now()).some(row=>row.taskId===taskId));
-  assert((await api.retryDispatch(merged.merge!.id)).ok);
+  assert(!(await api.retryDispatch(merged.merge!.id)).ok);
   api.dispose();
 }
 async function recheckAfterRestart(){
-  const {api,base,driver,projectId,send,start,view,taskId}=await setup();
+  const {api,base,driver,projectId,send,start,view,taskId,assign,phase}=await setup();
   driver.block.add('antigravity');
-  await send(start);
-  driver.reply(0,'保留这一份结果');
+  await send(start);await assign();await phase('nodes');
+  driver.reply(1,'保留这一份结果');
   const v=await view();
   const id=v.rows[1].member.sessionId;
   const lost=driver.records.pop()!;
@@ -165,7 +178,7 @@ async function recheckAfterRestart(){
   assert((await api.syncRuntime()).ok);
   assert.equal((await view()).rows[1].session?.dispatchPhase,'unknown');
   assert.equal((await api.retryDispatch(id)).ok,false);
-  assert.equal(driver.records.length,1);
+  assert.equal(driver.records.length,2);
   assert.equal((await api.reconcile(id)).ok,false);
   driver.records.push({...lost,acceptance:'acknowledged',acceptedAt:new Date().toISOString(),parallelGroupId:'team-other'});
   assert.equal((await api.reconcile(id)).ok,false);
@@ -181,12 +194,13 @@ async function recheckAfterRestart(){
   api.dispose();
 }
 async function directoryAndMemory() {
-  const {api,base,driver,send,start,merge,view,projectId,taskId,read}=await setup();
+  const {api,base,driver,send,start,view,master,phase,assign,evaluate,projectId,taskId,read}=await setup();
   assert((await send(start)).ok);
-  driver.reply(0,'第一份');
-  driver.reply(1,'第二份');
+  await assign();await phase('nodes');
+  driver.reply(1,'第一份');
+  driver.reply(2,'第二份');
   const before=await view();
-  assert.equal(before.rows[0].session?.runtime?.projectInputPin?.indexHash,before.group.memoryHash);
+  assert.notEqual(before.rows[0].session?.runtime?.projectInputPin?.indexHash,before.group.memoryHash);
   assert.deepEqual(before.rows[0].session?.runtime?.projectInputPin,before.rows[1].session?.runtime?.projectInputPin);
   base.mutateRuntimeProject(projectId,d=>{
     d.project.description='新增要求大巴停车位';
@@ -194,20 +208,19 @@ async function directoryAndMemory() {
     d.project.goalRevision=(d.project.goalRevision??0)+1;
     d.runtimeConnections!.codex.projectPath='/another';
   });
-  const changed=await merge();
-  assert(!changed.ok);assert.match(changed.message!,/目录/);
-  assert.equal(driver.records.length,2);assert(driver.records.every(r=>!r.stoppedConfirmed));
+  await until(async()=>!!(await master()).issue,'目录变更');
+  assert.equal(driver.records.length,3);
+  assert(driver.records.slice(1).every(r=>r.stoppedConfirmed));
+  assert.equal(driver.turns.length,0);
   base.mutateRuntimeProject(projectId,d=>{d.runtimeConnections!.codex.projectPath='/test';});
-  driver.readRelayBrief=()=>({text:['x'.repeat(4*1024*1024)],files:[]});
-  const huge=await merge();
-  assert(!huge.ok);assert.match(huge.message!,/容量/);
-  assert(driver.records.every(r=>!r.stoppedConfirmed));
-  driver.readRelayBrief=()=>({text:['任务卡公开说明'],files:[]});
-  assert((await merge()).ok);
-  assert.match(driver.records.at(-1)!.prompt!,/新增要求大巴停车位/);
+  const m=await master();
+  assert((await send({kind:'continue',turn:m.turn,groupId:m.groupId})).ok);
+  await evaluate([approved(1),approved(2)]);
+  await phase('delivery');
+  assert.match(driver.turns[0].prompt,/新增要求大巴停车位/);
   const after=await view();
-  assert.notEqual(after.merge?.runtime?.projectInputPin?.indexHash,before.group.memoryHash);
-  driver.reply(2,'整合内容');
+  assert.notEqual(after.group.reviews![0].memoryHash,before.group.memoryHash);
+  driver.reply(0,'整合内容');
   await view();
   base.mutateRuntimeProject(projectId,d=>{d.sessions[after.merge!.id].runtime!.parallelGroupId='foreign';});
   const altered=await read();
@@ -217,23 +230,23 @@ async function directoryAndMemory() {
 }
 async function guards(){
   assert.throws(()=>validateParallelPlan({...plan,assignments:[plan.assignments[0],plan.assignments[0]]}),/不同/);
-  const {api,driver,send,start,view,merge,projectId,taskId}=await setup();
+  const {api,driver,send,start,view,merge,projectId,taskId,assign,phase}=await setup();
   assert.equal((await send({...start,kind:'start',plan,expectedScope:'changed'})).ok,false);
   assert.equal(driver.records.length,0);
   driver.block.add('antigravity');
-  await send(start);
-  driver.reply(0,'独立材料');
+  await send(start);await assign();await phase('nodes');
+  driver.reply(1,'独立材料');
   const unknown=await view();
   assert(!unknown.ready);assert.equal((await merge(true)).ok,false);
   assert.equal((await api.retryDispatch(unknown.rows[1].session!.id)).ok,false);
   assert.equal((await api.controlSession(unknown.rows[1].session!.id,'resume')).ok,false);
-  assert.equal(driver.records.length,2);
+  assert.equal(driver.records.length,3);
   assert.equal((await api.runParallelTask(projectId,taskId,{kind:'retry',groupId:'invalid',sessionId:'invalid'})).ok,false);
   api.dispose();
 }
 async function singleTransfer(){
   const {api,driver,taskId,projectId,base,read}=await setup();
-  const first=await api.dispatchProjectTask(projectId,taskId,'codex');
+  const first=await api.dispatchProjectTask(projectId,taskId,'codex',undefined,false,undefined,'single');
   assert(first.ok,first.message);
   const id=first.sessionId!;
   driver.reply(0,'已选定两处场地，尚缺容量数据。');
@@ -267,56 +280,61 @@ async function singleTransfer(){
   assert.equal(driver.records.length,2);
   api.dispose();
 }
-async function automaticTransfer(){
-  const {api,driver,view,read,send,start,taskId}=await setup();
-  await send(start);
+async function masterTransfer(){
+  const {api,driver,view,read,assign,phase,taskId,projectId,decide,evaluate}=await setup();
+  const launch=await api.dispatchProjectTask(projectId,taskId,'codex');
+  assert(launch.ok,launch.message);
+  await assign();await phase('nodes');
   const first=(await view()).rows[0].member;
-  driver.emit('run-1',quota);
-  driver.reply(1,'现场容量已核实，容纳三十人');
-  await until(async()=>(await view()).rows[0].session?.status==='running' && driver.records.length===3,'接替');
-  const next=driver.records[2];
-  assert.equal(next.workItemId,first.id);assert.equal(next.connectionId,'test-antigravity');
+  driver.emit('run-2',quota);
+  driver.reply(2,'现场容量已核实，容纳三十人');
+  await phase('reviewing');
+  assert.equal(driver.records.length,3);
+  assert.match(driver.turns[0].prompt,/额度不足/);
+  assert(!(await api.handoffSession(first.sessionId,'antigravity')).ok);
+  await decide({overall:'报价未返回，由另一会话核实',assessments:[approved(2)],
+    redispatch:[{source:1,agent:'A2',instruction:'核实含税费用'}]});
+  await phase('nodes');
+  const next=driver.records[3];
+  assert.notEqual(next.workItemId,first.id);
+  assert.equal(next.connectionId,'test-antigravity');
   const handedOff=await read();
   const active=deriveProjectActivity(handedOff).entries.find(e=>e.state==='running' && e.agentId==='antigravity')!;
-  assert.equal(activityTaskTarget(handedOff,active)?.memberId,first.id,'the handoff still opens the original assignment');
-  assert.match(next.prompt,/核算独立预算/);assert.doesNotMatch(next.prompt,/现场容量已核实/);
-  driver.reply(2,'接手确认预算三千元');
-  await until(async()=>!!(await view()).merge?.runtime?.runId,'汇总');
+  assert.deepEqual(activityTaskTarget(handedOff,active),{projectId,taskId,memberId:first.id});
+  assert.match(next.prompt!,/核算独立预算/);assert.doesNotMatch(next.prompt!,/现场容量已核实/);
+  driver.reply(3,'接手确认预算三千元');
+  await evaluate([approved(1)]);
+  await phase('delivery');
   assert.equal(driver.records.length,4);
-  const merged=driver.records.at(-1)!;
-  assert.equal(merged.agentId,'antigravity');
-  assert(!merged.workItemId);assert.match(merged.prompt,/现场容量已核实/);assert.match(merged.prompt,/接手确认预算三千元/);
-  driver.reply(3,'最终答复');
-  await api.flushRuntime();
-  assert.equal(currentRelayReply(await read(),taskId)?.round.reply,'最终答复');
-  await api.syncRuntime();await new Promise(resolve=>setTimeout(resolve,300));
-  assert.equal(driver.records.length,4);
+  assert.equal((await view()).merge?.id,launch.sessionId);
+  assert.match(driver.turns.at(-1)!.prompt,/接手确认预算三千元/);
+  assert.match(driver.turns.at(-1)!.prompt,/现场容量已核实/);
+  assert(!(await api.handoffSession(launch.sessionId!,'antigravity')).ok);
   api.dispose();
 }
-async function automaticReview() {
-  const {driver,api,send,start,view,taskId,projectId,base}=await setup();
-  const other=(await api.createTaskWithAttachments('调整 venue.xlsx',[],projectId)).taskId!;
-  await api.dispatchProjectTask(projectId,other,'codex');
-  assert(start.kind==='start');
-  await send({...start,plan:{...plan,assignments:plan.assignments.map(m=>({...m,instruction:'编写 venue.xlsx'}))}});
-  assert.match(driver.records[1].prompt,/项目内已有相关任务/);
-  for(const row of driver.records.slice(1)){
-    assert.match(row.prompt,/有相同目标或文件名/);
-    assert.match(row.prompt,/编写 venue.xlsx/);
-    assert.doesNotMatch(row.prompt,/改为独立复核/);
-  }
-  driver.reply(1,'甲');driver.reply(2,'乙');
-  await api.flushRuntime();api.dispose();
+
+async function restart(){
+  const {api,base,driver,send,start,view,phase,master,assign}=await setup();
+  await send(start);await assign();await phase('nodes');
+  api.dispose();
   const restored=createRuntimeDataSource(base,driver);
-  assert((await restored.syncRuntime()).ok);
-  await until(async()=>driver.records.length===4 && (await view()).merge?.status==='running','重启后自动汇总');
-  await restored.flushRuntime();
-  assert.equal((await view()).group.merge?.sources.length,2);
-  assert.equal(driver.records[3].taskId,taskId);
-  driver.emit('run-4',quota);
-  await until(async()=>driver.records.length===5 && (await view()).merge?.status==='running','汇总人接替');
-  assert.equal(driver.records[4].agentId,'antigravity');assert(!driver.records[4].workItemId);
-  assert.match(driver.records[4].prompt,/甲/);assert.match(driver.records[4].prompt,/乙/);
+  driver.reply(2,'乙');driver.reply(1,'甲');
+  await restored.syncRuntime();await restored.syncRuntime();
+  await phase('reviewing');
+  assert.equal(driver.turns.length,1);
+  const turn=(await master()).turn;
+  driver.reply(0,JSON.stringify({turn,overall:'一致',assessments:[approved(1),approved(2)]}));
+  await restored.flushRuntime();await phase('delivery');
+  assert.equal((await view()).group.merge!.sources.length,2);
+  driver.emit('run-1',quota);
+  await restored.flushRuntime();await restored.syncRuntime();
+  assert.equal(driver.records.length,3);
+  assert.equal(driver.turns.length,2);
   restored.dispose();
 }
-void (async()=>{await singleTransfer();await automaticTransfer();await automaticReview();await full();await failure(true);await failure(false);await cancelFirst();await recheckAfterRestart();await directoryAndMemory();await guards();console.log('Parallel tasks passed');})();
+
+void (async()=>{
+  await singleTransfer();await full();await masterTransfer();await restart();
+  await failure(true);await failure(false);await cancelFirst();await recheckAfterRestart();await directoryAndMemory();await guards();
+  console.log('PASS manual and automatic task coordination, review, restart, recovery and source binding.');
+})();

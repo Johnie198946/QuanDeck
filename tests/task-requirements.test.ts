@@ -131,7 +131,7 @@ async function run(){
 async function completeReturnedReply(){
   const {api,projectId,taskId,read,driver}=await setup('整理场次小结');
   try{
-    const start=await api.dispatchProjectTask(projectId,taskId,'codex');
+    const start=await api.dispatchProjectTask(projectId,taskId,'codex',undefined,false,undefined,'single');
     assert(start.ok,start.message);
     driver.reply(0,'已整理好第一场小结。');
     driver.emit('run-1',{status:'paused',stoppedConfirmed:true,reviewWaitInterrupted:true});

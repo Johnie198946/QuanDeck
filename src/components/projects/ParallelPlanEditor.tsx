@@ -35,6 +35,7 @@ export function newParallelPlan(agents:Choices,preferred?:string):ParallelPlan {
 
 export function parallelPlanIssue(plan:ParallelPlan,agents:Choices) {
   if (agents.size<2) return '还需要一个可执行任务的 Agent。请到「设置 → Agent 管理」连接。';
+  if (!agents.has(plan.coordinatorId)) return '请选择已连接的主 Agent。';
   if (plan.assignments.some(row=>!agents.has(row.agentId))) return '有连接已变化，请重新选择 Agent。';
   try { validateParallelPlan(plan); }
   catch(error){return error instanceof Error?error.message:'请核对分工。';}
@@ -78,12 +79,12 @@ export function ParallelPlanEditor({agents,plan,change,busy}:{
   };
   const lead=(agentId:string)=>{
     change({...plan,coordinatorId:agentId});
-    say('已由 '+agents.get(agentId)+' 汇总最终结果');
+    say('已由 '+agents.get(agentId)+' 担任主 Agent');
   };
   const swap=(i:number,agentId:string)=>{
     const prior=assignments[i].agentId;
     const next=assignments.map((m,j)=>j===i?{...m,agentId}:m.agentId===agentId?{...m,agentId:prior}:m);
-    const coordinator=coordinatorId===prior?agentId:coordinatorId===agentId?prior:coordinatorId;
+    const coordinator=!agents.has(coordinatorId)&&coordinatorId===prior?agentId:coordinatorId;
     change({coordinatorId:coordinator,assignments:next});
     say(agents.get(agentId)+' 已接下「'+assignmentLabel(assignments[i].instruction)+'」');
   };
@@ -92,8 +93,8 @@ export function ParallelPlanEditor({agents,plan,change,busy}:{
       const i=Math.max(from,to),agentId=choices[i];
       if(!assignments[i]) {
         const instruction=suggestions.find(s=>!assignments.some(m=>m.instruction===s))||'';
-        change({coordinatorId:to<0?agentId:coordinatorId,assignments:[...assignments,{agentId,instruction}]});
-        say(agents.get(agentId)+(to<0?' 已加入并负责汇总':' 已加入，负责'+assignmentLabel(instruction)));
+        if(to<0)lead(agentId);
+        else {change({...plan,assignments:[...assignments,{agentId,instruction}]});say(agents.get(agentId)+' 已加入，负责'+assignmentLabel(instruction));}
       } else lead(agentId);
     } else if (assignments[to]) swap(to,choices[from]);
     else swap(from,choices[to]);
@@ -101,7 +102,7 @@ export function ParallelPlanEditor({agents,plan,change,busy}:{
   };
   const remove=(i:number)=>{
     const next=assignments.filter((_,j)=>i!==j);
-    change({assignments:next,coordinatorId:assignments[i].agentId===coordinatorId?next[0].agentId:coordinatorId});
+    change({assignments:next,coordinatorId});
     say('已移除 '+nodes[i].name);
     edit(undefined);
     focus(Math.min(i,next.length-1));
@@ -109,17 +110,25 @@ export function ParallelPlanEditor({agents,plan,change,busy}:{
   if(assignments.some(row=>!agents.has(row.agentId)))return <fieldset className="qd-parallel" disabled={busy}>
     <p role="status">{agents.size<2?'连接不足，请返回选择单人执行或重新连接 Agent。':'连接已变化，请为以下分工重新选择执行者。'}</p>
     {assignments.map((member,i)=>!agents.has(member.agentId)&&<div key={i} className="qf-editor-bar">
-      <span>{assignmentLabel(member.instruction)}{coordinatorId===member.agentId&&' · 负责汇总'}</span>
+      <span>{assignmentLabel(member.instruction)}{coordinatorId===member.agentId&&' · 兼任主 Agent'}</span>
       <select aria-label={'替换分工 '+(i+1)+' 的执行者'} value="" disabled={!free.length} onChange={e=>swap(i,e.target.value)}>
         <option disabled value="">待选择</option>
         {free.map(id=><option key={id} value={id}>{agents.get(id)}</option>)}
       </select>
-      {assignments.length>2&&<button type="button" className="qd-parallel-action" onClick={()=>remove(i)}>移除这份分工</button>}
+      {assignments.length>1&&<button type="button" className="qd-parallel-action" onClick={()=>remove(i)}>移除这份分工</button>}
     </div>)}
   </fieldset>;
   return <><fieldset className="qd-parallel qd-parallel-edit" disabled={busy} ref={root} aria-label="分工安排">
     <ParallelFlow nodes={nodes} busy={busy} selected={editing} onSelect={select} onDrop={drop}
-      title={'已选 '+assignments.length+' 位'} detail="自动汇总"/>
+      onMaster={()=>root.current?.querySelector<HTMLSelectElement>('.qd-master-choice select')?.focus()}
+      title={'已选 '+assignments.length+' 位'} detail="每份最多 3 轮"/>
+    <div className="qd-master-choice"><label className="qf-switch">
+      <Icon name="star" size={14}/>主 Agent · {agents.get(coordinatorId)||'请选择'}<Icon name="chevron-down" size={13}/>
+      <select aria-label="主 Agent" value={coordinatorId} onChange={e=>lead(e.target.value)}>
+        {!agents.has(coordinatorId)&&<option value={coordinatorId} disabled>请选择</option>}
+        {Array.from(agents,([id,name])=><option key={id} value={id}>{name}</option>)}
+      </select>
+    </label></div>
     <div className="qf-config">
       {row && editing!==undefined?<div className="qf-editor" key={editing}>
         <div className="qf-editor-bar">
@@ -129,10 +138,10 @@ export function ParallelPlanEditor({agents,plan,change,busy}:{
               {Array.from(agents,([id,name])=><option key={id} value={id} disabled={id!==row.agentId && assignments.some(m=>m.agentId===id)}>{name}</option>)}
             </select>
           </label>
-          {row.agentId===coordinatorId?<span className="qf-owner"><Icon name="star" size={14}/>负责汇总</span>:
-            <button className="qd-parallel-action" type="button" onClick={()=>lead(row.agentId)}>设为汇总人</button>}
+          {row.agentId===coordinatorId?<span className="qf-owner"><Icon name="star" size={14}/>兼任主 Agent</span>:
+            <button className="qd-parallel-action" type="button" onClick={()=>lead(row.agentId)}>设为主 Agent</button>}
           <span className="qf-spacer"/>
-          {assignments.length>2 && <button type="button" className="qd-parallel-action" aria-label={'移除分工 '+(editing+1)}
+          {assignments.length>1 && <button type="button" className="qd-parallel-action" aria-label={'移除分工 '+(editing+1)}
             onClick={()=>remove(editing)}>移除</button>}
           <button className="qd-parallel-action" type="button" aria-label="收起分工" onClick={()=>{edit(undefined);focus(editing);}}>
             <Icon name="check" size={16}/>完成</button>
@@ -142,7 +151,7 @@ export function ParallelPlanEditor({agents,plan,change,busy}:{
             const instruction=e.target.value;
             change({...plan,assignments:assignments.map((m,i)=>i===editing?{...m,instruction}:m)});
           }}/>
-      </div>:<div className="qf-advice"><span role="status" className="qf-speak">{announcement}</span><span>点头像改分工 · 拖到中心负责汇总</span>
+      </div>:<div className="qf-advice"><span role="status" className="qf-speak">{announcement}</span><span>点头像改分工 · 拖到中心设为主 Agent</span>
         {agents.size>MAX_PARTICIPANTS && assignments.length<MAX_PARTICIPANTS && <label className="qf-switch">更多 Agent<Icon name="plus" size={14}/>
           <select aria-label="添加其他 Agent" value="" onChange={e=>{
             change({...plan,assignments:[...assignments,{agentId:e.target.value,instruction:suggestions.find(s=>!assignments.some(m=>m.instruction===s))||''}]});
@@ -155,7 +164,7 @@ export function ParallelPlanEditor({agents,plan,change,busy}:{
   </fieldset>
     <details className="qd-parallel-context qf-routing-summary">
       <summary><Icon name="folder" size={14}/>项目记忆<Icon name="chevron-down" size={13}/></summary>
-      <p>成员共享本次需求、附件和项目记忆，在各自目录工作。额度不足时，已参与的成员可接手。{agents.get(coordinatorId)} 将自动核对冲突，整理成一份结果。</p>
+      <p>{agents.get(coordinatorId)} 负责理解原始要求、调度、评估和交付。各份分工只接收项目记忆和主 Agent 指令，每轮使用独立会话，最多执行三轮。</p>
     </details>
   </>;
 }

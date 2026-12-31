@@ -1,15 +1,14 @@
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {installNoteBridge} from './note-dispatch-fixture.mjs';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const base=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
 const output=process.env.QUANDECK_UI_OUTPUT || 'output/parallel-task';
 await mkdir(output,{recursive:true});
-const browser=await chromium.launch({channel:'chrome',headless:true});
 const button=(parent,name)=>parent.getByRole('button',{name,exact:true});
 
 async function check(agentCount) {
-  const page=await browser.newPage({viewport:{width:1360,height:870},locale:'zh-CN',reducedMotion:'reduce'});
+  await withIsolatedPage({viewport:{width:1360,height:870},locale:'zh-CN',reducedMotion:'reduce'},async page=>{
   const name='汇总参会人名单', projectName='筹备会议';
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
@@ -61,32 +60,20 @@ async function check(agentCount) {
       assert.equal(await transfer.count(),0);
       assert.equal(await drawer.locator('.qf-handoff').count(),0);
     } else {
-      // No click, plan confirmation, or manual handoff.
-      await page.waitForFunction(()=>window.noteDispatchCalls.length===2);
-      await drawer.locator('.qps-task-owner').filter({hasText:'Antigravity'}).first().waitFor();
+      const owner=await page.evaluate(()=>window.masterRuns[0]);
+      assert.equal(owner.agentId,'codex');
+      assert.equal(await page.evaluate(()=>window.nativeRuns.length),1);
       assert.equal(await transfer.count(),0);
-      assert.equal(await drawer.getByLabel('选择接手 Agent').count(),0);
-      await drawer.getByText(/Antigravity 已自动接手/).first().waitFor();
-      await drawer.screenshot({path:output+'/handoff.png'});
-      const [first,second]=await page.evaluate(()=>window.noteDispatchCalls);
-      assert.equal(first.connectionId,'isolated');
-      assert.equal(second.connectionId,'isolated-antigravity');
-      assert.equal(second.taskId,first.taskId);
-      assert(!second.sourceSessionId);
-      assert.match(second.prompt,/已核对 12 位参会人/);
-      await page.evaluate(()=>window.completePart(1,'最终确认 14 人。'));
-      await drawer.getByText(/最终确认 14 人/).first().waitFor();
-      assert.equal(await transfer.count(),0);
-      await drawer.screenshot({path:output+'/handoff-done.png'});
+      assert.equal(await drawer.locator('.qf-handoff').count(),0);
+      await drawer.screenshot({path:output+'/same-master.png'});
     }
     assert.deepEqual(errors,[]);
   } catch(error) {
     console.error((await page.locator('body').innerText()).slice(-750));
     await page.screenshot({path:output+'/handoff-error.png'});
     throw error;
-  } finally {await page.close();}
+  }
+  });
 }
-try {
-  await check(1);await check(2);
-  console.log('PASS one-agent direct start, reduced motion, automatic stopped Codex handoff, one visible replacement.');
-} finally {await browser.close();}
+await check(1);await check(2);
+console.log('PASS direct start, reduced motion and no implicit master replacement.');

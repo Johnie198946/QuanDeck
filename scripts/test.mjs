@@ -29,7 +29,7 @@ try {
     'requirement-consistency','conversation-constraints',
     'memory-consumption','dispatch-history','memory-workflow-regression','project-memory-governance','progress-project-memory',
     'schedule-project-memory',
-    'task-handoff','task-handoff-transfer','task-reply-history','runtime-data','agent-decisions','task-input-delivery','trip-continuity',
+    'task-handoff','task-handoff-transfer','task-reply-history','runtime-data','master-dispatch','master-lifecycle','parallel-task','automatic-routing','agent-decisions','task-input-delivery','trip-continuity',
     'trip-planning-flow','trip-pace','trip-catalog','trip-writeback','studio-flights','flight-choices','trip-bookings','trip-operations',
   ].map(name=>'tests/'+name+'.test.ts') : testsIn('tests', 'ts');
   run([require.resolve('typescript/bin/tsc'), '--target', 'ES2022', '--module', 'commonjs', '--moduleResolution', 'node',

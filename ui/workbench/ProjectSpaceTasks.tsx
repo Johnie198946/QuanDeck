@@ -482,19 +482,21 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
   const [picking,pick]=useState<MaterialView>();
   const prepare=!item&&canPrepareMaterials(snapshot,task);
   function editParallel(){
-    const lead=selectedAgent || executionAgent(snapshot,branch) || defaultId;
+    const lead=selectedAgent || defaultId || executionAgent(snapshot,branch);
     setSetupMessage('');
     setPlan(newParallelPlan(available,lead));
     requestAnimationFrame(()=>dialog.current?.querySelector<HTMLElement>('.qd-parallel-edit .qf-agent')?.focus({preventScroll:true}));
   }
   const team=!item && task.parallel;
+  const master=!item && task.routing?.master;
+  const planningMaster=master && !team && master.phase!=='delivery';
   const [moreTaskControls,setMoreTaskControls]=useState(false);
   const resultSession=team && team.merge && snapshot.sessions[team.merge.sessionId];
   const collecting=!!resultSession && ['pending','queued','running'].includes(resultSession.status) &&
     resultSession.dispatchPhase!=='unknown' && !resultSession.runtime?.disconnected;
   const teamResult=team && currentRelayReply(snapshot,task.id);
-  const pendingTeam=team && (!team.merge || collecting) && !task.manualClosure && !task.completion;
-  const mayPlan=(available.size>1 || !!plan) && !item && !team && !!runtime.runParallelTask &&
+  const pendingTeam=(planningMaster || team && (!team.merge || collecting)) && !task.manualClosure && !task.completion;
+  const mayPlan=(available.size>1 || !!plan) && !item && !team && !master && !!runtime.runParallelTask &&
     taskExecutionAction(snapshot,branch)?.kind==='start' && canPrepareTask(snapshot,task);
   const editPlan=mayPlan && plan;
   const requestPlan=()=>{
@@ -511,7 +513,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
     requestAnimationFrame(()=>dialog.current?.querySelector<HTMLButtonElement>('.qps-agent-trigger')?.focus());
   };
   const planning=planningTask(snapshot,task.id,item?.id), deadline=planning.end;
-  const handoff=!team && taskHandoffAction(snapshot,branch);
+  const handoff=!master && !team && taskHandoffAction(snapshot,branch);
   const returned=returnedRelayReply(snapshot,task.id,item?.id,row.session);
   const canTransfer=!returned && handoff && row.session && !['running','waiting_reply'].includes(row.session.status) && Array.from(available.keys()).some(id=>id!==row.session!.agentId);
   const predecessor=row.session?.runtime?.predecessorSessionId;
@@ -661,7 +663,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
       {(!team || moreTaskControls) && <div className="qps-task-facts">
         {!team && <TaskStatus branch={branch}/>}
         <div className="qd-header-controls" role="group" aria-label="执行与排期">
-          {!team && <TaskAgentPicker key={branch.key} available={available} snapshot={snapshot} branch={branch} value={selectedAgent}
+          {!master && !team && <TaskAgentPicker key={branch.key} available={available} snapshot={snapshot} branch={branch} value={selectedAgent}
             busy={executing||edits.blocked} select={next=>{setAgentChoice(next);setSetupMessage('');if(next && readOnlyReply)showProgress();}}
             edit={mayPlan?requestPlan:undefined}/>}
           <button type="button" aria-label={'编辑排期：'+branch.title} onClick={()=>setEditingPlan(true)}>
@@ -755,7 +757,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
         : teamContext && submit}
       {active===3 && management}
       {active===0 && finalEvent && renderActivity([finalEvent],'result')}
-      {active===0 && team && <ParallelTaskPanel snapshot={snapshot} task={task} initialMemberId={initialMemberId}
+      {active===0 && (team||master) && <ParallelTaskPanel snapshot={snapshot} task={task} initialMemberId={initialMemberId}
         history={finalEvent && events.length>1 ? renderActivity(events.filter(event=>event!==finalEvent),'history') : undefined}
         related={(pendingTeam || finalEvent) && recordActions} renderReply={text=><ActivityReplyBody text={text}/>}/>}
       {active===0 && !pendingTeam && !finalEvent && renderActivity(events)}

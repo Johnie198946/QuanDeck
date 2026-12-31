@@ -172,8 +172,7 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
     const guidePhotos = input.kind === 'guide-photos';
     const selection = input.kind === 'note-question' && input.noteThread?.selectionSession;
     const organizing = input.kind === 'subproject-plan';
-    const taskDecision = input.kind === 'task-decision' && input.agentRelay === true;
-    const relay = input.agentRelay === true && (selection || isChat || taskDecision || flightLookup);
+    const relay = input.agentRelay === true && (selection || isChat || flightLookup);
     const agentSearch = !relay && (flightLookup || guidePhotos || (selection && input.noteAgentWeb === true));
     let webLookupCompleted = false;
     const plainAnswer = isChat || input.kind === 'note-question' || flightLookup;
@@ -225,7 +224,7 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
     if (!['codex','claude','dsh'].includes(original.tool) && !(relay && original.tool==='antigravity') && !nativeChat) throw preflight('SYSTEM_ADAPTER_UNSUPPORTED', '该首项 Agent 尚无已验证的只读系统分析适配，原文已保留');
     // A real project ledger can exceed 64 KB before adding the JSON output contract.
     // Preserve the complete authorized input; the source Agent owns its context limit.
-    if (!input.requestId || !input.projectId || (!taskDecision && !quickStructured && !plainAnswer && !isVisualReview && !['classify','summary','title','connectivity','integration'].includes(input.kind)) || typeof input.prompt !== 'string' || !input.prompt.trim() || (!plainAnswer && (!input.outputSchema || typeof input.outputSchema !== 'object'))) throw preflight('SYSTEM_REQUEST_INVALID', '系统请求范围、正文或输出契约无效');
+    if (!input.requestId || !input.projectId || (!quickStructured && !plainAnswer && !isVisualReview && !['classify','summary','title','connectivity','integration'].includes(input.kind)) || typeof input.prompt !== 'string' || !input.prompt.trim() || (!plainAnswer && (!input.outputSchema || typeof input.outputSchema !== 'object'))) throw preflight('SYSTEM_REQUEST_INVALID', '系统请求范围、正文或输出契约无效');
     if (!Number.isSafeInteger(input.timeoutMs) || input.timeoutMs < 1000 || input.timeoutMs > 120000) throw error('SYSTEM_REQUEST_INVALID', '系统超时无效');
     const thread = input.kind === 'note-question' && input.noteThread?.noteId ? input.noteThread : null;
     // Travel source checks use separate threads but belong to the same user
@@ -240,7 +239,7 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
     const chatKey = isChat ? projectChatKey(input) : selectedKey;
     // Resolve only on the trusted desktop side, after request validation.
     // Background jobs, probes and one-off travel lookups keep isolated scratch space.
-    const destination = relay && !taskDecision && !dialogue && getConversationDirectory && memory !== 'temporary' &&
+    const destination = relay && !dialogue && getConversationDirectory && memory !== 'temporary' &&
       (!standalone || parallelSelection || input.workspaceChat || input.noteThread?.scopedWriting === true)
       ? await getConversationDirectory(input) : undefined;
     const output = typeof destination==='string' ? destination : destination?.directory;
@@ -604,7 +603,7 @@ export function createSystemAssistant({ getConversationDirectory, markdownContex
         sourceSessionId=session.id;
         const prompt=await preparePrompt();
         beginTurn();
-        const text=taskDecision ? prompt+'\n请只返回符合下列结构的 JSON。\n'+JSON.stringify(input.outputSchema) : prompt;
+        const text=prompt;
         const result=await rpc.call('session/prompt',{sessionId:sourceSessionId,prompt:[{type:'text',text}]},0);
         completedModel=true;
         if(result?.stopReason!=='end_turn')throw error('SYSTEM_PROVIDER_FAILED',acpAgent(connection.tool).label+' 未完成本次回复。');

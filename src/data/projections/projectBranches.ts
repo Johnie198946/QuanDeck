@@ -78,6 +78,13 @@ export function buildProjectBranches(snapshot:Snapshot,runs:Readonly<Record<stri
     const session=row.session,phase=session?.status;
     const source=session && sessionProgress(session);
     if(!item&&task.manualClosure)return {...base,status:closureLabel(task.manualClosure),tone:'done',started:true};
+    const master=task.routing?.master;
+    if(!item && master && !master.delivered && !task.completion && state!=='done' && state!=='cancelled'){
+      if(master.issue)return {...base,status:master.stopped?'已停止':'主会话待核对',tone:'interrupted',started:true,detail:master.issue};
+      if(master.phase==='planning' && !session?.runtime?.request && session?.dispatchPhase==='acknowledged' &&
+        !session.failure && !session.runtime?.disconnected)
+        return {...base,status:'理解任务与拆分',tone:'neutral',started:true};
+    }
     if (!item && task.parallel && !task.parallel.merge && !task.completion && state!=='done' && state!=='cancelled') {
       const view=parallelView(snapshot,task);
       if (view) return {...base,status:view.label,started:true,

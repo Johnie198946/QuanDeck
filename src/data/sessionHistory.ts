@@ -30,7 +30,7 @@ export function rootExecution(snapshot:Snapshot, task:Task) {
   let current:Session|undefined;
   for (const id of task.sessionIds) {
     const session=snapshot.sessions[id];
-    if (!isTaskExecution(snapshot,session,task.id)) continue;
+    if (!isTaskExecution(snapshot,session,task.id) || session.runtime?.retiredOnReopen) continue;
     if (task.parallel && task.parallel.merge?.sessionId!==id) continue;
     if (!current || (session.startedAt||session.lastActivity)>=(current.startedAt||current.lastActivity)) current=session;
   }

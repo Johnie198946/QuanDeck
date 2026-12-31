@@ -5,7 +5,9 @@ import {dispatchRouted} from './routedDispatch';
 import {deliveryCheck,taskReplyGuide,type AgentPin,type DispatchMode,type TaskRouting} from './taskRouting';
 import {handoffProfile,sameDirectory,verifyTarget} from './taskAgentPool';
 import {ParallelRunner} from './parallelRunner';
-import {dispatchParallel, makeRelaySession} from './parallelDispatch';
+import {makeRelaySession,startMaster,type Dependencies} from './parallelDispatch';
+import {haltMaster} from './parallelLifecycle';
+import {advanceMaster,runParallelCommand,collectMasterTurn} from './masterExecution';
 import {parallelScope,parallelView,type ParallelCommand} from './parallelTask';
 import {projectOverlap,projectOverlapHint} from './parallelCoordination';
 import {connectRelayHistory,handoffFailure,relayHandoff} from './relayHandoff';
@@ -289,8 +291,9 @@ class RuntimeSource {
     this.coordination=new ParallelRunner({base,driver,
       busy:key=>this.parallelSubmissions.has(key),
       paused:id=>!driver.relayTasks || this.goalDisposed || this.removingProjects.has(id) || !!this.recovering,
-      dispatch:(projectId,taskId,command,pin)=>this.reserveTask(projectId,taskId,JSON.stringify(command),
-        ()=>this.startParallel(projectId,taskId,command,undefined,pin)),
+      advance:(projectId,taskId)=>this.reserveTask(projectId,taskId,'master-step',
+        ()=>advanceMaster(projectId,taskId,this.parallelDeps(projectId,taskId))),
+      dispatch:(projectId,taskId,command)=>this.runParallelTask(projectId,taskId,command),
       transfer:(sessionId,agentId,pin)=>this.transferSession(sessionId,agentId,undefined,pin),
       onError:message=>driver.onReviewError?.(message),
     });
@@ -784,13 +787,16 @@ class RuntimeSource {
       this.coordination.queue(projectId,taskId);
     }
   }
-  private startParallel(projectId:string,taskId:string,command:ParallelCommand,routing?:TaskRouting,target?:AgentPin & {manual?:boolean}) {
-    return dispatchParallel(projectId,taskId,command,{
-      base:this.base,driver:this.driver,routing,target,removing:()=>this.goalDisposed || this.removingProjects.has(projectId),
+  private parallelDeps(projectId:string,taskId:string):Dependencies {
+    return {
+      base:this.base,driver:this.driver,removing:()=>this.goalDisposed || this.removingProjects.has(projectId),
       materials:(project,connection)=>this.relayMaterials(project,taskId,connection),
       launch:(project,session,note)=>this.launchRelay(project,session,note),
-      archive:sessionId=>this.controlSession(sessionId,'archive'),
-    });
+      stopNode:(sessionId,action)=>this.controlSession(sessionId,action),
+    };
+  }
+  private startParallel(projectId:string,taskId:string,command:ParallelCommand) {
+    return runParallelCommand(projectId,taskId,command,this.parallelDeps(projectId,taskId));
   }
   async runParallelTask(projectId:string,taskId:string,command:ParallelCommand) {
     const copy=structuredClone(command);
@@ -805,7 +811,7 @@ class RuntimeSource {
       base:this.base,driver:this.driver,projectId,taskId,agentId,mode,reference,
       closed:()=>this.goalDisposed || this.removingProjects.has(projectId),
       single:(project,id,routing)=>this.submitRelay(project,taskId,id,undefined,undefined,undefined,undefined,routing),
-      parallel:(command,routing)=>this.startParallel(projectId,taskId,command,routing),
+      master:(id,routing,scope)=>startMaster(projectId,taskId,id,scope,this.parallelDeps(projectId,taskId),{routing}),
     }));
   }
   private handoffTransfers = new Map<string, Promise<CreateTaskFromHandoffResult>>();
@@ -922,6 +928,8 @@ class RuntimeSource {
     const latest = Object.values(snapshot.sessions).reverse().find(session =>
       session.agentId === agentId && isTaskExecution(snapshot,session,taskId,itemId) &&
       taskSessionMemory(snapshot,taskId,itemId,session)!=='retired');
+    if (!itemId && snapshot.tasks[taskId]?.routing?.master && !continuation)
+      return {ok:false,message:'任务已有主会话，请从当前任务继续。'};
     if (parallel && (!continuation || !latest || parallel.merge?.sessionId!==latest.id || latest.dispatchPhase!=='acknowledged'))
       return {ok:false,message:'任务已有并行分工，请在任务详情中查看。'};
     const previous = handoff ? undefined : retryOf && snapshot.sessions[retryOf] || latest;
@@ -1060,8 +1068,9 @@ class RuntimeSource {
     const {id:sessionId,agentId,title}=session;
     const {projectId,taskId,workItemId,dispatchId,connection,context,parallelGroupId}=session.runtime!;
     try {
+      const master=parallelGroupId && !workItemId && (await this.base.getProjectSnapshot(projectId))?.tasks[taskId]?.routing?.master;
       const receipt = await this.driver.run({relay:true,dispatchId,projectId,taskId,workItemId,agentId,connectionId:connection.connectionId,
-        prompt:context.prompt,title,purpose:'execution',...(parallelGroupId && {parallelGroupId}),...(noteSourceTask && {noteSourceTask:true})});
+        ...(master && master.sessionId===sessionId && {masterTurn:master.turn}),prompt:context.prompt,title,purpose:'execution',...(parallelGroupId && {parallelGroupId}),...(noteSourceTask && {noteSourceTask:true})});
       await this.accept(sessionId,receipt);
       return {ok:true,sessionId,dispatchReceipt:'accepted' as const,message:'Agent 已受理'};
     } catch (error) {
@@ -1842,6 +1851,12 @@ class RuntimeSource {
       // File verification yields. Polling/reconciliation can commit newer source
       // events while the stream is reading bytes, so fence again in this transaction.
       if(!s?.runtime||s.runtime.runId!==event.runId||s.source?.sessionId!==event.sessionId||event.sequence<=s.runtime.sequence||s.runtime.eventIds.includes(event.id)||iso(s.lastActivity)&&Date.parse(event.at)<Date.parse(s.lastActivity))return;
+      const master=d.tasks[s.runtime.taskId]?.routing?.master;
+      if(s.runtime.nodeReleased || s.runtime.retiredOnReopen && s.runtime.parallelGroupId ||
+        master?.sessionId===s.id && event.masterTurn && event.masterTurn!==master.turn)return;
+      // Once the provider confirmed a node turn, only its stop receipt may affect it.
+      if((s.runtime.nodeFinished || s.runtime.nodeStopReason==='empty') && (!['done','cancelled','paused'].includes(event.status??'') ||
+          event.reply || event.message || event.request || event.turnCompleted || event.submission!==undefined))return;
       let rt = s.runtime!;appliedEvent=true;
       if(relay)preservePublicRelayReply(s);
       const priorPartial = !relay && (rt.submissionIssue?.code === 'PARTIAL_DELIVERY' || partialDeliveryRound(s));
@@ -1907,9 +1922,21 @@ class RuntimeSource {
           (event.status === 'running' || event.request || event.message?.role === 'user' || event.reply && event.reply.id !== rt.submissionIssue?.messageId))
         delete rt.submissionIssue;
       if (event.message?.role === 'user' || event.message?.role === 'system' || event.status === 'failed' || event.status === 'cancelled') rt.finalReplyId = null;
-      const reply = event.reply ?? (relay && event.message && (!event.message.role || event.message.role==='assistant') &&
+      let reply = event.reply ?? (relay && event.message && (!event.message.role || event.message.role==='assistant') &&
         (!event.targetSessionId || event.targetSessionId===event.sessionId) ? event.message : undefined);
-      if (reply && !s.rounds.some(round => round.id === reply.id)) {
+      const privateTurn=relay && collectMasterTurn(d.tasks[rt.taskId],s,event,reply);
+      if(master?.sessionId===s.id && master.phase==='delivery' && !master.delivered && !master.halted){
+        if(reply && (!event.targetSessionId || event.targetSessionId===event.sessionId))
+          master.answer={id:reply.id,at:event.at,text:reply.text};
+        reply=undefined;
+        if(event.turnCompleted && !event.error && !event.request && master.answer?.text.trim()){
+          reply=master.answer;
+          master.delivered=reply.id;
+          delete master.answer;
+        }else if(event.error || event.status==='failed' || event.status==='cancelled')delete master.answer;
+      }
+      if (!privateTurn && reply && (!rt.parallelGroupId || !event.targetSessionId || event.targetSessionId===event.sessionId) &&
+          !s.rounds.some(round => round.id === reply.id)) {
         const noteTask = rt.purpose==='execution' && !rt.workItemId && d.tasks[rt.taskId]?.inputs?.some(i=>i.noteSource && (rt.taskInputIds?.includes(i.id) || rt.controlDeliveries?.['input:'+i.id]?.status==='sent'));
         const parsed = noteTask && (relay || rt.directReply) ? readAgentTravelReply(reply.text) : undefined;
         const content = parsed?.travelCards?.length ? parsed : {reply:reply.text};
@@ -1918,7 +1945,12 @@ class RuntimeSource {
           (rt.relayCheckpointIds??=[]).push(reply.id);
         if (event.status !== 'failed' && event.status !== 'cancelled') rt.finalReplyId = reply.id;
       }
-      if (relay && !reply && event.submission !== undefined) {
+      if(rt.node && event.turnCompleted && !event.request && !event.error &&
+          (!event.targetSessionId || event.targetSessionId===event.sessionId)){
+        if(rt.finalReplyId && s.rounds.at(-1)?.reply.trim())rt.nodeFinished=rt.finalReplyId;
+        else rt.nodeStopReason='empty';
+      }
+      if (relay && !privateTurn && !reply && event.submission !== undefined) {
         s.rounds.push({id:event.id,at:event.at,reply:JSON.stringify(event.submission)});
       }
       if (event.request) {
@@ -2377,7 +2409,7 @@ class RuntimeSource {
         saveReceipt(notSent ? 'failed' : 'unknown',message(error));
         throw error;
       }
-      if(action==='cancel'||action==='archive')await this.flushEvents(runId);
+      if(action==='cancel'||action==='archive'||action==='stop'&&rt.parallelGroupId)await this.flushEvents(runId);
       saveReceipt('sent');
       return {ok:true,message:action==='reply' ? 'Agent 已收到这条消息' : '已收到 Agent 回执'};
     } catch (error) {
@@ -2387,6 +2419,18 @@ class RuntimeSource {
   private async controlSessionLocked(sessionId: string, action: RuntimeAction, payload?: Record<string, unknown>, options?:{automaticPartial?:true;repairTarget?:ResultReplyTarget}): Promise<CommandResult> {
     const located = await this.locateSession(sessionId), s = located?.session, rt = s?.runtime;
     if (!located || !s || !rt?.runId) return { ok: false, message: '这条会话还没有可操作的源端执行标识' };
+    if(payload?.origin==='master-turn')return {ok:false,message:'调度指令由主会话内部发送。'};
+    const master=located.snapshot.tasks[rt.taskId]?.routing?.master;
+    if(rt.nodeReleased)return {ok:false,message:'分工会话已释放，只能查看回执。'};
+    if(master?.sessionId===sessionId && !master.delivered && ['stop','cancel','archive'].includes(action)){
+      return this.reserveTask(rt.projectId,rt.taskId,'stop-all:'+master.groupId,
+        ()=>haltMaster(located.snapshot,s,this.parallelDeps(rt.projectId,rt.taskId),()=>this.controlRelay(located.snapshot,s,action,payload)));
+    }
+    if(master?.halted && !['stop','cancel','archive'].includes(action))return {ok:false,message:'本次调度已停止。'};
+    if(master && master.groupId===rt.parallelGroupId && (action==='reply'||action==='resume') &&
+       (rt.node || master.phase!=='delivery') && !(action==='reply' && payload?.requestId &&
+       (rt.request?.id===payload.requestId || rt.requests?.[String(payload.requestId)])))
+      return {ok:false,message:'本轮由主 Agent 调度，请在任务中核对进度。'};
     if (rt.parallelGroupId && rt.workItemId && (action==='reply'||action==='resume')) {
       const group=located.snapshot.tasks[rt.taskId]?.parallel;
       if (!group || group.merge || !group.members.some(m=>m.sessionId===sessionId && (m.revision?.itemId??m.id)===rt.workItemId) ||
@@ -2811,6 +2855,8 @@ class RuntimeSource {
       return {ok:false,message:'请先核对原任务，处理尚未答复的请求。'};
     if (rt.parallelGroupId) {
       const task=located.snapshot.tasks[rt.taskId];
+      if(task?.routing?.master)
+        return {ok:false,message:'主会话在本任务内保持不变，分工由主 Agent 统一调度。'};
       const view=task && parallelView(located.snapshot,task);
       const active=view?.group.merge ? view.merge : view?.rows.find(row=>row.session?.id===sessionId)?.session;
       if (!active || active.id!==sessionId || !['paused','cancelled','failed'].includes(session.status))
@@ -2931,10 +2977,10 @@ class RuntimeSource {
       const change=rt.parallelGroupId ? {kind:'handoff' as const,groupId:rt.parallelGroupId,sessionId,targetAgentId} : undefined;
       const result = automatic
         ? await this.reserveTask(rt.projectId,taskId,JSON.stringify(['transfer',sessionId,targetAgentId]),()=>
-          change ? this.startParallel(rt.projectId,taskId,change,undefined,automatic)
+          change ? this.startParallel(rt.projectId,taskId,change)
           : this.submitRelay(latest.snapshot,taskId,targetAgentId,undefined,current.id,undefined,{fromSessionId:current.id,brief},undefined,automatic))
         : change ? await this.reserveTask(rt.projectId,taskId,JSON.stringify(change),()=>
-          this.startParallel(rt.projectId,taskId,change,undefined,pin && {...pin,manual:true}))
+          this.startParallel(rt.projectId,taskId,change))
         : await this.submit(latest.snapshot, taskId, targetAgentId, currentRt.workItemId, currentRt.planId ? { planId: currentRt.planId, scope: currentRt.scope ?? 'root' } : undefined, current.id, currentRt.reviewSubmissionId, { fromSessionId: current.id, brief, pendingSubmissionId, pin });
       if (result.ok && result.sessionId && record && this.driver.resolveIncident) {
         const successor = await this.locateSession(result.sessionId), successorRunId = successor?.session.runtime?.runId;
@@ -2982,6 +3028,8 @@ class RuntimeSource {
     if (this.handoffs.has(sessionId)) return { ok: false, message: '正在交接这次执行，请勿重复重试' };
     if (rt.handedOffTo && located.snapshot.sessions[rt.handedOffTo]?.dispatchPhase !== 'rejected') return { ok: false, message: '任务已有接手执行，请核对新的会话，避免重复执行' };
     if (!canRetryDispatch(s)) return { ok: false, message: '请先核对原执行；只有明确未受理，或已经确认停止的失败/取消执行可重试' };
+    if(rt.parallelGroupId && !rt.workItemId && located.snapshot.tasks[rt.taskId]?.routing?.master)
+      return {ok:false,message:'请在原主会话继续，不重复创建执行。'};
     if (rt.parallelGroupId) return this.runParallelTask(rt.projectId,rt.taskId,{kind:'retry',groupId:rt.parallelGroupId,sessionId});
     if (rt.planId && rt.initialDirectionMessage && s.dispatchPhase === 'rejected') {
       const draft = rejectedDirectionDraft(s);
@@ -3074,6 +3122,11 @@ class RuntimeSource {
     for (const snapshot of projects) for (const session of Object.values(snapshot.sessions)) {
       const rt = session.runtime;
       if (!rt) continue;
+      if(rt.nodeReleased){
+        if(rt.runId && rt.parallelGroupId && rt.workItemId && runs.some(run=>run.runId===rt.runId && run.prompt))
+          await this.driver.releaseNode?.({projectId:rt.projectId,taskId:rt.taskId,groupId:rt.parallelGroupId,memberId:rt.workItemId,runId:rt.runId,dispatchId:rt.dispatchId});
+        continue;
+      }
       const admission=runs.find(record=>ownedAdmissionRecord(session,record));
       const correction = this.driver.relayTasks && rt.purpose === 'execution' ? undefined : rt.referenceRepair;
       if (correction && ['sending','unknown'].includes(correction.state) && !this.controls.has(session.id)) {

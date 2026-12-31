@@ -1,3 +1,4 @@
+import {masterRecord} from './projections/masterRecord';
 import {projectConversations,selectConversations,projectDeliverables,selectDeliverables,type ConversationFocus} from './projections/conversationMemory';
 import {dispatchHistory} from './projections/dispatchHistory';
 import { visibleWork } from './projections/visibleWork';
@@ -434,6 +435,10 @@ export function buildProjectRelayMemory(
       taskId: row.taskId,
       title: row.title,
       originalTitle: root?.originalTitle,
+      ...(root?.routing?.master && {coordination:masterRecord(snapshot,root)}),
+      ...(root?.pastCoordination?.length && {pastCoordination:root.pastCoordination.map(old=>({
+        closedAt:old.closedAt,record:masterRecord(snapshot,{...root,...old,manualClosure:{at:old.closedAt}}),
+      }))}),
       ...(root?.originalTitle&&root.brief&&{requestTitle:taskRequestTitle(root)}),
       ...(held.has(row.key)&&{reviewRequired:true}),
       ...(root?.splitApproval?.outlineId&&{outlineId:root.splitApproval.outlineId}),
@@ -765,6 +770,7 @@ export function buildProjectRelayMemory(
       return {
         key: row.key,
         state, subprojectId:fact.subproject?.id, specRevision:row.specRevision,
+        ...(row.key===row.taskId && snapshot.tasks[row.taskId]?.routing?.master && {coordination:masterRecord(snapshot,snapshot.tasks[row.taskId])?.board}),
         ...(fact.latest && {progressRef:fact.latest.id}),
         ...(fact.reply && {replyRef:fact.reply.roundId}),
         ...(fact.nextStep && {nextStep:fact.nextStep}),
@@ -894,7 +900,7 @@ export function agentProjectRecords({ledger,blackboard}:ReturnType<typeof buildP
     // The automatic review hint is not a request for a written audit. It
     // stays on the saved spec, while real acceptance criteria travel intact.
     const criteria=focus?.key===row.key ? (row.criteria??[]).filter(c=>!isDefaultAcceptanceCriterion(c)) : row.criteria;
-    const {requestTitle,...current}=row;
+    const {requestTitle,coordination:_private,pastCoordination:_history,...current}=row;
     return {...current,criteria,originalTitle:requestTitle??row.originalTitle,...(sent && {originalTitle:undefined,background:undefined,approach:undefined,
       ...(sent.delivery&&{delivery:undefined}),
       ...(sent.criteria.length && JSON.stringify(sent.criteria)===JSON.stringify(criteria) && {criteria:undefined})}),
@@ -955,7 +961,7 @@ export function agentProjectRecords({ledger,blackboard}:ReturnType<typeof buildP
     blackboard:{...blackboard,confirmedDecisions:current,
       openDecisions:blackboard.openDecisions.filter(id=>sharedIds.has(id)),
       chosenOptions:blackboard.chosenOptions?.filter(item=>sharedIds.has(item.id)),
-      tasks:blackboard.tasks.filter(row=>!withheld.has(row.key)&&(!focus||active.has(row.key))).map(row=>relevant.has(row.key)? row :
+      tasks:blackboard.tasks.filter(row=>!withheld.has(row.key)&&(!focus||active.has(row.key))).map(({coordination:_private,...row})=>relevant.has(row.key)? row :
         {...row,question:undefined,progress:undefined,progressRef:undefined,nextStep:undefined,replyRef:undefined,intakeAnalysis:undefined})},
   };
 }

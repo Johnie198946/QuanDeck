@@ -4,6 +4,7 @@ import { sessionView } from '../derive';
 import { executionProgress, sessionProgress } from '../executionProgress';
 import { latestAttempt } from '../orchestration';
 import { redactRuntimeText, taskCheckpointDetails, taskProgressDetail } from '../runtimePresentation';
+import {verdictLabels} from '../semanticRouting';
 import type {parallelView} from '../parallelTask';
 import type { Session, Snapshot } from '../types';
 import type { DesktopHost } from '../../integration/desktop';
@@ -112,10 +113,10 @@ export function parallelMilestones(snapshot:Snapshot,view:NonNullable<ReturnType
     const name=rows.some((row,i)=>i!==index&&row.name===agent) ? agent+' · 分工 '+(index+1) : agent;
     const rt=session?.runtime;
     if(!session || !rt || session.dispatchPhase!=='acknowledged')continue;
-    if(member.revision && group.review && rt.acceptedAt)entries.push({
+    if(member.revision?.source && (group.review || group.reviews) && rt.acceptedAt)entries.push({
       key:member.id+'-revision',kind:'step',at:rt.acceptedAt,label:name+' 已收到补做要求',detail:member.revision.instruction,
     });
-    if(member.initialAgentId && member.initialAgentId!==member.agentId && rt.acceptedAt && !member.revision){
+    if(member.initialAgentId && member.initialAgentId!==member.agentId && rt.acceptedAt && !member.revision?.source){
       entries.push({key:member.id+'-transfer',kind:'transfer',at:rt.acceptedAt,
         label:name+' 已接手 '+nameOf(member.initialAgentId)+' 的分工',detail:member.instruction});
     }
@@ -131,8 +132,12 @@ export function parallelMilestones(snapshot:Snapshot,view:NonNullable<ReturnType
     }
     if(round)entries.push({key:member.id+'-reply',kind:'reply',at:round.at,label:name+' 已回复',detail:member.instruction});
   }
-  if(merge?.dispatchPhase==='acknowledged' && merge.runtime?.acceptedAt){
-    entries.push({key:group.id+'-merge',kind:'merge',at:merge.runtime.acceptedAt,
+  for(const review of group.reviews??[])for(const assessment of review.assessments){
+    entries.push({key:review.turn+assessment.source.memberId,kind:'step',at:review.receipt.finishedAt,
+      label:nameOf(assessment.agentId)+' 第 '+assessment.round+' 轮 · '+verdictLabels[assessment.verdict],detail:assessment.reason});
+  }
+  if(group.merge && merge?.dispatchPhase==='acknowledged' && merge.runtime?.acceptedAt){
+    entries.push({key:group.id+'-merge',kind:'merge',at:group.merge.at,
       label:nameOf(group.coordinatorId)+' 已收到汇总任务'});
   }
   if(entries.length)entries.push({key:group.id+'-split',kind:'split',at:group.createdAt,label:'已安排 '+rows.length+' 份分工'});

@@ -188,7 +188,7 @@ async function run(){
     delete note.projectCriteriaCards![key];
 
     // A reply alone cannot satisfy checks written outside the creation brief.
-    const start=await api.dispatchProjectTask(projectId,taskId,'codex');
+    const start=await api.dispatchProjectTask(projectId,taskId,'codex',undefined,false,undefined,'single');
     assert(start.ok,start.message);
     driver.reply(0,'已回复');
     driver.emit('run-1',{status:'paused',stoppedConfirmed:true,reviewWaitInterrupted:true});

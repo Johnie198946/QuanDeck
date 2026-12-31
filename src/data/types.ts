@@ -131,6 +131,8 @@ export interface Task {
   /** A single task can have several scoped execution sessions and one parent reply. */
   parallel?:import('./parallelTask').ParallelTask;
   routing?:import('./taskRouting').TaskRouting;
+  /** Sealed by a business closeout and retained only as read-only evidence on reopen. */
+  pastCoordination?:{closedAt:string;routing:import('./taskRouting').TaskRouting;parallel?:import('./parallelTask').ParallelTask}[];
   /** Optional grouping inside the same project and ledger. */
   subprojectId?:string;
   breakdownKey?:string;

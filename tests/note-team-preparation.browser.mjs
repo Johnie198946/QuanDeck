@@ -70,7 +70,8 @@ async function prepare(mode){
       assert(!planning[0].prompt.includes(other));
       assert.equal(new Set(runs.map(c=>c.taskId)).size,1);
       assert.equal(new Set(runs.map(c=>c.agentId)).size,3);
-      assert.ok(runs.every(c=>c.parallelGroupId&&c.prompt.includes(chosen)&&!c.prompt.includes(other)));
+      assert.ok(planning[0].prompt.includes(chosen));
+      assert.ok(runs.every(c=>c.parallelGroupId&&!c.prompt.includes(chosen)&&!c.prompt.includes(other)));
       assert.deepEqual(errors,[]);
       console.log('PASS one-click prepared task');
       return;
@@ -221,7 +222,11 @@ async function prepare(mode){
     await page.waitForFunction(()=>window.noteDispatchCalls.length===2);
     const sent=await calls();
     assert.equal(sent[0].taskId===sent[1].taskId,mode==='parallel');
-    assert.ok(sent.every(c=>c.prompt.includes(goal)&&c.prompt.includes(chosen)&&!c.prompt.includes(other)));
+    if(mode==='parallel'){
+      const [master]=await page.evaluate(()=>window.masterRuns);
+      assert(master.prompt.includes(goal)&&master.prompt.includes(chosen)&&!master.prompt.includes(other));
+      assert(sent.every(c=>!c.prompt.includes(chosen)&&!c.prompt.includes(other)));
+    }else assert.ok(sent.every(c=>c.prompt.includes(goal)&&c.prompt.includes(chosen)&&!c.prompt.includes(other)));
     if(mode==='separate'){
       assert.deepEqual(sent.map(c=>c.agentId).sort(),['codex','hermes']);
       assert.ok(sent.find(c=>c.agentId==='codex').prompt.includes('核对座位'));

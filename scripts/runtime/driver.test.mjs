@@ -596,3 +596,50 @@ test('Codex browser choice reaches the initial turn and a reply without changing
     await rm(folder, {recursive: true, force: true});
   }
 });
+
+test('one master uses turns on the admitted thread, including after restart; node transcripts are discarded',async t=>{
+  const directory=await mkdtemp(path.join(os.tmpdir(),'qd-master-'));
+  const previews=[];
+  const registered={...connection,tool:'codex',projectPath:directory};
+  const settings={getConnection:()=>registered,onReplyPreview:event=>previews.push(event)};
+  let driver=make(settings);
+  t.after(async()=>{await driver.close();await rm(directory,{recursive:true,force:true});});
+  const groupId='team-'+'f'.repeat(36);
+  const task={...input,relay:true,purpose:'execution',agentId:'codex',parallelGroupId:groupId};
+  const initial={...task,masterTurn:'a'.repeat(36)};
+  const master=await driver.run(initial);
+  await wait(()=>driver.read(master.runId).events.some(e=>e.turnCompleted));
+  const original={origin:'master-turn',projectId:task.projectId,taskId:task.taskId,groupId,
+    sourceSessionId:master.sessionId,previousTurn:initial.masterTurn,turn:'b'.repeat(36),prompt:'stream-public-reply'};
+  for(const key of ['projectId','taskId','sourceSessionId','groupId','previousTurn','turn'])
+    await assert.rejects(driver.control(master.runId,'reply',{...original,[key]:'wrong'}),/主会话/);
+  const node={...task,workItemId:'part-'+'e'.repeat(36),dispatchId:'initial-node',prompt:'private one-time node material'};
+  const worker=await driver.run(node);
+  assert.notEqual(worker.sessionId,master.sessionId);
+  assert.notEqual(worker.taskWorkspace.directory,master.taskWorkspace.directory);
+  await wait(()=>driver.read(worker.runId).events.some(e=>e.turnCompleted));
+  const ref={runId:worker.runId,dispatchId:node.dispatchId,memberId:node.workItemId,groupId,projectId:task.projectId,taskId:task.taskId};
+  await assert.rejects(driver.releaseNode(ref),/停止回执/);
+  await driver.control(worker.runId,'archive');
+  await assert.rejects(driver.releaseNode({...ref,memberId:'wrong'}),/停止回执/);
+  await driver.releaseNode(ref);
+  await driver.releaseNode(ref);
+  assert.deepEqual(driver.read(worker.runId).events,[]);
+  assert.doesNotMatch(JSON.stringify(driver.read(worker.runId)),/private one-time node material/);
+  assert.deepEqual((await driver.inspectParallelOutputs(ref)).names,[]);
+  await assert.rejects(driver.control(worker.runId,'resume'),/分工/);
+  await assert.rejects(driver.control(worker.runId,'reply',original),/分工/);
+  await driver.control(master.runId,'reply',original);
+  await wait(()=>driver.read(master.runId).events.filter(e=>e.turnCompleted).length===2);
+  await assert.rejects(driver.control(master.runId,'reply',original),/主会话/);
+  assert.deepEqual(previews,[]);
+  await driver.close();
+  driver=make({...settings,initialRuns:driver.listRuns()});
+  await assert.rejects(driver.run(node),/分工/);
+  await assert.rejects(driver.control(worker.runId,'resume'),/分工/);
+  await driver.control(master.runId,'reply',{...original,previousTurn:original.turn,turn:'c'.repeat(36),delivery:true});
+  await wait(()=>driver.read(master.runId).events.filter(e=>e.turnCompleted).length===3);
+  assert.equal(driver.read(master.runId).sessionId,master.sessionId);
+  assert.equal(driver.listRuns().length,2);
+  assert.deepEqual(previews.map(p=>p.delta),['正在','核对']);
+});

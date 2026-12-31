@@ -19,9 +19,11 @@ export function taskActivity(status:string,personal:boolean,done:boolean,hasProg
 /** Resolve the executor recorded on the task. Never infer an Agent from the
  * project default, a discussion participant or the writer of the note. */
 export function parallelAssignee(s:Snapshot,task:Task,showCoordinator=true) {
-  return task.parallel?.members.map(({agentId})=>{
+  const group=task.parallel;
+  if(!group)return;
+  return [...new Set([...group.members.map(member=>member.agentId),group.coordinatorId])].map(agentId=>{
     const name=s.agents.find(agent=>agent.id===agentId)?.name||agentId;
-    return name+(showCoordinator&&task.parallel?.coordinatorId===agentId?'（汇总）':'');
+    return name+(showCoordinator&&task.parallel?.coordinatorId===agentId?(task.routing?.master?'（主 Agent）':'（汇总）'):'');
   }).join('、');
 }
 

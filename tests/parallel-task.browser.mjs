@@ -114,7 +114,9 @@ try {
   const calls=await page.evaluate(()=>window.noteDispatchCalls);
   assert.equal(calls[0].taskId,calls[1].taskId);
   assert.deepEqual(calls.map(c=>c.agentId),['codex','antigravity']);
-  assert(calls.every(c=>c.prompt.includes(action) && !c.prompt.includes(secret)));
+  const master=await page.evaluate(()=>window.masterRuns[0]);
+  assert(master.prompt.includes(action) && !master.prompt.includes(secret));
+  assert(calls.every(c=>!c.prompt.includes(action) && !c.prompt.includes(secret)));
   assert(!calls[0].prompt.includes('核实可用座位'));
   await dialog.waitFor({state:'hidden'});
   await page.evaluate(async()=>{
@@ -165,9 +167,9 @@ try {
   await drawer.getByRole('button',{name:/编辑排期/}).waitFor();
   await button(drawer,'任务设置').click();
   await capture(drawer,'home-overview');
-  await drawer.locator('.qd-parallel-context summary').click();
+  await drawer.locator('.qd-team-references .qd-parallel-context summary').click();
   await drawer.locator('.qd-parallel-context').getByText(/已发送初始版本/).first().waitFor();
-  await drawer.locator('.qd-parallel-context summary').click();
+  await drawer.locator('.qd-team-references .qd-parallel-context summary').click();
   assert.equal(await button(drawer,'确认回复').count(),0);
   await agent(drawer,'antigravity').click();
   await drawer.locator('.qd-member-answer').getByText(/东厅能容纳/).first().waitFor();
@@ -180,6 +182,9 @@ try {
   assert.equal(await button(drawer,'合并结果').count(),0);
   const result=await page.evaluate(()=>window.noteDispatchCalls.at(-1));
   assert(!result.workItemId && result.agentId==='antigravity');
+  assert.equal(result.runId,master.runId);
+  assert.equal(result.sessionId,master.sessionId);
+  assert.equal(await page.evaluate(()=>window.nativeRuns.length),3);
   assert(result.prompt.indexOf('3,600 元')<result.prompt.indexOf('50 人'));
   await complete(2,'推荐东厅，容量多 10 人，费用增加 400 元。'+
     Array.from({length:28},(_,i)=>'\n\n第 '+(i+1)+' 项会场服务对比，详见报价附件。').join(''));
@@ -287,20 +292,17 @@ try {
     },index);
     assert.ok(ok);
   }
-  await cancelled(2);
-  await button(member(2),'重试此分工').click();
-  await page.waitForFunction(()=>window.noteDispatchCalls.length===4);
-  assert(await page.evaluate(()=>window.noteDispatchCalls[2].workItemId===window.noteDispatchCalls[3].workItemId));
-  await complete(3,'第三份报价');
+  await complete(2,'第三份报价');
   await agent(panel,'codex').click();
   await cancelled(0);
-  await page.waitForFunction(()=>window.noteDispatchCalls.length===5);
+  assert.equal(await button(member(0),'重试此分工').count(),0);
+  await page.waitForFunction(()=>window.noteDispatchCalls.length===4);
   await capture(drawer,'partial');
   const partial=await page.evaluate(()=>window.noteDispatchCalls.at(-1));
-  assert.equal(partial.agentId,'antigravity');
-  assert.match(partial.prompt,/本次缺失，未采用/);
+  assert.equal(partial.agentId,'codex');
+  assert.match(partial.prompt,/未取得有效结果/);
   assert(!partial.prompt.includes('东厅 3,600 元，西厅 3,200 元。'));
-  await complete(4,'有两份报价，第一份已取消。');
+  await complete(3,'有两份报价，第一份已取消。');
   await drawer.getByText(/有两份报价，第一份已取消/).first().waitFor();
   await button(drawer,'确认回复').waitFor();
   assert.equal(await confirm.count(),0);

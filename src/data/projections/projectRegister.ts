@@ -26,7 +26,7 @@ export function projectRegister(snapshot: Snapshot, now = Date.now(), statuses=p
     // Route only a live member's request to that drawer, keeping its source entry.
     const team = snapshot.tasks[item.taskId]?.parallel;
     const member = team && !team.merge && item.itemId && (item.kind==='permission'||item.kind==='question') &&
-      team.members.find(row=>row.id===item.itemId && row.sessionId===item.entry?.sessionId);
+      team.members.find(row=>(row.revision?.itemId??row.id)===item.itemId && row.sessionId===item.entry?.sessionId);
     const name = member && (snapshot.agents.find(a=>a.id===member.agentId)?.name||member.agentId);
     const request = name ? {...item,itemId:undefined,
       detail:item.kind==='permission'?name+' 需要你的授权。':name+' · '+item.detail} : item;

@@ -13,6 +13,7 @@ export interface TaskRouting {
   handoffDisabled?:boolean;
   reference?:string;
   planner?:DecisionReceipt;
+  master?:import('./semanticRouting').MasterControl;
   /** Optional for previously dispatched tasks. An empty list means no alternate. */
   backups?:string[];
   criteria?:string[];

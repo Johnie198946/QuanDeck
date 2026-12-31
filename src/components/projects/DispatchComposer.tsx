@@ -98,7 +98,7 @@ export function DispatchComposer({children,tools,available,agentId,defaultId,can
         ? canAdjust&&!plan&&<ParallelEntry agents={available} busy={busy||disabled} open={()=>select('@adjust')}/>
         : <ExecutionPicker available={available} choices={choices} agentId={agentId} adjusting={!!plan}
             canAdjust={canAdjust} change={select} busy={busy||!!disabled}/>)}
-      {team&&<span className="qd-team-outcome" role="status">{team.assignments.length} 位协作<Icon name="arrow-right" size={13}/>1 份结果</span>}
+      {team&&<span className="qd-team-outcome" role="status">{team.assignments.length} 份分工<Icon name="arrow-right" size={13}/>1 份结果</span>}
       {tools}
     </>}>{children}</TaskComposer>
     {team&&<div className="qd-dispatch-team">

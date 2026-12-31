@@ -1,3 +1,4 @@
+import {masterRecord,coordinationLines} from './projections/masterRecord';
 import { taskRequirementsReader, requirementSummary, criterionWithNotes } from './projections/taskRequirements';
 import { deletedKey } from './projections/visibleWork';
 import {agendaBrief,agendaSections,appointmentRows,appointmentSections} from './projections/projectAgendaMemory';
@@ -151,6 +152,7 @@ export type ProjectMemory = ReturnType<typeof buildProjectMemory>;
 /** Human lookup intentionally includes archived tasks, unlike the execution packet. */
 export function renderTaskMemoryDetail(snapshot: Snapshot, key: string): string {
   const [row] = deriveLedger(snapshot, [key]);
+  const dispatch=masterRecord(snapshot,snapshot.tasks[key]);
   if (!row) return '没有找到这项任务。';
   const fact=projectWorkFacts(snapshot,[row]).get(row.key)!;
   const current=taskRequirementsReader(snapshot)(row.taskId,row.workItemId);
@@ -171,6 +173,7 @@ export function renderTaskMemoryDetail(snapshot: Snapshot, key: string): string 
     ...(current?.plan?['验收方案：'+current.plan]:[]),
     ...(row.dependencies.length ? ['前置任务：' + row.dependencies.map(id => snapshot.collaboration?.tasks[id]?.title ?? id).join('、')] : []),
     '要求来源：' + row.spec.id + ' · v' + row.specRevision,
+    ...(dispatch ? ['### 调度与评估',...coordinationLines(snapshot,dispatch)] : []),
     ...(reply ? ['### 公开回复 · '+(fact.reply!.confirmed?'已确认':'待确认'), reply.reply] : []),
     ...fact.updates.map(entry=>'### 工作进展 · '+entry.at+'\n\n'+entry.text+(entry.nextStep?'\n\n下一步  '+entry.nextStep:'')),
     ...(fact.checkpoint?.note?['### 执行记录',fact.checkpoint.note]:[]),

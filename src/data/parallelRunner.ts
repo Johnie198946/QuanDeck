@@ -1,5 +1,6 @@
 import {parallelTaskIssue,parallelView,type ParallelCommand} from './parallelTask';
-import {alternateIds,backupAgents,samePin,taskAgents} from './taskAgentPool';
+import {backupAgents} from './taskAgentPool';
+import {needsMasterStep} from './masterExecution';
 import type {AgentPin} from './taskRouting';
 import {latestRootExecution} from './dispatchRecovery';
 import type {RuntimeDriver} from './runtimeContracts';
@@ -12,7 +13,8 @@ interface Options {
   driver:RuntimeDriver;
   busy:(key:string)=>boolean;
   paused:(projectId:string)=>boolean;
-  dispatch:(projectId:string,taskId:string,command:ParallelCommand,pin?:AgentPin)=>Promise<CommandResult>;
+  dispatch:(projectId:string,taskId:string,command:ParallelCommand)=>Promise<CommandResult>;
+  advance:(projectId:string,taskId:string)=>Promise<CommandResult>;
   transfer:(sessionId:string,agentId:string,pin?:AgentPin)=>Promise<CommandResult & {sessionId?:string}>;
   onError:(error:string)=>void;
 }
@@ -56,11 +58,22 @@ export class ParallelRunner {
     const view=parallelView(project,task);
     if(task.parallel && (!view || parallelTaskIssue(project,task) || view.group.attention?.stamp===view.stamp))return;
     const route=task.routing;
-    if(route && !route.handoffDisabled) {
-      const candidates=view ? view.group.merge ? [view.merge] : view.rows.map(row=>row.session) : [latestRootExecution(project,taskId)];
+    if(route?.master) {
+      const current=route.master;
+      if(!needsMasterStep(project,task,view) || parallelTaskIssue(project,task))return;
+      const result=await this.options.advance(projectId,taskId);
+      if(!result.ok && !paused(projectId))base.mutateRuntimeProject(projectId,d=>{
+        const master=d.tasks[taskId]?.routing?.master;
+        if(!master || master.sessionId!==current.sessionId || master.turn!==current.turn || master.issue)return;
+        master.issue=result.message||'主 Agent 无法继续，请核对原会话。';
+      });
+      return;
+    }
+    if(route && !view && !route.handoffDisabled) {
+      const candidates=[latestRootExecution(project,taskId)];
       const source=candidates.find((s):s is Session=>!!s && s.id!==route.pause?.sessionId && handoffFailure(s,route) &&
         s.runtime?.projectId===projectId && s.runtime.taskId===taskId && s.taskId===taskId &&
-        (view ? s.runtime.parallelGroupId===view.group.id : !s.runtime.parallelGroupId && !s.runtime.workItemId));
+        !s.runtime.parallelGroupId && !s.runtime.workItemId);
       if(source){
         const choices=backupAgents(project,task,source,this.options.driver);
         let issue='当前没有其他可用的 Agent，已保留进度。';
@@ -75,37 +88,20 @@ export class ParallelRunner {
           }catch(error){issue=error instanceof Error ? error.message : issue;break;}
         }
         if(paused(projectId))return;
-        // Do not keep trying a stopped assignment on every refresh. For a group,
-        // continue with verifiable replies when there are no eligible providers left.
-        if(!view || view.group.merge || !view.ready || choices.length){
-          base.mutateRuntimeProject(projectId,d=>{
-            const current=d.tasks[taskId],s=d.sessions[source.id];
-            if(!current?.routing || current.manualClosure || current.completion || !handoffFailure(s,current.routing) ||
-                s.runtime?.dispatchId!==source.runtime?.dispatchId)return;
-            current.routing.pause={sessionId:source.id,message:issue};
-            const group=current.parallel && parallelView(d,current);
-            if(group && (choices.length || group.merge || !group.rows.some(r=>!r.source && !handoffFailure(r.session,route))))
-              group.group.attention={stamp:group.stamp,message:issue};
-          });
-          return;
-        }
+        base.mutateRuntimeProject(projectId,d=>{
+          const current=d.tasks[taskId],s=d.sessions[source.id];
+          if(!current?.routing || current.manualClosure || current.completion || !handoffFailure(s,current.routing) ||
+              s.runtime?.dispatchId!==source.runtime?.dispatchId)return;
+          current.routing.pause={sessionId:source.id,message:issue};
+        });
+        return;
       }
     }
-    if(!view)return;
+    // Read pre-upgrade groups without promoting a member or re-running any node.
+    if(!view || view.group.merge || !view.ready)return;
     const {rows,group}=view;
-    if(group.merge || !view.ready)return;
-    // The owner comes from the original decision. A completed peer can take
-    // over only when it is a designated alternate, never because it finished first.
-    const pool=taskAgents(project,task,this.options.driver).filter(a=>!route || samePin(route,a));
-    const lead=rows.find(row=>row.member.agentId===group.coordinatorId);
-    const tool=lead?.session?.runtime?.connection.tool;
-    const backups=route && !route.handoffDisabled && tool ? alternateIds(pool,tool,route) : [];
-    const owner=[group.coordinatorId,...backups].find(id=>pool.some(a=>a.id===id && !a.unavailable) &&
-      rows.some(row=>row.member.agentId===id && row.source));
-    const pin=route?.pool.find(a=>a.id===owner);
-    const result=owner ? await dispatch(projectId,taskId,{kind:'merge',groupId:group.id,expectedSources:view.stamp,
-      coordinatorId:owner,allowPartial:!!view.omitted.length},pin)
-      : {ok:false,message:'汇总人及已指定的备用连接暂不可用，已保留各份回复。'};
+    const result=await dispatch(projectId,taskId,{kind:'merge',groupId:group.id,expectedSources:view.stamp,
+      coordinatorId:group.coordinatorId,allowPartial:!!view.omitted.length});
     if (!result.ok && !paused(projectId)) base.mutateRuntimeProject(projectId,d=>{
       const current=d.tasks[taskId],next=current && parallelView(d,current);
       if (next?.group.id!==group.id || next.group.merge?.sessionId!==group.merge?.sessionId || next.stamp!==view.stamp ||

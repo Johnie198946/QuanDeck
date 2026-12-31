@@ -22,7 +22,7 @@ const pendingRequestStatus = run => [...run.requests.values()].some(permissionRe
 const canResolveRequest = run => !run.stopping && run.rpc && !run.rpc.closed && !run.turnEnded && ['running', 'waiting_permission', 'waiting_reply'].includes(run.status);
 const textBlocks = blocks => Array.isArray(blocks) ? blocks.filter(b => b.type === 'text').map(b => b.text || '').join('') : '';
 const canonical = value => Array.isArray(value) ? '[' + value.map(canonical).join(',') + ']' : value && typeof value === 'object' ? '{' + Object.keys(value).filter(key => value[key] !== undefined).sort().map(key => JSON.stringify(key) + ':' + canonical(value[key])).join(',') + '}' : JSON.stringify(value);
-const dispatchIdentity = input => canonical(Object.fromEntries(['relay','dispatchId','connectionId','projectId','taskId','workItemId','parallelGroupId','agentId','prompt','title','purpose','sourceSessionId','resumeFromRunId','collaboration','noteImageIds'].filter(key => input[key] !== undefined).map(key => [key,input[key]])));
+const dispatchIdentity = input => canonical(Object.fromEntries(['relay','dispatchId','connectionId','projectId','taskId','workItemId','parallelGroupId','masterTurn','agentId','prompt','title','purpose','sourceSessionId','resumeFromRunId','collaboration','noteImageIds'].filter(key => input[key] !== undefined).map(key => [key,input[key]])));
 const taskIdentity = input => canonical([input.projectId ?? '', input.taskId ?? '', input.workItemId ?? '']);
 const ownershipError = message => Object.assign(new Error(message), { rejected: true });
 const RC2_RESTART_REASON = '此 DSH 版本不能恢复已关闭的会话。记录已保留，请新建执行或在 DSH 原界面继续。';
@@ -232,7 +232,9 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
   const system = createSystemAssistant({ getConversationDirectory, markdownContext, getConnection, getCodexApprovalMode, getAgentApprovalMode, commandInvocation, spawnProcess, initializeRuntime, runtimeInvocation, sdk: systemSdk, modelConfigDirectory, onModelFallback, initialNoteThreads, saveNoteThreads });
   const assistanceListeners=new Set();
   for(const id of blockedProjects)system.blockProject(id);
-  const snapshot = run => ({ ...run.input, runId: run.runId, sessionId: run.sessionId, connectionId: run.connection.connectionId, projectPath: run.taskWorkspace?.directory ?? run.connection.projectPath, ...(run.taskWorkspace ? {taskWorkspace:run.taskWorkspace} : {}), protocol: run.protocol ?? run.connection.protocol, controls: runtimeControls(run), status: run.status, acceptedAt: run.acceptedAt, acceptance: run.acceptance, tool: run.connection.tool, provider: run.effectiveProvider, model: run.effectiveModel, ...(run.modelSource && {modelSource:run.modelSource}), sequence: run.sequence, events: run.events, tokens: run.tokens, ...(run.threadTokenBase !== undefined ? {threadTokenBase:run.threadTokenBase} : {}), ...(run.threadTokenTotal !== undefined ? {threadTokenTotal:run.threadTokenTotal} : {}), lastReply: run.lastReply, resumePending: !!run.resumePending, health: run.health, fallback: run.fallback, originalConnectionId: run.input.originalConnectionId, stoppedConfirmed: !!run.stoppedConfirmed });
+  const snapshot = run => ({ ...run.input,
+    ...(run.masterTurn && {activeMasterTurn:run.masterTurn,masterDelivery:!!run.masterDelivery}),
+    ...(run.nodeReleased && {nodeReleased:true}),runId: run.runId, sessionId: run.sessionId, connectionId: run.connection.connectionId, projectPath: run.taskWorkspace?.directory ?? run.connection.projectPath, ...(run.taskWorkspace ? {taskWorkspace:run.taskWorkspace} : {}), protocol: run.protocol ?? run.connection.protocol, controls: runtimeControls(run), status: run.status, acceptedAt: run.acceptedAt, acceptance: run.acceptance, tool: run.connection.tool, provider: run.effectiveProvider, model: run.effectiveModel, ...(run.modelSource && {modelSource:run.modelSource}), sequence: run.sequence, events: run.events, tokens: run.tokens, ...(run.threadTokenBase !== undefined ? {threadTokenBase:run.threadTokenBase} : {}), ...(run.threadTokenTotal !== undefined ? {threadTokenTotal:run.threadTokenTotal} : {}), lastReply: run.lastReply, resumePending: !!run.resumePending, health: run.health, fallback: run.fallback, originalConnectionId: run.input.originalConnectionId, stoppedConfirmed: !!run.stoppedConfirmed });
   let persistenceError = null, persistenceWrite = Promise.resolve();
   const failedPersistence = error => {
     if (persistenceError) return;
@@ -276,7 +278,7 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
     if (fields.status) run.status = fields.status;
     if (fields.status || fields.request || fields.requestResolved) updateMonitor(run);
     // A provider payload cannot choose the trusted connection/run identity or cursor.
-    const event = { ...fields, id: randomUUID(), sequence: ++run.sequence, at: new Date().toISOString(), runId: run.runId, sessionId: run.sessionId, stoppedConfirmed: run.stoppedConfirmed === true };
+    const event = { ...fields, ...(run.masterTurn && {masterTurn:run.masterTurn}), id: randomUUID(), sequence: ++run.sequence, at: new Date().toISOString(), runId: run.runId, sessionId: run.sessionId, stoppedConfirmed: run.stoppedConfirmed === true };
     run.events.push(event); if (run.events.length > 5000) run.events.shift();
     if (fields.reply) run.lastReply = fields.reply.text;
     if (typeof fields.tokens === 'number') run.tokens = fields.tokens;
@@ -314,7 +316,7 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
         (run.turnEnded || (run.turnId && params.turnId && run.turnId !== params.turnId))) return;
     // Retry/error/heartbeat notifications show transport activity, not recovered model progress.
     if (target && (target === run.sessionId || run.knownSessions.has(target)) && ['item/agentMessage/delta','item/reasoning/summaryTextDelta','item/reasoning/textDelta'].includes(method) && typeof params.delta === 'string' && params.delta.length) {
-      if (target===run.sessionId && method==='item/agentMessage/delta' && run.input.purpose==='execution') {
+      if (target===run.sessionId && method==='item/agentMessage/delta' && run.input.purpose==='execution' && (!run.masterTurn || run.masterDelivery)) {
         onReplyPreview?.({runId:run.runId,projectId:run.input.projectId,taskId:run.input.taskId,
           itemId:run.input.workItemId,messageId:params.itemId,delta:params.delta});
       }
@@ -336,7 +338,7 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
         run.acpTurn.text += text;
         run.acpTurn.acknowledge();
         run.health.lastActivityAt = new Date(now()).toISOString();
-        if (run.input.purpose === 'execution') onReplyPreview?.({
+        if (run.input.purpose === 'execution' && (!run.masterTurn || run.masterDelivery)) onReplyPreview?.({
           runId:run.runId,projectId:run.input.projectId,taskId:run.input.taskId,
           itemId:run.input.workItemId,messageId:run.acpTurn.id,delta:text,
         });
@@ -660,7 +662,7 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
     if (beforeSend) await beforeSend();
     const displayed = typeof userText === 'string' && message.startsWith(userText + '\n\n') ? userText : message;
     if (!run.input.relay) message = discussionTurnMessage(run.input, message);
-    if (getConversationDirectory && run.input.relay && role === 'user')
+    if (getConversationDirectory && run.input.relay && role === 'user' && !(run.input.parallelGroupId && run.input.workItemId))
       message = projectFileInstructions + '\n\n' + message;
     // Preserve the original dispatch identity, transcript and complete ledger.
     // Only the agent-bound turn sees relevant excerpts from the selected vault.
@@ -801,6 +803,9 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
     const connection = getConnection(record.connectionId); if (!connection) return null;
     const originalInput = { ...record, connectionId: record.originalConnectionId || record.fallback?.fromConnectionId || record.connectionId };
     const run = { input: originalInput, runId: record.runId, sessionId: record.sessionId, effectiveModel:record.model, effectiveProvider:record.provider, modelSource:record.modelSource, protocol: record.protocol ?? connection.protocol, knownSessions: new Set([record.sessionId]), connection, acceptedAt: record.acceptedAt, acceptance: record.acceptance || (record.acceptedAt ? 'acknowledged' : 'unknown'), sequence: record.sequence || 0, events: structuredClone(record.events || []), status: ['done', 'cancelled', 'failed'].includes(record.status) ? record.status : 'paused', tokens: record.tokens, threadTokenBase:record.threadTokenBase, threadTokenTotal:record.threadTokenTotal, usage: record.tokens || 0, lastReply: record.lastReply, requests: new Map(), rpc: null, stopping: true, recovered: true, resumePending: record.resumePending === true, stoppedConfirmed: record.stoppedConfirmed === true && !record.adopted, health: structuredClone(record.health || { lastActivityAt: record.events?.at(-1)?.at || record.acceptedAt || new Date(now()).toISOString() }), fallback: record.fallback };
+    run.masterTurn=record.activeMasterTurn??record.masterTurn;
+    run.masterDelivery=record.masterDelivery===true;
+    run.nodeReleased=record.nodeReleased===true;
     // Older WorkBuddy adapters emitted this local diagnostic exclusively on child close.
     // A generic source failure or a failure before a subsequent turn is insufficient.
     if (connection.tool === 'workbuddy' && record.protocol === 'workbuddy-stream' && !record.adopted &&
@@ -868,6 +873,26 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
   }
   return {
     inspectHealth,
+    async releaseNode({projectId,taskId,groupId,memberId,runId,dispatchId}) {
+      const run=runs.get(runId);
+      if(!run?.stoppedConfirmed || !groupId || !memberId || run.requests.size || run.rpc && !run.rpc.closed ||
+         run.input.dispatchId!==dispatchId || run.input.projectId!==projectId || run.input.taskId!==taskId ||
+         run.input.parallelGroupId!==groupId || run.input.workItemId!==memberId)
+        throw Error('未核对分工停止回执，无法释放会话。');
+      if(run.nodeReleased)return;
+      // Keep the admission tombstone and workspace for conflict inspection. The
+      // public result is already frozen on the owning task. No replayable transcript.
+      run.nodeReleased=true;
+      run.input={...run.input,prompt:'',events:[],lastReply:undefined};
+      run.events=[];
+      run.lastReply=undefined;
+      run.rpc=null;
+      run.acpTurn=undefined;
+      run.childUsage?.clear();
+      persist();
+      await persistenceWrite;
+      if(persistenceError)throw Error('分工清理回执保存失败。');
+    },
     async inspectParallelOutputs({projectId,taskId,groupId,memberId,runId,dispatchId}) {
       const run=runs.get(runId);
       if (!run?.stoppedConfirmed || !run.taskWorkspace || run.acceptance!=='acknowledged' ||
@@ -952,6 +977,9 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
     async run(input, images = []) {
       assertProjectOpen(input.projectId);
       if (!input.dispatchId) throw new Error('缺少幂等派发 ID');
+      if(input.masterTurn!==undefined && (!input.parallelGroupId || input.workItemId ||
+          typeof input.masterTurn!=='string' || !/^[a-f\d-]{36}$/.test(input.masterTurn)))
+        throw ownershipError('主会话必须绑定同一任务和分工组。');
       if (input.parallelGroupId !== undefined && (!input.relay || !input.taskId || !input.projectId ||
           input.purpose !== 'execution' || !/^team-[\da-f-]{36}$/.test(input.parallelGroupId) ||
           (input.workItemId !== undefined && !/^part-[\da-f-]{36}$/.test(input.workItemId))))
@@ -961,6 +989,7 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
           images.reduce((sum,image)=>sum+image.url.length,0)>11200000 || images.length!==(input.noteImageIds?.length ?? 0))
         throw ownershipError('首轮原文图片清单或内容与任务不符');
       const prior = dispatches.has(input.dispatchId) ? runs.get(dispatches.get(input.dispatchId)) : null;
+      if (prior?.nodeReleased) throw ownershipError('已完成分工不能重开。');
       if (prior && dispatchIdentity(prior.input) !== dispatchIdentity(input)) throw Object.assign(new Error('IDEMPOTENCY_CONFLICT：同一派发 ID 的内容不能变化'), { rejected: true });
       if (admissions.has(input.dispatchId)) return admissions.get(input.dispatchId);
       if (dispatches.has(input.dispatchId)) {
@@ -971,7 +1000,7 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
       }
       const previous = runs.get(input.resumeFromRunId);
       if (input.resumeFromRunId) {
-        if (!previous || !input.sourceSessionId || !input.projectId || !input.taskId ||
+        if (!previous || previous.nodeReleased || previous.masterTurn || input.parallelGroupId && input.workItemId || !input.sourceSessionId || !input.projectId || !input.taskId ||
             previous.sessionId !== input.sourceSessionId || previous.input.parallelGroupId !== input.parallelGroupId || taskIdentity(previous.input) !== taskIdentity(input) ||
             previous.connection.connectionId !== input.connectionId ||
             (previous.input.agentId !== input.agentId && previous.fallback?.toConnectionId !== input.connectionId) ||
@@ -1020,6 +1049,7 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
           if ((input.parallelGroupId || !input.relay) && (!previous || previous.taskWorkspace))
             run.taskWorkspace = await prepareTaskWorktree(run.connection.projectPath,input,predecessor?.taskWorkspace);
           if (run.taskWorkspace) persist();
+          run.masterTurn=input.masterTurn;
           await attach(run, !!previous);
           assertProjectOpen(input.projectId);
           run.acceptance = 'unknown'; persist(); await prompt(run, run.taskWorkspace ? taskWorktreeInstructions(run.taskWorkspace, input.parallelGroupId)+'\n\n'+input.prompt : input.prompt, undefined, ['codex','workbuddy'].includes(run.connection.tool) ? images : []);
@@ -1093,6 +1123,10 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
     async control(runId, action, payload = {}) {
       const run = runs.get(runId); if (!run) throw new Error('执行不存在');
       const starting=!['stop','cancel','archive'].includes(action);
+      if(run.nodeReleased || starting && run.input.parallelGroupId && run.input.workItemId && !payload.requestId)
+        throw Object.assign(Error('分工只接受本次指令，结束后不可继续。'),{notSent:true});
+      if(starting && run.masterTurn && !run.masterDelivery && payload.origin!=='master-turn' && !payload.requestId)
+        throw Object.assign(Error('请先等待主 Agent 完成调度。'),{notSent:true});
       if(starting){assertProjectOpen(run.input.projectId);assertSourceOwner(run);if(transitions.has(runId))throw Error('该执行仍在处理上一个操作');transitions.add(runId);}
       try {
       if (action === 'stop' || action === 'cancel' || action === 'archive') {
@@ -1174,6 +1208,28 @@ export function createRuntimeDriver({ getConversationDirectory, markdownContext,
       if (payload.requestId) throw new Error('该请求已过期，未发送回答');
       if (run.resumePending) throw Error(unknownResume);
       if (run.requests.size) throw Object.assign(Error('请先处理当前授权或问题，不能用普通消息跳过源端请求'),{notSent:true});
+      if(payload.origin==='master-turn'){
+        const previous=run.masterTurn, stopVersion=run.userStopVersion;
+        const suspended=run.status==='paused' && run.stoppedConfirmed &&
+          run.events.findLast(e=>e.status)?.reviewWaitInterrupted===true;
+        const verify=()=>{
+          if(!previous || run.masterTurn!==previous || run.masterDelivery || previous!==payload.previousTurn ||
+             !/^[a-f\d-]{36}$/.test(payload.turn) || payload.turn===previous ||
+             payload.projectId!==run.input.projectId || payload.taskId!==run.input.taskId ||
+             payload.groupId!==run.input.parallelGroupId || payload.sourceSessionId!==run.sessionId ||
+             run.requests.size || run.userStopVersion!==stopVersion ||
+             !(suspended && run.status==='paused' || run.status==='waiting_reply' && run.turnEnded && !run.stopping))
+            throw Object.assign(Error('主会话或轮次已变化，未发送。'),{notSent:true});
+        };
+        verify();
+        if(!run.rpc || run.rpc.closed)await attach(run,true);
+        await prompt(run,payload.prompt,undefined,[],()=>{
+          verify();
+          run.masterTurn=payload.turn;
+          run.masterDelivery=payload.delivery===true;
+        },'system');
+        return snapshot(run);
+      }
       const automaticRepair = ['evidence-preflight','partial-continuation','reference-correction'].includes(payload.origin), stopVersion = run.userStopVersion;
       const checkRepair = () => {
         if (payload.sourceSessionId !== run.sessionId || run.status !== 'waiting_reply' || !run.turnEnded ||

@@ -41,21 +41,32 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
         }
       } : undefined);
       window.noteDispatchCalls=[];
-      const records=[];
+      // Native runs and user-facing turns are intentionally tracked separately.
+      // A delivery reuses the first record, never a synthetic merge session.
+      const records=window.nativeRuns=[];
+      const visible=[];
+      window.masterRuns=[];
+      function show(run,prompt=run.prompt) {
+        visible.push(run);
+        const {agentId,taskId,workItemId,projectId,parallelGroupId,connectionId,runId,dispatchId,sessionId}=run;
+        window.noteDispatchCalls.push({...run,events:undefined,prompt,agentId,taskId,workItemId,projectId,
+          parallelGroupId,connectionId,runId,dispatchId,sessionId});
+      }
       function emit(record,patch){
         const sequence=record.events.length+1;
         const event={id:record.runId+'-'+sequence,sequence,sessionId:record.sessionId,runId:record.runId,
-          at:new Date().toISOString(),...patch};
+          at:new Date().toISOString(),masterTurn:record.activeMasterTurn??record.masterTurn,...patch};
         record.events.push(event);
-        Object.assign(record,{status:event.status,stoppedConfirmed:event.stoppedConfirmed});
+        if(event.status)record.status=event.status;
+        if(event.stoppedConfirmed!==undefined)record.stoppedConfirmed=event.stoppedConfirmed;
         window.noteDispatchEmit(event);
       }
       if(parallel)window.reportStep=async(index,step)=>{
-        emit(records[index],{status:'running',step});
+        emit(visible[index],{status:'running',step});
         await window.noteDispatchRuntime.flushRuntime();
       };
       if(parallel)window.requestPermission=async index=>{
-        const run=records[index];
+        const run=visible[index];
         emit(run,{status:'waiting_permission',request:{kind:'permission',id:'p',token:'token-'+index,
           permissionSource:agentProfiles?.find(([id])=>id===run.agentId)?.[2]??run.agentId,prompt:'读取座位清单',permissionOptions:[
             {id:'once',label:'允许本次',description:'只读取本次指定的文件。',scope:'once'},
@@ -63,21 +74,46 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
         await window.noteDispatchRuntime.flushRuntime();
       };
       if(parallel)window.exhaustQuota=async index=>{
-        const run=records[index];
+        const run=visible[index];
         emit(run,{status:'failed',error:'可用额度不足',incident:{kind:'failure',code:'quota',id:'limit-'+index,
           status:'open',title:'可用额度不足',message:'当前账户的额度不足',detectedAt:new Date().toISOString()}});
         await window.noteDispatchRuntime.flushRuntime();
       };
       if(parallel)window.completePart=async(index,text)=>{
-        const run=records[index];
+        const run=visible[index];
         emit(run,{status:'waiting_reply',turnCompleted:true,reply:{id:crypto.randomUUID(),text}});
         await window.noteDispatchRuntime.flushRuntime();
       };
       if(parallel)window.interruptReview=async index=>{
-        emit(records[index],{status:'paused',stoppedConfirmed:true,reviewWaitInterrupted:true});
+        emit(visible[index],{status:'paused',stoppedConfirmed:true,reviewWaitInterrupted:true});
         await window.noteDispatchRuntime.flushRuntime();
       };
       window.agentDecisionRequests=[];
+      const answer=(run,prompt)=>{
+        const lines=prompt.split('\n');
+        const expected=JSON.parse(lines.at(-1));
+        const request={prompt,sourceSessionId:run.sessionId,runId:run.runId,agentId:run.agentId,turn:expected.turn};
+        window.agentDecisionRequests.push(request);
+        let result;
+        if('assignments' in expected){
+          const {goal,roster}=JSON.parse(lines.find(line=>line.startsWith('{"goal"')&&line.includes('"roster"')));
+          const manual=roster.flatMap(row=>row.assigned?[{agent:row.key,instruction:row.assigned,quote:goal.slice(0,48)}]:[]);
+          const jobs=manual.length?manual:decisionPlan?.assignments??[];
+          result={turn:expected.turn,objective:goal.slice(0,300),method:'逐项比对原始来源',actions:'分头核实，主责整合',
+            overlap:'相同报价按来源和时间复核',criteria:decisionPlan?.criteria??['核对成本与依据'],
+            assignments:jobs.map(row=>({...row,boundary:'只核实分配的事项，保留独立版本'}))};
+        }else{
+          const input=JSON.parse(lines.find(line=>line.startsWith('{"待评"')));
+          const failures=lines.find(line=>line.startsWith('{"未完成"'));
+          const redispatch=failures?JSON.parse(failures).未完成.flatMap(row=>
+            row.reason==='额度不足' && row.agents.includes('A2')?[{source:row.source,agent:'A2',instruction:'补充核实交通凭据'}]:[]):[];
+          result={turn:expected.turn,overall:'核对费用、容量和重复项后统一交付',assessments:input.待评.map(({source,round,reply})=>{
+            const fix=round===1 && corrections?.find(row=>row.source===source);
+            return {source,verdict:fix?'reject':'full',reason:fix?'报价超出预算':'证据通过核对',keep:[],correction:fix?.instruction||''};
+          }),...(failures && {redispatch})};
+        }
+        setTimeout(()=>emit(run,{status:'waiting_reply',turnCompleted:true,reply:{id:crypto.randomUUID(),text:JSON.stringify(result)}}),10);
+      };
       const reader=withBrief?await import('/src/data/workbenchTaskBrief.ts'):undefined;
       const runtime=createRuntimeDataSource(base,{
         ...(reader&&{readRelayBrief:(snapshot,id,item)=>reader.readTaskRelayBrief(snapshot,
@@ -85,16 +121,19 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
         relayTasks,
         ...(agentProfiles && {dispatchProfiles:()=>window.liveProfiles.filter(p=>p.capabilities.dispatch)
           .map(p=>({...p,id:p.agentId}))}),
-        ...(decisionPlan && {decideTask:async input=>{
-          window.agentDecisionRequests.push(input);
-          const now=new Date().toISOString();
-          const output=input.outputSchema.properties.corrections ? {corrections:corrections??[]} : decisionPlan;
-          return {...input,startedAt:now,acceptedAt:now,finishedAt:now,sourceSessionId:crypto.randomUUID(),
-            toolPolicy:'agent-defaults',contextPolicy:'new-agent-session',actualTokens:null,budgetExceeded:false,output};
-        }}),
         subscribe:callback=>{window.noteDispatchEmit=callback;return ()=>{};},listRuns:()=>records,scan:async()=>({sessions:[]}),control:async(id,action,payload)=>{
           if(!parallel)return multiTurn?{stoppedConfirmed:action==='stop'}:{};
           const run=records.find(r=>r.runId===id);
+          if(payload?.origin==='master-turn'){
+            if(!run || run.sessionId!==payload.sourceSessionId || run.parallelGroupId!==payload.groupId ||
+               run.taskId!==payload.taskId || (run.activeMasterTurn??run.masterTurn)!==payload.previousTurn)throw Error('主会话轮次错误');
+            run.activeMasterTurn=payload.turn;
+            run.masterDelivery=!!payload.delivery;
+            emit(run,{status:'running',message:{role:'system',id:crypto.randomUUID(),text:'在原主会话继续'}});
+            if(payload.delivery)show(run,payload.prompt);
+            else answer(run,payload.prompt);
+            return run;
+          }
           const status=({archive:'done',cancel:'cancelled',stop:'paused'})[action] || 'running';
           if(action==='stop' && payload?.confirmReplyId){
             if(run.status!=='waiting_reply' || run.sessionId!==payload.sourceSessionId || run.taskId!==payload.taskId ||
@@ -114,7 +153,7 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
         }),
         run:async (input,images)=>{
           window.receivedPictureIds=images?.map(f=>f.id);
-          window.noteDispatchCalls.push(input);
+          if(!parallel || window.rejectNextDispatch)window.noteDispatchCalls.push(input);
           if(window.rejectNextDispatch){
             const reason=window.rejectNextDispatch;
             window.rejectNextDispatch=false;
@@ -126,6 +165,10 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
               acceptedAt:new Date().toISOString(),events:[]};
             records.push(record);
             emit(record,{status:'running'});
+            if(input.masterTurn){
+              window.masterRuns.push(record);
+              answer(record,input.prompt);
+            }else show(record);
             return record;
           }
           const taskIndex = window.noteDispatchCalls.findIndex(call => call.taskId === input.taskId);

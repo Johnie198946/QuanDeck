@@ -10,7 +10,7 @@ import {readTaskBriefFields} from '../src/data/taskBriefFields';
 import {blankNote} from '../src/components/knowledge/noteDraft';
 import {prepareArrangement,syncArrangement,dispatchArrangement} from '../src/data/workArrangement';
 import {checkBatch,intakeFingerprint} from '../src/data/workIntake';
-import {plan,setup} from './parallel-fixture';
+import {plan,setup,until} from './parallel-fixture';
 
 Object.defineProperty(globalThis,'window',{value:new EventTarget()});
 const path='/test';
@@ -83,7 +83,7 @@ async function run(){
   assert.equal(receiptSelection(anchor,notes.find(n=>n.id===first.noteId)!.body)?.offset,0);
   const batch={project:projectId,title:'会议组织',request:'整理会议预算和交通',expectedRevision:s.projectPlanning?.revision??0,linked:[],
     jobs:[{title:'梳理资料',agentId:plan.coordinatorId,parallel:plan},{title:'统计参会名单'}]};
-  assert.throws(()=>checkBatch(s,{...batch,jobs:[{...batch.jobs[0],agentId:'other'}]}),/汇总人/);
+  assert.throws(()=>checkBatch(s,{...batch,jobs:[{...batch.jobs[0],agentId:'other'}]}),/主 Agent/);
   assert.notEqual(intakeFingerprint('n',batch),intakeFingerprint('n',{...batch,jobs:[{title:'梳理资料',agentId:plan.coordinatorId},batch.jobs[1]]}));
   const note=await prepareArrangement(base,{blank:blankNote(),batch,refs:[],clips:[]});
   const receipt=await syncArrangement(base,note);
@@ -96,9 +96,18 @@ async function run(){
   const sent=await dispatchArrangement(api,receipt);
   assert.deepEqual(sent.failed,[]);
   assert.deepEqual(sent.started,[task]);
-  assert.deepEqual(driver.records.map(r=>r.taskId),[task,task]);
+  assert.deepEqual(driver.records.map(r=>r.taskId),[task]);
+  const root=driver.records[0];
+  assert(root.masterTurn);
+  const input=JSON.parse(root.prompt!.split('\n').find(line=>line.startsWith('{"goal"')&&line.includes('"roster"'))!);
+  driver.reply(0,JSON.stringify({turn:root.masterTurn,objective:'梳理资料',actions:'分别核对',method:'逐份核准',
+    overlap:'按明细核对',criteria:['保留来源'],assignments:plan.assignments.map((a,i)=>({agent:'A'+(i+1),
+      instruction:a.instruction,boundary:'只核对本项',quote:input.goal.slice(0,24)}))}));
+  await until(async()=>driver.records.length===3,'按日程中指定的名单分工');
+  assert.deepEqual(driver.records.map(r=>r.taskId),[task,task,task]);
   await dispatchArrangement(api,receipt);
-  assert.equal(driver.records.length,2);
+  assert.equal(driver.records.length,3);
+  api.dispose();
   console.log('PASS connected roster, mid-flight disconnect, exact agenda links, anchored repeated text, scoped parallel intake and no replay');
 }
 void run().catch(e=>{console.error(e);process.exitCode=1;});

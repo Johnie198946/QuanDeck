@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import {setup,quota,until,decision} from './parallel-fixture';
+import {setup,quota,until,full} from './parallel-fixture';
 import {createRuntimeDataSource} from '../src/data/runtimeDataSource';
 import {taskObjective} from '../src/data/taskRouting';
 import {taskInputDeliveryState} from '../src/data/projections/projectSpaceTaskActivity';
 import {currentRelayReply} from '../src/data/relayReply';
 import {quotaExhausted} from '../src/data/relayHandoff';
-import type {TaskDecisionInput} from '../src/data/runtimeContracts';
+import {recordRoute,taskAgents} from '../src/data/taskAgentPool';
 
 const goal='分析年度预算；评估供应链风险；核对客户需求，最后汇总为一份建议';
 const wait=()=>new Promise(resolve=>setTimeout(resolve,330));
@@ -16,40 +16,42 @@ async function withThird() {
   return c;
 }
 const strategy={
-  coordinator:'A1',backups:['A2'],criteria:['总预算不超过四千元','有依据的统一建议'],
+  objective:goal,actions:'核对账单与供应商',method:'对照原件',overlap:'需求与开支联合校验',criteria:['总预算不超过四千元','有依据的统一建议'],
   assignments:[
     {agent:'A1',instruction:'合并测算年度开支和客户需求',quote:'分析年度预算'},
     {agent:'A2',instruction:'核实供应链风险',quote:'评估供应链风险'},
-  ],
+  ].map(a=>({...a,boundary:'保留版本，本项以外不写入'})),
 };
-const arrange=async(input:TaskDecisionInput)=>decision(input,input.outputSchema.properties &&
-  'corrections' in Object(input.outputSchema.properties) ? {corrections:[]} : strategy);
-
 async function parallel(){
-  const {api,driver,read,taskId,projectId,view,send,start}=await setup(goal);
-  driver.decideTask=arrange;
+  const {api,driver,read,taskId,projectId,view,send,start,decide,phase,evaluate}=await setup(goal);
   const launch=()=>api.dispatchProjectTask(projectId,taskId,'codex',undefined,false,'用户选定资料 P2');
   const [r,again,manual]=await Promise.all([launch(),launch(),send(start)]);
   assert.equal(manual.ok,false);assert.deepEqual(r,again);assert(r.ok && r.groupId,r.message);
+  assert.equal(driver.records.length,1);
+  assert.match(driver.records[0].prompt,/用户选定资料 P2/);
+  assert.equal(taskInputDeliveryState(await read(),taskId,undefined,'input'),'accepted');
+  await decide(strategy);await phase('nodes');
   assert.equal(driver.concurrent,2);
   const snap=await read(),task=snap.tasks[taskId];
   assert.equal(task.routing?.mode,'auto');assert.equal(task.routing?.pool.length,2);
   assert.equal(taskInputDeliveryState(snap,taskId,undefined,'input'),'accepted');
   assert.equal(taskInputDeliveryState({...snap,project:{...snap.project,id:'other'}},taskId,undefined,'input'),'unsent');
-  assert.deepEqual(driver.records.map(r=>r.agentId),['codex','antigravity']);
+  assert.deepEqual(driver.records.map(r=>r.agentId),['codex','codex','antigravity']);
   for(const row of (await view()).rows){
-    assert.equal(row.session?.runtime?.projectInputPin?.indexHash,task.parallel?.memoryHash);
+    assert.notEqual(row.session?.runtime?.projectInputPin?.indexHash,task.parallel?.memoryHash);
+    assert.deepEqual(row.session?.runtime?.projectInputPin?.inputIds,[]);
     const prompt=row.session!.runtime!.context.prompt;
-    assert.match(prompt,/用户选定资料 P2/);assert.match(prompt,/只完成上述职责/);
-    assert.match(prompt,/预算不超过四千元/);assert.doesNotMatch(prompt,/另一个项目的私有目标/);
+    assert.doesNotMatch(prompt,/用户选定资料 P2/);assert.match(prompt,/只完成上述职责/);
+    assert.doesNotMatch(prompt,/预算不超过四千元/);assert.doesNotMatch(prompt,/另一个项目的私有目标/);
   }
   assert(!(await launch()).ok);
-  assert.equal(driver.records.length,2);
-  driver.reply(1,'风险证据 B');driver.reply(0,'成本证据 A');
-  await until(async()=>(await view()).merge?.status==='running','自动汇总');
   assert.equal(driver.records.length,3);
-  assert.match(driver.records[2].prompt,/风险证据 B/);assert.match(driver.records[2].prompt,/成本证据 A/);
-  driver.reply(2,'统一结论');
+  driver.reply(2,'风险证据 B');driver.reply(1,'成本证据 A');
+  await evaluate([full(1),full(2)]);
+  await phase('delivery');
+  assert.equal(driver.records.length,3);
+  assert.match(driver.turns[1].prompt,/风险证据 B/);assert.match(driver.turns[1].prompt,/成本证据 A/);
+  driver.reply(0,'统一结论');
   await api.flushRuntime();
   assert.equal(currentRelayReply(await read(),taskId)?.round.reply,'统一结论');
   await api.syncRuntime();await wait();assert.equal(driver.records.length,3);
@@ -59,10 +61,6 @@ async function routing(){
   for(const scenario of ['single','user','offline','one','named','busy','recent','recovered','pin-changed']){
     const {api,driver,base,projectId,taskId,read}=await setup(scenario==='named'?'只用 Antigravity 调研北京和上海':
       ['busy','recent','recovered'].includes(scenario)?'润色会议邀请':goal);
-    if(scenario==='busy')driver.decideTask=async input=>{
-      assert.match(input.prompt,/"active":1/);
-      return decision(input,{...strategy,assignments:[],coordinator:'A2'});
-    };
     if(scenario==='one')driver.dispatchProfiles=()=>[{id:'codex',connectionId:'configured',tool:'codex'}];
     if(scenario==='offline'){
       const prior=base.resolveProjectAgentConnection.bind(base);
@@ -86,11 +84,13 @@ async function routing(){
     }
     const r=await api.dispatchProjectTask(projectId,taskId,scenario==='user'?'antigravity':'codex',undefined,false,undefined,
       ['user','single'].includes(scenario)?'single':'auto');
-    if(scenario==='pin-changed'){
+    if(scenario==='pin-changed'||scenario==='offline'){
       assert(!r.ok);assert.equal(driver.records.length,0);api.dispose();continue;
     }
-    assert(r.ok && !r.groupId,scenario+': '+r.message);
-    const expected=['single','one','recovered'].includes(scenario)?'codex':'antigravity';
+    assert(r.ok,scenario+' '+r.message);
+    assert.equal(!!r.groupId,['busy','recent','recovered'].includes(scenario),scenario);
+    const expected=['user','named'].includes(scenario)?'antigravity':'codex';
+    if(scenario==='busy')assert.match(driver.records.at(-1)!.prompt,/"active":1/);
     const selected=driver.records.filter(x=>x.taskId===taskId);
     assert.equal(selected.length,1);assert.equal(selected[0].agentId,expected,scenario);
     if(scenario==='named'){
@@ -104,10 +104,14 @@ async function routing(){
 
 async function handoff(kind:'quota'|'rejected'|'unsafe-stop'|'replay'|'other-error'|'unknown'|'permission'|'changed'|'closed'|'alternate-offline') {
   const {api,driver,base,taskId,projectId,read}=await withThird();
-  driver.decideTask=async input=>decision(input,{...strategy,backups:['A2','A3'],assignments:[]});
+  // Existing pre-upgrade single runs may still carry their original pinned backup list.
+  const before=await read(),legacy=recordRoute('auto',before.tasks[taskId],taskAgents(before,before.tasks[taskId],driver),'已有单人任务');
+  legacy.backups=['antigravity','claude'];
+  legacy.reference='只读资料 Q';
   if(kind==='rejected')driver.rejectQuota.add('codex');
   if(kind==='unknown')driver.block.add('codex');
-  const receipt=await api.dispatchProjectTask(projectId,taskId,'codex',undefined,false,'只读资料 Q');
+  const receipt=await api.dispatchProjectTask(projectId,taskId,'codex',undefined,false,'只读资料 Q','single');
+  base.mutateRuntimeProject(projectId,d=>{d.tasks[taskId].routing=legacy;});
   const id=receipt.sessionId!;
   assert.equal(driver.records[0].agentId,'codex');
   if(kind==='unsafe-stop')driver.stopOk=false;
@@ -164,24 +168,9 @@ async function handoff(kind:'quota'|'rejected'|'unsafe-stop'|'replay'|'other-err
 }
 
 async function semantic(){
-  for(const scenario of ['valid','mismatch','invalid','malformed','quota','failure','changed','memory','connections','duplicate','unavailable','one-worker','no-adapter','pinned','forbidden']){
-    const {api,driver,base,projectId,taskId,read}=await setup(scenario==='forbidden'?'不要并行，'+goal:goal);
-    const seen:TaskDecisionInput[]=[];
-    if(scenario!=='no-adapter')driver.decideTask=async input=>{
-      seen.push(input);
-      const r=decision(input,strategy);
-      if(scenario==='mismatch')r.projectId='unrelated';
-      if(scenario==='invalid')r.output={...strategy,assignments:[strategy.assignments[0],{...strategy.assignments[1],quote:'伪造'}]};
-      if(scenario==='malformed')r.output={...strategy,allowTool:'write'};
-      if(scenario==='duplicate')r.output={...strategy,assignments:[strategy.assignments[1],strategy.assignments[1]]};
-      if(scenario==='connections')r.output={...strategy,backups:['new-account']};
-      if(scenario==='one-worker')r.output={...strategy,assignments:[strategy.assignments[0]]};
-      if(scenario==='quota')throw Error('usage limit exceeded');
-      if(scenario==='failure')throw Error('timeout');
-      if(scenario==='changed')base.mutateRuntimeProject(projectId,d=>{d.tasks[taskId].title='新目标';});
-      if(scenario==='memory')base.mutateRuntimeProject(projectId,d=>{d.project.description='新要求';d.project.goalRevision=9;});
-      return r;
-    };
+  for(const scenario of ['valid','mismatch','invalid','malformed','quota','failure','changed','memory','connections','duplicate','unavailable','one-worker','solo','pinned','forbidden']){
+    const c=await setup(scenario==='forbidden'?'不要并行，'+goal:goal);
+    const {api,driver,base,projectId,taskId,read}=c;
     if(scenario==='unavailable'){
       const previous=base.resolveProjectAgentConnection.bind(base);
       base.resolveProjectAgentConnection=(p,id)=>id==='antigravity'?Promise.resolve({ok:false,message:'不可用'}):previous(p,id);
@@ -191,17 +180,53 @@ async function semantic(){
       d.tasks[taskId].brief={background:'报价说明',deliverable:'',plan:'',criteria:[]};
     });
     const r=await api.dispatchProjectTask(projectId,taskId,'codex',undefined,false,undefined,scenario==='pinned'?'single':'auto');
-    assert.equal(seen.length,['no-adapter','pinned','forbidden'].includes(scenario)?0:1,scenario);
-    if(seen.length){
-      assert.match(seen[0].prompt,/当前项目目标/);
-      assert.match(seen[0].prompt,/预算不超过四千元/);
-      assert.doesNotMatch(seen[0].prompt,/另一个项目的私有目标|test-antigravity|test-codex/);
+    assert(r.ok,r.message);
+    assert.equal(!!r.groupId,!['unavailable','pinned','forbidden'].includes(scenario),scenario);
+    const root=driver.records[0];
+    assert.match(root.prompt,/当前项目目标/);
+    assert.match(root.prompt,/预算不超过四千元/);
+    assert.doesNotMatch(root.prompt,/另一个项目的私有目标|test-antigravity|test-codex/);
+    assert.equal(driver.records.length,1);
+    if(!r.groupId){api.dispose();continue;}
+    if(scenario==='quota'||scenario==='failure'){
+      driver.emit(root.runId,scenario==='quota'?quota:{status:'failed',error:'timeout'});
+      await api.flushRuntime();
+      assert((await c.master()).issue);
+      assert.equal(driver.records.length,1);
+      api.dispose();continue;
     }
-    assert.equal(driver.records.length,['changed','memory'].includes(scenario)?0:scenario==='valid'?2:1,scenario+' '+r.message);
-    assert.equal(!!r.groupId,scenario==='valid',scenario);
-    assert.equal((await read()).tasks[taskId].routing?.planner?.actualTokens,scenario==='valid'?42:undefined);
-    if(scenario==='quota')assert.equal(driver.records[0].agentId,'antigravity');
-    if(scenario==='unavailable' || scenario==='no-adapter')assert(driver.records[0].prompt.includes(goal));
+    if(scenario==='changed')base.mutateRuntimeProject(projectId,d=>{d.tasks[taskId].title='新目标';});
+    if(scenario==='memory')base.mutateRuntimeProject(projectId,d=>{d.project.description='新要求';d.project.goalRevision=9;});
+    const [left,right]=strategy.assignments;
+    const data={...strategy,
+      ...scenario==='mismatch'&&{turn:'unrelated'},
+      ...scenario==='malformed'&&{allowTool:'write'},
+      ...scenario==='invalid'&&{assignments:[left,{...right,quote:'伪造'}]},
+      ...scenario==='duplicate'&&{assignments:[right,right]},
+      ...scenario==='connections'&&{assignments:[{...right,agent:'A9'}]},
+      ...scenario==='one-worker'&&{assignments:[right]},
+      ...scenario==='solo'&&{assignments:[]}};
+    await c.decide(data);
+    if(['valid','one-worker','solo'].includes(scenario)){
+      await c.phase(scenario==='solo'?'delivery':'nodes');
+      assert.equal(driver.records.length,data.assignments.length+1);
+      assert.equal((await read()).tasks[taskId].routing?.planner?.sourceSessionId,root.sessionId);
+      if(scenario==='one-worker')assert.deepEqual(driver.records.map(r=>r.agentId),['codex','antigravity']);
+      if(scenario==='solo'){
+        assert(!(await read()).tasks[taskId].parallel);
+        driver.reply(0,'主 Agent 独立完成');await api.flushRuntime();
+        assert.equal(currentRelayReply(await read(),taskId)?.round.reply,'主 Agent 独立完成');
+      }
+    }else{
+      if(!['changed','memory'].includes(scenario)){
+        await until(async()=>!!(await c.master()).repair,'仅重问一次格式');
+        await c.decide(data);
+      }
+      await until(async()=>!!(await c.master()).issue,scenario);
+      assert.equal(driver.records.length,1);
+      assert(!(await read()).tasks[taskId].parallel);
+      assert(!(await read()).sessions[r.sessionId!].rounds.length);
+    }
     api.dispose();
   }
 }
@@ -222,29 +247,25 @@ void (async()=>{
   await contents();await parallel();await routing();await semantic();await boundMerge();
   for(const kind of ['quota','rejected','replay','alternate-offline','unsafe-stop','changed','other-error','unknown','permission','closed'] as const)
     await handoff(kind);
-  console.log('PASS automatic routing, pinned dispatch, one delivery, isolated planning and bounded quota recovery.');
+  console.log('PASS automatic master routing, explicit overrides, one delivery and legacy single recovery.');
 })();
 
 async function boundMerge(){
   for(const all of [true,false]){
-    const {api,driver,view,read,base,projectId,taskId}=await setup(goal);
-    driver.decideTask=arrange;
+    const {api,driver,read,base,projectId,taskId,decide,phase,master}=await setup(goal);
     const r=await api.dispatchProjectTask(projectId,taskId,'codex');
     assert(r.ok && r.groupId);
+    await decide(strategy);await phase('nodes');
     base.mutateRuntimeProject(projectId,d=>{
       d.runtimeConnections!.codex.connectionId='another-account';
       if(all)d.runtimeConnections!.antigravity.connectionId='another-profile';
     });
-    driver.reply(0,'甲');driver.reply(1,'乙');
-    if(all){
-      await until(async()=>!!(await view()).group.attention,'新连接不接收原任务结果');
-      assert.equal(driver.records.length,2);
-      assert(!(await read()).tasks[taskId].parallel?.merge);
-    }else{
-      await until(async()=>!!(await view()).merge?.runtime?.runId,'原汇总人的配置变更时换人');
-      assert.equal(driver.records[2].agentId,'antigravity');
-      assert.equal(driver.records[2].connectionId,'test-antigravity');
-    }
+    driver.reply(1,'甲');driver.reply(2,'乙');
+    await until(async()=>!!(await master()).issue,'新连接不接收原任务结果');
+    assert.equal(driver.records.length,3);
+    assert.equal(driver.turns.length,0);
+    assert(!(await read()).tasks[taskId].parallel?.merge);
+    assert(driver.records.slice(1).every(r=>r.stoppedConfirmed));
     api.dispose();
   }
 }

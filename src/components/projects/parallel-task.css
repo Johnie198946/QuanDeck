@@ -292,3 +292,13 @@ html dialog[data-parallel=edit] :is(button,summary):focus-visible {outline:2px s
   display:flex; align-items:center; gap:7px; margin:4px var(--qr-panel-inset) 10px;
   color:var(--qr-muted); line-height:1.55; font-size:13px; overflow-wrap:anywhere;
 }
+
+.qd-master-choice {display:flex;justify-content:center;padding:3px 0 8px;}
+.qd-master .qd-parallel-context>summary {flex-wrap:wrap;gap:5px 8px;}
+.qd-master .qd-parallel-context>summary strong {color:var(--qr-ink);font-weight:580;}
+.qd-master .qd-parallel-context>summary span {margin-inline-start:auto;}
+.qd-master .qd-parallel-context[open] {padding-block-end:9px;border-bottom:1px solid var(--qr-hairline);}
+.qd-master .qd-parallel-context p strong,.qd-node-review strong {font-weight:560;color:var(--qr-copy);}
+.qd-node-review {font-size:13px;color:var(--qr-muted);line-height:1.6;padding:4px 0;}
+.qd-node-review p {margin:2px 0;}
+.qd-node-review blockquote {border-left:2px solid var(--qr-info);margin:7px 0;padding:0 10px;white-space:pre-wrap;color:var(--qr-copy);}

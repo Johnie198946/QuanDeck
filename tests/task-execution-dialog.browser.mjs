@@ -2,12 +2,10 @@ import {openProjectReading} from './fixtures/open-project-reading.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-const { chromium }=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const output=process.env.QUANDECK_UI_OUTPUT;
-try {
+await withIsolatedPage({viewport:{width:1440,height:940},timezoneId:'Asia/Shanghai'},async page=>{
   if(output)await mkdir(output,{recursive:true});
-  const page=await browser.newPage({viewport:{width:1440,height:940},timezoneId:'Asia/Shanghai'});
   page.setDefaultTimeout(7000);
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
@@ -126,4 +124,4 @@ try {
   await page.getByRole('tab',{name:'批注与任务',exact:true}).waitFor();
   assert.deepEqual(errors,[]);
   console.log('PASS shared dialog, live progress, step history, run isolation, tab changes, compact viewport, final handoff and Escape.');
-} finally { await browser.close(); }
+});

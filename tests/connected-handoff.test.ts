@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {setup,until,quota} from './parallel-fixture';
+import {setup,until,quota,full} from './parallel-fixture';
 import {TOOL_LABELS,type ToolId} from '../src/integration/contracts';
 import {dispatchableProfiles} from '../src/integration/agentProfiles';
 import {buildProjectBranches} from '../src/data/projections/projectBranches';
@@ -173,36 +173,36 @@ async function interrupted(stage:'before'|'list'|'stop'|'prepare'|'request'|'wro
 }
 
 async function parallel(){
-  const {api,driver,send,group,view,read,taskId}=await project();
+  const {api,driver,view,read,taskId,projectId,assign,phase,decide,evaluate}=await project();
   try{
-    const launched=await send(group);
+    const launched=await api.dispatchProjectTask(projectId,taskId,'codex');
     assert(launched.ok,launched.message);
+    await assign();await phase('nodes');
     const [lead,peer]=(await view()).rows;
-    assert((await api.controlSession(lead.session!.id,'cancel')).ok);
-    const next=await api.handoffSession(lead.session!.id,'custom-writer');
-    assert(next.ok,next.message);
+    driver.emit('run-2',quota);
+    driver.reply(2,'容量依据');
+    await phase('reviewing');
+    assert(!(await api.handoffSession(lead.session!.id,'custom-writer')).ok);
+    const roster=(await read()).tasks[taskId].routing!.pool;
+    const agent='A'+(roster.findIndex(a=>a.id==='custom-writer')+1);
+    await decide({overall:'重新核对预算',assessments:[full(2)],redispatch:[{source:1,agent,instruction:'补足报价'}]});
+    await phase('nodes');
     const active=await view();
     assert.equal(active.rows[0].member.agentId,'custom-writer');
     assert.equal(active.rows[0].member.id,lead.member.id);
-    assert.equal(active.group.coordinatorId,'custom-writer');
+    assert.equal(active.group.coordinatorId,'codex');
     assert.equal(active.rows[1].session!.id,peer.session!.id);
-    assert(!active.rows[0].session!.runtime!.automaticHandoff);
-    assert.equal(driver.records[2].connectionId,'test-custom-writer');
-    assert.match(driver.records[2].prompt!,/核算独立预算/);
-    driver.reply(1,'容量依据');
-    driver.reply(2,'预算依据');
-    await until(async()=>(await view()).merge?.status==='running','automatic merge by the selected replacement');
+    assert.equal(driver.records[3].connectionId,'test-custom-writer');
+    assert.match(driver.records[3].prompt!,/核算独立预算/);
+    assert.doesNotMatch(driver.records[3].prompt!,/容量依据/);
+    driver.reply(3,'预算依据');
+    await evaluate([full(1)]);await phase('delivery');
     const merge=(await view()).merge!;
-    assert.equal(merge.agentId,'custom-writer');
-    assert((await api.controlSession(merge.id,'cancel')).ok);
-    const last=await api.handoffSession(merge.id,'workbuddy');
-    assert(last.ok,last.message);
-    assert.equal(driver.records.length,5);
-    const run=driver.records.at(-1)!;
-    assert.equal(run.connectionId,'test-workbuddy');
-    for(const term of ['容量依据','预算依据','默认只给最终正文'])assert(run.prompt?.includes(term),term);
-    assert.equal((await view()).merge?.agentId,'workbuddy');
-    driver.reply(4,'合并后的正文');
+    assert.equal(merge.id,launched.sessionId);
+    assert(!(await api.handoffSession(merge.id,'workbuddy')).ok);
+    assert.equal(driver.records.length,4);
+    for(const term of ['容量依据','预算依据','默认只给最终正文'])assert(driver.turns.at(-1)!.prompt.includes(term),term);
+    driver.reply(0,'合并后的正文');
     await api.flushRuntime();
     assert.equal(currentRelayReply(await read(),taskId)?.round.reply,'合并后的正文');
   }finally{api.dispose();}
@@ -211,7 +211,7 @@ async function parallel(){
 async function explicitChoice(){
   const {api,driver,projectId,taskId,read}=await project();
   try{
-    const original=await api.dispatchProjectTask(projectId,taskId,'hermes');
+    const original=await api.dispatchProjectTask(projectId,taskId,'hermes',undefined,false,undefined,'single');
     assert(original.ok,original.message);
     const stale=await api.dispatchProjectTask(projectId,taskId,'claude',undefined,false,undefined,'single');
     assert.equal(stale.ok,false);

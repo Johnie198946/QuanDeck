@@ -1,3 +1,4 @@
+import {coordinationLines,masterSummary} from '../../data/projections/masterRecord';
 import type {Section} from './LedgerSections';
 import {AcceptedResultNextStep} from '../../../ui/workbench/AcceptedResultNextStep';
 import type {ProjectRegisterTable} from '../../data/projectLedgerTable';
@@ -144,6 +145,14 @@ export function TaskRecord(props:Editor & {row:LedgerRow;table:ProjectRegisterTa
       {entry.following.map(key=><button type="button" key={key} onClick={()=>onTask(key)}>{c?.tasks[key]?.title??'历史任务'}</button>)}</div>}
     {incoming.map(t=><p className="qm-ctx-next" key={t.id}>{t.current?'承接已验收版本':'来源已变化，需重新核对'} · {c?.artifacts.find(a=>a.id===t.sourceArtifactId)?.title} · {date(t.at)}</p>)}
     {entry?.delivery && <details><summary>交付要求</summary><p>{entry.delivery}</p></details>}
+    {entry?.coordination && <details>
+      <summary>{masterSummary(snapshot,entry.coordination)}</summary>
+      {coordinationLines(snapshot,entry.coordination).slice(1).map((line,i)=><p key={i}>{line}</p>)}
+    </details>}
+    {entry?.pastCoordination?.map((past,i)=>past.record && <details key={i}>
+      <summary>历史调度 · {date(past.closedAt)}</summary>
+      {coordinationLines(snapshot,past.record).map((line,j)=><p key={j}>{line}</p>)}
+    </details>)}
     <TaskSources snapshot={snapshot} row={row}/>
     {!entry?.reviewRequired&&<ProjectDispatchPreview snapshot={snapshot} row={row}/>}
     {fact.returned && <section><h4>最新退回意见</h4><ProgressBody text={fact.returned.note}/></section>}

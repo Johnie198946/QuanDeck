@@ -2582,6 +2582,18 @@ function execute(
       // Reopen is also used to transfer unfinished work. Only a business
       // closeout seals the old executions. Do not erase the historical reply.
       if(t!.status==='done'||t!.status==='cancelled'||!t!.workItemId&&s.tasks[t!.taskId]?.manualClosure) {
+        const root=s.tasks[t!.taskId];
+        if(!t!.workItemId && root?.routing?.master){
+          const master=root.routing.master;
+          if(Object.values(s.sessions).some(row=>row.runtime?.parallelGroupId===master.groupId &&
+            row.runtime.taskId===root.id && (!row.runtime.stoppedConfirmed || row.runtime.controlPending ||
+            row.dispatchPhase==='unknown' || row.dispatchPhase==='submitting')))
+            fail('INVALID_STATE','请先核对原主会话和全部分工已停止。');
+          delete master.answer;
+          (root.pastCoordination??=[]).push({closedAt:root.manualClosure?.at??time(),routing:root.routing,parallel:root.parallel});
+          delete root.routing;
+          delete root.parallel;
+        }
         for(const session of Object.values(s.sessions)){
           const run=session.runtime;
           if(run?.purpose==='execution' && run.projectId===s.project.id && run.taskId===t!.taskId &&
