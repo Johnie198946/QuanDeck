@@ -171,8 +171,9 @@ function guide({shape,planning,scheduled,info,corridor},first,last,lookup){
   const remaining=info.想去.filter(p=>!p[0]||!visited.has(p[0])).map(p=>p[0]||p[1]);
   return [
     '你只负责此段草稿。全程 '+planning.total+' 天，这次只排第 '+first+(last===first?'':' 至 '+last)+' 天，按天序直接写 JSON，逐日写完再写下一天。开头必须是',
-    '{"days":[{"n":'+first+',"events":[["HH:MM","HH:MM","visit","活动","起点","目的地全名","一句玩法","想去的编号或空串"]],"name":"当天一两个重点","nightCity":"当晚城市","nightCountry":"当晚国家","focusArea":"主要游玩街区","base":"城市·具体街区或车站","food":"用餐时段","tip":"必要提醒"}],"answer":"简短说明"}',
+    '{"days":[{"n":'+first+',"events":[["HH:MM","HH:MM","visit","活动","起点","目的地全名","一句玩法","想去的编号或空串","出发城市","到达或游玩城市"]],"name":"当天一两个重点","nightCity":"当晚城市","nightCountry":"当晚国家","focusArea":"主要游玩街区","base":"城市·具体街区或车站","food":"用餐时段","tip":"必要提醒"}],"answer":"简短说明"}',
     '先按本轮顺序直接定出一版完整路线。粗排允许按日序、预计时段和接驳窗口，不等准确日期、机票和酒店，不追问、不发推荐清单。要求先排后查票时，这一步只预留去返时间窗。没有明确要求推荐就不新增景点、餐馆或具体酒店。收藏是可选素材，不要求全部打卡，不列落选清单。',
+    '行程写入后，客户端会据此绘制全程和每日路线图。每一段交通分别写出真实上车和下车地点的完整名称，机场用具体机场名，注明落地、换乘、经停游览及原路返回。相邻段共用同一地点全名。最后两栏只填所属或服务的城市、乡镇名，visit 只填最后一栏，未知留空。不可用城市中心替代具体地点，不输出坐标或手画线。',
     '过夜必须落实一个靠近主要活动且方便第二天出发的住宿片区，不能只写城市或待定。连住时沿用上段夜宿原文，首尾接驳也用同一地点。住宿自理、夜宿交通工具或返家当晚留空。已指定酒店、住宿区、换住要求优先。不用地点名冒充已订酒店。',
     '用餐也写 visit，活动写明早餐、午餐、晚餐或茶点。已知具体店铺时目的地用含分店的全名，未定时留空。',
     '想去名单是用户已收藏的本次地点。用原编号和原名，就近串联，按全程分配，优先用户明确指定的日期。除交通、用餐、住宿或用户要求外不另起推荐。',
@@ -220,7 +221,7 @@ function reconnectVisits(candidate){
 
 // Reuse the saved place identity and its original sources. Newly suggested
 // venues have no coordinates, price, photos or evidence until checked.
-function append(shape,days){
+function append(shape,days,resume=false){
   for(const day of days){
     const events=day.events.map(e=>{
       const row=e.slice(0,8);
@@ -228,6 +229,14 @@ function append(shape,days){
       // saved identities unchanged, including the generic, unbound lunch slot.
       if(row[2]==='meal')row[2]='visit';
       row[7]=visitPlace(shape,row,e[2]==='meal')?.[0]||'';
+      // In the short draft contract only slots 8/9 are city labels. In a
+      // resumed receipt those slots belong to sources and timetable status.
+      if(e.length!==(resume?14:10)||/^(?:dated|reference|plan)$/i.test(e[resume?13:9]))return row;
+      const offset=resume?12:8;
+      const area=v=>typeof v==='string'&&/^[\p{L}\p{M} ·・'-]{1,40}$/u.test(v.trim())&&
+        !/待定|未定|未知|待核|起点|终点|城市|目的地|附近|^[a-z]\d+$/iu.test(v)?v.trim():'';
+      const origin=row[2]==='visit'?'':area(e[offset]),destination=area(e[offset+1]);
+      if(origin||destination){row[12]=origin;row[13]=destination;}
       return row;
     });
     const cleaned=readTravelReceipt({places:shape.places,days:[{...day,events}]}).days[0];
@@ -253,7 +262,7 @@ function restoreDays(material,days){
     }
   }
   if(cursor!==scheduled.length)mismatch();
-  append(shape,days);
+  append(shape,days,true);
 }
 
 export async function draftItinerary(input,deps){

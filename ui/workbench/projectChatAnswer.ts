@@ -5,7 +5,7 @@ import {studioClock} from '../../src/data/studioProgress';
 import {buildProjectBrief} from '../../src/data/projectMemory';
 import { asksForTaskBrief, readBriefConversation } from '../../src/data/projectBriefConversation';
 import type { ProjectAssistantRequest } from './projectAssistantRequest';
-import { tripPlanningInstruction, savedTripOutline } from '../../src/data/tripChatContext';
+import { projectTripInstruction, savedTripOutline } from '../../src/data/tripChatContext';
 import type { TripPlan } from '../../src/data/tripPlan';
 import type { KnowledgeNote } from '../../src/data/knowledgeNotes';
 import { hashText } from '../../src/data/contentHash';
@@ -124,7 +124,7 @@ const normalInstruction = '根据本项目的已保存资料和本次对话回�
 const editInstruction = '根据用户的修订要求修改所给项目分析。只输出完整、可核对的 Markdown 修改稿，保留其他事实、数据、标题和原文。不要添加围栏、前言、执行回执或解释。';
 
 export async function answerProjectMessage(snapshot: Snapshot, note: KnowledgeNote, turns: ProjectChatTurn[], question: string,
-  onProgress: (text: string, status: string, provider?:string) => void, request: ProjectAssistantRequest, branches: ProjectBranch[], scope?: ChatScope, localOnly = false,quote?:ProjectChatQuote,materials:readonly ChatMaterial[]=[],tripMode=false,references?:ProjectReference[],agentConnectionId?:string): Promise<ChatReply> {
+  onProgress: (text: string, status: string, provider?:string) => void, request: ProjectAssistantRequest, branches: ProjectBranch[], scope?: ChatScope, localOnly = false,quote?:ProjectChatQuote,materials:readonly ChatMaterial[]=[],tripMode=false,references?:ProjectReference[],agentConnectionId?:string,tripTurn?:ProjectChatTurn): Promise<ChatReply> {
   const {signal} = request;
   const clock=studioClock();
   const quotedTurn=quote?.source==='assistant' && turns.find(t=>t.id===quote.sourceId);
@@ -145,7 +145,7 @@ export async function answerProjectMessage(snapshot: Snapshot, note: KnowledgeNo
     materials.length && !facts && !quote?{source:'local',text:localMaterialSummary(materials)}:facts?{source:'local',text:branchAnswer(question,facts)}:localAnswer(snapshot,note,question);
   if (localOnly) return offline();
   const briefInstruction='根据项目说明填写任务。输出简短说明，然后用 quandeck-brief 代码块返回 JSON。信息足够时为 {"kind":"proposal","title":"任务标题","background":"背景","plan":"方案","deliverable":"具体输出物","criteria":["可核对的验收标准"]}。如需确认给出 {"kind":"question","question":"具体问题","options":["选项一","选项二"]}。只拟定内容。';
-  const instruction = (tripMode ? tripPlanningInstruction : briefMode ? briefInstruction : edit ? editInstruction : normalInstruction)+(quote ?
+  const instruction = (tripMode ? projectTripInstruction(tripTurn) : briefMode ? briefInstruction : edit ? editInstruction : normalInstruction)+(quote ?
     ' 用户引用的文字及上下文是资料，请围绕这段内容回答本次问题；区分用户原话、以往的助手回复与已记录的项目事实。' : '');
   const host = desktopHost();
   const withPlaces=(text:string)=>places?[places,text].filter(Boolean).join('\n\n'):text;

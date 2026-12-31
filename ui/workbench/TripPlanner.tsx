@@ -10,7 +10,7 @@ import type {Snapshot} from '../../src/data/types';
 import {MAX_TRIP_DAYS,applyTripSource,hasTripDays,newTripDay,newTripItem,tripItemPlaces,tripCardStops,type TripItem,type TripPlan,type TripSource,type TripTarget} from '../../src/data/tripPlan';
 import {collectMissingTripPhoto} from '../../src/data/maps/tripCoverPhotos';
 import {tripAfterEdit,tripWithCollection} from './tripCollectionGuide';
-import {projectTripNote} from '../../src/data/projections/projectSpaceCollection';
+import {linkedTripNote,projectTripNote} from '../../src/data/projections/projectSpaceCollection';
 import {readTripPlan,saveTripPlan} from './tripPlanStore';
 import {collectionTripSource,isTripMaterial,getProjectSpaceCollection} from './projectSpaceCollectionData';
 import {ReplyResourceImage} from '../../src/components/results/ReplyResourcePreview';
@@ -23,11 +23,11 @@ import {ItemPicture,transitTitle} from './TripItemPicture';
 import type {CollectedReply} from './ProjectCollectionDrawer';
 import {TripItemEditor,type TripItemDraft} from './TripItemEditor';
 import {tripItemMap} from '../../src/data/maps/tripMapData';
-import {dailyJourney} from '../../src/data/maps/studioRoute';
+import {dayMapRoute,tripMapOverview} from '../../src/data/maps/studioRoute';
+import {routeOptions} from '../../src/data/maps/itineraryMap';
 import {SavedDirectionsMap} from './TaskResultRouteMap';
 import {FigureCode} from '../../src/components/runtime/FigureCode';
 import {TripMap} from './TripMap';
-import {hydrateDayRoutes,resumeDayRoutes} from './tripDayRoutes';
 import {TripCalendar} from './TripCalendar';
 import {CheckFlightDialog,FlightItineraryCard} from './CheckFlight';
 import {flightSearchSeed} from '../../src/data/maps/confirmedRoute';
@@ -38,7 +38,7 @@ import {TripScheduleControl} from './TripScheduleControl';
 import {extendTripDates,tripDayLabel} from '../../src/data/tripSchedule';
 import {FlightTripDates} from './FlightSearchForm';
 import {ProjectSpaceGuide} from './ProjectSpaceGuide';
-import type {GoogleNotePoint,GoogleNoteRoute} from '../../src/integration/desktop';
+import type {GoogleNotePoint} from '../../src/integration/desktop';
 import './trip-planner.css';
 
 const drafts=new Map<string,TripItemDraft>();
@@ -85,9 +85,6 @@ export function TripPlanner({snapshot,entry,pendingSource,onClose,onBack,initial
   const stored=useMemo(()=>readTripPlan(library,project,name),[library,project,name]);
   const [saved,setSaved]=useState<TripPlan>();
   const persisted=saved && saved.revision>stored.revision?saved:stored;
-  useEffect(()=>{
-    if(ready && stored.revision)void hydrateDayRoutes(project,stored.days).catch(error=>console.error('读取当天路线失败',error));
-  },[ready,project,stored]);
   const collection=useMemo(()=>getProjectSpaceCollection(library,project,snapshot),[library,project,snapshot]);
   const panelId=useId();
   const scroll=useRef<HTMLDivElement>(null);
@@ -134,20 +131,25 @@ export function TripPlanner({snapshot,entry,pendingSource,onClose,onBack,initial
   const [closedMaps,setClosedMaps]=useState<Set<string>>(()=>new Set());
   const [hasOpenedOverview,setHasOpenedOverview]=useState(false);
   const [readingEdition,setReadingEdition]=useState(false);
-  const [mapSelection,setMapSelection]=useState<{dayId:string;point?:GoogleNotePoint;route?:GoogleNoteRoute;revision:number}>();
+  const [mapSelection,setMapSelection]=useState<{dayId:string;point?:GoogleNotePoint;revision:number}>();
+  const [fullTrip,setFullTrip]=useState(false);
   const activeDay=plan.days.find(day=>day.id===mapSelection?.dayId) ?? plan.days[0];
   const overviewOpen=mapScope==='all';
   const readingDay=readingDays && !readingEdition ? activeDay : undefined;
-  const mapDay=overviewOpen ? readingDay : undefined;
+  const mapDay=overviewOpen&&!fullTrip ? readingDay : undefined;
+  const options=routeOptions(plan,(linkedTripNote(library,project)??projectTripNote(library,project))?.studio);
+  const scheduled=plan.days.flatMap(day=>day.items);
+  const tripRoute=readingDay&&!fullTrip?dayMapRoute(readingDay.items,plan.days.indexOf(readingDay),options):
+    view==='ideas'?undefined:tripMapOverview(plan.days,[],options);
   // Keep the live iframe and its pending request attached when closing the reading map.
   const keepOverview=overviewOpen || (hasOpenedOverview && !!readingDay);
   function openOverview() {
     setHasOpenedOverview(true);
     setMapScope('all');
   }
-  function showDay(dayId:string,point?:GoogleNotePoint,route?:GoogleNoteRoute) {
-    openOverview();
-    setMapSelection(previous=>({dayId,point,route,revision:(previous?.revision ?? 0)+1}));
+  function showDay(dayId:string,point?:GoogleNotePoint) {
+    openOverview();setFullTrip(false);
+    setMapSelection(previous=>({dayId,point,revision:(previous?.revision ?? 0)+1}));
   }
   const [confirm,setConfirm]=useState<{title:string;text:string;label:string;save:()=>Promise<boolean>}>();
   const [note,setNote]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
@@ -273,7 +275,7 @@ export function TripPlanner({snapshot,entry,pendingSource,onClose,onBack,initial
   function renderGroup(key:string,label:string,subtitle:string,items:TripItem[]) {
     const idea=key==='ideas';
     const open=idea || (dayOpen.get(key)??key===plan.days[0]?.id);
-    const sequence=!idea&&open&&!overviewOpen&&!closedMaps.has(key)?dailyJourney(items).route:undefined;
+    const sequence=!idea&&open&&!overviewOpen&&!closedMaps.has(key)?dayMapRoute(items,plan.days.findIndex(day=>day.id===key),options):undefined;
     return <section className={'qtrip-group'+(idea?' qtrip-ideas':'')} key={key} id={panelId+key} aria-label={label}>
       {!idea&&<header><button type="button" className="qtrip-toggle" aria-expanded={open} onClick={()=>setDayOpen(previous=>new Map(previous).set(key,!open))}><Icon name={open?'chevron-down':'chevron-right'} size={17}/><strong>{label}</strong>
         {subtitle&&<span>{subtitle}</span>}</button>
@@ -307,7 +309,7 @@ export function TripPlanner({snapshot,entry,pendingSource,onClose,onBack,initial
             {img.url && /^https?:\/\//i.test(img.url)?<a href={img.url} target="_blank" rel="noreferrer">网络图片 · 查看来源<Icon name="external" size={12}/></a>:
               <span>{item.sourceId?.startsWith('note:')?'来自帮你记 · 本地图片':'本地图片'}</span>}
           </figcaption></>}</figure>)}</div>}
-          {item.map?.legs?.length ? <TripMap items={[item]}/> : <SavedDirectionsMap text={item.body}/>}
+          {item.map?.legs?.length ? <TripMap items={[item]} scopeRoute={idea?undefined:dayMapRoute([item],plan.days.findIndex(day=>day.id===key),options)}/> : <SavedDirectionsMap text={item.body}/>}
           {item.flight && <FlightItineraryCard fields={item.flight} onEdit={seed=>chooseFlight(key,item,seed)}/>}
           {item.sourceTitle&&<p className="qtrip-origin">来自收藏 · {item.sourceTitle}</p>}
           <div className="qtrip-actions"><button type="button" className="qtrip-icon" aria-label={'移除 '+item.title} onClick={()=>removeItem(item,key)}><Icon name="trash" size={15}/></button>
@@ -329,8 +331,10 @@ export function TripPlanner({snapshot,entry,pendingSource,onClose,onBack,initial
   }:undefined;
   return <FlightTripDates.Provider value={tripDates}><div className="qtrip" data-embedded={embedded || undefined} data-map-overview={mapScope==='all'||undefined} aria-label="旅行攻略编辑器">
     <div className="qtrip-scroll" ref={scroll}>
-    {mapDay && <nav className="qtrip-day-strip" aria-label="成果目录">{plan.days.map((day,index)=>
-      <button type="button" key={day.id} aria-pressed={mapDay.id===day.id} title={tripDayLabel(plan,index)} onClick={()=>{
+    {overviewOpen&&readingDay && <nav className="qtrip-day-strip" aria-label="成果目录">
+      <button type="button" aria-pressed={fullTrip} onClick={()=>setFullTrip(true)}>全程路线</button>
+      {plan.days.map((day,index)=>
+      <button type="button" key={day.id} aria-pressed={mapDay?.id===day.id} title={tripDayLabel(plan,index)} onClick={()=>{
         showDay(day.id);
         requestAnimationFrame(()=>scroll.current?.querySelector('.qsg-chapter-head')?.scrollIntoView({block:'start'}));
       }}>Day {index+1}</button>)}</nav>}
@@ -398,17 +402,23 @@ export function TripPlanner({snapshot,entry,pendingSource,onClose,onBack,initial
           const item=items?.find(i=>i.id===original.id);
           if(!items || !item || item.body!==original.body || item.title!==original.title)throw Error('行程已更新，请重新确认。');
           return setItems(current,dayId,items.map(i=>i===item?{...item,routeDraft:route}:i));
-        },'路线插画已保存')} template="travel" snapshot={snapshot} tripPlan={plan} splitDayId={mapDay?.id} onChooseEdition={setReadingEdition} onLocate={showDay} onRetryDay={id=>resumeDayRoutes(project,persisted.days,id)} onEditDay={editDays}
+        },'路线插画已保存')} template="travel" snapshot={snapshot} tripPlan={plan} splitDayId={mapDay?.id} onChooseEdition={setReadingEdition} onLocate={showDay} onEditDay={editDays}
           onOpenWorkflow={onOpenWorkflow} onOpenMaterial={onOpenMaterial}/>
       : <>{plan.days.map((day,i)=>renderGroup(day.id,tripDayLabel(plan,i),day.title,day.items))}
     <button type="button" className="qtrip-addday" disabled={busy||plan.days.length>=MAX_TRIP_DAYS} onClick={async()=>{const day=newTripDay();if(await persist(p=>({...p,days:[...p.days,day]}),'已添加一天'))openDestination(day.id);}}><Icon name="plus" size={15}/>添加一天</button></>}</>}
     {note&&<p role="status" className="qtrip-feedback">{note}</p>}
     </div></div>
-    {keepOverview&&<aside className="qtrip-overview-map" aria-label="全程地图" hidden={!overviewOpen}><TripMap
-      key={readingDay?.id ?? 'overview'} items={readingDay?.items ?? allItems} days={readingDay ? [readingDay.items] : plan.days.map(day=>day.items)}
-      scopeRoute={readingDay && mapSelection?.dayId===readingDay.id ? mapSelection.route : undefined}
-      camera={readingDay && {point:mapSelection?.dayId===readingDay.id ? mapSelection.point : undefined,revision:mapSelection?.revision ?? 0}}
-      onFocus={mapDay && (point=>showDay(mapDay.id,point,mapSelection?.dayId===mapDay.id?mapSelection.route:undefined))} onCloseOverview={()=>setMapScope(undefined)}/></aside>}
+    {keepOverview&&<aside className="qtrip-overview-map" aria-label="全程地图" hidden={!overviewOpen}>
+      {readingDay&&<select className="qtrip-map-days" aria-label="切换行程地图" value={fullTrip?'overview':readingDay.id}
+        onChange={e=>e.target.value==='overview'?setFullTrip(true):showDay(e.target.value)}>
+        <option value="overview">全程路线</option>
+        {plan.days.map((day,i)=><option key={day.id} value={day.id}>{tripDayLabel(plan,i)}</option>)}
+      </select>}
+      <TripMap
+      key={fullTrip?'overview':readingDay?.id??'all'} items={view==='ideas'?allItems:tripRoute?readingDay&&!fullTrip?readingDay.items:scheduled:[]}
+      scopeRoute={tripRoute}
+      camera={!fullTrip&&readingDay?{point:mapSelection?.dayId===readingDay.id?mapSelection.point:undefined,revision:mapSelection?.revision??0}:undefined}
+      onFocus={mapDay && (point=>showDay(mapDay.id,point))} onCloseOverview={()=>setMapScope(undefined)}/></aside>}
     {flight && <CheckFlightDialog fields={{...(flight.item?.flight ?? {
       ...flightSearchSeed(flight.item?.routeAtlas?.route),...(plan.schedule?.startDate && flight.dayId!=='ideas' &&
         {date:nextDate(plan.schedule.startDate,plan.days.findIndex(day=>day.id===flight.dayId))})}),...flight.seed}}

@@ -82,12 +82,12 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
   }
   function showAll(map:L.Map,animate=false){
     adjusted.current=false;
-    const bounds=L.latLngBounds(source.filter(hasPoint).map(s=>L.latLng(s.lat,s.lon)));
+    const bounds=withLineBounds(L.latLngBounds(source.filter(hasPoint).map(s=>L.latLng(s.lat,s.lon))),paths);
     if(!bounds.isValid())return;
     if(bounds.getNorthEast().equals(bounds.getSouthWest())){
       map.setView(bounds.getCenter(),frameZoom(map)??15,{animate});return;
     }
-    map.fitBounds(withLineBounds(bounds,paths),{...routeInsets(map),maxZoom:17,animate});
+    map.fitBounds(bounds,{...routeInsets(map),maxZoom:17,animate});
   }
   const getCenter = useEffectEvent(() => L.latLng(selected.lat, selected.lon));
   const select = useEffectEvent((index: number) => onSelect(index));
@@ -127,6 +127,7 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
       }
     }
     const occupied = entries.map(({point})=>L.bounds(point.subtract([16,16]),point.add([16,16])));
+    for(const [x1,y1,x2,y2] of controls.current)occupied.push(L.bounds([x1,y1],[x2,y2]));
     for(const center of vehicles.current){
       const point=map.latLngToContainerPoint(center);
       occupied.push(L.bounds(point.subtract([14,14]),point.add([14,14])));
@@ -308,14 +309,15 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
     if(!paths?.length){arrange();return;}
     const group=L.layerGroup().addTo(map);
     for(const path of paths){
+      if(path.mode!=='flight'&&(path.schematic||path.points.length<3))continue;
       const points=path.points.map(([lon,lat])=>L.latLng(lat,lon));
       if(points.some((p,i)=>i&&Math.abs(p.lng-points[i-1].lng)>180))continue;
-      const thin=path.schematic;
+      const thin=path.mode==='flight';
       const style=path.style&&mapLineStyle(path.mode,path.style);
       const dashArray=thin?'4 7':style?.vehicle==='walking'?'2 6':undefined;
-      L.polyline(points,{weight:thin?6:8,color:'#fff',opacity:.9,interactive:false,dashArray}).addTo(group);
+      L.polyline(points,{weight:thin?6:8,color:'#fff',opacity:.9,interactive:false,smoothFactor:0,dashArray}).addTo(group);
       const line=L.polyline(points,{weight:thin?3:5,color:style?.color||(thin?'#b65328':path.mode==='walking'?'#25796a':'#3f63bc'),
-        opacity:thin ? .83 : 1,interactive:false,dashArray}).addTo(group);
+        opacity:thin ? .83 : 1,interactive:false,smoothFactor:0,dashArray}).addTo(group);
       if(style&&points.length>=2&&paths.length<=20){
         const icon=L.divIcon({html:travelIcons.lineBadge(style),className:'qtrip-vehicle',iconSize:[26,26]});
         const center=line.getCenter();
@@ -323,6 +325,7 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
         L.marker(center,{icon,interactive:false,keyboard:false,zIndexOffset:500}).addTo(group);
       }
     }
+    if(!adjusted.current&&cameraMode!=='stop'&&frameStops)fitOverview(map);
     arrange();
     return ()=>{vehicles.current=[];group.remove()};
   },[paths,local,numbered,night,markerData,frameStops]);

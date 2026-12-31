@@ -1,4 +1,4 @@
-import { InlineAiStatus } from '../../src/components/ui/ai/InlineAiStatus';
+import {dayMapRoute} from '../../src/data/maps/studioRoute';
 import {analysisNoteId} from '../../src/data/projectAnalysisIdentity';
 import {OutcomePictures} from './OutcomePictures';
 import {AgentAnswerMarkdown} from './AgentAnswerMarkdown';
@@ -149,19 +149,14 @@ export function ChapterEditor({initialTemplate,chapter,project,entry,materials,l
 }
 
 interface ItineraryVisitsProps {
-  dayCard?:import('../../src/data/maps/dayRoute').DayRouteCard;
-  onFlight?:(item:TripItem,seed?:Record<string,string>)=>void;onRetryDay?:()=>Promise<void>;items:TripItem[];onConfirmRoute?:(item:TripItem,route:AtlasRouteInput)=>Promise<boolean>;onLocate?:(point:GoogleNotePoint,scope?:GoogleNoteRoute)=>void;onOverview?:(scope:GoogleNoteRoute)=>void}
-function ItineraryVisits({items,project,onOpenWorkflow,onFlight,onConfirmRoute,onLocate,onOverview,dayCard,onRetryDay}:ItineraryVisitsProps & {project:string;onOpenWorkflow?:(taskId:string)=>void}) {
+  showMap?:boolean;
+  onFlight?:(item:TripItem,seed?:Record<string,string>)=>void;items:TripItem[];onConfirmRoute?:(item:TripItem,route:AtlasRouteInput)=>Promise<boolean>;onLocate?:(point:GoogleNotePoint,scope?:GoogleNoteRoute)=>void;onOverview?:(scope:GoogleNoteRoute)=>void}
+function ItineraryVisits({items,project,onOpenWorkflow,onFlight,onConfirmRoute,onLocate,onOverview,showMap}:ItineraryVisitsProps & {project:string;onOpenWorkflow?:(taskId:string)=>void}) {
   const [confirming,setConfirming]=useState<string>();
   if(!items.length)return <p className="qsg-empty-day">这一天还没有安排。</p>;
-  const dayScope=dayCard && atlasNoteMap(dayCard.route);
-  return <>{dayCard && dayScope && <section className="qsg-day-route" aria-label="当天路线">
-    {dayCard.status==='ready' && dayCard.artwork ? <ConfirmedRouteCard route={dayCard.route} artwork={dayCard.artwork}
-      onFocus={onLocate} onOverview={onOverview}
-      onRestore={onRetryDay && (async()=>{await onRetryDay();return true;})}/> :
-      <p role="status">{dayCard.status==='pending'?<InlineAiStatus state="researching" label="正在查询当天路线并生成插画…" announced/>:dayCard.issue}
-        {dayCard.status==='error' && onRetryDay && <button type="button" className="qtrip-sub" onClick={onRetryDay}>重试当天路线</button>}</p>}
-  </section>}
+  const dayScope=showMap&&onOverview&&dayMapRoute(items);
+  return <>{dayScope&&<button className="qsg-inline-action" type="button" onClick={()=>onOverview?.(dayScope)}>
+    <Icon name="map" size={15}/>当天路线图</button>}
   <ol className="qsg-visits">{items.map(item=>{
     const editFlight=onFlight && ((seed?:Record<string,string>)=>onFlight(item,seed));
     if(item.flight && !item.routeAtlas)return <li key={item.id}><FlightItineraryCard fields={item.flight} actions={flightSourceAction(item.flight,onOpenWorkflow)} onEdit={editFlight}/></li>;
@@ -230,7 +225,7 @@ export function ProjectGuideChapter({template,library,note,versionId,headingId,i
           <Icon name="pencil" size={14}/>编辑</button></div>}</header>
     {itinerary ? <>
       {text && <div className="qsg-body qsg-day-details"><AgentAnswerMarkdown text={text}/></div>}
-      {(!text || itinerary.items.length>0) && <ItineraryVisits onOpenWorkflow={props.onOpenWorkflow} onFlight={itinerary.onFlight} dayCard={itinerary.dayCard} onRetryDay={itinerary.onRetryDay} items={itinerary.items} project={snapshot.project.id} onConfirmRoute={itinerary.onConfirmRoute} onLocate={itinerary.onLocate} onOverview={itinerary.onOverview}/>}
+      {(!text || itinerary.items.length>0) && <ItineraryVisits onOpenWorkflow={props.onOpenWorkflow} onFlight={itinerary.onFlight} showMap={itinerary.showMap} items={itinerary.items} project={snapshot.project.id} onConfirmRoute={itinerary.onConfirmRoute} onLocate={itinerary.onLocate} onOverview={itinerary.onOverview}/>}
     </> : editing ? <ChapterEditor library={library} chapter={chapter} project={snapshot.project} entry={entry} materials={materialById} onDone={done}/> : <>
       {entry.edit && <small className="qsg-edit-state">{original?(chapter.outcome?.manual?'最初的手稿':chapter.outcome?'Agent 整理稿':versionId?'发布原件':chapter.confirmedBriefing?'确认回复原件':'验收原件')
         :newer?(pinned?.manual?'手写稿 · Agent 已整理，可切换核对':'编辑稿 · Agent 已更新，正文与引用保留在原版本'):'章节编辑稿'}</small>}

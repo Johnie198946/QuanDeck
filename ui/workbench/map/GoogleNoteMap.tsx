@@ -1,5 +1,6 @@
 import {LoadingState} from '../../../src/components/ui/LoadingState';
-import {areaZoom} from '../../../src/data/maps/areaReference';
+import {itineraryJourney} from '../../../src/data/maps/routeEvidence';
+import {areaZoom,directionPoint} from '../../../src/data/maps/areaReference';
 import {placeIcon} from '../../../src/components/ui/TravelStopLabel';
 import { LoadingDots } from '../../../src/components/ui/LoadingDots';
 import './place-map.css';
@@ -7,14 +8,14 @@ import {lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState
 import {useOnline} from '../../../src/components/layout/useOnline';
 import {desktopHost, type GoogleNoteRoute, type GoogleNotePoint, type PlaceGuide} from '../../../src/integration/desktop';
 import {attachNoteMap,noteMapGeneration,releaseNoteMap,subscribeNoteMapGeneration,type NoteMapView} from './noteMapSession';
-import {usableTripPoint} from '../../../src/data/maps/publicTrip';
+import {publicTripLayers,railCredit,usableTripPoint} from '../../../src/data/maps/publicTrip';
 import {RouteOutline} from './RouteOutline';
 import {watchTripControls} from './tripLabels';
 import {ReceiptNote} from '../../../src/components/results/receiptMarkdownSections';
 import {hashText} from '../../../src/data/contentHash';
 import {mapGeometry,mergeMap,updateTravelSnapshots,validMapPins,type SavedMap} from '../../../src/data/noteTravelSnapshots';
 import {travelMapsUrl} from '../../../src/data/travelRoute';
-import {routeLegs, routeStops} from '../../../src/data/noteMap';
+import {mapNodes,nodeLabel,routeLegs,routeStops} from '../../../src/data/noteMap';
 import {mapRequest} from '../../../src/data/maps/documentMapRoutes';
 import {mapJourney} from '../../../src/integration/mapJourney';
 import type {JourneyQuery, JourneyReply} from '../../../src/data/noteTimetable';
@@ -26,13 +27,14 @@ const PublicTripMap=lazy(()=>import('./PublicTripMap').then(m=>({default:m.Publi
 // The card and the sidebar can mount before the other writes the note snapshot.
 // Coalesce the short race, then let the note's saved geometry take over.
 const shared=new Map<string,{promise:Promise<JourneyReply>;until:number}>();
-function shareJourney(get:Parameters<typeof mapJourney>[0],leg:JourneyQuery,noteId?:string){
-  if(!noteId)return mapJourney(get,leg);
-  const key=JSON.stringify([noteMapGeneration(),noteId,leg]);
+function shareJourney(get:Parameters<typeof mapJourney>[0],leg:JourneyQuery,noteId?:string,strict=false){
+  const lookup=()=>strict?get(leg):mapJourney(get,leg);
+  if(!noteId)return lookup();
+  const key=JSON.stringify([noteMapGeneration(),noteId,leg,strict]);
   const now=Date.now();
   const existing=shared.get(key);
   if(existing && existing.until>now)return existing.promise;
-  const promise=mapJourney(get,leg);
+  const promise=lookup();
   const entry={promise,until:now+40000};
   shared.set(key,entry);
   if(shared.size>48)shared.delete(shared.keys().next().value!);
@@ -44,7 +46,7 @@ function queries(route:GoogleNoteRoute):JourneyQuery[] {
   const stops=routeStops(route);
   return routeLegs(route).flatMap(leg=>{
     const from=stops[leg.from],to=stops[leg.to];
-    return from && to ? [{from,to,mode:leg.mode,departure:leg.departure,transitMode:leg.transitMode,googleOnly:leg.googleOnly}] : [];
+    return from && to ? [{from:directionPoint(from),to:directionPoint(to),mode:leg.mode,departure:leg.departure,transitMode:leg.transitMode,googleOnly:leg.googleOnly}] : [];
   });
 }
 
@@ -60,7 +62,7 @@ export function GoogleNoteMap(props:Props) {
   const request=mapRequest(route);
   const generation=useSyncExternalStore(subscribeNoteMapGeneration,noteMapGeneration);
   const retentionKey=view && JSON.stringify([view.noteId,view.routeKey,view.inline,request,publicDirections,generation]);
-  const noteId=(!view || note?.id===view.noteId) ? note?.id : undefined;
+  const noteId=!route.itinerary&&(!view || note?.id===view.noteId) ? note?.id : undefined;
   const key=hashText(request);
   const stored=noteId ? note?.travelSnapshots?.maps?.[key] : undefined;
   // Older builds persisted an empty result even for authorization failures.
@@ -90,7 +92,10 @@ function Viewport({view,defer,orderedDay,route,selected=0,onSelect,publicDirecti
   const primary=!!view && !defer;
   const visible=primary || inViewport;
   const [documentVisible,setDocumentVisible]=useState(()=>!document.hidden);
-  const online=useOnline();
+  const local=route.itinerary?.localOnly;
+  const online=useOnline()&&!local;
+  const privateStops=!!route.itinerary&&routeStops(route).some(s=>s.personalPin);
+  const publicOnly=privateStops||!!route.itinerary&&routeStops(route).length>256;
   useEffect(()=>{
     const node=container.current;
     if(!node || !online)return;
@@ -120,7 +125,10 @@ function Viewport({view,defer,orderedDay,route,selected=0,onSelect,publicDirecti
   return <div ref={container} className="qd-note-map-viewport">
     {!online ? <RouteOutline orderedDay={orderedDay} centerSelected={cameraMode==='stop'} showPhotos={false} route={withSavedPins(route,saved)}
         selected={selected} onSelect={onSelect} journeys={saved?.journeys}
-        notice={saved?'离线地图':'当前离线，可以查看已保存的地点和路线顺序。'}/>
+        notice={local?'仅本机 · 已保存的地点和路线':saved?'离线地图':'当前离线，可以查看已保存的地点和路线顺序。'}/>
+      : visible && documentVisible && publicOnly ? <Suspense fallback={<MapOpening/>}>
+          <PublicTripMap key={request} request={request} selected={selected} onSelect={onSelect} cameraMode={cameraMode} cameraRevision={cameraRevision}/>
+        </Suspense>
       : visible && documentVisible && view && retentionKey ? <NoteMapSurface orderedDay={orderedDay} saved={saved} view={view} snapshotOwner={snapshotOwner} key={retentionKey} retentionKey={retentionKey} cameraMode={cameraMode} cameraRevision={cameraRevision} request={request} selected={selected} onSelect={onSelect} publicDirections={publicDirections}/>
       : visible && documentVisible ? <MapContents orderedDay={orderedDay} saved={saved} snapshotOwner={snapshotOwner} cameraMode={cameraMode} cameraRevision={cameraRevision} request={request} selected={selected} onSelect={onSelect} publicDirections={publicDirections}/>
       : <MapOpening/>}
@@ -154,7 +162,7 @@ function navigationLink(route:GoogleNoteRoute,selected:number) {
   const stops=routeStops(route);
   const legs=routeLegs(route);
   const leg=legs.find(leg=>leg.from===selected || leg.to===selected) ?? (legs.length===1?legs[0]:undefined);
-  if(leg && stops[leg.from] && stops[leg.to])return {url:travelMapsUrl(stops[leg.from],stops[leg.to],leg.mode),label:'在 Google 地图查看这段路线'};
+  if(leg && !leg.crossing && stops[leg.from] && stops[leg.to])return {url:travelMapsUrl(stops[leg.from],stops[leg.to],leg.mode),label:'在 Google 地图查看这段路线'};
   return {url:travelMapsUrl(stops[selected] ?? stops[0]),label:'在 Google 地图查看地点'};
 }
 
@@ -217,7 +225,15 @@ function MapContents({orderedDay,saved,snapshotOwner,request,selected,onSelect,p
     let timer:number|undefined;
     async function sendJourneys() {
       const legs=queries(route),sources=routeLegs(route);
+      const verified=route.itinerary?publicTripLayers(route).paths:[];
       const journeys=legs.map((_,i):JourneyReply & {pending?:boolean}=>{
+        if(route.itinerary){
+          const leg=sources[i];
+          if(leg.crossing==='flight')return {routes:[]};
+          const rail=verified.find(v=>v.leg===i&&v.railway);
+          if(rail)return {source:railCredit,routes:[{polyline:{geoJsonLinestring:{coordinates:rail.points}}}]};
+          return {routes:[],pending:true};
+        }
         const stored=initial?.journeys[i];
         if(stored?.routes.length)return stored;
         const coordinates=sources[i]?.coordinates;
@@ -230,7 +246,10 @@ function MapContents({orderedDay,saved,snapshotOwner,request,selected,onSelect,p
       async function next(){
         while(active && cursor<missing.length){
           const i=missing[cursor++];
-          try {journeys[i]=await shareJourney(host!.noteRouteChoices!,legs[i],snapshotOwner);}
+          try {
+            const reply=await shareJourney(host!.noteRouteChoices!,legs[i],snapshotOwner,!!route.itinerary);
+            journeys[i]=route.itinerary?itineraryJourney(reply,sources[i],stops):reply;
+          }
           catch(error) {journeys[i]={routes:[],issue:String(error instanceof Error?error.message:'暂时无法获取线路').replace(/^.*?Error: /,'')};}
           publish(journeys.slice());
         }
@@ -276,7 +295,7 @@ function MapContents({orderedDay,saved,snapshotOwner,request,selected,onSelect,p
         if(available)post({journeys:available});
         post({focusStop:selection.current.selected,camera:selection.current.cameraMode});
         if(!started && !nativeDirections){started=true;void sendJourneys();}
-      } else if(Number.isInteger(msg?.needGuide) && msg.needGuide>=0 && msg.needGuide<stops.length){
+      } else if(!route.itinerary&&Number.isInteger(msg?.needGuide) && msg.needGuide>=0 && msg.needGuide<stops.length){
         if(!requestedGuides.has(msg.needGuide)){requestedGuides.add(msg.needGuide);guideQueue.push(msg.needGuide);void locateStops();}
       } else if(Number.isInteger(msg?.stop) && msg.stop>=0 && msg.stop<stops.length){
         const stop=stops[msg.stop];
@@ -302,6 +321,7 @@ function MapContents({orderedDay,saved,snapshotOwner,request,selected,onSelect,p
       }
     }
     function loadFallbackData() {
+      if(route.itinerary)return;
       save({});
       if(!started && !nativeDirections){started=true;void sendJourneys();}
       for(const [index,stop] of stops.entries()) {
@@ -321,8 +341,10 @@ function MapContents({orderedDay,saved,snapshotOwner,request,selected,onSelect,p
       timer=window.setTimeout(()=>fail('Google 地图暂时没有响应。'),35000);
       try {
         const mapRoute=nativeDirections?{...route,nativeJourneys:true}:route;
-        const stops=routeStops(mapRoute).map(stop=>({...stop,areaZoom:areaZoom(stop),glyph:placeIcon(stop.kind,stop.label)}));
-        const display={...mapRoute,stops,...(selection.current.cameraMode&&{atlas:true})};
+        const nodes=new Map(mapNodes(route).map((node,i)=>[node.stop,{displayLabel:nodeLabel(route,node),displayNumber:i+1}]));
+        const stops=routeStops(mapRoute).map((stop,i)=>({...stop,areaZoom:areaZoom(stop),glyph:placeIcon(stop.kind,stop.label),
+          ...route.itinerary&&(nodes.get(i)??{hiddenStop:true})}));
+        const display={...mapRoute,stops,...route.itinerary&&{actualRoute:true},...(selection.current.cameraMode&&{atlas:true})};
         if(routeToken && frame.current){
           origin=new URL(frame.current.src).origin;
           frame.current.dataset.routeToken=routeToken;
@@ -382,7 +404,8 @@ function MapContents({orderedDay,saved,snapshotOwner,request,selected,onSelect,p
     state.fallback==='authorization'?'Google 未授权显示底图。':'暂时无法连接 Google 底图。');
   if(state.fallback) {
     const original=JSON.parse(request) as GoogleNoteRoute;
-    if(!publicDirections&&!initial&&!journeyData?.some(j=>j?.routes?.length)&&routeStops(original).some(usableTripPoint))
+    if(!publicDirections&&!initial&&!journeyData?.some(j=>j?.routes?.length)&&(original.itinerary||routeStops(original).some(usableTripPoint))&&
+      !(original.itinerary&&(state.fallback==='authorization'||state.access==='unavailable')))
       return <Suspense fallback={<MapOpening/>}>
         <PublicTripMap key={request} request={request} selected={selected} onSelect={onSelect} cameraMode={cameraMode} cameraRevision={cameraRevision}/>
       </Suspense>;

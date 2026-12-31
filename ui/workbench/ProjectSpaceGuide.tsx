@@ -53,7 +53,6 @@ interface Props {
   splitDayId?:string;
   onChooseEdition?:(historical:boolean)=>void;
   onLocate?:(dayId:string,point?:GoogleNotePoint,route?:GoogleNoteRoute)=>void;
-  onRetryDay?:(dayId:string)=>Promise<void>;
   onEditDay?:(dayId:string)=>void;
   onFlight?:(dayId:string,item:import('../../src/data/tripPlan').TripItem,seed?:Record<string,string>)=>void;
   onConfirmRoute?:(dayId:string,item:import('../../src/data/tripPlan').TripItem,route:import('../../src/data/maps/confirmedRoute').AtlasRouteInput)=>Promise<boolean>;
@@ -63,7 +62,7 @@ interface Props {
 
 export function ProjectSpaceGuide(props:Props) {return <Guide key={props.snapshot.project.id} {...props}/>;}
 
-function Guide({onOpenNote,requestedEdition,canOrganize,onPlan,onShowPanel,template,snapshot,onOpenWorkflow,onOpenMaterial,onEditDay,onConfirmRoute,onFlight,onRetryDay,tripPlan,splitDayId,onChooseEdition,onLocate}:Props) {
+function Guide({onOpenNote,requestedEdition,canOrganize,onPlan,onShowPanel,template,snapshot,onOpenWorkflow,onOpenMaterial,onEditDay,onConfirmRoute,onFlight,tripPlan,splitDayId,onChooseEdition,onLocate}:Props) {
   const [webVersion,view]=useState<string>();
   const [brokenCovers,fallback]=useState<Set<string>>(()=>new Set());
   const [versionId,setVersionId]=useState<string|undefined>(requestedEdition?.itemId),[choosing,setChoosing]=useState(false);
@@ -202,7 +201,7 @@ function Guide({onOpenNote,requestedEdition,canOrganize,onPlan,onShowPanel,templ
       <div className="qsg-pages">{chapters.map((chapter,index)=>{
         const day=itinerary.get(chapter.id);
         return <ProjectGuideChapter key={chapter.id} headingId={id+'-chapter-'+index} index={index}
-        itinerary={day && {items:day.day.items,onFlight:onFlight && ((item,seed)=>onFlight(day.day.id,item,seed)),dayCard:day.day.routeCard,onRetryDay:onRetryDay && (()=>onRetryDay(day.day.id)),onConfirmRoute:onConfirmRoute && ((item,route)=>onConfirmRoute(day.day.id,item,route)),onLocate:onLocate && ((point,scope)=>onLocate(day.day.id,point,scope)),onOverview:onLocate && (scope=>onLocate(day.day.id,undefined,scope)),onEdit:onEditDay && (()=>onEditDay(day.day.id))}}
+        itinerary={day && {items:day.day.items,onFlight:onFlight && ((item,seed)=>onFlight(day.day.id,item,seed)),showMap:!splitDayId,onConfirmRoute:onConfirmRoute && ((item,route)=>onConfirmRoute(day.day.id,item,route)),onLocate:onLocate && ((point,scope)=>onLocate(day.day.id,point,scope)),onOverview:onLocate && (scope=>onLocate(day.day.id,undefined,scope)),onEdit:onEditDay && (()=>onEditDay(day.day.id))}}
         template={editionTemplate} snapshot={snapshot} chapter={chapter} library={library} note={note} versionId={version?.id} materialById={materials} onOpenWorkflow={onOpenWorkflow} onOpenMaterial={onOpenMaterial}/>;
       })}</div>
     </div>:<div className="qsg-empty"><Icon name="bookmark" size={23}/><div>

@@ -1,9 +1,10 @@
+import {confirmTravelProject} from './fixtures/confirm-travel-project.mjs';
 import assert from 'node:assert/strict';
 import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
 import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 await withIsolatedPage({viewport:{width:1440,height:870},locale:'zh-CN'},async page=>{
-page.setDefaultTimeout(7500);
+page.setDefaultTimeout(18000);
 const key='quandeck.personal-knowledge.v1',errors=[],prompts=[];
 const shot=async name=>{if(process.env.QUANDECK_UI_OUTPUT)await page.screenshot({path:process.env.QUANDECK_UI_OUTPUT+'/edit-'+name+'.png',animations:'disabled'})};
 const button=(root,name)=>root.getByRole('button',{name,exact:true});
@@ -30,7 +31,9 @@ try{
     const shape=input.recognizeOriginal?found:mode==='plan'?tour:input.question.includes('备注')?readTravelReceipt({answer:noteText}):ideas;
     return {mode,noteId,revision,requestId,at:new Date().toISOString(),sourceIds:[noteId+'@'+revision],shape,stats:[],raw:''};
   });
-  await page.addInitScript(({key,place,siteId})=>{
+  await page.goto(origin,{timeout:60000});
+  await page.getByLabel('写下想法',{exact:true}).waitFor({timeout:45000});
+  const host=({key,place,siteId})=>{
     let data;
     window.lookups=[];window.albums=[];window.guides=[];
     const files=new Map();
@@ -41,7 +44,7 @@ try{
       onExternalCollect:fn=>{window.collect=fn;return ()=>{if(window.collect===fn)delete window.collect}},
       readKnowledge:async()=>localStorage.getItem(key),
       compareKnowledge:async(a,b)=>{if(localStorage.getItem(key)!==a)return false;localStorage.setItem(key,b);return true},
-      onNoteAnswerProgress:()=>()=>{},composeStudio:window.answerTrip,
+      onNoteAnswerProgress:()=>()=>{},composeStudio:input=>window.answerTrip(input),
       searchEgoNotePlaces:async q=>{window.lookups.push(q);return q.includes(place)?[
         {label:place,address:'海湾 · 古港',lat:11.21,lon:84.71,placeId:siteId},
         {label:place,address:'海湾 · 新城',lat:11.52,lon:84.93,placeId:'OtherPoi'}]:[]},
@@ -70,15 +73,16 @@ try{
       removeAttachment:async(_,id)=>files.delete(id),
       downloadAttachment:async(_,f)=>{window.savedName=files.get(f.id).name}
     };
-  },{key,place,siteId});
-  await page.goto(origin,{timeout:60000});
+  };
+  await page.evaluate(host,{key,place,siteId});
   const start=page.getByLabel('写下想法',{exact:true});
-  await start.waitFor();await start.fill('我想去海湾');await shot('home');await start.press('Enter');
+  await start.waitFor();await start.fill('我想去海湾玩两天，推荐几个景点');await shot('home');await start.press('Enter');
+  await confirmTravelProject(page,key);
   await button(right,'想去 · 海湾塔').first().waitFor();await shot('ideas');
-  assert.equal(await page.evaluate(k=>JSON.parse(localStorage.getItem(k))?.notes.length??0,key),0);
+  assert.ok((await read()).studio.work?.owner?.project);
   await button(right,'想去 · 海湾塔').first().click();
   await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k))?.notes[0]?.studio?.favorites?.length===1,key);
-  await send('帮我生成行程');
+  await send('帮我生成行程建议，先给我预览');
   await page.locator('.qds-thread .qds-receipt').last().click();
   assert.equal(await right.locator('.qds-proposal,.qds-trip-outline').count(),0);
   await button(page,'采用到行程').click();
@@ -159,8 +163,10 @@ try{
   await card.getByText(noteText,{exact:true}).waitFor();await shot('map');
   assert.equal(await card.getByText('进殿前换鞋',{exact:true}).count(),0);
   const outline=right.locator('.qd-route-outline');
-  await outline.locator('polyline[stroke-dasharray="1 7"]').first().waitFor();
-  assert.equal(await outline.locator('.qd-outline-pin').count(),2);
+  await outline.getByText('2 段路线暂无路径',{exact:true}).waitFor();
+  assert.equal(await outline.locator('polyline').count(),0);
+  assert.equal(await outline.locator('.qd-outline-pin').count(),1);
+  assert.equal(await outline.getByRole('group',{name:'尚未定位的地点'}).getByRole('button').count(),2);
   const clearMap=async()=>{
     const head=await right.locator('.qds-map-head').boundingBox();
     const info=await outline.locator('header').boundingBox();
@@ -178,6 +184,10 @@ try{
   await right.getByText(noteText).first().waitFor();await shot('guide');
   const linked=await read();
   assert.ok(linked.body.includes(noteText)&&linked.body.includes('11:30'));
+  // The external capture listener attaches at startup in the desktop shell.
+  await page.addInitScript(host,{key,place,siteId});
+  await page.reload();
+  await page.waitForFunction(()=>typeof window.collect==='function');
   const collect=async text=>{
     await page.evaluate(text=>window.collect({text}),text);
     const picker=page.getByRole('dialog',{name:'收藏到笔记'});

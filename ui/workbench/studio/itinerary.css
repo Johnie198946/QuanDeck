@@ -462,3 +462,8 @@ dialog.qds-modal.qds-stop-editor{width:min(440px,calc(100vw - 32px))}
 .qds-work .qds-day-track+.qds-day-turn,.qds-work .qds-day-turn:first-child{justify-content:center;display:inline-grid;place-items:center;color:var(--qr-copy);background:transparent;min-width:30px;min-height:31px;padding:0!important;border:0}
 .qds-work .qds-day-turn:hover:not(:disabled){background:var(--qr-hover)}
 .qds-work .qds-day-turn:disabled{opacity:.26}
+
+.qds-route-receipt{margin-block:16px 8px}
+.qds-route-receipt>.qds-section-head{margin:0}
+.qds-route-receipt .qds-ribbon button b{width:auto;min-width:26px;padding-inline:5px;border-radius:99px}
+.qds-route-receipt .qds-ribbon button{overflow-wrap:anywhere}

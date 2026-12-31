@@ -1,6 +1,6 @@
 import {initializeTravelLandmarks,travelLandmarksForStops,travelLandmarkImage} from './travel-landmark-library.mjs';
 import {nextDirectTrains} from './travel-evidence.mjs';
-import {publicStationPosition} from './travel-track.mjs';
+import {publicStationPosition,itineraryRail} from './travel-track.mjs';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
@@ -152,6 +152,7 @@ export function registerRouteArtService(handle,{profileDir,safeStorage}) {
     } catch{return null;}
   });
   handle('route-later-trains',input=>nextDirectTrains(input));
+  handle('route-itinerary-rail',pairs=>itineraryRail(profileDir,pairs));
   handle('route-rail-station',label=>publicStationPosition(profileDir,label));
   handle('route-art-track',async({from,to,mode,service})=>{
     if(!point(from)||!point(to))return [];

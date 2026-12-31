@@ -1,7 +1,10 @@
 import {legIcon,modeIcon,travelIcons,type ModeIcon} from '../../../src/data/maps/transportShapes';
 import {placeIcon} from '../../../src/components/ui/TravelStopLabel';
-import {stopSequence} from '../../../src/data/maps/publicTrip';
-import {routeLegs, routeStops} from '../../../src/data/noteMap';
+import {itineraryJourney} from '../../../src/data/maps/routeEvidence';
+import {cachedRail} from '../../../src/data/maps/itineraryRail';
+import {airportSource,flightPins} from '../../../src/data/maps/airportReference';
+import {publicTripLayers,railSource,railLicence,railCredit,stopSequence} from '../../../src/data/maps/publicTrip';
+import {routeLegs, routeStops,mapNodes,nodeLabel} from '../../../src/data/noteMap';
 import {useLayoutEffect, useRef, useState} from 'react';
 import type {GoogleNotePoint, GoogleNoteRoute, PlaceGuide} from '../../../src/integration/desktop';
 import type {JourneyReply} from '../../../src/data/noteTimetable';
@@ -56,7 +59,7 @@ function positionLabels(pins:(Point|undefined)[],names:string[],width:number,hei
 
 const noGuides:Record<number,PlaceGuide> = {};
 
-export function RouteOutline({route,journeys,guides=noGuides,notice,segments,external,selected,onSelect,onRetry,centerSelected=false,showPhotos=true,orderedDay=false}:{
+export function RouteOutline({route,journeys,guides=noGuides,notice,segments:receipt,external,selected,onSelect,onRetry,centerSelected=false,showPhotos=true,orderedDay=false}:{
   orderedDay?:boolean;
   /** Receipt-only labels and shapes. With just two endpoints the preview is a schematic, never navigation. */
   segments?:{caption:string;coordinates?:Point[]}[];
@@ -74,9 +77,17 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments,ext
     const observer=new ResizeObserver(([entry])=>measure(entry.contentRect));
     observer.observe(area.current);return ()=>observer.disconnect();
   },[journeys,guides]);
+  const segments=route.itinerary?undefined:receipt;
+  if(route.itinerary&&!journeys?.length)route=cachedRail(route);
   const stops=routeStops(route);
+  const markers=new Map(mapNodes(route).map((node,number)=>[node.stop,{number:number+1,label:nodeLabel(route,node)}]));
+  const names=stops.map((s,i)=>markers.get(i)?.label??s.label);
   const fix=(s:GoogleNotePoint):Point|undefined=>Number.isFinite(s.lat)&&Number.isFinite(s.lon)?[s.lon!,s.lat!]:undefined;
-  const pins=stops.map((s,i)=>fix(s) ?? (guides[i] && fix({label:s.label,...guides[i]})));
+  const airports=flightPins(route);
+  const pins=stops.map((s,i):Point|undefined=>{
+    const airport=airports.get(i);
+    return fix(s)??(guides[i]&&fix({label:s.label,...guides[i]}))??(airport?[airport.lon,airport.lat]:undefined);
+  });
   const legs=routeLegs(route);
   const tracks:{points:Point[];walk:boolean;caption?:string;icon?:ModeIcon;schematic?:boolean;roadReference?:boolean}[]=[];
   for(const [i,segment] of (segments??[]).entries()){
@@ -96,39 +107,32 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments,ext
   const pendingLegs:string[]=[],placed=new Set<number>();
   for(const [i,j] of (journeys??[]).entries()){
     const leg=legs[i];if(!leg)continue;
-    const routes=j.routes as Route[];
+    const routes=(route.itinerary?itineraryJourney(j,leg,stops):j).routes as Route[];
     const sections=parts(routes.find(s=>s.routeLabels?.includes('DEFAULT_ROUTE'))??routes[0]);
     const from=sections[0]?.points?.[0], to=sections.at(-1)?.points?.at(-1);
     if(valid(from))pins[leg.from]??=from;
     if(valid(to))pins[leg.to]??=to;
     const usable=sections.filter(s=>s.points && s.points.length>=2 && s.points.every(valid));
     if(usable.length)placed.add(i);
-    if(!usable.length && stops[leg.from] && stops[leg.to])pendingLegs.push(stops[leg.from].label+' → '+stops[leg.to].label);
     for(const section of usable)tracks.push({points:section.points!,roadReference:j.roadReference,walk:('walk' in section && section.walk===true) || leg.mode==='walking'});
   }
-  let dots=0;
-  if(!segments && route.showSequence) for(const [i,leg] of legs.entries()){
+  const local=route.itinerary?publicTripLayers(route,true).paths:[];
+  if(!segments && route.showSequence)for(const [i,leg] of legs.entries()){
     if(placed.has(i))continue;
     const start=pins[leg.from],end=pins[leg.to];
-    if(leg.coordinates && leg.coordinates.length>2 && leg.coordinates.every(valid)){
+    const track=local.find(p=>p.leg===i);
+    if(leg.crossing==='flight'&&valid(start)&&valid(end)){
+      tracks.push({points:[start,end],walk:false,schematic:true});
+    }else if(track&&!track.schematic){
+      for(const path of local.filter(p=>p.leg===i))tracks.push({points:path.points,walk:leg.mode==='walking'});
+      if(track.partial)pendingLegs.push(stops[leg.from].label+' → '+stops[leg.to].label+' · 部分轨迹待核');
+    }else if(!route.itinerary&&leg.coordinates&&leg.coordinates.length>2&&leg.coordinates.every(valid)){
       tracks.push({points:leg.coordinates,walk:leg.mode==='walking'});
-      continue;
-    }
-    if(!valid(start)||!valid(end))continue;
-    tracks.push({points:[start,end],walk:false,schematic:true});
-    dots++;
-  }
-  // A newly inserted visit has no booked leg. Show adjacent known pins in
-  // visit order only in the day view, without creating a route or a fare.
-  if(orderedDay&&route.showSequence&&!segments){
-    for(let i=1;i<pins.length;i++){
-      const a=pins[i-1],b=pins[i];
-      if(!valid(a)||!valid(b)||legs.some(l=>l.from===i-1&&l.to===i))continue;
-      tracks.push({points:[a,b],schematic:true,walk:false});
-      dots++;
+    }else if(stops[leg.from]&&stops[leg.to]){
+      pendingLegs.push(stops[leg.from].label+' → '+stops[leg.to].label);
     }
   }
-  const points=[...pins.filter(valid),...tracks.flatMap(t=>t.points)];
+  const points=[...pins.filter((p,i)=>markers.has(i)&&valid(p)) as Point[],...tracks.flatMap(t=>t.points)];
   const order=points.length?[]:stopSequence(route);
   const activeStep=useRef<HTMLButtonElement>(null);
   useLayoutEffect(()=>{
@@ -148,8 +152,8 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments,ext
   const focus=centerSelected && !orderedDay && pins[selected];
   const center=focus ? project(focus,origin) : [(left+right)/2,(top+bottom)/2];
   const screen=(p:Point):Point=>{const [x,y]=project(p,origin);return [width/2+(x-center[0])*scale,height/2+(y-center[1])*scale];};
-  const anchors=pins.map(p=>{
-    if(!valid(p))return;
+  const anchors=pins.map((p,i)=>{
+    if(!markers.has(i)||!valid(p))return;
     const [x,y]=screen(p);
     if(x>=0 && x<=width && y>=0 && y<=height)return [x,y] as Point;
   });
@@ -160,21 +164,21 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments,ext
     return [{point:[(a[0]+b[0])/2,(a[1]+b[1])/2] as Point,caption,icon}];
   }):[];
   const labels=positionLabels([...anchors,...badges.map(b=>b.point)],
-    [...stops.map(s=>s.label),...badges.map(b=>b.caption)],width,height,anchors.length);
+    [...names,...badges.map(b=>b.caption)],width,height,anchors.length);
   const crowded=stops.flatMap((stop,i)=>anchors[i] && !labels[i]?[{stop,i}]:[]);
   const rail=journeys?.some(j=>j.source?.includes('国土交通省'));
   const google=journeys?.some(j=>j.source==='Google Maps');
-  const missing=stops.flatMap((stop,i)=>valid(pins[i])?[]:[{stop,i}]);
+  const missing=stops.flatMap((stop,i)=>!markers.has(i)||valid(pins[i])?[]:[{stop,i}]);
   const incomplete=route.showSequence&&missing.length>0&&tracks.length===0&&
     new Set(points.map(p=>p.join(','))).size<2;
   return <section className="qd-route-outline" data-needs-order={incomplete||undefined} data-unlocated={!points.length || undefined} aria-label={segments?"路线预览":"无底图路线预览"}>
-    <header><small role="status">{notice}{tracks.some(t=>t.roadReference) && <span> · 橙线为道路参考，非巴士轨迹</span>}{dots>0 && <span> · {dots} 段点线仅示意站点顺序</span>} {onRetry && <button type="button" onClick={onRetry}>重试底图</button>}</small>{external && <a className="qd-outline-link" href={external.url} target="_blank" rel="noreferrer">{external.label}</a>}</header>
+    <header><small role="status">{notice}{tracks.some(t=>t.roadReference) && <span> · 橙线为道路参考，非巴士轨迹</span>}{!segments&&tracks.some(t=>t.schematic)&&<span> · 虚线为航班示意</span>} {onRetry && <button type="button" onClick={onRetry}>重试底图</button>}</small>{external && <a className="qd-outline-link" href={external.url} target="_blank" rel="noreferrer">{external.label}</a>}</header>
     {order.length>0 && <div className="qd-route-order" role="group" aria-label="路线顺序">
       <small>路线顺序　·　地点待定位</small>
-      {order.map(({index,label,via})=><button type="button" key={index} aria-pressed={index===selected}
-        aria-label={'第 '+(index+1)+' 站 '+label} data-linked={!!via||undefined}
+      {order.map(({index,label,via},rank)=><button type="button" key={index} aria-pressed={index===selected}
+        aria-label={'第 '+(rank+1)+' 站 '+label} data-linked={!!via&&!route.itinerary||undefined}
         ref={index===selected?activeStep:undefined} onClick={()=>onSelect?.(index,stops[index])}>
-        <b>{index+1}</b><Icon name={placeIcon(stops[index]?.kind,label)} size={15}/><span>{label}</span>{via&&<small>{via}</small>}
+        <b>{rank+1}</b><Icon name={placeIcon(stops[index]?.kind,label)} size={15}/><span>{label}</span>{via&&<small>{via}</small>}
       </button>)}
     </div>}
     {points.length>0 && <div className="qd-route-outline-area" ref={area}>
@@ -200,25 +204,27 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments,ext
       {stops.map((s,i)=>{
         const label=labels[i];if(!label)return null;
         const photo=s.photo ?? guides[i]?.photos.find(p=>p.source?.startsWith('https://commons.wikimedia.org/'));
-        return <button key={i} className="qd-outline-pin" type="button" aria-label={s.label} aria-pressed={i===selected} title={s.label}
+        return <button key={i} className="qd-outline-pin" type="button" aria-label={names[i]} aria-pressed={i===selected} title={names[i]}
           style={{left:label.x,top:label.y,width:label.w}} onClick={()=>onSelect?.(i,stops[i])}>
-          {showPhotos && photo&&<img src={photo.url} alt="" onError={e=>{e.currentTarget.hidden=true;}}/>}
-          {legs.length>0&&<small>{i+1}</small>}
-          <Icon name={placeIcon(s.kind,s.label)} size={15}/><span>{s.label}</span>
+          {showPhotos && !route.itinerary?.localOnly && photo&&<img src={photo.url} alt="" onError={e=>{e.currentTarget.hidden=true;}}/>}
+          {legs.length>0&&<small>{markers.get(i)?.number}</small>}
+          <Icon name={placeIcon(s.kind,s.label)} size={15}/><span>{names[i]}</span>
         </button>;
       })}
     </div>}
     <footer>
-      {!order.length&&pendingLegs.length>0 && <details><summary>{pendingLegs.length} 段路线暂无路径</summary>
+      {!order.length&&pendingLegs.length>0 && <details><summary>{local.some(p=>p.partial)?'部分轨迹待核（'+pendingLegs.length+' 段）':pendingLegs.length+' 段路线暂无路径'}</summary>
         {pendingLegs.map((label,i)=><div key={i}>{label}</div>)}
       </details>}
       {crowded.length>0 && <details><summary>邻近地点（{crowded.length}）</summary><div className="qr-unlocated-stops">
-        {crowded.map(({stop,i})=><button type="button" key={i} onClick={()=>onSelect?.(i,stops[i])}><Icon name={placeIcon(stop.kind,stop.label)} size={12}/>{stop.label}</button>)}
+        {crowded.map(({stop,i})=><button type="button" key={i} onClick={()=>onSelect?.(i,stops[i])}><Icon name={placeIcon(stop.kind,stop.label)} size={12}/>{names[i]}</button>)}
       </div></details>}
       {!order.length&&missing.length>0 && <div className="qr-unlocated-stops" role="group" aria-label="尚未定位的地点">
         <small>尚未定位的地点</small>
-        {missing.map(({stop,i})=><button type="button" key={i} onClick={()=>onSelect?.(i,stops[i])}><Icon name={placeIcon(stop.kind,stop.label)} size={12}/>{stop.label}</button>)}
+        {missing.map(({stop,i})=><button type="button" key={i} onClick={()=>onSelect?.(i,stops[i])}><Icon name={placeIcon(stop.kind,stop.label)} size={12}/>{names[i]}</button>)}
       </div>}
+      {!!airports.size&&<small><a href={airportSource} target="_blank" rel="noreferrer">OurAirports</a></small>}
+      {local.some(p=>p.railway)&&<small><a href={railSource} target="_blank" rel="noreferrer">{railCredit}</a> · <a href={railLicence} target="_blank" rel="noreferrer">CC BY 4.0</a></small>}
       {(google||rail)&&<small>{google && <span translate="no">Google Maps </span>}{rail && <><a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2024.html" target="_blank" rel="noreferrer">日本国土交通省铁路数据（裁剪）</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a></>}</small>}
       {stops.some((s,i)=>s.photo || guides[i]?.photos.length) && <details><summary>照片来源</summary>{stops.map((s,i)=>{
         const p=s.photo ?? guides[i]?.photos[0];return p?.source && <a key={i} href={p.source} target="_blank" rel="noreferrer">{s.label} · {p.credit}</a>;

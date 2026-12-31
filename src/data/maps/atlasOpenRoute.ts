@@ -22,7 +22,7 @@ async function browserPlace(name:string):Promise<{coordinate:LonLat;region?:stri
   if(result?.geometry?.coordinates?.length!==2)return null;
   return {coordinate:result.geometry.coordinates,label:result.properties?.name,region:[result.properties?.city,result.properties?.state,result.properties?.country].filter(Boolean).join(', ')};
 }
-async function browserTrack(from:LonLat,to:LonLat,mode:string,service?:string):Promise<LonLat[]>{
+export async function browserTrack(from:LonLat,to:LonLat,mode:string,service?:string):Promise<LonLat[]>{
   if(['rail','bus','ferry','transit'].includes(mode)){
     const {publicTransitShape}=await import('../../../desktop/app/public-transit-shape.mjs');
     return publicTransitShape(from,to,mode,service);

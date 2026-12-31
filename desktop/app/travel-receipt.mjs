@@ -109,7 +109,8 @@ export function readTravelReceipt(v) {
     const reference = refs(e[8]);
     return [text(e[0],12),text(e[1],12),modes.has(e[2])?e[2]:'visit',text(e[3],160),text(e[4],160),
       text(e[5],160),text(e[6],1000),byPlace.has(e[7])?e[7]:'',reference,
-      reference && ['dated','reference'].includes(e[9]) ? e[9] : 'plan',text(e[10]),text(e[11],400)];
+      reference && ['dated','reference'].includes(e[9]) ? e[9] : 'plan',text(e[10]),text(e[11],400),
+      ...(e[12]||e[13]?[text(e[12],40),text(e[13],40)]:[])];
   });
   const days=list(v.days).slice(0,60).map(d=>({name:text(d?.name,120),base:text(d?.base),food:text(d?.food),
     tip:text(d?.tip,480),events:events(d?.events)}));

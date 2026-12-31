@@ -1,5 +1,5 @@
 import {alongRouteIdeas,routeQuery,withoutRouteFeedback} from '../../desktop/app/travel-query.mjs';
-import {followIntent,planningTopic,requestedEdition,outlineStage,type DeliveryStage} from './requestRouting';
+import {followIntent,planningTopic,pointDirections,travelRouteOutput,requestedEdition,outlineStage,type DeliveryStage} from './requestRouting';
 import {sameMethodScope,studioRequest} from './requestMethods';
 import {photoPurpose,type PhotoFile} from './photoBrief';
 import {scopeKey} from './workNote';
@@ -154,7 +154,9 @@ export function studioRoute(text:string,studio?:Studio,selected?:ChatChannel):St
   const {edition,stage,channel:requested}=studioRequest(text,studio,selected);
   if(stage==='clarify')return {mode:'note',stage};
   if(outlineStage(stage))return {channel:requested,mode:'note',format:channelFormat(requested),stage};
-  const current=requested||(summaryIntent(intent)?'briefing':undefined);
+  const contextualRoute=!selected&&studio?.kind==='travel'&&requested==='briefing'&&planningTopic.test(intent)&&
+    (travelRouteOutput(intent,true)||pointDirections(intent))&&!/汇报|简报|产品|业务|年度|战略|项目|技术|工作|研发/.test(intent);
+  const current=contextualRoute?'travel':requested||(summaryIntent(intent)?'briefing':undefined);
   if(!current&&businessVisit(intent))return {mode:'note'};
   if(!current&&/翻译|润色|改写|校对|去掉|去除|排版/.test(intent)&&!travelIntent(intent))return {mode:'note'};
   const request=intent.replace(/^(?:请|帮我)?(?:切换?[到为回]|换[到成回]|改[成为]|转[为到])(?:旅行规划|旅行计划|旅行)(?:频道|模式)?[,\s]*/u,'');

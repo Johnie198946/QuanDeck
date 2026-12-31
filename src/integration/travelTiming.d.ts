@@ -1,4 +1,5 @@
 declare module '*/travel-route-policy.mjs' {
+  export function travelHub(stop:string):string|undefined;
   export function routeAudit(days:{events:string[][]}[]):import('../data/travelStudio').TravelIssue[];
 }
 declare module '*/travel-timing.mjs' {

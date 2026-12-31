@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {planAudit,requestCheck} from './app/travel-review.mjs';
 import {shorterWait,datedRailSearch,buffer,stationQuery,readRailChoices,alignRail,matchServices} from './app/travel-connections.mjs';
 import {readBudget,budgetTasks,priceGuide} from './app/travel-budget.mjs';
-import {connectTracks,readTracks} from './app/travel-track.mjs';
+import {connectTracks,readTracks,itineraryRail} from './app/travel-track.mjs';
 import {lodgingPoint,locateLodgings,assortedPhotos,namedPhoto,propertyGallery,propertyPhotos} from './app/travel-albums.mjs';
 import {japanStation,stationArticle} from './app/travel-evidence.mjs';
 
@@ -204,6 +204,65 @@ test('rail geometry requires one uninterrupted oriented path and the same operat
   assert.deepEqual(connectTracks(stations,route,[{...req[0],hint:'新干线'}]),[]);
   assert.deepEqual(readTracks(Buffer.from('not valid'),req),[]);
 });
+test('parallel railway branches leave separate surveyed pieces, never a through line',()=>{
+  const point=n=>[137+n*.001,35+n*n*.00002];
+  const entry=(line,name,coordinates)=>({properties:{N02_003:line,N02_004:'東海旅客鉄道',N02_005:name},geometry:{coordinates}});
+  const a=entry('空線','星',[point(0),point(1)]),b=entry('海線','浜',[point(13),point(14)]);
+  const station=entry('空線','中央',[point(8),point(9)]);
+  const shared=entry('海線','中央',[point(8),point(9)]);
+  const paths=[entry('空線','',[point(1),point(2),point(3)]),
+    entry('空線','',[point(3),point(4),point(5)]),entry('空線','',[point(3),[137.004,35.008],point(5)]),
+    entry('空線','',[point(5),point(6),point(8)]),entry('海線','',[point(9),point(11),point(13)])];
+  const check=(other,request={},extras=[])=>{
+    const stops=[a,b,station,other,...extras],partial=[];
+    const tracks=connectTracks(stops,[...stops,...paths],[{from:'星駅',to:'浜駅',hint:'JR',i:0,k:0,...request}],partial);
+    assert.deepEqual(tracks,[]);
+    return partial;
+  };
+  const [match]=check(shared);
+  assert.equal(match.line,'空線 / 海線');
+  assert.deepEqual(match.pieces,[paths[0],paths[3],paths[4]].map(p=>p.geometry.coordinates));
+  assert.deepEqual(check(shared,{from:'浜駅',to:'星駅'})[0].pieces,
+    [...match.pieces].reverse().map(p=>p.slice().reverse()));
+  assert.deepEqual(check(shared,{hint:'新幹線'}),[]);
+  assert.deepEqual(check(entry('海線','同名異站',[point(8),point(9)])),[]);
+  assert.deepEqual(check(entry('海線','中央',[point(8),point(9.01)])),[]);
+  assert.deepEqual(check(shared,{},[entry('海線','別站',[point(11),point(12)]),entry('空線','別站',[point(11),point(12)])]),[]);
+});
+
+test('a shared rail boundary requires identical surveyed platform geometry on the same line',async()=>{
+  const east='東海旅客鉄道',west='西日本旅客鉄道';
+  const point=(n)=>[137+n*.001,35+n*n*.0001];
+  const feature=(name,op,coordinates)=>({properties:{N02_003:'海岸線',N02_004:op,N02_005:name},geometry:{coordinates}});
+  const a=feature('南',east,[point(0),point(1)]),b=feature('北',west,[point(8),point(9)]);
+  const junction=feature('中央',east,[point(4),point(5)]);
+  const between=[feature('',east,[point(1),point(2),point(4)]),feature('',west,[point(5),point(6),point(8)])];
+  const run=(border,network=between)=>{
+    const stations=[a,junction,b,border];
+    return connectTracks(stations,[...stations,...network],[{from:'南駅',to:'北駅',hint:'JR',i:0,k:0}]);
+  };
+  const same=feature('中央',west,[point(4),point(5)]);
+  assert.equal(run(same).length,1);
+  assert.deepEqual(run(feature('中央',west,[point(4),point(5.001)])),[]);
+  assert.deepEqual(run(feature('別駅',west,[point(4),point(5)])),[]);
+  assert.deepEqual(run(same,between.slice(1)),[]);
+  assert.equal(await itineraryRail('no-files',[['private text','北駅','']]),undefined);
+  assert.equal(await itineraryRail('no-files',[['南駅','北駅','私人备注']]),undefined);
+  assert.equal(await itineraryRail('no-files',Array(49).fill(['南駅','北駅',''])),undefined);
+});
+test('parallel platforms use only their common surveyed rail, divergent services remain gaps',()=>{
+  const feature=(s,coordinates)=>({properties:{N02_003:'海岸線',N02_004:'港鉄',N02_005:s},geometry:{coordinates}});
+  const a=feature('東',[[140,35],[140.001,35]]),b=feature('西',[[141,35],[141.001,35]]);
+  const b2=feature('西',[[141,35.0002],[141.001,35.0002]]);
+  const common=[[140.001,35],[140.5,35.08],[140.999,35.001]];
+  const sections=[feature('',common),feature('',[common[2],b.geometry.coordinates[0]]),
+    feature('',[common[2],b2.geometry.coordinates[0]])];
+  const match=()=>connectTracks([a,b,b2],sections,[{from:'東駅',to:'西駅',i:0,k:0,hint:''}]);
+  assert.deepEqual(match()[0].points,[[140.0005,35],...common.slice(1)]);
+  b2.geometry.coordinates[0][1]=35.5;
+  assert.deepEqual(match(),[]);
+});
+
 test('only pictures for the selected branch, terminal, and an assortment of subjects',()=>{
   assert.equal(propertyGallery('https://example.org/HOTEL/9876/gallery.html'),'');
   const page=propertyGallery('https://travel.rakuten.co.jp/HOTEL/9876/9876.html');

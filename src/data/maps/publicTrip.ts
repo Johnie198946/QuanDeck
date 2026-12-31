@@ -1,13 +1,19 @@
+import {flightPins} from './airportReference';
 import {isAreaPoint} from './areaReference';
 import {desktopHost} from '../../integration/desktop';
-import {routeLegs,routeStops,type GoogleNotePoint,type GoogleNoteRoute} from '../noteMap';
+import {routeLegs,routeStops,mapNodes,nodeLabel,type RailSections,type GoogleNoteLeg,type GoogleNotePoint,type GoogleNoteRoute} from '../noteMap';
 import type {LonLat} from './atlasProjection';
 import {mapLineStyle,type LineStyle} from '../../../desktop/app/trip-map-link.mjs';
 
 export const railSource='https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html';
 export const railCredit='国土交通省「国土数値情報（鉄道）2025」加工';
 export const railLicence='https://creativecommons.org/licenses/by/4.0/';
-export interface PublicPath {localOnly?:boolean;railway?:string;points:LonLat[];mode:string;schematic:boolean;leg:number;style?:LineStyle}
+// Discontinuous evidence is display-only and never serialized into a plan.
+export const railSections=new WeakMap<GoogleNoteLeg,RailSections>();
+export interface PublicPath {partial?:true;localOnly?:boolean;railway?:string;points:LonLat[];mode:string;schematic:boolean;leg:number;style?:LineStyle}
+export interface PathRequest {
+  leg:number;from:LonLat;to:LonLat;mode:string;style?:LineStyle;
+}
 export interface TripPin {label:string;lat:number;lon:number;visits:number[]}
 export const associationRecord=(source?:string)=>!!source&&/^https:\/\/www\.japan47go\.travel\/ja\/detail\/[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/.test(source);
 export const lodgingRecord=(source?:string)=>!!source&&/^https:\/\/travel\.rakuten\.co\.jp\/HOTEL\/[1-9]\d{1,7}\/rtmap\.html$/.test(source);
@@ -25,53 +31,112 @@ export function usableTripPoint(p:GoogleNotePoint):p is GoogleNotePoint&{lat:num
   return usableOpenPoint(p)||p.personalPin===true&&!p.openSource&&!p.placeId&&
     Number.isFinite(p.lat)&&Math.abs(p.lat!)<=85.05&&Number.isFinite(p.lon)&&Math.abs(p.lon!)<=180;
 }
-// An ordered list keeps the return visit. The marker at the original location
-// describes both visits so it cannot cover another marker in the same spot.
-export function publicTripLayers(route:GoogleNoteRoute){
-  const stops=routeStops(route);
-  const pins:TripPin[]=[],missing:number[]=[],paths:PublicPath[]=[];
-  for(const [index,p] of stops.entries()){
-    if(!usableTripPoint(p)){missing.push(index);continue}
+// Route requests are never a drawable layer. Only a checked network shape
+// or a recorded flight can populate paths, including while a lookup is pending.
+const meters=(a:LonLat,b:LonLat)=>Math.hypot((a[0]-b[0])*Math.cos((a[1]+b[1])*Math.PI/360),a[1]-b[1])*111320;
+export function validSections(pieces:RailSections['pieces'],a:LonLat,b:LonLat){
+  return Array.isArray(pieces)&&pieces.length>0&&pieces.length<=20&&
+    pieces.every((p,i)=>Array.isArray(p)&&p.length<=640&&routeShape(p,!i?a:undefined,i===pieces.length-1?b:undefined)&&
+      p.every(([x,y])=>x>120&&x<154&&y>20&&y<47)&&(!i||meters(pieces[i-1].at(-1)!,p[0])<1500))&&
+    pieces.reduce((n,p)=>n+p.length,0)<=640;
+}
+export function routeShape(points:unknown,from?:LonLat,to?:LonLat,radius=650):points is LonLat[]{
+  if(!Array.isArray(points)||points.length<3||points.length>40000||
+     !points.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&Math.abs(p[0])<=180&&Math.abs(p[1])<=85.052))return false;
+  const start=points[0],end=points.at(-1)!;
+  if(from&&meters(start,from)>radius||to&&meters(end,to)>radius)return false;
+  if(from&&to&&meters(start,from)+meters(end,to)>meters(start,to)+meters(end,from))return false;
+  return points.some(p=>(p[0]!==start[0]||p[1]!==start[1])&&(p[0]!==end[0]||p[1]!==end[1]));
+}
+
+// Keep verified open-data geometry in memory only. Offline readers and exports
+// may reuse the same ordered endpoints and mode without a second network call.
+const tracks=new Map<string,{job:Promise<LonLat[]>;verified?:LonLat[]}>();
+const trackKey=(from:LonLat,to:LonLat,mode:string)=>JSON.stringify([from,to,mode]);
+export function publicTripLayers(route:GoogleNoteRoute,readCached=false){
+  const stops=routeStops(route),airports=flightPins(route);
+  const pins:TripPin[]=[],missing:number[]=[],paths:PublicPath[]=[],requests:PathRequest[]=[];
+  const nodes=mapNodes(route);
+  for(const node of nodes){
+    const index=node.stop,point=stops[index];
+    const p=airports.get(index)??(point&&usableTripPoint(point)?point:undefined);
+    if(!p){missing.push(index);continue}
     const same=pins.find(v=>p.lat===v.lat&&p.lon===v.lon);
-    if(same)same.visits.push(index);
-    else pins.push({label:p.label,lat:p.lat,lon:p.lon,visits:[index]});
+    if(same){
+      same.visits.push(index);
+    }
+    else pins.push({label:nodeLabel(route,node),lat:p.lat,lon:p.lon,visits:[index]});
+  }
+  if(route.itinerary?.view==='overview'){
+    const byIndex=new Map(nodes.map(node=>[node.stop,node]));
+    for(const pin of pins){
+      if(pin.visits.length===1)continue;
+      const grouped=new Map<string,Set<number>>();
+      for(const at of pin.visits){
+        const {label,day}=byIndex.get(at)!;
+        if(!grouped.has(label))grouped.set(label,new Set());
+        grouped.get(label)!.add(day+1);
+      }
+      pin.label=[...grouped].map(([label,days])=>{
+        const values=[...days];
+        const span=values.length>2&&values.at(-1)!-values[0]===values.length-1?
+          'D'+values[0]+'–D'+values.at(-1):values.map(day=>'D'+day).join('、');
+        return span+' · '+label;
+      }).join(' / ');
+    }
   }
   for(const [leg,l] of routeLegs(route).entries()){
     const a=stops[l.from],b=stops[l.to];
-    if(!a||!b||l.googleOnly||!usableTripPoint(a)||!usableTripPoint(b)||a.lon===b.lon&&a.lat===b.lat)continue;
-    const mode=l.mode==='bicycling'?'cycling':l.transitMode==='RAIL'?'rail':l.transitMode==='BUS'?'bus':l.mode;
+    if(!a||!b||l.googleOnly)continue;
+    const start=airports.get(l.from)??(usableTripPoint(a)?a:undefined);
+    const end=airports.get(l.to)??(usableTripPoint(b)?b:undefined);
+    if(!start||!end||start.lon===end.lon&&start.lat===end.lat)continue;
+    const mode=l.crossing??(l.mode==='bicycling'?'cycling':l.transitMode==='RAIL'?'rail':l.transitMode==='BUS'?'bus':l.mode);
+    const from:LonLat=[start.lon,start.lat],to:LonLat=[end.lon,end.lat];
+    if(mode==='flight'){
+      paths.push({leg,mode,points:[from,to],schematic:true,localOnly:true});
+      continue;
+    }
+    if(airports.has(l.from)||airports.has(l.to)||a.personalPin||b.personalPin||isAreaPoint(a)||isAreaPoint(b))continue;
     const track=l.railway;
-    const joins=(p:LonLat,q:GoogleNotePoint)=>Math.hypot((p[0]-q.lon!)*Math.cos(p[1]*Math.PI/180),p[1]-q.lat!)<.006;
-    if(a.personalPin||b.personalPin||isAreaPoint(a)||isAreaPoint(b)){
-      paths.push({leg,mode,points:[[a.lon,a.lat],[b.lon,b.lat]],schematic:true,localOnly:true});
-    }else if(mode==='rail'&&l.mode==='transit'&&track?.edition==='N02-25'&&Array.isArray(track.points)&&track.points.length>=2&&
-        track.points.length<=640&&track.points.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&p[0]>120&&p[0]<154&&p[1]>20&&p[1]<47)&&
-        joins(track.points[0],a)&&joins(track.points.at(-1)!,b)){
-      paths.push({leg,mode,points:track.points,railway:track.line,schematic:false});
-    }else paths.push({leg,mode,points:[[a.lon,a.lat],[b.lon,b.lat]],schematic:true});
-    if(l.style)paths.at(-1)!.style=mapLineStyle(mode,l.style);
+    const style=l.style&&mapLineStyle(mode,l.style);
+    if(mode==='rail'&&l.mode==='transit'&&track?.edition==='N02-25'&&routeShape(track.points,from,to)&&
+      track.points.length<=640&&track.points.every(p=>p[0]>120&&p[0]<154&&p[1]>20&&p[1]<47)){
+      paths.push({leg,mode,points:track.points,railway:track.line,schematic:false,style});
+    }else if(!route.itinerary?.localOnly){
+      const points=readCached&&tracks.get(trackKey(from,to,mode))?.verified;
+      if(points)paths.push({leg,mode,points,style,schematic:false});
+      else{
+        const sections=mode==='rail'&&railSections.get(l);
+        if(sections&&validSections(sections.pieces,from,to))for(const points of sections.pieces)
+          paths.push({leg,mode,points,railway:sections.line,partial:true,schematic:false,style});
+        requests.push({leg,mode,from,to,style});
+      }
+    }
   }
-  return {pins,missing,paths};
+  return {pins,missing,paths,requests};
 }
-const tracks=new Map<string,Promise<LonLat[]>>();
-const close=(a:LonLat,b:LonLat)=>Math.hypot(a[0]-b[0],a[1]-b[1])<.014;
-export async function publicPath(path:PublicPath):Promise<PublicPath>{
-  const lookup=desktopHost()?.atlasArtTrack;
-  if(path.localOnly||!path.schematic||!lookup||path.mode==='transit')return path;
-  const [from,to]=path.points;
-  const mode=path.mode;
-  const key=JSON.stringify([from,to,mode]);
+
+export async function publicPath(request:PathRequest):Promise<PublicPath|undefined>{
+  const {from,to,mode,leg,style}=request;
+  if(!['driving','walking','cycling','rail','bus','transit','ferry'].includes(mode))return;
+  const key=trackKey(from,to,mode);
   let found=tracks.get(key);
   if(!found){
-    found=lookup({from,to,mode}).catch(()=>[]);
-    if(tracks.size>120)tracks.delete(tracks.keys().next().value!);
+    const lookup=desktopHost()?.atlasArtTrack;
+    const job=lookup?lookup({from,to,mode}):import('./atlasOpenRoute').then(m=>m.browserTrack(from,to,mode));
+    found={job:job.catch(()=>[])};
+    if(tracks.size>=120)tracks.delete(tracks.keys().next().value!);
     tracks.set(key,found);
   }
-  const result=await found;
-  if(!result?.length){tracks.delete(key);return path}
-  if(result.length<3||result.length>40000||!result.every(pair=>Array.isArray(pair)&&pair.length===2&&pair.every(Number.isFinite)&&Math.abs(pair[0])<=180&&Math.abs(pair[1])<86)||
-     !close(from,result[0])||!close(to,result[result.length-1]))return path;
-  return {...path,points:result,schematic:false};
+  const result=await found.job;
+  const radius=mode==='walking'||mode==='cycling'?150:mode==='driving'?300:650;
+  if(!routeShape(result,from,to,radius)){
+    if(tracks.get(key)===found)tracks.delete(key);
+    return;
+  }
+  found.verified=result;
+  return {leg,mode,style,points:result,schematic:false};
 }
 
 // A hotel shown twice is still one marker. Keep the missing stop and
@@ -87,9 +152,10 @@ export function singlePinJourney(route:GoogleNoteRoute){
 export function stopSequence(route:GoogleNoteRoute){
   if(!route.showSequence)return [];
   const legs=new Map(routeLegs(route).filter(l=>l.to===l.from+1).map(l=>[l.to,l]));
-  return routeStops(route).map(({label},index)=>{
+  return mapNodes(route).map(node=>{
+    const index=node.stop,label=nodeLabel(route,node);
     const leg=legs.get(index);
-    const via=!index||!leg?'':leg.mode==='walking'?'步行':leg.mode==='driving'?'驾车':
+    const via=!index||!leg||leg.suggested?'':leg.crossing==='flight'?'航班':leg.crossing==='ferry'?'轮船':leg.mode==='walking'?'步行':leg.mode==='driving'?'驾车':
       leg.mode==='bicycling'?'骑行':leg.transitMode==='BUS'?'公交':leg.transitMode==='RAIL'?'铁路':'公共交通';
     return {index,label,via};
   });

@@ -1,3 +1,5 @@
+import {PlanRouteMaps} from './TripMap';
+import {projectTripNote} from '../../src/data/projections/projectSpaceCollection';
 import {ChatAgent,ChatAgentScope,useChatRecipient} from '../../src/components/chat/ChatAgent';
 import {TemporaryButton,useConversationEntry} from '../../src/components/chat/ConversationAccess';
 import {projectEntry} from '../../src/data/temporaryConversation';
@@ -32,7 +34,7 @@ import { asksAboutTrip } from '../../src/data/tripChatContext';
 import {useWorkspaceRequest} from '../../src/components/chat/WorkspaceAssistant';
 import {hasSecret,isLocalOnly} from '../../src/data/chat/privacy';
 import {projectRequest} from '../../src/data/requestMethods';
-import { tripSourceFromTurn, type TripPlan } from '../../src/data/tripPlan';
+import { tripSourceFromTurn } from '../../src/data/tripPlan';
 import type { CollectedReply } from './ProjectCollectionDrawer';
 import type { ChatNote } from '../../src/data/projectChatRecords';
 import { asksForTaskBrief } from '../../src/data/projectBriefConversation';
@@ -61,7 +63,7 @@ import { readQuoteDraft, type ProjectChatQuote } from './projectChatQuote';
 import { ChatAnalysisDocument } from './ChatRevisionHistory';
 import { readAnalysisCard } from './analysisRecord';
 import { answerProjectMessage, chatTaskLines, type SuggestedProjectTask } from './projectChatAnswer';
-import { beginChatTurn, chatHistory, updateChatTurn, type ChatReply, type ProjectChatTurn } from './projectChatStore';
+import { beginChatTurn, undoChatItinerary, chatHistory, updateChatTurn, type ChatReply, type ProjectChatTurn } from './projectChatStore';
 import { ChatMaterialList, ComposerAddMenu, ComposerDictation, useChatMaterials } from './ChatComposerTools';
 import type { ChatMaterial } from './chatMaterials';
 import { ChatComposer } from './ChatComposer';
@@ -282,8 +284,10 @@ export function ProjectAnalysisChat({ snapshot, ready, inspect,historyOpen,hideH
       setError('这份资料已移除，请重新选择资料。');return;
     }
     const messageQuote=choice ? choice.turn.quote : previous ? previous.quote : quote;
-    const {channel,methodPlan,reuse}=projectRequest(question,previous,!scoped&&!messageQuote?history.at(-1):undefined);
-    const hasSavedTrip=!!(note as typeof note & {projectTripPlan?:TripPlan}).projectTripPlan;
+    const hasSavedTrip=!!projectTripNote(library,id)?.projectTripPlan;
+    const useProject=!scoped&&!messageQuote&&!choice;
+    const {channel,methodPlan,reuse}=projectRequest(question,previous,useProject?history.at(-1):undefined,
+      useProject&&(!!travelOpen||hasSavedTrip));
     const refersToDay=/(?:\bday\s*\d+|第[零一二两三四五六七八九十0-9]+天|行程)/iu.test(question);
     const tripMode=previous ? !!previous.tripMode : !choice && !scoped && (!methodPlan||methodPlan.stage==='answer') && (channel?channel==='travel':travelOpen || asksAboutTrip(question) || hasSavedTrip && refersToDay) &&
       !/(?:创建|新建|执行|续做|启动).{0,8}任务/u.test(question);
@@ -338,7 +342,8 @@ export function ProjectAnalysisChat({ snapshot, ready, inspect,historyOpen,hideH
     setLive({id:turn.id,attempt,text:'',activity:pending.activity});
     let started=false;
     try {
-      await beginChatTurn(id,turn,previous);started=true;
+      const recorded=await beginChatTurn(id,turn,previous);started=true;
+      const submitted=chatHistory(recorded.notes.find(n=>n.id===noteId)).find(t=>t.id===turn.id&&t.attempt===attempt);
       if(!workspace && !previous && !choice) {
         const prior=history.at(-1);
         const adopted=/(?:我(?:也)?(?:采纳|采用)|(?:照|按)(?:这个|这条|刚才|上面)(?:办法|建议)?(?:做|办|用|来)|下回也用)/u.test(question);
@@ -393,7 +398,7 @@ export function ProjectAnalysisChat({ snapshot, ready, inspect,historyOpen,hideH
         if (text) pending.visible=text;
         if (status && pending.activity[pending.activity.length-1]!==status) pending.activity=[...pending.activity.slice(-31),status];
         setLive(current=>current?.attempt===attempt ? {...current,text:text || current.text,provider:pending.provider,activity:pending.activity} : current);
-      },controller,branches,turn.scope,localOnly,turn.quote,turn.materials,tripMode,turn.references,turn.agentConnectionId);
+      },controller,branches,turn.scope,localOnly,turn.quote,turn.materials,tripMode,turn.references,turn.agentConnectionId,submitted);
       controller.signal.throwIfAborted();
       pending.finishing=true;
       pending.activity=[...pending.activity,'正在保存回复'];
@@ -402,8 +407,8 @@ export function ProjectAnalysisChat({ snapshot, ready, inspect,historyOpen,hideH
       const citations=narrowReferences(reply.text,turn.references);
       const completed:ProjectChatTurn={...turn,references:citations,status:'answered',activity:pending.activity,reply};
       try {
-        await updateChatTurn(id,turn.id,attempt,{status:'answered',references:citations,activity:pending.activity,reply});
-        if(mounted.current)setSettled(completed);
+        const saved=await updateChatTurn(id,turn.id,attempt,{status:'answered',references:citations,activity:pending.activity,reply});
+        if(mounted.current)setSettled(chatHistory(saved.notes.find(n=>n.id===noteId)).find(t=>t.attempt===attempt)??completed);
       } catch(e) {
         if(mounted.current){setFailedSave({turn:completed,reply});setError('回复尚未保存。'+msg(e));}
       }
@@ -438,8 +443,8 @@ export function ProjectAnalysisChat({ snapshot, ready, inspect,historyOpen,hideH
   function saveReply(){
     const pending=failedSave;
     if(pending)void act(async()=>{
-      await updateChatTurn(id,pending.turn.id,pending.turn.attempt,{status:'answered',references:pending.turn.references,activity:pending.turn.activity,reply:pending.reply});
-      setSettled(pending.turn);
+      const saved=await updateChatTurn(id,pending.turn.id,pending.turn.attempt,{status:'answered',references:pending.turn.references,activity:pending.turn.activity,reply:pending.reply});
+      setSettled(chatHistory(saved.notes.find(n=>n.id===noteId)).find(t=>t.attempt===pending.turn.attempt)??pending.turn);
       setFailedSave(undefined);
     });
   }
@@ -504,7 +509,12 @@ export function ProjectAnalysisChat({ snapshot, ready, inspect,historyOpen,hideH
       reply ? reply.elapsed===undefined ? sourceLabel[reply.source] : '回复用时 '+reply.elapsed+' 秒' :
       turn.status==='stopped' ? '已停止' : turn.status==='failed' ? '回复失败' : '上次回复尚未完成。';
     const stopped=!active && !reply;
-    const text=reply?.text ?? (turn.briefMode ? (current?.text ?? turn.partial ?? '').split(String.fromCharCode(96).repeat(3))[0] : current?.text ?? turn.partial ?? '');
+    const savedTrip=turn.itineraryResult;
+    const source=savedTrip?.state==='filled'?turn.itineraryRequest:turn.itineraryView;
+    const scopeNote=source&&library.notes.find(n=>n.id===source.owner&&!n.archivedAt);
+    const trip=scopeNote?.projectTripPlan&&projectTripNote(library,id)?.projectTripPlan===scopeNote.projectTripPlan?
+      scopeNote.projectTripPlan:undefined;
+    const text=reply?.text ?? (turn.briefMode||turn.itineraryRequest ? (current?.text ?? turn.partial ?? '').split(String.fromCharCode(96).repeat(3))[0] : current?.text ?? turn.partial ?? '');
     return <Assistant sourceId={reply || turn.partial ? turn.id : undefined}
       avatar={<ReplyAgent provider={reply?.provider||current?.provider||turn.provider} connection={reply?.sourceConnectionId??(!reply?turn.agentConnectionId:undefined)} pending={active}/>}>
       {active && !text ? <section className="qpc-thinking" role="status" aria-live="polite">
@@ -526,6 +536,14 @@ export function ProjectAnalysisChat({ snapshot, ready, inspect,historyOpen,hideH
         onCollect={reply && onOpenCollection ? trigger=>collect(replyCollection({...turn,reply}),trigger) : undefined}
         onRetry={turn.execution && reply ? undefined : ()=>void send(turn)} onFeedback={feedback=>void act(()=>updateChatTurn(id,turn.id,turn.attempt,{feedback}).then(()=>{}))}>
         {reply && answer(turn,reply)}
+        {reply&&trip&&scopeNote&&<div className="qpc-itinerary">
+          {turn.itineraryView&&<small>按当前行程显示，原安排已保留。</small>}
+          <PlanRouteMaps plan={source?.localOnly?{...trip,mapLocalOnly:true}:trip} studio={scopeNote.studio} owner={scopeNote.id}/>
+          {savedTrip?.revision===trip.revision&&<button type="button" className="qpc-text-action" disabled={busy}
+            onClick={()=>void act(async()=>{await undoChatItinerary(id,turn.id,turn.attempt)})}>撤销这次填入</button>}
+        </div>}
+        {savedTrip&&savedTrip.state!=='filled'&&<p className="qpc-progress" role="status">
+          {savedTrip.state==='changed'?'行程或会话已更改，这次仅保留回复。':savedTrip.state==='undone'?'已撤销这次填入。':'逐日安排不完整或时段有冲突，已保留原行程。'}</p>}
         {reply&&!unsaved&&<ReplyActions turn={turn} inspect={inspect} data={data}/>}
       </ProjectStreamingReply>
       {unsaved && <button type="button" className="qpc-text-action" onClick={saveReply}>重试保存</button>}

@@ -8,7 +8,7 @@ const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
 // available space without resizing the map itself.
 export type TripControlBox=[number,number,number,number];
 export function watchTripControls(surface:HTMLElement,change:(boxes:TripControlBox[],pending:number[])=>void){
-  const atlas=surface.closest('.qds-atlas');
+  const atlas=surface.closest('.qds-atlas')??surface.closest('.qd-public-trip');
   if(!atlas)return;
   let previous='';
   let controls:Element[]=[];
@@ -33,7 +33,7 @@ export function watchTripControls(surface:HTMLElement,change:(boxes:TripControlB
   function observe(){
     sizes.disconnect();
     sizes.observe(surface);
-    controls=Array.from(atlas!.querySelectorAll(':scope > :is(.qds-map-head,.qds-map-find,.qds-position,.qds-unknown,.qds-map-card),.qd-public-trip .qr-map-zoom'));
+    controls=Array.from(atlas!.querySelectorAll(':scope > :is(.qds-map-head,.qds-map-find,.qds-position,.qds-unknown,.qds-map-card),.qr-map-zoom,.qr-map-source,.qd-pending-points,.qtrip-map-gaps'));
     for(const element of controls)sizes.observe(element);
     measure();
   }

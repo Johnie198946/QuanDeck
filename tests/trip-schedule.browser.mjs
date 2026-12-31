@@ -105,8 +105,8 @@ await withIsolatedPage({viewport:{width:1440,height:836}},async page=>{
   const mapToggle=projectHeader.getByRole('button',{name:'地图',exact:true});
   await mapToggle.click();
   const dayButtons=planner.getByRole('navigation',{name:'成果目录'}).getByRole('button');
-  assert.deepEqual(await dayButtons.allTextContents(),['Day 1','Day 2']);
-  const firstDayBox=await dayButtons.first().boundingBox(),secondDayBox=await dayButtons.last().boundingBox();
+  assert.deepEqual(await dayButtons.allTextContents(),['全程路线','Day 1','Day 2']);
+  const firstDayBox=await dayButtons.nth(1).boundingBox(),secondDayBox=await dayButtons.last().boundingBox();
   assert.equal(firstDayBox.y,secondDayBox.y);
   assert.ok(firstDayBox.width<80 && secondDayBox.x>firstDayBox.x);
   const mapBeforeJump=await map.boundingBox();

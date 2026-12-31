@@ -12,9 +12,8 @@ import {inferAtlasRoute,validateAtlasRoute} from '../../src/data/maps/confirmedR
 import {atlasFileIds} from '../../src/data/maps/routeAtlasTypes';
 import {ensureRouteAtlas} from '../../src/data/maps/routeAtlasArtwork';
 import {tripItemMap} from '../../src/data/maps/tripMapData';
-import {reconcileDayRoutes} from '../../src/data/maps/dayRoute';
+import {changeProjectTrip} from '../../src/data/projectTripCommands';
 import {resolveGoogleAtlasRoute} from '../../src/data/maps/googleAtlasRoute';
-import {resumeDayRoutes} from './tripDayRoutes';
 export { collectTripSources, type CollectedProjectSource } from '../../src/data/projections/projectSpaceCollection';
 
 export function readTripPlan(library:KnowledgeLibrary,projectId:string,projectName:string):TripPlan {
@@ -26,19 +25,10 @@ async function changePlan(projectId:string,projectName:string,change:(current:Tr
     const id=analysisNoteId(projectId);
     let note=linkedTripNote(library,projectId)??library.notes.find(note=>note.id===id) as ChatNote | undefined;
     if (library.deletedNoteIds?.includes(id) || note?.archivedAt) throw Error('项目笔记已移除，请重新打开项目。');
-    const current=note?.projectTripPlan ?? emptyTripPlan(projectName);
-    const next=change(current);
-    if (next===current) return;
-    if (!note) {
-      note={...blankNote(id),title:projectName+' · 项目分析'};
-      library.notes.push(note);
-    }
-    // mutateKnowledge re-reads and reapplies the operation on each CAS retry.
-    note.projectTripPlan={...next,days:reconcileDayRoutes(next.days,current.days),revision:current.revision+1};
+    const owner=note??{...blankNote(id),title:projectName+' · 项目分析'};
+    if(changeProjectTrip(owner,projectName,change)&&!note)library.notes.push(owner);
   });
-  const plan=readTripPlan(library,projectId,projectName);
-  void resumeDayRoutes(projectId,plan.days).catch(error=>console.error('保存行程路线失败',error));
-  return plan;
+  return readTripPlan(library,projectId,projectName);
 }
 
 // A filed paragraph grants access to its own inline pictures. Freeze their original

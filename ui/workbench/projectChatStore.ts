@@ -1,4 +1,5 @@
-import type { KnowledgeNote } from '../../src/data/knowledgeNotes';
+import {projectRouteTarget,projectRouteView,finishProjectRoute,undoProjectRoute} from '../../src/data/projectItinerary';
+import type { KnowledgeLibrary,KnowledgeNote } from '../../src/data/knowledgeNotes';
 import { mutateKnowledge } from '../../src/data/knowledgeStore';
 import { materialId, type ChatMaterial } from './chatMaterials';
 import type { ChatNote, ProjectChatTurn } from '../../src/data/projectChatRecords';
@@ -10,26 +11,33 @@ export function chatHistory(note?: KnowledgeNote): ProjectChatTurn[] {
   return (note as ChatNote | undefined)?.projectAnalysisChat ?? [];
 }
 
-function write(projectId: string, change: (rows: ProjectChatTurn[],note:ChatNote) => void) {
+function write(projectId: string, change: (rows: ProjectChatTurn[],note:ChatNote,lib:KnowledgeLibrary) => void) {
   const id = analysisNoteId(projectId);
   return mutateKnowledge(lib => {
     const note = lib.notes.find(n => n.id === id && !n.archivedAt) as ChatNote | undefined;
     if (!note) throw Error('这篇项目分析已移除，请返回项目列表。');
-    change(note.projectAnalysisChat ??= [],note);
+    change(note.projectAnalysisChat ??= [],note,lib);
   });
 }
 export function beginChatTurn(projectId: string, turn: ProjectChatTurn, previous?: ProjectChatTurn) {
   // Mark the saved attempt, never an unsent draft or an old interrupted turn.
   if(turn.status==='working'&&!isLocalOnly(turn.question)&&!hasSecret(turn.question))
     turn={...turn,memoryInput:true};
-  return write(projectId, (rows,note) => {
+  return write(projectId, (rows,note,lib) => {
+    const target=projectRouteTarget(lib,projectId,note,turn);
+    const submitted={...turn};
+    delete submitted.itineraryRequest;
+    delete submitted.itineraryView;
+    delete submitted.itineraryResult;
+    if(target&&(!previous||previous.status!=='answered'))submitted.itineraryRequest=target;
+    if(!target&&!previous)submitted.itineraryView=projectRouteView(lib,projectId,note,turn);
     const index = rows.findIndex(row => row.id === turn.id);
     if (previous) {
       const original = rows.find(row => row.id === previous.id && row.attempt === previous.attempt);
       if (!original) throw Error('这条消息已在另一个窗口更新。');
       // An answered retry is a new turn, with the original question and already-owned materials.
       if (original.status === 'answered' && index < 0) {
-        rows.push({...turn, question:original.question, scope:original.scope, quote:original.quote, materials:original.materials});
+        rows.push({...submitted, question:original.question, scope:original.scope, quote:original.quote, materials:original.materials});
         return;
       }
       if (original.id !== turn.id) throw Error('原消息已变化，请刷新后重试。');
@@ -38,18 +46,30 @@ export function beginChatTurn(projectId: string, turn: ProjectChatTurn, previous
       const consumed=new Set((turn.materials??[]).map(materialId));
       if([...consumed].some(id=>!note.projectChatDraftMaterials?.some(m=>materialId(m)===id))) throw Error('聊天附件已变化，请核对后重新发送。');
       note.projectChatDraftMaterials=note.projectChatDraftMaterials?.filter(m=>!consumed.has(materialId(m)));
-      rows.push(turn);
+      rows.push(submitted);
     }
-    else if (rows[index].status !== 'answered' && rows[index].status !== 'guide') rows[index] = turn;
+    else if (rows[index].status !== 'answered' && rows[index].status !== 'guide') rows[index] = submitted;
     else throw Error('这条消息已有回复。');
   });
 }
 export function updateChatTurn(projectId: string, id: string, attempt: string, patch: Partial<ProjectChatTurn>) {
-  return write(projectId, rows => {
+  return write(projectId, (rows,note,lib) => {
     const turn = rows.find(row => row.id === id);
     if (!turn || turn.attempt !== attempt) throw Error('这条消息已在另一个窗口更新。');
-    if (patch.status === 'answered' && turn.status !== 'answered') turn.answeredAt = new Date().toISOString();
+    if(turn.itineraryRequest&&patch.status&&turn.status!=='working')return;
+    if(patch.status==='answered'&&turn.status!=='answered'){
+      const reply=patch.reply&&finishProjectRoute(lib,projectId,note,turn,patch.reply);
+      Object.assign(turn,patch,{answeredAt:new Date().toISOString(),reply});
+      return;
+    }
     Object.assign(turn, patch);
+  });
+}
+export function undoChatItinerary(project:string,id:string,attempt:string){
+  return write(project,(rows,note,lib)=>{
+    const turn=rows.find(t=>t.id===id&&t.attempt===attempt);
+    if(!turn)throw Error('这条消息已变化，请刷新后重试。');
+    undoProjectRoute(lib,project,note,turn);
   });
 }
 

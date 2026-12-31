@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {emptyKnowledge,type KnowledgeLibrary,type KnowledgeNote} from '../src/data/knowledgeNotes';
 import {analysisNoteId} from '../src/data/projectAnalysisIdentity';
 import {projectTripNote} from '../src/data/projections/projectSpaceCollection';
+import {dayMapRoute,tripMapOverview} from '../src/data/maps/studioRoute';
 import {itineraryBrief,resumablePlan} from '../src/data/itineraryDraft';
 import {checkProposal,nextProposal} from '../src/data/tripBrief';
 import {acceptItinerary,fillingItinerary,linkedGuide,newStudio,publishGuide,scheduleItem,setStopNote,submitStudio,undoDraft,undoFilledItinerary,writeStudioAppendix,writeStudioText} from '../src/data/studioStore';
@@ -250,6 +251,21 @@ async function run(){
   assert.deepEqual(turn().priorPlan,initial.projectTripPlan);
   await undoFilledItinerary(read());
   assert.deepEqual(read().projectTripPlan,{...initial.projectTripPlan,revision:full.revision+1});
+
+  const routes=await begin(trip(),'请输出海湾四天旅行路线图');
+  const r=receipt(4);
+  for(const [i,d] of r.shape.days.entries()){
+    d.events=[['08:00','08:55','bus','接驳','海湾站','河湾公园'+i,'时间待核','','','plan','','','海湾','河湾'],
+      ['09:00','10:00','visit','看展','','河湾公园'+i,'散步','','','plan','','','','河湾']];
+  }
+  await routes.complete(r);
+  assert.equal(turn().fillItinerary,true);
+  const routePlan=read().projectTripPlan!;
+  assert.deepEqual(routePlan.days.map(d=>d.items.length),[2,2,2,2]);
+  assert.equal(dayMapRoute(routePlan.days[2].items)?.legs?.[0]?.transitMode,'BUS');
+  assert.deepEqual(tripMapOverview(routePlan.days)?.itinerary?.nodes?.map(n=>n.label),Array(4).fill(['海湾','河湾']).flat());
+  await undoFilledItinerary(read());
+  assert.equal(read().projectTripPlan,undefined);
 
   const undone=await begin();
   await send(receipt(1));

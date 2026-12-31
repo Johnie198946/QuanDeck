@@ -188,7 +188,7 @@ export interface TravelProfile {
 export type JourneyMode='visit'|'train'|'bus'|'walk'|'car'|'bike'|'flight'|'boat';
 export type TimeBasis='plan'|'reference'|'dated';
 export type JourneyRow=[start:string,end:string,mode:JourneyMode,title:string,from:string,to:string,
-  detail:string,placeId:string,sources:string,basis:TimeBasis,fare:string,backup:string];
+  detail:string,placeId:string,sources:string,basis:TimeBasis,fare:string,backup:string,fromArea?:string,toArea?:string];
 export interface JourneyDetail {
   mode:JourneyMode; from:string; to:string; end:string; placeKey?:string; turn:string;
   priorVenues?:string[];
@@ -630,7 +630,7 @@ function activityType(kind:string,title:string):TripItem['category']{
     venueCategory(kind,title)??(/入住/.test(title)?'stay':'activity');
 }
 export function placeItem(p:StudioPlace):TripItem{
-  const point=p.suggested?recommendationPoint(p):p.point;
+  const point={...p.suggested?recommendationPoint(p):p.point,...p.region&&{locality:p.region}};
   return {id:crypto.randomUUID(),title:p.name,body:p.summary||p.profile.play||'',images:visiblePlacePhotos(p).map(t=>({url:t.url,name:t.caption})),
     category:activityType(p.kind,p.name),map:{from:point,stops:[point],mode:'walking'},
     journey:{mode:'visit',from:'',to:p.local,turn:p.turn,placeKey:p.key,basis:'plan',end:'',fare:p.profile.fee,backup:'',sources:p.sources}};
@@ -646,7 +646,7 @@ function journeyPoint(name:string,r:StudioResult,rail:boolean):GoogleNotePoint{
   return point?{label:point.name,...(point.region&&{address:point.region}),lon:point.xy[0],lat:point.xy[1],openSource:point.reference,kind:point.busArea?'公交站区':rail?'station':undefined}:{label:name};
 }
 export function journeyItem(e:JourneyRow,result:StudioResult,i:number,k:number,places=resultPlaces(result)):TripItem{
-  const [start,end,mode,title,from,to,detail,pid,refs,basis,fare,backup]=e;
+  const [start,end,mode,title,from,to,detail,pid,refs,basis,fare,backup,fromArea,toArea]=e;
   const attributed=places.find(p=>p.profile.id===pid);
   const origin=from?placeFor(from,places):undefined;
   // Some replies attach a line's station id to the origin, or mention a
@@ -660,8 +660,11 @@ export function journeyItem(e:JourneyRow,result:StudioResult,i:number,k:number,p
     const xy=track.points?.at(index);
     return xy?{...p,kind:'station',openSource:railSource,lon:xy[0],lat:xy[1]}:p;
   };
-  const dest=endpoint(target?.point||journeyPoint(to||title,result,mode==='train'),-1);
-  const src=endpoint(origin?.point||journeyPoint(from,result,mode==='train'),0);
+  // City labels are local display metadata. Keep the real station/venue name and
+  // its verified coordinate intact, including when a flight serves another city.
+  const at=(point:GoogleNotePoint,locality?:string)=>locality?{...point,locality}:point;
+  const dest=at(endpoint(target?.point||journeyPoint(to||title,result,mode==='train'),-1),toArea);
+  const src=at(endpoint(origin?.point||journeyPoint(from,result,mode==='train'),0),fromArea);
   const how=journeyMode(mode);
   const primary=mode==='visit'&&!target&&src.openSource&&!dest.openSource&&/附近住宿|待定/.test(to)?src:dest;
   const map:GoogleNoteRoute=mode==='visit'||!from||!to||fold(from)===fold(to)?{from:primary,stops:[primary],mode:how}:
@@ -698,6 +701,7 @@ export function planFromResult(result:StudioResult,previous?:TripPlan,studio?:St
     return {id:existing?.id||crypto.randomUUID(),title:name,advice,items:events.map((row,k)=>journeyItem(row,result,i,k,places))};
   });
   return {revision:(previous?.revision??0)+1,title:shape.title,ideas:previous?.ideas??[],days,
+    ...previous?.mapLocalOnly&&{mapLocalOnly:true},
     schedule:{startDate:shape.start||undefined,dayCount:days.length,automaticIds:[],heldIdeaIds:[]}};
 }
 function storedPlan(studio:Studio){

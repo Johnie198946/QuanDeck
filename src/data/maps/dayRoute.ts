@@ -53,8 +53,10 @@ export function scheduledDayRoute(day:TripDay):DayRouteCard|undefined {
 export function reconcileDayRoutes(days:TripDay[],previous:TripDay[]):TripDay[] {
   const current=new Map(previous.map(day=>[day.id,day.routeCard]));
   return days.map(day=>{
-    const target=scheduledDayRoute(day),saved=current.get(day.id);
-    const routeCard=target && (saved?.signature===target.signature ? saved : target);
+    // Retain matching legacy illustrations as attachments only. New maps are
+    // derived from the live plan and never enqueue a second background writer.
+    const saved=current.get(day.id);
+    const routeCard=saved?.status==='ready'&&saved.signature===scheduledDayRoute(day)?.signature?saved:undefined;
     return {...day,routeCard};
   });
 }

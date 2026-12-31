@@ -40,7 +40,7 @@ import {directionReading,isLocalOnly,requiresLocalHandling,routesToWorkspace} fr
 import {Favorite} from './PlaceFavorite';
 import {placeDrop} from './PlaceCapture';
 import {NoteChatIntro} from '../worknote/NoteChatIntro';
-import {ChatOutline,RecentTripMaterial} from './TripOutline';
+import {ItineraryMaps,ChatOutline,RecentTripMaterial} from './TripOutline';
 import {findVenue} from '../../../src/data/placeContinuity';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {checkProposal,preserveStops} from '../../../src/data/tripBrief';
@@ -591,11 +591,12 @@ function Reply({turn,live,visible,onWrite}:{turn:StudioTurn;live?:Job;visible:bo
         <span className="qds-visual" data-trip={!!s.days.length}>
           <span className="qds-page"><Icon name={s.days.length?'map':'box'} size={14}/><strong>{s.title||note.title}</strong><i/><i/><i/></span>
         </span>
-        <span><small>{s.days.length?'行程建议 · '+s.days.length+' 天 · '+s.days.reduce((n,d)=>n+d.events.length,0)+' 项活动':'可编辑文档'}</small>
+        <span><small>{s.days.length?(active&&!pendingDays?'已填入行程 · ':'行程建议 · ')+s.days.length+' 天 · '+s.days.reduce((n,d)=>n+d.events.length,0)+' 项活动':'可编辑文档'}</small>
           <b>{s.title||note.title}</b>{!pendingDays&&(!s.days.length||!s.answer)&&<span className="qds-brief">{s.answer||s.document?.slice(0,88)}</span>}
           <em>{pendingDays?'查看建议':active?turn.mode==='plan'&&studio.planning?'查看行程':'打开正文':turn.applied?'回看这版':s.days.length?'查看并选择':'预览新稿'} <Icon name="external" size={12}/></em></span>
       </button>:receipt.catalog?.outline||pinned?null:written.length&&(s.places.length||s.legs.length)?<details className="qds-sources">
         <summary>参考地点与交通</summary><Responses result={receipt} turn={turn}/></details>:<Responses result={receipt} turn={turn}/>}
+      {active&&turn.mode==='plan'&&!!s.days.length&&<ItineraryMaps/>}
       {(receipt.catalog||receipt.reviewTimedOut)&&<CatalogStatus result={receipt}/>}
       {!doc&&!!remainingReview(receipt).length&&<button className="qds-text" type="button" onClick={()=>go('sources')}><Icon name="clock" size={13}/>查看时段依据</button>}
       {!doc&&!!checks?.length&&<details className="qds-sources"><summary>还需确认</summary>{checks.map((x,i)=><p key={i}>{x}</p>)}</details>}

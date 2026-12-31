@@ -6,17 +6,14 @@ import {useState,useMemo,useRef,useLayoutEffect} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {newRide,newTripItem,type TripItem,type TripDay} from '../../../src/data/tripPlan';
 import {tripPhotos,dateNotice,dayHeading,modeName,travelDay,journeyMode,type JourneyMode} from '../../../src/data/travelStudio';
-import {dailyJourney,legNotice,transitUrl,directions,travelConnections,connectionQuestion,visitWindow} from '../../../src/data/maps/studioRoute';
+import {dayMapRoute,dailyJourney,legNotice,transitUrl,directions,travelConnections,connectionQuestion,visitWindow} from '../../../src/data/maps/studioRoute';
 import {travelMapsUrl} from '../../../src/data/travelRoute';
 import {TripMap} from '../TripMap';
 import {placeIcon} from '../../../src/data/maps/placeSymbol';
-import {scheduledDayRoute} from '../../../src/data/maps/dayRoute';
+import {routeOptions} from '../../../src/data/maps/itineraryMap';
 import {pickerPlace} from '../../../src/data/maps/tripDestinations';
 import {pickedPoint} from '../../../src/data/maps/routeEditing';
 import {reviseRide} from '../../../src/data/studioSchedule';
-import {sameMapPlace} from '../../../src/data/maps/replyMapLayers';
-import {ConfirmedRouteCard} from '../ConfirmedRouteCard';
-import {RouteDiagram} from './DestinationRoute';
 import {RouteNavigation} from '../RouteNavigation';
 import {tripChecks} from '../../../src/data/studioConnections';
 import {TransportBoard,TransportList} from './TransportBoard';
@@ -50,22 +47,14 @@ export function RouteRibbon({items,pick,index}:{items:TripItem[];pick?:(i:number
   </span>)}</div>;
 }
 export function DayMap({day,index,embedded=false,active,onPick}:{day:TripDay;index:number;embedded?:boolean;active?:string;onPick?:(id:string)=>void}){
-  const {note,mapDay,places}=useStudio();
+  const {note,mapDay,places,plan,studio}=useStudio();
   const [focused,set]=useState<number>();
   const route=useMemo(()=>dailyJourney(day.items,places),[day.items,places]);
-  const [diagram,illustrate]=useState(false);
-  const card=useMemo(()=>day.routeCard?.status==='ready'&&day.routeCard.artwork&&
-    scheduledDayRoute(day)?.signature===day.routeCard.signature?day.routeCard:undefined,[day]);
-  const drive=route.stops.length>1&&route.route?.legs?.length===route.stops.length-1&&
-    route.route.legs.every((l,i)=>l.mode==='driving'&&l.from===i&&l.to===i+1);
-  const photos=useMemo(()=>route.stops.map((p,i)=>{
-    const key=day.items.find(t=>t.id===route.visitIds[i])?.journey?.placeKey;
-    const place=places.find(item=>item.key===key&&sameMapPlace(item.point,p));
-    return place?pickerPlace(place):{...p,locationType:p.kind};
-  }),[route,places,day.items]);
-  const showDiagram=!!(card||drive)&&diagram;
+  const drawing=useMemo(()=>dayMapRoute(day.items,index,routeOptions(plan,studio),route),[day.items,index,plan,studio,route]);
+  const drive=drawing?.legs?.length&&drawing.legs.length===route.stops.length-1&&
+    drawing.legs.every((l,i)=>l.mode==='driving'&&l.from===i&&l.to===i+1);
   const cursor=active?(focused!=null&&route.visitIds[focused]===active?focused:route.stopByItem.get(active)):focused;
-  const camera=cursor!=null&&cursor>=0?{point:route.stops[cursor],revision:cursor+1}:{revision:0};
+  const camera=cursor!=null&&cursor>=0?{point:drawing?.stops?.[cursor],revision:cursor+1}:{revision:0};
   const [collapsed,collapse]=useState<boolean>();
   const [wide,layout]=useState(false);
   const frame=useRef<HTMLDivElement>(null);
@@ -79,31 +68,20 @@ export function DayMap({day,index,embedded=false,active,onPick}:{day:TripDay;ind
     return ()=>observer.disconnect();
   },[embedded]);
   const hidden=collapsed??(embedded&&!wide);
-  function pick(i:number){if(i<0)return;illustrate(false);set(i);if(route.visitIds[i])onPick?.(route.visitIds[i]);}
+  function pick(i:number){if(i<0)return;set(i);if(route.visitIds[i])onPick?.(route.visitIds[i]);}
   return <div className="qds-daily" ref={frame} data-embedded={embedded||undefined}>
     {embedded&&<div className="qds-section-head">
       <button type="button" className="qds-text" aria-expanded={!hidden} onClick={()=>collapse(!hidden)}>
         <Icon name="map" size={15}/>当天路线 <Icon name={hidden?'chevron-right':'chevron-down'} size={14}/></button>
       <button type="button" className="qds-text" onClick={()=>mapDay(index)}>展开地图<Icon name="expand" size={14}/></button>
     </div>}
-    {!hidden&&(route.route?<>{(card||drive)&&<div className="qds-journey-actions">
-      <div role="group" aria-label="当天路线视图">
-        <button type="button" aria-pressed={!showDiagram} onClick={()=>illustrate(false)}>地图</button>
-        <button type="button" aria-pressed={showDiagram} onClick={()=>illustrate(true)}>路线图</button>
-      </div>
-      {drive&&<RouteNavigation stops={route.stops} mode="driving" label="全程导航" className="qds-directions"/>}
+    {!hidden&&(drawing?<>{!!drive&&<div className="qds-journey-actions">
+      <RouteNavigation stops={route.stops} mode="driving" label="全程导航" className="qds-directions"/>
     </div>}
-    {showDiagram?card?.artwork?
-      <ConfirmedRouteCard route={card.route} artwork={card.artwork} onOverview={()=>{set(undefined);illustrate(false)}}
-        onFocus={(point,scope)=>{
-          const index=scope.stops?.indexOf(point)??-1;
-          pick(index>=0&&route.stops[index]&&sameMapPlace(route.stops[index],point)?index:route.stops.findIndex(p=>sameMapPlace(point,p)));
-        }}/>:
-      <RouteDiagram route={route.route} photos={photos} locate={point=>pick(route.stops.indexOf(point))}/>:
       <div className="qds-map">
-        <TripMap owner={note.id} defer={embedded} items={day.items} scopeRoute={route.route} camera={camera}
-          onFocus={point=>pick(route.stops.indexOf(point))}/>
-      </div>}
+        <TripMap owner={note.id} defer={embedded} items={day.items} scopeRoute={drawing} camera={camera}
+          onFocus={point=>pick(drawing.stops!.indexOf(point))}/>
+      </div>
     <RouteRibbon items={day.items} index={cursor} pick={pick}/></>:<p className="qds-meta">这天还没有可定位的地点。</p>)}
   </div>;
 }

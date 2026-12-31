@@ -9,6 +9,18 @@ import type {EditionKind} from './workNote';
 const reports=/研究报告|调研报告|分析报告|洞察报告|文献综述|研究笔记|决策简报|研究简报|research report|market research/iu;
 const brief=/工作(?:总结|汇报|报告|小结|复盘)|业务汇报|项目汇报|阶段汇报|专项汇报|述职报告|管理层简报|[周月季年日]报|weekly report|(?:整理|改|写|做|转)成.{0,6}(?:汇报|简报)/iu;
 const trip=/旅行规划|规划旅行|旅行计划|旅游计划|旅行手册|行程规划|游玩攻略/;
+// “路线图” also names a business roadmap. Require trip context before
+// treating an authored request for a route as an itinerary deliverable.
+export function pointDirections(text:string){
+  return /(?:公交|地铁|列车|步行|骑行|驾车|导航|换乘|通勤)(?:线路|路线)|[车机]站到|怎么走|如何去|哪条|路上有|沿途.{0,10}(?:推荐|玩什么|有什么)|仅查|只查/.test(text)&&
+    !/(?:每天|每日|全程|逐日|整趟|填写.{0,6}行程|[一二两三四五六七八九十\d]+天)/u.test(text);
+}
+export function travelRouteOutput(text:string,inTrip=false){
+  if(!/路线|线路|行程图/.test(text)||/产品路线|战略路线|技术路线|业务路线|发展路线|项目路线|研发路线|路线图.{0,8}(?:汇报|方案评审)|路线图模板|教程|翻译|润色|代码|界面设计/.test(text))return false;
+  if(!inTrip&&!/(?:旅行|旅游|游玩|行程|出游|自驾|自由行|度假|游览|想去|出发|往返|[一二两三四五六七八九十\d]+\s*(?:天|日游|日行程|晚))/.test(text))return false;
+  return /(?:输出|生成|规划|排出|设计|制定|给我|只给|只要|只画|画(?:出|个|一张)?|绘制|做一?份|安排).{0,28}(?:路线|线路|行程图)|(?:整趟|全程|旅行|旅游|每天|每日|这条|游玩|自驾|刚才的|上面的)(?:路线|线路).{0,6}(?:排好|做出来|输出|规划一下|给我|生成行程|填入行程)/.test(text)
+    && !pointDirections(text);
+}
 const management=/项目管理|项目台账|项目跟进|项目计划|项目执行计划|项目方案|项目看板|项目甘特图|project management/iu;
 export const switchTo=/(?:切换?[到为回]|换[到成回]|改[成为]|转(?:换)?[为成到]|整理[成为]|写[成为]|做[成为]|输出为|(?:写|做|准备|生成|起草)(?=一?[份篇页]|项目计划|研究报告|工作汇报|旅行规划)|按)(?:一?[份篇页]|一个|新的|[「“《\s])*/u;
 const makeReport=/(?:写|做|开始|输出|起草|准备|生成|整理|撰写|编制|产出|给我|制作|形成|汇总|改成|改为|转(?:换)?[成为]).{0,44}(?:报告|简报|汇报|综述|周报|月报|日报|年报)|(?:write|draft|prepare|create).{0,36}report/iu;
@@ -76,7 +88,7 @@ function subjectChannel(s:string):ChatChannel|undefined{
   if(brief.test(s)&&!reports.test(s)||leadershipRequest.test(s))return 'briefing';
   if(reports.test(s)||research.test(s)||/横向对标|情景推演|趋势洞察|竞品对标/u.test(s))return 'research';
   if(management.test(s))return /总结|回顾|复盘/.test(s)?'briefing':'management';
-  if(trip.test(s))return 'travel';
+  if(trip.test(s)||travelRouteOutput(s))return 'travel';
   if(planningTopic.test(s)&&!/旅行|旅游|行程|度假|出游|想去|自驾/u.test(s))return 'briefing';
   if(projectReview.test(s))return /总结|回顾|复盘/.test(s)?'briefing':'management';
   if(reportTopic.test(s)&&makeReport.test(s))return 'briefing';

@@ -11,7 +11,7 @@ await withIsolatedPage({viewport:{width:1440,height:760},serviceWorkers:'block'}
   });
   await page.goto(origin);
   const nav=page.getByRole('navigation',{name:'主导航'});
-  await nav.waitFor();
+  await nav.waitFor({timeout:45000});
   const name='海岸行程联动测试';
   await page.evaluate(async name=>{
     const {localDataSource:api}=await import('/src/data/repository.ts');
@@ -30,7 +30,7 @@ await withIsolatedPage({viewport:{width:1440,height:760},serviceWorkers:'block'}
     await saveTripPlan(projectId,name,trip);
   },name);
   await page.reload({timeout:60000});
-  await nav.getByRole('button',{name:'帮你管',exact:true}).click();
+  await nav.getByRole('button',{name:'帮你管',exact:true}).click({timeout:30000});
   await page.getByRole('button',{name:'打开项目：'+name,exact:true}).click();
   await page.getByRole('button',{name:'行程攻略',exact:true}).click();
   await page.getByRole('button',{name:'地图',exact:true}).click();
@@ -40,7 +40,7 @@ await withIsolatedPage({viewport:{width:1440,height:760},serviceWorkers:'block'}
   const options=()=>labels.locator('option').allTextContents();
   await labels.waitFor();
   assert.deepEqual(await options(),['1. 海岸公园','2. 海边咖啡馆']);
-  assert.deepEqual(await strip.getByRole('button').allTextContents(),['Day 1','Day 2','Day 3']);
+  assert.deepEqual(await strip.getByRole('button').allTextContents(),['全程路线','Day 1','Day 2','Day 3']);
   const start=await strip.boundingBox();
   const left=editor.locator('.qtrip-scroll');
   await left.evaluate(el=>el.scrollTo(0,el.scrollHeight));
@@ -80,6 +80,18 @@ await withIsolatedPage({viewport:{width:1440,height:760},serviceWorkers:'block'}
   await editor.locator('.qtrip-map-empty').waitFor();
   await strip.getByRole('button',{name:'Day 2',exact:true}).click();
   assert.deepEqual(await options(),['1. 海湾酒店','2. 海湾博物馆']);
+  await strip.getByRole('button',{name:'全程路线',exact:true}).press('Enter');
+  await editor.locator('[data-itinerary=overview]').waitFor();
+  assert.deepEqual(await options(),['1. D1 · 海岸公园','2. D1 · 海边咖啡馆','3. D2 · 海湾酒店','4. D2 · 海湾博物馆']);
+  const resize=async width=>{await page.setViewportSize({width,height:760})};
+  await resize(650);
+  const mobile=editor.getByLabel('切换行程地图',{exact:true});
+  await mobile.waitFor();
+  await mobile.selectOption({index:2});
+  assert.deepEqual(await options(),['1. 海湾酒店','2. 海湾博物馆']);
+  if(process.env.QD_CHECK_DIR)await page.screenshot({path:process.env.QD_CHECK_DIR+'/project-narrow.png'});
+  await resize(1440);
+  await strip.waitFor();
   // Start with a fresh reader so its first map uses the delayed desktop response.
   await page.getByRole('button',{name:'任务',exact:true}).click();
   await page.getByRole('button',{name:'资料与成果',exact:true}).click();

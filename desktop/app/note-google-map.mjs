@@ -6,9 +6,15 @@ import {googlePlaceGuide, matchGooglePlace} from './note-place-guide.mjs';
 // Only normalized map inputs cross into the isolated Google Maps browser frame.
 export function noteMapRequest(input,glyphs=travelSymbols,lineStyle=mapLineStyle) {
   if (!input || !['walking','driving','transit','bicycling'].includes(input.mode)) throw Error('地图交通方式无效。');
+  const actualRoute=input.showSequence===true&&(input.actualRoute===true||['day','overview'].includes(input.itinerary?.view));
   const stop = raw => {
     if (!raw || typeof raw.label !== 'string' || !raw.label.trim() || raw.label.length > 500) throw Error('地点名称无效。');
     const result = { label: raw.label.trim() };
+    if(actualRoute){
+      if(raw.hiddenStop===true)result.hiddenStop=true;
+      if(typeof raw.displayLabel==='string'&&raw.displayLabel.trim())result.displayLabel=raw.displayLabel.trim().slice(0,510);
+      if(Number.isInteger(raw.displayNumber)&&raw.displayNumber>=1&&raw.displayNumber<=256)result.displayNumber=raw.displayNumber;
+    }
     if (Array.isArray(raw.matchNames)) result.matchNames=raw.matchNames.slice(0,3).filter(v=>
       typeof v==='string' && v.trim().length>=2 && v.length<=120 && !/[@\n\r<>]|https?:/i.test(v));
     if (typeof raw.address === 'string') result.address = raw.address.slice(0, 500);
@@ -34,7 +40,7 @@ export function noteMapRequest(input,glyphs=travelSymbols,lineStyle=mapLineStyle
     if(!leg || !valid(leg.from) || !valid(leg.to) || leg.from===leg.to || !['walking','driving','transit','bicycling'].includes(leg.mode)) throw Error('地图路段无效。');
     if(leg.departure!==undefined && (typeof leg.departure!=='string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:Z|[+-]\d\d:\d\d)$/.test(leg.departure) || !Number.isFinite(Date.parse(leg.departure)))) throw Error('路线出发时间无效。');
     const travel=leg.mode==='transit'?leg.transitMode==='RAIL'?'rail':leg.transitMode==='BUS'?'bus':'transit':leg.mode;
-    return {from:leg.from,to:leg.to,mode:leg.mode,...leg.style&&{style:lineStyle(travel,leg.style)},...(leg.googleOnly===true && {googleOnly:true}),...(['RAIL','BUS'].includes(leg.transitMode) && {transitMode:leg.transitMode}),...(leg.departure && {departure:leg.departure}),...(typeof leg.label==='string' && leg.label.trim() && {label:leg.label.trim().slice(0,100)})};
+    return {from:leg.from,to:leg.to,mode:leg.mode,...actualRoute&&['flight','ferry'].includes(leg.crossing)&&{crossing:leg.crossing},...leg.style&&{style:lineStyle(travel,leg.style)},...(leg.googleOnly===true && {googleOnly:true}),...(['RAIL','BUS'].includes(leg.transitMode) && {transitMode:leg.transitMode}),...(leg.departure && {departure:leg.departure}),...(typeof leg.label==='string' && leg.label.trim() && {label:leg.label.trim().slice(0,100)})};
   });
   // Accept frames from the earlier boolean protocol at this boundary only.
   const operations = {map: null, directions: 'routeOnly', locate: 'matchLocation', search: 'lookup', guide: 'guide', preview: 'visual'};
@@ -49,11 +55,11 @@ export function noteMapRequest(input,glyphs=travelSymbols,lineStyle=mapLineStyle
   return {
     from: stop(input.from), ...(input.to && {to:stop(input.to)}), mode:input.mode,
     ...(stops && {stops}), ...((legs || legacySegments) && {legs:legs || legacySegments}),
-    ...(input.showSequence===true && !operation && {showSequence:true,...(input.atlas===true&&{atlas:true})}),
+    ...(input.showSequence===true && !operation && {showSequence:true,...(actualRoute&&{actualRoute:true}),...(input.atlas===true&&{atlas:true})}),
     ...(operation==='guide' && input.coverOnly===true && {coverOnly:true}),
     ...(operation==='lookup' && input.mapDetails===true && {mapDetails:true}),
     ...(operation==='lookup' && [1,5,20,50].includes(input.radiusKm) && {radiusKm:input.radiusKm}),
-    ...(operation==='lookup' && input.textOnly===true && {textOnly:true}), ...(operation==='routeOnly' && input.googleOnly===true && {googleOnly:true}), ...(operation && {[operation]:true}), ...(input.nativeJourneys === true && !operation && {nativeJourneys:true}),
+    ...(operation==='lookup' && input.textOnly===true && {textOnly:true}), ...(operation==='routeOnly' && input.googleOnly===true && {googleOnly:true}), ...(operation && {[operation]:true}), ...(input.nativeJourneys === true && !actualRoute && !operation && {nativeJourneys:true}),
   };
 }
 
@@ -599,6 +605,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
       // metres apart. Show this gap without extending the provider path.
       const accessPoints=new Map(),gaps=new Map();
       function drawAccessLinks(){
+        if(noteMap.actualRoute)return;
         for(const [id,{index,access}] of accessPoints){
           const point=marks.get(index)?.position,old=gaps.get(id);
           if(point && old && old.point.lat===point.lat && old.point.lng===point.lng)continue;
@@ -615,13 +622,16 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
       function drawConnections(){
         if(!noteMap.showSequence || noteMap.nativeJourneys)return;
         for(const [index,leg] of legs.entries()){
-          const first=marks.get(leg.from)?.position,last=marks.get(leg.to)?.position;
+          if(noteMap.actualRoute&&leg.crossing!=='flight')continue;
+          const position=i=>marks.get(i)?.position??(noteMap.actualRoute&&Number.isFinite(stops[i].lat)&&Number.isFinite(stops[i].lon)
+            ?{lat:stops[i].lat,lng:stops[i].lon}:undefined);
+          const first=position(leg.from),last=position(leg.to);
           const previous=connectors.get(index);
           if(previous && !drawn.has(index) && previous.first.lat===first?.lat && previous.first.lng===first?.lng &&
             previous.last.lat===last?.lat && previous.last.lng===last?.lng)continue;
           if(previous){previous.line.setMap(null);connectors.delete(index);}
           if(!first || !last || drawn.has(index) || first.lat===last.lat && first.lng===last.lng)continue;
-          const line=new google.maps.Polyline({map,path:[first,last],strokeOpacity:0,clickable:false,zIndex:1,
+          const line=new google.maps.Polyline({map,path:[first,last],geodesic:leg.crossing==='flight',strokeOpacity:0,clickable:false,zIndex:1,
             icons:[{icon:{path:google.maps.SymbolPath?.CIRCLE ?? 'M 0,-1 0,1',strokeColor:'#fff',strokeWeight:1,
               strokeOpacity:1,fillOpacity:1,fillColor:'#306454',scale:2.8},offset:'0',repeat:'10px'}]});
           connectors.set(index,{first,last,line});
@@ -631,20 +641,22 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
         drawConnections();
         drawAccessLinks();
         const pending=document.getElementById('pending-layers');
-        const missing=located ? stops.flatMap((stop,i)=>marks.has(i)||pendingStops.has(i)?[]:[stop.label]) : [];
-        const segments=received ? legs.flatMap((leg,i)=>drawn.has(i)?[]:[stops[leg.from].label+' → '+stops[leg.to].label]) : [];
+        const missing=located ? stops.flatMap((stop,i)=>stop.hiddenStop||marks.has(i)||pendingStops.has(i)?[]:[stop.displayLabel||stop.label]) : [];
+        const segments=received ? legs.flatMap((leg,i)=>drawn.has(i)||noteMap.actualRoute&&(connectors.has(i)||journeyReplies?.[i]?.pending)?[]:[stops[leg.from].label+' → '+stops[leg.to].label]) : [];
         const roadCount=journeyReplies?.filter(item=>item?.roadReference).length??0;
-        pending.hidden=!missing.length && !segments.length && !connectors.size && !roadCount && !gaps.size;
+        const looking=noteMap.actualRoute&&journeyReplies?.some(r=>r.pending);
+        pending.hidden=!looking&&!missing.length && !segments.length && !connectors.size && !roadCount && !gaps.size;
         if(pending.hidden)return;
-        const unavailable=segments.length-connectors.size;
+        const unavailable=segments.length-(noteMap.actualRoute?0:connectors.size);
         const counts=[roadCount && '橙线为道路参考',gaps.size && '灰点线为接驳示意',missing.length && missing.length+' 处地点待定位',
           unavailable>0 && unavailable+' 段路线暂无路径',
-          connectors.size && (received && !journeyReplies?.some(entry=>entry.pending)?connectors.size+' 段仅示意':'正在查路线')+' · 点线非导航'].filter(Boolean);
+          looking && '正在查路线',noteMap.actualRoute&&connectors.size&&'点线为航班示意',
+          !noteMap.actualRoute&&connectors.size && (received && !journeyReplies?.some(entry=>entry.pending)?connectors.size+' 段仅示意':'正在查路线')+' · 点线非导航'].filter(Boolean);
         document.getElementById('pending-count').textContent=stays && located && selected>=0 && !marks.has(selected)
           ? stops[selected].label+' · 位置待定位' : counts.join(' · ');
         document.getElementById('pending-names').textContent=[...(roadCount?['Google 没有返回公交路径。橙线显示两站间的驾车路线，巴士实际走向可能不同。']:[]),...missing,...segments,
           ...(gaps.size?['灰点线连接地点标记与步行路线端点，仅示意两者的间隔。站内通道、出入口请以现场标识为准。']:[]),
-          ...(connectors.size?['点线仅连接站点。查到的行驶路线为实线，步行为短虚线。']:[])].join('\n');
+          ...(!noteMap.actualRoute&&connectors.size?['点线仅连接站点。查到的行驶路线为实线，步行为短虚线。']:[])].join('\n');
       }
       function areaScale(index){
         const zoom=stops[index]?.areaZoom;
@@ -786,7 +798,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
         received=true;
         journeyReplies=journeys.map((entry,i)=>drawn.has(i)?journeyReplies[i]:entry);
         journeyReplies.forEach((journey,i)=>{
-          if(drawn.has(i))return;
+          if(drawn.has(i)||noteMap.actualRoute&&(journey.roadReference||legs[i].crossing==='flight'))return;
           const route=journey.routes?.find(r=>r.routeLabels?.includes('DEFAULT_ROUTE')) ?? journey.routes?.[0];
           const pieces=route?.polyline?.geoJsonLinestring?.coordinates?.length>=2 ? [{coords:route.polyline.geoJsonLinestring?.coordinates,walking:legs[i].mode==='walking'}]
             : (route?.legs || []).flatMap(leg=>(leg.steps || []).flatMap(step=>(step.geometryPaths || [step.polyline?.geoJsonLinestring?.coordinates])
@@ -794,7 +806,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
           let firstPoint,lastPoint,labelAt;
           for(const piece of pieces){
             const coords=piece.coords;
-            if(!Array.isArray(coords) || coords.length<2 || !coords.every(pair=>Array.isArray(pair) && Number.isFinite(pair[0]) && Math.abs(pair[0])<=180 && Number.isFinite(pair[1]) && Math.abs(pair[1])<=90))continue;
+            if(!Array.isArray(coords) || coords.length<(noteMap.actualRoute?3:2) || !coords.every(pair=>Array.isArray(pair) && Number.isFinite(pair[0]) && Math.abs(pair[0])<=180 && Number.isFinite(pair[1]) && Math.abs(pair[1])<=90))continue;
             const path=coords.map(([lng,lat])=>({lat,lng}));
             for(const point of path)routePositions.push(point);
             firstPoint ??= path[0];
@@ -835,6 +847,10 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
               new AdvancedMarkerElement({map,position:labelAt[Math.floor(labelAt.length/2)],content:badge,anchorLeft:"10px",anchorTop:"-50%",zIndex:2});
             }
           }
+          if(journey.source==='国土交通省「国土数値情報（鉄道）2025」加工'){
+            credit(journey.source,'https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html');
+            credit('铁路图形按站点裁剪 · CC BY 4.0','https://creativecommons.org/licenses/by/4.0/');
+          }
           if(journey.source==='日本国土交通省·铁路数据（2024），CC BY 4.0'){
             credit(journey.source,'https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2024.html');
             credit('铁路图形按站点裁剪 · CC BY 4.0','https://creativecommons.org/licenses/by/4.0/');
@@ -858,7 +874,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
         retryLocatedLegs();
       }
       function retryLocatedLegs() {
-        if(!journeyReplies)return;
+        if(noteMap.actualRoute||!journeyReplies)return;
         for(const [i,leg] of legs.entries()) {
           if(journeyReplies[i]?.pending || drawn.has(i) || retried.has(i) || !marks.has(leg.from) || !marks.has(leg.to))continue;
           const issue=journeyReplies[i]?.issue || '';
@@ -896,6 +912,8 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
       }
       function pin(i,position,rank,identity=stops[i].placeId) {
         const place=stops[i];
+        if(place.hiddenStop)return;
+        const title=place.displayLabel||place.label,ordinal=place.displayNumber||i+1;
         let slot=marks.get(i);
         const key=noteMap.showSequence&&!identity&&Number.isFinite(place.lat)&&Number.isFinite(place.lon)
           ?JSON.stringify([place.lat,place.lon,place.label]):undefined;
@@ -909,14 +927,14 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
         if(!slot){
           const node=document.createElement('button');node.type='button';node.className=stops.length>1||quiet?'pin route-stop':'pin';
           const disc=document.createElement('span');disc.className='photo';disc.setAttribute('aria-hidden','true');
-          const number=document.createElement('span');number.className='stop-number';number.textContent=String(i+1);
+          const number=document.createElement('span');number.className='stop-number';number.textContent=String(ordinal);
           if(document.createElementNS) {
             const glyph=Object.hasOwn(symbols,place.glyph)?place.glyph:'map-pin';
             disc.append(icons.place(glyph));node.setAttribute('data-glyph',glyph);
           }
           if(stops.length>1&&!atlasPins)disc.append(number);
-          const name=document.createElement('span');name.className='name';name.textContent=place.label;
-          node.append(disc,name);node.setAttribute('aria-label',stops.length>1?'第 '+(i+1)+' 站，'+place.label:place.label);node.setAttribute('aria-pressed',String(i===selected));
+          const name=document.createElement('span');name.className='name';name.textContent=title;
+          node.append(disc,name);node.setAttribute('aria-label',stops.length>1?'第 '+ordinal+' 站，'+title:title);node.setAttribute('aria-pressed',String(i===selected));
           if(atlasPins){
             node.setAttribute('data-atlas','true');
             if(place.planned)node.setAttribute('data-planned','true');
@@ -946,7 +964,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
             const chosen=marks.get(index);
             emit({stop:index,coordinate:{lat:chosen.position.lat,lon:chosen.position.lng,placeId:chosen.placeId}});
           };
-          const marker=new Marker({map,position,title:place.label,content:node,...(quiet&&{atlas:atlasPins,index:i}),anchorLeft:"-16px",anchorTop:"-50%",zIndex:i===selected?1000:1});
+          const marker=new Marker({map,position,title,content:node,...(quiet&&{atlas:atlasPins,index:i}),anchorLeft:"-16px",anchorTop:"-50%",zIndex:i===selected?1000:1});
           slot={node,disc,marker,rank,position};marks.set(i,slot);
         } else if(rank>slot.rank){
           if(stops.length===1 && (slot.position.lat!==position.lat || slot.position.lng!==position.lng))fit=false;
@@ -954,7 +972,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
         }
         if(key){
           pinsByLocation.set(key,slot);
-          const visits=stops.flatMap((p,n)=>p.label===place.label&&place.lat===p.lat&&place.lon===p.lon?[n+1]:[]);
+          const visits=stops.flatMap((p,n)=>!p.hiddenStop&&p.label===place.label&&place.lat===p.lat&&place.lon===p.lon?[p.displayNumber||n+1]:[]);
           if(visits.length>1){
             const badge=slot.node.querySelector?.('.stop-number');
             if(badge)badge.textContent=visits.join('·');
@@ -1019,6 +1037,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
       }
       const photos=[];
       async function mark(place,i) {
+        if(place.hiddenStop)return;
         // Route stops already have a dedicated symbol. Known positions need
         // neither a fresh Places lookup nor a second set of thumbnail downloads.
         if(noteMap.showSequence && Number.isFinite(place.lat) && Number.isFinite(place.lon))return;

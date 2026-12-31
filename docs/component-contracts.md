@@ -242,6 +242,7 @@ WorkReports 的日报由 dailyWorkReport 汇总公开回复、个人进展、交
 | 笔记和旅行页眉 | `.qd-header-controls`、`TripScheduleControl`、`ReviewDatePicker` | 分段胶囊、1 至 99 天选择和出发日期对话框 | 计划修订号、操作中的禁用态、日期保存动作 |
 | 行程日历、项目日历 | `CalendarGrid`、`CalendarEventDialog` | 切换视图、选中日期或时段、展示事件和编辑表单 | 项目日历写日程，旅行日历在 TripPlan 中移动同一条目并保存当地时间 |
 | HTML 回复与验收批注 | `AnnotationTray` | 输入框上沿显示条数，悬停、键盘聚焦或触摸可展开 | 草稿、文件版本、原文锚点及移除或发送动作 |
+| 排期的全程和每日路线 | `PlanRouteMaps`、`TripMap`、`DayMap`、`MapPage`、`TripPlanner` | 项目阅读态可在全程与每日之间切换，窄窗口使用日期选择器。回复中的日期按钮和行程地图共用当前安排，键盘可操作 | 概览节点引用真实站序，折返保留。切换城市、改排、删除后丢弃旧请求。仅航班可用起终点连线 |
 | 笔记中的位置、攻略中的位置 | `ui/workbench/map/DocumentMap.tsx`、`ui/workbench/TripMap.tsx` | 笔记合并正文与回执点线，攻略从收藏、日期和条目形成地图数据。两者使用共享地图域和地图视图 | 笔记或项目范围、地点身份、坐标、路线、选中项。照片与地点详情按同一地点关联 |
 | 地图导入与回看 | `MapImportPanel`、`MapRouteCards`、`LineIcon` | 想法、探索和地图按相同路线版本打开同一组选项。保存、换方案和移除均检查版本。地点用原有收藏卡。线路颜色和交通方式来自同一分段，来源图标信息随路线保留。方案、已存卡片和地图统一显示 QuanDeck 交通图标。 |
 | 地图保存状态 | `MapSyncState` | 页眉只显示当前笔记的同步进度。点开确认共享库查重与账号私有上传各自的结果。访客保存后要主动确认资料归属，换账号不转移原任务。 |

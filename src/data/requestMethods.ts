@@ -1,7 +1,7 @@
 import {slideOutlineGuide} from './presentationOutline';
 import {asksForPlaces,browseQuery,routeQuery} from '../../desktop/app/travel-query.mjs';
 import {briefingAudiences,briefingSchedule,type BriefingAudience} from './leadershipBriefing';
-import {discussionStage,intentText,leadershipRequest,outlineStage,planningTopic,routeRequest,slideContent,type DeliveryStage,type RequestRoute} from './requestRouting';
+import {discussionStage,intentText,pointDirections,travelRouteOutput,leadershipRequest,outlineStage,planningTopic,routeRequest,slideContent,type DeliveryStage,type RequestRoute} from './requestRouting';
 import type {AnswerProfile,ChatChannel} from './chat/channels';
 import type {ChatTurn} from './chat/catalog';
 import type {Studio,StudioMode,StudioTurn} from './travelStudio';
@@ -204,6 +204,7 @@ export function methodGuidance(plan?:MethodPlan,question='',slideNumber?:number)
     if(key==='planning')parts.push('分别列出规划期的业务重点、目标、关键动作、里程碑和衡量指标。若涉及营销，说明目标客户、痛点、价值主张、验证依据、对外文案和分阶段行动。对外稿与内部核对项分开，不承诺未经确认的数字、日期或分工。');
     if(key==='progress')parts.push('先给进展结论和依据，再交代偏差、阻碍、责任人、下一步和待决事项。');
   }
+  if(plan.method==='travel.plan')parts.push('逐日列明起止时间、停留地点和各段交通的实际起终点，保留到达门户、经停、换乘和返程。全程与每日路线图由客户端按行程绘制。未核实的班次、路径与预订分别标为待核，不声称已写入。');
   if(plan.method==='project.plan')parts.push('围绕项目目标列出交付物、里程碑、前置依赖、建议分工、风险和验收条件。既有任务与建议分开，没有依据的负责人和日期留待确认。');
   if(plan.method==='project.review')parts.push('按真实项目记录核对进度、阻碍、依赖和下一步，分清已登记事项与建议。');
   if(outlineStage(plan.stage)){
@@ -238,13 +239,21 @@ export function workspaceMethodPlan(question:string,channels:AnswerProfile[],pre
 
 // Retry reuses its recorded choice. Never carry a briefing over from another
 // task, a workspace lookup, a pending proposal, or a different project.
-export function projectRequest(question:string,previous?:ProjectChatTurn,last?:ProjectChatTurn):{
+export function projectRequest(question:string,previous?:ProjectChatTurn,last?:ProjectChatTurn,inTravel=false):{
   channel?:ChatChannel;methodPlan?:MethodPlan;reuse?:boolean;
 }{
   if(previous)return {channel:previous.channel,methodPlan:previous.methodPlan};
   const prior=last?.status==='answered'&&!last.workspace&&!last.scope&&!last.quote&&!last.execution&&!last.briefMode&&
     knownMethod(last.methodPlan)&&outlineStage(last.methodPlan.stage)?{channel:last.channel,stage:last.methodPlan?.stage}:undefined;
   const route=routeRequest(question,undefined,prior);
+  const trip=inTravel||last?.status==='answered'&&last.tripMode&&!last.scope&&!last.workspace&&!last.quote&&!last.materials?.length&&!last.execution;
+  if(route.stage==='answer'&&trip&&pointDirections(intentText(question))&&route.channel==='briefing'&&
+     planningTopic.test(intentText(question))&&!/汇报|工作|战略|产品|技术/.test(intentText(question)))
+    return {channel:'travel',methodPlan:selectMethod(question,{...route,channel:'travel'},{mode:'consult'})};
+  if(route.stage==='answer'&&travelRouteOutput(intentText(question),!!trip)&&(!route.channel||route.channel==='travel'||
+     trip&&route.channel==='briefing'&&planningTopic.test(intentText(question))&&!/汇报|工作|战略|产品|技术/.test(intentText(question)))){
+    return {channel:'travel',methodPlan:selectMethod(question,{...route,channel:'travel'},{mode:'plan'})};
+  }
   if(route.stage==='answer'&&(!route.channel||route.channel==='travel')&&routeQuery(question))
     return {channel:'travel',methodPlan:selectMethod(question,{...route,channel:'travel'},{mode:'ideas'})};
   if(!route.channel&&route.stage==='answer'){

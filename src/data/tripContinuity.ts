@@ -2,7 +2,7 @@ import type {Studio,StudioPlace,StudioTurn} from './travelStudio';
 import type {TripPlan} from './tripPlan';
 import {clockMinutes,timeWindow,travelDay} from './travelTime';
 import {hasSecret,isLocalOnly} from './chat/privacy';
-import {intentText} from './requestRouting';
+import {intentText,pointDirections,travelRouteOutput} from './requestRouting';
 
 // Collection words alone never expand a travel conversation to every project.
 // Explicit history, named projects and local-only commands keep their own scope.
@@ -37,7 +37,11 @@ export function itineraryAction(text:string,active:boolean):'fill'|'preview'|und
   if(!q||outsideTrip(q)||hasSecret(text)||/(?:不[要用]|别|先不|暂不|不必|取消|停止|无需|禁止).{0,6}(?:排|生成|拟定|规划|做|制定|(?:拍|敲)?定.{0,3}(?:行程|日程|路线)|(?:行程|日程|路线)(?:拍|敲)?定)/.test(q))return;
   if(!active&&/^(?:请|帮我|给我)?(?:生成|排|制定|规划)(?:一下|一份|个)?(?:行程|旅行计划|日程)[吧!。]*$/.test(q))return;
   if(/(?:怎么|如何|怎样|在哪|哪里|为何|为什么).{0,4}(?:生成|制定|编排|写入|填写)|(?:生成|制定|排).{0,12}(?:行程|日程|旅行计划).{0,4}(?:多久|什么|多少|吗|么|没|了吗|时间|要求|步骤|教程)/.test(q))return;
-  const direct=/(?:生成|制定|拟定|排(?:一?下|好|个|出|成|进)?|编排|帮我做|给我做|帮我规划|填[写进入好]?|写进|加入).{0,14}(?:行程|日程|每天|逐日|路线|旅行计划|旅游计划)/.test(q);
+  const output=travelRouteOutput(q,active);
+  if(/(?:路线|线路|行程图)/.test(q)&&!output&&
+    (pointDirections(q)||/(?:产品|战略|技术|业务|发展|项目|研发)路线|路线图模板|教程/.test(q)))return;
+  if(output&&/(?:只记|仅记|先记|假如|如果|举例|例如|转述|上次让|之前让|怎么生成|如何输出|不要输出|别输出|不用输出|先不输出|不需要输出|不输出|不要设计|不设计|禁止输出|不允许输出)/.test(q))return;
+  const direct=output||/(?:生成|制定|拟定|排(?:一?下|好|个|出|成|进)?|编排|帮我做|给我做|帮我规划|填[写进入好]?|写进|加入).{0,14}(?:行程|日程|每天|逐日|路线|旅行计划|旅游计划)/.test(q);
   const implied=active&&(/(?:帮我|给我|替我|麻烦你|你来|直接|就按|按我|用我|请你?|然后|那就|开始|现在).{0,16}(?:排(?:一?下|好|出|个|吧|起来|一排)?|安排(?:一?下|好|吧)?)[啊吧呀呢啦嘛了]*(?:[,.!?。]|$)/.test(q)||
     /^(?:安?排(?:个|一?下|好|一排|起来|吧)|排行程|排日程)[啊吧呀呢啦嘛了.!?。]*$/.test(q)||
     (tripCollection(q)||planObject.test(q))&&/(?:排一?下|排好|安排好|排进去|安排进去|排进来|放进行程|规划一下)/.test(q));
@@ -48,8 +52,8 @@ export function itineraryAction(text:string,active:boolean):'fill'|'preview'|und
   // A separate “先不订票” is a constraint on an explicit plan, not a
   // ticket request. Leave mixed bookings and ambiguous requests to routing.
   const action=q.replace(/(^|[,。;!、])(?:先|暂时?|目前)?(?:不|不用|不要|无需|别)订票(?=$|[,。;!、])/gu,'$1');
-  if(/排队|排版|排查|排除|排期|排班|排序|安排会议|订票|预订机票|查机票|翻译|润色|改写/.test(action))return;
-  return proposalOnly.test(q)?'preview':'fill';
+  if(/排队|排版|排查|排除|排班|排序|安排会议|订票|预订机票|查机票|翻译|润色|改写/.test(action)||!output&&/排期/.test(action))return;
+  return proposalOnly.test(q)||/(?:仅|只)(?:要|需|出|画|导出|给)?(?:路线图|行程图)|(?:只|仅|先)(?:是|想|要|需)?(?:看|预览|讨论|问|聊|给个方案)|(?:不|别|禁止|无需).{0,8}(?:改动|修改|落地|写入|保存|填入|动行程|排期|排程)/.test(q)?'preview':'fill';
 }
 
 // Only a bare acceptance can reuse a validated draft. Any new date, pace,

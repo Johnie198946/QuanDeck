@@ -1,4 +1,5 @@
 import {useMemo,useState} from 'react';
+import {PlanRouteMaps} from '../TripMap';
 import {Icon} from '../../../src/components/ui/Icon';
 import {applyOutline,currentOutline,fillOutline,outlineWithCards,remainingOutline,unappliedOutline} from '../../../src/data/tripOutline';
 import {plannedVisits} from '../../../src/data/studioSchedule';
@@ -9,6 +10,12 @@ import {Favorite} from './PlaceFavorite';
 import {SuggestRoute} from './SuggestRoute';
 import {PlaceCover} from './Pictures';
 import {message,useStudio} from './context';
+
+// The receipt opens the current plan. An old reply never owns a copy of it.
+export function ItineraryMaps(){
+  const {plan,studio,places,note,mapOverview,mapDay}=useStudio();
+  return plan?<PlanRouteMaps plan={plan} studio={studio} places={places} owner={note.id} mapOverview={mapOverview} mapDay={mapDay}/>:null;
+}
 
 type Route=NonNullable<ReturnType<typeof currentOutline>>;
 // Unaccepted suggestions and their actions stay with the originating reply.
@@ -87,7 +94,7 @@ function RemainingOutline(){
 }
 
 function RouteActions({route}:{route:Route}){
-  const {note,studio,notify,go,mapPlaces,selectDay}=useStudio();
+  const {note,studio,notify,go,mapPlaces,selectDay,ask,busy}=useStudio();
   const [saving,save]=useState(false);
   async function apply(){
     if(saving)return;
@@ -101,7 +108,9 @@ function RouteActions({route}:{route:Route}){
     finally{save(false)}
   }
   return <div className="qds-actions qds-route-actions">
-    <button type="button" className="qds-action" onClick={()=>mapPlaces(route.places)}><Icon name="map" size={15}/>看全程地图</button>
+    <button type="button" className="qds-action" onClick={()=>mapPlaces(route.places)}><Icon name="map" size={15}/>查看地点</button>
+    <button type="button" disabled={saving||busy} className="qds-action"
+      onClick={()=>ask('plan','按刚才的路线生成逐日行程，填写每站的时间和交通，填入行程并输出全程和每日路线图。保留手排和已确认的安排。')}>让 Agent 细排并出图</button>
     {studio.favorites.length?<SuggestRoute primary selected/>:
       <button type="button" disabled={saving} className="qr-primary-action" onClick={apply}>
         {saving?'正在加入…':'按这条路线加入行程'}<Icon name="arrow-right" size={14}/></button>}

@@ -1,0 +1,202 @@
+import assert from 'node:assert/strict';
+import {mapNodes,nodeLabel,routeLegs,routeStops,type GoogleNotePoint,type GoogleNoteRoute} from '../src/data/noteMap';
+import {dailyJourney,dayMapRoute,tripMapOverview} from '../src/data/maps/studioRoute';
+import {flightPins,airportCode} from '../src/data/maps/airportReference';
+import {routeOptions} from '../src/data/maps/itineraryMap';
+import {cachedRail,resolveRail,stationPairs} from '../src/data/maps/itineraryRail';
+import {itineraryJourney} from '../src/data/maps/routeEvidence';
+import {mapRequest} from '../src/data/maps/documentMapRoutes';
+import {publicTripLayers,publicPath,routeShape,railSource} from '../src/data/maps/publicTrip';
+import {printTrip} from '../src/data/maps/printTrip';
+import {planFromResult,newStudio,type JourneyMode,type JourneyRow,type StudioResult} from '../src/data/travelStudio';
+import {scheduleEntry,reviseRide} from '../src/data/studioSchedule';
+import {settledPlan} from '../src/data/maps/settledPlan';
+import type {TripDay} from '../src/data/tripPlan';
+import {exportStudio} from '../src/data/studioExport';
+import {blankNote} from '../src/components/knowledge/noteDraft';
+import type {JourneyReply} from '../src/data/noteTimetable';
+
+const line=(mode:JourneyMode,from:string,to:string,a='',b=''):JourneyRow=>
+  ['09:00','09:45',mode,to,from,to,'','','','plan','','',a,b];
+const visit=(p:string,city:string)=>line('visit','',p,'',city);
+const result=(days:JourneyRow[][]):StudioResult=>({
+  mode:'plan',requestId:'outline-version-1',noteId:'source',revision:1,at:'2030-01-01T00:00:00Z',stats:[],sourceIds:[],raw:'',
+  shape:{title:'山海行',area:'日本',answer:'',start:'2031-03-01',assumptions:[],check:[],document:'',
+    places:[],profiles:[],sources:[],legs:[],tables:[],flights:[],days:days.map((events,i)=>({name:'山海 '+i,base:'',tip:'',food:'',events}))}
+});
+const tour=result([
+  [line('flight','羽田机场','关西国际机场'),line('train','关西国际机场','京都駅'),visit('山门','京都'),visit('小桥','京都')],
+  [visit('北公园','京都'),visit('南公园','京都')],
+  [line('train','京都駅','金沢駅'),line('train','金沢駅','富山駅'),visit('海岸步道','富山'),line('train','富山駅','高山駅')],
+  [line('bus','高山駅','山中巴士总站','高山','白川乡'),visit('民居','白川乡'),line('bus','山中巴士总站','高山駅','白川乡','高山')],
+  [line('train','高山駅','名古屋駅'),line('train','名古屋駅','新大阪駅'),line('train','新大阪駅','関西空港'),line('flight','関西空港','羽田机场')],
+]);
+const plan=planFromResult(tour);
+const original=JSON.stringify(plan);
+const settings={start:tour.shape.start,zone:'Asia/Tokyo'};
+const full=tripMapOverview(plan.days,[],settings)!;
+const names=(map:GoogleNoteRoute)=>mapNodes(map).map(node=>nodeLabel(map,node));
+assert.deepEqual(names(full),['D1 · 东京','D1 · 大阪','D1 · 京都','D2 · 京都','D3 · 京都','D3 · 金泽','D3 · 富山','D3 · 高山',
+  'D4 · 高山','D4 · 白川乡','D4 · 高山','D5 · 高山','D5 · 名古屋','D5 · 大阪','D5 · 东京']);
+assert.equal(JSON.stringify(plan),original);
+const openGate:GoogleNotePoint={label:'香港国际机场'};
+const flightAndDrive:GoogleNoteRoute={from:openGate,mode:'transit',showSequence:true,itinerary:{view:'day'},
+  stops:[openGate,{label:'关西国际机场 (KIX)'},{label:'东口',lon:135.35,lat:34.51,openSource:'https://www.openstreetmap.org/node/123'}],
+  legs:[{from:0,to:1,mode:'transit',crossing:'flight'},{from:1,to:2,mode:'driving'}]};
+const gateLayers=publicTripLayers(flightAndDrive);
+assert.equal(gateLayers.paths.length,1);
+assert.equal(gateLayers.requests.length,0);
+assert.deepEqual(gateLayers.paths[0].points,[[113.914862,22.31184],[135.244003,34.427299]]);
+assert.match(printTrip(flightAndDrive),/OurAirports/);
+assert.equal(airportCode('香港国际机场 (KIX)'),undefined);
+assert.equal(airportCode('KIX T2'),undefined);
+assert.equal(flightPins({...flightAndDrive,stops:[{...openGate,placeId:'private'},{label:'KIX',personalPin:true}]}).size,0);
+assert.equal(flightPins({...flightAndDrive,legs:[{from:0,to:1,mode:'driving'}]}).size,0);
+const again=publicTripLayers({...flightAndDrive,itinerary:{view:'overview',nodes:[
+  {stop:0,day:0,label:'北港'},{stop:1,day:1,label:'北港'},{stop:2,day:2,label:'北港'}]},
+  stops:Array(3).fill({label:'北港',lon:135.35,lat:34.51,openSource:'https://www.openstreetmap.org/node/123'})});
+assert.equal(again.pins[0].label,'D1–D3 · 北港');
+assert.equal(routeLegs(full).filter(l=>l.crossing==='flight').length,2);
+const parts=plan.days.map((d,i)=>dayMapRoute(d.items,i,settings)!);
+assert.deepEqual(parts.flatMap(routeStops),routeStops(full));
+assert.deepEqual(parts.flatMap(routeLegs).map(l=>l.mode),routeLegs(full).map(l=>l.mode));
+let end=0;
+for(const part of parts){
+  end+=routeStops(part).length;
+  assert.ok(!routeLegs(full).some(l=>l.from<end&&l.to>=end));
+}
+assert.deepEqual(names(parts[3]),['高山駅','山中巴士总站','民居','山中巴士总站','高山駅']);
+assert.equal(routeLegs(parts[4])[0].departure,'2031-03-05T00:00:00Z');
+assert.equal(routeLegs(parts[3])[0].transitMode,'BUS');
+assert.deepEqual(publicTripLayers(parts[3]).paths,[]);
+assert.equal(routeLegs(parts[1])[0].suggested,true);
+const moved=structuredClone(plan);
+const ride=moved.days[2].items[0];
+reviseRide(ride,'boat','湖东码头','湖西码头');
+const next=tripMapOverview(moved.days,[],settings)!;
+assert.notEqual(mapRequest(next),mapRequest(full));
+assert.equal(routeLegs(next).filter(l=>l.crossing==='ferry').length,1);
+assert.ok(routeStops(next).some(s=>s.label==='湖东码头'));
+assert.ok(!routeStops(full).some(s=>s.label==='湖东码头'));
+const b=dayMapRoute(moved.days[2].items,2,settings)!;
+scheduleEntry(moved,structuredClone(ride),2,'07:15',30);
+assert.notEqual(mapRequest(b),mapRequest(dayMapRoute(moved.days[2].items,2,settings)!));
+assert.equal(tripMapOverview([]),undefined);
+const long=Array.from({length:60},(_,n):TripDay=>({id:String(n),title:'',items:plan.days[4].items}));
+assert.equal(routeStops(tripMapOverview(long)!).length,60*routeStops(parts[4]).length);
+const gap=structuredClone(plan.days[1].items);
+gap.splice(1,0,{id:'missing',title:'待定',category:'transport',images:[],body:''});
+assert.equal(dailyJourney(gap).movements.length,0);
+const special=planFromResult(result([[line('train','北站','南站')],[line('flight','南站','北站')]]));
+const rail=result([[line('train','北站','南站')],[line('flight','南站','北站')]]);
+const shape:[number,number][]=[[138,36],[138.004,35.997],[138.006,35.99],[138.01,35.98]];
+rail.ground={points:[],rail:[],shuttles:[],media:[],windows:[],holidays:[],tracks:[{edition:'N02-25',company:'示例铁路',line:'南线',i:0,k:0,points:shape}]};
+const ready=settledPlan(special,rail);
+const railMap=dayMapRoute(ready.days[0].items)!;
+assert.deepEqual(publicTripLayers(railMap).paths.map(p=>p.points),[shape]);
+const revised=structuredClone(special);
+reviseRide(revised.days[0].items[0],'bus','北站','南站');
+assert.equal(publicTripLayers(dayMapRoute(settledPlan(revised,rail).days[0].items)!).paths.length,0);
+assert.equal(publicTripLayers(railMap).requests.length,0);
+assert.ok(!routeShape([shape[0],shape.at(-1)]));
+assert.ok(!routeShape([shape[0],shape[0],shape.at(-1)]));
+assert.ok(!routeShape([[1,1],[181,92],[2,2]]));
+assert.ok(!routeShape(shape,shape.at(-1),shape[0]));
+const a:GoogleNotePoint={label:'北站',lon:138,lat:36,openSource:railSource};
+const c:GoogleNotePoint={label:'南站',lon:138.01,lat:35.98,openSource:railSource};
+const sample:GoogleNoteRoute={itinerary:{view:'day'},showSequence:true,from:a,to:c,stops:[a,c],mode:'transit',
+  legs:[{from:0,to:1,mode:'transit',transitMode:'BUS'}]};
+const publicData=publicTripLayers(sample);
+assert.equal(publicData.requests[0].mode,'bus');
+assert.equal(publicData.paths.length,0);
+assert.doesNotMatch(printTrip(sample),/顺序示意|stroke-dasharray/);
+assert.match(printTrip(sample),/1 段暂无轨迹/);
+const flight={...sample,legs:[{from:0,to:1,mode:'transit' as const,crossing:'flight' as const}]};
+assert.equal(publicTripLayers(flight).paths[0].mode,'flight');
+assert.match(printTrip(flight),/虚线为航班示意/);
+assert.equal(publicTripLayers(flight).requests.length,0);
+assert.equal(publicTripLayers({...sample,stops:[a,{...c,placeId:'no-redistribution'}]}).requests.length,0);
+assert.equal(publicTripLayers({...sample,stops:[a,{...c,openSource:undefined,personalPin:true}]}).requests.length,0);
+assert.equal(publicTripLayers({...sample,itinerary:{view:'day',localOnly:true}}).requests.length,0);
+assert.equal(routeOptions(plan,newStudio('这次不联网',true)).localOnly,true);
+const html=exportStudio({...blankNote('x'),projectTripPlan:ready},'html');
+assert.match(html,/全程路线图/);
+assert.match(html,/全程路线位置示意/);
+assert.match(html,/D2 · /);
+assert.match(html,/国土交通省/);
+assert.doesNotMatch(html,/虚线为顺序示意/);
+const reply=(coords:number[][],type='BUS'):JourneyReply=>({routes:[{polyline:{geoJsonLinestring:{coordinates:coords}},
+  legs:[{steps:[{travelMode:'TRANSIT',transitDetails:{transitLine:{vehicle:{type}}}}]}]}]});
+const check=(value:JourneyReply)=>itineraryJourney(value,sample.legs![0],[a,c]).routes.length;
+assert.equal(check(reply(shape)),1);
+assert.equal(check(reply(shape,'SUBWAY')),0);
+assert.equal(check(reply([shape[0],shape[3]])),0);
+assert.equal(check(reply([...shape].reverse())),0);
+assert.equal(check({...reply(shape),roadReference:true}),0);
+assert.equal(check({...reply(shape),geocodingResults:{destination:{partialMatch:true}}}),0);
+assert.equal(itineraryJourney(reply(shape),flight.legs[0],[a,c]).routes.length,0);
+async function run(){
+  const unplaced=result([[line('bus','西门总站','港口车站')]]);
+  const empty=planFromResult(unplaced);
+  unplaced.ground={...rail.ground!,tracks:[],points:['西门总站','港口车站'].map((name,i)=>({
+    name,matched:name,labels:[name],xy:shape[i*3],reference:'https://www.openstreetmap.org/node/'+(1000+i)}))};
+  const enriched=settledPlan(empty,unplaced);
+  assert.equal(publicTripLayers(dayMapRoute(enriched.days[0].items)!).requests.length,1);
+  unplaced.ground.points!.push({...unplaced.ground.points![0],xy:[140,34]});
+  assert.equal(publicTripLayers(dayMapRoute(settledPlan(empty,unplaced).days[0].items)!).requests.length,0);
+  const manual=dayMapRoute(planFromResult(result([[line('train','大津駅','京都駅')]])).days[0].items)!;
+  assert.equal(stationPairs(manual).length,1);
+  assert.equal(stationPairs({...manual,itinerary:{view:'day',localOnly:true}}).length,0);
+  assert.equal(stationPairs({...manual,legs:[{...manual.legs![0],googleOnly:true}]}).length,0);
+  assert.equal(stationPairs({...manual,stops:manual.stops!.map(p=>({...p,personalPin:true}))}).length,0);
+  const names=manual.stops!.map(p=>p.label);
+  const payload={points:names.map((name,i)=>({name,xy:shape[i*3],reference:railSource})),
+    tracks:[{...rail.ground!.tracks![0],labels:names}]};
+  const found=await resolveRail(manual,async pairs=>{
+    assert.deepEqual(pairs,[[...names,'']]);return payload;
+  });
+  assert.deepEqual(publicTripLayers(found).paths.map(p=>p.points),[shape]);
+  assert.equal(publicTripLayers(manual).paths.length,0);
+  assert.equal(stationPairs(cachedRail(manual)).length,0);
+  assert.deepEqual(publicTripLayers(cachedRail(manual)).paths.map(p=>p.points),[shape]);
+  assert.match(printTrip(manual),/国土交通省/);
+  assert.equal(publicTripLayers(cachedRail({...manual,itinerary:{view:'day',localOnly:true}})).paths.length,0);
+  assert.equal(publicTripLayers(cachedRail({...manual,stops:[...manual.stops!].reverse()})).paths.length,0);
+  assert.equal(publicTripLayers(cachedRail({...manual,legs:[{...manual.legs![0],label:'新幹線'}]})).paths.length,0);
+  const reversed=await resolveRail(manual,async()=>({...payload,tracks:[{...payload.tracks[0],labels:[...names].reverse()}]}));
+  assert.equal(publicTripLayers(reversed).paths.length,0);
+  let fresh=true;
+  assert.equal(await resolveRail(manual,async()=>{fresh=false;return payload},()=>fresh),manual);
+  const other={...manual,legs:[{...manual.legs![0],label:'JR'}]};
+  const pieces=[[shape[0],[138.002,35.997] as [number,number],shape[1]],
+    [shape[2],[138.009,35.986] as [number,number],shape[3]]];
+  const fragments={...payload.tracks[0],pieces};
+  const partial=await resolveRail(other,async()=>({points:payload.points,tracks:[],partial:[fragments]}));
+  assert.deepEqual(publicTripLayers(partial).paths.map(p=>[p.points,p.partial]),pieces.map(p=>[p,true]));
+  assert.equal(publicTripLayers(partial).requests.length,1);
+  assert.equal(routeLegs(partial)[0].railway,undefined);
+  assert.equal(JSON.stringify(partial).includes('pieces'),false);
+  assert.equal(publicTripLayers(cachedRail(other)).paths.length,2);
+  assert.match(printTrip(other),/1 段轨迹不完整/);
+  const bad=await resolveRail(other,async()=>({points:payload.points,tracks:[],partial:[{...fragments,pieces:[pieces[0],pieces[1].slice(1)]}]}));
+  assert.deepEqual(publicTripLayers(bad).paths,[]);
+  let kind='short',calls=0;
+  Object.defineProperty(globalThis,'window',{value:{quandeckDesktop:{atlasArtTrack:async(args:unknown)=>{
+    calls++;assert.deepEqual(args,{mode:'bus',from:shape[0],to:shape.at(-1)});
+    return kind==='short'?[shape[0],shape[3]]:shape;
+  }}}});
+  assert.equal(await publicPath(publicData.requests[0]),undefined);
+  kind='full';
+  const [one,two]=await Promise.all([publicPath(publicData.requests[0]),publicPath({...publicData.requests[0],leg:7})]);
+  assert.deepEqual(one?.points,shape);
+  assert.equal(two?.leg,7);
+  assert.deepEqual(publicTripLayers(sample,true).paths.map(p=>p.points),[shape]);
+  assert.match(printTrip(sample),/实线为已核实的路线/);
+  assert.doesNotMatch(printTrip(sample),/暂无轨迹/);
+  assert.match(printTrip({...sample,stops:[c,a]}),/1 段暂无轨迹/);
+  assert.match(printTrip({...sample,legs:[{from:0,to:1,mode:'walking'}]}),/1 段暂无轨迹/);
+  assert.match(printTrip({...sample,itinerary:{view:'day',localOnly:true}}),/1 段暂无轨迹/);
+  assert.equal(calls,2);
+  console.log('Itinerary overview, ordered visits, changed plans, privacy, validated tracks and print passed');
+}
+run().catch(e=>{console.error(e);process.exitCode=1});

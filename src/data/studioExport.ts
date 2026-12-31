@@ -11,7 +11,8 @@ import {sentencePrintStyle} from './sentencePrintStyle';
 import type {KnowledgeNote} from './knowledgeNotes';
 import {timeWindow} from './travelTime';
 import {itineraryText,documentAppendix,publicHours,guideHeader,dayHeading,daySubject,travelDay,modeName,pointUrl,planResult,subjectCover,tripPhotos,type TravelPhotoRef} from './travelStudio';
-import {dailyJourney,directions,legNotice,walkingMap} from './maps/studioRoute';
+import {routeOptions} from './maps/itineraryMap';
+import {tripMapOverview,dayMapRoute,dailyJourney,directions,legNotice,walkingMap} from './maps/studioRoute';
 import {isRaster} from './exportImages';
 import {usableOpenPoint} from './maps/publicTrip';
 import {printTrip} from './maps/printTrip';
@@ -143,8 +144,14 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html',images?
     cover=subjectCover(ready,studio.seed);
     if(cover)spare-=imageSource(cover.photo.url).length;
   }
+  const options=routeOptions(plan,studio);
+  const overview=plan&&tripMapOverview(plan.days,places,options);
+  const hubs=overview?.itinerary?.nodes?.map(({day,label})=>
+    '<li><a href="#day'+day+'">D'+(day+1)+' · '+esc(label)+'</a></li>').join('');
+  const routeIndex=hubs?'<section><h2>全程路线图</h2><div class="route">'+printTrip(overview)+'<ol>'+hubs+'</ol></div></section>':'';
   const chapters=plan?.days.map((d,i)=>{
-    const path=dailyJourney(d.items),{stops,route,visitIds}=path;
+    const path=dailyJourney(d.items,places),{stops,visitIds}=path;
+    const route=dayMapRoute(d.items,i,options,path);
     const walk=walkingMap(d.items,path);
     const rows=visitIds.map(id=>d.items.findIndex(item=>item.id===id));
     const firstRide=d.items.find(v=>v.visitTime&&['train','bus'].includes(v.journey?.mode||''));
@@ -328,6 +335,7 @@ ${writtenStyle}
 ${(text.includes('quandeck')||appendix.includes('quandeck'))?sentencePrintStyle:''}
 </style><body id="top" class="${travel?'journal':'document'}">${heading}<div class="note-body">${renderDocument(text,images)}</div>
 ${links?'<nav class="index"><b>每日行程</b><div>'+links+'</div></nav>':''}
+${routeIndex}
 ${costIndex(report)}
 ${gallery?'<nav><b>地点与实景</b><br>'+gallery+'</nav>':''}
 ${check?.length?'<aside><b>出发前核对</b>'+check.map(para).join('')+'</aside>':''}

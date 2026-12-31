@@ -18,6 +18,11 @@ export interface MapBridge {
   atlasArtTile?(tile:{z:number;x:number;y:number;vectorOnly?:boolean}):Promise<{vector?:string;relief?:string}>;
   atlasArtPlace?(term:string):Promise<{coordinate:[number,number];region?:string;label?:string}|null>;
   laterTrains?(request:import('../data/nextDeparture').DepartureSearch):Promise<import('../data/travelStudio').RailOffer[]>;
+  itineraryRail?(pairs:[string,string,string][]):Promise<{
+    points:{name:string;xy:[number,number];reference:string}[];
+    tracks:(import('../data/noteMap').RailwayTrack&{k:number;labels:string[]})[];
+    partial?:(import('../data/noteMap').RailSections&{k:number;labels:string[]})[];
+  }|undefined>;
   railStationPoint?(label:string):Promise<{label:string;lat:number;lon:number;lines:string[]}|null>;
   atlasArtTrack?(input:{from:number[];to:number[];mode:string;service?:string}):Promise<[number,number][]>;
   atlasArtImage?(input:{kind:'landmark'|'landscape';identity:string;landmarkPlaceId?:string;travelGuide?:Pick<TravelLandmarkGuide,'id'|'revision'>;input:Record<string,unknown>;guide?:string;bundled?:string;terrain?:string;terrainOnly?:boolean;lookupOnly?:boolean}):Promise<{origin:'curated'|'terrain'|'generated'|'unconfigured'|'failed';key:string;cached?:boolean;image?:string}>;

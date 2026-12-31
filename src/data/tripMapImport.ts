@@ -138,9 +138,9 @@ export function amapLayers(route:GoogleNoteRoute){
     const style=mapLineStyle(mode,{...l.style,icon:l.style?.icon?.startsWith('https://ssr-next.amap.com/')?l.style.icon:undefined});
     const line=l.coordinates;
     const near=(p:[number,number],q:TripPin)=>Math.hypot(p[0]-q.lon,p[1]-q.lat)<.015;
-    const track=line&&line.length>=2&&line.length<=501&&line.every(p=>Array.isArray(p)&&p.length===2&&valid(...p))&&
+    const track=line&&line.length>=3&&line.length<=501&&line.every(p=>Array.isArray(p)&&p.length===2&&valid(...p))&&
       near(line[0],a)&&near(line.at(-1)!,b);
-    paths.push({leg,mode,style,localOnly:true,schematic:!track,points:track?line:[[a.lon,a.lat],[b.lon,b.lat]]});
+    if(track)paths.push({leg,mode,style,localOnly:true,schematic:false,points:line});
   }
   return {pins,missing,paths};
 }

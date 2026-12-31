@@ -656,6 +656,38 @@ test('an unresolved itinerary has a labelled sequence that real provider geometr
   assert.equal(document.getElementById('pending-layers').hidden,true);
 });
 
+test('scheduled map hides minor stops and never draws ground connectors, even during lookup and provider failures',async()=>{
+  const {noteMapPage,noteMapRequest}=await import('./app/note-google-map.mjs');
+  const script=new Script(noteMapPage('test').match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1]);
+  const document=frameDOM(),lines=[],markers=[],events={};
+  const stops=[{...from,displayLabel:'D1 · 东港',displayNumber:1},{label:'换乘站',lat:11,lon:23,hiddenStop:true},
+    {...to,displayLabel:'D1 · 西湾',displayNumber:2},{label:'南机场',lat:34,lon:49,displayNumber:3}];
+  const legs=[{from:0,to:1,mode:'walking'},{from:1,to:2,mode:'transit',transitMode:'BUS'},
+    {from:2,to:3,mode:'transit',crossing:'flight'}];
+  const noteMap=noteMapRequest({from,stops,legs,itinerary:{view:'overview'},showSequence:true,mode:'transit'});
+  assert.ok(noteMap.actualRoute);
+  const world={document,location:{hash:'#token',pathname:'/note'},history:{replaceState(){}},setTimeout,clearTimeout,AbortSignal,URLSearchParams,
+    fetch:async url=>{assert.equal(url,'/session');return Response.json({key:exampleKey,noteMap})},
+    parent:{postMessage(){}},addEventListener:(k,fn)=>{events[k]=fn},
+    google:{maps:{importLibrary:async lib=>lib==='maps'?{Map:class {addListener(){}fitBounds(){}getZoom(){return 8}setZoom(){}}}
+      :{AdvancedMarkerElement:class {constructor(m){markers.push(m)}}},LatLngBounds:class {extend(){}},
+      Polyline:class {constructor(options){this.options=options;lines.push(this)}setMap(m){this.options.map=m}}}}};
+  world.window=world;document.head={append(){world.readyMap()}};
+  await script.runInNewContext(world);
+  const send=journeys=>events.message({data:{journeys},origin:'quandeck://app',source:world.parent});
+  const leg=coordinates=>({routes:[{polyline:{geoJsonLinestring:{coordinates}}}]});
+  assert.equal(markers.length,3);
+  assert.equal(lines.length,1);
+  assert.ok(lines[0].options.geodesic);
+  send([leg([[20,10],[23,11]]),{...leg([[23,11],[30,25],[40,30]]),roadReference:true},{routes:[]}]);
+  assert.equal(lines.length,1);
+  assert.match(document.getElementById('pending-count').textContent,/航班示意/);
+  const first=[[20,10],[20.1,10.3],[23,11]];
+  send([leg(first),{routes:[]},{routes:[]}]);
+  assert.equal(lines.length,3);
+  assert.deepEqual(structuredClone(lines.at(-1).options.path),first.map(([lng,lat])=>({lat,lng})));
+});
+
 test('hotel maps keep precise pins under Places quota, reject a town or partial match, and show the missing selection',async()=>{
   const {noteMapPage}=await import('./app/note-google-map.mjs');
   const script=new Script(noteMapPage('test').match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1]);

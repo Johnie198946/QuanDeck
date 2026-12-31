@@ -1651,13 +1651,13 @@ if (ownsInstance) app.whenReady().then(async () => {
       },
       readInitialMemory:readQuestionProject, readCurrentMemory:readQuestionProject,
       readTravelContext: async (note,turn) => {
-        const {tripPlanningInstruction,savedTripOutline,projectPlaceAnswer}=await import('./workdeck-core.mjs');
-        const places=!turn.quote&&!turn.scope&&!turn.materials?.length&&!turn.workspace&&
+        const {projectTripInstruction,savedTripOutline,projectPlaceAnswer}=await import('./workdeck-core.mjs');
+        const places=!turn.itineraryRequest&&!turn.itineraryView&&!turn.quote&&!turn.scope&&!turn.materials?.length&&!turn.workspace&&
           await projectPlaceAnswer(turn.question,note.projectAnalysisChat.slice(0,note.projectAnalysisChat.indexOf(turn)),
             request=>queryPlaces(online.travelCatalog(),request,signal));
         signal.throwIfAborted();
         if(places)progress({stage:'places',text:places});
-        return {instruction:tripPlanningInstruction,outline:savedTripOutline(note.projectTripPlan),places:places||undefined};
+        return {instruction:projectTripInstruction(turn),outline:savedTripOutline(note.projectTripPlan),places:places||undefined};
       },
       readProjectBriefSource: async id=>(await readQuestionProject(id))?.ledger.project.goal,
       readTaskIntakes:async note => (await import('./workdeck-core.mjs')).projectIntakeMemory(note),

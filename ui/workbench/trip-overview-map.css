@@ -3,11 +3,11 @@
 .qpa-workspace .qpa-chat-desk:has(.qtrip[data-map-overview]) > .qpa-task-display[data-collection] {
   grid-area:1 / 1 / -1 / -1; display:block; margin:0; border:0; border-radius:0; box-shadow:none;
 }
-.qtrip[data-map-overview] { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:minmax(0,1fr); }
-.qtrip[data-map-overview] > .qtrip-scroll { container-type:inline-size; }
+.qtrip[data-map-overview] { display:grid; grid-template-columns:var(--itinerary-grid,repeat(2,minmax(0,1fr))); grid-template-rows:minmax(0,1fr); }
+.qtrip[data-map-overview] > .qtrip-scroll { container-type:inline-size; display:var(--itinerary-column,block); }
 .qtrip-overview-map { position:relative; min-width:0; min-height:0; border-left:1px solid #e7e7e7; }
 .qtrip-overview-map > .qtrip-map { margin:0; position:relative; width:100%; height:100%; }
-.qtrip-overview-map .qtrip-map .qr-place-panel { position:absolute; inset:0; height:100%; border-radius:0; }
+.qtrip-overview-map .qtrip-map .qr-place-panel { position:absolute; inset:var(--itinerary-top,0) 0 0; height:auto; border-radius:0; }
 .qtrip-overview-map .qtrip-map-select {
   position:absolute; bottom:32px; left:16px; z-index:2; max-width:calc(100% - 86px);
   display:flex; flex-wrap:wrap; gap:10px; background:#fff; border:1px solid #dedede; border-radius:12px; padding:8px 12px;
@@ -16,7 +16,32 @@
 .qtrip-map-close { display:grid; place-items:center; position:absolute; z-index:3; right:16px; top:16px; width:32px; height:32px; color:#111; background:white; border:1px solid #dedede; border-radius:50%; }
 .qtrip-map-close:hover {background:#f4f4f4;}
 @container analysis (max-width:720px) {
-  .qtrip[data-map-overview] { grid-template-columns:minmax(0,1fr); }
-  .qtrip[data-map-overview] > .qtrip-scroll { display:none; }
-  .qtrip-overview-map { border:0; }
+  .qtrip[data-map-overview] { --itinerary-top:58px; --itinerary-switch:inline-flex; --itinerary-grid:minmax(0,1fr); --itinerary-column:none; }
 }
+@media (max-width:720px) {
+  .qtrip[data-map-overview] { --itinerary-top:58px; --itinerary-switch:inline-flex; --itinerary-grid:minmax(0,1fr); --itinerary-column:none; }
+}
+.qtrip-map-days {
+    display:var(--itinerary-switch,none); position:absolute; z-index:6; top:16px; left:12px; max-width:calc(100% - 80px);
+    height:32px; width:min(180px,55%); padding:0 12px; background-color:var(--qs-surface); border:1px solid var(--qs-line); border-radius:var(--qs-pill);
+    color:var(--qs-ink); font-size:13px;
+  }
+
+
+.qpc-itinerary {display:grid;min-width:0;gap:6px;container-type:inline-size;}
+.qpc-itinerary .qds-map .qtrip-map>.qr-place-panel {height:clamp(245px,56cqw,385px);min-height:210px;}
+.qpc-itinerary .qds-section-head {display:flex;align-items:center;justify-content:space-between;}
+.qpc-itinerary .qds-ribbon button[aria-pressed=true] {background:var(--qs-ink);color:var(--qs-surface);}
+.qpc-itinerary .qtrip-map-select select {min-width:0;max-width:100%;}
+.qpc-itinerary .qtrip-map-select {flex-wrap:wrap;}
+
+.qtrip-map-gaps {
+  position:absolute; z-index:5; inset:auto 65px 30px auto; max-width:min(280px,calc(100% - 82px)); max-height:50%;
+  border:1px solid var(--qs-line); border-radius:10px; overflow:auto; padding:6px 10px;
+  background:var(--qs-surface,#fff); color:var(--qs-ink,#292a27); font-size:12px; line-height:1.5;
+}
+.qtrip-map-gaps summary { cursor:pointer; }
+.qtrip-map-gaps ul { list-style:decimal; padding-inline-start:18px; margin-block:6px; }
+.qtrip-map-gaps button { color:inherit; text-decoration:underline; text-underline-offset:3px; }
+.qds-atlas .qtrip-map-gaps {inset:auto 12px 154px auto;}
+.qtrip-overview-map .qtrip-map-gaps {bottom:103px;}

@@ -2,6 +2,8 @@ import type {TravelMode, TravelPhoto} from './travelRoute';
 
 export interface GoogleNotePoint {
   label: string;
+  /** Planning label for grouping visits only. Never a geocoding or routing target. */
+  locality?:string;
   /** Other exact names of this recommendation. Do not pick a fuzzy first hit. */
   matchNames?:string[];
   address?: string;
@@ -38,9 +40,14 @@ export type GoogleMapsLeg = {from: GoogleMapsStop; to: GoogleMapsStop; departure
 export type GoogleNoteMode = TravelMode;
 /** An independently matched line geometry. Never a timetable or provider response. */
 export type RailwayTrack={edition:'N02-25';line:string;company:string;points:[number,number][]};
+export type RailSections=Omit<RailwayTrack,'points'>&{pieces:[number,number][][]};
 export interface GoogleNoteLeg {
   style?:import('../../desktop/app/trip-map-link.mjs').LineStyle;
   railway?:RailwayTrack;
+  /** Special segments must never become a generic ground directions request. */
+  crossing?:'flight'|'ferry';
+  /** For consecutive visits with no selected transport, show a route option only. */
+  suggested?:true;
   from: number;
   to: number;
   mode: GoogleNoteMode;
@@ -52,7 +59,15 @@ export interface GoogleNoteLeg {
   coordinates?:[number,number][];
 }
 
+export interface ItineraryNode {
+  /** An occurrence in the physical stop list, not a new location. */
+  stop:number;
+  day:number;
+  label:string;
+}
 export interface GoogleNoteRoute {
+  /** Derived at read time from TripPlan. Keep every physical leg behind the visible hubs. */
+  itinerary?:{view:'day'|'overview';nodes?:ItineraryNode[];localOnly?:true;japanRail?:true;version?:string};
   /** Explicit itinerary only. Never infer connections between unrelated pins. */
   showSequence?:boolean;
   from: GoogleNotePoint;
@@ -89,3 +104,9 @@ export function routeLegs(route: GoogleNoteRoute): GoogleNoteLeg[] {
   if (!route.to) return [];
   return routeStops(route).slice(1).map((_, index) => ({from: index, to: index + 1, mode: route.mode}));
 }
+
+export function mapNodes(route:GoogleNoteRoute){
+  return route.itinerary?.nodes??routeStops(route).map(({label},stop)=>({stop,day:0,label}));
+}
+export const nodeLabel=(route:GoogleNoteRoute,node:ItineraryNode)=>
+  route.itinerary?.view==='overview'?'D'+(node.day+1)+' · '+node.label:node.label;

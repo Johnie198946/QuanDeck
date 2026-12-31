@@ -1,6 +1,7 @@
 import {routeLegs,routeStops,type GoogleNotePoint,type GoogleNoteRoute,type GoogleNoteLeg} from '../noteMap';
 import type {TripDay,TripItem} from '../tripPlan';
 import {boardingMargin,isBoardingWait,ticketWaitCredit,platformChange} from '../studioSchedule';
+import {dayDrawing,overviewDrawing,type RouteOptions} from './itineraryMap';
 import {tripItemMap} from './tripMapData';
 import {usableOpenPoint,usableTripPoint} from './publicTrip';
 import {sameMapPlace} from './replyMapLayers';
@@ -46,9 +47,14 @@ function shortWalk(a:GoogleNotePoint,b:GoogleNotePoint){
 function validLabel(p:GoogleNotePoint){
   return !!p.label && !/(?:待定|未定|待确认|候选[AB]|附近住宿|酒店附近|住宿待选|尚未确定|暂不确定|预留窗口)/.test(p.label) && !/^(?:未定|暂无|待定|未指定|无|[—-]|酒店|住宿|旅馆|住处|当地|目的地|起点|终点|餐厅|附近|原地|自理|返程|家|机场|车站|同上)$/.test(p.label.trim());
 }
-function legsFor(item:TripItem){
+function legsFor(item:TripItem):{points:GoogleNotePoint[];legs:GoogleNoteLeg[]}{
   const route=item.map||tripItemMap(item);
   if(route)return {points:routeStops(route),legs:routeLegs(route)};
+  const j=item.journey;
+  if(j?.mode==='visit'&&j.to)return {points:[{label:j.to}],legs:[]};
+  const a=j?.from||item.flight?.from||item.flight?.fromCity;
+  const b=j?.to||item.flight?.to||item.flight?.toCity;
+  if(a&&b&&j?.mode!=='visit')return {points:[{label:a},{label:b}],legs:[{from:0,to:1,mode:journeyMode(j?.mode??'flight')}]};
   const label=item.title.trim();
   if(label.length<=100&&/车站|酒店|旅馆|饭店|温泉|餐厅|公园|景区|市场|神社|駅|站|寺|空港|博物馆|Station|Hotel|Airport/i.test(label))return {points:[{label}],legs:[]};
   return {points:[],legs:[]};
@@ -58,9 +64,12 @@ function legsFor(item:TripItem){
 export function dailyJourney(items:TripItem[],places?:StudioPlace[]){
   const stops:GoogleNotePoint[]=[],legs:GoogleNoteLeg[]=[],stopByItem=new Map<string,number>();
   const visitIds:string[]=[],activities:TripItem[][]=[],modes:(JourneyMode|undefined)[]=[];
+  const movements:GoogleNoteLeg[]=[];
+  let interrupted=false;
   for(const item of items){
     const {points,legs:segment}=legsFor(item);
     const visit=item.journey?.mode==='visit'||(!item.journey&&points.length===1);
+    if(!points.length){if(item.category==='transport'||item.journey)interrupted=true;continue}
     for(const [i,original] of points.entries()){
       // A favorite can be scheduled before the map lookup finishes. Resolve
       // that exact stop for display without rewriting a plan in the background.
@@ -68,9 +77,12 @@ export function dailyJourney(items:TripItem[],places?:StudioPlace[]){
       const latest=link?.mode==='visit'&&link.placeKey&&points.length===1&&!original.placeId&&!original.openSource&&!original.personalPin?
         places?.find(p=>p.key===link.placeKey&&p.turn===link.turn)?.point:undefined;
       const p=latest&&usableOpenPoint(latest)&&latest.label===original.label&&latest.address===original.address?latest:original;
-      if(!validLabel(p))continue;
+      if(!validLabel(p)){interrupted=true;continue}
       const previous=stops.at(-1);
-      if(previous&&sameMapPlace(previous,p)){
+      if(!interrupted&&previous&&sameMapPlace(previous,p)){
+        if(!previous.locality&&p.locality)previous.locality=p.locality;
+        if(!previous.placeId&&!previous.openSource&&!previous.personalPin&&previous.lat==null&&usableTripPoint(p))
+          Object.assign(previous,p);
         stopByItem.set(item.id,stops.length-1);
         // Keep a single marker. Its default link goes to the first activity,
         // while editing offers every distinct activity at this stop.
@@ -82,23 +94,37 @@ export function dailyJourney(items:TripItem[],places?:StudioPlace[]){
         continue;
       }
       const to=stops.length;
-      if(previous){
+      if(previous&&interrupted){
+        modes.push(undefined);
+      }else if(previous){
         const leg=segment.find(l=>l.to===i&&l.from===i-1);
-        const immediate=i>0&&leg?item.journey?.mode:undefined;
+        const atlas=i>0?item.routeAtlas?.route.legs[i-1]?.mode:undefined;
+        const immediate=i>0?(item.journey?.mode??(item.flight||atlas==='flight'?'flight':atlas==='ferry'?'boat':undefined)):undefined;
         // Two consecutive visits do not establish a public transport ride.
         // Keep both locations but leave the connector unassigned.
         const gap=!leg&&item.journey?.mode==='visit'&&!!activities.at(-1)?.length;
         const mode=leg?.mode??(shortWalk(previous,p)?'walking':'transit');
         modes.push(gap?undefined:immediate|| (mode==='walking'?'walk':mode==='driving'?'car':mode==='bicycling'?'bike':leg?.transitMode==='BUS'?'bus':leg?.transitMode==='RAIL'?'train':undefined));
+        if(immediate==='flight'||immediate==='boat'){
+          movements.push({from:to-1,to,mode:'transit',crossing:immediate==='boat'?'ferry':'flight'});
+        }else if(leg||!i){
+          const actual=immediate&&immediate!=='visit'?journeyMode(immediate):mode;
+          const rail=immediate==='train',bus=immediate==='bus';
+          const matching=!immediate||!leg||leg.mode===actual&&
+            (rail?leg.transitMode==='RAIL':bus?leg.transitMode==='BUS':!leg.transitMode);
+          movements.push({...matching&&leg,from:to-1,to,mode:actual,
+            ...rail&&{transitMode:'RAIL' as const},...bus&&{transitMode:'BUS' as const},...!leg&&{suggested:true as const}});
+        }
         // A ground route planner is not a flight or ferry timetable.
         if(!gap&&immediate!=='flight'&&immediate!=='boat'&&(!i||segment.some(l=>l.to===i&&l.from===i-1)))legs.push({...leg,from:to-1,to,mode});
       }
       stopByItem.set(item.id,to);
+      interrupted=false;
       visitIds.push(item.id);activities.push(!i&&visit?[item]:[]);stops.push({...p});
     }
   }
   const route:GoogleNoteRoute|undefined=stops.length?{showSequence:true,from:stops[0],mode:legs[0]?.mode??'walking',stops,legs}:undefined;
-  return {route,stops,visitIds,activities,modes,stopByItem};
+  return {route,stops,visitIds,activities,modes,stopByItem,movements};
 }
 // A walking loop is useful even if a shop has no exact pin. Require an
 // explicit walk for every edge and a real lookup target for every stop.
@@ -117,17 +143,11 @@ export function walkingMap(items:TripItem[],path=dailyJourney(items)){
   const url=travelMapsUrl(stops[0],stops.at(-1),'walking',stops.slice(1,-1));
   if(url.length<2048)return url;
 }
-export function tripMapOverview(days:TripDay[]) {
-  const stops:GoogleNotePoint[]=[],legs:GoogleNoteLeg[]=[];
-  for(const day of days){
-    const route=dailyJourney(day.items).route;
-    if(!route)continue;
-    const offset=stops.length;
-    if(offset+route.stops!.length>256)return;
-    stops.push(...route.stops!);
-    legs.push(...routeLegs(route).map(l=>({...l,from:l.from+offset,to:l.to+offset})));
-  }
-  return stops.length?{from:stops[0],mode:'transit' as const,showSequence:true,stops,legs}:undefined;
+export function dayMapRoute(items:TripItem[],index=0,options:RouteOptions={},path=dailyJourney(items)){
+  return dayDrawing(items,path,index,options);
+}
+export function tripMapOverview(days:TripDay[],places:StudioPlace[]=[],options:RouteOptions={}){
+  return overviewDrawing(days,days.map(day=>dailyJourney(day.items,places)),places,options);
 }
 // Keep the exact visit, including two trips over the same route on the same day.
 // Resolve it anew from the live plan so an edit cannot leave stale times here.

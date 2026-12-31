@@ -82,9 +82,13 @@ const aliases=new Map(Object.entries({
   飞驒高山:'高山',飛騨高山:'高山',飞騨高山:'高山',平汤:'高山',平汤温泉:'高山',平湯温泉:'高山',
   新穗高:'高山',新穂高:'高山',新穗高缆车:'高山',新穂高ロープウェイ:'高山',下呂:'下吕',下呂温泉:'下吕',下吕温泉:'下吕',
 }));
-function hub(stop){
+export function travelHub(stop){
   const name=normalize(stop).replace(/(?:车站|站|駅|市)$/u,'');
-  return hubs.get(aliases.get(name)??name);
+  const city=aliases.get(name)??name;
+  return hubs.has(city)?city:undefined;
+}
+function hub(stop){
+  return hubs.get(travelHub(stop));
 }
 // User-specified stops keep their order. The comparison is still useful
 // to explain a long travel day, but never initiate a rewrite for these.

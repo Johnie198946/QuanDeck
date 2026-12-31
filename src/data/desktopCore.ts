@@ -5,7 +5,7 @@ export {checkScheduleBinding,scheduleConversation} from './projections/scheduleN
 export {presentationInstruction} from './requestRouting';
 export {methodGuidance} from './requestMethods';
 export {guidePhotoQuery,venuePhotoRequest,readVenuePhotos} from './projections/guidePlaces';
-export { tripPlanningInstruction, savedTripOutline, projectPlaceAnswer } from './tripChatContext';
+export { projectTripInstruction, tripPlanningInstruction, savedTripOutline, projectPlaceAnswer } from './tripChatContext';
 export { resolveNoteTodoDue } from './noteTodoDue';
 export { LocalWorkdeckDataSource } from './repository';
 export { createRuntimeDataSource } from './runtimeDataSource';

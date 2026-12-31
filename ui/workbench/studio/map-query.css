@@ -99,11 +99,11 @@
 .qds-atlas .qds-browse>div:first-child{min-height:36px}
 @media(max-height:650px){.qds-work .qds-atlas .qds-position{top:68px;bottom:auto}}
 
+.qds-work .qds-atlas:has(.qds-unknown) .qd-route-outline>footer{padding-inline-start:132px}
 .qds-work .qds-atlas .qd-route-outline{padding-block:var(--route-top) var(--route-bottom)}
 .qds-work .qds-atlas:has(.qd-route-outline[data-needs-order])>.qds-unmapped{inset:var(--route-top) 0 145px}
 @container(max-width:720px){
  .qds-work .qds-atlas .qd-route-outline>header{padding-inline-start:12px}
- .qds-work .qds-atlas:has(.qds-unknown) .qd-route-outline>footer{padding-inline-start:132px}
  .qds-work .qds-atlas .qd-public-trip .qr-map-zoom{bottom:155px}
  .qds-map-actions:has(>:nth-child(5))>.qds-text span{display:none}
 }

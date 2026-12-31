@@ -17,7 +17,8 @@ import {recommendedPlaces} from '../../../src/data/tripBookings';
 import {mapRequest} from '../../../src/data/maps/documentMapRoutes';
 import {hashText} from '../../../src/data/contentHash';
 import {mappedVisits} from '../../../src/data/studioSchedule';
-import {dailyJourney,pendingLocations,visitWindow,walkSteps,walkingMap,directions} from '../../../src/data/maps/studioRoute';
+import {overviewDrawing,routeOptions} from '../../../src/data/maps/itineraryMap';
+import {dayMapRoute,dailyJourney,pendingLocations,visitWindow,walkSteps,walkingMap,directions} from '../../../src/data/maps/studioRoute';
 import {usableTripPoint,singlePinJourney,stopSequence} from '../../../src/data/maps/publicTrip';
 import type {GoogleNoteRoute,GoogleNotePoint} from '../../../src/data/noteMap';
 import {modeName,pointUrl,tripPhotos,placeItem,recommendationPoint,travelDay,type StudioPlace} from '../../../src/data/travelStudio';
@@ -49,8 +50,8 @@ import {droppedPictures} from './CapturePhotos';
 import './map-query.css';
 
 interface Option {day:number;item:TripItem}
-interface Stop {when?:string;point:GoogleNotePoint;day?:number;item?:TripItem;place?:StudioPlace;options?:Option[]}
-type Scope='all'|'places'|'picks'|'where'|number;
+interface Stop {hub?:string;mapIndex?:number;when?:string;point:GoogleNotePoint;day?:number;item?:TripItem;place?:StudioPlace;options?:Option[]}
+type Scope='overview'|'all'|'places'|'picks'|'where'|number;
 const filters:[string,PlaceSymbol][]=[['餐饮','fork-knife'],['游玩','camera'],['住宿','bed'],['交通','train'],['购物','shopping-bag'],['地点','map-pin']];
 const category=(p:StudioPlace)=>symbolGroup[placeIcon(p.point.kind||p.kind,p.name)];
 function navigate(point:GoogleNotePoint){
@@ -70,7 +71,7 @@ function ratingLine(detail?:{rating?:number;reviews?:number;priceTier?:number}){
   const {rating,reviews,priceTier}=detail;
   return [rating&&'★ '+rating.toFixed(1)+(reviews?' ('+reviews.toLocaleString()+')':''),priceTier!=null&&(priceTier?'¥'.repeat(priceTier):'免费')].filter(Boolean).join(' · ');
 }
-export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTarget?:MapRouteTarget;located?:StudioPlace;origin:Tab;single:boolean;keys?:string[];subset?:boolean}){
+export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTarget?:MapRouteTarget;located?:StudioPlace;origin:Tab;single:boolean|'overview';keys?:string[];subset?:boolean}){
   const {travelPrompt,plan,day,selectDay,places,note,go,arrange,open,studio,entries:byItem,collectText,busy,notify,capturePlace,locate,brief}=useStudio();
   const suggestions=useMemo(()=>recommendedPlaces(studio,places).all,[studio,places]);
   const side=useSidebar();
@@ -79,6 +80,7 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
   const {entries:destinations,route:whereRoute}=useMemo(()=>destinationMap(where,places,plan),[where,places,plan]);
   const wherePhotos=useMemo(()=>destinations.map(row=>row.stop),[destinations]);
   const [scope,show]=useState<Scope>(()=>{
+    if(plan&&single&&!located)return single==='overview'?'overview':day;
     if(!plan&&!located&&!places.length&&destinations.length)return 'where';
     if(keys&&!located)return 'places';
     if(located&&['schedule','calendar','guide','body','traffic'].includes(origin)){
@@ -86,7 +88,7 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
       if(focusDay!==undefined)return focusDay;
     }
     if(located||!plan||origin==='explore'||origin==='saved')return 'places';
-    return single?day:suggestions.length&&['ideas','bookings'].includes(origin)?'picks':'all';
+    return suggestions.length&&['ideas','bookings'].includes(origin)?'picks':'overview';
   });
   const [cursor,setCursor]=useState<{index:number;key?:string}>();
   useEffect(()=>{
@@ -261,12 +263,22 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
         const {options,onlyDay}=mappedVisits(plan,place.key);
         entries.push({place,point:{...mapPoint(place),...options.length&&{planned:true as const}},options,item:options[0]?.item,day:onlyDay});
       }
+    }else if(scope==='overview'&&plan){
+      const paths=plan.days.map(d=>dailyJourney(d.items,places));
+      route=overviewDrawing(plan.days,paths,places,routeOptions(plan,studio));
+      const visits=paths.flatMap(path=>path.visitIds.map((id,k)=>({id,activities:path.activities[k]})));
+      for(const {day,stop,label} of route?.itinerary?.nodes??[]){
+        const {id,activities}=visits[stop];
+        const point=route!.stops![stop];
+        add(point,plan.days[day].items.find(item=>item.id===id)!,day,activities);
+        Object.assign(entries.at(-1)!,{mapIndex:stop,hub:'D'+(day+1)+' · '+label,when:[point.label,visitWindow(entries.at(-1)!.item!)].filter(Boolean).join(' · ')});
+      }
     }else plan?.days.forEach((d,i)=>{
       if(scope!=='all'&&scope!==i)return;
       const path=dailyJourney(d.items,places);
-      if(scope!=='all'){route=path.route;steps=walkSteps(d.items,path);walkUrl=walkingMap(d.items,path)}
+      if(scope!=='all'){route=dayMapRoute(d.items,i,routeOptions(plan,studio),path);steps=walkSteps(d.items,path);walkUrl=walkingMap(d.items,path)}
       path.stops.forEach((p,k)=>{
-        add(p,d.items.find(item=>item.id===path.visitIds[k])!,i,path.activities[k]);
+        add(route?.stops?.[k]??p,d.items.find(item=>item.id===path.visitIds[k])!,i,path.activities[k]);
         if(scope==='all')return;
         const incoming=d.items.find(item=>item.journey&&item.journey.mode!=='visit'&&path.stopByItem.get(item.id)===k);
         const row=entries.at(-1)!;
@@ -276,10 +288,10 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
         else if(!k&&row.item?.visitTime)row.when=row.item.visitTime.start+' 出发';
       });
     });
-    // Recommendations stay independent. Only a day or an explicit road trip has legs.
+    // Recommendations stay independent. Only scheduled routes or an explicit road trip have legs.
     if(!route&&entries.length)route={from:entries[0].point,mode:'transit',legs:[],stops:entries.map(e=>e.point),showSequence:true};
     return {entries,route,steps,walkUrl};
-  },[scope,places,plan,search,matches,details,destinations,whereRoute,group,applied]);
+  },[scope,places,plan,studio,search,matches,details,destinations,whereRoute,group,applied]);
   const selected=located&&!search?entries.findIndex(e=>e.place?.key===located.key||
     e.options?.some(o=>o.item.journey?.placeKey===located.key)):-1;
   // New pages can insert a closer place. Keep the traveller's chosen
@@ -297,9 +309,9 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
   },[current,scope,showRaw,walking]);
   function choose(value:Scope){reset();filterBy('');toggleRaw(false);guide(false);show(value);focus(undefined);if(typeof value==='number')selectDay(value)}
   function step(by:number){focus((current+by+entries.length)%entries.length)}
-  const pins=route&&note.travelSnapshots?.maps?.[hashText(mapRequest(route))]?.pins;
-  const pinKey=(row:Stop)=>JSON.stringify([row.place?.key,row.point.label,row.point.address,row.point.placeId]);
-  const resolved=target&&(pinHit?.key===pinKey(target)?pinHit.point:pins?.[current]);
+  const pins=route&&!route.itinerary?note.travelSnapshots?.maps?.[hashText(mapRequest(route))]?.pins:undefined;
+  const pinKey=(row:Stop)=>JSON.stringify([route?.itinerary?.version,row.place?.key,row.point.label,row.point.address,row.point.placeId]);
+  const resolved=target&&(pinHit?.key===pinKey(target)?pinHit.point:pins?.[target.mapIndex??current]);
   const selectedPoint=target&&{...target.point,...resolved};
   const nearby=target?.place&&selectedPoint?.lat!=null&&selectedPoint.lon!=null?{...target.place,point:selectedPoint}:undefined;
   const distance=(place:StudioPlace)=>{
@@ -326,11 +338,12 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
   const meter=target?.place&&layer?ratingLine(details.get(target.place.key)):'';
 
   const buttons:[Scope,string][]=[];
-  if(plan)buttons.push(['all','全部']);
+  if(plan)buttons.push(['overview','全程路线']);
   if(located||keys||origin==='explore'||origin==='saved'||!plan)buttons.push(['places',subset?'本次推荐':origin==='saved'&&!located?'想去':'地点']);
   if(destinations.length)buttons.push(['where',where?.roadTrip?'自驾路线':'目的地']);
   if((plan||subset)&&suggestions.length)buttons.push(['picks',subset?'全部推荐':'推荐']);
   plan?.days.forEach((_,i)=>buttons.push([i,compactDate(travelDay(plan.schedule?.startDate,i),i)]));
+  if(plan)buttons.push(['all','全部']);
   const from=origin==='map'||origin==='body'&&plan&&!located&&!single?'schedule':origin;
   const rail=!!studio.mapRoutes?.length||buttons.length>1||!!draft||!!plan||scope==='where';
   const back=<button className={rail?'qds-btn':'qds-icon qds-map-back'} type="button" aria-label={tabs[from]}
@@ -338,7 +351,7 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
   // The traveller picked a specific marker, even if Google omitted its ID.
   // Do not convert it into an open-data point or a user-entered coordinate.
   const selectedMarker=(row:Stop)=>(row.place?.added||row.place?.capture?.pin||row.place?.profile.mapMarker)&&row.point.lat!=null&&row.point.lon!=null;
-  const unknown=entries.filter((e,i)=>!usableTripPoint(e.point)&&!e.point.placeId&&!pins?.[i]&&pinHit?.key!==pinKey(e)&&!selectedMarker(e));
+  const unknown=entries.filter((e,i)=>!usableTripPoint(e.point)&&!e.point.placeId&&!pins?.[e.mapIndex??i]&&pinHit?.key!==pinKey(e)&&!selectedMarker(e));
   const pending=pendingLocations(unknown.map(e=>e.point));
   const unresolved=entries.flatMap((entry,i)=>unknown.includes(entry)?[i]:[]);
   const filtering=!search&&!creating&&!editingQuery&&(scope==='places'||scope==='picks');
@@ -355,7 +368,7 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
     (options[0].item.visitTime?.start||'')+' · ':'' )+options.length+' 项安排':undefined;
   const unlocated=target&&unknown.includes(target);
   const reminder=!multiple&&options[0]?.item.travelerNote;
-  const cardLabel=target&&<><strong>{target.place&&<Icon name={placeIcon(target.point.kind||target.place.kind,target.place.name)} size={16}/>}{target.place?placeTitle(target.place):target.point.label}</strong><small>
+  const cardLabel=target&&<><strong>{target.place&&<Icon name={placeIcon(target.point.kind||target.place.kind,target.place.name)} size={16}/>}{target.hub??(target.place?placeTitle(target.place):target.point.label)}</strong><small>
     {unlocated&&target.point.kind!=='公交站区'?'坐标待核 · ':null}
     {target.point.kind==='公交站区'?'站区参考 · 上车方向和站台待核实':timing||target.when||<>{target.day!==undefined?date(target.day)+'　'+(target.item?.visitTime?.start||'')+' · ':''}
     {target.place?.pinLabel||(!target.item&&target.place?.capture?.title&&target.place.name)||target.place?.kind||target.item?.title||target.point.kind}</>}</small>
@@ -380,7 +393,7 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
     else if(target.place)arrange(placeItem(target.place),day,undefined,undefined,target.place.added?target.place:undefined);
   }
   return <section className="qds-atlas" ref={atlas} aria-label="旅行地图" data-rail={rail||undefined}
-    data-pending-stops={!preview&&!showRaw&&pending.length?unresolved.join(','):undefined}>
+    data-pending-stops={!preview&&!showRaw&&pending.length?unresolved.map(i=>entries[i].mapIndex??i).join(','):undefined}>
     {preview?<div className="qds-map" data-import={journey||routePending?'route':'place'} data-compare={expanded||undefined}>
       <TripMap scopeRoute={preview} amapPreview={(journey?.provider||clip.link?.provider)==='amap'} items={[]} camera={{revision:option+1}} onFocus={()=>expand(false)}/>
     </div>:target&&route?<div className="qds-map"><TripMap owner={layer?undefined:note.id} scopeRoute={route} items={!layer&&typeof scope==='number'?plan?.days[scope]?.items||[]:[]}
@@ -484,10 +497,10 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
         {[1,5,20,50].map(n=><option key={n} value={n}>{n} 公里</option>)}</select></div>}
       {panel&&<div className="qds-map-options qds-browse" role="group" aria-label="地图地点列表">
         <div className="qds-near-label"><span>{pendingList?'待定位 · '+unknown.length+' 处':entries.length+' 个地点'}</span><button type="button" className="qds-text" onClick={()=>browseList(false)}>收起</button></div>
-        {entries.map(({place,point,when},i)=>pendingList&&!unresolved.includes(i)?null:<div key={i} data-active={current===i||undefined}>
+        {entries.map(({place,point,when,hub},i)=>pendingList&&!unresolved.includes(i)?null:<div key={i} data-active={current===i||undefined}>
           <button className="qds-map-option" type="button" aria-pressed={current===i} onClick={()=>pickHit(i)}>
             <TripPlaceThumb place={place} point={point}/>
-            <span><b>{place?placeTitle(place):point.label}</b><small>{[when||place?.kind||point.kind,place?.region||point.address].filter(Boolean).join(' · ')}</small></span>
+            <span><b>{hub??(place?placeTitle(place):point.label)}</b><small>{[when||place?.kind||point.kind,place?.region||point.address].filter(Boolean).join(' · ')}</small></span>
           </button>
           {pendingList&&place?<button type="button" className="qds-text" onClick={()=>capturePlace({place})}><Icon name="map-pin" size={14}/>补位置</button>:
             place&&<Favorite place={place}/>}
@@ -526,16 +539,16 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
       onClick={()=>{browseList(false);refresh();requestPosition(true)}}>
       <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={1.7}><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.3" fill="currentColor"/></svg>
     </button>}
-    {target&&entries.length===unknown.length&&!showRaw&&<div className="qds-unmapped" ref={list}>
+    {target&&!route?.itinerary&&entries.length===unknown.length&&!showRaw&&<div className="qds-unmapped" ref={list}>
       <div>
-        <header><strong>{typeof scope==='number'?date(scope)+' · 路线顺序':'地点清单'}</strong>
+        <header><strong>{typeof scope==='number'?date(scope)+' · 路线顺序':scope==='overview'?'全程路线':'地点清单'}</strong>
           <button type="button" onClick={()=>toggleRaw(true)}>查看底图 <Icon name="map" size={14}/></button>
         </header>
         <p>位置待核，可按名称查找。{allWalk}{guidance}</p>
-        <ol>{entries.map(({point,place,when,item},i)=><li key={i} data-selected={i===current||undefined}>
+        <ol>{entries.map(({point,place,when,item,hub},i)=><li key={i} data-selected={i===current||undefined}>
           <button type="button" aria-pressed={i===current} onClick={()=>focus(i)}>
             <b>{i+1}</b>
-            <span><strong>{point.label}</strong><small>{when||place?.kind||item?.title||point.kind}</small></span>
+            <span><strong>{hub??point.label}</strong><small>{when||place?.kind||item?.title||point.kind}</small></span>
           </button>
           <a href={pointUrl(point)} target="_blank" rel="noreferrer" aria-label={'在地图中查找'+point.label}>
             <Icon name="external" size={15}/></a>
@@ -585,6 +598,7 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
         {target.place&&<Favorite place={target.place}/>}
       </div>
       <div className="qds-map-actions">
+        {target.hub&&target.day!=null&&<button className="qds-text" type="button" onClick={()=>choose(target.day!)}>当天路线</button>}
         {items&&pos>0&&<VisitRoute compact before={items[pos-1]} item={items[pos]}/>}
         {target.place&&<button type="button" className="qds-text" title="编辑地点卡片" aria-label="补资料" onClick={()=>capturePlace({place:target.place})}>
           <Icon name="pencil" size={14}/><span>{target.place.capture?'编辑':'补资料'}</span></button>}

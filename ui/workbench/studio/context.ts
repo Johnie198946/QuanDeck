@@ -24,7 +24,7 @@ export interface StudioTools {
   organize:(text?:string,sent?:()=>void)=>void;
   brief:()=>void;canFinish:boolean;finish:()=>void;preview:(t:import('../../../src/data/travelStudio').StudioTurn)=>void;
   budget:()=>void;addMaterial:()=>void;collectText:(value:string,saved?:()=>void)=>void;
-  mapDay:(day:number)=>void;go:(t:Tab)=>void;tab:Tab;day:number;selectDay:(index:number)=>void;
+  mapOverview:()=>void;mapDay:(day:number)=>void;go:(t:Tab)=>void;tab:Tab;day:number;selectDay:(index:number)=>void;
   closedDays:ReadonlySet<string>;foldDay:(id:string,closed:boolean)=>void;
   legId?:string;chooseLeg:(id:string,index:number)=>void;
   ask:(mode:StudioMode,question:string,images?:string[],submission?:import('../../../src/data/studioStore').StudioSubmission)=>void;busy:boolean;

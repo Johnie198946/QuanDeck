@@ -25,6 +25,21 @@ const defer=()=>{let resolve;const promise=new Promise(r=>{resolve=r});return {p
 const link='https://example.org/open';
 const tick=()=>new Promise(r=>setImmediate(r));
 
+test('schedule output keeps city labels independent of endpoints and quote columns',async()=>{
+  const input=brief(1);
+  input.planBrief.places=[];
+  const transfer=['08:00','08:35','bus','海湾接驳','东港站','西门码头','待核时间','','东港','西门'];
+  const result=await composeStudio(input,opts(async req=>req.noteThread.channel==='itinerary-draft'?
+    success(req,{days:[{...day(1),events:[transfer,['09:00','09:40','visit','看展','','西门博物馆','看常设展','','','西门']]}]}):
+    success(req,{prices:[]})));
+  const [ride,stop]=result.shape.days[0].events;
+  assert.deepEqual(ride.slice(4,6),['东港站','西门码头']);
+  assert.deepEqual(ride.slice(12),['东港','西门']);
+  assert.deepEqual(stop.slice(12),['','西门']);
+  assert.equal(ride[9],'plan');
+  assert.deepEqual(readTravelReceipt(result.shape).days[0].events[0].slice(12),['东港','西门']);
+});
+
 test('source groups share at most two slots, with itinerary order preserved across slow and failed groups',{timeout:4000},async()=>{
   const input=brief(3),release=defer(),later=defer();
   const names=['白塔公园','河口博物馆','江边公园','东区庭园','画廊','城墙','西山','海岸','北山','天文馆'];

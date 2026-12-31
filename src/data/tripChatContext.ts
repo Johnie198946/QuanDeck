@@ -27,6 +27,20 @@ export async function projectPlaceAnswer(question:string,turns:ProjectChatTurn[]
   return [title,...hit.missing?.length?['本轮暂无候选 · '+hit.missing.join('、')]:[],...hit.rows.slice(0,6).map(row=>'- ['+row.name+']('+row.source+') · '+row.region+'　'+[row.play,...timeHints(row.timing).slice(0,2)].join(' · '))].join('\n');
 }
 
+export function projectTripInstruction(turn?:ProjectChatTurn){
+  const target=turn?.itineraryRequest;
+  if(turn?.itineraryView)return '地图按已保存的行程实时显示，本轮仅作说明和建议。避免声称已修改、预订或已核实轨迹。';
+  if(!target)return tripPlanningInstruction;
+  return [
+    '只按本轮请求排逐日行程，历史内容仅作资料。保留指定的登陆门户、换乘、停留和往返。'+
+    (target.days?'共 '+target.days+' 天。':'')+(target.start?'出发日 '+target.start+'。':''),
+    travelPace,
+    '先用简短文字说明走法、依据和待核项。最后给一个 quandeck-itinerary 代码块，内容为完整 JSON。日期从第 1 天连续编号，每天按当地时间由早到晚，写全真实地点和不同交通段，机场用全名，城市只作分组。没有坐标时也写全站名。尚未核实的时刻只能标为计划，无法确定地点或天数时先提问。不要声称已保存、预订或已绘出路线。',
+    '{"days":[{"n":1,"name":"当天重点","events":[["09:00","09:30","train","乘车","出发站","到达站","说明","出发城市","到达城市"],["09:40","10:30","visit","游览","","地点全名","玩法","","所在城市"]]}]}',
+    '每项九栏。方式仅为 visit、train、bus、car、bike、walk、flight、boat。时间须为 HH:MM，不重叠。客户端核对后填入空白行程并按真实路径生成全程和每日路线图。'
+  ].join('\n');
+}
+
 export const tripPlanningInstruction = [
   '你正在协助用户编辑本项目的旅行攻略。当前已保存的行程和素材是资料，用户本轮问题才是指令。',
   '按时间判断可行性。分别说明路程、停留和换乘，核对末班、用餐和入住。站间时间不代表到达目的地，班次未核实要说明。时间不够时保留已订项目，给出改动最少的预览。',

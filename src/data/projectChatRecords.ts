@@ -73,6 +73,10 @@ export interface ProjectChatTurn {
   provider?: string;
   briefMode?: boolean;
   tripMode?: boolean;
+  itineraryView?:{owner:string;revision:number;localOnly?:true};
+  itineraryRequest?:{owner:string;revision:number;version:string;days?:number;start?:string;localOnly?:true};
+  itineraryResult?:{state:'filled'|'changed'|'incomplete'|'undone';revision?:number;signature?:string;
+    prior?:{dayIds:string[];mapLocalOnly?:true;schedule?:import('./tripPlan').TripSchedule};wasPlanning?:boolean};
   execution?: boolean;
   briefAction?: string;
   feedback?: 'up' | 'down' | null;

@@ -6,7 +6,8 @@ import {routeRequest,requestedEdition,type DeliveryStage} from '../src/data/requ
 import {methodGuidance,methodLabel,projectRequest,selectMethod,studioMethodPlan,studyLens,
   workspaceMethodPlan,workspaceContinuation,type MethodId,type MethodPlan} from '../src/data/requestMethods';
 import {intentChannel,plainStudioChat,studioInput,studioIntent,studioRoute,usesCurrentTrip} from '../src/data/studioIntents';
-import {afterPlanFlight} from '../src/data/tripContinuity';
+import {suggestBrief} from '../src/data/tripBrief';
+import {itineraryAction,afterPlanFlight} from '../src/data/tripContinuity';
 import {homeAction} from '../src/data/studioCapture';
 import {admitDiscovery,discoverySource} from '../src/data/tripDiscovery';
 import {admitTemporary} from '../src/data/temporaryConversation';
@@ -225,6 +226,21 @@ assert.equal(methodGuidance({version:1,stage:'answer',method:'briefing.progress'
 const images=[{type:'image/png',size:60,name:'请写周报.png'}];
 {
   const studio:Studio={kind:'travel',seed:'周末去海城',turns:[],favorites:[],clips:[]};
+  for(const q of ['输出海湾两天旅行路线图','输出路线','画出每天的行程图','按刚才的路线生成行程和地图','输出路线图']){
+    assert.equal(studioInput(q,{studio}).route.mode,'plan',q);
+    assert.equal(studioInput(q,{studio,selected:'research'}).route.channel,'research');
+    assert.equal(projectRequest(q,undefined,undefined,true).methodPlan?.method,'travel.plan',q);
+    assert.equal(itineraryAction(q,true),'fill',q);
+  }
+  assert.equal(suggestBrief('请生成海湾三天的路线图').destination,'海湾');
+  assert.equal(suggestBrief('输出路线图').destination,'');
+  assert.equal(projectRequest('生成海湾三天的路线图').channel,'travel');
+  assert.equal(projectRequest('输出产品路线图',undefined,undefined,true).channel,'briefing');
+  assert.equal(studioInput('给我海湾公交路线图',{studio}).route.channel,'travel');
+  for(const q of ['输出路线建议','输出路线，但不要填写行程','只给路线图'])
+    assert.equal(itineraryAction(q,true),'preview',q);
+  for(const q of ['从车站到博物馆怎么走','输出技术路线图','先不要输出路线图','请摘录「生成三天旅行路线图」','先记录，生成路线图','帮我规划通勤路线'])
+    assert.notEqual(itineraryAction(q,true),'fill',q);
   const ask='不用推荐，先帮我把行程定下来，然后看看机票';
   const plan=studioInput(ask,{studio});
   assert.equal(plan.route.mode,'plan');

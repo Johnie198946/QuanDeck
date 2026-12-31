@@ -253,7 +253,7 @@ export function AgendaDays({reading=false,rows,target}:{reading?:boolean;rows?:T
   </>;
 }
 export function Schedule(){
-  const {note,range,plan,day,mapDay,legId,arrange,foldDay,brief,canFinish,pace,showDay}=useStudio();
+  const {note,range,plan,day,mapDay,mapOverview,legId,arrange,foldDay,brief,canFinish,pace,showDay}=useStudio();
   const drop=useFavoriteDrops();
   // Opening the tab does not write an empty plan or invalidate a pending proposal.
   const days=useAgendaDays();
@@ -271,7 +271,8 @@ export function Schedule(){
   return <section className="qds-pad qds-agenda" ref={root}>
     <div className="qds-heading"><h2>{routeQuery(plan?.title||note.title)?.join(' → ')||plan?.title||note.title}</h2><div className="qds-actions">
       {!!count&&<PlanRecheck/>}
-      <button type="button" className="qds-icon" aria-label="看地图" onClick={()=>mapDay(day)}><Icon name="map" size={16}/></button>
+      {!!count?<button type="button" className="qds-btn" onClick={mapOverview}><Icon name="map" size={15}/>全程路线图</button>:
+        <button type="button" className="qds-icon" aria-label="看地图" onClick={()=>mapDay(day)}><Icon name="map" size={16}/></button>}
       <button type="button" className="qds-action" onClick={()=>arrange(newTripItem(),day)}><Icon name="plus" size={14}/>加一站</button>
       {!count&&<SuggestRoute/>}</div></div>
     <div className="qds-actions qds-facts">

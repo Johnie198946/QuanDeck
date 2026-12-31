@@ -4,6 +4,7 @@ import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDia
 import {Icon} from '../../../src/components/ui/Icon';
 import {desktopHost} from '../../../src/integration/desktop';
 import type {MapBridge} from '../../../src/integration/mapBridge';
+import {routeOptions} from '../../../src/data/maps/itineraryMap';
 import {visitRoute} from '../../../src/data/maps/studioRoute';
 import type {GoogleNoteMode} from '../../../src/data/noteMap';
 import type {TripItem} from '../../../src/data/tripPlan';
@@ -49,7 +50,8 @@ function RouteTimes({href,mode}:{href:string;mode:GoogleNoteMode}){
 // A route preview is deliberately separate from a confirmed service. No
 // duration, transit line, ticket or leg is written into the itinerary here.
 export function VisitRoute({before,item,compact=false}:{before?:TripItem;item:TripItem;compact?:boolean}){
-  const {note}=useStudio();
+  const {note,studio,plan}=useStudio();
+  const {localOnly}=routeOptions(plan,studio);
   const [selected,choose]=useState<GoogleNoteMode>();
   const route=visitRoute(before,item,selected);
   if(!before||!route)return null;
@@ -68,8 +70,8 @@ export function VisitRoute({before,item,compact=false}:{before?:TripItem;item:Tr
         <div className="qds-pills" role="group" aria-label="查看出行方式">
           {modes.map(([key,label])=><button type="button" key={key} aria-pressed={key===selected} onClick={()=>choose(key)}><Icon name={legIcon(key)} size={15}/>{label}</button>)}
         </div>
-        <RouteTimes key={href} href={href} mode={selected}/>
-        <div className="qds-map"><TripMap owner={note.id} items={[before,item]} scopeRoute={route} key={route.mode}/></div>
+        {!localOnly&&!route.from.personalPin&&!route.to?.personalPin&&<RouteTimes key={href} href={href} mode={selected}/>}
+        <div className="qds-map"><TripMap owner={note.id} items={[before,item]} scopeRoute={{...route,itinerary:{view:'day',localOnly}}} key={route.mode}/></div>
       </div>
       <footer>
         <small>{when.length===2?'行程间隔　'+when.join(' – '):'路线预览'}</small>

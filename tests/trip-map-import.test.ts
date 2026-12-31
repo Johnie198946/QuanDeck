@@ -71,6 +71,9 @@ for(const text of [motorcycle,markdown(motorcycle),new URL(motorcycle).href]){
   assert.deepEqual(bike.stops,moto.stops);
   assert.equal(new URL(moto.url).searchParams.get('type'),'4');
   const leg={mode:link.mode,coordinates:link.stops.map(s=>[s.lon!,s.lat!] as [number,number]),stops:[]};
+  const edges={...moto,options:[{mode:link.mode,steps:[leg],eta:'24分钟'}]};
+  assert.equal(amapLayers(importedRoute(edges,0)).paths.length,0);
+  leg.coordinates.splice(1,0,[116.4,39.9]);
   const full={...moto,options:[{mode:link.mode,steps:[leg],eta:'24分钟'}]};
   const studio=newStudio('海湾',true);
   changeMapRoute(studio,studio,full,0);
@@ -131,7 +134,7 @@ assert.equal(layers.paths[0].points.length,3);
 assert.equal(layers.paths[0].localOnly,true);
 assert.equal(layers.paths[0].style?.color,'#00876e');
 plan.legs![0].coordinates=[[0,1],[2,3]];
-assert.ok(amapLayers(plan).paths[0].schematic);
+assert.equal(amapLayers(plan).paths.length,0);
 assert.equal(placeClip('https://uri.amap.com/marker?position=116.397026,39.918058&name=北岸公园').fields.name,'北岸公园');
 for(const url of ['https://surl.amap.com/xyz','https://maps.app.goo.gl/AbCde','https://goo.gl/maps/abc'])assert.equal(mapLink(url)?.kind,'short');
 for(const url of ['https://maps.google.com.example.com/maps/place/A','file:///tmp/abc','https://www.google.com/url?q=x',
@@ -188,10 +191,10 @@ assert.ok(postal?.kind==='route');
 assert.deepEqual(postal.stops.map(s=>s.label),['新青森','函馆站前']);
 const stationOnly=structuredClone(preview);
 delete stationOnly.options[0].steps[0].railway;
-const schematic=publicTripLayers(importedRoute(stationOnly,0)).paths[0];
-assert.equal(schematic.schematic,true);
-assert.equal(schematic.mode,'rail');
-assert.deepEqual(schematic.style,line);
+const stationLayers=publicTripLayers(importedRoute(stationOnly,0));
+assert.equal(stationLayers.paths.length,0);
+assert.equal(stationLayers.requests[0].mode,'rail');
+assert.deepEqual(stationLayers.requests[0].style,line);
 
 {
   const a={...preview.options[0],eta:'5 小时 18 分钟',departure:'23:53',arrival:'05:11',fare:'JP¥6,280起'};

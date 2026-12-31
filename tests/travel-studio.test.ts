@@ -168,7 +168,8 @@ for(const newerRegion of ['北县山町','北县风谷郡山町']){
   // layer. A pin without its provenance disappears from the actual map.
   assert.deepEqual(publicTripLayers(JSON.parse(mapRequest(drawn))),path);
   assert.ok(path.pins.find(pin=>pin.lat===35.011221));
-  assert.ok(path.paths.some(line=>line.localOnly&&line.schematic));
+  assert.ok(!path.paths.some(line=>line.schematic));
+  assert.ok(!path.requests.some(line=>[line.from,line.to].some(p=>p[1]===35.011221)));
   assert.throws(()=>setPersonalPin(plan,session,0,address,'35.022,100.014'),/已更改/);
   setPersonalPin(plan,session,0,saved,null);
   assert.equal(JSON.stringify(plan.days[0].items),before);
@@ -292,7 +293,8 @@ async function run(){
   assert.equal(p.days[0].items[0].journey?.placeKey,'西岸駅|湾区');
   const layers=publicTripLayers(route.route!);
   assert.deepEqual(layers.pins.map(p=>p.visits),[[0,4],[1,3],[2]]);
-  assert.equal(layers.paths.length,4);
+  assert.equal(layers.requests.length,4);
+  assert.equal(layers.paths.length,0);
   assert.equal(usableOpenPoint({...route.stops[0],placeId:'google-id'}),false);
   assert.equal(usableOpenPoint({label:'A',lat:40,lon:81}),false);
   const directoryStop={label:'雪川館',lat:36,lon:140,openSource:'https://www.japan47go.travel/ja/detail/aaaaaaaa-0000-4000-8000-000000000000'};
@@ -559,7 +561,8 @@ async function run(){
   assert.equal(publicTripLayers(JSON.parse(mapRequest(mapped))).paths[0].schematic,false);
   const off=structuredClone(mapped);
   off.stops![0].lat=36;
-  assert.equal(publicTripLayers(off).paths[0].schematic,true);
+  assert.equal(publicTripLayers(off).paths.length,0);
+  assert.equal(publicTripLayers(off).requests[0].mode,'rail');
   off.stops![0].placeId='private-provider-id';
   assert.equal(publicTripLayers(off).paths.some(p=>p.leg===0),false);
   const report=budgetFor(ticketPlan,sample);
@@ -713,7 +716,7 @@ async function run(){
   assert.match(sequence,/href="#day3-item7"/);
   assert.match(sequence,/港口 &lt;北&gt; &amp; 晴湾/);
   assert.doesNotMatch(sequence,/<script>|OpenStreetMap|Wikidata|>N</);
-  assert.equal((sequence.match(/stroke-dasharray/g)||[]).length,1);
+  assert.doesNotMatch(sequence,/stroke-dasharray/);
   assert.doesNotMatch(printTrip(offline,{day:3,rows:[-1]}),/href=/);
   assert.match(paper,/aria-label="第 1 站 /);
   assert.match(paper,/地图 ↗/);

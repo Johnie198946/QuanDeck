@@ -184,7 +184,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   const [mapKeys,setMapKeys]=useState<string[]>();
   const bookingView=useRef<BookingView>({service:returning?.bookingFor?.category??(scope==='stay'||scope==='food'?scope:
     scope==='transport'||scope==='flights'?'transport':undefined),slot:returning?.bookingFor?.item});
-  const [mapOrigin,remember]=useState<Tab>('schedule'),[single,mapScope]=useState(returning?.updateView==='map');
+  const [mapOrigin,remember]=useState<Tab>('schedule'),[single,mapScope]=useState<boolean|'overview'>(returning?.updateView==='map');
   const [picker,arrange]=useState<{item?:TripItem;day?:number;slot?:string;prefill?:import('../../../src/data/tripOperations').TimeDraft;selection?:StudioPlace}>();
   const [jump,requestJump]=useState<{index:number}>();
   const [proposal,previewDay]=useState<{id:string;index:number}>();
@@ -362,7 +362,8 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
     organize:(text?:string,sent?:()=>void)=>chooseOutput({text,sent}),
     brief:()=>configure(note),canFinish,finish,preview:viewDraft,budget:()=>estimate(true),addMaterial:()=>adding({}),
     collectText:(initial:string,saved?:()=>void)=>adding({initial,saved}),
-    mapDay:(i:number)=>{selectDay(i);mapScope(true);go('map')},open:enter,locate:(p:StudioPlace)=>{locate(p);go('map')},
+    mapOverview:()=>{showRoute(undefined);setMapKeys(undefined);locate(undefined);mapScope('overview');go('map')},
+    mapDay:(i:number)=>{showRoute(undefined);setMapKeys(undefined);locate(undefined);selectDay(i);mapScope(true);go('map')},open:enter,locate:(p:StudioPlace)=>{locate(p);go('map')},
     previewDay:(id:string,index:number)=>previewDay({id,index}),
     showDay,arrange:(item:TripItem,day?:number,slot?:string,prefill?:import('../../../src/data/tripOperations').TimeDraft,selection?:StudioPlace)=>arrange({item,day,slot,prefill,selection}),dates:()=>arrange({}),notify:notice,tripChange};
   const eventCount=travel?plan?.days.reduce((sum,d)=>sum+d.items.length,0)??0:0;
