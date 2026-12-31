@@ -1,8 +1,11 @@
 import {flightPins} from './airportReference';
+import {scheduledTransit} from './atlasKansaiTransit';
 import {isAreaPoint} from './areaReference';
 import {desktopHost} from '../../integration/desktop';
 import {routeLegs,routeStops,mapNodes,nodeLabel,type RailSections,type GoogleNoteLeg,type GoogleNotePoint,type GoogleNoteRoute} from '../noteMap';
 import type {LonLat} from './atlasProjection';
+import {meters,routeShape} from './networkGeometry';
+export {routeShape} from './networkGeometry';
 import {mapLineStyle,type LineStyle} from '../../../desktop/app/trip-map-link.mjs';
 
 export const railSource='https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html';
@@ -10,7 +13,7 @@ export const railCredit='国土交通省「国土数値情報（鉄道）2025」
 export const railLicence='https://creativecommons.org/licenses/by/4.0/';
 // Discontinuous evidence is display-only and never serialized into a plan.
 export const railSections=new WeakMap<GoogleNoteLeg,RailSections>();
-export interface PublicPath {partial?:true;localOnly?:boolean;railway?:string;points:LonLat[];mode:string;schematic:boolean;leg:number;style?:LineStyle}
+export interface PublicPath {relation?:number;partial?:true;localOnly?:boolean;railway?:string;points:LonLat[];mode:string;schematic:boolean;leg:number;style?:LineStyle}
 export interface PathRequest {
   leg:number;from:LonLat;to:LonLat;mode:string;style?:LineStyle;
 }
@@ -33,22 +36,12 @@ export function usableTripPoint(p:GoogleNotePoint):p is GoogleNotePoint&{lat:num
 }
 // Route requests are never a drawable layer. Only a checked network shape
 // or a recorded flight can populate paths, including while a lookup is pending.
-const meters=(a:LonLat,b:LonLat)=>Math.hypot((a[0]-b[0])*Math.cos((a[1]+b[1])*Math.PI/360),a[1]-b[1])*111320;
 export function validSections(pieces:RailSections['pieces'],a:LonLat,b:LonLat){
   return Array.isArray(pieces)&&pieces.length>0&&pieces.length<=20&&
     pieces.every((p,i)=>Array.isArray(p)&&p.length<=640&&routeShape(p,!i?a:undefined,i===pieces.length-1?b:undefined)&&
       p.every(([x,y])=>x>120&&x<154&&y>20&&y<47)&&(!i||meters(pieces[i-1].at(-1)!,p[0])<1500))&&
     pieces.reduce((n,p)=>n+p.length,0)<=640;
 }
-export function routeShape(points:unknown,from?:LonLat,to?:LonLat,radius=650):points is LonLat[]{
-  if(!Array.isArray(points)||points.length<3||points.length>40000||
-     !points.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&Math.abs(p[0])<=180&&Math.abs(p[1])<=85.052))return false;
-  const start=points[0],end=points.at(-1)!;
-  if(from&&meters(start,from)>radius||to&&meters(end,to)>radius)return false;
-  if(from&&to&&meters(start,from)+meters(end,to)>meters(start,to)+meters(end,from))return false;
-  return points.some(p=>(p[0]!==start[0]||p[1]!==start[1])&&(p[0]!==end[0]||p[1]!==end[1]));
-}
-
 // Keep verified open-data geometry in memory only. Offline readers and exports
 // may reuse the same ordered endpoints and mode without a second network call.
 const tracks=new Map<string,{job:Promise<LonLat[]>;verified?:LonLat[]}>();
@@ -57,15 +50,22 @@ export function publicTripLayers(route:GoogleNoteRoute,readCached=false){
   const stops=routeStops(route),airports=flightPins(route);
   const pins:TripPin[]=[],missing:number[]=[],paths:PublicPath[]=[],requests:PathRequest[]=[];
   const nodes=mapNodes(route);
+  const hubs=new Map<string,TripPin[]>();
   for(const node of nodes){
     const index=node.stop,point=stops[index];
     const p=airports.get(index)??(point&&usableTripPoint(point)?point:undefined);
     if(!p){missing.push(index);continue}
-    const same=pins.find(v=>p.lat===v.lat&&p.lon===v.lon);
-    if(same){
-      same.visits.push(index);
-    }
-    else pins.push({label:nodeLabel(route,node),lat:p.lat,lon:p.lon,visits:[index]});
+    // Only the overview label is shared across nearby stops in the same
+    // named hub. The itinerary and every directions request retain each
+    // original location. Never move the anchor to a computed centre.
+    const hub=route.itinerary?.view==='overview'&&node.hub&&!point.personalPin;
+    const nearby=hub?hubs.get(node.label)??[]:[];
+    const same=pins.find(v=>p.lat===v.lat&&p.lon===v.lon)??
+      nearby.find(v=>meters([v.lon,v.lat],[p.lon,p.lat])<15000);
+    const pin=same??{label:nodeLabel(route,node),lat:p.lat,lon:p.lon,visits:[] as number[]};
+    pin.visits.push(index);
+    if(!same)pins.push(pin);
+    if(hub&&!nearby.includes(pin))hubs.set(node.label,[...nearby,pin]);
   }
   if(route.itinerary?.view==='overview'){
     const byIndex=new Map(nodes.map(node=>[node.stop,node]));
@@ -100,6 +100,11 @@ export function publicTripLayers(route:GoogleNoteRoute,readCached=false){
     if(airports.has(l.from)||airports.has(l.to)||a.personalPin||b.personalPin||isAreaPoint(a)||isAreaPoint(b))continue;
     const track=l.railway;
     const style=l.style&&mapLineStyle(mode,l.style);
+    const run=route.itinerary&&scheduledTransit(l,a,b);
+    if(run&&routeShape(run.points,from,to)){
+      paths.push({leg,mode,points:run.points,relation:run.relation,schematic:false,style});
+      continue;
+    }
     if(mode==='rail'&&l.mode==='transit'&&track?.edition==='N02-25'&&routeShape(track.points,from,to)&&
       track.points.length<=640&&track.points.every(p=>p[0]>120&&p[0]<154&&p[1]>20&&p[1]<47)){
       paths.push({leg,mode,points:track.points,railway:track.line,schematic:false,style});

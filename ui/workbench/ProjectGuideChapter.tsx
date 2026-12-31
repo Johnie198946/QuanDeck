@@ -150,8 +150,9 @@ export function ChapterEditor({initialTemplate,chapter,project,entry,materials,l
 
 interface ItineraryVisitsProps {
   showMap?:boolean;
+  localOnly?:boolean;
   onFlight?:(item:TripItem,seed?:Record<string,string>)=>void;items:TripItem[];onConfirmRoute?:(item:TripItem,route:AtlasRouteInput)=>Promise<boolean>;onLocate?:(point:GoogleNotePoint,scope?:GoogleNoteRoute)=>void;onOverview?:(scope:GoogleNoteRoute)=>void}
-function ItineraryVisits({items,project,onOpenWorkflow,onFlight,onConfirmRoute,onLocate,onOverview,showMap}:ItineraryVisitsProps & {project:string;onOpenWorkflow?:(taskId:string)=>void}) {
+function ItineraryVisits({items,project,onOpenWorkflow,onFlight,onConfirmRoute,onLocate,onOverview,showMap,localOnly}:ItineraryVisitsProps & {project:string;onOpenWorkflow?:(taskId:string)=>void}) {
   const [confirming,setConfirming]=useState<string>();
   if(!items.length)return <p className="qsg-empty-day">这一天还没有安排。</p>;
   const dayScope=showMap&&onOverview&&dayMapRoute(items);
@@ -190,7 +191,7 @@ function ItineraryVisits({items,project,onOpenWorkflow,onFlight,onConfirmRoute,o
             const onPlate=absorbed&&story.asset&&story.asset===confirmed?.artwork.registeredPlate;
             return <Fragment key={index}>{!onPlate&&content}{index===routeSection && atlas}</Fragment>;
           }
-          return <DrivingRouteCard key={index} {...drive} story={story} description={absorbed ? undefined : content}
+          return <DrivingRouteCard key={index} {...drive} localOnly={localOnly} story={story} description={absorbed ? undefined : content}
             onFocus={onLocate && (point=>onLocate(point,drive.route))} onOverview={onOverview && (()=>onOverview(drive.route))}/>;
         })}
         {routeSection<0 && atlas}
@@ -225,7 +226,7 @@ export function ProjectGuideChapter({template,library,note,versionId,headingId,i
           <Icon name="pencil" size={14}/>编辑</button></div>}</header>
     {itinerary ? <>
       {text && <div className="qsg-body qsg-day-details"><AgentAnswerMarkdown text={text}/></div>}
-      {(!text || itinerary.items.length>0) && <ItineraryVisits onOpenWorkflow={props.onOpenWorkflow} onFlight={itinerary.onFlight} showMap={itinerary.showMap} items={itinerary.items} project={snapshot.project.id} onConfirmRoute={itinerary.onConfirmRoute} onLocate={itinerary.onLocate} onOverview={itinerary.onOverview}/>}
+      {(!text || itinerary.items.length>0) && <ItineraryVisits onOpenWorkflow={props.onOpenWorkflow} onFlight={itinerary.onFlight} showMap={itinerary.showMap} localOnly={itinerary.localOnly} items={itinerary.items} project={snapshot.project.id} onConfirmRoute={itinerary.onConfirmRoute} onLocate={itinerary.onLocate} onOverview={itinerary.onOverview}/>}
     </> : editing ? <ChapterEditor library={library} chapter={chapter} project={snapshot.project} entry={entry} materials={materialById} onDone={done}/> : <>
       {entry.edit && <small className="qsg-edit-state">{original?(chapter.outcome?.manual?'最初的手稿':chapter.outcome?'Agent 整理稿':versionId?'发布原件':chapter.confirmedBriefing?'确认回复原件':'验收原件')
         :newer?(pinned?.manual?'手写稿 · Agent 已整理，可切换核对':'编辑稿 · Agent 已更新，正文与引用保留在原版本'):'章节编辑稿'}</small>}

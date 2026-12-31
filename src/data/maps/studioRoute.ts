@@ -3,6 +3,7 @@ import type {TripDay,TripItem} from '../tripPlan';
 import {boardingMargin,isBoardingWait,ticketWaitCredit,platformChange} from '../studioSchedule';
 import {dayDrawing,overviewDrawing,type RouteOptions} from './itineraryMap';
 import {tripItemMap} from './tripMapData';
+import {itineraryPoint} from './itineraryReference';
 import {usableOpenPoint,usableTripPoint} from './publicTrip';
 import {sameMapPlace} from './replyMapLayers';
 import {travelMapsUrl,routeAddress} from '../travelRoute';
@@ -79,7 +80,8 @@ export function dailyJourney(items:TripItem[],places?:StudioPlace[]){
       const p=latest&&usableOpenPoint(latest)&&latest.label===original.label&&latest.address===original.address?latest:original;
       if(!validLabel(p)){interrupted=true;continue}
       const previous=stops.at(-1);
-      if(!interrupted&&previous&&sameMapPlace(previous,p)){
+      if(!interrupted&&previous&&sameMapPlace(previous,p)&&
+        (!previous.locality||!p.locality||previous.locality===p.locality||previous.placeId&&previous.placeId===p.placeId)){
         if(!previous.locality&&p.locality)previous.locality=p.locality;
         if(!previous.placeId&&!previous.openSource&&!previous.personalPin&&previous.lat==null&&usableTripPoint(p))
           Object.assign(previous,p);
@@ -103,7 +105,7 @@ export function dailyJourney(items:TripItem[],places?:StudioPlace[]){
         // Two consecutive visits do not establish a public transport ride.
         // Keep both locations but leave the connector unassigned.
         const gap=!leg&&item.journey?.mode==='visit'&&!!activities.at(-1)?.length;
-        const mode=leg?.mode??(shortWalk(previous,p)?'walking':'transit');
+        const mode=leg?.mode??(shortWalk(itineraryPoint(previous),itineraryPoint(p))?'walking':'transit');
         modes.push(gap?undefined:immediate|| (mode==='walking'?'walk':mode==='driving'?'car':mode==='bicycling'?'bike':leg?.transitMode==='BUS'?'bus':leg?.transitMode==='RAIL'?'train':undefined));
         if(immediate==='flight'||immediate==='boat'){
           movements.push({from:to-1,to,mode:'transit',crossing:immediate==='boat'?'ferry':'flight'});
@@ -123,6 +125,7 @@ export function dailyJourney(items:TripItem[],places?:StudioPlace[]){
       visitIds.push(item.id);activities.push(!i&&visit?[item]:[]);stops.push({...p});
     }
   }
+  for(const [i,point] of stops.entries())stops[i]=itineraryPoint(point);
   const route:GoogleNoteRoute|undefined=stops.length?{showSequence:true,from:stops[0],mode:legs[0]?.mode??'walking',stops,legs}:undefined;
   return {route,stops,visitIds,activities,modes,stopByItem,movements};
 }

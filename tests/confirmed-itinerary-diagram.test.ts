@@ -3,6 +3,7 @@ import {atlasStopForName,inferAtlasRoute,type AtlasRouteInput} from '../src/data
 import {registeredItineraryPlate} from '../src/data/maps/kifuneDiagramPlate';
 import {diagramInks} from '../src/data/maps/itineraryDiagramInk';
 import {confirmedDrivingDiagramStory} from '../src/data/maps/confirmedItineraryDiagram';
+import {usableAtlasTrack} from '../src/data/maps/routeAtlasTypes';
 import {layoutRouteAtlas} from '../src/data/maps/routeAtlasLayout';
 
 const body='我从Rinnホテル 祇園花とうろ出发，先走到祇園四条，搭乘京阪本线前往出町柳，再从出町柳步行4分钟前往出町柳站搭乘叡山电铁，抵达贵船口下车走4分钟到叡電貴船口駅前，坐33号公交车，抵达贵船，步行3分钟抵达贵船神社';
@@ -25,4 +26,12 @@ assert.ok(road && road.path.length>700);
 assert.ok(road.stages.some(s=>s.label.includes('第二京阪')));
 assert.ok(road.stages.some(s=>s.label.includes('油小路')));
 assert.equal(confirmedDrivingDiagramStory(drive,'unrelated.webp'),undefined);
+const previous={leg:0,option:0,source:'schematic' as const,points:[[0,0],[1,1]] as [number,number][]};
+assert.equal(usableAtlasTrack(previous,false),false);
+assert.equal(usableAtlasTrack(previous,true),true);
+assert.equal(usableAtlasTrack({...previous,source:'osrm'},false),false);
+assert.equal(usableAtlasTrack({...previous,source:'mlit',points:[[0,0],[0,0],[1,1]]},false),false);
+assert.equal(usableAtlasTrack({...previous,source:'osm-transit',points:[[0,0],[.4,Number.NaN],[1,1]]},false),false);
+assert.equal(usableAtlasTrack({...previous,source:'osrm',points:[[0,0],[.4,.6],[1,1]]},false),true);
+assert.equal(usableAtlasTrack(undefined,false),false);
 console.log('Itinerary diagrams use distinct mode inks, exact corridor services and registered driving roads.');

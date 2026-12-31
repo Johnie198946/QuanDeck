@@ -66,11 +66,17 @@ function amapCard(card,mode,stops){
     instructions:list(geometry?.instructions?.length?geometry.instructions:sheet?.instructions).slice(0,100).map(s=>safe(s)).filter(Boolean)});
   const parts=transit?list(geometry?.parts):[{mode,points:geometry?.drive}];
   if(parts.length===steps.length&&parts.every((part,i)=>part?.mode===steps[i].mode)){
-    const paths=parts.map(part=>list(part.points).slice(0,501).flatMap(pair=>{
-      if(!Array.isArray(pair)||pair.length!==2||!pair.every(Number.isFinite))return [];
-      const p=amapPoint(pair.join(','));
-      return p&&p.approximate?[[p.lon,p.lat]]:[];
-    }));
+    const paths=parts.map(part=>{
+      const points=list(part.points),path=[];
+      if(points.length>501)return [];
+      for(const pair of points){
+        if(!Array.isArray(pair)||pair.length!==2||!pair.every(Number.isFinite))return [];
+        const p=amapPoint(pair.join(','));
+        if(!p?.approximate)return [];
+        path.push([p.lon,p.lat]);
+      }
+      return path;
+    });
     const near=(p,s)=>p&&s&&Math.hypot(p[0]-s.lon,p[1]-s.lat)<.015;
     const first=paths.find(path=>path.length)?.[0],last=paths.findLast(path=>path.length)?.at(-1);
     // A site may substitute device location while leaving the URL intact.

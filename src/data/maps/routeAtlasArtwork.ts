@@ -1,7 +1,7 @@
 import {desktopHost} from '../../integration/desktop';
 import { saveNoteArtworkFiles } from '../noteArtworkFiles';
 import { readNoteFilePreview } from '../noteFilePreview';
-import type { AtlasArtwork } from './routeAtlasTypes';
+import {usableAtlasTrack,type AtlasArtwork} from './routeAtlasTypes';
 export type { AtlasArtwork } from './routeAtlasTypes';
 import { validateAtlasRoute, type AtlasRouteInput, type GoogleAtlasLeg } from './confirmedRoute';
 import { layoutRouteAtlas,sharedLandmarkPortraits } from './routeAtlasLayout';
@@ -10,7 +10,7 @@ import {registerLandscapeSeed} from './atlasLandscapeSeed';
 import { archivedLandscapePreview,paintRouteAtlas } from './routeAtlasPainting';
 
 // Bump when the palette, layout, bundled plates, or composition algorithm changes.
-export const routeAtlasStyleVersion = 'illustrated-itinerary/1';
+export const routeAtlasStyleVersion = 'illustrated-itinerary/2';
 
 function routeEvidence(result?:GoogleAtlasLeg) {
   if(!result)return;
@@ -64,13 +64,14 @@ export async function renderPreparedRouteAtlas(noteId:string,route:AtlasRouteInp
   const pending = (async (): Promise<AtlasArtwork> => {
     const enabled=previous?.geography && await desktopHost()?.atlasArtStatus?.().then(s=>s.enabled).catch(()=>false);
     const geo=previous?.geography;
-    const missingTrack=geo?.tracks.some(t=>t.source==='schematic'&&[route.legs[t.leg],...route.legs[t.leg]?.alternatives??[]][t.option]?.mode!=='flight');
+    const missingTrack=geo && route.legs.some((leg,i)=>[leg,...leg.alternatives??[]].some((service,option)=>
+      !usableAtlasTrack(geo.tracks.find(t=>t.leg===i&&t.option===option),service.mode==='flight')));
     const availableSeed=geo?.recipe&&!geo.landscapeSeed&&geo.illustration!=='generated' && registerLandscapeSeed(geo.recipe.parameters,geo.recipe.style,(await import('./routeAtlasSprites.mjs')).landscapeSeeds);
     // When the desktop provider isn't connected, confirming the same
     // day again must not replace a complete saved pair with a new fallback.
     // The file checks below still repair either missing image.
     const reusable=!availableSeed && (!geo || !desktopHost() || (geo.terrain==='complete'&&!missingTrack&&!(enabled&&geo.model==='disabled')&&geo.illustration!=='failed'&&!geo.sceneFailures));
-    if (previous?.diagram && previous.version === 1 && previous.key === key && previous.noteId === noteId && reusable) {
+    if (previous?.diagram?.geometry==='network-v1' && previous.version === 1 && previous.key === key && previous.noteId === noteId && reusable) {
       // A plan may have been restored or moved without its binary. A new confirmation repairs it.
       try {
         await loadRouteAtlasArtwork(previous);
@@ -88,7 +89,7 @@ export async function renderPreparedRouteAtlas(noteId:string,route:AtlasRouteInp
       new File([png],'route-atlas-'+key+'.png',{type:'image/png'}),
       new File([diagramPng],'itinerary-'+key+'.png',{type:'image/png'}),
     ]);
-    return {version:1,key,noteId,file,...paper,diagram:{...diagramLayout,file:diagramFile}};
+    return {version:1,key,noteId,file,...paper,diagram:{...diagramLayout,file:diagramFile,geometry:'network-v1'}};
   })();
   rendering.set(identity, pending);
   try { return await pending; }
@@ -100,7 +101,7 @@ export async function loadRouteAtlasArtwork(artwork: AtlasArtwork): Promise<Blob
 }
 
 export async function loadItineraryDiagram(artwork: AtlasArtwork): Promise<Blob> {
-  if (!artwork.diagram) throw Error('请重新确认路线以生成完整行程图。');
+  if (artwork.diagram?.geometry!=='network-v1') throw Error('请重新确认路线以生成按地理轨迹绘制的行程图。');
   return readAtlasPng(artwork.noteId,artwork.diagram.file);
 }
 

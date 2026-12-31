@@ -6,7 +6,7 @@ import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin=new URL(process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173').origin;
 const key='quandeck.personal-knowledge.v1';
 const names=['灯塔公园','潮汐博物馆','西岸机场','东港机场'];
-const xy=[[135.759,34.986],[135.785,34.994],[135.97,35.11],[135.63,35.032]];
+const xy=[[135.759,34.986],[135.785,34.994],[135.97,35.11],[135.41,35.032]];
 const visit=(start,end,name)=>[start,end,'visit',name,'',name,'自由参观','','','plan','','','','东港'];
 const request='请输出海湾两天旅行路线图';
 const trip=readTravelReceipt({area:'海湾',title:'海湾两日',answer:'先逛东港，第二天从西岸返回。',days:[
@@ -77,6 +77,9 @@ await withIsolatedPage({viewport:{width:1440,height:905},locale:'zh-CN',reducedM
     assert.equal(await overview.locator('.leaflet-overlay-pane path[stroke-dasharray]').count(),2);
     assert.deepEqual((await page.evaluate(()=>window.tracks.map(t=>t.mode))).sort(),['bus','walking']);
     await shot('overview');
+    await overview.getByRole('button',{name:'放大地面行程'}).click();
+    await overview.getByRole('button',{name:'查看全部站点'}).click();
+    assert.equal(await overview.locator('.leaflet-overlay-pane path').count(),4);
     await overview.getByText('1 段暂无轨迹',{exact:true}).click();
     await page.evaluate(()=>{window.allowBus=true});
     await overview.getByRole('button',{name:'重新查询'}).click();
@@ -88,6 +91,7 @@ await withIsolatedPage({viewport:{width:1440,height:905},locale:'zh-CN',reducedM
     await daily.locator('[data-drawn="2"]').waitFor();
     assert.equal(await daily.locator('.leaflet-overlay-pane path[stroke-dasharray]').count(),0);
     assert.deepEqual(await labels(daily),names.slice(0,3).map((s,i)=>(i+1)+'. '+s));
+    assert.equal(await daily.getByRole('button',{name:'放大地面行程'}).count(),0);
     await shot('day');
     const dates=atlas.getByRole('group',{name:'选择地图日期'});
     await dates.getByRole('button',{name:'全程路线',exact:true}).click();

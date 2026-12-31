@@ -12,7 +12,7 @@ import type {PublicPath} from '../../../src/data/maps/publicTrip';
 import { hasPoint, type LocatedStop, type ReadingStop } from '../../../src/data/maps/readingPlace';
 import streets from '../reading-shanghai-map.svg';
 import './place-map.css';
-import {placeTripLabels,watchTripControls,type TripControlBox} from './tripLabels';
+import {groupTripPins,placeTripLabels,watchTripControls,type TripControlBox} from './tripLabels';
 import {attachTripBase,importInsets,type BaseSource} from './tripBasemap';
 
 // The bundled OpenFreeMap drawing covers precisely tile 13720/6694 at zoom 14.
@@ -26,6 +26,7 @@ export function isOnLocalMap(place: LocatedStop) {
 }
 
 type Props = {
+  overview?:{ground:number[]};
   zooms?:(number|undefined)[];cameraMode?:'overview'|'stop';cameraRevision?:number;
   details?:GoogleNotePoint[];ordered?:boolean;numbers?:number[][];paths?:PublicPath[];onBase?:(source:BaseSource)=>void;night?:boolean;
   selected: LocatedStop; stops: ReadingStop[]; stopIndex: number; local: boolean; frameStops?: boolean; onSelect: (index: number) => void;
@@ -47,7 +48,7 @@ function withLineBounds(bounds:L.LatLngBounds,paths?:PublicPath[]){
   }
   return bounds;
 }
-export function PlaceMap({selected, stops, stopIndex, local, frameStops = false, onSelect,details,ordered,numbers,paths,onBase,night=false,zooms,cameraMode,cameraRevision}: Props) {
+export function PlaceMap({selected, stops, stopIndex, local, frameStops = false, onSelect,details,ordered,numbers,paths,onBase,night=false,zooms,cameraMode,cameraRevision,overview}: Props) {
   const canvas = useRef<HTMLDivElement>(null);
   const instance = useRef<L.Map | null>(null);
   const markers = useRef(new Map<number, L.Marker>());
@@ -95,7 +96,7 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
     const map = instance.current;
     if (!map) return;
     const viewport = map.getSize();
-    const entries = [...markers.current].map(([index,marker])=>({
+    let entries = [...markers.current].map(([index,marker])=>({
       index, marker, el:marker.getElement(), point:map.latLngToContainerPoint(marker.getLatLng()),
     }));
     if(numbers&&map.getContainer().closest('.qds-atlas')){
@@ -103,10 +104,12 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
         const {x,y}=map.latLngToContainerPoint(center);
         return [x-14,y-14,x+14,y+14];
       });
-      placeTripLabels(entries,viewport,stopIndex,!sequence,[...controls.current,...protectedAreas]);
+      placeTripLabels(entries,viewport,stopIndex,!!overview||!sequence,[...controls.current,...protectedAreas]);
       return;
     }
-    if(numbers){
+    if(overview){
+      entries=groupTripPins(entries,viewport,stopIndex,true).map(({pin})=>pin);
+    }else if(numbers){
       const parked:L.Point[]=[];
       for(const entry of entries){
         const {point,el}=entry;
@@ -337,6 +340,14 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
         const map=instance.current;
         if(map)showAll(map,!effectsReduced());
       }}><Icon name="expand" size={15}/></button>}
+      {!!overview?.ground.length&&<button type="button" className="qr-fit-ground" aria-label="放大地面行程" title="放大地面行程" onClick={()=>{
+        const map=instance.current;
+        if(!map)return;
+        const bounds=withLineBounds(L.latLngBounds(overview.ground.map(i=>source[i]).filter(hasPoint).map(p=>L.latLng(p.lat,p.lon))),paths);
+        if(!bounds.isValid())return;
+        adjusted.current=true;
+        map.fitBounds(bounds,{...routeInsets(map),maxZoom:16,animate:!effectsReduced()});
+      }}>地面</button>}
       <button type="button" aria-label="回到选中地点" title="回到选中地点" onClick={()=>instance.current?.panTo([selected.lat,selected.lon],{animate:false})}><Icon name="map-pin" size={16}/></button>
       <button type="button" aria-label="放大地图" title="放大地图" disabled={limits.plus} onClick={()=>instance.current?.zoomIn()}><Icon name="plus" size={16}/></button>
       <button type="button" aria-label="缩小地图" title="缩小地图" disabled={limits.minus} onClick={()=>instance.current?.zoomOut()}><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg></button>

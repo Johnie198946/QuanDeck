@@ -50,6 +50,19 @@ test('AMap SSR shares match exact POI identifiers, never a parent or a nearby bu
   assert.doesNotThrow(()=>new (Object.getPrototypeOf(async()=>{}).constructor)(script));
 });
 
+test('AMap keeps textual directions across incomplete or discontinuous road geometry',()=>{
+  const drive=(...parts)=>amapRoutes({route:{paths:[{duration:600,
+    steps:parts.map(polyline=>({polyline,instruction:'在路口左转'}))}]}},'driving')[0].steps[0];
+  const first='116.39,39.87;116.4,39.89',second='116.4000,39.89;116.42,39.92';
+  assert.equal(drive(first,second).coordinates.length,3);
+  for(const segments of [[first,'116.41,39.9;116.42,39.92'],[first,undefined,second],
+    [first,'116.4,39.89;bad;116.41,39.9;116.42,39.92']]){
+    const item=drive(...segments);
+    assert.deepEqual(item.coordinates,[]);
+    assert.equal(item.instructions.length,segments.length);
+  }
+});
+
 test('AMap drive and transit use different strategy ids, paired POIs, city codes and fare types',async()=>{
   for(const [i,url] of shares.slice(6).entries()){
     const input=mapLink(url);

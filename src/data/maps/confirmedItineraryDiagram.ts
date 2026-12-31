@@ -1,6 +1,6 @@
 import {atlasNoteMap,type AtlasRouteInput} from './confirmedRoute';
 import {drivingRouteStory} from './drivingRouteStory';
-import type {AtlasArtwork} from './routeAtlasTypes';
+import {usableAtlasTrack,type AtlasArtwork} from './routeAtlasTypes';
 import {placeIcon} from './placeSymbol';
 import {diagramInks, drawPlaceIcon, traceRoute, transportIcon, type DiagramInk, type Point} from './itineraryDiagramInk';
 import {registeredItineraryPlate} from './kifuneDiagramPlate';
@@ -93,11 +93,13 @@ export function confirmedDrivingDiagramStory(route:AtlasRouteInput, registeredPl
   if(!registeredPlate)return;
   const {story}=drivingRouteStory(atlasNoteMap(route),route.instructions??'',
     [route.title,route.legs[0]?.label,route.instructions].filter(Boolean).join(' '));
-  return story.asset===registeredPlate ? story : undefined;
+  return story.asset===registeredPlate && story.sourceRoads && story.path.length>=3 ? story : undefined;
 }
 
 export async function renderConfirmedItineraryDiagram(route:AtlasRouteInput,paper:Paper,background:Blob) {
-  const plate=registeredItineraryPlate(route);
+  // Illustrated plates have their own projection. Use a plate for stop portraits
+  // only when there is no surveyed line to draw on the georeferenced background.
+  const plate=paper.geography?.tracks.some(t=>t.option===0 && usableAtlasTrack(t,false)) ? undefined : registeredItineraryPlate(route);
   const road=confirmedDrivingDiagramStory(route,paper.registeredPlate);
   const inks=diagramInks(route.legs);
   if(plate){inks[1].label='京阪本线・鸭东线';inks[3].label='叡山电铁';inks[5].label='京都巴士 33';}
@@ -146,7 +148,7 @@ export async function renderConfirmedItineraryDiagram(route:AtlasRouteInput,pape
     attachments.push({stop,lines,top:bottom});bottom+=Math.max(1,lines.length)*24+12;
   }
   const footnote=plate?'京阪在三条直通鸭东线，前往出町柳无需换车。':'';
-  const disclaimer='游览顺序示意 · '+(plate?'地标位置作插画概括，换乘及班次以当天为准':road?'道路数据 © OpenStreetMap contributors · OSRM 路线估算':paper.geography?.credit || '实际行进方向以导航为准');
+  const disclaimer=(inks.some(ink=>ink.mode==='flight')?'航线仅示意起降顺序 · ':'')+(plate?'只列停靠顺序，地标位置作插画概括':road?'道路数据 © OpenStreetMap contributors · OSRM 路线估算':'缺少实际轨迹处留空'+(paper.geography?.credit?' · '+paper.geography.credit:''));
   text(ctx,15,500);const notes=wrap(ctx,disclaimer,INTERIOR);
   const height=bottom+(footnote?30:0)+notes.length*20+13;
   // Maintain a usable pixel budget for long, imported itineraries as well as small cards.
@@ -172,22 +174,15 @@ export async function renderConfirmedItineraryDiagram(route:AtlasRouteInput,pape
     for(const [i,ink] of inks.entries()){
       const a=routeStops[i].at,b=routeStops[i+1].at;if(!a||!b)continue;
       const track=paper.geography?.tracks.find(t=>t.leg===i&&t.option===0);
-      const points=road?road.path.map(p=>mapped([p.x,p.y])):plate?[a,...plate.paths[i].map(artPoint),b]:
-        track && track.points.length>1 ? track.points.map(mapped) : [a,b];
-      traceRoute(ctx,points,ink);
+      if(road){
+        if(i===0)traceRoute(ctx,road.path.map(p=>mapped([p.x,p.y])),ink);
+      }else if(ink.mode==='flight')traceRoute(ctx,[a,b],ink);
+      else if(!plate && usableAtlasTrack(track,false))traceRoute(ctx,track.points.map(mapped),ink);
     }
     labels.forEach(box=>leader(ctx,box));
     for(const stop of mappedStops){
       ctx.beginPath();ctx.arc(...stop.at!,6.8,0,2*Math.PI);ctx.fillStyle=stop.color;ctx.fill();
       ctx.lineWidth=3;ctx.strokeStyle='#fffdf4';ctx.stroke();
-    }
-    for(const info of plate?.serviceLabels??[]){
-      const [cx,cy]=artPoint(info.label),[px,py]=artPoint(info.pin),ink=inks[info.leg];
-      text(ctx,19,690);const w=ctx.measureText(ink.label).width+38,h=31,left=cx-w/2;
-      ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(within(px,left+8,left+w-8),cy);
-      ctx.strokeStyle='#fffdf4';ctx.lineWidth=4.5;ctx.stroke();ctx.strokeStyle=ink.color;ctx.lineWidth=1.8;ctx.stroke();
-      round(ctx,left,cy-h/2,w,h,h/2,ink.color,'#fffdf4');
-      transportIcon(ctx,ink.mode,left+7,cy-10,20,'#fffdf4');ctx.fillStyle='white';ctx.fillText(ink.label,left+29,cy+6.5);
     }
     labels.forEach(box=>label(ctx,box));ctx.restore();
   }finally{if(blobUrl)URL.revokeObjectURL(blobUrl);}

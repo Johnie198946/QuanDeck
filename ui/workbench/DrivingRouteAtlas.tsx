@@ -130,8 +130,8 @@ export function DrivingRouteAtlas({story,stops,onFocus,onOverview,stopVisual}:{
   const points=story.stages.map(({anchor})=>({x:anchor.x*width,y:anchor.y*height}));
   const reserved=stopVisual&&!image?[...layout.reserved,...points.map(p=>({x:p.x-9,y:p.y-9,width:18,height:18}))]:layout.reserved;
   const centers=labelCenters(story,layout.size,layout.labels,reserved);
-  const hasRoad=story.path.length>1;
-  const route=hasRoad?story.path.map(p=>({x:p.x*width,y:p.y*height})):points;
+  const hasRoad=!!story.sourceRoads && story.path.length>=3;
+  const route=story.path.map(p=>({x:p.x*width,y:p.y*height}));
   const svgPoints=route.map(p=>p.x.toFixed(2)+','+p.y.toFixed(2)).join(' ');
   const selectedStage=selected===undefined?undefined:story.stages[selected];
   function selectStage(index:number) {
@@ -150,8 +150,10 @@ export function DrivingRouteAtlas({story,stops,onFocus,onOverview,stopVisual}:{
             : <AtlasPaper id={id+'-paper'}/>}
           <svg className="qdr-overlay" aria-hidden="true" viewBox={'0 0 '+width+' '+height} preserveAspectRatio="none">
             {points.map((p,i)=><line key={i} className="qdr-leader" x1={p.x} y1={p.y} x2={centers[i].x} y2={centers[i].y}/>)}
-            <polyline className="qdr-route-halo" points={svgPoints}/>
-            <polyline className="qdr-route-trace" data-schematic={!hasRoad || undefined} points={svgPoints}/>
+            {hasRoad && <>
+              <polyline className="qdr-route-halo" points={svgPoints}/>
+              <polyline className="qdr-route-trace" points={svgPoints}/>
+            </>}
             {points.map((p,i)=><circle key={i} className="qdr-route-node" data-stage-index={i} data-role={story.stages[i].role}
               cx={p.x} cy={p.y} r={story.stages[i].role==='via'?3.4:5}/>)}
             {points.map((p,i)=><circle key={i} className="qdr-node-hit" data-stage-index={i}
@@ -178,7 +180,7 @@ export function DrivingRouteAtlas({story,stops,onFocus,onOverview,stopVisual}:{
               <span className="qdr-step-name">{stepText(stage.label)}</span>
             </button>;
           })}
-          <div className="qdr-credit">路线示意{hasRoad && <> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a></>}</div>
+          <div className="qdr-credit">{hasRoad?'道路走向':'停靠顺序'}{hasRoad && <> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a></>}</div>
         </div>
         {!!story.unplacedStops?.length && <div className="qdr-via-stops"><span>已指定途经</span>
           {story.unplacedStops.map(via=>onFocus && stops[via.stopIndex] ?

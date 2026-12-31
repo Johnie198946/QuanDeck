@@ -39,12 +39,15 @@ export function amapList(){
     if(!plan)return;
     const slim=points=>{
       if(!Array.isArray(points)||points.length>30000)return [];
-      const stride=Math.ceil(points.length/490)||1;
-      return points.filter((p,i)=>i%stride===0||i===points.length-1).flatMap(pair=>{
+      const parsed=[];
+      for(const pair of points){
         if(!Array.isArray(pair)||pair.length!==2)return [];
         const [x,y]=pair.map(Number);
-        return x>70&&x<140&&y>0&&y<56?[[x,y]]:[];
-      });
+        if(!(x>70&&x<140&&y>0&&y<56))return [];
+        parsed.push([x,y]);
+      }
+      const stride=Math.ceil(parsed.length/490)||1;
+      return parsed.filter((_,i)=>i%stride===0||i===parsed.length-1);
     };
     if(Array.isArray(plan.segmentlist)){
       return {parts:plan.segmentlist.slice(0,30).map(s=>({mode:s.type==='walk'||s.type==='transfer'?'walking':
@@ -53,9 +56,19 @@ export function amapList(){
     if(Array.isArray(plan.roads)||Array.isArray(plan.steps)){
       // Driving is grouped by road. Bicycles and motorcycles carry an
       // ordered list of instructions and polylines on the plan itself.
-      const steps=Array.isArray(plan.roads)&&plan.roads.length?
-        plan.roads.slice(0,140).flatMap(r=>Array.isArray(r.steps)?r.steps:[]).slice(0,300):(plan.steps||[]).slice(0,300);
-      const points=steps.flatMap(s=>typeof s.polyline==='string'?s.polyline.split(';',2000).map(pair=>pair.split(',')):[]);
+      const roads=Array.isArray(plan.roads)?plan.roads:[];
+      if(roads.length>140||roads.some(r=>!Array.isArray(r?.steps)||!r.steps.length))return;
+      const steps=roads.length?roads.flatMap(r=>r.steps):plan.steps||[];
+      if(!Array.isArray(steps)||steps.length>300)return;
+      const points=[];
+      for(const step of steps){
+        const raw=typeof step?.polyline==='string'?step.polyline.split(';',2001):[];
+        if(raw.length<2||raw.length>2000||points.length+raw.length>30000){points.length=0;break}
+        const part=raw.map(pair=>pair.split(','));
+        const last=points.at(-1);
+        if(last&&(part[0].length!==2||+last[0]!==+part[0][0]||+last[1]!==+part[0][1])){points.length=0;break}
+        points.push(...part.slice(last?1:0));
+      }
       return {drive:slim(points),instructions:steps.map(s=>typeof s.instruction==='string'?s.instruction.slice(0,130):'').filter(Boolean).slice(0,100)};
     }
   }

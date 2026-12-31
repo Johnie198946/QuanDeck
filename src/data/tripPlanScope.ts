@@ -1,6 +1,6 @@
 import {publicAreas} from '../../desktop/app/travel-query.mjs';
 import {stopKind} from '../../desktop/app/travel-timing.mjs';
-import {intentText} from './requestRouting';
+import {intentText,travelRouteOutput} from './requestRouting';
 import {cityOrder} from './tripCityBlocks';
 import {travelDay} from './travelTime';
 import type {TripBrief} from './tripBrief';
@@ -79,7 +79,7 @@ function targetClause(text:string){
   const q=input.split(/(?:然后|之后|后面|稍后|再排整体|再排全程|再排整趟)/u)[0];
   if(full.test(q)||/假如|如果|举例|比如|是否|[?？]/u.test(q))return '';
   const parts=q.split(/[,。;!]/u);
-  const task=parts.find(p=>action.test(p)&&!/(?:保持|不要|不再|不动|不改|不变|不调|接驳|起飞|往返|落地|出发|返程)/.test(p));
+  const task=parts.find(p=>(action.test(p)||travelRouteOutput(p,true))&&!/(?:保持|不要|不再|不动|不改|不变|不调|接驳|起飞|往返|落地|出发|返程)/.test(p));
   if(!task)return '';
   const dates=parts.find(p=>p!==task&&(range.test(p)||leading.test(p)||calendar.test(p))&&
     !/(?:保留|固定|不动|不变|锁定|已订|已定|往返|出发|返程|航班|落地|到达|原定|改|换|调|排|旅馆|酒店|门票|餐|游玩|休息)/.test(p));

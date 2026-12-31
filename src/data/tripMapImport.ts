@@ -2,7 +2,7 @@ import {amapPoint,mapLink,mapLineStyle,type LineStyle,type MapMode,type MapStop}
 import type {GoogleNoteLeg,GoogleNotePoint,GoogleNoteRoute,RailwayTrack} from './noteMap';
 import type {Studio} from './travelStudio';
 import type {PlaceDetails} from './tripPlaceCapture';
-import {railSource,type TripPin,type PublicPath} from './maps/publicTrip';
+import {railSource,routeShape,type TripPin,type PublicPath} from './maps/publicTrip';
 
 type MapSource={url:string;provider:'google'|'amap';checkedAt:string;notice?:string;returned?:boolean};
 export type MapStation={name:string;time?:string;platform?:string;lat?:number;lon?:number;rail?:boolean};
@@ -137,9 +137,7 @@ export function amapLayers(route:GoogleNoteRoute){
       l.style?.vehicle==='motorcycle'?'motorcycling':l.mode;
     const style=mapLineStyle(mode,{...l.style,icon:l.style?.icon?.startsWith('https://ssr-next.amap.com/')?l.style.icon:undefined});
     const line=l.coordinates;
-    const near=(p:[number,number],q:TripPin)=>Math.hypot(p[0]-q.lon,p[1]-q.lat)<.015;
-    const track=line&&line.length>=3&&line.length<=501&&line.every(p=>Array.isArray(p)&&p.length===2&&valid(...p))&&
-      near(line[0],a)&&near(line.at(-1)!,b);
+    const track=line&&line.length<=501&&routeShape(line,[a.lon,a.lat],[b.lon,b.lat]);
     if(track)paths.push({leg,mode,style,localOnly:true,schematic:false,points:line});
   }
   return {pins,missing,paths};

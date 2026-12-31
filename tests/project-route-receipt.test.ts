@@ -56,7 +56,7 @@ async function run(){
   await undoChatItinerary(p,first.id,first.attempt);
   await accept(p,first);
   assert.equal((await read(p)).projectTripPlan,undefined);
-  for(const requestText of ['给我两日游路线建议，先不要保存','帮我输出技术路线图','翻译“输出海湾两天旅行路线图”','只查下一班车','仅本机：输出海湾旅行路线图']){
+  for(const requestText of ['给我两日游路线建议，先不要保存','帮我输出技术路线图','翻译“输出海湾两天旅行路线图”','只查下一班车','请输出第3天的旅行路线图','请规划第3到4天的路线图','仅本机：输出海湾旅行路线图']){
     const row=request({question:requestText});
     await beginChatTurn(p,row);
     assert.equal((await last(p)).itineraryRequest,undefined);

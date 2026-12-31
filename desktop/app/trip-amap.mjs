@@ -22,11 +22,25 @@ function stop(row){
 }
 function path(row){
   const parts=typeof row.polyline==='string'&&row.polyline?[row]:list(row.steps);
-  const coords=parts.slice(0,300).flatMap(step=>typeof step?.polyline==='string'?step.polyline.split(';',2500):[]);
+  if(!parts.length||parts.length>300)return [];
+  // A missing step or two unrelated ends must not become a new road.
+  // Check every vertex before the display-size reduction.
+  const coords=[];
+  for(const step of parts){
+    if(typeof step?.polyline!=='string')return [];
+    const vertices=step.polyline.split(';',2501);
+    if(vertices.length<2||vertices.length>2500||coords.length+vertices.length>30000)return [];
+    for(const [index,raw] of vertices.entries()){
+      const p=amapPoint(raw);
+      if(!p)return [];
+      const last=coords.at(-1);
+      const same=last&&last[0]===p.lon&&last[1]===p.lat;
+      if(!index&&last&&!same)return [];
+      if(!same)coords.push([p.lon,p.lat]);
+    }
+  }
   const stride=Math.ceil(coords.length/500)||1;
-  return coords.filter((_,i)=>i%stride===0||i===coords.length-1).flatMap(raw=>{
-    const p=amapPoint(raw);return p?[[p.lon,p.lat]]:[];
-  });
+  return coords.filter((_,i)=>i%stride===0||i===coords.length-1);
 }
 function step(row,mode,service,from,to,stops=[]){
   const style=mapLineStyle(mode,{vehicle:[text(row.type),service].join(' '),color:row.buslinecolor||row.line_color||row.linecolor||row.color});

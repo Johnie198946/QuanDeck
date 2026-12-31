@@ -19,7 +19,14 @@
 .qdr-overlay {fill:none; stroke-linejoin:round; stroke-linecap:round;}
 .qdr-route-halo {stroke:var(--qd-violet-wash); stroke-width:6.2;}
 .qdr-route-trace {stroke:var(--qdr-route); stroke-width:3.2;}
-.qdr-route-trace[data-schematic] {stroke-dasharray:5 4;}
+.qdr-card .qdr-order {padding:12px 14px; font-size:13px;}
+.qdr-order>div {display:flex; justify-content:space-between; align-items:center; gap:8px;}
+.qdr-card .qdr-order ol {display:grid; gap:6px; list-style:none; margin:9px 0 0; padding:0;}
+.qdr-card .qdr-order li {display:flex; gap:8px; align-items:baseline; margin:0; padding:0; overflow-wrap:anywhere;}
+.qdr-order li>span {min-width:3em; flex:none; color:var(--qs-muted); font-size:12px;}
+.qdr-order button {border:0; padding:0; background:none; text-align:left; color:inherit; font:inherit; cursor:pointer;}
+.qdr-order>div button {color:var(--qd-blue); font-size:12px;}
+.qdr-order button:hover {text-decoration:underline; text-underline-offset:3px;}
 .qdr-leader {stroke:#40483f; stroke-width:1; opacity:.85;}
 .qdr-node-hit {pointer-events:all; fill:transparent; cursor:pointer;}
 .qdr-route-node {stroke:#fff; stroke-width:1.8; fill:var(--qdr-route);}

@@ -11,6 +11,7 @@ import {travelDay} from '../travelTime';
 import type {Studio,StudioPlace} from '../travelStudio';
 import type {TripDay,TripItem,TripPlan} from '../tripPlan';
 import {areaPoint} from './areaReference';
+import {scheduledTransit} from './atlasKansaiTransit';
 import {sameMapPlace} from './replyMapLayers';
 import type {dailyJourney} from './studioRoute';
 
@@ -75,12 +76,14 @@ function hubs(sequence:Sequence,places:StudioPlace[],index:number,offset:number)
       !(visit&&(ride(modes[i-1])||ride(modes[i]))))continue;
     const label=area||point.label;
     const previous=result.at(-1);
-    const weight=(flight?8:change?4:visit?2:0)+(Number.isFinite(point.lat)&&Number.isFinite(point.lon)?16:0);
+    const known=Number.isFinite(point.lat)&&Number.isFinite(point.lon);
+    const airport=flight&&!!airportCode(point.label)&&!point.placeId&&!point.personalPin&&!point.address;
+    const weight=(flight?8:change?4:visit?2:0)+(known||airport?16:0);
     if(previous&&previous.label===label&&(area||sameMapPlace(point,stops[previous.stop-offset]))){
       if(weight>rank){previous.stop=offset+i;rank=weight}
       continue;
     }
-    result.push({stop:offset+i,day:index,label});
+    result.push({stop:offset+i,day:index,label,...area&&{hub:true as const}});
     rank=weight;
   }
   return result;
@@ -95,6 +98,14 @@ function dayParts(items:TripItem[],sequence:Sequence,index:number,options:RouteO
     const leg:GoogleNoteLeg=l.suggested&&options.driving?{...l,mode:'driving'}:{...l};
     if(!leg.crossing&&leg.mode==='transit'&&!leg.suggested&&!leg.departure&&date&&options.zone&&item?.visitTime){
       try{leg.departure=instant(item.visitTime.start,date,options.zone).replace('.000Z','Z')}catch{/* Keep an undated line. */}
+    }
+    const run=scheduledTransit(leg,stops[leg.from],stops[leg.to]);
+    if(run){
+      const openSource='https://www.openstreetmap.org/relation/'+run.relation;
+      for(const [index,[lon,lat]] of [[leg.from,run.board],[leg.to,run.alight]] as const){
+        const point=stops[index];
+        if(point.lat==null&&point.lon==null)stops[index]={...point,lon,lat,openSource};
+      }
     }
     return leg;
   });

@@ -127,7 +127,7 @@ function Viewport({view,defer,orderedDay,route,selected=0,onSelect,publicDirecti
         selected={selected} onSelect={onSelect} journeys={saved?.journeys}
         notice={local?'仅本机 · 已保存的地点和路线':saved?'离线地图':'当前离线，可以查看已保存的地点和路线顺序。'}/>
       : visible && documentVisible && publicOnly ? <Suspense fallback={<MapOpening/>}>
-          <PublicTripMap key={request} request={request} selected={selected} onSelect={onSelect} cameraMode={cameraMode} cameraRevision={cameraRevision}/>
+          <PublicTripMap key={request} request={request} orderedDay={orderedDay} selected={selected} onSelect={onSelect} cameraMode={cameraMode} cameraRevision={cameraRevision}/>
         </Suspense>
       : visible && documentVisible && view && retentionKey ? <NoteMapSurface orderedDay={orderedDay} saved={saved} view={view} snapshotOwner={snapshotOwner} key={retentionKey} retentionKey={retentionKey} cameraMode={cameraMode} cameraRevision={cameraRevision} request={request} selected={selected} onSelect={onSelect} publicDirections={publicDirections}/>
       : visible && documentVisible ? <MapContents orderedDay={orderedDay} saved={saved} snapshotOwner={snapshotOwner} cameraMode={cameraMode} cameraRevision={cameraRevision} request={request} selected={selected} onSelect={onSelect} publicDirections={publicDirections}/>
@@ -407,7 +407,7 @@ function MapContents({orderedDay,saved,snapshotOwner,request,selected,onSelect,p
     if(!publicDirections&&!initial&&!journeyData?.some(j=>j?.routes?.length)&&(original.itinerary||routeStops(original).some(usableTripPoint))&&
       !(original.itinerary&&(state.fallback==='authorization'||state.access==='unavailable')))
       return <Suspense fallback={<MapOpening/>}>
-        <PublicTripMap key={request} request={request} selected={selected} onSelect={onSelect} cameraMode={cameraMode} cameraRevision={cameraRevision}/>
+        <PublicTripMap key={request} request={request} orderedDay={orderedDay} selected={selected} onSelect={onSelect} cameraMode={cameraMode} cameraRevision={cameraRevision}/>
       </Suspense>;
     const route=withSavedPins(original,initial);
     return <RouteOutline orderedDay={orderedDay} centerSelected={cameraMode==='stop'} route={route} journeys={journeyData} guides={guides} selected={selected} onSelect={onSelect}

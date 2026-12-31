@@ -57,7 +57,8 @@ export function outcomePictureSources(library:KnowledgeLibrary,snapshot:Snapshot
     for (const url of [point.photoUrl,...point.receiptPhotos??[]]) remote(context,{url,name:point.label});
   }
   function diagram(context:string,artwork?:AtlasArtwork) {
-    const file=artwork?.diagram?.file;
+    if(artwork?.diagram?.geometry!=='network-v1')return;
+    const file=artwork.diagram.file;
     if (file?.type==='image/png' && artwork?.version===1 && artwork.noteId===owner?.id)
       local(context,'行程路线图',{storage:KNOWLEDGE_FILES,noteId:artwork.noteId,file});
   }

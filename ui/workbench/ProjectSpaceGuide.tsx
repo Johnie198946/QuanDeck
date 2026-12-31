@@ -201,7 +201,7 @@ function Guide({onOpenNote,requestedEdition,canOrganize,onPlan,onShowPanel,templ
       <div className="qsg-pages">{chapters.map((chapter,index)=>{
         const day=itinerary.get(chapter.id);
         return <ProjectGuideChapter key={chapter.id} headingId={id+'-chapter-'+index} index={index}
-        itinerary={day && {items:day.day.items,onFlight:onFlight && ((item,seed)=>onFlight(day.day.id,item,seed)),showMap:!splitDayId,onConfirmRoute:onConfirmRoute && ((item,route)=>onConfirmRoute(day.day.id,item,route)),onLocate:onLocate && ((point,scope)=>onLocate(day.day.id,point,scope)),onOverview:onLocate && (scope=>onLocate(day.day.id,undefined,scope)),onEdit:onEditDay && (()=>onEditDay(day.day.id))}}
+        itinerary={day && {items:day.day.items,localOnly:livePlan?.mapLocalOnly,onFlight:onFlight && ((item,seed)=>onFlight(day.day.id,item,seed)),showMap:!splitDayId,onConfirmRoute:onConfirmRoute && ((item,route)=>onConfirmRoute(day.day.id,item,route)),onLocate:onLocate && ((point,scope)=>onLocate(day.day.id,point,scope)),onOverview:onLocate && (scope=>onLocate(day.day.id,undefined,scope)),onEdit:onEditDay && (()=>onEditDay(day.day.id))}}
         template={editionTemplate} snapshot={snapshot} chapter={chapter} library={library} note={note} versionId={version?.id} materialById={materials} onOpenWorkflow={onOpenWorkflow} onOpenMaterial={onOpenMaterial}/>;
       })}</div>
     </div>:<div className="qsg-empty"><Icon name="bookmark" size={23}/><div>

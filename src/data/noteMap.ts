@@ -2,7 +2,7 @@ import type {TravelMode, TravelPhoto} from './travelRoute';
 
 export interface GoogleNotePoint {
   label: string;
-  /** Planning label for grouping visits only. Never a geocoding or routing target. */
+  /** Groups visits and disambiguates exact local references. Never a geocoding or routing target. */
   locality?:string;
   /** Other exact names of this recommendation. Do not pick a fuzzy first hit. */
   matchNames?:string[];
@@ -62,6 +62,8 @@ export interface GoogleNoteLeg {
 export interface ItineraryNode {
   /** An occurrence in the physical stop list, not a new location. */
   stop:number;
+  /** A regional marker may represent several days without replacing a physical stop. */
+  hub?:true;
   day:number;
   label:string;
 }
@@ -105,7 +107,7 @@ export function routeLegs(route: GoogleNoteRoute): GoogleNoteLeg[] {
   return routeStops(route).slice(1).map((_, index) => ({from: index, to: index + 1, mode: route.mode}));
 }
 
-export function mapNodes(route:GoogleNoteRoute){
+export function mapNodes(route:GoogleNoteRoute):ItineraryNode[]{
   return route.itinerary?.nodes??routeStops(route).map(({label},stop)=>({stop,day:0,label}));
 }
 export const nodeLabel=(route:GoogleNoteRoute,node:ItineraryNode)=>

@@ -65,6 +65,8 @@ export function printTrip(route?:GoogleNoteRoute,jump?:Jump){
   const directory=venues.map((src,i)=>'　<a href="'+src+'" rel="noreferrer">店铺地址'+(venues.length>1?i+1:'')+'</a>').join('')+
     (route.stops?.some(p=>associationRecord(p.openSource))?'　<a href="https://www.japan47go.travel/" rel="noreferrer">JAPAN 47 GO</a>':'')+
     (route.stops?.some(p=>lodgingRecord(p.openSource))?'　<a href="https://travel.rakuten.co.jp/" rel="noreferrer">楽天トラベル</a>':'');
+  const references=route.stops?.some(p=>p.openSource?.includes('.wikipedia.org/wiki/'))?
+    '<a href="https://www.wikipedia.org/" rel="noreferrer">Wikipedia</a> · ':'';
   const airportCredit=flightPins(route).size?'<a href="'+airportSource+'" rel="noreferrer">OurAirports</a> · ':'';
   const attribution=railway?`　<a href="${railSource}" rel="noreferrer">${railCredit}</a> · <a href="${railLicence}" rel="noreferrer">CC BY 4.0</a>`:'';
   const scale=Math.min((width-108)/Math.max(.001,dx),(height-60)/Math.max(.001,dy));
@@ -116,6 +118,6 @@ export function printTrip(route?:GoogleNoteRoute,jump?:Jump){
       <g fill="#49655c"><text x="529" y="22" font-size="12" text-anchor="middle">N</text><path d="M529 26l5 14-5-3-5 3Z"/></g>
       ${path}${pointers}${dots}
     </svg>
-    <small>${paths.some(p=>!p.schematic&&!p.railway)?'实线为已核实的路线 · ':paths.some(p=>p.railway)?'实线为铁路走向 · ':''}${paths.some(p=>p.mode==='flight')?'虚线为航班示意':'地点位置'} · ${jump?'点编号查看安排':'按停靠顺序编号'}${note}　${airportCredit}<a href="https://www.openstreetmap.org/copyright" rel="noreferrer">© OpenStreetMap</a> / <a href="https://www.wikidata.org/" rel="noreferrer">Wikidata</a>${attribution}${directory}</small>
+    <small>${paths.some(p=>!p.schematic&&!p.railway)?'实线为已核实的路线 · ':paths.some(p=>p.railway)?'实线为铁路走向 · ':''}${paths.some(p=>p.mode==='flight')?'虚线为航班示意':'地点位置'} · ${jump?'点编号查看安排':'按停靠顺序编号'}${note}　${references}${airportCredit}<a href="https://www.openstreetmap.org/copyright" rel="noreferrer">© OpenStreetMap</a> / <a href="https://www.wikidata.org/" rel="noreferrer">Wikidata</a>${attribution}${directory}</small>
   </div>`;
 }

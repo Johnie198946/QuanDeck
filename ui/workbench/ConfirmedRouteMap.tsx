@@ -2,7 +2,7 @@ import {placeIcon} from '../../src/data/maps/placeSymbol';
 import {useLayoutEffect, useRef, useState} from 'react';
 import {Icon} from '../../src/components/ui/Icon';
 import {atlasDisplayMode, type AtlasLeg, type AtlasMode, type AtlasRouteInput, type AtlasStop} from '../../src/data/maps/confirmedRoute';
-import type {AtlasArtwork} from '../../src/data/maps/routeAtlasArtwork';
+import {usableAtlasTrack,type AtlasArtwork} from '../../src/data/maps/routeAtlasTypes';
 import {AtlasModeIcon, modeLabels} from './routeAtlasModes';
 
 export function legChoices(leg:AtlasLeg) {
@@ -72,10 +72,10 @@ export function ConfirmedRouteMap({route,artwork,src,unavailable,selection,previ
     const available=choices.map((choice,index)=>({choice,index})).filter(({index})=>index===selected);
     return available.flatMap(({choice,index})=>{
       const trace=artwork.geography?.tracks.find(t=>t.leg===legIndex&&t.option===index);
-      if(!trace?.points.length)return [];
+      if(!usableAtlasTrack(trace,choice.mode==='flight'))return [];
       const span=Math.hypot(b.x-a.x,b.y-a.y);
       if(trace.source==='schematic'){
-        const lift=choice.mode==='flight'?Math.min(span*.29,height*.26):0;
+        const lift=Math.min(span*.29,height*.26);
         return [{leg,legIndex,index,choice,span,source:trace.source as string,...connection(a,b,(b.x<a.x?1:-1)*lift,width,height)}];
       }
       const middle=trace.points[Math.floor(trace.points.length/2)];

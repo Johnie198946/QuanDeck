@@ -1,4 +1,5 @@
 import type { OutputAttachment } from '../types';
+import {routeShape} from './networkGeometry';
 
 export interface AtlasNode {
   located?: boolean;
@@ -23,6 +24,7 @@ export interface AtlasArtwork {
   height: number;
   nodes: AtlasNode[];
   diagram?: {
+    geometry?: 'network-v1';
     file: OutputAttachment;
     width: number;
     height: number;
@@ -45,6 +47,16 @@ export interface AtlasGeography {
   landscapeCoverage?:number;
   recipe?: {style:string;parameters:Record<string,unknown>;prompt:string};
   credit?: string;
+}
+
+type AtlasTrack=AtlasGeography['tracks'][number];
+
+// Saved art uses normalized paper coordinates. Legacy non-flight diagrams may
+// contain straight connectors even when their source data had no geometry.
+export function usableAtlasTrack(track:AtlasTrack|undefined,flight:boolean):track is AtlasTrack {
+  if(!track)return false;
+  if(track.source==='schematic')return flight && track.points?.length===2 && track.points.every(p=>p?.length===2 && p.every(Number.isFinite));
+  return !flight && ['osrm','osm-transit','mlit'].includes(track.source) && routeShape(track.points);
 }
 
 export function atlasFileIds(artwork: AtlasArtwork): string[] {

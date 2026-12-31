@@ -24,7 +24,7 @@ const roads=['海湾路','林荫大道'];
 const paths=roads.map((road,i)=>({
   distance:String(9000+i*2000),strategy:i?'大路优先':'躲避拥堵',cost:{duration:String(950+i*60),tolls:String(8-i*8)},
   steps:[{instruction:'沿'+road+'直行',road_name:road,polyline:'116.39,39.87;116.4,'+(i?'39.87':'39.898')},
-    {instruction:'右转进入机场路',road_name:'机场路',polyline:'116.402,39.9;116.42,39.92'}]
+    {instruction:'右转进入机场路',road_name:'机场路',polyline:'116.4,'+(i?'39.87':'39.898')+';116.402,39.9;116.42,39.92'}]
 }));
 const start={location:'116.39,39.873',name:'湾前站'},end={location:'116.419,39.919',name:'机场站'};
 const transits=[0,1].map(i=>({distance:'8100',cost:{duration:String(1800+i*180)},segments:[

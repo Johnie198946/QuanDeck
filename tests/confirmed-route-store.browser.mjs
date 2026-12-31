@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
-try {
-  const page=await browser.newPage();
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+await withIsolatedPage({viewport:{width:1440,height:860},locale:'zh-CN'},async page=>{
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173');
   const report=await page.evaluate(async()=>{
     const {collectTripBatch,readTripPlan,saveTripPlan}=await import('/ui/workbench/tripPlanStore.ts');
@@ -90,4 +88,4 @@ try {
   assert.deepEqual(afterRepair.services,report.confirmedServices);
   assert.ok(afterRepair.fileSizes.every(size=>size>1000));
   console.log('Imported/confirmed/reconfirmed/edited/reloaded, rejected stale & invalid saves, restored missing PNG from the outcome note. PNG bytes:',report.size);
-} finally {await browser.close();}
+});

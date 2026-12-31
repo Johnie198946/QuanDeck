@@ -6,6 +6,7 @@ import {officialAtlasService} from '../../src/data/maps/officialAtlasService';
 import {drivingRouteStory} from '../../src/data/maps/drivingRouteStory';
 import {RouteNavigation} from './RouteNavigation';
 import {DrivingRouteCard} from './DrivingRouteCard';
+import {usableAtlasTrack} from '../../src/data/maps/routeAtlasTypes';
 import {loadItineraryDiagram,loadRouteAtlasPreview, type AtlasArtwork} from '../../src/data/maps/routeAtlasArtwork';
 import type {GoogleNotePoint,GoogleNoteRoute} from '../../src/data/noteMap';
 import {travelMapsUrl} from '../../src/data/travelRoute';
@@ -117,7 +118,7 @@ function ConfirmedRouteContent({route,artwork,onFocus,onOverview,onRestore}:Prop
     const urls:string[]=[];
     const art=latest.current;
     setUnavailable(false);setSrc(undefined);setDiagramSrc(undefined);
-    Promise.all([loadRouteAtlasPreview(art),art.diagram?loadItineraryDiagram(art):undefined]).then(([base,diagram])=>{
+    Promise.all([loadRouteAtlasPreview(art),art.diagram?.geometry==='network-v1'?loadItineraryDiagram(art):undefined]).then(([base,diagram])=>{
       if(!active)return;
       urls.push(URL.createObjectURL(base.blob));setSrc(urls[0]);setLandscapeSeed(base.seed);
       if(diagram){urls.push(URL.createObjectURL(diagram));setDiagramSrc(urls[1]);}
@@ -137,6 +138,8 @@ function ConfirmedRouteContent({route,artwork,onFocus,onOverview,onRestore}:Prop
   const nodes=new Map(artwork.nodes.map(node=>[node.stopId,node]));
   const stops=new Map(route.stops.map((stop,i)=>[stop.id,{stop,index:i}]));
   const active=route.legs.map((leg,i)=>legChoices(leg)[preview[i]??0]);
+  const missingTrack=active.some((leg,i)=>leg.mode!=='flight' &&
+    !usableAtlasTrack(artwork.geography?.tracks.find(t=>t.leg===i&&t.option===(preview[i]??0)),false));
   const modes=Array.from(new Set(active.map(leg=>leg.mode)));
   const single=modes.length===1?modes[0]:undefined;
   const flight=single==='flight';
@@ -218,7 +221,10 @@ function ConfirmedRouteContent({route,artwork,onFocus,onOverview,onRestore}:Prop
           </li>;
         })}
       </ol>
-    {artwork.geography?.tracks.some(t=>t.source==='schematic')&&<p className="qca-art-status">{flight?'虚线表示经停顺序，实际航迹以当次航班为准。':'虚线表示站点间的示意连接。实际走向可在右侧 Google 地图核对。'}</p>}
+    {missingTrack && <p className="qca-art-status">未核实轨迹的区间已留空，可打开地图核对。</p>}
+    {modes.includes('flight') && <p className="qca-art-status">航线仅示意起降顺序，实际航迹以当次航班为准。</p>}
+    {artwork.geography && artwork.diagram && artwork.diagram.geometry!=='network-v1' && onRestore &&
+      <button type="button" className="qca-art-status" disabled={restoring} onClick={restore}>按实际轨迹更新行程图</button>}
     {artwork.geography&&<p className="qca-art-status">{landscapeSeed?'随包水彩地景':artwork.geography.illustration==='generated'?(artwork.geography.model==='disabled'?'已保存的 AI 地景插画':'AI 地景插画'):artwork.geography.model==='enabled'?'地形绘图':'地形绘图 · AI 插画未启用'}{artwork.geography.terrainScenes?' · '+artwork.geography.terrainScenes+' 处地形特写':''}</p>}
     {artwork.nodes.some(n=>n.located===false)&&<p className="qca-art-status">有 {artwork.nodes.filter(n=>n.located===false).length} 处地点待定位。</p>}
     {artwork.geography?.terrain==='unavailable'&&<p className="qca-art-status">详细地形暂未加载。</p>}

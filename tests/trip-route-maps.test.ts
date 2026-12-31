@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {mapNodes,nodeLabel,routeLegs,routeStops,type GoogleNotePoint,type GoogleNoteRoute} from '../src/data/noteMap';
 import {dailyJourney,dayMapRoute,tripMapOverview} from '../src/data/maps/studioRoute';
 import {flightPins,airportCode} from '../src/data/maps/airportReference';
+import {itineraryPoint} from '../src/data/maps/itineraryReference';
+import {isAreaPoint} from '../src/data/maps/areaReference';
 import {routeOptions} from '../src/data/maps/itineraryMap';
 import {cachedRail,resolveRail,stationPairs} from '../src/data/maps/itineraryRail';
 import {itineraryJourney} from '../src/data/maps/routeEvidence';
@@ -39,6 +41,65 @@ const names=(map:GoogleNoteRoute)=>mapNodes(map).map(node=>nodeLabel(map,node));
 assert.deepEqual(names(full),['D1 · 东京','D1 · 大阪','D1 · 京都','D2 · 京都','D3 · 京都','D3 · 金泽','D3 · 富山','D3 · 高山',
   'D4 · 高山','D4 · 白川乡','D4 · 高山','D5 · 高山','D5 · 名古屋','D5 · 大阪','D5 · 东京']);
 assert.equal(JSON.stringify(plan),original);
+const temple={label:'清水寺',locality:'京都'};
+const exact=itineraryPoint(temple);
+assert.deepEqual([exact.lon,exact.lat,exact.openSource],[135.7850028,34.9948306,'https://www.wikidata.org/wiki/Q221716']);
+assert.equal(itineraryPoint({label:'兼六園',locality:'日本·石川·金泽'}).lon,136.6625);
+for(const override of [{locality:undefined},{locality:'大阪'},{locality:'日本'},{label:'清水寺北门'},{address:'京都市内'},
+  {lat:34},{lon:135},{personalPin:true as const},{kind:'酒店'},{placeId:'independent'},{openSource:'https://www.openstreetmap.org/node/9'}]){
+  const point={...temple,...override};
+  assert.equal(itineraryPoint(point),point);
+}
+const parks=planFromResult(result([[visit('清水寺','京都'),visit('三年坂','京都')],[visit('清水寺','京都'),visit('清水寺','大阪')]]));
+const pre=JSON.stringify(parks);
+const located=dayMapRoute(parks.days[0].items)!;
+assert.equal(publicTripLayers(located).pins.length,2);
+assert.equal(publicTripLayers(located).requests.length,1);
+assert.equal(publicTripLayers(located).requests[0].mode,'walking');
+const repeated=planFromResult(result([[visit('清水寺','京都')],[visit('三年坂','京都')],[visit('金阁寺','京都')]]));
+const multi=tripMapOverview(repeated.days)!;
+const combined=publicTripLayers(multi);
+assert.deepEqual(combined.pins.map(p=>[p.label,p.visits]),[['D1–D3 · 京都',[0,1,2]]]);
+assert.equal(new Set(routeStops(multi).map(p=>p.lon)).size,3);
+assert.equal(combined.paths.length,0);
+assert.equal(combined.requests.length,0);
+assert.equal(publicTripLayers({...multi,stops:routeStops(multi).map((p,i)=>i===1?{...p,lon:140}:p)}).pins.length,2);
+assert.equal(publicTripLayers(located).paths.length,0);
+assert.equal(publicTripLayers(dayMapRoute(parks.days[0].items,0,{localOnly:true})!).requests.length,0);
+assert.equal(JSON.stringify(parks),pre);
+assert.equal(dailyJourney(parks.days[1].items).stops.length,2);
+assert.deepEqual(publicTripLayers(dayMapRoute(parks.days[1].items)!).missing,[1]);
+const shuttle=planFromResult(result([[line('bus','高山駅','白川乡巴士总站','高山','白川乡')],[line('bus','高山駅','白川乡','高山','白川乡')]]));
+const terminal=dayMapRoute(shuttle.days[0].items)!;
+const regionOnly=dayMapRoute(shuttle.days[1].items)!;
+assert.deepEqual(publicTripLayers(terminal).requests[0].to,[136.9068806,36.2620583]);
+assert.equal(isAreaPoint(routeStops(terminal)[1]),false);
+assert.equal(isAreaPoint(routeStops(regionOnly)[1]),true);
+assert.equal(publicTripLayers(regionOnly).requests.length,0);
+assert.equal(itineraryPoint({label:'雨晴海岸',locality:'高冈'}).lon,137.018722);
+assert.equal(itineraryPoint({label:'雨晴海岸站',locality:'高冈'}).lon,undefined);
+const named=(mode:'train'|'bus',title:string,from:string,to:string)=>{
+  const row=line(mode,from,to);
+  row[3]=title;
+  const items=planFromResult(result([[row]])).days[0].items;
+  return dayMapRoute(items,0,{localOnly:true})!;
+};
+const outbound=named('train','JR 特急 HARUKA','関西空港駅','京都駅');
+const inbound=named('train','はるか','京都站','关西机场站');
+assert.deepEqual(publicTripLayers(outbound).paths.map(p=>[p.relation,p.points.length]),[[18635200,185]]);
+assert.deepEqual(publicTripLayers(inbound).paths.map(p=>[p.relation,p.points.length]),[[6665863,182]]);
+assert.equal(stationPairs({...outbound,itinerary:{view:'day'}}).length,0);
+assert.equal(publicTripLayers(outbound).requests.length,0);
+assert.equal(publicTripLayers(named('bus','EX100','京都駅前','祇園バス停')).paths[0].relation,3646364);
+assert.equal(publicTripLayers(named('bus','EX100','祇园巴士站','京都站前')).paths[0].relation,20667291);
+for(const invalid of [named('train','不坐 HARUKA','関西空港駅','京都駅'),named('train','JR','関西空港駅','京都駅'),
+  named('train','Haruka','关西国际机场','京都駅'),named('bus','EX100','京都站前','祇园'),
+  named('bus','EX1000','京都站前','祇园巴士站'),named('bus','Haruka','関西空港駅','京都駅'),
+  {...outbound,stops:routeStops(outbound).map(s=>({...s,personalPin:true as const}))},
+  {...outbound,stops:routeStops(outbound).map(s=>({...s,placeId:'private'}))},
+  {...outbound,stops:routeStops(outbound).map(s=>({...s,lat:30}))},
+  {...outbound,legs:[{...routeLegs(outbound)[0],label:'其他线路'}]}])
+  assert.equal(publicTripLayers(invalid).paths.length,0);
 const openGate:GoogleNotePoint={label:'香港国际机场'};
 const flightAndDrive:GoogleNoteRoute={from:openGate,mode:'transit',showSequence:true,itinerary:{view:'day'},
   stops:[openGate,{label:'关西国际机场 (KIX)'},{label:'东口',lon:135.35,lat:34.51,openSource:'https://www.openstreetmap.org/node/123'}],

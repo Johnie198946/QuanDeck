@@ -3,6 +3,7 @@ import {atlasPlaces} from './atlasPlaces';
 import {kansaiTransitReference} from './atlasKansaiTransit';
 import type {AtlasRouteInput} from './confirmedRoute';
 import type {LonLat} from './atlasProjection';
+import {routeShape} from './networkGeometry';
 import type {AtlasGeography} from './routeAtlasTypes';
 export interface ArtGrounding {
   points:(LonLat|undefined)[];
@@ -34,7 +35,7 @@ export async function browserTrack(from:LonLat,to:LonLat,mode:string,service?:st
   for(const host of hosts){
     try{const result=await openData(host+[from,to].map(c=>c.join(',')).join(';')+'?overview=full&geometries=geojson');
       const path=result.routes?.[0]?.geometry?.coordinates;
-      if(result.code==='Ok'&&Array.isArray(path)&&path.length>1&&path.every((v:unknown)=>Array.isArray(v)&&v.length===2&&v.every(Number.isFinite)))return path;
+      if(result.code==='Ok'&&routeShape(path,from,to))return path;
     }catch{/* Next service uses the same OSM transport profile. */}
   }
   return [];
@@ -86,22 +87,23 @@ export async function independentGrounding(route:AtlasRouteInput):Promise<ArtGro
     const from=(service.mode==='walking'&&primary(index-1)?.alight)||locations[index].coordinate;
     const to=(service.mode==='walking'&&primary(index+1)?.board)||locations[index+1].coordinate;
     if(!from||!to)return;
+    if(service.mode==='flight')return {leg:index,option,points:[from,to],source:'schematic' as const};
     const transit=['rail','bus','transit','ferry'].includes(service.mode);
     const rides=[...new Set(service.google?.steps.filter(step=>step.service&&step.mode!=='walking').map(step=>step.service!.normalize('NFKC').trim()))];
     // A transfer itinerary has no single line serving both ends. Some public summaries
     // combine two bus numbers in one text field without identifying the transfer stop.
     if(transit&&(rides.length>1||service.mode==='bus'&&new Set(rides[0]?.match(/\d+/g)).size>1))
-      return {leg:index,option,points:[from,to],source:'schematic' as const};
+      return {leg:index,option,points:[] as LonLat[],source:'schematic' as const};
     const serviceName=transit&&rides.length===1?rides[0]:service.label;
     if(service.mode==='rail'){
       const {kyotoRailAlignment}=await import('../../../desktop/app/kyoto-rail-reference.mjs');
       const rail=kyotoRailAlignment(from,to,serviceName);
-      if(rail.length>1)return {leg:index,option,points:rail,source:'mlit' as const};
+      if(routeShape(rail,from,to))return {leg:index,option,points:rail,source:'mlit' as const};
     }
     const mode=service.mode==='taxi'?'driving':service.mode;
     const points=await (host?.atlasArtTrack?host.atlasArtTrack({from,to,mode,service:serviceName}):browserTrack(from,to,mode,serviceName)).catch(()=>[]);
-    if(points&&points.length>=2)return {leg:index,option,points,source:transit?'osm-transit' as const:'osrm' as const};
-    return {leg:index,option,points:[from,to],source:'schematic' as const};
+    if(routeShape(points,from,to))return {leg:index,option,points,source:transit?'osm-transit' as const:'osrm' as const};
+    return {leg:index,option,points:[] as LonLat[],source:'schematic' as const};
   })))).filter((entry):entry is NonNullable<typeof entry>=>!!entry);
   const points=locations.map((p,i)=>route.stops[i].kind==='district'
     ? primary(i-1)?.alight??primary(i)?.board??p.coordinate : p.coordinate);

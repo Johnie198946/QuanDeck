@@ -1,6 +1,7 @@
 import {railStationQuery} from '../../../desktop/app/rail-stop-name.mjs';
 import {travelHub} from '../../../desktop/app/travel-route-policy.mjs';
 import {destinationArea} from '../../../desktop/app/travel-query.mjs';
+import {scheduledTransit} from './atlasKansaiTransit';
 import type {MapBridge} from '../../integration/mapBridge';
 import {routeLegs,routeStops,type GoogleNotePoint,type GoogleNoteRoute,type RailwayTrack} from '../noteMap';
 import {railSource,routeShape,usableOpenPoint,railSections,validSections} from './publicTrip';
@@ -22,7 +23,7 @@ export function stationPairs(route:GoogleNoteRoute):Pair[]{
   return routeLegs(route).flatMap((l,index)=>{
     const a=stops[l.from],b=stops[l.to];
     if(l.googleOnly||l.crossing||l.mode!=='transit'||l.transitMode!=='RAIL'||l.railway||railSections.has(l)||
-      !eligible(a)||!eligible(b)||!route.itinerary?.japanRail&&(!japanese(a.label)||!japanese(b.label)))return [];
+      !eligible(a)||!eligible(b)||scheduledTransit(l,a,b)||!route.itinerary?.japanRail&&(!japanese(a.label)||!japanese(b.label)))return [];
     const hint=l.label||'';
     const service=/新[幹干][線线]|shinkansen/iu.test(hint)?'新幹線':/JR|ＪＲ/iu.test(hint)?'JR':'';
     const query:Query=[a.label,b.label,service];

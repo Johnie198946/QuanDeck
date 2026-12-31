@@ -1,4 +1,5 @@
 import {placeIcon} from '../../src/components/ui/TravelStopLabel';
+import {routeShape} from '../../src/data/maps/networkGeometry';
 import {StaticMapCard,useStaticMap} from './map/StaticMapCard';
 import {TravelCardActions} from './TravelCardActions';
 import {ReceiptNote} from '../../src/components/results/receiptMarkdownSections';
@@ -24,7 +25,7 @@ export function DirectionsCard({route}:{route:AtlasRouteInput}) {
     return {caption:leg.minutes===undefined?'':mode(leg)+' '+leg.minutes+' 分钟',coordinates:leg.coordinates};
   });
   const preview=map.stops!.filter(stop=>stop.lat!==undefined && stop.lon!==undefined).length>1 || segments.some(s=>s.coordinates);
-  const schematic=segments.some(s=>(s.coordinates?.length??0)<=2);
+  const missing=segments.some(s=>!routeShape(s.coordinates));
   const walking=legs.filter(leg=>leg.mode==='walking');
   const walkTime=walking.length && walking.every(l=>l.minutes!==undefined)
     ? walking.reduce((total,l)=>total+l.minutes!,0) : undefined;
@@ -58,7 +59,7 @@ export function DirectionsCard({route}:{route:AtlasRouteInput}) {
     </div>:<StaticMapCard snapshot={snapshot} segments={segments} selected={selected} onSelect={index=>{
       select(index);
       if(detail&&canSwitch&&root.current)showFull(root.current,index);
-    }} notice={schematic?'站点连线示意 · 非导航路径':'路线示意'}/>}
+    }} notice={missing?'缺少轨迹的区间仅标站点':'路线走向'}/>}
     <ol aria-label="逐段路线" className="qr-directions-legs">
       {stops.map((stop,i)=>{
         const leg=legs[i];

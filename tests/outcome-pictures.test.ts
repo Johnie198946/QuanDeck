@@ -43,7 +43,7 @@ plan.days[0].items.push(item);
 const route={title:'东门到西门',stops:[],legs:[]};
 plan.days[0].routeCard={status:'ready',signature:'route',route,artwork:{version:1,key:'route',noteId:owner.id,
   file:file('background','未标注底图.png'),nodes:[],width:800,height:600,
-  diagram:{file:file('diagram','diagram.png'),width:800,height:600,stops:[]}}};
+  diagram:{geometry:'network-v1',file:file('diagram','diagram.png'),width:800,height:600,stops:[]}}};
 library.notes.push(owner,note);
 
 const pictures=outcomePictures(library,snapshot);

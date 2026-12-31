@@ -13,6 +13,7 @@ interface DrivingRouteProps {
   story:DrivingRouteStory;
   description?:ReactNode;
   confirmed?:boolean;
+  localOnly?:boolean;
   distance?:string;
   duration?:string;
   navigationUrl?:string;
@@ -43,12 +44,12 @@ export function DrivingRouteCard(props:DrivingRouteProps) {
   return <DrivingRouteContent key={request} request={request} {...props}/>;
 }
 
-function DrivingRouteContent({route,request,story,description,duration,distance,navigationUrl,onFocus,onOverview,confirmed}:DrivingRouteProps & {request:string}) {
+function DrivingRouteContent({route,request,story,description,duration,distance,navigationUrl,onFocus,onOverview,confirmed,localOnly}:DrivingRouteProps & {request:string}) {
   const card=useRef<HTMLElement>(null);
   const [detailsOpen,setDetailsOpen]=useState(false);
   const [estimates,setEstimates]=useState<{duration?:string;distance?:string}>({});
   const stops=routeStops(route);
-  const needEstimate=!confirmed && (!duration || !distance);
+  const needEstimate=!confirmed && !localOnly && !route.itinerary?.localOnly && !stops.some(s=>s.personalPin) && (!duration || !distance);
   useEffect(()=>{
     const lookup=desktopHost()?.noteRouteChoices;
     if(!card.current || !lookup || !needEstimate)return;
@@ -80,8 +81,15 @@ function DrivingRouteContent({route,request,story,description,duration,distance,
   const travelTime=duration ?? estimates.duration ?? reference.duration;
   const length=distance ?? estimates.distance ?? reference.distance;
   const usesReference=(!duration && !estimates.duration && reference.duration) || (!distance && !estimates.distance && reference.distance);
+  const orderOnly=!story.asset && story.stages.length===stops.length && story.stages.every((stage,i)=>stage.markdown===stops[i].label);
   return <section ref={card} className="qdr-card" aria-label="驾车路线">
-    <DrivingRouteAtlas story={story} stops={stops} onFocus={onFocus} onOverview={onOverview}/>
+    {orderOnly ? <div className="qdr-order">
+      <div><strong>驾车停靠顺序</strong>{onOverview && <button type="button" aria-label="在右侧地图查看整条路线" onClick={onOverview}>查看地图</button>}</div>
+      <ol>{stops.map((stop,i)=><li key={i}>
+        <span>{i===0?'起点':i===stops.length-1?'终点':'途经 '+i}</span>
+        {onFocus ? <button type="button" onClick={()=>onFocus(stop)}>{stop.label}</button> : stop.label}
+      </li>)}</ol>
+    </div> : <DrivingRouteAtlas story={story} stops={stops} onFocus={onFocus} onOverview={onOverview}/>}
     <div className="qdr-details">
       <div className="qdr-summary">
         <div>

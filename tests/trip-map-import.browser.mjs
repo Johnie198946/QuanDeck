@@ -431,7 +431,11 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
     assert.match(await rides.first().innerText(),/¥6/);
     assert.match(await detail.innerText(),/本站首班 06:05 · 末班 22:50/);
     assert.match(await detail.innerText(),/打车参考 ¥52/);
-    assert.equal(await onMap.count(),3);
+    // Both access walks have only a pair of endpoints. Show their directions
+    // in the list and draw just the subway's verified four-vertex geometry.
+    assert.equal(await onMap.count(),1);
+    assert.equal(await onMap.first().getAttribute('data-vehicle'),'subway');
+    assert.equal(await page.locator('.qds-map[data-import=route] .leaflet-overlay-pane path').count(),2);
     assert.equal(await page.locator('.qds-map[data-import=route] path[stroke="#00876e"]').count(),1);
     await snap('amap-subway');
     await rides.nth(1).press('Enter');

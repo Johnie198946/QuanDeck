@@ -4,6 +4,7 @@ import {hashText} from './contentHash';
 import {linkedTripNote} from './projections/projectSpaceCollection';
 import {changeProjectTrip} from './projectTripCommands';
 import {itineraryAction} from './tripContinuity';
+import {tripSection} from './tripPlanScope';
 import {intentText,travelRouteOutput} from './requestRouting';
 import {hasSecret,isLocalOnly} from './chat/privacy';
 import {localTripOnly} from './tripTimetable';
@@ -51,7 +52,11 @@ export function projectRouteTarget(lib:KnowledgeLibrary,project:string,root:Chat
   const days=plan?.schedule?.dayCount??(plan&&plan.days.length>1?plan.days.length:n.studio?.trip?.days);
   const start=plan?.schedule?.startDate||n.studio?.trip?.start;
   if(days&&request.days&&days!==request.days||start&&request.start&&start!==request.start)return;
-  return {owner:n.id,version:version(n),revision:plan?.revision??0,days:days??request.days,start:start||request.start,
+  // The project answer protocol starts at D1 and replaces an empty trip.
+  // A request scoped to a city or date range must stay a proposal here.
+  const trip={...request,...n.studio?.trip,days:days??request.days,start:start||request.start};
+  if(tripSection(t.question,trip,[],plan))return;
+  return {owner:n.id,version:version(n),revision:plan?.revision??0,days:trip.days,start:trip.start,
     ...localTripOnly(t.question)&&{localOnly:true}};
 }
 

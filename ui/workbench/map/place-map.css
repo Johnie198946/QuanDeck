@@ -28,6 +28,12 @@
 .qr-map-marker:is([data-current=true],:hover,:focus-visible) .qr-map-badge{background:#fff;border-color:#191919;color:#191919}
 .qr-map-marker .qr-map-badge[data-planned]{background:var(--qd-blue);border-color:#fff;color:#fff}
 .qr-map-marker[data-cluster]:not([data-cluster=""]) .qr-map-badge{display:none}
+.qd-public-trip .qr-map-zoom button.qr-fit-ground{font:650 11px/1 var(--font-sans);color:var(--qr-ink);white-space:nowrap}
+.qd-public-trip .qr-map-marker[hidden]{display:none!important}
+.qd-public-trip:not(:where(.qds-atlas *)) .qr-map-marker[data-cluster]:not([data-cluster=""]) .qr-map-pin-face::after{
+  content:var(--qd-extra);position:absolute;top:-7px;right:-9px;padding:2px 4px;white-space:nowrap;
+  color:white;background:#17191a;border:1px solid white;border-radius:12px;font:650 10px/1.1 var(--font-sans);
+}
 .qr-map-marker[data-current=true] .qr-map-pin-face {
   background:var(--qr-accent); color:white; box-shadow:0 0 0 3px rgb(0 0 0 / 22%),0 2px 5px #20252333;
 }

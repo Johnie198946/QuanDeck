@@ -3,7 +3,7 @@ import {placeIcon} from '../../../src/components/ui/TravelStopLabel';
 import {itineraryJourney} from '../../../src/data/maps/routeEvidence';
 import {cachedRail} from '../../../src/data/maps/itineraryRail';
 import {airportSource,flightPins} from '../../../src/data/maps/airportReference';
-import {publicTripLayers,railSource,railLicence,railCredit,stopSequence} from '../../../src/data/maps/publicTrip';
+import {routeShape,publicTripLayers,railSource,railLicence,railCredit,stopSequence} from '../../../src/data/maps/publicTrip';
 import {routeLegs, routeStops,mapNodes,nodeLabel} from '../../../src/data/noteMap';
 import {useLayoutEffect, useRef, useState} from 'react';
 import type {GoogleNotePoint, GoogleNoteRoute, PlaceGuide} from '../../../src/integration/desktop';
@@ -100,9 +100,9 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments:rec
     const leg=legs[i];if(!leg)continue;
     const points=segment.coordinates;
     const from=pins[leg.from],to=pins[leg.to];
-    if(!from||!to)continue;
-    tracks.push({points:points??[from,to],walk:leg.mode==='walking',caption:segment.caption,
-      icon:leg.style?modeIcon[travelIcons.modeFor(leg.style.vehicle)]:legIcon(leg.mode,leg.transitMode),schematic:!points||points.length===2});
+    if(!from||!to||!routeShape(points,from,to))continue;
+    tracks.push({points,walk:leg.mode==='walking',caption:segment.caption,
+      icon:leg.style?modeIcon[travelIcons.modeFor(leg.style.vehicle)]:legIcon(leg.mode,leg.transitMode)});
   }
   const pendingLegs:string[]=[],placed=new Set<number>();
   for(const [i,j] of (journeys??[]).entries()){
@@ -112,7 +112,7 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments:rec
     const from=sections[0]?.points?.[0], to=sections.at(-1)?.points?.at(-1);
     if(valid(from))pins[leg.from]??=from;
     if(valid(to))pins[leg.to]??=to;
-    const usable=sections.filter(s=>s.points && s.points.length>=2 && s.points.every(valid));
+    const usable=sections.filter(s=>routeShape(s.points));
     if(usable.length)placed.add(i);
     for(const section of usable)tracks.push({points:section.points!,roadReference:j.roadReference,walk:('walk' in section && section.walk===true) || leg.mode==='walking'});
   }
@@ -126,7 +126,7 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments:rec
     }else if(track&&!track.schematic){
       for(const path of local.filter(p=>p.leg===i))tracks.push({points:path.points,walk:leg.mode==='walking'});
       if(track.partial)pendingLegs.push(stops[leg.from].label+' → '+stops[leg.to].label+' · 部分轨迹待核');
-    }else if(!route.itinerary&&leg.coordinates&&leg.coordinates.length>2&&leg.coordinates.every(valid)){
+    }else if(!route.itinerary&&routeShape(leg.coordinates,start,end)){
       tracks.push({points:leg.coordinates,walk:leg.mode==='walking'});
     }else if(stops[leg.from]&&stops[leg.to]){
       pendingLegs.push(stops[leg.from].label+' → '+stops[leg.to].label);
@@ -223,6 +223,9 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments:rec
         <small>尚未定位的地点</small>
         {missing.map(({stop,i})=><button type="button" key={i} onClick={()=>onSelect?.(i,stops[i])}><Icon name={placeIcon(stop.kind,stop.label)} size={12}/>{names[i]}</button>)}
       </div>}
+      {stops.some(p=>p.openSource?.startsWith('https://www.wikidata.org/wiki/'))&&<small><a href="https://www.wikidata.org/" target="_blank" rel="noreferrer">Wikidata</a></small>}
+      {stops.some(p=>p.openSource?.includes('.wikipedia.org/wiki/'))&&<small><a href="https://www.wikipedia.org/" target="_blank" rel="noreferrer">Wikipedia</a></small>}
+      {local.some(p=>p.relation)&&<small><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a></small>}
       {!!airports.size&&<small><a href={airportSource} target="_blank" rel="noreferrer">OurAirports</a></small>}
       {local.some(p=>p.railway)&&<small><a href={railSource} target="_blank" rel="noreferrer">{railCredit}</a> · <a href={railLicence} target="_blank" rel="noreferrer">CC BY 4.0</a></small>}
       {(google||rail)&&<small>{google && <span translate="no">Google Maps </span>}{rail && <><a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2024.html" target="_blank" rel="noreferrer">日本国土交通省铁路数据（裁剪）</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a></>}</small>}

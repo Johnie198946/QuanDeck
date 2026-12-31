@@ -5,6 +5,9 @@ import type {GoogleNotePoint} from '../noteMap';
 // The numbers are public geographic references from the "Coordinates" field
 // on each linked page. They are never taken from a nearby venue or its image.
 export function areaReference(label:string){
+  // The historic area, not the bus terminal or a village entrance.
+  if(/^(白川乡|白川郷|白川鄉)$/u.test(label))return {city:'白川乡',subject:'白川乡',country:'日本',
+    lat:36.25833,lon:136.90556,source:'https://ja.wikipedia.org/wiki/'+encodeURIComponent('白川郷'),zoom:13};
   const area=destinationArea(label);
   if(!area)return;
   if(Object.prototype.hasOwnProperty.call(countryCenters,area.city)){

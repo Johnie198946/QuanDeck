@@ -43,6 +43,8 @@ async function verifyGrounding(){
     queries.length=0;
     const transfer=await independentGrounding(route);
     assert.equal(transfer.tracks[1].source,'schematic');assert.equal(transfer.tracks[1].publicService,undefined);
+    assert.deepEqual(transfer.tracks[1].points,[]);
+    assert.deepEqual(transfer.tracks[2].points,[]);
     assert.deepEqual(transfer.points[2],gion);assert.deepEqual(queries.map(q=>q.mode),['walking']);
   }finally{Reflect.deleteProperty(globalThis,'window');}
 }

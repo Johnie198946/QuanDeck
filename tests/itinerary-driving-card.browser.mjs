@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 
 async function verifyAtlas(card, expectedScene, expectedLabels) {
   const atlas = card.locator('.qdr-atlas');
@@ -48,9 +48,7 @@ async function verifyAtlas(card, expectedScene, expectedLabels) {
 const from = {label:'大阪梅田站',lat:34.7055139,lon:135.4983111,kind:'station'};
 const to = {label:'京都站',lat:34.9854583,lon:135.7577556,kind:'station'};
 const name = '日本旅行';
-const browser = await chromium.launch({channel:'chrome',headless:true});
-try {
-  const page = await browser.newPage({viewport:{width:1440,height:860},locale:'zh-CN'});
+await withIsolatedPage({viewport:{width:1440,height:860},locale:'zh-CN'},async page=>{
   page.setDefaultTimeout(10000);
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173');
   const nav = page.getByRole('navigation',{name:'主导航'});
@@ -161,6 +159,4 @@ try {
   }
   await tab.close();
   console.log('PASS 日本旅行: four labels inside illustration, four road nodes on line, zoom to both endpoint dots and labels, correct day, one driving CTA; narrow split width',splitWidth+'px');
-} finally {
-  await browser.close();
-}
+});
