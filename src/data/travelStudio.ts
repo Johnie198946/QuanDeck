@@ -34,7 +34,7 @@ import {clockMinutes,travelDay,timeWindow,arrivalLabel,pendingArrival,travelRema
 export {clockLabel,clockMinutes,travelDay} from './travelTime';
 import {budgetFor,expenseMatches,money,priceBasis,expenseType} from './studioBudget';
 import {travelMapsUrl} from './travelRoute';
-import {usableOpenPoint,usableTripPoint,railSource} from './maps/publicTrip';
+import {usableOpenPoint,usableTripPoint,railSource} from './maps/pointSources';
 
 export type StudioMode='note'|'write'|'ideas'|'consult'|'plan'|'explore'|'pictures'|'flights';
 type AnswerRoute=Exclude<ChatChannel,'travel'>|Exclude<StudioMode,'write'|'pictures'>;

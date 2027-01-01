@@ -1,6 +1,6 @@
 import { markdownRows, tsvRows } from "../../data/notePaste";
 import { desktopHost } from "../../integration/desktop";
-import { safeNoteUrl } from "./NoteInlineCards";
+import { safeNoteUrl } from '../../data/noteUrl';
 
 // Retain link targets when a rich fragment is flattened into plain text.
 export function includeNoteLinkAddresses(root: HTMLElement) {

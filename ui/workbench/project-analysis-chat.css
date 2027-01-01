@@ -36,7 +36,6 @@
   display: inline-flex; align-items: center; min-height: 22px; padding: 2px 8px; border-radius: 100px;
   color: #575a54; background: #f2f3ef; font-size: 11px; font-weight: 525;
 }
-.qpc-byline { margin: 0 0 10px; }
 .qpc-analysis-info > button,.qpc-text-action,.qpc-retry button {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 5px 8px; min-height: 30px;
   border: 0; border-radius: 7px; background: none; color: #3e433c; font-size: 12px; cursor:pointer;
@@ -66,7 +65,6 @@
 .qpc-task span,.qpc-task-records button span { min-width:0; flex:1; overflow-wrap:anywhere; }
 .qpc-task svg,.qpc-task-records svg {flex:none;color:var(--qpc-faint);}
 .qpc-task:hover,.qpc-task-records button:hover {background:#f4f5f1;}
-.qpc-task-records {margin-top:5px;}
 .qpc-task-records small,.qpc-revision small {font-size:11px;color:var(--qpc-faint);}
 .qpc-revision { margin-top:9px; padding: 8px 0; }
 .qpc-revision summary { min-height:32px; cursor:pointer; color:#383e37; font-size:13px; }
@@ -127,15 +125,6 @@
   padding-block-end:20px; border-bottom:1px solid var(--qpc-line);
 }
 
-.qpc-view-task {
-  display:inline-flex; align-items:center; gap:6px; flex:none;
-  padding:7px 12px; border:1px solid #202421; border-radius:999px;
-  background:#202421; color:#fff; font-size:12px; font-weight:650;
-  white-space:nowrap; cursor:pointer;
-}
-.qpc-task-records .qpc-view-task svg { color:inherit; }
-.qpc-view-task:hover { background:#3a403a; }
-
 .qpc-delivery { display: grid; gap: 8px; padding: 14px 16px; border: 1px solid var(--qd-line-soft); border-radius: 12px; background: var(--qd-bg-soft); overflow-wrap: anywhere; }
 .qpc-delivery > small { color: var(--qd-muted); }
 .qpc-delivery > h3 { margin: 0; font-size: 15px; }
@@ -177,7 +166,6 @@
 }
 
 .qpc-chat .qpc-markdown { line-height: 1.75; }
-.qpc-chat .qpc-byline { padding: 0; margin: 0 0 5px; background: transparent; color: var(--qr-muted); }
 .qpc-chat .qpc-text-action { border-color: var(--qr-line); }
 .qpc-chat .qpc-error { color: var(--qr-danger); }
 .qpc-chat :is(button,summary):focus-visible { outline-color: var(--qr-accent); }

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {openProjectReading} from './fixtures/open-project-reading.mjs';
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
 const output = process.env.QUANDECK_UI_OUTPUT;
 const title = '互联网产品调研报告';
@@ -25,10 +26,9 @@ const longHeadings = [
 ];
 const longTitle = '长标题研究记录';
 const libraryKey = 'quandeck.personal-knowledge.v1';
-const browser = await chromium.launch({ headless: true, channel: 'chrome' });
-try {
+await withBrowser(async newPage=>{
   const desktopViewport = { width: 1512, height: 874 };
-  const page = await browser.newPage({ viewport: desktopViewport, deviceScaleFactor: output ? 2 : 1 });
+  const page = await newPage({ viewport: desktopViewport, deviceScaleFactor: output ? 2 : 1 });
   page.setDefaultTimeout(6500);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -110,9 +110,18 @@ try {
   const arrange = () => atlas.getByRole('button').evaluateAll(stops =>
     stops.map(el => [el.getAttribute('aria-label'), el.getAttribute('transform')]));
   const leaveMap = () => page.getByRole('textbox', { name: '笔记标题' }).hover();
-  const openNote = async name => { await button(name).click(); await tab('叙事地图').click(); await atlas.waitFor(); };
+  const openNote = async name => { await openProjectReading(page,name); await tab('叙事地图').click(); await atlas.waitFor(); };
 
   await page.goto(origin);
+  await page.getByRole('navigation',{name:'主导航'}).waitFor();
+  await page.evaluate(async key=>{
+    const {localDataSource}=await import('/src/data/repository.ts');
+    const {projectId}=await localDataSource.createProject({name:'叙事地图测试'});
+    const library=JSON.parse(localStorage.getItem(key));
+    for(const note of library.notes)note.specProjectId=projectId;
+    localStorage.setItem(key,JSON.stringify(library));
+  },libraryKey);
+  await page.reload();
   await page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '帮你记' }).click({timeout:30000});
   await openNote(title);
   assert.deepEqual(await page.getByRole('tablist', { name: '笔记辅助内容' }).getByRole('tab').allTextContents(), ['工作', '叙事地图', '地图']);
@@ -334,7 +343,8 @@ try {
           window.storyRequests.push({purpose:request.notePurpose,quote:request.selection.quote});
           if (window.storyRequests.filter(item=>item.purpose==='story-map-source').length===1)
             await new Promise(resolve => { window.finishStorySource = resolve; });
-          return {answer:'作者记下了随手记录的起点。',sourceIds:[request.noteId]};
+          return {answer:'作者记下了随手记录的起点。',sourceIds:[request.noteId],
+            discussionProjectId:request.discussionProjectId,agentConnectionId:'test-story-map'};
         }
         const input = JSON.parse(request.selection.quote);
         window.storyRequests.push({purpose: request.notePurpose, chapters: input.chapters});
@@ -346,7 +356,8 @@ try {
         if (input.mode === 'infer') {
           return {answer:JSON.stringify({theme:'atlas',worldSeed:'note-start',sections:[
             {id:'opening',title:'随手记录的起点',sourceLine:0,summary:'作者先写下第一句话。',highlights:['第一句话'],landmarkTheme:'growth'},
-          ]}),sourceIds:[request.noteId]};
+          ]}),sourceIds:[request.noteId],
+            discussionProjectId:request.discussionProjectId,agentConnectionId:'test-story-map'};
         }
         const sections = input.chapters.map(chapter => {
           const isComparison = chapter.title === '竞品分析';
@@ -378,7 +389,7 @@ try {
   await page.emulateMedia({reducedMotion:'no-preference'});
   await page.waitForFunction(() => typeof window.finishStoryRequest === 'function');
   await page.evaluate(() => window.finishStoryRequest());
-  await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).notes[0].storyMapPlan?.plan?.sections?.length === 5, libraryKey);
+  await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).notes.find(note=>note.id==='story-sample-0').storyMapPlan?.plan?.sections?.length === 5, libraryKey);
   const requests = await page.evaluate(() => window.storyRequests);
   assert.equal(requests.length, 1);
   assert.equal(requests[0].purpose, 'story-map');
@@ -517,7 +528,7 @@ try {
     await page.evaluate(({key, featureTitle}) => {
       const library = JSON.parse(localStorage.getItem(key));
       library.notes.push({
-        id:'story-visual-research', title:featureTitle, revision:1, attachments:[], expansions:[], history:[],
+        id:'story-visual-research', specProjectId:library.notes.find(n=>n.id==='story-sample-0').specProjectId, title:featureTitle, revision:1, attachments:[], expansions:[], history:[],
         createdAt:'2026-12-14T03:00:00Z', updatedAt:'2026-12-14T03:00:00Z',
         body: [
           '我们跟随六位参与者，从第一次输入关键词开始，记录他们如何发现、比较和保存一份有用的材料。',
@@ -544,6 +555,4 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log('Passed story-map interactions, automatic Agent summaries, note cache and retry.');
-} finally {
-  await browser.close();
-}
+});

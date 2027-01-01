@@ -1,3 +1,4 @@
+import { groupRecords } from './recordLookup';
 import { noteQueryOutcome } from './relayReply';
 import type { DiscussionConclusion, IdeaPlan, Orchestration, PlanDoc, Snapshot, WorkItem, OutputAttachment, Session, TaskOutput } from "./types";
 import { latestAttempt, summarize } from "./orchestration";
@@ -79,15 +80,7 @@ export function workBranch(o: Orchestration, itemId: string | null) {
 function byTask<T extends {taskId: string | null}>(records: Record<string,T>) {
   let index: Map<string,T[]> | undefined;
   return (taskId:string) => {
-    if (!index) {
-      index = new Map();
-      for (const entry of Object.values(records)) {
-        if (!entry.taskId) continue;
-        const rows = index.get(entry.taskId);
-        if (rows) rows.push(entry);
-        else index.set(entry.taskId, [entry]);
-      }
-    }
+    index ??= groupRecords(Object.values(records), row => row.taskId || undefined);
     return index.get(taskId) ?? [];
   };
 }

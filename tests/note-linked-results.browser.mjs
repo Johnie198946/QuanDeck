@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 
-const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser = await chromium.launch({channel:'chrome',headless:true});
-try {
-  const page = await browser.newPage({viewport:{width:1500,height:940}});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+
+await withIsolatedPage({viewport:{width:1500,height:940}},async page=>{
   page.setDefaultTimeout(8000);
   const errors = [];
   page.on('pageerror', err => errors.push(err.message));
@@ -86,7 +85,8 @@ try {
     });
     await card.getByRole('button',{name:'标记选段'}).click();
     await card.getByRole('textbox',{name:'选段注释'}).fill('核实入口');
-    const panelColor=await row.locator('.qn-work-icon').evaluate(el=>getComputedStyle(el).color);
+    const pin=page.locator('.qn-comment-pin[data-comment-kind="'+(kind==='answer'?'question':'task')+'"]');
+    const pinColor=await pin.evaluate(el=>getComputedStyle(el).color);
     await card.getByRole('button',{name:'加入回复'}).click();
     const active = card;
     await active.waitFor();
@@ -112,7 +112,7 @@ try {
       check();
     }));
     assert.equal(await work.getAttribute('aria-selected'),'true');
-    accents.add(panelColor);
+    accents.add(pinColor);
     const field = active.getByRole('textbox',{name:'追问',exact:true});
     await field.waitFor();
     const send = active.getByRole('button',{name:'发送追问',exact:true});
@@ -176,6 +176,4 @@ try {
   assert.equal(accents.size,2,'question and task comments have distinct accents');
   assert.deepEqual(errors,[]);
   console.log('PASS: both HTML result origins mark the selected occurrence across inline formatting, share chips with their own conversation, and send versioned text positions with the reply.');
-} finally {
-  await browser.close();
-}
+});

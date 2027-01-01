@@ -2,31 +2,29 @@ import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
 import {relayNoteQuestion} from '../desktop/app/knowledge-source.mjs';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4319';
 const output=process.env.QUANDECK_UI_OUTPUT||'output/note-agent';
 await mkdir(output,{recursive:true});
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({viewport:{width:1240,height:880}});
-const errors=[],requests=[],prompts=[];page.on('pageerror',e=>errors.push(e.message));
-const ask='我还有多少任务没有画删除线？',other='下一场在哪里碰头？',translation='翻译成英语';
-const at='2026-11-27T00:00:00Z';
-const note=(id,title,body)=>({id,title,body,createdAt:at,updatedAt:at,revision:1,attachments:[],history:[],expansions:[]});
-const db={schema:1,decisions:[],notes:[note('inbox','工作随记',[ask,other,translation].join('\n')),
-  note('fixes','帮你记问题记录','1. 统一分享按钮\n2. ~~调大标题~~\n3. ~~更新工具栏~~ 修正图片复制\n4. 调整表格行高\n\n集合安排在东门。'),
-  note('plan','出发准备','- 对照路线图\n- ~~确认入住时间~~\n\n无关的私密背景不该传递。')],
-  inspirationCanvas:{nodes:[{noteId:'card',x:0,y:0,idea:{title:'集合顺序',detail:'先到东门集合。',origin:'manual'}}],links:[]}};
-const select=async text=>{
- const editor=page.getByRole('textbox',{name:'笔记正文'});
- await editor.evaluate((el,s)=>{el.focus();const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
- while(w.nextNode()){const n=w.currentNode,i=n.textContent.indexOf(s);if(i===-1) continue;const r=document.createRange();r.setStart(n,i);r.setEnd(n,i+s.length);const box=r.getBoundingClientRect();if(box.bottom>innerHeight-20 || box.top<220)window.scrollBy(0,box.top-innerHeight*.52);
- const sel=window.getSelection();sel.removeAllRanges();sel.addRange(r);el.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));return;}
- throw Error('missing selection');},text);
- await page.getByRole('button',{name:'将选段带到对话'}).click();
- const field=page.getByRole('textbox',{name:/继续梳理|向 Agent 提问/});
- await field.fill(text);await field.press('Enter');
-};
-try{
+await withIsolatedPage({viewport:{width:1240,height:880}},async page=>{
+  const errors=[],requests=[],prompts=[];page.on('pageerror',e=>errors.push(e.message));
+  const ask='我还有多少任务没有画删除线？',other='下一场在哪里碰头？',translation='翻译成英语';
+  const at='2026-11-27T00:00:00Z';
+  const note=(id,title,body)=>({id,title,body,createdAt:at,updatedAt:at,revision:1,attachments:[],history:[],expansions:[]});
+  const db={schema:1,decisions:[],notes:[note('inbox','工作随记',[ask,other,translation].join('\n')),
+    note('fixes','帮你记问题记录','1. 统一分享按钮\n2. ~~调大标题~~\n3. ~~更新工具栏~~ 修正图片复制\n4. 调整表格行高\n\n集合安排在东门。'),
+    note('plan','出发准备','- 对照路线图\n- ~~确认入住时间~~\n\n无关的私密背景不该传递。')],
+    inspirationCanvas:{nodes:[{noteId:'card',x:0,y:0,idea:{title:'集合顺序',detail:'先到东门集合。',origin:'manual'}}],links:[]}};
+  const select=async text=>{
+   const editor=page.getByRole('textbox',{name:'笔记正文'});
+   await editor.evaluate((el,s)=>{el.focus();const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+   while(w.nextNode()){const n=w.currentNode,i=n.textContent.indexOf(s);if(i===-1) continue;const r=document.createRange();r.setStart(n,i);r.setEnd(n,i+s.length);const box=r.getBoundingClientRect();if(box.bottom>innerHeight-20 || box.top<220)window.scrollBy(0,box.top-innerHeight*.52);
+   const sel=window.getSelection();sel.removeAllRanges();sel.addRange(r);el.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));return;}
+   throw Error('missing selection');},text);
+   await page.getByRole('button',{name:'将选段带到对话'}).click();
+   const field=page.getByRole('textbox',{name:/继续梳理|向 Agent 提问/});
+   await field.fill(text);await field.press('Enter');
+  };
  await page.exposeFunction('testWorkspaceAgent',async(input,library)=>{
    requests.push(input);
    return relayNoteQuestion(input,{projectId:'personal-knowledge',connection:{connectionId:'test-1',tool:'codex'},readLibrary:()=>library,
@@ -111,4 +109,4 @@ try{
  assert.match(sent.context,/用户本轮选中的引用材料/);
  assert.doesNotMatch(JSON.stringify(sent),/无关的私密背景|对照路线图|调整表格行高|确认入住时间/);assert.deepEqual(errors,[]);
  console.log('PASS 全笔记精确计数、历史回复中的来源分组、点原句高亮、保留两组补查记录、灵感卡定位、翻译零工作台数据。真实中转与浏览器，模型回执使用固定样例。');
-} finally{await browser.close();}
+});

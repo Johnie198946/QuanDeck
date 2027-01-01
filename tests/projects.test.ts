@@ -12,15 +12,31 @@ Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
 } });
 const old = '{"old":"demo and user legacy record"}'; memory.set('quandeck.demo.v3', old);
 (async () => {
+  const delayed = new LocalWorkdeckDataSource();
   const source = new LocalWorkdeckDataSource();
   const clean = await source.load();
+  assert.equal(memory.has(LOCAL_PROJECTS_KEY),false,'loading a placeholder must not initialize an empty directory on disk');
   assert.equal(source.mode, 'local'); assert.equal(source.demo, undefined);
   assert.equal(clean.project.id, ''); assert.deepEqual(clean.tasks, {}); assert.deepEqual(clean.agents, []);
   assert.deepEqual(clean.sessions, {}); assert.deepEqual(clean.outputs, {}); assert.equal(clean.stats.tokens, 0); assert.equal(clean.journal.blocks.length, 0); assert.deepEqual(clean.plans, []); assert.deepEqual(await source.listProjects(), []);
   assert.equal(memory.get('quandeck.demo.v3'), old);
   await assert.rejects(source.addBlock('task', 'no project'), /新建项目/);
   const a = (await source.createProject({ name: '旅行', color: '#A94435' })).projectId!;
+  const firstWrite = memory.get(LOCAL_PROJECTS_KEY);
+  await delayed.load();
+  assert.equal(memory.get(LOCAL_PROJECTS_KEY),firstWrite,'a late startup cannot erase another instance’s first project');
+  const refused = await delayed.createProject({name:'过期页面新建'});
+  assert.equal(refused.ok,false);
+  assert.match(refused.message ?? '',/其他连接/);
+  assert.equal(memory.get(LOCAL_PROJECTS_KEY),firstWrite);
+  const other = new LocalWorkdeckDataSource();
+  const older = await other.load();
   const block = await source.addBlock('task', '准备行程');
+  const current = memory.get(LOCAL_PROJECTS_KEY);
+  await assert.rejects(other.addBlock('task','旧页面编辑'),/其他连接/);
+  assert.deepEqual(await other.load(),older,'a stale edit is rolled back in the old writer');
+  assert.equal(memory.get(LOCAL_PROJECTS_KEY),current);
+  assert.equal((await new LocalWorkdeckDataSource().load()).journal.blocks.some(item=>item.id===block),true);
   const taskId = (await source.load()).journal.blocks.find(b => b.id === block)!.kind === 'task'
     ? ((await source.load()).journal.blocks.find(b => b.id === block) as {taskId:string}).taskId : '';
   assert.equal((await source.load()).tasks[taskId].owner, 'me');
@@ -113,6 +129,13 @@ const old = '{"old":"demo and user legacy record"}'; memory.set('quandeck.demo.v
   assert.equal(freshReloaded.project.id, freshProjectId);
   assert.deepEqual(freshReloaded.agents[0].today, { minutes: null, tokens: null, sessions: null });
   assert.deepEqual(freshReloaded.agents[0].daily14, []);
+
+  const beforeRemoval = readProjectLibrary();
+  const savedDirectory = memory.get(LOCAL_PROJECTS_KEY)!;
+  memory.delete(LOCAL_PROJECTS_KEY);
+  assert.throws(() => persistProjectLibrary(beforeRemoval), /其他连接/);
+  assert.equal(memory.has(LOCAL_PROJECTS_KEY), false, 'stale writes must not resurrect a removed project directory');
+  memory.set(LOCAL_PROJECTS_KEY, savedDirectory);
 
   // The desktop persistence adapter must never serialize unchanged projects.
   const partitionLibrary={schema:1 as const,activeProjectId:'a',agents:[],defaultAgent:'',projects:{a:createEmptySnapshot({id:'a',name:'A'}),b:createEmptySnapshot({id:'b',name:'B'})}};

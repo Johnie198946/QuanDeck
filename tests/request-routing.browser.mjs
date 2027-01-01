@@ -1,10 +1,9 @@
 // Local synthetic conversations only. Exercise the real forms, persistence and
 // follow-up path, substituting only the transport and the provider response.
 import assert from 'node:assert/strict';
-import {homedir} from 'node:os';
 import {openWorkspace} from './fixtures/workspace-ready.mjs';
 import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withIsolatedContexts} from './fixtures/isolated-chromium.mjs';
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/);
 const key='quandeck.personal-knowledge.v1';
@@ -15,9 +14,8 @@ const source='<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" 
 const pagePrompt='按已确认的文案，只给第 2 页的静态 SVG，供我自己在 PowerPoint 里重画';
 const drawing='\x60\x60\x60svg\n'+source+'\n\x60\x60\x60';
 assert.equal(readTravelReceipt({answer:drawing}).answer,drawing);
-const browser=await chromium.launch({executablePath:homedir()+'/.codex/browser-tests/chromium'});
-async function scenario(kind){
-  const context=await browser.newContext({viewport:{width:1440,height:940},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:'reduce'});
+async function scenario(newContext,kind){
+  const context=await newContext({viewport:{width:1440,height:940},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:'reduce'});
   try{
     const page=await context.newPage(),errors=[];
     page.setDefaultTimeout(15000);
@@ -184,6 +182,6 @@ async function scenario(kind){
     console.log('PASS',kind);
   }finally{await context.close()}
 }
-try{
-  for(const scenarioName of ['study','home','notes','clarify','workspace','resume','work'])await scenario(scenarioName);
-}finally{await browser.close()}
+await withIsolatedContexts(async newContext=>{
+  for(const scenarioName of ['study','home','notes','clarify','workspace','resume','work'])await scenario(newContext,scenarioName);
+});

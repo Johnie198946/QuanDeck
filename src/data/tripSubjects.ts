@@ -5,30 +5,37 @@ import type {StudioPlace} from './travelStudio';
 // A read-only index of the photos already shipped with the client. An
 // empty bucket refers to the map's landmark catalogue, not a cloud hit.
 export type PhotoSubject={name:string;region:string;bucket:string;labels:string[]};
-const index=new Map<string,PhotoSubject[]>();
-const byArea=new Map<string,PhotoSubject[]>();
 const forms:Record<string,string[]>={
   '天龙寺':['天龍寺'],
   '兼六园':['兼六園','Kenrokuen'],
   '金泽21世纪美术馆':['金沢21世紀美術館','金澤21世紀美術館','金泽二十一世纪美术馆'],
 };
 const subjectKey=(name:string)=>stopName(name).replace(/[・･]/gu,'');
-for(const [name,region,bucket,...aliases] of subjects){
-  const labels=[name,...aliases,...(forms[name]??[])];
-  const item={name,region,bucket,labels};
-  const [country,...cities]=region.split('·');
-  for(const city of new Set(cities)){
-    const key=country+'·'+city;
-    const rows=byArea.get(key)??[];
-    rows.push(item);
-    byArea.set(key,rows);
-  }
-  for(const key of new Set(labels.map(subjectKey))){
-    const rows=index.get(key)??[];
-    rows.push(item);
-    index.set(key,rows);
+// The same public subject must retain its identity across aliases and areas.
+// Defer normalization until the first local photo lookup in this window.
+let catalog:PhotoSubject[]|undefined;
+function photoIndex(keys:(row:PhotoSubject)=>string[]){
+  let index:Map<string,PhotoSubject[]>|undefined;
+  return (key:string)=>{
+    if(!index){
+      catalog??=subjects.map(([name,region,bucket,...aliases])=>
+        ({name,region,bucket,labels:[name,...aliases,...(forms[name]??[])]}));
+      const groups=new Map<string,PhotoSubject[]>();
+      for(const row of catalog)for(const id of keys(row)){
+        const group=groups.get(id);
+        if(!group)groups.set(id,[row]);
+        else if(group.at(-1)!==row)group.push(row);
+      }
+      index=groups;
+    }
+    return index.get(key);
   }
 }
+const byName=photoIndex(row=>row.labels.map(subjectKey));
+const byArea=photoIndex(({region})=>{
+  const [country,...cities]=region.split('·');
+  return cities.map(city=>country+'·'+city);
+});
 
 const regionKey=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/[\s・･·，,、/]/gu,'')
   .replace(/金[沢澤]/gu,'金泽').replace(/石川[県縣]/gu,'石川县').replace(/市$/u,'');
@@ -54,11 +61,11 @@ function sameLocality(subject:PhotoSubject,region:string){
 }
 
 export function registeredSubject(label:string){
-  return index.has(subjectKey(label));
+  return !!byName(subjectKey(label));
 }
 
 export function namedSubject(label:string,region:string){
-  const rows=index.get(subjectKey(label))?.filter(s=>sameLocality(s,region));
+  const rows=byName(subjectKey(label))?.filter(s=>sameLocality(s,region));
   return rows?.length===1?rows[0]:undefined;
 }
 
@@ -85,5 +92,5 @@ export function placeSubject(place:StudioPlace){
 // Only a complete public label from the local index can fill a gap in
 // an answer. A unique destination in this trip must independently agree.
 export function routeSubjects(areas:ReturnType<typeof publicAreas>){
-  return new Set(areas.flatMap(a=>byArea.get(a.country+'·'+a.city)??[]));
+  return new Set(areas.flatMap(a=>byArea(a.country+'·'+a.city)??[]));
 }

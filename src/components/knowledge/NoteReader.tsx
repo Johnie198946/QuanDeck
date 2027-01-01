@@ -1,7 +1,7 @@
 import {AnswerSources} from './AnswerSources';
 import type { NoteTableSizes } from '../../data/noteTableSizes';
 import { restoreTableSizes } from './noteTableLayout';
-import { createContext, useContext, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import ReactMarkdown, { type ExtraProps } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -13,7 +13,8 @@ import { findIdeaPassage, readableBlocks } from '../../data/noteBlocks';
 import { isCardCode } from '../../../ui/workbench/NoteBlocks';
 import type { OutputAttachment } from '../../data/types';
 import { Icon } from '../ui/Icon';
-import { LinkCard, NoteFileCard, safeNoteUrl } from './NoteInlineCards';
+import { LinkCard, NoteFileCard } from './NoteInlineCards';
+import { safeNoteUrl } from '../../data/noteUrl';
 import { DeferredNoteImage } from './NoteThumbnail';
 import { NoteResultTray } from './NoteResultTray';
 import { NoteAnswerFigure } from './NoteAnswerBody';
@@ -39,16 +40,27 @@ const fileId = (url?: string) => url?.match(/^attachment:([a-z0-9-]+)$/i)?.[1];
 
 type MarkdownElement = NonNullable<ExtraProps['node']>;
 type MarkdownParent = Pick<MarkdownElement, 'children'>;
-const ReaderAnswers = createContext<(index:number)=>ReactNode>(()=>null);
+const ReaderContent = createContext<ReaderProps | null>(null);
+function useReader() {
+  const reader = useContext(ReaderContent);
+  if (!reader) throw new Error('无法读取当前笔记');
+  return reader;
+}
 
 function ReaderParagraph({children}:{children?:ReactNode}) {
   return <div className="qn-reader-paragraph">{children}</div>;
 }
 
 function ReaderSlot({node, children}:ExtraProps & {children?:ReactNode}) {
-  const render = useContext(ReaderAnswers);
+  const {expansions,noteId,files,library,imageUrls} = useReader();
   const index = node?.properties.readerAnswerIndex;
-  return typeof index === 'number' ? render(index) : <div>{children}</div>;
+  if (typeof index !== 'number') return <div>{children}</div>;
+  const item = expansions?.[index];
+  if (!item) return null;
+  return <section className="qn-reader-answer"><NoteResultTray key={item.id} noteId={noteId} answer={item} files={files} library={library} imageUrls={imageUrls}
+    answerTools={<>{item.workspace && <NoteCompletionChart result={item.workspace}/>}
+      {!!item.sources?.length && <AnswerSources sources={item.sources}/>}
+      <NoteAnswerCopyButton answer={item.answer} noteId={noteId} files={files}/></>}/></section>;
 }
 
 // A paragraph may cover several soft lines, even inside an emphasis span or link.
@@ -131,7 +143,62 @@ function answerPlacement(body:string, answers:NoteExpansion[]) {
   };
 }
 
-export function NoteReader({ library, tableSizes, noteId, title, body, files, incoming, imageUrls, expansions }: ReaderProps) {
+function attachmentKey(file?:OutputAttachment, pending=false) {
+  return file && JSON.stringify([file.id,file.sha256,file.name,file.type,file.size,pending]);
+}
+
+// The parser can run again when an answer arrives. Component identity must
+// survive a refresh so the current attachment and its dialog stay mounted.
+const readerComponents: ComponentProps<typeof ReactMarkdown>['components'] = {
+  div: ReaderSlot,
+  pre: function ReaderBlock({node,children}) {
+    const {library,noteId} = useReader();
+    const code=node?.children[0];
+    if(code?.type==='element' && code.tagName==='code' && Array.isArray(code.properties.className)
+        && code.properties.className.includes('language-quandeck') && code.children[0]?.type==='text') {
+      try {
+        const block=JSON.parse(code.children[0].value);
+        if((block?.kind==='flight' || (block?.kind==='booking' && block.fields?.category==='航班')) &&
+          isCardCode(code.children[0].value,code.properties.className))return <FlightItineraryCard fields={block.fields}/>;
+        const versions=library.notes.find(note=>note.id===noteId)?.routeCards;
+        const card=block?.kind==='route' && versions?.[block.fields?.versionId];
+        if(card) return <NoteRoutePreview key={block.fields.versionId} card={card}/>;
+      } catch { /* Other code fences render with the standard note reader. */ }
+    }
+    return <NoteAnswerFigure>{children}</NoteAnswerFigure>;
+  },
+  code: function ReaderCode({node, children, className}) {
+    const {body} = useReader();
+    const raw = String(children).replace(/\n$/, '');
+    const start = node?.position?.start.offset, end = node?.position?.end.offset;
+    if (start !== undefined && end !== undefined && isCardCode(raw, node?.properties.className))
+      return <span className="qn-reader-component">{readableBlocks(body.slice(start,end))}</span>;
+    return <code className={className}>{children}</code>;
+  },
+  p: ReaderParagraph,
+  a: function ReaderLink({ href, title: label, children }) {
+    const {noteId,files,incoming} = useReader();
+    const id = fileId(href);
+    if (id) {
+      const file = files.find(item=>item.id===id);
+      const pending = id.startsWith('pending-') || incoming.some(item=>item.id===id);
+      return <NoteFileCard key={attachmentKey(file,pending)} noteId={noteId} file={file} label={String(children)} pending={pending}/>;
+    }
+    if (label === '预览卡片' && href) return <LinkCard key={href} url={href} label={String(children)} />;
+    return <a href={href} target="_blank" rel="noreferrer">{children}</a>;
+  },
+  img: function ReaderImage({ src, alt }) {
+    const {noteId,files,imageUrls} = useReader();
+    const id = fileId(typeof src === 'string' ? src : undefined);
+    const file = files.find(value=>value.id===id);
+    if (file) return <DeferredNoteImage key={attachmentKey(file)} noteId={noteId} file={file} alt={alt || '笔记插图'}/>;
+    const url = imageUrls.get(id ?? '');
+    return url ? <img src={url} data-note-image={id} alt={alt || '笔记插图'} /> : <span>{alt || '图片'}</span>;
+  },
+};
+
+export function NoteReader(props: ReaderProps) {
+  const {tableSizes,noteId,title,body,expansions} = props;
   const [isReading, setReading] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const page = useRef<HTMLElement>(null);
@@ -188,58 +255,11 @@ export function NoteReader({ library, tableSizes, noteId, title, body, files, in
     window.scrollTo({ left: previous.x, top: previous.y, behavior: 'instant' });
   }
 
-  function answerCard(index:number) {
-    const item = expansions![index];
-    return <section className="qn-reader-answer"><NoteResultTray key={item.id} noteId={noteId} answer={item} files={files} library={library} imageUrls={imageUrls}
-      answerTools={<>{item.workspace && <NoteCompletionChart result={item.workspace}/>}
-        {!!item.sources?.length && <AnswerSources sources={item.sources}/>}
-        <NoteAnswerCopyButton answer={item.answer} noteId={noteId} files={files}/></>}/></section>;
-  }
-
-  function markdown(value: string) {
-    const components: ComponentProps<typeof ReactMarkdown>['components'] = {
-      div: ReaderSlot,
-      pre: ({node,children}) => {
-        const code=node?.children[0];
-        if(code?.type==='element' && code.tagName==='code' && Array.isArray(code.properties.className)
-            && code.properties.className.includes('language-quandeck') && code.children[0]?.type==='text') {
-          try {
-            const block=JSON.parse(code.children[0].value);
-            if((block?.kind==='flight' || (block?.kind==='booking' && block.fields?.category==='航班')) &&
-              isCardCode(code.children[0].value,code.properties.className))return <FlightItineraryCard fields={block.fields}/>;
-            const versions=library.notes.find(note=>note.id===noteId)?.routeCards;
-            const card=block?.kind==='route' && versions?.[block.fields?.versionId];
-            if(card) return <NoteRoutePreview card={card}/>;
-          } catch { /* Other code fences render with the standard note reader. */ }
-        }
-        return <NoteAnswerFigure>{children}</NoteAnswerFigure>;
-      },
-      code: ({node, children, className}) => {
-        const raw = String(children).replace(/\n$/, '');
-        const start = node?.position?.start.offset, end = node?.position?.end.offset;
-        if (start !== undefined && end !== undefined && isCardCode(raw, node?.properties.className))
-          return <span className="qn-reader-component">{readableBlocks(value.slice(start,end))}</span>;
-        return <code className={className}>{children}</code>;
-      },
-      p: ReaderParagraph,
-      a: ({ href, title: label, children }) => {
-        const id = fileId(href);
-        if (id) return <NoteFileCard noteId={noteId} file={files.find(file => file.id === id)} label={String(children)}
-          pending={id.startsWith('pending-') || incoming.some(file => file.id === id)} />;
-        if (label === '预览卡片' && href) return <LinkCard url={href} label={String(children)} />;
-        return <a href={href} target="_blank" rel="noreferrer">{children}</a>;
-      },
-      img: ({ src, alt }) => {
-        const id = fileId(typeof src === 'string' ? src : undefined);
-        const file = files.find(value=>value.id===id);
-        if (file) return <DeferredNoteImage key={file.id} noteId={noteId} file={file} alt={alt || '笔记插图'}/>;
-        const url = imageUrls.get(id ?? '');
-        return url ? <img src={url} data-note-image={fileId(typeof src === 'string' ? src : undefined)} alt={alt || '笔记插图'} /> : <span>{alt || '图片'}</span>;
-      },
-    };
-    return <ReaderAnswers.Provider value={answerCard}><ReactMarkdown skipHtml remarkPlugins={[remarkGfm, noteBlankLines, [answerEmphasis,{starts:new Set(expansions?.map(a=>a.answer.trim().split('\n',1)[0]))}]]} rehypePlugins={[answerPlacement(value, expansions ?? [])]} components={components}
-      urlTransform={url => fileId(url) ? url : safeNoteUrl(url)}>{value}</ReactMarkdown></ReaderAnswers.Provider>;
-  }
+  const markdown = useMemo(() => isReading && <ReactMarkdown skipHtml
+    remarkPlugins={[remarkGfm,noteBlankLines,[answerEmphasis,{starts:new Set(expansions?.map(a=>a.answer.trim().split('\n',1)[0]))}]]}
+    rehypePlugins={[answerPlacement(body,expansions ?? [])]} components={readerComponents}
+    urlTransform={url => fileId(url) ? url : safeNoteUrl(url)}>{body}</ReactMarkdown>,
+  [isReading,body,expansions]);
 
   return <>
     <button type="button" ref={entry} className="qd-note-share" aria-label="全屏阅读" title="全屏阅读"
@@ -257,7 +277,7 @@ export function NoteReader({ library, tableSizes, noteId, title, body, files, in
         </button>
         <article className="qn-reader-copy qd-answer-content" ref={article} tabIndex={-1}>
           {title && <h1>{title}</h1>}
-          {markdown(body)}
+          <ReaderContent.Provider key={noteId} value={props}>{markdown}</ReaderContent.Provider>
         </article>
         <NotePictureTools root={article}/>
       </section>

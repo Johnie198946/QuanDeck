@@ -82,14 +82,12 @@ function sharedProjectPictures(snapshot:Snapshot, current:CollaborationArtifact,
 interface EvidenceProps {
   rows:ReviewCheckRow[]; snapshot:Snapshot; artifact:CollaborationArtifact;
   assessment:Assessment;
-  onRequest?:(text:string)=>void;
-  requestLabel?:string;
   taskPanel?: boolean;
   headingTitle?: string;
   sharedDocument?: boolean;
 }
 
-function EvidenceGroup({group, groupIndex, groupCount, snapshot, artifact, previous, answerPreview, assessment, onRequest, requestLabel, taskPanel, headingTitle, sharedDocument}:Omit<EvidenceProps,'rows'> & {
+function EvidenceGroup({group, groupIndex, groupCount, snapshot, artifact, previous, answerPreview, assessment, taskPanel, headingTitle, sharedDocument}:Omit<EvidenceProps,'rows'> & {
   group:Group;groupIndex:number;groupCount:number;previous?:CollaborationArtifact;answerPreview?:string;
 }) {
   const ledger=snapshot.collaboration!, binding=ledger.tasks[artifact.key];
@@ -129,10 +127,9 @@ function EvidenceGroup({group, groupIndex, groupCount, snapshot, artifact, previ
   const excerpt = !answerPreview && !required && !proofs.length ? matchingExcerpt(artifact.body,group.text,groupCount===1) : '';
   const previousExcerpt = previous && !previousRows.some(row=>row.required || row.evidence.length)
     ? matchingExcerpt(previous.body,group.text,groupCount===1) : '';
-  const wholeCurrent = !artifact.criterionReviewHash && !proofs.length && !install && (!answerPreview || (!onRequest && !!previous));
+  const wholeCurrent = !artifact.criterionReviewHash && !proofs.length && !install && (!answerPreview || !!previous);
   const wholePrevious = !!previous && !previous.criterionReviewHash && !previousRows.some(row=>row.evidence.length);
   const sharedPictures = previous && (wholeCurrent || wholePrevious) && sharedProjectPictures(snapshot,artifact,previous);
-  const detail = missing.join(' ') || (ready?'请核对实际效果并补充对应的成果。':'请补充可在客户端打开的对照图片。');
   const summaryFirst = taskPanel && !!answerPreview;
   const criterion = !(summaryFirst && groupCount===1 && !group.heading && group.text.trim()===headingTitle?.trim()) &&
     <div className="qr-item-heading">{(!taskPanel || groupCount>1) ? <small>要求 {groupIndex+1} / {groupCount}</small> :
@@ -169,7 +166,6 @@ function EvidenceGroup({group, groupIndex, groupCount, snapshot, artifact, previ
       {ready && needsActionCheck && <p>画面已核对，操作结果仍待验证。</p>}
       {machineChecked && <span className={ready ? "qr-verified" : "qr-unlinked"}>{ready ?
         (imageRequired ? 'AI 已核对本项画面' : '本机安装已核对') : (missing.length ? '待补证' : '等待读取附件')}</span>}
-      {onRequest && <button type="button" className="qd-link" onClick={()=>onRequest('请补齐第 '+(groupIndex+1)+' 项「'+group.text+'」。'+detail)}>{requestLabel}</button>}
     </div>
   </div>;
 }
@@ -214,14 +210,32 @@ function OriginalDelivery({snapshot,artifact,label='查看原交付'}:VersionPro
   </details>;
 }
 
-export function ReviewEvidence(props:EvidenceProps) {
+export function ReviewEvidenceDetails({criteria, history, ...props}: Omit<EvidenceProps,'rows'|'assessment'> & {
+  criteria: readonly string[];
+  history?: boolean;
+}) {
+  const [open,setOpen]=useState(false);
+  return <details className="qd-review-options" onToggle={event=>{
+    if(event.target===event.currentTarget)setOpen(event.currentTarget.open);
+  }}>
+    <summary>{history?'验收记录':'验收详情'}</summary>
+    {open && <ReviewEvidence {...props} assessment={assessCriterionEvidence(props.snapshot,props.artifact)}
+      rows={criteria.map((text,index)=>({text,taskIndexes:[index],itemIndexes:[]}))}/>}
+  </details>;
+}
+
+function ReviewEvidence(props:EvidenceProps) {
   const {snapshot,artifact,rows,assessment}=props;
   const ledger=snapshot.collaboration!, binding=ledger.tasks[artifact.key];
   const task = binding.workItemId ? snapshot.orchestrations?.[binding.taskId]?.items[binding.workItemId] : snapshot.tasks[binding.taskId];
   const submission = ledger.submissions.find(s=>s.key===binding.key && s.artifactId===artifact.id);
   const saved=savedRequirementsText(submissionRequirements(snapshot,submission));
   const priorIds = new Set(ledger.submissions.filter(s=>s.key===binding.key && s.specRevision===submission?.specRevision).map(s=>s.artifactId));
-  const previous = ledger.artifacts.filter(a=>a.key===binding.key && a.version<artifact.version && priorIds.has(a.id)).sort((a,b)=>b.version-a.version)[0];
+  let previous: CollaborationArtifact | undefined;
+  for(const candidate of ledger.artifacts){
+    if(candidate.key===binding.key && candidate.version<artifact.version && priorIds.has(candidate.id) &&
+      (!previous || candidate.version>previous.version)) previous=candidate;
+  }
   const groups=useMemo(()=>reviewGroups(rows),[rows]), [selected,setSelected]=useState(0);
   const onlyRow = assessment.rows.length === 1 && assessment.rows[0];
   const answerPreview = groups.length === 1 && onlyRow && !onlyRow.required && !onlyRow.evidence.length

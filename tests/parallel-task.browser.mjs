@@ -160,7 +160,10 @@ try {
   await board.getByRole('button',{name:/^待处理/}).click();
   const row=board.getByRole('button',{name:/查看任务 .*研讨会/});
   await row.press('Enter');
-  if(!await drawer.locator('.qd-parallel-progress').isVisible())await button(drawer,'查看并行分工').click();
+  const teamProgress=drawer.locator('.qd-parallel-progress');
+  const showTeam=button(drawer,'查看并行分工');
+  await teamProgress.or(showTeam).first().waitFor();
+  if(!await teamProgress.isVisible())await showTeam.click();
   await drawer.getByText('已回复 1 / 2',{exact:true}).waitFor();
   assert.equal(await button(drawer,'确认并完成').count(),0);
   await button(drawer,'任务设置').click();

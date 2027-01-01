@@ -4,7 +4,7 @@ import { rejectedAdmissionStopped } from '../dispatchRecovery';
 import { closureLabel } from '../taskClosure';
 import { referenceCorrectionRunning } from '../resultReferenceRepair';
 import { partialDeliveryPresentation } from '../sessionDelivery';
-import { currentReceiptRepair } from '../automaticReceiptRepair';
+import { receiptRepairReader, type ReceiptRepair } from '../automaticReceiptRepair';
 import { taskDisplayTitle } from '../taskDisplayTitle';
 import { currentChangeRequestFor, deliveryReview } from '../deliveryReview';
 import { taskKey } from '../collaboration';
@@ -13,10 +13,11 @@ import { reviewWaitPresentation } from '../reviewWaitPresentation';
 import { pendingSessionStatus, waitingQuestion } from '../derive';
 import { businessTasks } from '../businessTasks';
 import { receiptForSlot } from '../deliveryContract';
-import { deliveryPresentation, deliverySlotEntry } from '../deliveryPresentation';
+import { createDeliveryReader } from '../deliveryPresentation';
 import { productReminderHidden, selectProductAttention, type ProductAttention, type ReminderActions } from '../productAttention';
 import { noteWorkGuard } from '../noteWorkSharing';
-import { presentResult, taskResultEntries, type PresentedResult } from '../resultPresentation';
+import { groupRecords } from '../recordLookup';
+import type { PresentedResult } from '../resultPresentation';
 import type { Session, Snapshot, Task, WorkItem } from '../types';
 
 const dateFormat = new Intl.DateTimeFormat('zh-CN',{month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'});
@@ -37,13 +38,15 @@ export interface InboxRow {
   status: string;
   group: InboxFilter;
   results: InboxResult[];
+  /** Manual work is readable in the selected task, but never counts as an Agent reply. */
+  published?: InboxResult[];
   item?: WorkItem;
   reminderGone?: boolean;
   session?: Session;
   attention?: ProductAttention;
   handledBlocker?: ProductAttention;
   partial?: ReturnType<typeof partialDeliveryPresentation>;
-  receiptRepair?: ReturnType<typeof currentReceiptRepair>;
+  receiptRepair?: ReceiptRepair;
   automaticReview?: ReturnType<typeof reviewWaitPresentation>;
   problem?: string;
   canDispatch: boolean;
@@ -104,16 +107,35 @@ export function findInboxVersion(versions: InboxResult[], id: string) {
     entry.artifactId === id || entry.record.outputId === id || entry.record.outputId && 'output:' + entry.record.outputId === id);
 }
 
+// Preserve the order of the visible list. Only a current submission can pass
+// review, so older versions need no spec, dependency or freshness walk here.
+export function initialInboxVersion(snapshot: Snapshot, versions: readonly InboxResult[]): InboxResult | undefined {
+  const ledger=snapshot.collaboration;
+  if(!ledger || versions.length<2)return versions[0];
+  const candidates=new Set<string>();
+  for(const submission of ledger.submissions){
+    const task=ledger.tasks[submission.key];
+    if(task?.status==='in_review' && !task.archived && task.latestSubmissionId===submission.id &&
+      task.specRevision===submission.specRevision)candidates.add(submission.artifactId);
+  }
+  for(const entry of versions){
+    if(entry.artifactId && candidates.delete(entry.artifactId) && deliveryReview(snapshot,entry.artifactId)?.canAccept)return entry;
+  }
+  return versions[0];
+}
+
 export function inboxResultVersions(row: InboxRow, itemId?:string, pinnedId?:string): InboxResult[] {
   const {snapshot,task}=row;
   const ledger=snapshot.collaboration;
-  const versions=[...row.results];
+  const reader = createDeliveryReader(snapshot);
+  const entries=[...row.results,...(row.published ?? [])];
+  const versions=itemId ? entries.filter(entry=>entry.record.itemId===itemId) : entries;
   // Receipts can point to a manually published version outside the normal Agent inbox.
   if (pinnedId && !findInboxVersion(versions, pinnedId)) {
-    const entry = findInboxVersion(taskResultEntries(snapshot, task.id, itemId ?? null), pinnedId);
+    const entry = findInboxVersion(reader.entries(task.id, itemId ?? null), pinnedId);
     if (entry) versions.push(entry);
   }
-  if (!ledger) return versions;
+  if (!ledger) return versions.sort((a,b)=>b.record.at.localeCompare(a.record.at));
   const represented=new Set(versions.map(entry=>entry.artifactId));
   for (const artifact of ledger.artifacts) {
     const owner=ledger.tasks[artifact.key];
@@ -127,12 +149,12 @@ export function inboxResultVersions(row: InboxRow, itemId?:string, pinnedId?:str
           (slot.contract ? receiptForSlot(artifact,slot)
             : artifact.deliverySlotIds?.includes(slotId)));
         if (!slot) continue;
-        const entry=deliverySlotEntry(snapshot,{...slot,artifact,state:'stale',sourceSessionId:artifact.runId ? ledger.runs[artifact.runId]?.sessionId : undefined});
+        const entry=reader.slot({...slot,artifact,state:'stale',sourceSessionId:artifact.runId ? ledger.runs[artifact.runId]?.sessionId : undefined});
         if (entry) { versions.push(entry);represented.add(artifact.id);break; }
       }
     }
     if (!artifact.runId || represented.has(artifact.id)) continue;
-    versions.push(presentResult(snapshot,task.id,{
+    versions.push(reader.present(task.id,{
       id:'submission:'+artifact.id,artifactId:artifact.id,outputId:artifact.outputId,origin:'agent',title:artifact.title,
       text:artifact.body,at:artifact.createdAt,itemId:owner.workItemId,sessionId:ledger.runs[artifact.runId]?.sessionId,
       links:artifact.links,attachments:artifact.attachments,
@@ -168,15 +190,22 @@ export function inboxRows(snapshots: Snapshot[], target?: InboxTarget, reminders
     if (!snapshot.project.id || snapshot.project.deletedAt) continue;
     const entries = new Map<string, InboxResult[]>();
     const representedOutputs = new Set<string>();
+    const published: InboxResult[]=[];
     function add(taskId: string, entry: InboxResult) {
-      if (!entry.sessionId && !entry.runId && entry.record.origin !== 'agent') return;
+      if (!entry.sessionId && !entry.runId && entry.record.origin !== 'agent') {
+        if (entry.record.origin==='human' && target?.projectId===snapshot.project.id && taskId===target.taskId &&
+          (!target.itemId || entry.record.itemId===target.itemId)) published.push(entry);
+        return;
+      }
       const group = entries.get(taskId) ?? [];
       group.push(entry);
       entries.set(taskId, group);
     }
-    const deliveries = deliveryPresentation(snapshot, {}, true);
+    const repairs = receiptRepairReader(snapshot);
+    const reader = createDeliveryReader(snapshot);
+    const deliveries = reader.view({}, true);
     for (const slot of deliveries.contributions) {
-      const result = deliverySlotEntry(snapshot, slot);
+      const result = reader.slot(slot);
       if (!result) continue;
       add(slot.taskId,{ ...result, slotId:slot.id });
       if (result.record.outputId) representedOutputs.add(result.record.outputId);
@@ -184,7 +213,7 @@ export function inboxRows(snapshots: Snapshot[], target?: InboxTarget, reminders
     for (const {taskId, entry} of deliveries.history) {
       if (!entry.record.outputId || !representedOutputs.has(entry.record.outputId)) add(taskId,entry);
     }
-    const alerts = selectProductAttention([snapshot],now);
+    const alerts = groupRecords(selectProductAttention([snapshot],now), alert => alert.taskId);
     const executions = new Map<string, Session[]>();
     for (const session of Object.values(snapshot.sessions)) {
       const rt = session.runtime;
@@ -210,7 +239,8 @@ export function inboxRows(snapshots: Snapshot[], target?: InboxTarget, reminders
           (!itemId || s.runtime?.workItemId===itemId || itemSessions.has(s.id)))
         .sort((a,b)=> (b.startedAt || b.lastActivity).localeCompare(a.startedAt || a.lastActivity));
       const activeSession = ordered.find(s=>s.status==='running'||s.status==='queued'||s.status==='pending') ?? ordered[0];
-      const taskAlerts = alerts.filter(alert=>alert.taskId === task.id && (!itemId || alert.itemId === itemId));
+      const notices = alerts.get(task.id) ?? [];
+      const taskAlerts = itemId ? notices.filter(alert => alert.itemId === itemId) : notices;
       const currentAttention = focus?.attentionId ? taskAlerts.find(alert=>alert.id===focus.attentionId) : taskAlerts.find(alert=>(
         alert.kind === 'permission' || alert.kind === 'decision' || alert.kind === 'partial' ||
         alert.kind === 'blocked' && !(alert.label === '待修改' && activeSession?.status === 'running') ||
@@ -223,7 +253,7 @@ export function inboxRows(snapshots: Snapshot[], target?: InboxTarget, reminders
       const session = ordered.find(s=>s.id===attentionSessionId) ?? activeSession;
       const automaticReview = reviewWaitPresentation(snapshot,session);
       const partial = (!attention || attention.kind === 'partial') ? partialDeliveryPresentation(snapshot,session) : undefined;
-      const receiptRepair = session?.runtime?.relay ? undefined : currentReceiptRepair(snapshot, task.id, itemId);
+      const receiptRepair = session?.runtime?.relay ? undefined : repairs.current(task.id, itemId);
       const guard = !itemId && !ordered.length && task.noteWork ? noteWorkGuard(snapshot,task.id) : undefined;
       const agentId = session?.agentId ?? (itemId ? undefined : task.noteWork?.agentId) ?? results[0]?.record.agentId;
       const agent = team ? team.rows.map(r=>r.name).join('、') : snapshot.agents.find(a=>a.id===agentId)?.name || agentId || 'Agent';
@@ -242,6 +272,7 @@ export function inboxRows(snapshots: Snapshot[], target?: InboxTarget, reminders
         : !completed && !attention && session?.runtime?.relay && (session.status==='waiting_reply'||returnedRelayReply(snapshot,task.id,itemId,session)?.confirmed===false) ? {status:'Agent 已回复',group:'returned' as const}
         : statusOf(session,attention,results.length>0,completed,guard);
       rows.push({item, partial, automaticReview, receiptRepair, reminderGone:!!focus?.attentionId && !currentAttention, key:JSON.stringify([snapshot.project.id,task.id]), snapshot, task, at, agent, results, session, attention, handledBlocker,
+        ...(focus && published.length ? {published} : {}),
         ...state, canDispatch:!task.manualClosure && !task.parallel && !itemId && !!task.noteWork && !guard && !session && !results.length && !task.completion});
     }
   }

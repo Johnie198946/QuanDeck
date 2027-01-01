@@ -1,21 +1,18 @@
 import assert from 'node:assert/strict';
-import { pathToFileURL } from 'node:url';
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const base = process.env.PREVIEW_URL ?? 'http://127.0.0.1:4316';
-const browser = await chromium.launch({ headless: true, channel: 'chrome' });
-const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
-const errors = [], checks = [];
-page.on('pageerror', error => errors.push(error.message));
-await page.route('**/*', route => new URL(route.request().url()).origin === base ? route.continue() : route.abort());
-const check = (name, value) => { assert.ok(value, name); checks.push(name); };
-const goto = async status => { await page.goto(`${base}/tests/direction-reading.preview.html?automation=${status}`); await page.getByLabel('切换正文版本').waitFor(); };
-const openedExpectedSource = () => page.evaluate(() => {
-  const calls = window.directionCommands.filter(command => command.kind === 'open-source');
-  const expected = window.expectedRecoverySource;
-  return calls.length === 1 && calls[0].input.sessionId === expected.sessionId &&
-    calls[0].input.connectionId === expected.connectionId && calls[0].input.tool === expected.tool;
-});
-try {
+await withIsolatedPage({ viewport: { width: 1440, height: 1000 } },async page=>{
+  const errors = [], checks = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/*', route => new URL(route.request().url()).origin === base ? route.continue() : route.abort());
+  const check = (name, value) => { assert.ok(value, name); checks.push(name); };
+  const goto = async status => { await page.goto(`${base}/tests/direction-reading.preview.html?automation=${status}`); await page.getByLabel('切换正文版本').waitFor(); };
+  const openedExpectedSource = () => page.evaluate(() => {
+    const calls = window.directionCommands.filter(command => command.kind === 'open-source');
+    const expected = window.expectedRecoverySource;
+    return calls.length === 1 && calls[0].input.sessionId === expected.sessionId &&
+      calls[0].input.connectionId === expected.connectionId && calls[0].input.tool === expected.tool;
+  });
   await goto('outdated');
   check('outdated authorization never starts another run on its own', await page.locator('.qd-plan-actions').getByRole('button', { name: /重新开启自动执行|开始自动执行/ }).count() === 0);
   check('loading an outdated plan preserves authorization records', await page.evaluate(() => !window.directionCommands.some(command => command.kind === 'configure')));
@@ -38,4 +35,4 @@ try {
   check('task recovery does not duplicate dispatch', await page.evaluate(() => !window.directionCommands.some(command => command.kind === 'configure')));
   check('no page errors', errors.length === 0);
   console.log(JSON.stringify({ passed: checks.length, checks, errors }, null, 2));
-} finally { await browser.close(); }
+});

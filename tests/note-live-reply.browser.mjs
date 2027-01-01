@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
-try {
-  const page=await browser.newPage({viewport:{width:1440,height:840}});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+await withIsolatedPage({viewport:{width:1440,height:840}},async page=>{
   page.setDefaultTimeout(8500);
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
@@ -94,6 +92,4 @@ try {
   await result.getByText('第四份资料',{exact:true}).waitFor();
   assert.deepEqual(errors,[]);
   console.log('PASS live replies replace visible older replies, preserve history and leave the editor in place.');
-} finally {
-  await browser.close();
-}
+});

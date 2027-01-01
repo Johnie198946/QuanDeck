@@ -31,10 +31,6 @@ function readPhoto(value:unknown):TravelPhoto|undefined {
     new URL(url).pathname.startsWith('/wikipedia/commons/'))return {url,source,credit};
 }
 
-export function locateTravelStop(point:TravelStop):point is TravelStop & {lat:number;lon:number} {
-  return point.lat!==undefined && point.lon!==undefined;
-}
-
 function stamp(value:unknown):value is string {
   if (typeof value!=='string' || !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) return false;
   const date=value.slice(0,10);

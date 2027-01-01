@@ -1,7 +1,8 @@
 import {useEffect,useState,type ReactNode} from 'react';
 import {atlasGuideKey,guideForPlace,type AtlasGuide,type GuidePage} from '../../../src/data/atlasGuide';
 import {useTripPlaces} from '../useTripPlaces';
-import {bundledCardPhotos,cardPhotoSubject,guideSourceMatches,photoSubjectPlace,protectedCover} from '../../../src/data/tripCardCovers';
+import {bundledCardPhotos,cardPhotoSubject,guideSourceMatches,photoSubjectPlace} from '../../../src/data/tripBundledPhotos';
+import {protectedCover} from '../../../src/data/tripCardCovers';
 import {subjectPhoto} from '../map/placeSearchPhotos';
 import {publicCover} from '../../../src/data/placePreview';
 import type {StudioPlace} from '../../../src/data/travelStudio';

@@ -1,76 +1,74 @@
 import assert from "node:assert/strict";
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || "playwright");
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const base = process.env.QUANDECK_UI_URL || "http://127.0.0.1:4349";
-const browser = await chromium.launch({ channel: "chrome", headless: true });
-const page = await browser.newPage({ viewport: { width: 1080, height: 840 } });
-const errors = [];
-page.on("pageerror", (e) => {
-  errors.push(e.message);
-  console.error(e.message);
-});
-const flag = "1. 确认排练时间";
-const chart = {
-  type: "area",
-  title: "两次排练",
-  labels: ["周二", "周三"],
-  series: [{ label: "人数", values: [2, 5] }],
-};
-const md =
-  "排练统计。\n\n```quandeck-chart\n" +
-  JSON.stringify(chart) +
-  "\n```\n\n![现场座位](attachment:seats)\n\n![排练室](https://images.example.test/room.png)";
-const stamp = "2026-01-01T00:00:00.000Z";
-const fixture = {
-  schema: 1,
-  decisions: [],
-  notes: [
-    {
-      id: "sample",
-      title: "排练清单",
-      body: flag,
-      createdAt: stamp,
-      updatedAt: stamp,
-      attachments: [{ id: "seats", name: "seats.png", size: 68, type: "image/png" }],
-      history: [],
-      revision: 1,
-      expansions: [
-        {
-          id: "e1",
-          at: stamp,
-          selection: { quote: flag, offset: 0 },
-          question: "排练情况",
-          answer: md,
-          sourceIds: ["sample"],
-          actionPlan: {
-            status: "pending",
-            changes: [
-              {
-                noteId: "sample",
-                noteTitle: "排练清单",
-                revision: 1,
-                label: flag,
-                start: 3,
-                end: flag.length,
-                expected: flag.slice(3),
-                operation: "strike",
-              },
-            ],
+await withIsolatedPage({ viewport: { width: 1080, height: 840 } },async page=>{
+  const errors = [];
+  page.on("pageerror", (e) => {
+    errors.push(e.message);
+    console.error(e.message);
+  });
+  const flag = "1. 确认排练时间";
+  const chart = {
+    type: "area",
+    title: "两次排练",
+    labels: ["周二", "周三"],
+    series: [{ label: "人数", values: [2, 5] }],
+  };
+  const md =
+    "排练统计。\n\n```quandeck-chart\n" +
+    JSON.stringify(chart) +
+    "\n```\n\n![现场座位](attachment:seats)\n\n![排练室](https://images.example.test/room.png)";
+  const stamp = "2026-01-01T00:00:00.000Z";
+  const fixture = {
+    schema: 1,
+    decisions: [],
+    notes: [
+      {
+        id: "sample",
+        title: "排练清单",
+        body: flag,
+        createdAt: stamp,
+        updatedAt: stamp,
+        attachments: [{ id: "seats", name: "seats.png", size: 68, type: "image/png" }],
+        history: [],
+        revision: 1,
+        expansions: [
+          {
+            id: "e1",
+            at: stamp,
+            selection: { quote: flag, offset: 0 },
+            question: "排练情况",
+            answer: md,
+            sourceIds: ["sample"],
+            actionPlan: {
+              status: "pending",
+              changes: [
+                {
+                  noteId: "sample",
+                  noteTitle: "排练清单",
+                  revision: 1,
+                  label: flag,
+                  start: 3,
+                  end: flag.length,
+                  expected: flag.slice(3),
+                  operation: "strike",
+                },
+              ],
+            },
           },
-        },
-      ],
-    },
-  ],
-};
-const pixel = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jWZkAAAAASUVORK5CYII=",
-  "base64",
-);
-let remote = 0;
-await page.route("https://images.example.test/**", (route) => {
-  remote++;
-  return route.fulfill({ contentType: "image/png", body: pixel });
-});
-try {
+        ],
+      },
+    ],
+  };
+  const pixel = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jWZkAAAAASUVORK5CYII=",
+    "base64",
+  );
+  let remote = 0;
+  await page.route("https://images.example.test/**", (route) => {
+    remote++;
+    return route.fulfill({ contentType: "image/png", body: pixel });
+  });
   await page.goto(base);
   await page.getByRole("navigation", { name: "主导航" }).waitFor();
   await page.evaluate(
@@ -96,7 +94,7 @@ try {
     .getByRole("button", { name: "帮你记", exact: true })
     .click();
   await page.getByRole("button", { name: "排练清单", exact: true }).click();
-  await page.getByRole("tab", { name: "工作", exact: true }).click();
+  await page.getByRole("tab", { name: "批注与任务", exact: true }).click();
   await page.locator('.qn-work-open').first().click();
   const card = page.locator('.qn-work-result').filter({has:page.locator('[data-work-turn="answer:e1"]')});
   const figure = card.locator("figure.qn-answer-chart");
@@ -153,6 +151,4 @@ try {
   console.log(
     "Passed: 5 animated chart styles, exact values, reduced motion, note and remote images, fullscreen and confirmed editor change.",
   );
-} finally {
-  await browser.close();
-}
+});

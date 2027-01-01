@@ -168,7 +168,6 @@
 .qs-stay-summary .qs-stay-stack img+img {margin-left:-11px;}
 .qs-stay-gallery[data-large] .qs-stay-frame:has(.qs-stay-placeholder) {aspect-ratio:auto;height:92px;}
 .qs-stay-grid .qs-stay-tile:not(:has(>.qs-stay-gallery)) {border-top:1px solid var(--stay-line);padding-top:12px;}
-.qs-stay-explorer .qr-place-evidence-status button {font-size:12px;border:none;color:var(--stay-sub);padding:0;text-decoration:underline;text-underline-offset:3px;min-height:26px;}
 .qs-stay-route-fold {margin:14px 0;}
 .qs-stay-route-fold>summary {cursor:pointer;font-size:14px;font-weight:600;}
 

@@ -1,5 +1,5 @@
 import { taskView, taskCounts } from '../src/data/derive';
-import { taskProgressTrail } from '../src/data/taskProgressTrail';
+import { taskProgressTrail, unfinishedTaskCount } from '../src/data/taskProgressTrail';
 import { ensureCollaboration } from '../src/data/collaboration';
 import { workItemPresentation, workItemPresenter } from '../src/data/workItemPresentation';
 import { overviewProject, flattenOverview } from '../src/data/overviewTree';
@@ -211,6 +211,7 @@ trailSnapshot.sessions['trail-session']={...run,id:'trail-session',taskId:'trail
 trailSnapshot.sessions['trail-session'].runtime!.runId='provider-run';
 trailSnapshot.sessions['trail-session'].runtime!.collaboration={runId:'trail-run',projectId:trailSnapshot.project.id,taskId:'trail',contextPackageId:'fixture-context',taskVersion:trailTask.version,specRevision:trailTask.specRevision,claimEpoch:trailTask.claimEpoch};
 const trailBefore=JSON.stringify(trailSnapshot);
+assert.equal(unfinishedTaskCount(trailSnapshot), taskProgressTrail(trailSnapshot).unfinished);
 let trail=taskProgressTrail(trailSnapshot,{taskId:'trail'});
 assert.equal(trail.milestones[0].observed,false,'a direct execution never fabricates an approved direction');
 assert.equal(trail.current.label,'正在推进');
@@ -246,6 +247,7 @@ assert(trail.evidence.some(item=>item.label==='执行失败'));
 assert(trail.evidence.some(item=>item.label==='开始第 2 次执行'),'a new run is visible without claiming an automatic retry');
 
 trailSnapshot.sessions={};trailTask.status='done';
+assert.equal(unfinishedTaskCount(trailSnapshot), taskProgressTrail(trailSnapshot).unfinished);
 assert.equal(taskProgressTrail(trailSnapshot,{taskId:'trail'}).current.label,'已记录完成','completed work never invites starting the task again');
 
 // Real production shape: an ordinary task is immediately dispatched, has no

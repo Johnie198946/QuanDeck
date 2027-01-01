@@ -1,9 +1,9 @@
+import {bindTestLibrary,openProjectReading} from './fixtures/open-project-reading.mjs';
 import assert from 'node:assert/strict';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
-const browser=await chromium.launch({channel:'chrome',headless:true});
-try {
-  const page=await browser.newPage({viewport:{width:1440,height:900}});
+await withBrowser(async newPage=>{
+  const page=await newPage({viewport:{width:1440,height:900}});
   page.setDefaultTimeout(10000);
   // Use the exact local source Vite loaded for the application, including its
   // HMR version. A separate import URL creates an unsubscribed repository.
@@ -18,11 +18,11 @@ try {
     const {localDataSource:api}=await import(repository);
     const {noteSelectionTaskKey}=await import('/src/data/noteTaskSource.ts');
     const noteId='map-receipt-test',at=new Date().toISOString();
+    const {projectId}=await api.createProject({name:'海湾地图测试'});
     localStorage.setItem('quandeck.personal-knowledge.v1',JSON.stringify({schema:1,decisions:[],notes:[{
-      id:noteId,title,body,revision:1,createdAt:at,updatedAt:at,attachments:[],history:[],expansions:[],
+      id:noteId,specProjectId:projectId,title,body,revision:1,createdAt:at,updatedAt:at,attachments:[],history:[],expansions:[],
       annotations:[{id:'comment',at,text:'关注开馆时间'}],
     }]}));
-    const {projectId}=await api.createProject({name:'海湾地图测试'});
     const source={noteId,lineIndex:0,selection:{quote:body,offset:0}};
     const {taskId}=await api.createTaskWithAttachments(body,[],projectId,{
       key:noteSelectionTaskKey(source,body),title:'海湾景点',noteSource:source,dispatch:{agentId:'codex',logic:[]},
@@ -42,10 +42,10 @@ try {
       },noteRouteChoices:async()=>({routes:[]}),
     };
   });
-  const open=page.getByRole('button',{name:title,exact:true});
+  await bindTestLibrary(page);
   const comments=page.getByRole('tab',{name:'工作',exact:true});
   const map=page.getByRole('tab',{name:'地图',exact:true});
-  await open.click();
+  await openProjectReading(page,title);
   assert.equal(await comments.getAttribute('aria-selected'),'true');
   await page.evaluate(async ({projectId,taskId,repository})=>{
     const {localDataSource:api}=await import(repository);
@@ -69,11 +69,16 @@ try {
     const {localDataSource:api}=await import(repository);
     api.mutateRuntimeProject(projectId,project=>{project.sessions['map-session'].runtime.confirmedReplyId='map-round';});
   },{...ids,repository});
-  await page.getByText('已确认回复',{exact:true}).first().waitFor({state:'attached'});
+  await page.getByRole('heading',{name:'项目任务 已完成 1/1'}).waitFor();
+  const persisted=await page.evaluate(async({projectId,repository})=>{
+    const {localDataSource:api}=await import(repository);
+    return (await api.getProjectSnapshot(projectId)).sessions['map-session'].runtime.confirmedReplyId;
+  },{...ids,repository});
+  assert.equal(persisted,'map-round');
   assert.equal(await comments.getAttribute('aria-selected'),'true');
   await page.getByRole('button',{name:'返回笔记库'}).click();
-  await open.click();
+  await openProjectReading(page,title);
   await page.getByRole('tabpanel',{name:'地图',exact:true}).locator('iframe[title="Google 地图"]').waitFor();
   assert.equal(await map.getAttribute('aria-selected'),'true');
   console.log('Incoming receipt selected the map with four places and one real route; manual comment tab survived confirmation; reopening restored the map.');
-} finally {await browser.close();}
+});

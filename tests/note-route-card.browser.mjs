@@ -1,9 +1,8 @@
 // Run against an isolated web build. This covers real UI behavior with no configured map service.
 import assert from 'node:assert/strict';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
-try {
-  const page=await browser.newPage();
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
+await withBrowser(async newPage=>{
+  const page=await newPage();
   const storageKey='quandeck.personal-knowledge.v1';
   const title='路线卡离线回归';
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173');
@@ -76,7 +75,7 @@ try {
   assert.equal(await query.inputValue(),'搜索中的途经点');
   await page.reload();
   await page.getByRole('button',{name:'帮你记',exact:true}).click();
-  if(await page.getByRole('button',{name:title,exact:true}).count()) await page.getByRole('button',{name:title,exact:true}).click();
+  await page.getByRole('button',{name:title,exact:true}).click();
   await card.waitFor();
   assert.deepEqual(await ids(),draftOrder);
   assert.equal(await query.inputValue(),'搜索中的途经点');
@@ -132,4 +131,4 @@ try {
   assert.deepEqual(Object.keys(versions),['baseline']);
   assert.deepEqual(versions.baseline.route,savedRoute);
   console.log('PASS route insertion, preserved formatting, waypoint order, offline search, failed Google verification, retry, draft recovery after navigation and reload, invalid selection, and confirmed-version rollback');
-} finally {await browser.close();}
+});

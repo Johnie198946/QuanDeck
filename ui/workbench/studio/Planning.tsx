@@ -193,7 +193,7 @@ export function Ideas(){
       <div className="qds-actions qds-idea-actions">
         <div className="qds-idea-collect">
           <CreatePlaceButton onClick={()=>capturePlace({saved:reveal})}/>
-          {!!places.length&&<MoreIdeas inHeader/>}
+          {!!places.length&&<MoreIdeas inHeader gridMoving={studio.favorites.some(key=>!inGrid.has(key))}/>}
         </div>
         {scheduled?<button type="button" className="qr-primary-action" onClick={()=>go('schedule')}>查看行程<Icon name="arrow-right" size={14}/></button>:
           !places.length?!busy&&<button type="button" className="qr-primary-action" onClick={()=>ask('ideas','结合刚才的讨论，推荐适合我的地点和体验。',undefined,{updateView:'ideas'})}><Icon name="map-pin" size={14}/>找好玩的地方</button>:

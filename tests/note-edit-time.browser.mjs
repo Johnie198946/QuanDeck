@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4321';
-const browser=await chromium.launch({headless:true,channel:'chrome'});
-try {
-  const page=await browser.newPage({timezoneId:'Asia/Shanghai'});
+await withBrowser(async newPage=>{
+  const page=await newPage({timezoneId:'Asia/Shanghai'});
   const key='quandeck.personal-knowledge.v1', start='2026-11-27T00:45:00.000Z';
   await page.addInitScript(({key,start})=>{
     if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify({schema:1,decisions:[],notes:[{
@@ -21,7 +20,7 @@ try {
   const open=async()=>{await nav('帮你记').click();await row.or(body).first().waitFor();if(await row.isVisible())await row.click();await body.waitFor();};
   const persisted=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)).notes[0],key);
   await nav('帮你记').click();
-  await row.getByText('08:45',{exact:true}).waitFor();
+  await row.locator('time').filter({hasText:/08:45/}).waitFor();
   await row.click();
   await page.getByRole('checkbox',{name:/完成待办/}).click();
   await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].updatedAt!=='2026-11-27T00:45:00.000Z',key);
@@ -62,7 +61,7 @@ try {
   await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].body.includes('尚未保存的草稿'),key);
   await page.reload();await open();
   await body.getByText('尚未保存的草稿',{exact:true}).waitFor();
-  await page.getByRole('button',{name:'返回笔记库'}).click();
+  await page.getByRole('main').getByRole('button',{name:'帮你记',exact:true}).click();
   assert.equal(await row.locator('time').getAttribute('datetime'),(await persisted()).updatedAt);
   console.log('Note timestamps: todo update, bounded continuous editing, formatting, archived note, clock display, conflict recovery and reload passed.');
-} finally {await browser.close();}
+});

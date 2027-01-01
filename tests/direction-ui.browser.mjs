@@ -1,15 +1,23 @@
-/** Isolated local ledger + Chrome profile. No source Agent request is made. */
+import {openTaskJournal} from './fixtures/workspace-ready.mjs';
+/** Isolated local ledger + temporary profile. No source Agent request is made. */
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/direction-ui';
 await mkdir(output,{recursive:true});
-const browser = await chromium.launch({headless:true,channel:'chrome'}), page = await browser.newPage({viewport:{width:1440,height:1080}});
-const errors=[];page.on('pageerror',error=>errors.push(error.message));
-await page.route('https://direction-fixture.example/photo.jpg',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450"><rect width="800" height="450" fill="#d4bc9f"/><path d="M0 330L220 180 440 300 620 160 800 330V450H0Z" fill="#6b8274"/><text x="32" y="64" font-size="28" fill="#263c35">Isolated direction fixture</text></svg>'}));
-const stored=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('quandeck.projects.v1')).projects['overview-travel']);
-const openDirection=async()=>{await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'总览',exact:true}).click();await page.getByRole('complementary',{name:'选中事项详情'}).getByRole('button',{name:'方向方案',exact:true}).click();await page.locator('[data-plan-id="project-plan-overview-travel"]').waitFor()};
+await withBrowser(async newPage=>{
+  const page = await newPage({viewport:{width:1440,height:1080}});
+  const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  await page.route('https://direction-fixture.example/photo.jpg',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450"><rect width="800" height="450" fill="#d4bc9f"/><path d="M0 330L220 180 440 300 620 160 800 330V450H0Z" fill="#6b8274"/><text x="32" y="64" font-size="28" fill="#263c35">Isolated direction fixture</text></svg>'}));
+  const stored=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('quandeck.projects.v1')).projects['overview-travel']);
+  const openDirection=async()=>{
+   await openTaskJournal(page);
+   await page.getByLabel('更多项目操作').click();
+   await page.getByRole('button',{name:'项目方向',exact:true}).click();
+   await page.locator('[data-plan-id="project-plan-overview-travel"]').waitFor();
+  };
+
 try {
  await page.goto(process.env.QUANDECK_UI_URL||'http://127.0.0.1:4204');
  await page.evaluate(async()=>{
@@ -17,11 +25,8 @@ try {
   persistProjectLibrary({schema:1,activeProjectId:snapshots[0].project.id,projects:Object.fromEntries(snapshots.map(snapshot=>[snapshot.project.id,snapshot])),agents:snapshots[0].agents,defaultAgent:'codex'});
   localStorage.setItem('quandeck.configured-agents.v1',JSON.stringify([{id:'fixture',tool:'codex',agentId:'codex',projectPath:'/isolated-direction-fixture',connectionId:'direction-ui-fixture',configuredAt:'2026-11-17T08:00:00Z'}]));
  });
- await page.reload();await page.getByRole('heading',{name:'项目总览',exact:true}).waitFor();
  const before=await stored(), count=Object.keys(before.tasks).length;
- assert.equal(await page.getByText('最近成果',{exact:true}).count(),0,'overview contains no result excerpt');
- await page.getByRole('complementary',{name:'选中事项详情'}).getByRole('button',{name:'方向方案',exact:true}).click();
- await page.locator('[data-plan-id="project-plan-overview-travel"]').waitFor();
+ await openDirection();
  assert.equal(Object.keys((await stored()).tasks).length,count,'opening project direction creates no business task');
  await page.getByRole('heading',{name:'两条研究线，一份图文攻略',exact:true}).waitFor();
  await page.getByRole('button',{name:'加载图片：方向页面测试图片'}).click();
@@ -37,13 +42,23 @@ try {
  await editor.getByRole('button',{name:'保存方向正文',exact:true}).click();await editor.waitFor({state:'hidden'});
  await page.locator('.qd-direction-body').getByText('这是用户手动补充的方向正文，必须在版本中保留。',{exact:true}).waitFor();
  let snapshot=await stored();assert.equal(snapshot.ideaPlans['project-plan-overview-travel'].draftVersion,2);assert.equal(Object.keys(snapshot.tasks).length,count);assert.equal(Object.keys(snapshot.sessions).length,0,'edit does not start a discussion');
- await page.getByRole('button',{name:'只确认方向',exact:true}).click();await page.getByRole('button',{name:'开始自动执行',exact:true}).waitFor();
+ const approve=page.getByRole('button',{name:'确认方案',exact:true});
+ const approved=page.getByRole('button',{name:/查看 \d+ 项任务/});
+ await approve.click();
+ await approved.waitFor();
  snapshot=await stored();assert.equal(snapshot.collaboration.goalAutomation?.['project-plan-overview-travel']?.enabled??false,false,'only confirm never authorizes execution');
  assert.ok(Object.keys(snapshot.tasks).length>count,'approval materializes the proposed task graph');assert.equal(Object.keys(snapshot.sessions).length,0,'approval does not call a model');
- await page.getByRole('button',{name:'开始自动执行',exact:true}).click();await page.getByRole('button',{name:'暂停自动推进',exact:true}).waitFor();
- assert.equal((await stored()).collaboration.goalAutomation['project-plan-overview-travel'].enabled,true,'explicit execution stores authorization');
- assert.equal(await page.getByRole('button',{name:'确认方向并自动执行',exact:true}).count(),0,'approved direction does not repeat confirmation');
- await page.getByRole('button',{name:'暂停自动推进',exact:true}).click();await page.getByRole('button',{name:'恢复自动推进',exact:true}).waitFor();
+ // This view only confirms a direction. Exercise the separate command with the local fixture.
+ const configure=(enabled,version)=>page.evaluate(async({enabled,version})=>{
+   const {localDataSource}=await import('/src/data/repository.ts');
+   return localDataSource.configureGoalAutomation('project-plan-overview-travel',
+     {enabled,agentId:'codex',expectedDraftVersion:version},'overview-travel');
+ },{enabled,version});
+ assert.equal(await approve.count(),0,'approved direction does not repeat confirmation');
+ const approvedVersion=snapshot.ideaPlans['project-plan-overview-travel'].adopted.draftVersion;
+ assert.equal((await configure(true,approvedVersion)).ok,true);
+ assert.equal((await stored()).collaboration.goalAutomation['project-plan-overview-travel'].enabled,true);
+ assert.equal((await configure(false,approvedVersion)).ok,true);
  assert.equal((await stored()).collaboration.goalAutomation['project-plan-overview-travel'].enabled,false,'pause preserves history and disables subsequent work');
  for(const width of [1920,1440,1024,768,320]){
   await page.setViewportSize({width,height:1080});
@@ -54,7 +69,7 @@ try {
   assert.equal(await page.locator('.qd-direction-doc').evaluate(node=>node.scrollWidth>node.clientWidth+1),false,`direction overflow at ${width}`);
   await page.screenshot({path:path.join(output,`direction-${width}.png`)});
  }
- await page.setViewportSize({width:1440,height:1080});await page.reload();await openDirection();
+ await page.setViewportSize({width:1440,height:1080});await openDirection();
  await page.locator('.qd-direction-body').getByText('这是用户手动补充的方向正文，必须在版本中保留。',{exact:true}).waitFor();
  if(!await page.getByRole('button',{name:'编辑大纲与正文',exact:true}).isVisible()) await page.getByText('方案工具',{exact:true}).click();
  await page.getByRole('button',{name:'编辑大纲与正文',exact:true}).click();await editor.getByRole('textbox',{name:'执行思路正文',exact:true}).fill('尚未保存的输入');await page.keyboard.press('Escape');await editor.waitFor({state:'hidden'});
@@ -63,9 +78,16 @@ try {
  assert.equal((await stored()).ideaPlans['project-plan-overview-travel'].draftVersion,snapshot.ideaPlans['project-plan-overview-travel'].draftVersion,'cancel does not mutate direction');
  if(!await page.getByRole('button',{name:'编辑大纲与正文',exact:true}).isVisible()) await page.getByText('方案工具',{exact:true}).click();
  await page.getByRole('button',{name:'编辑大纲与正文',exact:true}).click();await editor.getByRole('textbox',{name:'执行思路正文',exact:true}).fill('新一版执行逻辑：先核对每个分支，再合并图文交付。');await editor.getByRole('button',{name:'保存方向正文',exact:true}).click();await editor.waitFor({state:'hidden'});
- await page.getByRole('button',{name:'确认方向并自动执行',exact:true}).click();await page.getByRole('button',{name:'暂停自动推进',exact:true}).waitFor();
+ await approve.click();
+ await approve.waitFor({state:'hidden'});
+ await approved.waitFor();
+ assert.equal((await configure(true,approvedVersion)).ok,false,'a prior authorization cannot follow a new direction');
+ const revised=(await stored()).ideaPlans['project-plan-overview-travel'];
+ assert.ok(revised.draftVersion>approvedVersion);
+ assert.equal((await configure(true,revised.draftVersion)).ok,true);
  const combined=await stored();assert.equal(combined.collaboration.goalAutomation['project-plan-overview-travel'].draftVersion,combined.ideaPlans['project-plan-overview-travel'].adopted.draftVersion,'combined action uses exact approval receipt version');
  assert.deepEqual(errors,[]);
- const checks={projectDirectionNoTaskMutation:true,visibleOutlineAndBody:true,visualDiscussionRetained:true,manualOutlinePersists:true,versionedConfirmation:true,onlyConfirmDoesNotExecute:true,explicitAutomation:true,combinedApprovalVersion:true,noRepeatedConfirmation:true,editorEscapeFocus:true,responsive:[1920,1440,1024,768,320],errors};
+ const checks={projectDirectionNoTaskMutation:true,visibleOutlineAndBody:true,visualDiscussionRetained:true,manualOutlinePersists:true,versionedConfirmation:true,onlyConfirmDoesNotExecute:true,explicitAutomation:true,separateAuthorizationVersion:true,noRepeatedConfirmation:true,editorEscapeFocus:true,responsive:[1920,1440,1024,768,320],errors};
  await writeFile(path.join(output,'checks.json'),JSON.stringify(checks,null,2));console.log(JSON.stringify(checks));
-}catch(error){console.error((await page.locator('body').innerText()).slice(-6000));await page.screenshot({path:path.join(output,'failure.png')});throw error}finally{await browser.close()}
+}catch(error){console.error((await page.locator('body').innerText()).slice(-6000));await page.screenshot({path:path.join(output,'failure.png')});throw error}
+});

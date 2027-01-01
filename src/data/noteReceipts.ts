@@ -1,7 +1,7 @@
 import {noteTaskOrigins} from './noteTaskIdentity';
 import {taskExecutionTurns} from './ledgerMappings';
 import {parallelMergeSession} from './parallelTask';
-import { deliveryPresentation, deliverySlotEntry } from './deliveryPresentation';
+import { createDeliveryReader } from './deliveryPresentation';
 import { automaticReceiptRepair } from './automaticReceiptRepair';
 import { intakeInputId,legacyNoteSources } from './noteTaskSource';
 import { locateSelection, makeSelection, type KnowledgeNote, type NoteSelection } from './knowledgeNotes';
@@ -177,11 +177,12 @@ export function projectNoteActivity(projects: Snapshot[], notes: KnowledgeNote[]
         title:record.title, text:record.text, at:record.at, entry, projectId, projectName, taskId, itemId:record.itemId, resultId,
         ...(repair && repair.state !== 'needs_help' && {silent:true}) });
     };
-    const deliveries=deliveryPresentation(snapshot,{},true);
+    const reader = createDeliveryReader(snapshot);
+    const deliveries = reader.view({}, true);
     const slotted=new Set<string>();
     for (const slot of deliveries.contributions) {
       if (!sources.has(slot.taskId)) continue;
-      const result=deliverySlotEntry(snapshot,slot);
+      const result=reader.slot(slot);
       if (!result) continue;
       append(slot.taskId,result,slot.id);
       if(result.record.outputId) slotted.add(result.record.outputId);

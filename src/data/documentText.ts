@@ -163,3 +163,12 @@ export function cardDocumentContext(body:string,selection='') {
   if(!plain)return '';
   return plain.length<=2200?plain:plain.slice(0,1150)+'\n…\n'+plain.slice(-990);
 }
+
+export const plainNoteBody = (value: string) => readableDocument(value)
+  .replace(/(?<=[*~])<!-- -->(?=[*~])/gu, '')
+  .replace(/\[([^\]]*)\]\(<(https?:\/\/[^>]+)> "预览卡片"\)/g, '$1（$2）')
+  .replace(/(?<!!)\[([^\]]*)\]\(attachment:[^)]+\)/g, '[附件 $1]')
+  .replace(/!\[([^\]]*)\]\(attachment:[^)]+\)/g, (_, title: string) => '[图片 ' + title + ']')
+  .replace(/\[([^\]]*)\]\(<?(https?:\/\/[^>)]+)>?\)/g, (_, title: string, url: string) => title + '（' + url + '）')
+  .replace(/^#{1,6}\s+/gm, '').replace(/\*\*([^*]+)\*\*|\*([^*]+)\*|~~([^~]+)~~/g, (_, b, i, s) => b ?? i ?? s)
+  .replace(/\\([\\*`_~[\]])/g, '$1');

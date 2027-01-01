@@ -2,20 +2,18 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import {relayNoteQuestion} from '../desktop/app/knowledge-source.mjs';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4319';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/latency';
 await mkdir(output, {recursive:true});
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({viewport:{width:1280,height:900}});
-const first='现场如何候车？', at='2026-11-27T00:01:00Z';
-const note=(id,title,body)=>({id,title,body,createdAt:at,updatedAt:at,revision:1,attachments:[],history:[],expansions:[]});
-const library={schema:1,decisions:[],notes:[note('home','排练安排','集合点是西门。\n'+first+'\n排练只有五分钟。'),note('whole','入场安排','蓝色通道已开。'),note('memo','预算提醒','隐私。预算150元。无需分享。')],
-  inspirationCanvas:{nodes:[{noteId:'choice',x:1,y:1,idea:{origin:'manual',title:'先排除超预算项',detail:'再比较时间'}}],links:[]}};
-const sent=[],prompts=[],errors=[];
-page.on('pageerror',e=>errors.push(e.message));
-await page.route('**/*', route=>new URL(route.request().url()).origin===origin ? route.continue() : route.abort());
-try {
+await withIsolatedPage({viewport:{width:1280,height:900}},async page=>{
+  const first='现场如何候车？', at='2026-11-27T00:01:00Z';
+  const note=(id,title,body)=>({id,title,body,createdAt:at,updatedAt:at,revision:1,attachments:[],history:[],expansions:[]});
+  const library={schema:1,decisions:[],notes:[note('home','排练安排','集合点是西门。\n'+first+'\n排练只有五分钟。'),note('whole','入场安排','蓝色通道已开。'),note('memo','预算提醒','隐私。预算150元。无需分享。')],
+    inspirationCanvas:{nodes:[{noteId:'choice',x:1,y:1,idea:{origin:'manual',title:'先排除超预算项',detail:'再比较时间'}}],links:[]}};
+  const sent=[],prompts=[],errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*', route=>new URL(route.request().url()).origin===origin ? route.continue() : route.abort());
   await page.exposeFunction('askTestAgent',async(input,db)=>{
     sent.push(input);
     return relayNoteQuestion(input,{selectionOnly:true,agentRelay:true,projectId:'personal-knowledge',connection:{connectionId:'synthetic',tool:'codex'},readLibrary:()=>db,
@@ -85,4 +83,4 @@ try {
   assert.doesNotMatch(explicit.prompt,/隐私|无需分享/);
   assert.deepEqual(errors,[]);
   console.log('PASS selected text and linked follow-up, unselected memory stays private, explicit relay references are scoped. Inference stubbed.');
-} finally {await browser.close()}
+});

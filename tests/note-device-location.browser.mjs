@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import {openProjectReading} from './fixtures/open-project-reading.mjs';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
-const browser=await chromium.launch({channel:'chrome',headless:true});
-try {
-  const page=await browser.newPage({viewport:{width:1440,height:900}});
+await withIsolatedPage({viewport:{width:1440,height:900}},async page=>{
   const external=[],regions=[];
   await page.route(/^https?:\/\//,route=>{
     const url=new URL(route.request().url());
@@ -85,4 +83,4 @@ try {
   await page.getByText(/定位超时/).waitFor();
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes.find(n=>n.id==='local-test-0').body),'整理今天的想法。');
   console.log('PASS opt-in position, no outbound requests on open, local overview + zoom, shared header/map update, coarse opt-in link, denial, timeout, saved destination precedence and unchanged note.');
-} finally {await browser.close();}
+});

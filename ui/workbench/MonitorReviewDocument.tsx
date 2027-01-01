@@ -1,3 +1,4 @@
+import { blobFromBytes } from '../../src/data/blobFromBytes';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 type MarkdownNode = {type:string; tagName?:string; children?:MarkdownNode[]; value?:string;
@@ -16,7 +17,7 @@ export const MonitorReviewDocument = memo(function MonitorReviewDocument({markdo
   const paper=useRef<HTMLDivElement>(null), picture=useRef<HTMLDivElement>(null);
   const start=useRef<[number,number]|null>(null),[box,setBox]=useState<Rect>(),[pos,setPos]=useState<[number,number]>([.5,.5]);
   const [url,setUrl]=useState(''),[imageError,setImageError]=useState(false);
-  useEffect(()=>{if(data.kind!=='image')return;const src=URL.createObjectURL(new Blob([Uint8Array.from(data.bytes)],{type:data.mime}));setUrl(src);return()=>URL.revokeObjectURL(src);},[data]);
+  useEffect(()=>{if(data.kind!=='image')return;const src=URL.createObjectURL(blobFromBytes(data.bytes, data.mime));setUrl(src);return()=>URL.revokeObjectURL(src);},[data]);
   const html=useMemo(()=>data.kind==='html'&&mode==='text'?htmlText(data.html):[],[data,mode]);
   const here=marks.filter(m=>m.anchor.file===file&&m.anchor.page===page);
   function block(part:string,value:string,label:string,base=0,key=part) {

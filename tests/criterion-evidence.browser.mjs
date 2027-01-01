@@ -4,14 +4,13 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { seedNoteAgentSession } from './fixtures/note-agent-session.mjs';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const url=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
 const output=process.env.QUANDECK_UI_OUTPUT || 'output/criterion-evidence';
 await mkdir(output,{recursive:true});
-const browser=await chromium.launch({channel:'chrome',headless:true});
-try {
+await withBrowser(async newPage=>{
   for (const mode of ['missing','unreadable','complete','behavior','legacy']) {
-    const page=await browser.newPage({viewport:{width:1080,height:920}});
+    const page=await newPage({viewport:{width:1080,height:920}});
     page.setDefaultTimeout(10000);
     const errors=[];
     page.on('pageerror',error=>errors.push(error.message));
@@ -121,16 +120,18 @@ try {
       assert.equal(await confirm.count(),0);
     }
     if (mode==='legacy') {
-      await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管',exact:true}).click();
-      const inbox=page.getByRole('main',{name:'Agent 任务收件箱'});
-      await inbox.getByRole('button',{name:/^全部/}).first().click();
-      await inbox.getByRole('button',{name:/比较京都到和歌山/}).first().click();
-      const dialog=inbox.getByRole('region',{name:'任务详情'});
+      const board=page.getByRole('region',{name:'任务管理',exact:true});
+      await board.getByRole('button',{name:/^已完成/}).click();
+      await board.getByRole('button',{name:/^查看任务 /}).click();
+      await page.getByRole('dialog').getByRole('tab',{name:'任务处理'}).click();
+      const dialog=page.getByRole('tabpanel',{name:'任务处理'});
       const options=dialog.getByRole('combobox',{name:'选择成果记录'});
       const option=options.locator('option').filter({hasText:/v2 · 已验收/});
       await options.selectOption(await option.getAttribute('value'));
-      await dialog.getByText('验收记录',{exact:true}).click();
-      const evidence=dialog.locator('.qr-evidence');
+      await dialog.getByRole('button',{name:'查看完整成果'}).click();
+      const history=page.getByRole('dialog',{name:'查看成果'});
+      await history.getByText('验收记录',{exact:true}).click();
+      const evidence=history.locator('.qr-evidence');
       for(const index of [0,1]) {
         await evidence.getByRole('button',{name:new RegExp('^要求 '+(index+1))}).click();
         const current=evidence.getByRole('region',{name:'本次交付 v2'});
@@ -147,26 +148,31 @@ try {
         }
         assert(!await current.getByText('旧版的完整说明。',{exact:true}).count());
         assert(!await prior.getByText('新版的完整说明。',{exact:true}).count());
-        assert(!await dialog.getByRole('button',{name:'验收通过'}).count());
+        assert(!await history.getByRole('button',{name:'验收通过'}).count());
       }
       assert.deepEqual(errors,[]);
       await page.close();
       continue;
     }
-    const board=page.getByRole('region',{name:'任务管理',exact:true});
-    await board.getByRole('button',{name:/^查看任务 /}).click();
-    const dialog=page.getByRole('dialog');
-    const form=dialog.locator('.qd-receipt-acceptance');
+    const dialog=page.getByRole('dialog',{name:'验收成果'});
+    if(mode!=='missing'){
+      await page.evaluate(()=>window.dispatchEvent(new Event('quandeck:show-deck')));
+      await page.getByRole('button',{name:'去验收',exact:true}).click();
+      await dialog.waitFor();
+    }
+    const form=dialog.locator('details.qd-review-options');
     const tab2=form.getByRole('button',{name:/^要求 2/});
-    const confirm=dialog.locator(':scope > footer').getByRole('button',{name:'验收通过'});
+    const confirm=dialog.getByRole('button',{name:'验收通过',exact:true});
     assert.equal(await form.getByRole('checkbox').count(),0);
     if (mode==='missing') {
       await verifyAutomaticRepair('缺少实际运行截图');
-      await dialog.screenshot({path:path.join(output,'missing.png')});
+      await page.screenshot({path:path.join(output,'missing.png')});
       assert.deepEqual(errors,[]);
       await page.close();
       continue;
     }
+    await form.waitFor();
+    assert.equal(await form.locator('.qr-evidence').count(),0);
     await form.getByText('验收详情',{exact:true}).click();
     await form.getByText('旧按钮靠右',{exact:true}).waitFor();
     await form.getByText('按钮在窗口水平方向居中',{exact:true}).first().waitFor();
@@ -190,7 +196,7 @@ try {
         await form.getByText('画面已核对，操作结果仍待验证。',{exact:true}).waitFor();
         assert.equal(await form.getByRole('checkbox').count(),0);
       }
-      await page.waitForFunction(()=>!document.querySelector('.qhb-detail-actions .qi-review-action button').disabled);
+      await confirm.waitFor();
       await page.setViewportSize({width:375,height:760});
       assert.equal(await dialog.evaluate(el=>el.scrollWidth>el.clientWidth+1),false);
       await dialog.screenshot({path:path.join(output,mode+'-compact.png')});
@@ -205,4 +211,4 @@ try {
     await page.close();
   }
   console.log('PASS: scoped current/prior evidence, original project attachments, sparse and corrupt pictures, original chat supplement, one-click final acceptance and narrow layout.');
-} finally {await browser.close();}
+});

@@ -25,10 +25,14 @@ import {withLiveCovers} from '../../../src/data/placePreview';
 import {createCardCovers} from '../../../src/data/tripCardCovers';
 import {useSavedTripCards} from './useSavedTripCards';
 import {tripBrief,tripWindow} from '../../../src/data/tripBrief';
-import {acknowledgeStudioTurn,submitStudio,linkedGuide,updateBrief,linkStudioProject,undoFilledItinerary,undoScheduleEdit,watchStudio,studioJob,studioJobs,undoDraft,canSync,fillingItinerary} from '../../../src/data/studioStore';
+import {
+  acknowledgeStudioTurn,submitStudio,linkedGuide,updateBrief,linkStudioProject,undoFilledItinerary,
+  undoScheduleEdit,watchStudio,studioJob,studioJobs,studioReturns,undoDraft,canSync,fillingItinerary,type StudioSubmission,
+} from '../../../src/data/studioStore';
 import {pendingItinerary} from '../../../src/data/projections/pendingItinerary';
 import {byItem,tripRows} from '../../../src/data/studioTable';
-import {StudioContext,tabs,type Tab,type MapRouteTarget,message} from './context';
+import {StudioContext,useStudio,tabs,type Tab,type MapRouteTarget,message} from './context';
+import type {MapPageProps} from './MapPage';
 import {useTripPace} from './TripPace';
 import {withServiceNotices} from '../../../src/data/tripPace';
 import {useTripServices} from './useTripServices';
@@ -36,31 +40,28 @@ import {Explore,Inspiration,PlaceSheet,type ExploreState} from './Explore';
 import {Transit} from './Journey';
 import {Schedule,Calendar} from './Schedule';
 import {Budget} from './Budget';
-import {MapPage} from './MapPage';
 import {PlaceCaptureDialog,type PlaceEditor} from './PlaceCapture';
 import {FollowContext} from '../worknote/FollowContext';
 import {FollowStatus,useFollowPanel} from '../worknote/NoteFollow';
 import {PrepareTask} from '../worknote/PrepareTask';
-import {WorkArrangementDialog} from '../worknote/WorkArrangementDialog';
+import { Organize, TripSetup, WorkArrangementDialog } from './DeferredStudioDialogs';
 import {requestWork} from '../../../src/data/workRequest';
 import {channelEdition} from '../../../src/data/chat/channels';
 import {writingDirectory,workScopePath} from '../../../src/data/projections/workWriting';
 import {scheduleConversation,scheduleNoteProjects} from '../../../src/data/projections/scheduleNoteProjects';
 import {StudioChat,Draft} from './StudioChat';
 import {NoteSidebar,useNoteSidebar} from './StudioInspector';
-import type {StudioSubmission} from '../../../src/data/studioStore';
 import {Attach,Choices,ComposeAs,History,Mark} from './StudioTools';
 import {FormatPane,type FormatSource} from './FormatPane';
 import {Projects} from '../worknote/Projects';
-import {TripSetup} from './TripSetup';
 import {Ideas,FinishGuide} from './Planning';
 import {Bookings,type BookingView} from './Bookings';
 import {TripMedia} from './TripMedia';
-import {PlanEditor} from './PlanEditor';
+import { deferredDialog, deferredView } from '../../../src/components/layout/PageRenderBoundary';
 import {DayPreview} from './TripChoices';
 import {EditionReader} from './EditionReader';
 import {Document,Sources,ExportDocument,TextEditor} from './Document';
-import {Organize,type OutputType} from '../worknote/Organize';
+import type { OutputType } from '../worknote/Organize';
 import {PageBookContext,useNotePages} from './useNotePages';
 import {PageSurface} from './NotePages';
 import {PageDialogs} from './PageDialogs';
@@ -68,9 +69,10 @@ import {WorkWorkspace} from '../worknote/WorkWorkspace';
 import {TripInbox} from './TripInbox';
 import {currentUpdate} from '../../../src/data/projections/tripUpdates';
 import {turnFocus} from '../../../src/data/tripRecheck';
-import {studioReturns} from '../../../src/data/studioStore';
 import type {ReceiptAnchor} from '../../../src/data/noteReceipts';
 import './studio.css';
+// Shared by an existing itinerary and the setup dialog. Either can open first.
+import './planning.css';
 import './workspace.css';
 import './itinerary.css';
 import './trip-choices.css';
@@ -81,6 +83,20 @@ import './travel-motion.css';
 
 const glyph:Record<Tab,IconName>={edition:'box',ideas:'bulb',bookings:'bed',media:'picture',body:'document',traffic:'transit',guide:'bookmark',schedule:'list-bullets',explore:'map-pin',
   saved:'star',calendar:'calendar',map:'map',inspire:'picture',sources:'link'};
+const DeferredMap = deferredView('旅行地图', () => import('./MapPage').then(m => m.MapPage), 'panel');
+
+// The conversation stays usable while the map loads. Capture its starting
+// point when this map opens so questions sent during the import still count.
+function MapPage(props:MapPageProps){
+  const {studio}=useStudio();
+  const [seenOnOpen]=useState(()=>{
+    const last=studio.turns.at(-1);
+    return props.located||props.subset||last?.updateView!=='map'?last?.id:undefined;
+  });
+  return <DeferredMap {...props} seenOnOpen={seenOnOpen}/>;
+}
+const PlanEditor = deferredDialog('编辑行程', () => import('./PlanEditor').then(m => m.PlanEditor));
+
 const travelTabs:Tab[]=['ideas','explore','schedule','map','calendar','bookings','sources'];
 const secondary:Tab[]=['saved','traffic','inspire','media','guide'];
 const plain:Tab[]=['body','sources','edition'];
@@ -175,7 +191,17 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
       const narrow=width<=840;
       if(narrow===narrowRef.current)return;
       narrowRef.current=narrow;setCompact(narrow);
-      if(!panel.current?.querySelector('dialog[open]'))hide(narrow?!studioJob(note.id):manualCollapse.current);
+      // A modal in a hidden column still blocks the page. Keep its owner
+      // visible, and keep an active answer in view when the columns collapse.
+      const modal=panel.current?.querySelector('dialog[open]');
+      if(modal){
+        if(modal.closest('.qds-paper'))hide(narrow || manualCollapse.current);
+        return;
+      }
+      if(!narrow){hide(manualCollapse.current);return;}
+      const reading=panel.current?.querySelector('.qn-work [data-work-current]');
+      const editing=panel.current?.querySelector('.qds-paper:focus-within');
+      hide(!studioJob(note.id) && (!!editing || !reading?.getClientRects().length));
     };
     measure(panel.current.clientWidth);
     const watcher=new ResizeObserver(([entry])=>measure(entry.contentRect.width));

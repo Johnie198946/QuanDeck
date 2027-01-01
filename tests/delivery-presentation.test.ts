@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createDeliveryFixture } from "./delivery-map.fixture";
 import {
+  createDeliveryReader,
   deliveryPresentation,
   deliverySlotEntry,
   deliverySlotKey,
@@ -20,6 +21,9 @@ async function main() {
   const { snapshot, binding, historic } = await createDeliveryFixture();
   const before = JSON.stringify(snapshot),
     view = deliveryPresentation(snapshot);
+  const reader = createDeliveryReader(snapshot);
+  assert.deepEqual(reader.view(), view);
+  assert.deepEqual(view.slots.map(reader.slot), view.slots.map(slot => deliverySlotEntry(snapshot, slot)));
   assert.equal(view.total, 4);
   assert.equal(view.filled, 2);
   assert.equal(view.accepted, 1);
@@ -52,6 +56,25 @@ async function main() {
   );
   const route = binding("routes"),
     leaf = binding("airport");
+  {
+    const copy = structuredClone(snapshot), c = copy.collaboration!;
+    const [artifact] = c.artifacts, [submission] = c.submissions;
+    // The same body as a published manual output, across both task scopes.
+    // Only a matching artifact ID proves these are the same submission.
+    const keys = [route.key, leaf.key, route.key, leaf.key];
+    const ids = keys.map((key, i) => {
+      const id = 'same-time-' + i;
+      c.artifacts.push({...artifact, key, id, outputId: undefined});
+      c.submissions.push({...submission, key, id: 'submit-' + id, artifactId: id});
+      return id;
+    });
+    const history = createDeliveryReader(copy);
+    const saved = (item: string | null) => history.entries(route.taskId, item)
+      .flatMap(row => row.artifactId && ids.includes(row.artifactId) ? [row.artifactId] : []);
+    assert.deepEqual(saved(null), [...ids].reverse(), 'equal timestamps preserve reverse ledger order across branches');
+    assert.deepEqual(saved(leaf.workItemId!), [ids[3], ids[1]], 'a child cannot show parent submissions');
+    assert.deepEqual(saved(null), [...ids].reverse(), 'reading a child does not reorder the parent');
+  }
   assert.equal(
     deliveryPresentation(snapshot, { taskId: route.taskId }).slots.length,
     1,

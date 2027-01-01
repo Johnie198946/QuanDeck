@@ -194,6 +194,7 @@ for(const work of [true,false]){
       await button('管理页面').click();
       for(const title of ['来访者画像','材料与体验','讲师排班']){
         const item=manager.locator('[data-page]').filter({hasText:title});
+        await manager.locator('[data-page]:not([aria-disabled="true"])').filter({hasText:title}).waitFor();
         await item.press('Delete');
         await item.waitFor({state:'detached'});
       }

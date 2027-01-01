@@ -3,7 +3,7 @@ import { Icon } from '../../src/components/ui/Icon';
 import { activeMethodBoard, deleteMethodBoard, deleteMethodTemplate, referencingTasks, type MethodBoard } from '../../src/data/methodBoards';
 import { type KnowledgeLibrary } from '../../src/data/knowledgeNotes';
 import type { InspirationBoard } from '../../src/data/inspirationCanvas';
-import { useNoteCover, useCoverAlbum } from './coverStore';
+import { useNoteCover } from './coverStore';
 import { workflows, workflowKey, type Workflow } from '../../src/data/projections/taskMethodLinks';
 import { TaskWorkflowThumbnail, workflowBoard } from './TaskWorkflowThumbnail';
 import { DirectoryHeader } from './DirectoryTitle';
@@ -29,11 +29,6 @@ function MiniBoard({board}:{board:InspirationBoard}) {
       return a&&b?<line key={link.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#8a938a" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>:null;})}
   </svg>{nodes.map(node=><span key={node.noteId} style={{left:(8+(node.x-left)/width*66)+'%',top:(14+(node.y-top)/height*60)+'%'}}>
     <i/><i/></span>)}</div>;
-}
-
-export function TravelWorkflowArt() {
-  const travelPhoto=useCoverAlbum()[1]?.url;
-  return <div className="qi-flow-art"><img src={travelPhoto} alt=""/></div>;
 }
 
 export function IdeaWorkflowDirectory({library,pending,error,write,onCreate,onTemplates,onBoard,onTemplate,onTravel}:Props) {

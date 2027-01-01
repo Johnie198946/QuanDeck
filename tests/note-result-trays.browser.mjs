@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+import {openProjectReading} from './fixtures/open-project-reading.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
-const browser = await chromium.launch({ channel:'chrome',headless:true });
-try {
-  const page = await browser.newPage({viewport:{width:1560,height:950}});
+await withIsolatedPage({viewport:{width:1560,height:950}},async page=>{
   page.setDefaultTimeout(8500);
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
@@ -18,10 +17,11 @@ try {
     const select = quote => makeSelection(body,body.indexOf(quote),body.indexOf(quote)+quote.length);
     const at = new Date().toISOString(), noteId='tray-test';
     const expansions = ['选区一','选区二'].map((quote,i)=>({id:'answer-'+i,at,selection:select(quote),question:quote,answer:markdown,sourceIds:[]}));
-    localStorage.setItem('quandeck.personal-knowledge.v1',JSON.stringify({schema:1,decisions:[],notes:[
-      {id:noteId,title:'原文成果定位',body,createdAt:at,updatedAt:at,revision:1,attachments:[],history:[],expansions}
-    ]}));
     const {projectId} = await api.createProject({name:'成果定位项目',description:'检验来源'});
+    // Project working notes keep the split reading layout and its map.
+    localStorage.setItem('quandeck.personal-knowledge.v1',JSON.stringify({schema:1,decisions:[],notes:[
+      {id:noteId,specProjectId:projectId,title:'原文成果定位',body,createdAt:at,updatedAt:at,revision:1,attachments:[],history:[],expansions}
+    ]}));
     const source = {noteId,lineIndex:5,selection:select('第二项')};
     const task = await api.createTaskWithAttachments('第二项',[],projectId,{
       key:noteSelectionTaskKey(source,'第二项'),title:'成果定位',noteSource:source,dispatch:{agentId:'codex',logic:[]}
@@ -44,8 +44,7 @@ try {
   };
   const reopen=async()=>{
     await page.reload();
-    await page.getByRole('button',{name:'帮你记',exact:true}).click();
-    await page.getByRole('button',{name:'原文成果定位',exact:true}).click();
+    await openProjectReading(page,'原文成果定位');
     await card.waitFor();
     assert.equal(await workTab.getAttribute('aria-selected'),'true');
     assert.equal(await drawer.locator('.qn-work-row').count(),3);
@@ -81,6 +80,7 @@ try {
   const resize=drawer.getByRole('slider',{name:'调整笔记工作栏宽度'});
   const width=()=>drawer.evaluate(node=>node.getBoundingClientRect().width);
   const before=await width(),handle=await resize.boundingBox();
+  assert.ok(handle.width>0 && handle.height>400,'the resize handle works before opening a project task');
   await page.mouse.move(handle.x+3,handle.y+handle.height/2);
   await page.mouse.down(); await page.mouse.move(handle.x-47,handle.y+handle.height/2,{steps:4}); await page.mouse.up();
   const after=await width();
@@ -104,9 +104,11 @@ try {
   const actions=result.locator('.qn-work-secondary');
   const reveal=async()=>{
     await actions.locator('summary').first().click();
+    await actions.getByRole('button',{name:'全文替换原选段',exact:true}).waitFor();
     assert.deepEqual(await actions.locator('.qnr-revision-actions button').allTextContents(),['用所选内容替换','全文替换原选段']);
   };
   await openAnswer(0);
+  await result.getByRole('button',{name:'复制回答',exact:true}).waitFor();
   await reveal();
   const quote = questionCard.locator('.qd-answer-content strong').first();
   await surface.focus();
@@ -126,21 +128,44 @@ try {
   assert.match(await savedBody(),/第一行\n选区一\n下一行正文/);
   await card.click();
   const taskCard=result;
-  await reveal();
-  await taskCard.getByRole('button',{name:'复制回答',exact:true}).waitFor();
-  await taskCard.getByRole('button',{name:'全文替换原选段',exact:true}).click();
-  await page.getByRole('button',{name:'撤销替换'}).waitFor();
+  async function mergeTask(){
+    await taskCard.getByRole('button',{name:'选段写入'}).click();
+    const dialog=page.getByRole('dialog',{name:'合并到笔记'});
+    await dialog.getByRole('button',{name:'全选',exact:true}).click();
+    assert.equal(await dialog.getByRole('checkbox',{checked:true}).count(),4);
+    // This selection is inside a list. Never replace the list item with a
+    // table, a code fence and another list. Only append is available here.
+    assert.equal(await dialog.getByRole('combobox',{name:'写入位置'}).count(),0);
+    const preview=dialog.getByRole('article',{name:'合并预览'});
+    assert.equal(await preview.locator('del').count(),0);
+    await preview.getByText('第二项',{exact:true}).waitFor();
+    assert.match(await preview.locator('ins').innerText(),/宇治/);
+    await dialog.getByRole('button',{name:'合并 1 处'}).click();
+    await page.getByRole('button',{name:'撤销插入'}).waitFor();
+  }
+  const beforeMerge=await savedBody();
+  await mergeTask();
   assert.match(await savedBody(),/宇治/);
-  assert.doesNotMatch(await savedBody(),/第二项/);
+  assert.match(await savedBody(),/- 第一项\n- 第二项\n- 第三项/);
   await surface.focus(); await page.keyboard.press('Control+z');
-  await page.getByRole('button',{name:'重做替换'}).waitFor();
-  assert.match(await savedBody(),/第二项/);
+  await page.getByRole('button',{name:'重做插入'}).waitFor();
+  assert.equal(await savedBody(),beforeMerge);
   await reopen();
   await card.click();
-  await reveal();
-  await actions.getByRole('button',{name:'查看回执'}).click();
-  await page.locator('.qr-message-list .qnr-record[data-expanded=true]').filter({hasText:'任务交付'}).waitFor();
+  await work.getByRole('button',{name:'查看任务详情'}).click();
+  const taskDialog=page.getByRole('dialog').filter({has:page.getByRole('tab',{name:'任务处理'})});
+  await taskDialog.getByRole('tab',{name:'任务处理'}).click();
+  const detail=taskDialog.getByRole('tabpanel',{name:'任务处理'});
+  await detail.getByRole('heading',{name:'任务交付'}).waitFor();
+  assert.equal(await detail.getByText('暂未收到成果。',{exact:true}).count(),0);
+  await detail.getByRole('button',{name:'查看完整成果'}).click();
+  await review.waitFor();
+  await review.getByText('宇治',{exact:true}).first().waitFor();
   await page.keyboard.press('Escape');
+  await review.waitFor({state:'hidden'});
+  await taskDialog.waitFor();
+  await page.keyboard.press('Escape');
+  await taskDialog.waitFor({state:'hidden'});
   await reopen();
   const editor = page.getByRole('textbox',{name:'笔记正文'});
   await editor.evaluate(element=>{
@@ -175,17 +200,19 @@ try {
   assert.equal(await editor.getByRole('cell',{name:'10:00',exact:true}).count(),2);
   assert.equal(await editor.getByRole('cell',{name:'10:00',exact:true}).first().evaluate(cell=>cell.isContentEditable),true);
   await card.click();
-  await reveal();
-  await actions.getByRole('button',{name:'全文替换原选段',exact:true}).click();
-  await taskCard.getByText('已采纳',{exact:true}).waitFor();
+  await mergeTask();
+  const mergedBody=await savedBody();
+  assert.match(mergedBody,/- 第一项\n- 第二项\n- 第三项/);
+  assert.equal((mergedBody.match(/10:00/g)??[]).length,3);
   await reopen();
-  await card.click();
-  await taskCard.getByText('已采纳',{exact:true}).waitFor();
+  assert.equal(await savedBody(),mergedBody);
+  await editor.getByRole('cell',{name:'10:00',exact:true}).nth(2).waitFor();
   await mapTab.click();
   await workTab.click();
-  await taskCard.getByText('已采纳',{exact:true}).waitFor();
-  await page.getByRole('button',{name:'帮你管',exact:true}).first().click();
+  assert.equal(await savedBody(),mergedBody);
+  await page.getByRole('button',{name:'展开导航',exact:true}).click();
+  await page.getByRole('dialog',{name:'工作台导航'}).getByRole('button',{name:'帮你管'}).click();
   await drawer.waitFor({state:'hidden'});
   assert.deepEqual(errors,[]);
   console.log('PASS margin routing, one inline result, column resizing, explicit review, rich selection, adoption, undo and editable insertions.');
-} finally { await browser.close(); }
+});

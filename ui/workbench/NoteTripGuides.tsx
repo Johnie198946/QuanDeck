@@ -7,7 +7,9 @@ import {Icon} from '../../src/components/ui/Icon';
 import {getProjectSpaceCollection} from './projectSpaceCollectionData';
 import {analysisNoteId} from './projectAnalysisNotes';
 import {projectTripSummary,workspaceNoteTemplate} from './projectSpaceGuideData';
-import {TripPlanner} from './TripPlanner';
+import { deferredView } from '../../src/components/layout/PageRenderBoundary';
+
+const TripPlanner = deferredView('行程', () => import('./TripPlanner').then(m => m.TripPlanner), 'panel');
 
 export function useNoteTrips(note:KnowledgeNote,anchors:ReceiptAnchor[],projects:Snapshot[]) {
   const {library}=useKnowledgeLibrary();

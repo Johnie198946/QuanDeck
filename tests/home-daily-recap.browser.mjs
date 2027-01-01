@@ -4,12 +4,11 @@ import path from 'node:path';
 import { briefLimit } from '../desktop/app/daily-brief.mjs';
 import { seedNoteAgentSession } from './fixtures/note-agent-session.mjs';
 
-const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
 const output = process.env.QUANDECK_UI_OUTPUT;
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
-try {
-  const page = await browser.newPage({viewport:{width:1320,height:900},timezoneId:'Asia/Shanghai',locale:'zh-CN',reducedMotion:'reduce'});
+await withBrowser(async newPage=>{
+  const page = await newPage({viewport:{width:1320,height:900},timezoneId:'Asia/Shanghai',locale:'zh-CN',reducedMotion:'reduce'});
   page.setDefaultTimeout(10000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -50,6 +49,7 @@ try {
     window.quandeckDesktop.resumeActivityReview = async () => { window.reconnected++; };
   });
   await page.goto(origin);
+  await page.getByRole('button',{name:/昨日总结$/}).click();
   const recap = page.getByRole('region',{name:'每日总结',exact:true});
   const agenda = page.getByRole('region',{name:'日程',exact:true});
   const prose = recap.locator('.qh-recap-prose');
@@ -182,15 +182,15 @@ try {
     const measurements = await measureCapacity(recap, briefLimit);
     console.log(width, JSON.stringify(measurements));
     if(width===1512) {
-      assert(measurements.onRight,'test the right column with a non-empty agenda');
+      assert(measurements.followsPanels,'the opened summary is below both panels, including a populated agenda');
       assert(measurements.sameHeight>=briefLimit && measurements.pillLimit>=briefLimit,'max length fits without increasing the tile');
     }
     assert(measurements.fits,'summary clipped or overflowing at '+width);
     const oneRow = await agenda.locator('.qh-home-heading-row').evaluate(row => {
-      const controls = [row.querySelector('h1'), ...row.querySelectorAll('.qd-header-center button, .qh-home-controls > button')];
-      const boxes = controls.map(control => control.getBoundingClientRect());
+      const controls = [row.querySelector('h1,h2'), ...row.querySelectorAll('.qd-header-center button, .qh-home-controls > button')];
+      const boxes = controls.map(control => control.getBoundingClientRect()).filter(rect=>rect.width&&rect.height);
       const centers = boxes.map(box => box.y + box.height / 2);
-      return Math.max(...centers) - Math.min(...centers) <= 2 && boxes.every((box, i) => !i || boxes[i - 1].right <= box.x + 1);
+      return boxes.length>=3 && Math.max(...centers) - Math.min(...centers) <= 2 && boxes.every((box, i) => !i || boxes[i - 1].right <= box.x + 1);
     });
     assert(oneRow, 'schedule title, tabs and actions on one row at ' + width);
     assert(await recap.evaluate(el => el.scrollWidth <= el.clientWidth + 1),'card overflows at '+width);
@@ -230,7 +230,7 @@ try {
   await first.getByRole('button',{name:'旅行准备'}).click();
   await page.getByRole('textbox',{name:'笔记正文'}).waitFor();
   // A web-only workspace has no native archive. Count local facts with their own unit.
-  const local=await browser.newPage({viewport:{width:1440,height:900},timezoneId:'Asia/Shanghai'});
+  const local=await newPage({viewport:{width:1440,height:900},timezoneId:'Asia/Shanghai'});
   local.on('pageerror',error=>errors.push(error.message));
   await local.clock.setFixedTime(new Date('2027-01-01T08:00:00+08:00'));
   await local.addInitScript(()=>{
@@ -240,6 +240,7 @@ try {
     ]}));
   });
   await local.goto(origin);
+  await local.getByRole('button',{name:/昨日总结$/}).click();
   const fallback=local.getByRole('region',{name:'每日总结'});
   await fallback.locator('.qh-recap-count').click();
   await fallback.getByText('记录车站寄存位置',{exact:true}).first().waitFor();
@@ -247,7 +248,7 @@ try {
   await local.close();
   assert.deepEqual(errors,[]);
   console.log('PASS work total, exclusive work categories and raw-record totals, keyboard filters, mixed-source records, offline and pending archives, empty day, cross-year history, raw note navigation and web fallback and complete paragraph, focus return, color drill-down, reconnect at 9 responsive widths');
-} finally { await browser.close(); }
+});
 
 
 // Measure the actual renderer, including wrapping and the last glyph. Use a disposable
@@ -307,7 +308,8 @@ async function measureCapacity(card, limit) {
       fits &&= inside() && paragraph.textContent.length===limit && [...paragraph.querySelectorAll('strong')].every(n=>n.getClientRects().length===1);
       paragraph.textContent = 'W'.repeat(limit);
       fits &&= inside();
-      return {onRight: el.getBoundingClientRect().x > document.querySelector('.qr-agenda').getBoundingClientRect().x + 1,
+      const panels=['.qr-agenda','.qh-panel-projects'].map(selector=>document.querySelector(selector).getBoundingClientRect());
+      return {followsPanels:panels.every(panel=>el.getBoundingClientRect().top>=panel.bottom-1),
         column: Math.floor(paragraph.getBoundingClientRect().width), left: Math.round(figure.height),
         font:style.fontSize, originalLines,
         sameHeight, pillLimit, tested, fits};

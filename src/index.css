@@ -1559,6 +1559,19 @@
   margin: 8px 0 0 var(--qd-indent);
 }
 
+/* Saved preferences apply before the settings dialog is first opened. */
+html[data-density=compact] .qd-task { padding-block: 12px; }
+html[data-density=compact] .qd-journal-inner { padding-top: 16px; }
+html[data-motion=reduced] *,
+html[data-motion=reduced] *::before,
+html[data-motion=reduced] *::after,
+html[data-motion=reduced] dialog::backdrop {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+html[data-motion=reduced] .qd-progress.is-flowing .qd-progress-band { left: 0; }
+
 @media (prefers-reduced-motion: reduce) {
   .qd-progress .qd-seg-cell.is-current::after,
   .qd-progress .qd-progress-band {

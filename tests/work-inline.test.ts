@@ -43,6 +43,8 @@ assert.deepEqual(cutLine(inlineLine('- [x] 试听音响')!,2,2),{left:'- [x] 试
 assert.equal(inlineLine('**留**和***试***')?.visible,'留和试');
 assert.equal(inlineLine('name_with_suffix')?.visible,'name_with_suffix');
 assert.equal(inlineLine('[不安全](javascript:alert(1))'),undefined);
+assert.equal(inlineLine('[不打开](https://user:example@fixture.invalid/)'),undefined);
+assert.equal(inlineLine('[不打开](file:///fixture/notes)'),undefined);
 assert.equal(inlineLine('![附件](attachment:abc)'),undefined);
 assert.equal(inlineLine('**跨\n行**'),undefined);
 assert.equal(inlineLine('**未闭合'),undefined);

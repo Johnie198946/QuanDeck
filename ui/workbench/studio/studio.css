@@ -6,8 +6,10 @@
 }
 :is(.qds-work,.qds-modal,.qds-start) :is(button,a,summary,label,input,textarea,select){-webkit-app-region:no-drag}
 :is(.qds-work,.qds-modal,.qds-start) :is(button,summary):not(:disabled){cursor:pointer}
-:is(.qds-work,.qds-modal,.qds-start) button{transition:background-color .17s,color .17s,box-shadow .18s,scale .2s var(--qds-ease)}
-:is(.qds-work,.qds-modal,.qds-start) button:active:enabled{scale:.98}
+@media(prefers-reduced-motion:no-preference){
+  :where(html:not([data-motion=reduced])) :is(.qds-work,.qds-modal,.qds-start) button{transition:background-color .17s,color .17s,box-shadow .18s,scale .2s var(--qds-ease)}
+  :where(html:not([data-motion=reduced])) :is(.qds-work,.qds-modal,.qds-start) button:active:enabled{scale:.98}
+}
 :is(.qds-work,.qds-modal,.qds-start) :is(button,a,input,textarea,select,summary):focus-visible{outline:2px solid var(--qd-blue);outline-offset:2px}
 :is(.qds-work,.qds-modal,.qds-start) :is(input,textarea){color:var(--qr-ink);min-width:0;font:inherit}
 :is(.qds-work,.qds-modal,.qds-start) :is(input,textarea)::placeholder{color:color-mix(in srgb,var(--qr-muted) 80%,var(--qr-surface))}

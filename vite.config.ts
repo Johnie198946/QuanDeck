@@ -12,6 +12,35 @@ const projectDir = path.dirname(fileURLToPath(import.meta.url));
 
 import siteConfiguration from "./.figma/make/site.json";
 
+// Vite 8 tracks preloaded URLs, including failed or still pending styles.
+// Keep its script loader and share stylesheet readiness across entry points.
+function sharedPageStyles(): Plugin {
+  const vite = "\0vite/preload-helper.js";
+  const wrapper = "\0quandeck/preload";
+  return {
+    name: "quandeck-shared-page-styles",
+    apply: "build",
+    enforce: "pre",
+    resolveId: {
+      filter: { id: /\/preload-helper\.js$/ },
+      handler(source, importer) {
+        if (source === vite && importer !== wrapper) return wrapper;
+      },
+    },
+    load: {
+      filter: { id: /\/preload$/ },
+      handler(id) {
+        if (id !== wrapper) return;
+        return [
+          'import { __vitePreload as preload } from ' + JSON.stringify(vite),
+          'import { withStylesheets } from "/src/integration/preloadStyles.ts"',
+          'export const __vitePreload = withStylesheets(preload)',
+        ].join("\n");
+      },
+    },
+  };
+}
+
 // Vite config — https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
   // .figma/make/deploy-preview passes `--mode development` for cached-preview builds.
@@ -42,6 +71,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     plugins: [
+      sharedPageStyles(),
       react(),
       {
         name: "quandeck-launch",
@@ -511,6 +541,7 @@ function figmaLinkedPackageSourcemaps(): Plugin {
 
   return {
     name: "figma-linked-package-sourcemaps",
+    apply: () => linkedPackages.length > 0,
     enforce: "pre",
     load(id) {
       // Leave queried imports such as ?raw and ?url to Vite's own loaders.

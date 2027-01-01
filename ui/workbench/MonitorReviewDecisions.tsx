@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react';
-import { DeliveryReview } from '../../src/components/results/DeliveryReview';
+import { MonitorReviewForm, type ReviewView } from '../../src/components/results/DeliveryReview';
 import { ResultReply } from '../../src/components/results/ResultReply';
 import { downloadOutputFile } from '../../src/data/outputFiles';
 import { resultReplyTarget, rejectedResultReply } from '../../src/data/resultReply';
 import { taskResultEntries, type PresentedResult } from '../../src/data/resultPresentation';
-import { deliveryReview } from '../../src/data/deliveryReview';
+import { readableHtmlFeedback } from '../../src/data/htmlAnnotationFeedback';
 import { automaticReceiptRepair } from '../../src/data/automaticReceiptRepair';
 import { desktopHost } from '../../src/integration/desktop';
 import type { Snapshot } from '../../src/data/types';
@@ -46,7 +46,7 @@ export function MonitorReviewHistory({snapshot,taskKey,artifactId}:{snapshot:Sna
     <ol>{rows.map(({review,artifact})=><li key={review.id}>
       <div><strong>v{artifact.version} · {review.verdict==='accepted'?'已验收':'已退回修改'}</strong>
         <time dateTime={review.at}>{new Date(review.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</time></div>
-      {review.note&&<p>{review.note}</p>}
+      {review.note&&<p>{readableHtmlFeedback(review.note)}</p>}
       {!!review.acknowledgedRemaining?.length && <p>按现状验收，保留事项：{review.acknowledgedRemaining.join('；')}</p>}
       {review.verdict==='needs_changes'&&<small>{dispatchLabel(snapshot,review)||'修改意见已记录'}</small>}
       {!!review.attachments?.length&&<ul>{review.attachments.map(file=><li key={file.id}><button type="button"
@@ -54,13 +54,12 @@ export function MonitorReviewHistory({snapshot,taskKey,artifactId}:{snapshot:Sna
     </li>)}</ol>{error&&<p role="alert">{error}</p>}</section>;
 }
 
-export function MonitorReviewDecisions({snapshot,artifactId,marks,onSubmitted,acceptanceHost,infoHost}:{acceptanceHost:HTMLDivElement|null;infoHost:HTMLDivElement|null;snapshot:Snapshot;artifactId:string;marks:string;onSubmitted:()=>void}) {
+export function MonitorReviewDecisions({snapshot,view,marks,onSubmitted,acceptanceHost,infoHost}:{acceptanceHost:HTMLDivElement|null;infoHost:HTMLDivElement|null;snapshot:Snapshot;view:ReviewView;marks:string;onSubmitted:()=>void}) {
 
   const [sending,setSending] = useState(false);
   const original = useRef<PresentedResult|undefined>(undefined);
-  const view = deliveryReview(snapshot,artifactId);
-  if (!view) return null;
   const {artifact,task} = view;
+  const artifactId=artifact.id;
   const run = artifact.runId ? snapshot.collaboration?.runs[artifact.runId] : undefined;
   const candidate = taskResultEntries(snapshot,task.taskId,task.workItemId??null).find(row=>row.artifactId===artifactId);
   if (candidate && !original.current) original.current=candidate;
@@ -81,7 +80,7 @@ export function MonitorReviewDecisions({snapshot,artifactId,marks,onSubmitted,ac
         <label><textarea disabled aria-label="回复成果" placeholder="当前版本无法发送回复"/></label>
 
       </section>}
-      <DeliveryReview artifactId={artifactId} snapshot={snapshot}/>
+      <MonitorReviewForm view={view} snapshot={snapshot} repair={repair}/>
     </ReviewNotesContext.Provider>
   </MonitorDecisionContext.Provider>;
 }

@@ -32,7 +32,8 @@ const command = (type: Parameters<typeof applyCollaboration>[1]['type'], payload
 const taskId = command('create_task', { title: '21E：界面规范与交互边界', goal: '确定可复用的界面规范', criteria: ['已核对'], owner: 'me' }).resourceId!;
 command('create_task', { title: '14D：已有的开发任务', goal: '原有目标：完成设置页', criteria: ['可核对'], owner: 'agent' });
 const legacyTaskId = command('create_task', { title: '历史执行过的任务', goal: '保留原有上下文', criteria: ['可核对'], owner: 'agent' }).resourceId!;
-const legacySession = structuredClone(Object.values(createSampleSnapshot().sessions)[0]);
+const sample = createSampleSnapshot();
+const legacySession = structuredClone(Object.values(sample.sessions)[0]);
 snapshot.sessions['legacy-business-session'] = { ...legacySession, id: 'legacy-business-session', taskId: legacyTaskId, status: 'archived', runtime: undefined };
 const submission = command('submit', { title: '规范交付', body: '项目标记：深蓝 17。每个页面都展示来源。', handoff: {
   summary: '已核对交互边界与规范。下一步可以按本次确认的规则开发页面，项目标记为深蓝 17。',
@@ -45,14 +46,25 @@ if (params.get('state') !== 'candidate') {
   targetId = target.taskId;
 }
 if (params.get('state') === 'stale') command('mark_stale', { artifactId: snapshot.collaboration!.tasks[taskId].acceptedArtifactId, reason: '规范来源待核对' }, taskId);
+const agent = sample.agents[0];
+snapshot.agents = [agent];
+snapshot.defaultAgent = agent.id;
+snapshot.runtimeConnections = {
+  [agent.id]: {tool:'codex', connectionId:'fixture-only', projectPath:'/fixture', capabilities:{dispatch:true}},
+};
 const source = new SampleWorkdeckDataSource({ snapshot, onPersist: () => {} });
+// Show the same picker as a connected project. All requests stay in the fixture.
+if (!params.has('offline')) Object.assign(source, {
+  mode:'live',
+  dispatchProjectTask:async()=>{throw new Error('Unexpected dispatch outside the handoff command');},
+});
 const calls: CreateTaskFromHandoffInput[] = [];
 const original = source.createTaskFromHandoff.bind(source);
 source.createTaskFromHandoff = async (projectId, input) => {
   calls.push(structuredClone(input));
   await new Promise(resolve => setTimeout(resolve, 150));
   if (params.get('fault') === 'retry' && calls.length === 1) throw new Error('连接暂时中断，输入已保留');
-  const result = await original(projectId, { ...input, execute: false });
+  const result = await original(projectId, { ...input, execute: false, recipient: undefined });
   return params.get('fault') === 'dispatch' && result.taskId ? { ...result, ok: false, message: '任务已创建，Agent 暂未受理' } : result;
 };
 (window as unknown as { handoffCalls: typeof calls }).handoffCalls = calls;

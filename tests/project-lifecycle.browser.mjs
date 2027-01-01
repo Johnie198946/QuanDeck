@@ -3,20 +3,18 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {conversation} from './fixtures/existing-conversation.mjs';
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const url = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4294';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/project-lifecycle-ui';
 await mkdir(output, { recursive: true });
-const browser = await chromium.launch({ headless: true, channel: 'chrome' });
-const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
-const errors = [];
-page.on('pageerror', error => errors.push(error.message));
-await page.route('**/*', route => new URL(route.request().url()).origin === new URL(url).origin ? route.continue() : route.abort());
-const name = '生命周期 · 合成验收';
-const btn=(name,root=page)=>root.getByRole('button',{name,exact:true});
-page.setDefaultTimeout(11000);
-page.setDefaultNavigationTimeout(45000);
-try {
+await withIsolatedPage({ viewport: { width: 1440, height: 1000 } },async page=>{
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/*', route => new URL(route.request().url()).origin === new URL(url).origin ? route.continue() : route.abort());
+  const name = '生命周期 · 合成验收';
+  const btn=(name,root=page)=>root.getByRole('button',{name,exact:true});
+  page.setDefaultTimeout(11000);
+  page.setDefaultNavigationTimeout(45000);
   await page.goto(url);
   await btn('帮你管').click();
   await page.getByRole('heading',{name:'创建你的第一个项目'}).waitFor();
@@ -86,4 +84,4 @@ try {
   assert.deepEqual(errors, []);
   await writeFile(path.join(output, 'checks.json'), JSON.stringify({ emptyStartup: true, memory: true, widths: [320,768,1024,1440], focusRestored: true, archiveRestore: true, browserCannotSoftDelete: true, nativeDeletionTested: false, errors }, null, 2));
   console.log('project lifecycle UI: empty startup, memory, 4 widths, focus, archive/restore and native-only delete boundary passed');
-} finally { await browser.close(); }
+});

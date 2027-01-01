@@ -1,5 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { LaunchScreen, type LaunchProps } from './LaunchScreen';
+import { finishEarlyLaunch } from './launchField';
 import { effectsReduced, useReducedEffects } from './useReducedEffects';
 
 const INTRO_MS = 4000;
@@ -42,12 +43,15 @@ export function LaunchBoundary({ children, mainWindow }: { children: ReactNode; 
   // Only the launch screen was rendered by Vite. Mount the client-only
   // stores and IPC listeners after it has been adopted, before the next paint.
   const [hydrated, setHydrated] = useState(false);
-  useLayoutEffect(() => setHydrated(true), []);
   const [stage, setStage] = useState<Stage>({});
   const [playing, setPlaying] = useState(() => {
     const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
     return mainWindow && (!navigation || navigation.type === 'navigate') && !document.hidden && !effectsReduced();
   });
+  useLayoutEffect(() => {
+    if (!finishEarlyLaunch()) setPlaying(false);
+    setHydrated(true);
+  }, []);
   const exiting = stage?.ready && !playing;
   const screen = useRef<HTMLElement>(null);
   useLayoutEffect(() => {

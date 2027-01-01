@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
-const browser=await chromium.launch({headless:true,channel:'chrome'});
-try {
-  const page=await browser.newPage({viewport:{width:1280,height:840}});
+await withIsolatedPage({viewport:{width:1280,height:840}},async page=>{
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
@@ -115,6 +113,4 @@ try {
   assert.ok((await editor.innerText()).includes(edit));
   assert.deepEqual(errors,[]);
   console.log('Writer passed ·',comparisons,'Markdown comparisons, 480 paragraphs, native undo/redo, save and reopen');
-} finally {
-  await browser.close();
-}
+});

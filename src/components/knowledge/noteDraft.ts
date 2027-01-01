@@ -43,6 +43,8 @@ type Draft = {
 };
 type DraftView = Draft & { dirty: boolean; saving: boolean; error?: string; conflict?: KnowledgeNote; saved?: KnowledgeNote };
 export interface DraftSession {
+  // A view may bookmark a selection until the next text edit. Never persisted.
+  bodyBookmark?: symbol;
   prepareQuestion?:import('../../state/assistantThread').PrepareWorkspace;
   activeVisit?: string;
   noteId: string;
@@ -115,7 +117,14 @@ export function noteDraftSession(note: KnowledgeNote, saved: boolean, initialTex
   }
   const view = stored ? { ...stored, dirty: true, saving: false, saved: saved ? note : undefined } : viewOf(saved ? note : undefined);
   const session: DraftSession = { noteId: note.id, scratchKey, view, pending: new Set(), listeners: new Set(), previews: new Map(), uploadedIds: new Map(),
-    observe(listener) { session.listeners.add(listener); return () => session.listeners.delete(listener); } };
+    observe(listener) {
+      session.listeners.add(listener);
+      return () => {
+        session.listeners.delete(listener);
+        // Activity and Strict Mode can resubscribe in the same commit.
+        if (!session.listeners.size && session.previews.size) queueMicrotask(() => releaseIdlePreviews(session));
+      };
+    } };
   sessions.set(note.id, session);
   if (initialText) editDraft(session, { body: initialText });
   if (stored) { writeScratch(session); schedule(session); }
@@ -164,6 +173,8 @@ export async function flushCollectionDraft(session:DraftSession) {
 }
 function publish(session: DraftSession, update: Partial<DraftView>) {
   const oldMinute = unsavedEditTime(session.noteId)?.slice(0,16);
+  if (session.bodyBookmark && update.body !== undefined && update.body !== session.view.body)
+    session.bodyBookmark = undefined;
   session.view = { ...session.view, ...update };
   session.listeners.forEach(listener => listener());
   if (oldMinute !== unsavedEditTime(session.noteId)?.slice(0,16))
@@ -306,7 +317,10 @@ export function flushDraft(session: DraftSession, drain = false): Promise<Knowle
       throw error;
     }
   };
-  session.saving = save().finally(() => { session.saving = undefined; });
+  session.saving = save().finally(() => {
+    session.saving = undefined;
+    releaseIdlePreviews(session);
+  });
   return drain ? flushDraft(session, true) : session.saving;
 }
 
@@ -320,6 +334,20 @@ export async function saveReviewedDraft(session:DraftSession, reviewed:Knowledge
 
 const supportedPicture = /^(image\/(?:png|jpeg|gif|webp))$/i;
 export const isNotePicture = (file: { type: string }) => supportedPicture.test(file.type);
+
+function clearPreviews(session: DraftSession) {
+  for (const url of session.previews.values()) URL.revokeObjectURL(url);
+  session.previews.clear();
+}
+
+// The editor can close before its upload commits. Keep the local source until
+// the saved attachment can be read back, including on save failure or conflict.
+function releaseIdlePreviews(session: DraftSession) {
+  if (!session.previews.size || session.listeners.size || session.pending.size || session.saving ||
+      session.view.dirty || session.view.incoming.length) return;
+  clearPreviews(session);
+}
+
 export function uploadNoteFiles(
   session: DraftSession, files: File[], insert: (file: File, preview: string, placeholder: string) => void,
   finalized: (placeholder: string, id: string) => void, imported?: ReadonlyMap<File, OutputAttachment>,
@@ -375,12 +403,12 @@ export function discardNoteDraft(id:string) {
   const session=sessions.get(id);
   if(session){
     session.discarded=true;
+    session.bodyBookmark=undefined;
     cancelScratch(session);
     session.onDiscard?.();
     session.onDiscard=undefined;
     window.clearTimeout(session.timer);
-    for(const url of new Set(session.previews.values())) URL.revokeObjectURL(url);
-    session.previews.clear();
+    clearPreviews(session);
     session.uploadedIds.clear();
     session.view=viewOf();
     sessions.delete(id);

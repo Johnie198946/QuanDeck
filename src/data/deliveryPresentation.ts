@@ -17,8 +17,25 @@ export const DELIVERY_STATE: Record<DeliverySlot["state"], string> = {
   stale: "需要更新",
 };
 
-/** Read-only projection. Parent and child inventories never share completion totals. */
+type ResultReader = ReturnType<typeof createResultReader>;
+
+/** The slots and history of one view share a single snapshot and receipt index. */
+export function createDeliveryReader(snapshot: Snapshot) {
+  const results = createResultReader(snapshot);
+  return {
+    view: (scope: DeliveryScope = {}, all = false) => projectDeliveries(snapshot, results, scope, all),
+    slot: (slot: DeliverySlot) => presentSlot(results.present, slot),
+    entries: results.entries,
+    present: results.present,
+  };
+}
+
 export function deliveryPresentation(snapshot: Snapshot, scope: DeliveryScope = {}, includeAllTaskRecords = false) {
+  return projectDeliveries(snapshot, createResultReader(snapshot), scope, includeAllTaskRecords);
+}
+
+/** Read-only projection. Parent and child inventories never share completion totals. */
+function projectDeliveries(snapshot: Snapshot, results: ResultReader, scope: DeliveryScope, includeAllTaskRecords: boolean) {
   const all = deriveDeliveryMap(snapshot, { allScopes: true });
   const orchestration = scope.taskId ? snapshot.orchestrations?.[scope.taskId] : undefined;
   const branch = scope.workItemId
@@ -49,7 +66,6 @@ export function deliveryPresentation(snapshot: Snapshot, scope: DeliveryScope = 
   const visible = businessTasks(snapshot);
   const recordTasks = scope.taskId ? [snapshot.tasks[scope.taskId]].filter(Boolean)
     : includeAllTaskRecords ? visible : [];
-  const results = createResultReader(snapshot);
   for (const task of recordTasks) {
     const seen = new Set<string>();
     for (const entry of results.entries(task.id, scope.workItemId ?? null)) {
@@ -84,8 +100,12 @@ export function deliveryPresentation(snapshot: Snapshot, scope: DeliveryScope = 
   };
 }
 
-/** Strict contracts display their own verified item, never a duplicated submission summary. */
 export function deliverySlotEntry(snapshot: Snapshot, slot: DeliverySlot): PresentedResult | null {
+  return presentSlot((taskId, record, pending) => presentResult(snapshot, taskId, record, pending), slot);
+}
+
+/** Strict contracts display their own verified item, never a duplicated submission summary. */
+function presentSlot(present: ResultReader["present"], slot: DeliverySlot): PresentedResult | null {
   const artifact = slot.artifact;
   if (!artifact) return null;
   const receipt = receiptForSlot(artifact, slot);
@@ -107,7 +127,7 @@ export function deliverySlotEntry(snapshot: Snapshot, slot: DeliverySlot): Prese
     sessionId: slot.sourceSessionId,
   };
   return {
-    ...presentResult(snapshot, slot.taskId, record, slot.state !== "accepted"),
+    ...present(slot.taskId, record, slot.state !== "accepted"),
     ...(receipt?.kind === "text" ? { inlineAttachments: artifact.attachments } : {}),
     status: slot.state === "accepted" ? "已确认" : slot.state === "stale" ? "需重新核对" : "待核对",
   };

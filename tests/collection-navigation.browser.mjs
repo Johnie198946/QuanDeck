@@ -1,41 +1,39 @@
 import assert from 'node:assert/strict';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({viewport:{width:1320,height:820},locale:'zh-CN'});
-const errors=[];
-page.on('pageerror',error=>errors.push(error.message));
-const button=(name,where=page)=>where.getByRole('button',{name,exact:typeof name==='string'});
-const nav=page.getByRole('navigation',{name:'主导航'});
-const collection=page.getByRole('region',{name:'项目资料',exact:true});
-const search=collection.getByRole('textbox',{name:'搜索项目资料'});
-const cards=collection.getByRole('list',{name:'资料卡片'});
-const article=collection.getByRole('article',{name:'资料阅读'});
-const folder=button('打开收藏夹 河畔访谈');
-const item='无障碍设施调查';
-const record=button(item,collection);
-const back=button('返回上一页');
-const checkFocus=async target=>{await target.and(page.locator(':focus')).waitFor({timeout:5000});};
-const openCollection=async()=>{
-  await button('帮你管',nav).click();
-  await button('打开项目：慢行研究').click();
-  await button('资料与成果',page.getByRole('navigation',{name:'项目空间页面'})).click();
-  await button('资料收藏').click();
-  await cards.waitFor();
-};
-const menu=async (label,action)=>{
-  await collection.locator('summary').and(page.getByLabel(label,{exact:true})).click();
-  await button(action,collection).click();
-};
-const width=async value=>{
-  await page.setViewportSize({width:value,height:760});
-  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-  const overflow=await collection.evaluate(el=>[el,document.documentElement,el.closest('.qspace')].filter(Boolean)
-    .map(node=>node.scrollWidth-node.clientWidth));
-  assert(overflow.every(px=>px<2),value+'px horizontal overflow '+overflow);
-};
-try {
+await withIsolatedPage({viewport:{width:1320,height:820},locale:'zh-CN'},async page=>{
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  const button=(name,where=page)=>where.getByRole('button',{name,exact:typeof name==='string'});
+  const nav=page.getByRole('navigation',{name:'主导航'});
+  const collection=page.getByRole('region',{name:'项目资料',exact:true});
+  const search=collection.getByRole('textbox',{name:'搜索项目资料'});
+  const cards=collection.getByRole('list',{name:'资料卡片'});
+  const article=collection.getByRole('article',{name:'资料阅读'});
+  const folder=button('打开收藏夹 河畔访谈');
+  const item='无障碍设施调查';
+  const record=button(item,collection);
+  const back=button('返回上一页');
+  const checkFocus=async target=>{await target.and(page.locator(':focus')).waitFor({timeout:5000});};
+  const openCollection=async()=>{
+    await button('帮你管',nav).click();
+    await button('打开项目：慢行研究').click();
+    await button('资料与成果',page.getByRole('navigation',{name:'项目空间页面'})).click();
+    await button('资料收藏').click();
+    await cards.waitFor();
+  };
+  const menu=async (label,action)=>{
+    await collection.locator('summary').and(page.getByLabel(label,{exact:true})).click();
+    await button(action,collection).click();
+  };
+  const width=async value=>{
+    await page.setViewportSize({width:value,height:760});
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    const overflow=await collection.evaluate(el=>[el,document.documentElement,el.closest('.qspace')].filter(Boolean)
+      .map(node=>node.scrollWidth-node.clientWidth));
+    assert(overflow.every(px=>px<2),value+'px horizontal overflow '+overflow);
+  };
   await page.goto(origin);
   await nav.waitFor({timeout:60000});
   await page.evaluate(async title=>{
@@ -165,6 +163,4 @@ try {
   assert.equal(await results.count(),0);
   assert.deepEqual(errors,[]);
   console.log('PASS search shortcut, open and return to results, project journal, idle queue and reminders');
-} finally {
-  await browser.close();
-}
+});

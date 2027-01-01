@@ -1,13 +1,11 @@
 /** Drives the actual task tab; prepares two tasks using the same collaboration commands. */
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4387';
 const output=process.env.QUANDECK_UI_OUTPUT;
 if(output) await mkdir(output,{recursive:true});
-const browser=await chromium.launch({headless:true,channel:'chrome'});
-try {
-  const page=await browser.newPage({viewport:{width:1440,height:960}});
+await withIsolatedPage({viewport:{width:1440,height:960}},async page=>{
   const errors=[];page.on('pageerror',err=>errors.push(err.message));page.setDefaultTimeout(10000);
   await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
   await page.goto(origin);
@@ -152,4 +150,4 @@ try {
   assert(!await journal.getByText('2 项主任务已完成',{exact:true}).count());
   assert.deepEqual(errors,[]);
   console.log('Task tab: returned parent and child → revise current content → candidate review → separate acceptance, draft reopening, scoped evidence and persistence; 320, 768 and 1440px passed.');
-} finally {await browser.close()}
+});

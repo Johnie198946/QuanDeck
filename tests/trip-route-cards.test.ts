@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {newStudio,studioPlaces,type StudioTurn,type StudioResult,type StudioPlace} from '../src/data/travelStudio';
 import {routeLeaders} from '../src/data/tripRouteCards';
-import {namedSubject,placeSubject} from '../src/data/tripSubjects';
+import {namedSubject,placeSubject,routeSubjects} from '../src/data/tripSubjects';
 import {searchRound} from '../src/data/tripCatalog';
 import {savedTripCardBatches} from '../src/data/tripPlaceScope';
 
@@ -9,6 +9,15 @@ const question='改到下周，打算走大阪-京都-金泽-高山-下吕-名�
 const names=['兼六园','东茶屋街','近江町市场','长町武家屋敷迹','金泽21世纪美术馆'];
 const answer='金泽重点推荐 **兼六园**、东茶屋街和近江町市场。\n| 下午 | 长町武家屋敷迹 → 金泽21世纪美术馆 |\n也可以把兼六園留在第二天。';
 const region='日本·石川县金泽市';
+{
+  const area={country:'日本',city:'金泽'};
+  const catalog=routeSubjects([area,area]);
+  const garden=namedSubject('兼六園',region);
+  assert(garden && catalog.has(garden), 'the area and name indexes must share the same subject');
+  assert.equal(namedSubject('Kenrokuen',region),garden);
+  assert.equal([...catalog].filter(row=>row.name==='兼六园').length,1);
+  assert(!routeSubjects([{...area,city:'大阪'}]).has(garden));
+}
 function turn(id:string,answer:string,rows:string[][]=[],q=question):StudioTurn{
   const at='2026-01-01T12:00:00.000Z';
   const result:StudioResult={requestId:id,noteId:'trip',raw:answer,revision:2,sourceIds:['trip@2'],mode:'consult',at,stats:[],

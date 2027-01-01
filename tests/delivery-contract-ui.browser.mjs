@@ -1,18 +1,16 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || "playwright");
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const output = process.env.QUANDECK_UI_OUTPUT || "output/delivery-contract-ui";
 const base = process.env.QUANDECK_UI_URL || "http://127.0.0.1:4339";
 await mkdir(output, { recursive: true });
-const browser = await chromium.launch({ headless: true, channel: "chrome" });
-const page = await browser.newPage({ viewport: { width: 1440, height: 1100 } });
-await page.route("**/*", (route) =>
-  new URL(route.request().url()).origin === base ? route.continue() : route.abort(),
-);
-const errors = [];
-page.on("pageerror", (error) => errors.push(error.message));
-try {
+await withIsolatedPage({ viewport: { width: 1440, height: 1100 } },async page=>{
+  await page.route("**/*", (route) =>
+    new URL(route.request().url()).origin === base ? route.continue() : route.abort(),
+  );
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(`${base}/tests/delivery-contract-ui.preview.html?fault=retry`);
   await page.getByText("项目最终路线正文", { exact: true }).waitFor();
   assert.equal(
@@ -175,6 +173,4 @@ try {
   };
   await writeFile(path.join(output, "checks.json"), JSON.stringify(checks, null, 2));
   console.log(JSON.stringify(checks));
-} finally {
-  await browser.close();
-}
+});

@@ -6,7 +6,7 @@ import { useWorkdeck } from "../../state/WorkdeckContext";
 import { taskCloseouts, type TaskCloseout } from '../../data/taskCloseout';
 import type { JournalBlock } from '../../data/types';
 import { AnnotationHistory, AnnotationProvider } from './AnnotationHistory';
-import { taskProgressTrail } from '../../data/taskProgressTrail';
+import { unfinishedTaskCount } from '../../data/taskProgressTrail';
 import { TaskCloseoutRow } from './TaskCloseoutRow';
 import { Composer } from "./Composer";
 import { needsAttention } from '../../data/projectActivity';
@@ -126,7 +126,7 @@ export function Journal({back, backLabel, onSchedule}:{
   const {total,completed:completeCount}=journal;
   const pendingEntries = (m?: TaskCloseout) => m && !m.done ? [m.root,...m.children].filter(entry=>entry.pending).length : 0;
   const pendingCount=journal.blocks.reduce((count,b)=>count+(b.kind==='task' ? pendingEntries(closeouts.get(b.taskId)) : 0),0);
-  const unfinished = useMemo(() => pendingCount > 0 ? taskProgressTrail(snap).unfinished : 0,[pendingCount,snap]);
+  const unfinished = useMemo(() => pendingCount > 0 ? unfinishedTaskCount(snap) : 0,[pendingCount,snap]);
   const [doneOpen,setDoneOpen] = useState(false);
   useLayoutEffect(() => {
     if (!locatedTask) return;

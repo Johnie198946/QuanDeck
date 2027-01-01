@@ -1,3 +1,4 @@
+import { blobFromBytes } from './blobFromBytes';
 import { pictureFonts, type PictureInfo, type PicturePoint, type PictureText } from './notePictureGallery';
 import { desktopHost } from '../integration/desktop';
 import { readOutputBlob } from './outputFiles';
@@ -66,9 +67,9 @@ export async function renderPictureReference(noteId:string,file:OutputAttachment
   const host=desktopHost();
   let blob:Blob;
   if(host?.readKnowledgePicturePreview && /hei[cf]/i.test(file.type+' '+file.name)){
-    blob=new Blob([Uint8Array.from(await host.readKnowledgePicturePreview(noteId,file.id,true))],{type:'image/jpeg'});
+    blob=blobFromBytes(await host.readKnowledgePicturePreview(noteId,file.id,true), 'image/jpeg');
   }else if(host?.readKnowledgeImage){
-    blob=new Blob([Uint8Array.from(await host.readKnowledgeImage(noteId,file.id))],{type:file.type});
+    blob=blobFromBytes(await host.readKnowledgeImage(noteId,file.id), file.type);
   }else blob=await readOutputBlob(KNOWLEDGE_FILES,file.id);
   const url=URL.createObjectURL(blob);
   try {

@@ -11,7 +11,6 @@ export type CardDesign={
   v:1; title:string; label:string; summary:string; parts:CardPart[];
   references:{title:string;url:string}[]; provider:string; modified?:boolean;
 };
-export type CardArtifact={design:CardDesign;media?:CardMedia};
 export type CardQuery={
   requestId:string; text:string; context?:string; change?:string; prior?:CardDesign;
   mode?:'design'|'pictures'; layout?:string;

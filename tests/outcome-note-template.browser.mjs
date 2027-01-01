@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser=await chromium.launch({headless:true,channel:'chrome'});
-try {
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
+await withBrowser(async newPage=>{
   const origin=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
-  const page=await browser.newPage({viewport:{width:1440,height:920}});
+  const page=await newPage({viewport:{width:1440,height:920}});
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await page.route('**/*',route=>new URL(route.request().url()).origin===origin ? route.continue() : route.abort());
@@ -81,7 +80,7 @@ try {
   await reader.getByRole('button',{name:'编辑章节「旧版章节」'}).waitFor();
   await reader.getByRole('button',{name:'编辑封面'}).waitFor();
   assert.equal(await page.getByRole('tablist',{name:'旅行攻略视图'}).count(),0);
-  const travel=await browser.newPage({viewport:{width:1440,height:920}});
+  const travel=await newPage({viewport:{width:1440,height:920}});
   travel.on('pageerror',error=>errors.push(error.message));
   await travel.route('**/*',route=>new URL(route.request().url()).origin===origin ? route.continue() : route.abort());
   await travel.route('https://example.org/harbour.webp',route=>route.fulfill({
@@ -317,6 +316,4 @@ try {
 
   assert.deepEqual(errors,[]);
   console.log('Outcome notebook editions preserved the original reader, rendered HTML in the restricted iframe and verified travel chapters, images, timetables, missing details, suggestions, saved edits, cache reuse, estimated and provided times, legacy project navigation and category colors and persistent calendar adjustments.');
-} finally {
-  await browser.close();
-}
+});

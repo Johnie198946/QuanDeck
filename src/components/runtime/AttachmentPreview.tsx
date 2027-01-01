@@ -1,10 +1,12 @@
+import { blobFromBytes } from '../../data/blobFromBytes';
 import { ModalDialog } from '../ui/ModalDialog';
 import { LoadingState } from '../ui/LoadingState';
 import { Icon } from '../ui/Icon';
 import {AttachmentActions} from './AttachmentActions';
 import {fileIdentity} from '../../data/projections/noteResultFiles';
 import {staticSvg,svgLimit} from '../../data/pageGraphics';
-import { lazy, Suspense, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { PdfPreview } from './DeferredPdfPreview';
 import { createPortal } from 'react-dom';
 import { desktopHost, type RuntimeAttachment, type RuntimeAttachmentPreview } from '../../integration/desktop';
 import './attachment-preview.css';
@@ -17,7 +19,6 @@ import { readNoteFilePreview } from '../../data/noteFilePreview';
 import type { OutputAttachment } from '../../data/types';
 import { NoteExcerpt } from '../knowledge/NoteExcerpt';
 
-const PdfPreview = lazy(() => import('./PdfPreview'));
 const columns = (count: number) => Array.from({ length: count }, (_, index) => index < 26 ? String.fromCharCode(65 + index) : 'A' + String.fromCharCode(65 + index - 26));
 const extension = (file: RuntimeAttachment) => file.name.split('.').at(-1)?.toUpperCase() || '文件';
 const size = (bytes?: number) => bytes == null ? '' : bytes > 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(bytes / 1024)} KB`;
@@ -85,7 +86,7 @@ export function InlineAttachmentPreview({ runId:ownerRun, noteFile, attachment, 
   useEffect(() => {
     setThumbnail('');
     if (data?.kind !== 'image') return;
-    const url = URL.createObjectURL(new Blob([Uint8Array.from(data.bytes)], { type: data.mime }));
+    const url = URL.createObjectURL(blobFromBytes(data.bytes, data.mime));
     setThumbnail(url);
     return () => URL.revokeObjectURL(url);
   }, [data]);
@@ -179,7 +180,7 @@ export function PreviewBody({ data, runId, artifactId, onMarked, onSheet, initia
   useEffect(() => {
     setMediaError('');
     if (!('bytes' in data) || data.kind === 'pdf') return;
-    const local = URL.createObjectURL(new Blob([Uint8Array.from(data.bytes)], { type: data.mime }));
+    const local = URL.createObjectURL(blobFromBytes(data.bytes, data.mime));
     setSource({owner:data,url:local}); return () => { URL.revokeObjectURL(local); };
   }, [data]);
   useEffect(()=>{onSheet?.(sheet)},[sheet,onSheet]);
@@ -197,7 +198,7 @@ export function PreviewBody({ data, runId, artifactId, onMarked, onSheet, initia
           </video>)}
     </>;
   }
-  if (data.kind === 'pdf') return <Suspense fallback={<LoadingState>正在加载 PDF 阅读器</LoadingState>}><PdfPreview bytes={data.bytes} name={data.name} /></Suspense>;
+  if (data.kind === 'pdf') return <PdfPreview bytes={data.bytes} name={data.name} />;
   if (data.kind === 'html') return <HtmlPreview html={data.html} name={data.name} path={data.path || undefined} runId={runId} artifactId={artifactId} onMarked={onMarked} />;
   if (data.kind === 'text') return /\.(diff|patch)$/i.test(data.name) && /^@@ /m.test(data.text)
     ? <CodeDiff text={data.text} truncated={data.truncated} />

@@ -97,12 +97,14 @@ export function recordExecutionProvenance(
 }
 
 /** One project pass, reused by ledger/index callers instead of rescanning every session per task. */
-export function buildExecutionIndex(snapshot: Snapshot): Map<string, ExecutionReference[]> {
+export function buildExecutionIndex(snapshot: Snapshot, onlyTaskId?: string): Map<string, ExecutionReference[]> {
   const output = new Map<string, ExecutionReference[]>(),
     seenRuns = new Set<string>(),
     seenConversations = new Set<string>();
   const add = (item: ExecutionReference) => {
-    if (item.projectId !== snapshot.project.id) return;
+    if (item.projectId !== snapshot.project.id ||
+        (onlyTaskId !== undefined && item.taskId !== onlyTaskId) ||
+        item.taskKey !== keyOf(item.taskId, item.workItemId)) return;
     const identity = JSON.stringify([
       item.taskKey,
       item.sessionId,
@@ -131,7 +133,7 @@ export function buildExecutionIndex(snapshot: Snapshot): Map<string, ExecutionRe
     const taskId = binding?.taskId ?? runtime?.taskId ?? session.taskId;
     const workItemId = binding?.workItemId ?? runtime?.workItemId;
     const source = session.source;
-    if (!taskId || !source?.sessionId) return;
+    if (!taskId || !source?.sessionId || (onlyTaskId !== undefined && taskId !== onlyTaskId)) return;
     const taskKey = keyOf(taskId, workItemId);
     if (
       runtime &&

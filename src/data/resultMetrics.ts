@@ -4,9 +4,6 @@ import { completedResults, workBranch } from './results';
 import { instant, intervalRange, rangeMinutes, visibleIntervals } from './timeline';
 
 export type ResultBucket = 'done' | 'running' | 'attention' | 'pending' | 'cancelled';
-export const RESULT_BUCKET_LABEL: Record<ResultBucket, string> = {
-  done: '已完成', running: '进行中', attention: '待处理', pending: '待推进', cancelled: '已取消',
-};
 export const resultBucket = (status: WorkStatus): ResultBucket => status === 'done' ? 'done'
   : status === 'running' ? 'running' : status === 'cancelled' ? 'cancelled'
   : ['waiting_reply', 'waiting_permission', 'failed', 'review'].includes(status) ? 'attention' : 'pending';

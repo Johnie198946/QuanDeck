@@ -25,8 +25,22 @@ export async function checkTaskAttachments(core, store, webContents, keys) {
   require(await reveal(id, uploaded.id), 'registered file can be located');
   require(!await reveal('other-project', uploaded.id), 'unrelated attachment lookup denied');
   require(!await reveal(id, '../outside'), 'external path denied');
-  await wait(() => webContents.executeJavaScript(`document.body.innerText.includes('核对任务资料')`), 'task in journal');
-  await webContents.executeJavaScript(`Array.from(document.querySelectorAll('button')).find(button => button.textContent.trim() === '附件 1')?.click()`);
+  // The journal mounts attachment controls on first expansion. Open only the
+  // task created above, even if a different row has the same attachment count.
+  const row = `Array.from(document.querySelectorAll('.qd-task[data-task]')).find(el => el.dataset.task === ${JSON.stringify(created.taskId)})`;
+  await wait(() => webContents.executeJavaScript(`(() => {
+    const title = ${row}?.querySelector('button[aria-label="查看任务详情：核对任务资料"]');
+    if (!title?.getClientRects().length) return false;
+    if (title.getAttribute('aria-expanded') === 'false') title.click();
+    return true;
+  })()`), 'task in journal');
+  await wait(() => webContents.executeJavaScript(`(() => {
+    const buttons = ${row}?.querySelectorAll('details[open] button:enabled') ?? [];
+    const attachment = Array.from(buttons).find(button => button.textContent.trim() === '附件 1');
+    if (!attachment?.getClientRects().length) return false;
+    attachment.click();
+    return true;
+  })()`), 'attachment button in expanded task');
   await wait(() => webContents.executeJavaScript(`document.querySelector('dialog[open] .qd-task-attachment-download')?.textContent.includes('任务资料.txt')`), 'attachment in open panel');
   const atRest = await readFile(store.attachmentFilePath(id, uploaded.id));
   require(!atRest.includes('installer attachment bytes'), 'attachment encrypted on disk');

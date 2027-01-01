@@ -1,3 +1,4 @@
+import { blobFromBytes } from '../../src/data/blobFromBytes';
 import { LoadingState } from '../../src/components/ui/LoadingState';
 import {useEffect,useState} from 'react';
 import {saveProjectDocument} from '../../src/integration/projectDocuments';
@@ -75,7 +76,7 @@ async function buildPage({snapshot,library,note,versionId,places,chapters,title,
           const preview=await readMaterialFile(picture.file,true);
           signal.throwIfAborted();
           if(preview.kind!=='image'||!/^image\/(?:png|jpeg|webp|avif|gif)$/.test(preview.mime)||preview.bytes.length>available){omitted++;continue;}
-          const url=await inlineImage(new Blob([new Uint8Array(preview.bytes)],{type:preview.mime}));
+          const url=await inlineImage(blobFromBytes(preview.bytes, preview.mime));
           available-=preview.bytes.length;
           images.push({url,caption:picture.title});
         }catch{omitted++;}

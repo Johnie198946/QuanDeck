@@ -1,12 +1,13 @@
+import {bindTestLibrary,openProjectReading} from './fixtures/open-project-reading.mjs';
 import assert from 'node:assert/strict';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({viewport:{width:1440,height:900}});
-const capture=async name=>{
-  if(process.env.QUANDECK_UI_OUTPUT)await page.screenshot({path:process.env.QUANDECK_UI_OUTPUT+'/'+name+'.png'});
-};
-try{
+await withBrowser(async newPage=>{
+  const page=await newPage({viewport:{width:1440,height:900}});
+  const capture=async name=>{
+    if(process.env.QUANDECK_UI_OUTPUT)await page.screenshot({path:process.env.QUANDECK_UI_OUTPUT+'/'+name+'.png'});
+  };
+try {
   page.setDefaultTimeout(10000);
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
@@ -28,11 +29,11 @@ try{
     const {localDataSource:api}=await import(repository);
     const {noteSelectionTaskKey}=await import('/src/data/noteTaskSource.ts');
     const noteId='stay-test',at=new Date(Date.now()-60000).toISOString();
+    const {projectId}=await api.createProject({name:title});
     localStorage.setItem('quandeck.personal-knowledge.v1',JSON.stringify({schema:1,decisions:[],notes:[{
-      id:noteId,title,body:body+'\n\n周日去湖边散步。\n\n在车站旁边吃午饭。',revision:1,createdAt:at,updatedAt:at,attachments:[],history:[],expansions:[],
+      id:noteId,specProjectId:projectId,title,body:body+'\n\n周日去湖边散步。\n\n在车站旁边吃午饭。',revision:1,createdAt:at,updatedAt:at,attachments:[],history:[],expansions:[],
       annotations:[{id:'comment',at,text:'比较含餐和接送'}],
     }]}));
-    const {projectId}=await api.createProject({name:title});
     const source={noteId,lineIndex:0,selection:{quote:body,offset:0}};
     const {taskId}=await api.createTaskWithAttachments(body,[],projectId,{
       key:noteSelectionTaskKey(source,body),title:'温泉旅馆比较',noteSource:source,dispatch:{agentId:'codex',logic:[]},
@@ -49,7 +50,8 @@ try{
       noteRouteChoices:async()=>({routes:[]}),notePlaceGuide:async()=>{throw Error('测试详情限额');},
     };
   });
-  await page.getByRole('button',{name:title,exact:true}).click();
+  await bindTestLibrary(page);
+  await openProjectReading(page,title);
   const comments=page.getByRole('tab',{name:'工作',exact:true});
   await comments.waitFor();
   const places=['松林旅馆','湖边山庄','云上温泉','溪畔旅馆'].map((name,i)=>({
@@ -181,10 +183,10 @@ try{
   await picker.waitFor();
   assert.match(await editor.innerText(),/周日傍晚去湖边散步/);
   await page.getByRole('button',{name:'返回笔记库'}).click();
-  await page.getByRole('button',{name:title,exact:true}).click();
+  await openProjectReading(page,title);
   await editor.waitFor();
   assert.match(await editor.innerText(),/周日傍晚去湖边散步/);
-  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0]);
+  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes.find(n=>n.id==='stay-test'));
   assert.equal(saved.body.includes('周日傍晚去湖边散步'),true);
   assert.doesNotMatch(saved.body,/湖畔住宿|临时进度|松林旅馆/);
   assert.deepEqual(errors,[]);
@@ -194,4 +196,5 @@ try{
   console.log((await page.locator('body').innerText()).slice(-450));
   console.log(await page.evaluate(()=>window.receiptMapCalls?.slice(-2).map(c=>c.stops?.map(p=>p.label))));
   throw error;
-}finally{await browser.close();}
+}
+});

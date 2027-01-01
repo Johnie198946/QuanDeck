@@ -1,3 +1,4 @@
+import { blobFromBytes } from '../../data/blobFromBytes';
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Icon } from '../ui/Icon';
@@ -7,7 +8,7 @@ import { answerEmphasis } from './answerEmphasis';
 import { clipboardFragmentFormats, includeNoteLinkAddresses } from './noteClipboard';
 import { desktopHost } from '../../integration/desktop';
 import { readOutputBlob } from '../../data/outputFiles';
-import { safeNoteUrl } from './NoteInlineCards';
+import { safeNoteUrl } from '../../data/noteUrl';
 
 // Use the rendered paragraphs for plain-text targets and keep real cells for rich paste.
 function clipboardText(content: HTMLElement) {
@@ -72,14 +73,14 @@ export function NoteAnswerCopyButton({answer,iconOnly=false,noteId,projectId,out
         if(id) {
           if(projectId && outputId && host?.previewOutputAttachment) {
             const file=await host.previewOutputAttachment(projectId,outputId,id).catch(()=>undefined);
-            if (file?.kind==='image' && file.mime) return new Blob([Uint8Array.from(file.bytes)],{type:file.mime});
+            if (file?.kind==='image' && file.mime) return blobFromBytes(file.bytes, file.mime);
           }
           if(noteId && host?.readKnowledgeImage) {
             const type=files?.find(file=>file.id===id)?.type;
             if(type && /^image\/(?:png|jpeg|webp|gif)$/u.test(type))
-              return new Blob([Uint8Array.from(await host.readKnowledgeImage(noteId,id))],{type});
+              return blobFromBytes(await host.readKnowledgeImage(noteId,id), type);
             if(host.readKnowledgePicturePreview)
-              return new Blob([Uint8Array.from(await host.readKnowledgePicturePreview(noteId,id,true))],{type:'image/jpeg'});
+              return blobFromBytes(await host.readKnowledgePicturePreview(noteId,id,true), 'image/jpeg');
           }
           if(projectId && !host) return readOutputBlob(projectId,id);
           if(noteId && !host) return readOutputBlob('personal-knowledge',id);

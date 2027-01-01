@@ -265,8 +265,8 @@ function WorkBody({row,editHost,readerTools}:ResultProps){
       {revisionEdit.issue&&<span role="alert">{revisionEdit.issue}</span>}</div>}
   </>;
   const result=<>
-    {!inReader&&fileRow&&<ReplyFiles row={fileRow}/>}
     <ChatAgentScope value={answer&&latest?recipient:undefined}><HtmlAnnotationScope scope={scope} source={receipt?.replyTurn??(receipt?.entry?.sessionId?{sessionId:receipt.entry.sessionId,runId:receipt.entry.runId}:undefined)}>
+    {!inReader&&fileRow&&<ReplyFiles row={fileRow}/>}
     {receipt&&latest?<ReceiptTextEdit noteId={noteId} receiptId={receipt.id} original={original}
       working={turn.edited?body:undefined}>{rendered}</ReceiptTextEdit>:rendered()}
     {latest&&pending?.map(p=><div key={p.answerId} className="qn-work-wait">

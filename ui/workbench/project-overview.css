@@ -91,7 +91,6 @@
 .qdesk-writing > button:hover{color:var(--qr-copy)}
 .qdesk-resources{max-width:940px;margin:20px auto}
 .qdesk-resources h1{font-size:28px;font-weight:660;letter-spacing:-.035em;margin:0}
-.qdesk-resources .qspace-recent-section{margin-top:36px}
 @media (prefers-reduced-motion:no-preference) {
   html:not([data-motion=reduced]) .qdesk-read>svg:last-child {transition:transform .2s var(--qr-in)}
   html:not([data-motion=reduced]) .qdesk-read:is(:hover,:focus-visible)>svg:last-child {transform:translateX(3px)}

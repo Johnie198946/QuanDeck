@@ -2,93 +2,91 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4319';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/inspiration';
 await mkdir(output, { recursive: true });
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
-const page = await browser.newPage({ viewport: { width: 1600, height: 960 } });
-const errors = [];
-page.on('pageerror', error => errors.push(error.message));
-await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+await withIsolatedPage({ viewport: { width: 1600, height: 960 } },async page=>{
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
 
-const button = (name, scope = page) => scope.getByRole('button', { name, exact: true });
-const openFromDrawer = async name => {
-  await button('展开导航').click();
-  await button(name,page.getByRole('dialog',{name:'工作台导航'})).click();
-};
-const readLibrary = () => page.evaluate(() => JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')));
-const kyoto = '鸭川徒步', osaka = '中之岛游', coast = '海边散步', food = '天满晚餐预留甜点时间';
-const samples = [
-  ['关西第一周随手记', '沿鸭川散步，把京都站留作下一段的出发点。\n从大阪站开始，先去中之岛，再去天满吃晚饭。'],
-  ['我的海岸路线', '从大阪出发，给海边散步留一个下午。'],
-  ['其他安排', '给周末留一天休息。'],
-  ['同事推荐', '大阪天满晚饭的备选清单，最后一站留给甜点。'],
-];
-async function writeNotes() {
-  await openFromDrawer('笔记库');
-  for (const [title, body] of samples) {
-    await button('新建笔记').click();
-    await page.getByRole('textbox', { name: '笔记标题' }).fill(title);
-    await page.getByRole('textbox', { name: '笔记正文' }).fill(body);
+  const button = (name, scope = page) => scope.getByRole('button', { name, exact: true });
+  const openFromDrawer = async name => {
+    await button('展开导航').click();
+    await button(name,page.getByRole('dialog',{name:'工作台导航'})).click();
+  };
+  const readLibrary = () => page.evaluate(() => JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')));
+  const kyoto = '鸭川徒步', osaka = '中之岛游', coast = '海边散步', food = '天满晚餐预留甜点时间';
+  const samples = [
+    ['关西第一周随手记', '沿鸭川散步，把京都站留作下一段的出发点。\n从大阪站开始，先去中之岛，再去天满吃晚饭。'],
+    ['我的海岸路线', '从大阪出发，给海边散步留一个下午。'],
+    ['其他安排', '给周末留一天休息。'],
+    ['同事推荐', '大阪天满晚饭的备选清单，最后一站留给甜点。'],
+  ];
+  async function writeNotes() {
     await openFromDrawer('笔记库');
-    await page.locator('.qr-library-row').filter({hasText:title}).first().waitFor();
+    for (const [title, body] of samples) {
+      await button('新建笔记').click();
+      await page.getByRole('textbox', { name: '笔记标题' }).fill(title);
+      await page.getByRole('textbox', { name: '笔记正文' }).fill(body);
+      await openFromDrawer('笔记库');
+      await page.locator('.qr-library-row').filter({hasText:title}).first().waitFor();
+    }
+    await openFromDrawer('帮你想');
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes.length === 4);
   }
-  await openFromDrawer('帮你想');
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes.length === 4);
-}
-async function enterCanvas() {
-  const entry=page.getByRole('button',{name:/^打开画布：/}).first();
-  await entry.or(page.locator('.qd-inspiration')).first().waitFor();
-  if(await entry.isVisible())await entry.click();
-  await page.locator('.qd-inspiration').waitFor();
-}
-async function setupExtraction() {
-  // Replace only the Electron analysis boundary. The selection, saving and file storage run normally.
-  await page.evaluate(({kyoto,osaka,coast}) => {
-    window.quandeckDesktop = { extractInspirations: async ids => {
-      const notes = JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes.filter(n => ids.includes(n.id));
-      delete window.quandeckDesktop;
-      return Promise.all(notes.flatMap(n => n.body.split(/\n+/).filter(Boolean).map(async (quote,i) => {
-        const hash = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(quote));
-        const digest = Array.from(new Uint8Array(hash),b => b.toString(16).padStart(2,'0')).join('');
-        const start=n.body.indexOf(quote), title=n.title==='我的海岸路线'?coast:n.title==='其他安排'?'周末休息':i===0?kyoto:osaka;
-        const detail=title===kyoto?'沿鸭川散步，再从京都站出发。':title===osaka?'先游中之岛，再去天满吃晚饭。':'给海边散步留一个下午。';
-        return {id:'idea-'+n.id+'-'+i,idea:{title,detail,origin:'extracted',source:{noteId:n.id,revision:n.revision,field:'body',start,end:start+quote.length,digest}}};
-      })));
-    }};
-  },{kyoto,osaka,coast});
-}
-async function clipboard(kind, value) {
-  await page.locator('.qd-logic-stage-scroll').focus();
-  await page.evaluate(({kind,value}) => {
-    const data = new DataTransfer();
-    if (kind === 'url') data.setData('text/plain',value);
-    else if (kind === 'file') data.items.add(new File(['换乘参考'],value,{type:'text/plain'}));
-    else data.items.add(new File([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9WlwfLkAAAAASUVORK5CYII='),c=>c.charCodeAt(0))],value,{type:'image/png'}));
-    const target = document.activeElement;
-    target.dispatchEvent(kind==='file' ? new DragEvent('drop',{dataTransfer:data,bubbles:true,cancelable:true}) :
-      new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));
-  },{kind,value});
-}
-async function drag(from, to) {
-  for (const target of [from, to]) await target.scrollIntoViewIfNeeded();
-  const a = await from.boundingBox(), b = await to.boundingBox();
-  assert.ok(a && b);
-  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 16 });
-  await page.mouse.up();
-}
-const out = title => button('从「' + title + '」连出');
-const input = title => button('连入「' + title + '」');
-const label = () => page.getByRole('textbox', { name: '连线名称', exact: true });
-async function labelSelected(text) {
-  await label().fill(text);
-  await label().press('Tab');
-  await page.locator('.qd-logic-wire-label').filter({ hasText: text }).waitFor();
-}
-try {
+  async function enterCanvas() {
+    const entry=page.getByRole('button',{name:/^打开画布：/}).first();
+    await entry.or(page.locator('.qd-inspiration')).first().waitFor();
+    if(await entry.isVisible())await entry.click();
+    await page.locator('.qd-inspiration').waitFor();
+  }
+  async function setupExtraction() {
+    // Replace only the Electron analysis boundary. The selection, saving and file storage run normally.
+    await page.evaluate(({kyoto,osaka,coast}) => {
+      window.quandeckDesktop = { extractInspirations: async ids => {
+        const notes = JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes.filter(n => ids.includes(n.id));
+        delete window.quandeckDesktop;
+        return Promise.all(notes.flatMap(n => n.body.split(/\n+/).filter(Boolean).map(async (quote,i) => {
+          const hash = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(quote));
+          const digest = Array.from(new Uint8Array(hash),b => b.toString(16).padStart(2,'0')).join('');
+          const start=n.body.indexOf(quote), title=n.title==='我的海岸路线'?coast:n.title==='其他安排'?'周末休息':i===0?kyoto:osaka;
+          const detail=title===kyoto?'沿鸭川散步，再从京都站出发。':title===osaka?'先游中之岛，再去天满吃晚饭。':'给海边散步留一个下午。';
+          return {id:'idea-'+n.id+'-'+i,idea:{title,detail,origin:'extracted',source:{noteId:n.id,revision:n.revision,field:'body',start,end:start+quote.length,digest}}};
+        })));
+      }};
+    },{kyoto,osaka,coast});
+  }
+  async function clipboard(kind, value) {
+    await page.locator('.qd-logic-stage-scroll').focus();
+    await page.evaluate(({kind,value}) => {
+      const data = new DataTransfer();
+      if (kind === 'url') data.setData('text/plain',value);
+      else if (kind === 'file') data.items.add(new File(['换乘参考'],value,{type:'text/plain'}));
+      else data.items.add(new File([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9WlwfLkAAAAASUVORK5CYII='),c=>c.charCodeAt(0))],value,{type:'image/png'}));
+      const target = document.activeElement;
+      target.dispatchEvent(kind==='file' ? new DragEvent('drop',{dataTransfer:data,bubbles:true,cancelable:true}) :
+        new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));
+    },{kind,value});
+  }
+  async function drag(from, to) {
+    for (const target of [from, to]) await target.scrollIntoViewIfNeeded();
+    const a = await from.boundingBox(), b = await to.boundingBox();
+    assert.ok(a && b);
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 16 });
+    await page.mouse.up();
+  }
+  const out = title => button('从「' + title + '」连出');
+  const input = title => button('连入「' + title + '」');
+  const label = () => page.getByRole('textbox', { name: '连线名称', exact: true });
+  async function labelSelected(text) {
+    await label().fill(text);
+    await label().press('Tab');
+    await page.locator('.qd-logic-wire-label').filter({ hasText: text }).waitFor();
+  }
   await page.goto(origin);
   await writeNotes();
   const { notes } = await readLibrary();
@@ -232,6 +230,4 @@ try {
   await page.screenshot({path:path.join(output,'idea-references.png'),animations:'disabled'});
   assert.deepEqual(errors, []);
   console.log('Two notes yielding three distinct passage-level ideas, one manual idea, pasted URL and screenshot, dropped file read back after reload, mouse and click connections, labels, reversal, reload, mobile layout and source integrity passed.');
-} finally {
-  await browser.close();
-}
+});

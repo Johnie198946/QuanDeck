@@ -1,3 +1,4 @@
+import { safeNoteUrl } from './noteUrl';
 import type {WorkBlock} from './workNote';
 
 // A single rendered paragraph owns one Markdown source. Retain delimiters
@@ -12,12 +13,6 @@ const marks:Record<string,InlineStyle|'del'>={'**':'strong','__':'strong','*':'e
 const markers={strong:'**',em:'*',mark:'=='};
 const reserved=/[\\*~[`_=\]]/g;
 const isLeaf=(w:Wrap)=>w.kind==='code'||w.kind==='a'||w.kind==='escape';
-function href(value:string){
- try{
-   const url=new URL(value);
-   if(['http:','https:'].includes(url.protocol)&&!url.username&&!url.password)return url.href;
- }catch{/* Keep unsupported links in the full document renderer. */}
-}
 export function plainLine(value:string):InlineLine{
  return {prefix:'',visible:value,runs:value?[{value,wraps:[]}]:[]};
 }
@@ -37,12 +32,12 @@ export function inlineLine(raw:string):InlineLine|undefined{
    add(text.slice(pos,m.index));
    if(part[0]==='\\')add(part.slice(1),{kind:'escape',open:'\\',close:''});
    else if(label){
-     const url=href(bracket||usual);
+     const url=safeNoteUrl(bracket||usual);
      if(!url||/[*`]|~~|==/.test(label))return;
      add(label,{kind:'a',open:'[',close:part.slice(1+label.length),href:url});
    }else if(/^https?:/i.test(part)){
      part=part.replace(/[.,;:!?)\]*]+$/,'');
-     const url=href(part);
+     const url=safeNoteUrl(part);
      if(!url)return;
      add(part,{kind:'a',open:'',close:'',href:url});
    }else if(code)add(code,{kind:'code',open:'`',close:'`'});

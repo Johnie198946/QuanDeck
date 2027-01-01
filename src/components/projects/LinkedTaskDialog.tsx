@@ -31,7 +31,7 @@ export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote
 }) {
   const {refreshProjects,toast}=useWorkdeck();
   const {library}=useKnowledgeLibrary();
-  const [artifact,setArtifact]=useState<string>();
+  const [artifact,setArtifact]=useState<string|null>();
   type Location=LinkedTask & {replyId?:string;tab?:number};
   const [scope,setScope]=useState<Location>(target);
   const [trail,setTrail]=useState<(typeof scope)[]>([]);

@@ -26,7 +26,7 @@ const pick=page.getByRole('dialog',{name:'从项目资料引用'});
 const reader=page.getByRole('dialog',{name:'素材原件'});
 const pdf='海岸线时刻表.pdf',txt='行前备忘.txt';
 try{
-  await page.setContent('<p>Ferry timetable 08:30</p>');
+  await page.setContent('<p style="break-after:page">Ferry timetable 08:30</p><p>Return ferry 17:20</p>');
   const bytes=await page.pdf();
   await page.goto(origin,{timeout:60000});
   await page.getByRole('navigation',{name:'主导航'}).waitFor();
@@ -113,7 +113,13 @@ try{
   await page.keyboard.press('Escape');
   const openFile=async f=>{await panel.locator('.qds-original-open').filter({hasText:f}).first().click();await reader.waitFor()};
   await openFile(pdf);await reader.locator('canvas').first().waitFor();
+  await btn('下一页',reader).click();
   await btn('识别这一页',reader).click();await reader.getByLabel('交给 Agent 的选段').waitFor();
+  const selected=await reader.getByLabel('交给 Agent 的选段').inputValue();
+  assert.match(selected,/Return ferry 17:20/);
+  assert.doesNotMatch(selected,/Ferry timetable 08:30/);
+  await reader.getByText(/第 2 页 · 仅发送上方/).waitFor();
+  assert.equal(await reader.getByAltText('交给 Agent 的图片').count(),0);
   await shot('confirm');await page.keyboard.press('Escape');
   assert.equal((await read()).studio.turns.length,0);
   await page.reload({timeout:60000});await note();await tab('素材');await openFile(txt);

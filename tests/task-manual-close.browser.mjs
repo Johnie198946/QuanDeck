@@ -3,12 +3,10 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { seedNoteAgentSession } from './fixtures/note-agent-session.mjs';
 
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4989';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/task-close-reading/home';
 await mkdir(output, { recursive: true });
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
-
 async function assertFits(dialog, scenario) {
   const overflowing = await dialog.evaluate(el => {
     const box = el.getBoundingClientRect();
@@ -35,9 +33,7 @@ async function assertFits(dialog, scenario) {
   });
   assert.deepEqual(overflowing, [], scenario);
 }
-
-try {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 850 } });
+await withIsolatedPage({ viewport: { width: 1280, height: 850 } },async page=>{
   page.setDefaultTimeout(8000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -149,6 +145,4 @@ try {
   await dialog.screenshot({ path: path.join(output, 'task-closed.png') });
   assert.deepEqual(errors, []);
   console.log('PASS: local closure retains the returned receipt, reply draft, project scope, and note across reload; no Agent run or acceptance. Long text and expanded forms fit 320–1280px and 150% zoom.');
-} finally {
-  await browser.close();
-}
+});

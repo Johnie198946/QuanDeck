@@ -2,21 +2,19 @@ import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
 
-const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {openIdeaCanvas} from './fixtures/workspace-ready.mjs';
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4944';
 const out = process.env.QUANDECK_UI_OUTPUT || 'output/canvas/flow';
 await mkdir(out,{recursive:true});
-const browser = await chromium.launch({channel:'chrome'});
-const page = await browser.newPage({viewport:{width:1440,height:940}});
-const errors = [];
-page.on('pageerror',e=>errors.push(e.message));
-const button = name => page.getByRole('button',{name,exact:true});
-const field = name => page.getByLabel(name,{exact:true});
-const key = 'quandeck.personal-knowledge.v1';
-try {
+await withIsolatedPage({viewport:{width:1440,height:940}},async page=>{
+  const errors = [];
+  page.on('pageerror',e=>errors.push(e.message));
+  const button = name => page.getByRole('button',{name,exact:true});
+  const field = name => page.getByLabel(name,{exact:true});
+  const key = 'quandeck.personal-knowledge.v1';
   await page.goto(origin);
-  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你想'}).click();
-  await page.getByRole('heading',{name:'帮你想 · 灵感逻辑'}).waitFor();
+  await openIdeaCanvas(page);
   assert(await button('运行').isDisabled());
   await button('新建数据集').click();
   await field('添加来源类型').selectOption('text');
@@ -38,7 +36,7 @@ try {
   await button('保存结果').click();
   await page.getByRole('region',{name:'方法结果'}).waitFor();
   await page.screenshot({path:path.join(out,'method-expanded.png')});
-  await button('关闭说明').click();
+  await button('收起方法编辑器').click();
   await button('新建方法').click();
   await field('查询工具').selectOption('custom');
   assert.equal(await button('运行方法').count(),0);
@@ -74,4 +72,4 @@ try {
   assert.equal(receipt.snapshot.workflow[0].links.length,2);
   assert.deepEqual(errors,[]);
   console.log('PASS real inline edit, dataset to transit to custom method, result provenance and project attachment snapshot');
-} finally { await browser.close(); }
+});

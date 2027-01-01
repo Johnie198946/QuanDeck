@@ -1,3 +1,4 @@
+import { blobFromBytes } from '../../src/data/blobFromBytes';
 import {useEffect, useRef, useState} from 'react';
 import {PhotoDialog} from '../../src/components/discussion/VisualMedia';
 import type {KnowledgeLibrary} from '../../src/data/knowledgeNotes';
@@ -25,7 +26,7 @@ function Picture({picture}:{picture:OutcomePictureSource}) {
         const preview=await readMaterialFile(source);
         if (!active) return;
         if (preview.kind!=='image' || !preview.bytes.length) {setFailed(true);return;}
-        blobUrl=URL.createObjectURL(new Blob([new Uint8Array(preview.bytes)],{type:preview.mime}));
+        blobUrl=URL.createObjectURL(blobFromBytes(preview.bytes, preview.mime));
         setUrl(blobUrl);
       } catch { if (active) setFailed(true); }
     }

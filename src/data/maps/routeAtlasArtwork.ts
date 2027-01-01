@@ -1,3 +1,4 @@
+import { blobFromBytes } from '../blobFromBytes';
 import {desktopHost} from '../../integration/desktop';
 import { saveNoteArtworkFiles } from '../noteArtworkFiles';
 import { readNoteFilePreview } from '../noteFilePreview';
@@ -109,7 +110,7 @@ async function readAtlasPng(noteId:string,file:AtlasArtwork['file']) {
   const preview = await readNoteFilePreview(noteId, file);
   if (preview.kind !== 'image' || preview.mime !== 'image/png' || !preview.bytes?.length)
     throw Error('本机缺少这张行程插画，请重新确认路线以恢复。');
-  return new Blob([Uint8Array.from(preview.bytes)], { type: 'image/png' });
+  return blobFromBytes(preview.bytes, 'image/png');
 }
 
 const previewCache=new Map<string,Promise<{blob:Blob;seed?:string}>>();

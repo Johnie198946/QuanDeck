@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
 import { seedNoteAgentSession } from './fixtures/note-agent-session.mjs';
 
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser = await chromium.launch({channel:'chrome',headless:true});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const question = '行程第一天是哪一天？';
-try {
-  const page = await browser.newPage({viewport:{width:1440,height:928}});
+await withIsolatedPage({viewport:{width:1440,height:928}},async page=>{
   page.setDefaultTimeout(7500);
   const errors = [];
   page.on('pageerror',error=>errors.push(error.message));
@@ -90,4 +88,4 @@ try {
   assert.deepEqual(await page.evaluate(()=>{const {reply,runs}=window.inboxTest;return [runs.length,reply.id===runs[0].runId,reply.payload.answer.answers.gate.answers];}),[1,true,['中央口']]);
   assert.deepEqual(errors,[]);
   console.log('PASS schedule confirmation at two widths, focus restoration, retained reply on failure, and task-board replies to the same Agent run.');
-} finally {await browser.close();}
+});

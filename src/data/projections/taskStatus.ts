@@ -1,6 +1,6 @@
 import {taskCloseouts,type CloseoutEntry} from '../taskCloseout';
 import {taskDependencyReady} from '../collaboration';
-import {currentReceiptRepair,type ReceiptRepair} from '../automaticReceiptRepair';
+import {receiptRepairReader,type ReceiptRepair} from '../automaticReceiptRepair';
 import type {Snapshot} from '../types';
 import type {OverviewNode} from '../overviewTree';
 import type {KnowledgeNote} from '../knowledgeNotes';
@@ -30,6 +30,7 @@ function taskStage(root:CloseoutEntry,hasProgress=false,repair?:ReceiptRepair):T
 /** Per render/read, never cached across journal updates. Projects may have
  * identical task IDs. A calendar appointment may also have its own outcome. */
 export function projectTaskStatuses(snapshot:Snapshot,options?:Parameters<typeof progressByTask>[1]) {
+  const repairs = receiptRepairReader(snapshot);
   const closeouts=taskCloseouts(snapshot);
   const restarts=manualRestarts(snapshot);
   let progress:ReturnType<typeof progressByTask>|undefined;
@@ -39,7 +40,7 @@ export function projectTaskStatuses(snapshot:Snapshot,options?:Parameters<typeof
     if (!state) return;
     const {root}=state;
     const repair=root.artifactId && !root.accepted && !snapshot.tasks[id].manualClosure
-      ? currentReceiptRepair(snapshot,id) : undefined;
+      ? repairs.current(id) : undefined;
     const advanced=root.label==='待推进' && progressIsCurrent(latestAt??updates().get(id)?.[0]?.at,restarts.get(id));
     let stage=taskStage(root,advanced,repair);
     const row=snapshot.collaboration?.tasks[id];

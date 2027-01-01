@@ -138,7 +138,9 @@ async function run(mode){
       await reopen.waitFor();
       if(mode==='keyboard')await page.waitForFunction(()=>document.activeElement?.tagName==='H2');
       assert.equal(await button('写进展',dialog).count(),0);
-      assert.equal(await timeline.getByText(opening,{exact:true}).count(),1);
+      const replySummary=timeline.getByText(opening,{exact:true});
+      await replySummary.waitFor();
+      assert.equal(await replySummary.count(),1);
       assert.equal(await dialog.getByText('打开《展映总结》',{exact:true}).count(),1);
       await shot('completed');
       const completed=await read();
@@ -156,7 +158,8 @@ async function run(mode){
       assert.equal(completed.finished,1);
       await reloadAgenda();
       await reopen.waitFor();assert.deepEqual(await read(),completed);
-      assert.equal(await timeline.getByText(opening,{exact:true}).count(),1);
+      await replySummary.waitFor();
+      assert.equal(await replySummary.count(),1);
       await shot('after-reload');
       if(mode==='keyboard'){
         await reopen.press('Enter');

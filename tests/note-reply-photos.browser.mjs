@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
-const browser=await chromium.launch({channel:'chrome',headless:true});
-try {
-  const page=await browser.newPage({viewport:{width:1440,height:900}});
+await withIsolatedPage({viewport:{width:1440,height:900}},async page=>{
   const imageUrl='https://photos.example.test/landmark.jpg', guideUrl='https://guide.example.test/landmark';
   const reply='## 地标\n\n![地标全景]('+imageUrl+')\n\n[参观信息]('+guideUrl+')。（[照片来源]('+guideUrl+'/photos)）';
   let requests=0, fail=true;
@@ -34,8 +32,8 @@ try {
   await page.reload();
   await page.getByRole('button',{name:'帮你记',exact:true}).click();
   await page.getByRole('button',{name:'地点配图测试',exact:true}).click();
-  const work=page.getByRole('tabpanel',{name:'工作',exact:true});
-  await page.getByRole('tab',{name:'工作',exact:true}).click();
+  const work=page.getByRole('tabpanel',{name:'批注与任务',exact:true});
+  await page.getByRole('tab',{name:'批注与任务',exact:true}).click();
   await work.locator('.qn-work-row .qn-work-open').first().click();
   const receipt=work.getByRole('region',{name:'任务结果'});
   assert.equal(await work.locator('.qn-work-open').first().getAttribute('aria-expanded'),'true');
@@ -57,4 +55,4 @@ try {
   assert.match(await preview.innerText(),/125%/);
   await preview.getByRole('button',{name:'关闭图片'}).click();
   console.log('Inline note reply requests images automatically, retries failed loads, fills the reply width at its natural aspect ratio, omits photo credits and keeps ordinary links and zoom.',size);
-} finally {await browser.close();}
+});

@@ -1,17 +1,57 @@
 import assert from 'node:assert/strict';
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import { withBrowser } from './fixtures/isolated-chromium.mjs';
+import { newLibraryNote } from './fixtures/workspace-ready.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4321';
 const baseline = process.env.QUANDECK_BASELINE === '1';
-const browser = await chromium.launch({channel:'chrome',headless:true});
 const sizes = [600000,500000,650000,230000];
-try {
+async function openPage(newPage) {
+  const page = await newPage({viewport:{width:1280,height:760}});
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.routeWebSocket(/.*/,()=>{});
+  await page.goto(origin);
+  await page.getByRole('navigation',{name:'主导航'}).waitFor();
+  return page;
+}
+
+async function checkSeparatePastes(page) {
+  await page.getByRole('button',{name:'帮你记',exact:true}).click();
+  await newLibraryNote(page);
+  const editor = page.getByRole('textbox',{name:'笔记正文'});
+  await page.evaluate(async () => {
+    const canvas = Object.assign(document.createElement('canvas'),{width:160,height:48});
+    window.sample = await new Promise(resolve => canvas.toBlob(resolve));
+    window.reads = [];
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function(key) {
+      if (this.name === 'files' && String(key).startsWith('personal-knowledge:')) window.reads.push(key);
+      return get.call(this,key);
+    };
+  });
+  for (let count=1; count<=6; count++) {
+    await editor.evaluate((el,count) => {
+      el.focus();
+      const range = new Range();
+      range.selectNodeContents(el);
+      range.collapse(false);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      const clipboardData = new DataTransfer();
+      clipboardData.items.add(new File([window.sample],'插图-'+count+'.png',{type:'image/png'}));
+      el.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}));
+    },count);
+    await page.waitForFunction(count => {
+      const images = [...document.querySelectorAll('.qd-writer-content img[data-note-image]')];
+      return images.length === count && new Set(window.reads).size === count &&
+        images.every(img => img.naturalWidth === 160 && !img.dataset.noteImage.startsWith('pending-'));
+    },count);
+  }
+  assert.equal(await page.evaluate(() => window.reads.length),6,'appending an image must not reload earlier attachments');
+}
+
+await withBrowser(async newPage => {
   const samples = [];
   for (let run=0; run<3; run++) {
-    const page = await browser.newPage({viewport:{width:1280,height:760}});
-    await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-    await page.routeWebSocket(/.*/,()=>{});
-    await page.goto(origin);
-    await page.getByRole('navigation',{name:'主导航'}).waitFor();
+    const page = await openPage(newPage);
     await page.evaluate(async sizes => {
       const at = new Date().toISOString();
       const files = sizes.map((size,index)=>({id:'img-'+index,type:'image/png',name:'diagram-'+index+'.png',size}));
@@ -32,23 +72,28 @@ try {
           await new Promise(resolve=>setTimeout(resolve,12));
           return bytes;
         }};
-      document.addEventListener('click',e=>{if(e.target.closest('[data-library-id="long"]')) window.openNoteAt=performance.now();},true);
-      const obs = new MutationObserver(()=>{
-        if (!window.notePaint && document.querySelector('.qd-writer-content img')) requestAnimationFrame(()=>{window.notePaint ??= performance.now()-window.openNoteAt;});
-      });
-      obs.observe(document.body,{subtree:true,childList:true});
     },sizes);
     await page.getByRole('button',{name:'帮你记',exact:true}).click();
     const article=page.getByRole('button',{name:'长笔记',exact:true});
     await article.waitFor();
     // Measure the article's cover and body separately from the directory thumbnail.
-    await page.evaluate(()=>{window.pictureReads.length=0;window.notePaint=0;});
+    await article.evaluate(button => button.addEventListener('click',()=>{
+      window.pictureReads.length=0;
+      const opened=performance.now();
+      const observer=new MutationObserver(()=>{
+        if (!document.querySelector('.qd-writer-content img')) return;
+        observer.disconnect();
+        requestAnimationFrame(()=>{window.notePaint=performance.now()-opened;});
+      });
+      observer.observe(document.body,{subtree:true,childList:true});
+    },{capture:true,once:true}));
     await article.click();
     await page.waitForFunction(()=> document.querySelector('.qd-writer-content img')?.naturalWidth === 1280);
-    await page.waitForTimeout(120);
+    await page.waitForFunction(()=>window.notePaint>0);
     const first = await page.evaluate(()=>({reads:window.pictureReads.slice(),paint:Math.round(window.notePaint)}));
     const frames = await page.evaluate(async()=>{
-      const scroll = document.querySelector('.qr-reading-main');
+      const scroll = document.querySelector('.qd-writer-content').closest('.qr-reading-main');
+      if (scroll.scrollHeight <= scroll.clientHeight) throw new Error('expected a scrollable article');
       const costs=[];
       let last=performance.now();
       for(let i=0;i<36;i++){
@@ -70,4 +115,5 @@ try {
     await page.close();
   }
   console.log(JSON.stringify({mode:baseline?'baseline':'checked',samples}));
-} finally {await browser.close();}
+  if (!baseline) await checkSeparatePastes(await openPage(newPage));
+});

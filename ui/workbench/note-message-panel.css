@@ -2,7 +2,6 @@
   z-index: 8;
   width: 9px;
 }
-.qr-note-overview .qr-drawer-bar .qn-comments-open { margin-left: auto; }
 .qr-reading-aside .qr-detail-controls.qr-note-overview .qr-drawer-bar:has(.qn-comments-open) .qr-detail-collapse { margin-left: 0; }
 .qr-reading-aside .qr-reading-detail-content:has(.qr-message-list) { padding: 0 clamp(14px,2vw,28px) 24px; }
 .qr-reading-aside .qr-message-list {

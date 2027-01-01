@@ -6,22 +6,6 @@ html[data-workbench=desktop] .qd-product-shell.qd-notes-shell .qd-knowledge-page
   box-sizing: border-box; width: 100%; min-width: 0; min-height: 100dvh; margin: 0;
   padding: 0 var(--directory-inset, 20px) 32px; background: var(--qr-canvas); color: var(--qr-ink); container-type: inline-size;
 }
-.qr-library-head {
-  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
-  gap: 12px 20px; padding-block-end: 20px; border-bottom: 1px solid var(--qr-line);
-}
-.qr-library-actions,.qr-library-page .qr-list-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-html[data-workbench=desktop] .qr-library-page .qr-library-date-filter {
-  box-sizing: border-box; width: auto; min-width: 70px; min-height: 34px; padding: 4px 8px;
-  border: 1px solid var(--qr-line); border-radius: 8px; background: var(--qr-surface); color: var(--qr-ink);
-  font-family: inherit; font-size: 13px; line-height: 1.45; cursor: pointer;
-}
-.qr-library-collection { display: grid; gap: 28px; min-width: 0; margin-top: 24px; }
-.qr-library-page .qr-library-section h2 {
-  display: flex; align-items: baseline; gap: 8px; margin: 0 0 12px; color: var(--qr-ink);
-  font-size: 18px; font-weight: 640; line-height: 1.4;
-}
-.qr-library-section h2 small { color: var(--qr-muted); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .qr-library-page .qr-library-list {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 295px), 1fr));
   gap: 16px; list-style: none; margin: 0; padding: 0;
@@ -51,10 +35,6 @@ html[data-workbench=desktop] .qr-library-page .qr-library-date-filter {
 @media (hover: hover) {
   .qr-library-row .qr-library-delete,.qr-library-row .qr-cover-trigger-area { opacity: 0; }
   .qr-library-row:is(:hover,:focus-within) :is(.qr-library-delete,.qr-cover-trigger-area) { opacity: 1; }
-}
-.qr-library-show-all {
-  display: inline-flex; align-items: center; gap: 3px; padding: 6px 10px; min-height: 34px; color: var(--qr-accent);
-  background: var(--qr-selected); border: 0; border-radius: 8px; cursor: pointer; font: 550 13px var(--font-sans);
 }
 .qr-library-page .qr-open-search {
   display: grid; place-items: center; width: 34px; height: 34px; padding: 0;

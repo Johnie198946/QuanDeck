@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
-try {
-  const page=await browser.newPage({viewport:{width:1500,height:940}});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+await withIsolatedPage({viewport:{width:1500,height:940}},async page=>{
   page.setDefaultTimeout(7000);
   page.on('pageerror',e=>console.error(e.message));
   const html='<!doctype html><html><body><h1>GITEX</h1><h2>展厅一</h2><p>AI 新品</p><h2>展厅二</h2><p>AI 新品</p></body></html>';
@@ -67,7 +65,7 @@ try {
   await sidebar.locator('.qn-work-row[data-comment-kind=task] .qn-work-open').first().click();
   const active=sidebar.locator('.qn-work-row[data-work-current]');
   assert.equal(await sidebar.locator('.qn-work-result').count(),1);
-  await active.locator('.qn-work-text').getByRole('button',{name:'预览附件：展会现场'}).click();
+  await active.getByRole('region',{name:'任务结果'}).getByRole('button',{name:'预览附件：展会现场'}).click();
   const modal=page.getByRole('dialog',{name:/附件/});
   await modal.frameLocator('iframe.qd-html-document').getByText('AI 新品').first().evaluate(el=>{
     const range=new Range();range.selectNodeContents(el.firstChild);
@@ -148,4 +146,4 @@ try {
   assert.deepEqual(mark.end,{path:[4,0],offset:mark.quote.length});
   assert.equal(await chips.count(),0);
   console.log('PASS confirmed project HTML: duplicate-text selection, chips, removal, source-run dispatch and exact UTF-16 range.');
-}finally{await browser.close();}
+});

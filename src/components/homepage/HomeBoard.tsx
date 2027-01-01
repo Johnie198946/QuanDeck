@@ -1,11 +1,12 @@
 import { briefHandoff, responsePreview } from '../../data/projections/projectBriefs';
 import { HomeCardButton } from './HomeCardButton';
 import { boardDeletion } from '../../data/homeDeletion';
+import { firstBy } from '../../data/recordLookup';
 import {TaskOwnerMark} from '../projects/TaskOwnerMark';
 import { motion } from 'motion/react';
 import { useHomeCompletion } from './HomeCompletion';
 import { HomeTaskCheck, useCompletionOrder } from './HomeTaskCheck';
-import { HomeTaskRecord } from './HomeTaskRecord';
+import { BoardSearchActive, boardRecords } from './HomeTaskRecord';
 import { findTaskOrigin } from '../../../ui/workbench/homeTaskMotion';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KnowledgeNote } from '../../data/knowledgeNotes';
@@ -94,14 +95,15 @@ export function HomeBoard({projects,notes,cards,digest,mode,project,setProject,o
   const projectFilter=project==='personal' || projects.some(s=>s.project.id===project) ? project : '';
   const words=(digest?'':query).toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
   const searching = words.length > 0;
-  const index = useMemo(() => searching ? cards.map(boardSearchIndex) : undefined, [cards, searching]);
   const filterProject = !digest && projectFilter;
-  const matching = !filterProject && !index ? cards : cards.filter((card,i) =>
-    (!filterProject || (card.projectId ?? 'personal') === filterProject)
-    && (!index || words.every(word => index[i].includes(word))));
+  const scoped = useMemo(() => filterProject
+    ? cards.filter(card => (card.projectId ?? 'personal') === filterProject) : cards, [cards, filterProject]);
+  const index = useMemo(() => searching ? scoped.map(boardSearchIndex) : undefined, [scoped, searching]);
+  const matching = index ? scoped.filter((_,i) => words.every(word => index[i].includes(word))) : scoped;
+  const findProject = firstBy(projects, p => p.project.id, false);
   const agents=new Map<string,{label:string;count:number}>();
   if(!digest)for(const card of matching)for(const id of card.agentIds??[]){
-    const label=projects.find(p=>p.project.id===card.projectId)?.agents.find(a=>a.id===id)?.name||id;
+    const label=card.projectId && findProject(card.projectId)?.agents.find(a=>a.id===id)?.name || id;
     const key='agent:'+id;
     agents.set(key,{label,count:(agents.get(key)?.count||0)+1});
   }
@@ -125,6 +127,8 @@ export function HomeBoard({projects,notes,cards,digest,mode,project,setProject,o
     setSelection(card.key);
   },[]);
   const reset=()=>{setProject('');setOwner('');setQuery('');onlyResponses(false);};
+  const records = useMemo(() => digest || mode === 'list' ? undefined : boardRecords(scoped, openCard),
+    [scoped, digest, mode, openCard]);
   return <div className="qhb-board" data-empty-board={emptyBoard || undefined}>
     {!digest&&<div className="qhb-filters">
       <label className="qhb-search"><Icon name="search" size={15}/><input type="search" aria-label={mode==='list'?'搜索任务列表':'搜索看板'} placeholder="搜索任务、原想法、成果…" value={query} onChange={e=>setQuery(e.target.value)}/></label>
@@ -141,16 +145,16 @@ export function HomeBoard({projects,notes,cards,digest,mode,project,setProject,o
     </div>}
     {digest?<ProjectBriefs cards={cards} digest={digest} openCard={openCard}/>:noMatches ? <div className="qhb-empty"><span>没有找到符合条件的任务</span><button type="button" onClick={reset}>清除筛选</button></div> :
     mode==='list' ? <HomeWorkList cards={visible} projects={projects} openCard={openCard} openProject={actions.onOpenProject} createProject={onCreateProject}/> :
-    <>
+    <BoardSearchActive value={searching}>
       <p className="qhb-scroll-hint">横向滚动查看完整看板</p>
       <div className="qhb-lanes" tabIndex={0} role="region" aria-label="任务看板列">
         {lanes.map(({state,label,rows})=><section className={'qhb-lane '+state} key={state} aria-label={label}>
           <h3><span className={'qhb-dot '+state}/>{label}<small aria-label={rows.length+' 项'}>{rows.length}</small></h3>
-          {rows.map(card=><HomeTaskRecord key={card.key} card={card} inLane grouping={label} showContext={searching} open={openCard}/>)}
+          {rows.map(card=>records?.get(card))}
           {!rows.length && !emptyBoard && <p className="qhb-lane-empty">暂无任务</p>}
         </section>)}
       </div>
-    </>}
+    </BoardSearchActive>}
     {emptyBoard && <div className="qhb-first-task">
       <Icon name="check-square" size={26}/>
       <h3>还没有任务</h3>

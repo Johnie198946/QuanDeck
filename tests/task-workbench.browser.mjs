@@ -1,14 +1,14 @@
+import {openTaskJournal} from './fixtures/workspace-ready.mjs';
 /** Exercise actionable tasks and disclosure using only a fresh browser-local project. */
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 
-const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
 const output = process.env.QUANDECK_UI_OUTPUT;
 if (output) await mkdir(output,{recursive:true});
-const browser = await chromium.launch({headless:true,channel:'chrome'});
-try {
-  const page = await browser.newPage({viewport:{width:1440,height:960}});
+await withBrowser(async newPage=>{
+  const page = await newPage({viewport:{width:1440,height:960}});
   // Use the same Vite module instance as the mounted provider after hot updates.
   let repositoryModule;
   page.on('response', response=>{
@@ -46,7 +46,7 @@ try {
     s.sessions['layout']={...session('layout','核对展签编号','running'),taskId:running,step:{label:'核对展签编号',completed:1,total:2}};
     s.tasks[running].sessionIds=['layout'];
     s.collaboration.tasks[running].status='running';
-    s.sessions['illustrations']=session('illustrations','确认封面用图','waiting_reply');
+    s.sessions['illustrations']={...session('illustrations','确认封面用图','waiting_reply'),waitingQuestion:'是否采用修订版封面？'};
     s.sessions['capture']=session('capture','收集展品说明','paused');
     const o=s.orchestrations[parent];
     for(const [i,id] of children.entries()){
@@ -61,32 +61,34 @@ try {
     return {parent,candidate,closed,running};
   });
   repositoryModule=undefined;
-  await page.reload();
-  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'任务',exact:true}).click();
+  await page.evaluate(()=>localStorage.setItem('quandeck.preferences.v1',JSON.stringify({compact:true})));
+  await openTaskJournal(page);
   await page.evaluate(async()=>{
     const {gateway}=await import('/src/integration/gateway.ts');
     window.testOpened=[];
     gateway.openSource=async input=>{window.testOpened.push(input.sessionId);return {status:'opened',message:'已打开隔离会话'}};
   });
-  const journal=page.getByRole('region',{name:'项目任务'});
+  const journal=page.getByRole('main',{name:'项目任务'});
   const parent=journal.locator('[data-task="'+ids.parent+'"]');
   const candidate=journal.locator('[data-task="'+ids.candidate+'"]');
   const running=journal.locator('[data-task="'+ids.running+'"]');
   await running.getByText(/Codex 正在执行 · 核对展签编号/).waitFor();
   await running.locator('.qd-task-subtask-status').filter({hasText:'本轮已完成 1/2 步'}).waitFor();
+  assert.equal(await journal.locator('.qd-journal-inner').evaluate(el=>getComputedStyle(el).paddingTop),'16px');
+  assert.equal(await running.evaluate(el=>getComputedStyle(el).paddingTop),'12px');
   const activeIds=await journal.locator('.qd-blocks > [data-task]').evaluateAll(rows=>rows.map(row=>row.dataset.task));
   assert.deepEqual(activeIds,[ids.candidate,ids.running,ids.parent]);
   for(const width of [1440,768,320]) {
     await page.setViewportSize({width,height:960});
-    const waitingArea = width >= 960 ? page.getByRole('complementary',{name:'Agent 与执行'}) : journal;
+    const waitingArea = journal.getByRole('region',{name:'等你处理'});
     await waitingArea.getByRole('button',{name:'回复：确认封面用图'}).waitFor();
     await parent.getByText('0/3 项子任务完成',{exact:true}).waitFor();
     await parent.getByText('2 项等待前置',{exact:true}).waitFor();
-    await journal.getByText(/项目中有 [1-9]\d* 项任务尚未交付完整候选/).waitFor();
+    await journal.getByText('还有 4 项任务未交付完整候选').waitFor();
     await candidate.getByText('目录清单',{exact:true}).waitFor();
     assert(!await journal.locator('[data-task="'+ids.closed+'"]').isVisible());
-    await candidate.getByText('验收成果',{exact:true}).waitFor();
-    assert.equal(await page.locator('.qd-col-rail').isVisible(),width >= 960);
+    await candidate.getByRole('button',{name:'去验收',exact:true}).waitFor();
+    assert.equal(await waitingArea.isVisible(),true);
     assert.equal(await parent.getByRole('region',{name:'任务进展轨迹'}).count(),0);
     const resume=parent.getByRole('button',{name:'回到原会话',exact:true});
     const box=await resume.boundingBox();
@@ -111,9 +113,9 @@ try {
   assert.match(await page.evaluate(()=>document.activeElement.textContent),/票签需要标明日期/);
   await notes.locator('> summary').click();
   await completedGroup.locator('summary').first().click();
-  const reviews=journal.getByRole('button',{name:'1 份候选成果可分别验收',exact:true});
+  const reviews=journal.getByRole('button',{name:'1 份候选成果待验收',exact:true});
   await reviews.click();
-  await candidate.getByText('验收成果',{exact:true}).waitFor();
+  await candidate.getByRole('button',{name:'去验收',exact:true}).waitFor();
   assert.equal(await parent.count(),0);
   await reviews.click();
   await journal.getByRole('button',{name:'回复：确认封面用图'}).click();
@@ -122,9 +124,7 @@ try {
   await parent.getByText('任务详情与记录',{exact:true}).click();
   await parent.getByText('校对手册',{exact:true}).first().waitFor();
   await page.setViewportSize({width:1440,height:960});
-  await page.getByRole('complementary',{name:'Agent 与执行'}).waitFor();
-  assert(!await journal.getByRole('region',{name:'等你处理'}).isVisible());
-  await journal.getByRole('button',{name:'收起执行面板',exact:true}).click();
+  await journal.getByRole('region',{name:'等你处理'}).waitFor();
   await journal.getByRole('button',{name:'回复：确认封面用图'}).waitFor();
   assert(repositoryModule,'loaded repository module');
   await page.evaluate(async({running,repositoryModule})=>{
@@ -153,12 +153,23 @@ try {
     });
   },{running:ids.running,repositoryModule});
   await running.getByRole('button',{name:'处理授权',exact:true}).click();
-  const approval=running.getByRole('region',{name:'操作授权'});
+  const question=page.locator('dialog.qr-runtime-choice[open]');
+  const respond=running.getByRole('button',{name:'回答问题'});
+  await respond.waitFor();
+  await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+  assert.equal(await question.count(),0,'a choice dialog must not cover a pending permission');
+  await running.getByRole('button',{name:'前往权限设置'}).click();
+  const settings=page.getByRole('dialog',{name:'我的设置'});
+  const approval=settings.getByRole('region',{name:'操作授权'});
   await approval.waitFor();
-  if(output) await running.screenshot({path:output+'/row-approval-and-question.png',animations:'disabled'});
+  if(output) await settings.screenshot({path:output+'/row-approval-and-question.png',animations:'disabled'});
   await approval.getByRole('button',{name:/允许本次/}).click();
-  await running.getByRole('region',{name:'操作授权'}).waitFor({state:'detached'});
-  const question=running.getByRole('region',{name:'Agent 提问'});
+  await approval.waitFor({state:'hidden'});
+  await settings.getByRole('button',{name:'关闭我的设置'}).click();
+  await question.waitFor();
+  await question.press('Escape');
+  await question.waitFor({state:'detached'});
+  await respond.click();
   await question.getByRole('radio',{name:'修订版'}).check();
   await question.getByRole('button',{name:'发送回答'}).click();
   await question.waitFor({state:'detached'});
@@ -169,5 +180,5 @@ try {
   assert.equal(controls[0].payload.approvalOptionId,'once');
   assert.deepEqual(controls[1].payload.answer,{answers:{edition:{answers:['修订版']}}});
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({widths:[1440,768,320],reviewAction:true,pausedAndBlocked:true,replyAndResumeSources:true,disclosure:true,railToggle:true,inlineApprovalAndAnswer:true,completedFold:true,taskPriority:true,errors}));
-} finally {await browser.close()}
+  console.log(JSON.stringify({widths:[1440,768,320],reviewAction:true,pausedAndBlocked:true,replyAndResumeSources:true,disclosure:true,attentionOnAllWidths:true,settingsApprovalAndAnswer:true,completedFold:true,taskPriority:true,errors}));
+});

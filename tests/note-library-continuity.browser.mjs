@@ -1,25 +1,22 @@
 import assert from 'node:assert/strict';
 
-const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
-const browser = await chromium.launch({channel:'chrome', headless:true});
-const page = await browser.newPage({viewport:{width:1320,height:820},locale:'zh-CN',reducedMotion:'reduce'});
-const errors = [];
-page.on('pageerror', error=>errors.push(error.message));
-page.setDefaultNavigationTimeout(60000);
-const button = (name,scope=page) => scope.getByRole('button',{name,exact:typeof name==='string'});
-const nav = page.getByRole('navigation',{name:'主导航'});
-const collection = page.getByRole('region',{name:'项目资料',exact:true});
-const title = '松林观察手记';
-const excerpt = '避雨亭旁有两处新的巢穴。';
-const raw = () => page.evaluate(async()=>{
-  const {readKnowledge} = await import('/src/data/knowledgeStore.ts');
-  const {notes,manualGraphLinks} = await readKnowledge();
-  const note = notes.find(n=>n.id==='forest');
-  return {body:note.body,links:manualGraphLinks,records:note.records.map(r=>r.body)};
-});
-
-try {
+await withIsolatedPage({viewport:{width:1320,height:820},locale:'zh-CN',reducedMotion:'reduce'},async page=>{
+  const errors = [];
+  page.on('pageerror', error=>errors.push(error.message));
+  page.setDefaultNavigationTimeout(60000);
+  const button = (name,scope=page) => scope.getByRole('button',{name,exact:typeof name==='string'});
+  const nav = page.getByRole('navigation',{name:'主导航'});
+  const collection = page.getByRole('region',{name:'项目资料',exact:true});
+  const title = '松林观察手记';
+  const excerpt = '避雨亭旁有两处新的巢穴。';
+  const raw = () => page.evaluate(async()=>{
+    const {readKnowledge} = await import('/src/data/knowledgeStore.ts');
+    const {notes,manualGraphLinks} = await readKnowledge();
+    const note = notes.find(n=>n.id==='forest');
+    return {body:note.body,links:manualGraphLinks,records:note.records.map(r=>r.body)};
+  });
   await page.goto(origin);
   await nav.waitFor({timeout:60000});
   await page.evaluate(async({title,excerpt})=>{
@@ -81,6 +78,4 @@ try {
   assert.deepEqual(await raw(),expected);
   assert.deepEqual(errors,[]);
   console.log('PASS source note return and focus, search state, current note library, saved text and historical manual links after reload');
-} finally {
-  await browser.close();
-}
+});

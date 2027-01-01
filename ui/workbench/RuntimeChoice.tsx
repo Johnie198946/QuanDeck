@@ -12,6 +12,7 @@ interface Props {
   runId: string;
   source: string;
   busy: boolean;
+  autoOpen: boolean;
   answers: Replies;
   setAnswers: Dispatch<SetStateAction<Replies>>;
   submit: () => Promise<boolean | undefined>;
@@ -27,7 +28,7 @@ function acknowledge(key: string) {
   if (presented.size > 200) presented.delete(presented.values().next().value!);
 }
 
-export function RuntimeChoice({ request, runId, source, busy, answers, setAnswers, submit }: Props) {
+export function RuntimeChoice({ request, runId, source, autoOpen, busy, answers, setAnswers, submit }: Props) {
   const questions: Question[] = request.questions ?? [];
   const identity = JSON.stringify([runId, request.targetSessionId, request.token || request.id]);
   const id = useId();
@@ -54,30 +55,41 @@ export function RuntimeChoice({ request, runId, source, busy, answers, setAnswer
     }
   }
   useEffect(() => {
-    const d = dialog.current, opener = trigger.current;
-    if (!opener || !d || !questions.length || sent) return;
+    const d = dialog.current;
+    return () => { if (d?.open) d.close(); };
+  }, [identity, sent]);
+  useEffect(() => {
+    // An unanswered tool permission must not be covered by another request.
+    // Explicitly opening a question remains possible.
+    const opener = trigger.current;
+    if (!autoOpen || !opener || !questions.length || sent || presented.has(identity)) return;
     let frame = 0;
     const check = () => {
-      if (presented.has(identity) || !opener.isConnected || !opener.getClientRects().length || document.hidden) return;
+      frame = 0;
+      if (presented.has(identity)) return stop();
+      if (document.hidden || !opener.isConnected || !opener.getClientRects().length) return;
       const other = Array.from(document.querySelectorAll(dialogSelector)).some(modal => modal.getClientRects().length && !modal.contains(opener));
-      if (!other) open();
+      if (!other) { open(); stop(); }
     };
-    const queue = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(check); };
-    queue();
+    const queue = () => {
+      if (presented.has(identity)) return stop();
+      if (!frame) frame = requestAnimationFrame(check);
+    };
     const visibility = new ResizeObserver(queue);
     visibility.observe(opener);
     // Includes native dialogs and the product's custom overlay when it unmounts.
     const layers = new MutationObserver(records => {
-      if (!presented.has(identity) && records.some(r=>r.type==='attributes' || r.removedNodes.length)) queue();
+      if (records.some(r=>r.type==='attributes' || r.removedNodes.length)) queue();
     });
     layers.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-modal','open']});
     document.addEventListener('visibilitychange',queue);
-    return () => {
+    function stop() {
       cancelAnimationFrame(frame); visibility.disconnect(); layers.disconnect();
       document.removeEventListener('visibilitychange',queue);
-      if (d.open) d.close();
-    };
-  }, [identity, questions.length, sent]);
+    }
+    queue();
+    return stop;
+  }, [autoOpen, identity, questions.length, sent]);
   async function send() {
     if (!complete || disabled || lock.current) return;
     lock.current = true; setSending(true); setError('');

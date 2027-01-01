@@ -92,8 +92,9 @@ await withIsolatedPage({viewport:{width:1440,height:930},timezoneId:'Asia/Shangh
   await page.screenshot({path:path.join(output,'monitor-1440.png'),animations:'disabled'});
   await page.getByRole('button',{name:'设置',exact:true}).click();
   await page.locator('#qd-account-menu').getByRole('button',{name:'个人资料'}).click();
-  await page.getByRole('dialog',{name:'我的设置'}).waitFor();
-  assert.deepEqual(await page.getByRole('tab').allTextContents(),['个人资料','Agent 管理','工具库','工具授权','本地知识库','地图服务','提醒','数据管理']);
+  const settings=page.getByRole('dialog',{name:'我的设置',exact:true});
+  await settings.getByRole('tab',{name:'个人资料',exact:true}).waitFor();
+  assert.deepEqual(await settings.getByRole('tab').allTextContents(),['个人资料','Agent 管理','工具库','工具授权','本地知识库','地图服务','提醒','数据管理']);
   const image=await page.evaluate(()=>{
     const canvas=document.createElement('canvas');
     canvas.width=canvas.height=8;
@@ -130,7 +131,17 @@ await withIsolatedPage({viewport:{width:1440,height:930},timezoneId:'Asia/Shangh
     // section heading is the control for opening the project task board.
     const heading=progress.getByRole('heading',{name:'项目任务',exact:true});
     await heading.waitFor();
-    assert(await heading.evaluate(h=>parseFloat(getComputedStyle(h).fontSize)>=15&&h.scrollWidth<=h.clientWidth+1),`Readable task heading at ${width}px`);
+    // The decorative marker extends past the button. Measure the text
+    // itself, including its size, line count and clipping at both edges.
+    assert(await heading.evaluate(h=>{
+      const label=h.querySelector('.qd-ink-label');
+      const range=document.createRange();
+      range.selectNodeContents(label);
+      const text=range.getBoundingClientRect(),box=h.getBoundingClientRect();
+      const controls=h.closest('.qh-home-heading-row').querySelector('.qh-home-controls').getBoundingClientRect();
+      return parseFloat(getComputedStyle(label).fontSize)>=15 && range.getClientRects().length===1 &&
+        text.width>0 && text.left>=Math.max(box.left,0)-1 && text.right<=Math.min(box.right,controls.left,innerWidth)+1;
+    }),`Readable task heading at ${width}px`);
     const homeBounds=await page.locator('.qd-product-home').boundingBox();
     const navBounds=await btn(nav,'帮你管').boundingBox();
     assert(navBounds&&homeBounds,'The project entry and home are visible');

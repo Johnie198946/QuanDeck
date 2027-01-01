@@ -187,7 +187,7 @@ async function main() {
       for(const item of [a,b]) assert.deepEqual(after.tasks[item.taskId!].sessionIds,snapshot.tasks[item.taskId!].sessionIds);
     } finally {runtime.dispose(); memory.clear();}
   }
-  const api = new LocalWorkdeckDataSource();
+  let api = new LocalWorkdeckDataSource();
   const projectId = (await api.createProject({ name: "京都" })).projectId!;
   const settings = (note: string, text: string, logic: NoteLogicStep[] = []) => ({
     key: noteTaskKey(note, 0, text),
@@ -311,6 +311,9 @@ async function main() {
       }
     } else assert(next.entry.completedAt);
   }
+  // The pre-restart instance has a stale directory. Continue with the writer
+  // that actually recorded the plan and the accepted deliverable.
+  api = restarted;
   }
   await api.switchProject(projectId);
   for (const text of ["增加导出按钮","让列表支持拖拽排序","选中原图后可以复制到微信","添加夜间模式","打包页面资源"]) {
@@ -365,6 +368,7 @@ async function main() {
     "joined",
   );
   assert.equal((await restored.load()).tasks[firstId].inputs?.length, 3);
+  api = restored;
   const exported = exportCollaboration(restoredSnapshot);
   assert.match(exported.ledger, /比较酒店价格/);
   assert.match(exported.ledger, /重复部分已让给原任务/);
@@ -469,7 +473,8 @@ async function main() {
   ]) {
     assert.equal((await dispatchWriter(text)).dispatchMode, "start", text);
   }
-  const heldSnapshot = await new LocalWorkdeckDataSource().load();
+  api = new LocalWorkdeckDataSource();
+  const heldSnapshot = await api.load();
   assert(heldSnapshot.tasks[unnamed.taskId!].noteWork!.waitsFor.includes(knownA.taskId!));
   assert(heldSnapshot.tasks[unnamed.taskId!].noteWork!.waitsFor.includes(knownB.taskId!));
   assert(

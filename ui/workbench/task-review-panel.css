@@ -1,8 +1,6 @@
 .qr-task-review :is(button,select,summary):focus-visible {outline:2px solid var(--qd-blue);outline-offset:2px;}
 .qr-project-outcomes .qr-outcome-index li:has(.qr-index-review) {position:relative;}
 .qr-project-outcomes .qr-outcome-index li:has(.qr-index-review) > button {padding-inline-end:47px;}
-.qr-project-outcomes .qr-index-review {position:absolute;inset:11px 8px auto auto;}
-.qr-project-outcomes .qr-index-review button {display:grid;place-items:center;width:31px;height:31px;padding:0;border:1px solid var(--qr-line);border-radius:50%;background:white;color:var(--qr-ink);}
 .qr-result-review-open{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;max-width:100%;border:1px solid #ddded9;border-radius:999px;padding:5px 12px;background:white;color:var(--qr-ink,#212322);font:inherit;font-size:12px;cursor:pointer}
 .qr-result-review-open:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 .qr-result-review-open:disabled{opacity:.55;cursor:default}

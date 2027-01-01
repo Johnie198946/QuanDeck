@@ -219,11 +219,7 @@ label.qd-setting-row[data-clickable="true"],
 .qd-vault-matches summary { padding-block: 8px; color: var(--qd-text); }
 .qd-vault-matches p, .qd-vault-help p { padding: 5px 10px; white-space: pre-wrap; }
 
-html[data-density=compact] .qd-task { padding-top: 12px; padding-bottom: 12px; }
-html[data-density=compact] .qd-journal-inner { padding-top: 16px; }
 html[data-density=compact] .qd-setting-row { min-height: 54px; padding-block: 12px; }
-html[data-density=compact] .qd-result-tree-select { padding-top: 7px; padding-bottom: 7px; }
-html[data-motion=reduced] *, html[data-motion=reduced] *::before, html[data-motion=reduced] *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 @media (max-width: 760px) {
   .qd-settings { grid-template-columns: 164px minmax(0,1fr); }
   .qd-setting-row, .qd-agent-intro { gap: 10px; }

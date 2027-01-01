@@ -1,3 +1,5 @@
+import { ProjectInboxIndex } from '../../../ui/workbench/DeferredProjects';
+import { prepareDirectory } from '../knowledge/DeferredNoteViews';
 import {WorkspaceDrawer,type DeskActions} from '../../../ui/workbench/WorkspaceDrawer';
 import {useOpenConversation,useOpenTemporary} from '../chat/ConversationAccess';
 import {ObsidianLogo} from '../ui/ObsidianLogo';
@@ -22,6 +24,8 @@ const navigation: { page: MainPage; label: string; icon: IconName }[] = [
   { page: 'search', label: '帮你找', icon: 'search' },
 ];
 
+const preparePage: Partial<Record<MainPage, typeof prepareDirectory>> = { notes: prepareDirectory, projects: ProjectInboxIndex.prepare };
+
 type NavigationProps = { page: MainPage; onNavigate: (page: MainPage) => void };
 
 export function ProductNavigation({ actions, page, onOpenTask, onNavigate, onSettings, onOpenReport, reportOpen, projects, offline, projectAttentionCount=0 }: NavigationProps & {
@@ -44,7 +48,7 @@ export function ProductNavigation({ actions, page, onOpenTask, onNavigate, onSet
   return <aside className="qd-product-navigation">
     <button {...dock} aria-expanded={drawer==="nav"} className="qd-product-brand" type="button" onClick={() => show('nav')} aria-label="展开导航"><QuanDeckLogo compact/></button>
     <nav aria-label="主导航">
-      {navigation.filter(item => (['home','notes','projects'].includes(item.page)||item.page===page)).map(item => <button {...dock} type="button" key={item.page} data-activity-control={'nav.'+item.page} aria-label={item.label} aria-current={page === item.page && !reportOpen ? 'page' : undefined}
+      {navigation.filter(item => (['home','notes','projects'].includes(item.page)||item.page===page)).map(item => <button {...dock} {...preparePage[item.page]} type="button" key={item.page} data-activity-control={'nav.'+item.page} aria-label={item.label} aria-current={page === item.page && !reportOpen ? 'page' : undefined}
         aria-description={item.page==='projects' && projectAttentionCount>0 ? projectAttentionCount+' 项提醒' : undefined} onClick={() => onNavigate(item.page)}>
         <span className="qd-nav-glyph">
           <NavigationGlyph name={item.icon} current={false}/>

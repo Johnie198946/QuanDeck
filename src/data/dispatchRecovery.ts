@@ -1,3 +1,4 @@
+import { groupRecords } from './recordLookup';
 import { hashText } from './contentHash';
 import type { Session, Snapshot } from './types';
 import type { RuntimeRunRecord } from './runtimeContracts';
@@ -5,18 +6,10 @@ import type { RuntimeRunRecord } from './runtimeContracts';
 /** One driver read per recovery. Keep duplicates in source order so identity
  * checks still see every candidate, including fallback connections. */
 export function indexRecoveryRuns(records: RuntimeRunRecord[]) {
-  function groupBy(key: 'runId' | 'dispatchId') {
-    const groups = new Map<string, RuntimeRunRecord[]>();
-    for (const record of records) {
-      const id = record[key];
-      if (id === undefined) continue;
-      const group = groups.get(id);
-      if (group) group.push(record);
-      else groups.set(id, [record]);
-    }
-    return groups;
-  }
-  return {byRun: groupBy('runId'), byDispatch: groupBy('dispatchId')};
+  return {
+    byRun: groupRecords(records, row => row.runId),
+    byDispatch: groupRecords(records, row => row.dispatchId),
+  };
 }
 
 export function latestRootExecution(project: Snapshot, taskId: string) {

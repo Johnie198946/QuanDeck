@@ -6,20 +6,6 @@
   line-height: var(--qd-reading-leading);
   overflow-wrap: anywhere;
 }
-.qi-previous-request {
-  display: grid;
-  grid-template-columns: auto minmax(0,1fr);
-  align-items: baseline;
-  gap: 10px;
-  max-width: var(--qd-reading-width);
-  padding-inline-start: 10px;
-  border-inline-start: 2px solid var(--qi-line);
-  color: var(--qd-body);
-  font-size: var(--qd-type-body);
-  line-height: var(--qd-reading-leading);
-  overflow-wrap: anywhere;
-}
-.qi-previous-request strong { color: var(--qi-muted); font-size: var(--qd-type-meta); font-weight: 550; }
 .qi-brief-actions { display: flex; align-items: start; flex-wrap: wrap; gap: 8px; }
 .qi-brief-actions:empty { display: none; }
 .qi-brief-actions > :is(details[open], p) { flex: 1 1 100%; min-width: 0; }

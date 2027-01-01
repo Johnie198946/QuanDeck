@@ -3,7 +3,8 @@ import { deriveLedger, taskKey, isCollaborationArtifactFresh } from './collabora
 import { deriveProjectActivity } from './projectActivity';
 import { executionStage } from './executionProgress';
 import { deliveryPresentation } from './deliveryPresentation';
-import { taskOverviewRows, workBranch } from './results';
+import { workBranch } from './results';
+import { businessTasks } from './businessTasks';
 import { redactRuntimeText } from './runtimePresentation';
 import type { Snapshot } from './types';
 import { supersededStoppedSession } from './sessionHistory';
@@ -15,17 +16,33 @@ export interface ProgressEvidence { id: string; at: string; label: string; detai
 const short = (text: string) => executionStage(redactRuntimeText(text));
 const validTime = (at?: string) => !!at && Number.isFinite(Date.parse(at));
 
-/** A disposable projection of the same ledger, source activity and delivery map.
- * Milestones are independently evidenced, not inferred percentages or a new state machine.
- */
-export function taskProgressTrail(snapshot: Snapshot, scope: ProgressScope = {}) {
-  const taskIds = new Set(scope.taskId ? [scope.taskId] : taskOverviewRows(snapshot).map(row => row.task.id));
+function progressRows(snapshot: Snapshot, scope: ProgressScope) {
+  const taskIds = new Set(scope.taskId ? [scope.taskId] : businessTasks(snapshot).map(task => task.id));
   const orch = scope.taskId ? snapshot.orchestrations?.[scope.taskId] : undefined;
   const branch = scope.workItemId ? new Set(orch ? workBranch(orch, scope.workItemId).map(item => item.id) : [scope.workItemId]) : null;
   const inScope = (taskId: string, itemId?: string) => taskIds.has(taskId) && (!branch || !!itemId && branch.has(itemId));
   const rows = deriveLedger(snapshot).filter(row => !row.archived && inScope(row.taskId, row.workItemId));
-  const keys = new Set(rows.map(row => row.key));
   const leaves = leafTaskRows(snapshot, rows);
+  const unfinished = leaves.filter(row => {
+    if (['done', 'cancelled'].includes(row.status)) return false;
+    if (row.status !== 'in_review') return true;
+    const ready = goalDeliveryReadiness(snapshot, row.key);
+    return !ready.complete || ready.unresolved.length > 0 || ready.applicable && !ready.current || row.requiresRevalidation;
+  });
+  return {taskIds, inScope, rows, leaves, unfinished};
+}
+
+// The journal badge only needs the ledger. Leave activity, milestones and evidence for the expanded trail.
+export function unfinishedTaskCount(snapshot: Snapshot) {
+  return progressRows(snapshot, {}).unfinished.length;
+}
+
+/** A disposable projection of the same ledger, source activity and delivery map.
+ * Milestones are independently evidenced, not inferred percentages or a new state machine.
+ */
+export function taskProgressTrail(snapshot: Snapshot, scope: ProgressScope = {}) {
+  const {taskIds, inScope, rows, leaves, unfinished} = progressRows(snapshot, scope);
+  const keys = new Set(rows.map(row => row.key));
   const activity = deriveProjectActivity(snapshot).entries.filter(entry => !!entry.taskId && inScope(entry.taskId, entry.itemId) &&
     (!entry.sessionId || snapshot.sessions[entry.sessionId]?.runtime?.purpose !== 'discussion'));
   const c = snapshot.collaboration;
@@ -64,12 +81,6 @@ export function taskProgressTrail(snapshot: Snapshot, scope: ProgressScope = {})
   const revised = plans.filter(plan => plan.adopted && plan.adopted.draftVersion !== plan.draftVersion).length;
   const sessions = Object.values(snapshot.sessions).filter(s => s.taskId && inScope(s.taskId, s.runtime?.workItemId) && !s.linkedAsHistory && !supersededStoppedSession(snapshot, s) && s.runtime?.purpose !== 'discussion');
   const paused = leaves.filter(row => row.status === 'paused');
-  const unfinished = leaves.filter(row => {
-    if (['done', 'cancelled'].includes(row.status)) return false;
-    if (row.status !== 'in_review') return true;
-    const ready = goalDeliveryReadiness(snapshot, row.key);
-    return !ready.complete || ready.unresolved.length > 0 || ready.applicable && !ready.current || row.requiresRevalidation;
-  });
   const pending = activity.filter(entry => ['waiting_permission', 'waiting_reply', 'failed'].includes(entry.state));
   const running = activity.filter(entry => entry.state === 'running');
   const blocks = leaves.filter(row => row.status === 'blocked');

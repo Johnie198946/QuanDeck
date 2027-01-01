@@ -3,7 +3,7 @@ import {overviewTaskLabel,projectTaskStatuses} from './taskStatus';
 import {plainDeliveryIssue} from '../publicResearch';
 import { overviewNodeKey, overviewProject, type OverviewNode } from '../overviewTree';
 import { selectProductAttention, type ProductAttention } from '../productAttention';
-import { currentReceiptRepair } from '../automaticReceiptRepair';
+import { receiptRepairReader, type ReceiptRepair } from '../automaticReceiptRepair';
 import { noteWorkGuard } from '../noteWorkSharing';
 import type { Snapshot } from '../types';
 
@@ -11,7 +11,7 @@ export interface ProjectRegisterNode extends OverviewNode {
   workBucket: OverviewNode['bucket'];
   taskStatus?:string;
   waitingForPeer?: boolean;
-  receiptRepair?: ReturnType<typeof currentReceiptRepair>;
+  receiptRepair?: ReceiptRepair;
   attention?: ProductAttention;
   children: ProjectRegisterNode[];
 }
@@ -19,6 +19,7 @@ export interface ProjectRegisterNode extends OverviewNode {
 /** The badge and action on a row refer to the same task or subtask. Parent rows only summarize child attention. */
 export function projectRegister(snapshot: Snapshot, now = Date.now(), statuses=projectTaskStatuses(visibleWork(snapshot))): ProjectRegisterNode {
   snapshot = visibleWork(snapshot);
+  const repairs = receiptRepairReader(snapshot);
   const byKey = new Map<string, ProductAttention>();
   for (const item of selectProductAttention([snapshot], now)) {
     if (!item.taskId) continue;
@@ -49,7 +50,7 @@ export function projectRegister(snapshot: Snapshot, now = Date.now(), statuses=p
     }
     const attention = byKey.get(node.key);
     if (attention) return { ...node, workBucket:source.bucket, bucket:'attention', state:attention.label, attention, children };
-    const repair = node.taskId && currentReceiptRepair(snapshot, node.taskId, node.itemId);
+    const repair = node.taskId && repairs.current(node.taskId, node.itemId);
     if (repair && repair.state !== 'needs_help' && !children.some(child => child.bucket === 'attention')) {
       const bucket = source.bucket === 'running' ? 'running' : 'pending';
       return {...node, receiptRepair:repair, detail:plainDeliveryIssue(repair.reason), state: repair.state === 'pending' ? '待补齐' : '补齐中', workBucket:bucket, bucket, awaitingReview:false, children};

@@ -1,13 +1,11 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4387';
 const out = process.env.QUANDECK_UI_OUTPUT || 'output/note-insert';
 await mkdir(out, {recursive:true});
-const browser = await chromium.launch({headless:true,channel:'chrome'});
-try {
-  const page = await browser.newPage({viewport:{width:1440,height:920}});
+await withIsolatedPage({viewport:{width:1440,height:920}},async page=>{
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
@@ -153,4 +151,4 @@ try {
   await panel.waitFor({state:'hidden'});
   assert.deepEqual(errors,[]);
   console.log('OK: old strikethrough, partial selection, undo/redo, save & reopen, mixed toggling, typing style, editable 3×3 table, menu, rule, mobile, list icons');
-} finally {await browser.close();}
+});

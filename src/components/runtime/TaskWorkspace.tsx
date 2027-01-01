@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import type { TaskWorkspaceReceipt } from '../../data/runtimeContracts';
-import type { Snapshot } from '../../data/types';
 import { Icon } from '../ui/Icon';
 import './task-workspace.css';
 
@@ -22,14 +21,4 @@ export function TaskWorkspace({workspace}: {workspace: TaskWorkspaceReceipt}) {
     <div><dt>起始提交</dt><dd><code>{workspace.baseSha}</code></dd></div></>}
   </dl><button type="button" className="qd-btn" onClick={() => void copy()}>{folder?'复制目录':'复制工作树信息'}</button>
   {notice && <span role="status">{notice}</span>}</details>;
-}
-
-export function TaskWorkspaces({snapshot, taskId, itemId}: {snapshot: Snapshot; taskId: string; itemId?: string}) {
-  const workspaces = new Map<string,TaskWorkspaceReceipt>();
-  for (const session of Object.values(snapshot.sessions)) {
-    const meta = session.runtime;
-    if (meta?.taskWorkspace && meta.projectId === snapshot.project.id && meta.taskId === taskId &&
-        (meta.workItemId ?? null) === (itemId ?? null)) workspaces.set(meta.taskWorkspace.directory,meta.taskWorkspace);
-  }
-  return <>{[...workspaces.values()].map(workspace => <TaskWorkspace key={workspace.directory} workspace={workspace}/>)}</>;
 }

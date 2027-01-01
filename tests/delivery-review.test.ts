@@ -1,4 +1,5 @@
 import {applyCollaboration} from '../src/data/collaboration';
+import {htmlAnnotationFeedback, readableHtmlFeedback} from '../src/data/htmlAnnotationFeedback';
 import {isApprovalReply} from '../src/data/deliveryReview';
 import assert from "node:assert/strict";
 import { createDeliveryFixture } from "./delivery-map.fixture";
@@ -19,6 +20,22 @@ Object.defineProperty(globalThis, "localStorage", {
     removeItem: (key: string) => storage.delete(key),
   },
 });
+{
+  const comment = {id:'mark-1', document:{name:'月报.html',version:'a'.repeat(64)}, quote:'已复核',
+    section:'附表', comment:'请补充出处', start:{path:[1],offset:0},end:{path:[1],offset:3},startOffset:8,endOffset:11};
+  const first = htmlAnnotationFeedback([comment]);
+  const second = htmlAnnotationFeedback([{...comment,section:'附录',comment:'核实日期'}]);
+  const raw = ['保留原表','定位批注',first,'[2] 正文意见',second,'最后一条'].join('\n');
+  assert.equal(readableHtmlFeedback(raw), [
+    '保留原表','定位批注','月报.html · 附表','「已复核」','请补充出处',
+    '[2] 正文意见','月报.html · 附录','「已复核」','核实日期','最后一条',
+  ].join('\n'));
+  assert.match(first, /"startOffset":8/, 'the wire format keeps exact positions');
+  assert.equal(readableHtmlFeedback('说明\n'+first), '说明\n\n批注 1 · 月报.html · 附表\n「已复核」\n请补充出处');
+  for (const text of [first+'\n引用说明', '引用 '+first, '定位批注\n'+first.replace('a'.repeat(64),'未知版本'), '定位批注\n'+first.slice(0,-1)]) {
+    assert.equal(readableHtmlFeedback(text),text,'preserve literal and malformed input');
+  }
+}
 async function main() {
   const taskCriteria = ["范围已核对", "网页可打开", "图片完整", "链接有效", "来源完整"];
   const itemCriteria = ["来源完整", "网页可打开", "链接有效", "图片完整"];

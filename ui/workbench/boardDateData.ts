@@ -23,10 +23,6 @@ export function boardDate(card: BoardCard) {
   return Number.isFinite(at) ? dateInZone(at - (noteEntry(card)?.dayEnd ? 1 : 0), localZone()) : '';
 }
 
-export function boardDueLabel(card: BoardCard, format: (value?: string) => string) {
-  return noteEntry(card)?.dayEnd ? boardDate(card).slice(5).replace('-','/')+' 24:00' : format(card.due);
-}
-
 function sameTimeOn(original: number, day: string, zone: string) {
   const minute = Date.parse(instant(timeInZone(original, zone), day, zone));
   return new Date(minute + ((original % 60000) + 60000) % 60000).toISOString();

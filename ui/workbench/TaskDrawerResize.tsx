@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
+import './task-drawer-resize.css';
 
 const defaultWidth = 680;
 const limits = () => {

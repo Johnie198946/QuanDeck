@@ -3,7 +3,7 @@ import {railStationQuery} from '../../../desktop/app/rail-stop-name.mjs';
 import type {GoogleNotePoint} from '../noteMap';
 import type {Studio} from '../travelStudio';
 import type {TripItem,TripPlan} from '../tripPlan';
-import {railSource,usableOpenPoint} from './publicTrip';
+import {railSource,usableOpenPoint} from './pointSources';
 
 export function readPersonalPin(input:string){
   const match=input.normalize('NFKC').trim()

@@ -1,4 +1,4 @@
-import {useEffect, useLayoutEffect, useRef, useState} from 'react';
+import {useLayoutEffect, useRef, useState} from 'react';
 import {AnimatePresence, motion, useIsPresent} from 'motion/react';
 import {useWorkdeck} from '../../state/WorkdeckContext';
 import {Icon} from './Icon';
@@ -10,15 +10,6 @@ type Notice = {id: number; tone: 'error' | 'info'; message: string};
 export function Toasts({projectSpace=false}:{projectSpace?:boolean}) {
   const {toasts} = useWorkdeck();
   return <ToastStack items={toasts} corner={projectSpace}/>;
-}
-
-export function CornerToast({message}:{message:string}) {
-  const [visible,setVisible]=useState(true);
-  useEffect(()=>{
-    const timer=window.setTimeout(()=>setVisible(false),6500);
-    return ()=>window.clearTimeout(timer);
-  },[]);
-  return <ToastStack items={visible ? [{id: 0, tone:'info', message}] : []} corner/>;
 }
 
 function ToastStack({items, corner}: {items: Notice[]; corner: boolean}) {

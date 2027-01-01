@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
-import { pathToFileURL } from 'node:url';
 
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || (process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright'));
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
+import {openProjectResults} from './fixtures/workspace-ready.mjs';
 const origin = process.env.QUANDECK_UI_URL ?? process.env.PREVIEW_URL ?? 'http://127.0.0.1:4173';
-const browser = await chromium.launch({ headless:true, channel:'chrome' });
-try {
-  const page = await browser.newPage({ viewport:{width:1440, height:960} });
+await withBrowser(async newPage=>{
+  const page = await newPage({ viewport:{width:1440, height:960} });
   page.setDefaultTimeout(7000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -54,9 +53,10 @@ try {
   });
 
   const enter = async () => {
-    await page.reload();
-    await page.getByRole('navigation',{name:'主导航'}).waitFor();
-    await page.evaluate(()=>window.dispatchEvent(new Event('quandeck:show-results')));
+    const active = () => page.evaluate(() => JSON.parse(localStorage.getItem('quandeck.projects.v1'))?.activeProjectId);
+    assert.equal(await active(),project.projectId);
+    await openProjectResults(page);
+    assert.equal(await active(),project.projectId,'the project saved during startup survives reload');
     await page.getByRole('button',{name:'确定项目方向',exact:true}).click();
     await page.getByRole('form', {name:'方案意见'}).waitFor();
   };
@@ -114,6 +114,4 @@ try {
   await scope.getByText(/现已撤回/).waitFor();
   assert.deepEqual(errors,[]);
   console.log('discussion memory browser passed: acknowledged first and follow-up context, opt-in reading, exact source, historical reply cutoff, section isolation, withdrawal across reload');
-} finally {
-  await browser.close();
-}
+});

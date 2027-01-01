@@ -12,9 +12,9 @@ import { legacyAnswerRoutes, itineraryKey } from '../../data/maps/noteRoutePins'
 import { noteIdeaCards, findIdeaPassage } from '../../data/noteBlocks';
 import { BlockMenu, blockMarkdown, blockNode, hydrateBlocks, isCardCode, NoteBlocks, type BlockKind, type IdeaCardActions } from '../../../ui/workbench/NoteBlocks';
 import { removeOutputFile } from '../../data/outputFiles';
-import { KNOWLEDGE_FILES } from '../../data/knowledgeNotes';
+import { KNOWLEDGE_FILES, type NoteExpansion, type NoteSelection } from '../../data/knowledgeNotes';
 import { desktopHost } from '../../integration/desktop';
-import {readableDocument} from '../../data/documentText';
+import {plainNoteBody} from '../../data/documentText';
 import {HeadingMenu} from './HeadingMenu';
 import {CardButton} from './CardButton';
 import {useWriterSentence} from './WriterSentence';
@@ -31,13 +31,14 @@ import { memo, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useS
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { markNoteSource, notePassage, resolveNoteRange, type SelectedPassage } from './noteSelectionRange';
-import { type NoteExpansion, type NoteSelection } from '../../data/knowledgeNotes';
 import { writerLines } from './noteEditorLines';
 import { todoLineText } from '../../data/noteTodos';
 import { NoteProgressMarks } from './NoteProgressMarks';
 import type { ProgressRow } from './noteProgressRows';
 import { NoteLineActions, type NoteLineActionProps } from './NoteLineActions';
-import { NoteInlineCards, safeNoteUrl } from './NoteInlineCards';
+import { NoteInlineCards } from './NoteInlineCards';
+import { safeNoteUrl } from '../../data/noteUrl';
+import { openEditableLink } from './openEditableLink';
 import type { OutputAttachment,Snapshot } from '../../data/types';
 import { clipboardPictures, clipboardTables, insertClipboardTable, noteSelectionFormats } from './noteClipboard';
 import { acquireNotePicture, isPreviewableNotePicture } from './NoteThumbnail';
@@ -223,15 +224,6 @@ export function observeWriterBody(editor: HTMLDivElement) {
     disconnect: () => observer.disconnect(),
   };
 }
-
-export const plainNoteBody = (value: string) => readableDocument(value)
-  .replace(/(?<=[*~])<!-- -->(?=[*~])/gu, '')
-  .replace(/\[([^\]]*)\]\(<(https?:\/\/[^>]+)> "预览卡片"\)/g, '$1（$2）')
-  .replace(/(?<!!)\[([^\]]*)\]\(attachment:[^)]+\)/g, '[附件 $1]')
-  .replace(/!\[([^\]]*)\]\(attachment:[^)]+\)/g, (_, title: string) => '[图片 ' + title + ']')
-  .replace(/\[([^\]]*)\]\(<?(https?:\/\/[^>)]+)>?\)/g, (_, title: string, url: string) => title + '（' + url + '）')
-  .replace(/^#{1,6}\s+/gm, '').replace(/\*\*([^*]+)\*\*|\*([^*]+)\*|~~([^~]+)~~/g, (_, b, i, s) => b ?? i ?? s)
-  .replace(/\\([\\*`_~[\]])/g, '$1');
 
 // The editor already contains the live text. Parse its Markdown only when the source index changes.
 const NoteSource = memo(function NoteSource({ text, legacyRoutes, answerStarts }: { text: string; legacyRoutes: ReadonlyMap<string,string>; answerStarts:ReadonlySet<string> }) {
@@ -490,17 +482,8 @@ export function NoteWriter({ unifiedToolbar, onCardSaved,onSendCard,revisionHist
   const [formatState, setFormatState] = useState({ bold: false, italic: false, strikeThrough: false });
   const [linkError, setLinkError] = useState(false);
   const [clipboardMessage, setClipboardMessage] = useState('');
-  // Native navigation is suppressed in contenteditable. A plain click is
-  // still an edit, and an explicit gesture uses the existing preview window.
   function openWriterLink(node: Node | null) {
-    const link=(node instanceof Element ? node : node?.parentElement)?.closest('a[href]');
-    if (!link || !content.current?.contains(link)) return false;
-    const href=allowLink(link.getAttribute('href') || '');
-    if (!href) return false;
-    const open=desktopHost()?.openTaskWebPreview;
-    if (open) void open(href,true).catch(()=>setClipboardMessage('暂时打不开原文，请稍后重试。'));
-    else window.open(href,'_blank','noopener,noreferrer');
-    return true;
+    return openEditableLink(content.current,node,()=>setClipboardMessage('暂时打不开原文，请稍后重试。'));
   }
   const cards=useWriterSentence({root:content,lastRange,disabled,restore:setRange,capture:async()=>{capture();await onCardSaved?.()},body:()=>writerBody(content.current!)});
   const textStyles=()=> <HeadingMenu style={paragraphStyle} change={tag=>format('formatBlock',tag)} disabled={disabled}/>;

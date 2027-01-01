@@ -45,11 +45,15 @@ await withBrowser(async newPage=>{
     const settled=()=>dialog.evaluate(async d=>{await Promise.allSettled(d.getAnimations({subtree:true}).map(a=>a.finished))});
     const events=()=>page.evaluate(()=>window.placeMotion);
     try{
+      if(mode==='app')await page.addInitScript(()=>{
+        localStorage.setItem('quandeck.preferences.v1',JSON.stringify({reduceMotion:true}));
+      });
       await page.goto(origin,{timeout:60000});
       const start=page.getByLabel('写下想法',{exact:true});
       await start.waitFor({timeout:60000});
-      await page.evaluate(mode=>{
-        if(mode==='app')document.documentElement.dataset.motion='reduced';
+      await page.waitForFunction(()=>document.querySelector('textarea[aria-label="写下想法"]')?.closest('[inert]')===null);
+      if(mode==='app')assert.equal(await page.locator('html').getAttribute('data-motion'),'reduced');
+      await page.evaluate(()=>{
         window.placeMotion=[];
         for(const type of ['animationstart','transitionrun'])document.addEventListener(type,e=>{
           if(e.target.closest('.qds-place-sheet'))window.placeMotion.push([e.animationName||e.propertyName,e.target.getAttribute('class')||'',e.pseudoElement]);
@@ -61,8 +65,10 @@ await withBrowser(async newPage=>{
             matched:name,reference:'https://en.wikipedia.org/wiki/Example_'+i}))};
           return result;
         };
-      },mode);
-      await start.fill('我想去山城玩');await start.press('Enter');
+      });
+      await start.fill('我想去山城玩');
+      assert.equal(await start.inputValue(),'我想去山城玩');
+      await start.press('Enter');
       await open(0).press('Enter');
       await show(0,0);await settled();await snap('open');
       const prev=button(dialog,'上一张照片'),next=button(dialog,'下一张照片');

@@ -67,6 +67,7 @@ export function indexDiscussionNotes(notes: KnowledgeNote[]) {
     const project = note.studio?.work?.owner?.project;
     if (project) owners.add(project);
     for (const quote of note.projectQuotes ?? []) owners.add(quote.projectId);
+    for (const record of note.records ?? []) if (record.project?.id) owners.add(record.project.id);
     for (const answer of note.expansions) if (answer.discussionProjectId) owners.add(answer.discussionProjectId);
     for (const id of owners) {
       const group = groups.get(id);
@@ -203,7 +204,7 @@ export function projectDiscussionRecords(projectId: string, notes: KnowledgeNote
     if(visible.length)records.todoUpdates=visible;
   }
   if (!snapshot || (snapshot.project.id===projectId && !snapshot.project.deletedAt)){
-    const plan=projectPlanContext({notes:live,decisions:[],schema:1},snapshot??projectId);
+    const plan=projectPlanContext({notes:live,decisions:[],schema:1},snapshot??projectId,scoped);
     if(plan)records.projectPlan=plan;
   }
   if (flights.length) records.savedFlights = flights;

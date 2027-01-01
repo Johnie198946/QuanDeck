@@ -1,17 +1,16 @@
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {openIdeaCanvas} from './fixtures/workspace-ready.mjs';
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const output=process.env.QUANDECK_UI_OUTPUT || 'output/canvas-region';
 await mkdir(output,{recursive:true});
-const browser=await chromium.launch({channel:'chrome'});
-const page=await browser.newPage({viewport:{width:1440,height:940}});
-page.setDefaultTimeout(7000);
-const btn=name=>page.getByRole('button',{name,exact:true});
-const errors=[];
-page.on('pageerror',e=>errors.push(e.message));
-const key='quandeck.personal-knowledge.v1';
-try {
+await withIsolatedPage({viewport:{width:1440,height:940}},async page=>{
+  page.setDefaultTimeout(7000);
+  const btn=name=>page.getByRole('button',{name,exact:true});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  const key='quandeck.personal-knowledge.v1';
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4699');
   await page.evaluate(key=>{
     const method={tool:'custom',query:'核对价格',origin:'',destination:'',output:'列表'};
@@ -22,7 +21,7 @@ try {
       links:[{id:'wire',from:'method',to:'out',label:'核实后写入',detail:'',reverseDetail:''}]};
     localStorage.setItem(key,JSON.stringify({schema:1,notes:[],decisions:[],inspirationCanvas:board}));
   },key);
-  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你想'}).click();
+  await openIdeaCanvas(page);
   await btn('框选范围').click();
   async function draw(x2,y2) {
     const a=await page.locator('.qd-logic-stage-world').boundingBox();
@@ -53,4 +52,4 @@ try {
   assert.equal(board.nodes.find(n=>n.noteId==='out').resultCard.result.text,'先前结果');
   assert.deepEqual(errors,[]);
   console.log('PASS geometry (clipped card, escaping wire), scoped IPC, card keyboard copy/paste without stale results.');
-} finally {await browser.close();}
+});

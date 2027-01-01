@@ -1,21 +1,19 @@
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
-import {homedir} from 'node:os';
 import {openWorkspace} from './fixtures/workspace-ready.mjs';
 import {installNoteBridge} from './note-dispatch-fixture.mjs';
 import {pickWorkLink} from './fixtures/pick-work-link.mjs';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({executablePath:homedir()+'/.codex/browser-tests/chromium'});
+import {withIsolatedContexts} from './fixtures/isolated-chromium.mjs';
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const out=process.env.QUANDECK_UI_OUTPUT||'output/note-team-preparation';
 await mkdir(out,{recursive:true});
 const projectName='开放日筹备',title='场地手记',goal='准备开放日说明';
 const chosen='我负责会前确认座位，周三要留出十个座位。',other='私人提醒，晚上取快递。';
 const errors=[];
-async function prepare(mode){
-  const context=await browser.newContext({viewport:{width:1440,height:920},locale:'zh-CN',reducedMotion:'reduce'});
+async function prepare(newContext,mode){
+  const context=await newContext({viewport:{width:1440,height:920},locale:'zh-CN',reducedMotion:'reduce'});
   assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/);
   const page=await context.newPage();
   await page.route('**/*',r=>new URL(r.request().url()).origin===url?r.continue():r.abort());
@@ -245,7 +243,10 @@ async function prepare(mode){
       await shot('request');
       await task.click();
       const drawer=page.locator('dialog.qps-task-drawer');
-      if(!await drawer.locator('.qd-parallel-progress').isVisible())await button('查看并行分工',drawer).click();
+      const progress=drawer.locator('.qd-parallel-progress');
+      const show=button('查看并行分工',drawer);
+      await progress.or(show).first().waitFor();
+      if(!await progress.isVisible())await show.click();
       await button('前往权限设置',drawer).click();
       const settings=dialog('我的设置');
       const permission=settings.getByRole('region',{name:'操作授权'});
@@ -270,10 +271,10 @@ async function prepare(mode){
     await shot('error-'+mode);throw e;
   }finally{await context.close()}
 }
-try{
-  await prepare('auto');
-  await prepare('separate');
-  await prepare('parallel');
-  await prepare('single');
-  await prepare('reuse');
-}finally{await browser.close()}
+await withIsolatedContexts(async newContext=>{
+  await prepare(newContext,'auto');
+  await prepare(newContext,'separate');
+  await prepare(newContext,'parallel');
+  await prepare(newContext,'single');
+  await prepare(newContext,'reuse');
+});

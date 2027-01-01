@@ -89,7 +89,9 @@ await withIsolatedPage({viewport:{width:1440,height:860},deviceScaleFactor:2,loc
     await tab(name,key);
     if(key!=='map')continue;
     const search=right.getByRole('searchbox',{name:'搜索地图地点'});
-    if(await button('搜索地图地点',right).isVisible())await button('搜索地图地点',right).click();
+    const open=button('搜索地图地点',right);
+    await open.or(search).first().waitFor();
+    if(await open.isVisible())await open.click();
     const result=await search.evaluate(el=>{
       const dataTransfer=new DataTransfer();
       dataTransfer.items.add(new File(['test'],'coast.png',{type:'image/png'}));

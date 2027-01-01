@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
 
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
-try {
-  const page = await browser.newPage();
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+await withIsolatedPage({},async page=>{
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173');
   const result = await page.evaluate(async () => {
     const { readPhotoRouteSvg } = await import('/src/components/runtime/photoRouteFolio.ts');
@@ -22,6 +20,4 @@ try {
   assert.equal(result.missingMetadata, undefined);
   assert.equal(result.invalidMetadata, undefined);
   console.log('Illustrated itinerary metadata and large-file round trip passed.');
-} finally {
-  await browser.close();
-}
+});

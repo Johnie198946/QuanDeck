@@ -1,3 +1,4 @@
+import { blobFromBytes } from '../../data/blobFromBytes';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { PreviewPicture, RuntimeAttachmentPreview, SlideFrame } from '../../integration/desktop';
 
@@ -6,7 +7,7 @@ function Picture({picture,alt}:{picture:PreviewPicture;alt:string}){
   const [photo,show]=useState<{picture:PreviewPicture;url:string}>();
   const [error,fail]=useState(false);
   useEffect(()=>{
-    const url=URL.createObjectURL(new Blob([Uint8Array.from(picture.bytes)],{type:picture.mime}));
+    const url=URL.createObjectURL(blobFromBytes(picture.bytes, picture.mime));
     fail(false);
     show({url,picture});
     return ()=>URL.revokeObjectURL(url);

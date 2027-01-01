@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const url = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4356';
 const output = process.env.QUANDECK_UI_OUTPUT || '/private/tmp/quandeck-flow-diagram-ui';
 await mkdir(output,{recursive:true});
-const browser=await chromium.launch({headless:true,channel:'chrome'});
-const page=await browser.newPage(), errors=[],requests=[];
-page.on('pageerror',e=>errors.push(e.message));
-await page.route('**/*',route=>{if(new URL(route.request().url()).origin===new URL(url).origin)return route.continue();requests.push(route.request().url());return route.abort();});
-try {
+await withIsolatedPage({},async page=>{
+  const errors = [], requests = [];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',route=>{if(new URL(route.request().url()).origin===new URL(url).origin)return route.continue();requests.push(route.request().url());return route.abort();});
  await page.goto(url+'/tests/flow-diagram.preview.html');
  await page.getByRole('heading',{name:'执行方法与台帐流程'}).waitFor();
  const branch = page.getByRole('group',{name:'执行方法',exact:true});
@@ -60,4 +59,4 @@ try {
  assert.deepEqual(errors,[]);assert.deepEqual(requests,[],'no remote rendering requests');
  await writeFile(`${output}/checks.json`,JSON.stringify({ok:true,widths:[320,768,1024,1440],keyboard:true,focusRestore:true,returnEdge:true,textFallback:true,noExternalRequests:true,noScriptExecution:true},null,2));
  console.log('flow diagram responsive and accessibility checks passed');
-}finally{await browser.close();}
+});

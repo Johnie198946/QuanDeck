@@ -1,9 +1,7 @@
 // Exercise the real draft, progress, CAS and recovery logic without a live Agent.
 import assert from 'node:assert/strict';
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser=await chromium.launch({headless:true,channel:'chrome'});
-const page=await browser.newPage();
-try {
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+await withIsolatedPage({},async page=>{
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4394');
   const result=await page.evaluate(async()=>{
     const {blankNote,noteDraftSession,discardNoteDraft,askNoteQuestion,askLiveExcerpt,activeNoteQuestion,noteQuestionState,
@@ -146,4 +144,4 @@ try {
   await controls.locator('article').getByText('旧问题',{exact:true}).waitFor();
   assert.equal(await controls.locator('summary').count(),0);
   console.log('parallel note questions, retries, independent stop, project switch, trash, confirm, restore and CAS passed');
-} finally { await browser.close(); }
+});

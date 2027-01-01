@@ -265,6 +265,9 @@ export function NoteReading({embedded=false,work,workRequest,discussionProjectId
     const offset=trigger?.node.isConnected?trigger.top:focus?.getBoundingClientRect().top;
     workTrigger.current=null;
     returnOnClose.current=restore?{focus,offset}:null;
+    // On narrow screens a selection question replaces the editor. Reveal it
+    // before restoring focus, only for a question opened from that editor.
+    if(restore && focus?.matches('.qd-writer-content') && main.current?.contains(focus))side?.revealEditor?.();
     selectWork(undefined);
     work.onRecall(undefined);
   }
@@ -332,7 +335,9 @@ export function NoteReading({embedded=false,work,workRequest,discussionProjectId
         selectWork({...next,exact:true,closeReader:next.closeReader?()=>{selectWork(target);reader()}:reader});
         return;
       }
-      if(!source?.closest('[data-work-current]')){
+      const fromSelection=!source && target?.id==='new' && next.id.startsWith('answer:') &&
+        workTrigger.current?.node.matches('.qd-writer-content');
+      if(!fromSelection && !source?.closest('[data-work-current]')){
         workTrigger.current=source?{node:source,top:source.getBoundingClientRect().top}:null;
       }
       if(picked?.receipt&&isUnreadReceipt(picked.receipt,note.readReceiptIds))markReceiptRead(picked.receipt.id);

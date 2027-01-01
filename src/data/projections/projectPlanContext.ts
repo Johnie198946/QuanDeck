@@ -9,7 +9,7 @@ import {nextDate} from '../timeline';
 import type {Snapshot} from '../types';
 import {studioPlaces} from '../travelStudio';
 import {tripInputs,visibleTripItem} from './tripInputs';
-import {getProjectSpaceCollection,linkedTripNote,projectTripNote} from './projectSpaceCollection';
+import {readProjectCollection} from './projectSpaceCollection';
 
 const excerpt=(text:string,n:number)=>{
   const value=text.replace(/data:[^\s,]+;base64,[A-Za-z0-9+/=]+/giu,'[附件]').trim();
@@ -22,16 +22,19 @@ function chapter(note:ChatNote|undefined,id:string,title:string,text:string){
 }
 
 export function projectSources(library:KnowledgeLibrary,snapshot:Snapshot|string){
+  return projectReview(library,snapshot).sources;
+}
+function projectReview(library:KnowledgeLibrary,snapshot:Snapshot|string,candidates=library.notes){
   const id=typeof snapshot==='string'?snapshot:snapshot.project.id;
-  const note=projectTripNote(library,id);
-  const items=visibleCollection(getProjectSpaceCollection(library,id,typeof snapshot==='string'?undefined:snapshot),note);
-  return {note,items,...collectionReview(items,note)};
+  const {note,linked,items:all}=readProjectCollection(library,id,typeof snapshot==='string'?undefined:snapshot,candidates);
+  const items=visibleCollection(all,note);
+  return {linked,sources:{note,items,...collectionReview(items,note)}};
 }
 
 // Shared by live planning, project questions, the durable ledger and task dispatch.
 // Never send the surrounding notebook, files, hidden material, or an obsolete day by position.
-export function projectPlanContext(library:KnowledgeLibrary,snapshot:Snapshot|string) {
-  const {note,items,dates,issues}=projectSources(library,snapshot);
+export function projectPlanContext(library:KnowledgeLibrary,snapshot:Snapshot|string,candidates=library.notes) {
+  const {linked,sources:{note,items,dates,issues}}=projectReview(library,snapshot,candidates);
   const plan=note?.projectTripPlan;
   const guide=note?.projectOutcome??note?.projectOutcomeDraft;
   const materialIds=new Set(items.map(row=>row.id));
@@ -70,7 +73,6 @@ export function projectPlanContext(library:KnowledgeLibrary,snapshot:Snapshot|st
     return {title:excerpt(item.title,100),text:excerpt(item.text,priority.has(item.id)?820:340),
       at:item.at,status:change?.adopted?'用户采用的资料':'收藏线索',memo:change?.memo&&excerpt(change.memo,240)};
   });
-  const linked=linkedTripNote(library,typeof snapshot==='string'?snapshot:snapshot.project.id);
   const studio=linked?.studio;
   const saved=studio&&studio.favorites.length?studioPlaces(studio).filter(p=>studio.favorites.includes(p.key)):[];
   const favorites=saved.slice(0,48).map(p=>({title:excerpt(p.name,90),region:excerpt(p.region,80),kind:excerpt(p.kind,48)}));

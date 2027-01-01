@@ -1,18 +1,14 @@
 // Synthetic local projects only. Opening Sources must not change the note or send a request.
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
-import {homedir} from 'node:os';
 import {join} from 'node:path';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withIsolatedContexts} from './fixtures/isolated-chromium.mjs';
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const out=process.env.QUANDECK_UI_OUTPUT;
 const key='quandeck.personal-knowledge.v1',title='开幕日安排',project='春季展览',other='秋季展览';
-const browser=await chromium.launch(process.platform==='darwin'
-  ?{executablePath:join(homedir(),'.codex/browser-tests/chromium')}:{headless:true});
-let context;
-try{
-  context=await browser.newContext({viewport:{width:1512,height:876},locale:'zh-CN',reducedMotion:'reduce'});
+await withIsolatedContexts(async newContext=>{
+  const context=await newContext({viewport:{width:1512,height:876},locale:'zh-CN',reducedMotion:'reduce'});
   await context.route('**/*',route=>new URL(route.request().url()).origin===url?route.continue():route.abort());
   const page=await context.newPage(),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
@@ -191,6 +187,4 @@ try{
   assert.equal(await page.evaluate(()=>sessionStorage.getItem('unexpected-agent')),null);
   console.log('PASS saved reference preserved after updates and unavailable ownership');
   assert.deepEqual(errors,[]);
-}finally{
-  try{await context?.close()}finally{await browser.close()}
-}
+});

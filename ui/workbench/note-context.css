@@ -46,7 +46,6 @@
 .qr-note-context[data-guide] .qr-document-map[data-public-route]:has(.qr-document-route) { padding-top: 46px; }
 .qr-note-context > [hidden] { display: none; }
 .qr-context-map-frame > .qr-reading-empty { margin: 0; padding: 24px 18px; color: var(--qr-muted); font-size: 13px; }
-.qr-context-empty { margin: 0; padding: 10px 4px; color: var(--qr-muted); font-size: 13px; }
 .qr-reading-layout > .qr-reading-page-head { grid-column: 1; grid-row: 1; }
 @container editor-workspace (max-width: 590px) {
   .qr-editor-columns { column-gap: 0; row-gap: 1ic; grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
@@ -154,14 +153,8 @@
 @container editor-workspace (max-width: 420px) {
   .qr-context-bar { padding:8px; gap:6px; }
   .qr-context-switch button { padding:2px 7px; min-height:27px; font-size:13px; }
-  .qr-comment-controls { gap:4px; }
   .qr-comment-controls > :is(label,button) { padding:0 5px; min-height:30px; font-size:12px; }
 }
-.qr-annotation-form { margin-bottom:12px; border:1px solid var(--qr-line); padding:10px; border-radius:12px; }
-.qr-annotation-form blockquote { margin-bottom:7px; overflow-wrap:anywhere; background:var(--qd-violet-soft); }
-.qr-annotation-form textarea { display:block; min-height:60px; width:100%; resize:vertical; }
-.qr-annotation-form > div { display:flex; justify-content:flex-end; gap:8px; }
-.qr-annotation-form button { border:1px solid var(--qr-line); border-radius:999px; padding:4px 10px; }
 
 .qr-location-status button {margin-inline-start: 8px; text-decoration: underline; text-underline-offset: 3px;}
 .qr-device-map {position: relative; flex: 1; min-height: 180px; overflow: hidden; background: var(--qd-blue-soft); color: #525b56;}

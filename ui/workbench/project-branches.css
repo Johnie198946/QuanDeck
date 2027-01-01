@@ -1,4 +1,3 @@
-.qbr-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 .qbr-summary {
   --summary-opacity:1;
   --summary-tint:linear-gradient(110deg,
@@ -58,13 +57,6 @@
 .qbr-option-list{display:grid}
 .qbr-related .qbr-option-list>button{display:flex;align-items:center;justify-content:space-between;width:100%;gap:12px;min-height:43px;padding:9px 1px;color:#33362f;background:white;border:0;border-radius:4px;font:400 14px/1.5 var(--font-sans,sans-serif);text-align:left}
 .qbr-option-list>button:hover{background:#f5f5f2}.qbr-option-list svg{flex:none;color:#575b53}
-.qbr-assets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.qbr-assets .qbr-asset,.qbr-assets .qr-result-review-open{box-sizing:border-box;width:100%;height:100%;display:flex;align-items:flex-start;flex-direction:column;gap:4px;padding:0 0 9px;overflow:hidden;background:white;color:#292c26;border:1px solid #e5e6e0;border-radius:9px;cursor:pointer;text-align:start}
-.qbr-assets .qbr-art{display:grid;place-items:center;width:100%;height:65px;background:#f1f2ed;color:var(--qd-blue)}
-.qbr-art img{width:100%;height:100%;object-fit:cover}
-.qbr-assets strong,.qbr-assets small{display:block;box-sizing:border-box;width:100%;padding:0 9px;overflow-wrap:anywhere}
-.qbr-assets strong{margin-top:4px;font:600 13px/1.35 var(--font-sans,sans-serif)}
-.qbr-assets small{color:#6b7165;font:450 11px/1.4 var(--font-sans,sans-serif)}
 .qpa-chat-desk .qbr-all>header{display:flex;align-items:center;justify-content:flex-start;gap:8px;min-height:var(--qpa-heading-height);box-sizing:border-box;margin:0 0 16px;border-bottom:1px solid var(--qpa-rule)}
 .qbr-all>header h2,.qbr-all>section>h4{display:flex;align-items:center;gap:7px}
 .qbr-all>header svg,.qbr-all>section>h4 svg{flex:none}
@@ -97,7 +89,7 @@
 @media(max-width:760px){
  .qbr-summary{margin:5px 6px 3px;padding:4px 6px;border-radius:9px}.qbr-table-scroll{max-height:min(27dvh,195px)}
  .qbr-summary :is(th,td){padding-block:1px}.qbr-summary :is(th,td):first-child{width:32px}
- .qbr-option-list>button{font-size:13px}.qbr-assets{gap:7px}
+ .qbr-option-list>button{font-size:13px}
 }
 
 .qbr-summary td:last-child { position:relative; }

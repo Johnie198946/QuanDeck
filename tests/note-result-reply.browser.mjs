@@ -3,16 +3,13 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { seedNoteAgentSession } from './fixtures/note-agent-session.mjs';
+import { withIsolatedPage } from './fixtures/isolated-chromium.mjs';
 
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
-const page = await browser.newPage({ viewport: { width: 1280, height: 850 } });
-const errors = [];
-page.on('pageerror', error => errors.push(error.message));
-page.setDefaultTimeout(10000);
-const feedback = '请补充京都站的出发时间。';
-
-try {
+await withIsolatedPage({ viewport: { width: 1280, height: 850 } }, async page => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.setDefaultTimeout(10000);
+  const feedback = '请补充京都站的出发时间。';
   await seedNoteAgentSession(page, {received:true, taskTitle:'源代码：/local/travel/worktrees/' + 'route-planning-'.repeat(8)});
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4321');
   await openProjectReading(page,'旅行准备');
@@ -22,14 +19,22 @@ try {
   const work=page.locator('.qn-work');
   const taskRow=work.locator('.qn-work-row[data-comment-kind=task]').first();
   const capsule=taskRow.getByRole('button',{name:'查看任务详情'});
-  async function openTask(){
+  const reader = page.getByRole('dialog').filter({has:page.getByRole('tab',{name:'任务处理'})});
+  async function openTask(checkTitle=false){
     if(!await work.isVisible())await page.getByRole('tab',{name:'批注与任务',exact:true}).click();
     if(await taskRow.locator('.qn-work-open').getAttribute('aria-expanded')!=='true')await taskRow.locator('.qn-work-open').click();
     await capsule.click();
+    if(checkTitle){
+      const card=reader.getByRole('tabpanel',{name:'进展记录'}).getByRole('button',{name:/^查看任务成果：/});
+      await card.waitFor();
+      assert.equal(await card.getAttribute('aria-label'),'查看任务成果：比较京都到和歌山的路线。');
+      assert.equal(await card.locator('strong').innerText(),'比较京都到和歌山的路线。');
+    }
+    await reader.getByRole('tab',{name:'任务处理',exact:true}).click();
   }
-  await openTask();
-  const reader = page.getByRole('dialog').filter({has:page.getByRole('tab',{name:'任务处理'})});
-  await reader.getByText('第一版建议在大阪换乘。', { exact: true }).waitFor();
+  await openTask(true);
+  const result = reader.getByRole('tabpanel',{name:'任务处理'}).getByRole('region',{name:'任务详情'});
+  await result.getByText('第一版建议在大阪换乘。', { exact: true }).waitFor();
   const form = reader.getByRole('form', { name: '回复成果' });
   assert(await form.isHidden());
   await reader.getByText('提修改意见', { exact: true }).click();
@@ -52,12 +57,12 @@ try {
   const returnedVersions=reader.getByRole('combobox',{name:'选择成果记录'});
   await returnedVersions.waitFor();
   assert.match(await returnedVersions.locator('option:checked').textContent(),/^v1/);
-  await reader.getByText('第一版建议在大阪换乘。', { exact: true }).waitFor();
+  await result.getByText('第一版建议在大阪换乘。', { exact: true }).waitFor();
   assert.match(await returnedVersions.locator('option').first().textContent(),/^v2 · 待验收/);
   assert(await reader.getByRole('button',{name:'验收',exact:true}).isDisabled(),'阅读 v1 时不能验收 v2');
   await returnedVersions.selectOption({index:0});
   assert(await reader.getByRole('button',{name:'验收',exact:true}).isEnabled());
-  await reader.getByText('第二版：早上九点从京都站出发。', { exact: true }).waitFor();
+  await result.getByText('第二版：早上九点从京都站出发。', { exact: true }).waitFor();
   await reader.getByRole('button', { name: '关闭任务面板' }).click();
   await capsule.waitFor();
   await taskRow.locator('[aria-label="有新回复"]').waitFor({state:'detached'});
@@ -236,17 +241,17 @@ try {
     emit(runs[3],{status:'waiting_permission', request:{id:'test-confirm',kind:'permission',prompt:'测试执行需要用户确认'}});
     await api.flushRuntime();
   });
-  await openTask();
-  const permission=reader.getByRole('button',{name:'前往权限设置'});
+  const progress=taskRow.getByRole('article',{name:'笔记任务进度'});
+  const permission=progress.getByRole('button',{name:'前往权限设置'});
   await permission.click();
   const approval=page.getByRole('dialog',{name:'我的设置'});
   await approval.getByText('测试执行需要用户确认',{exact:true}).waitFor();
   await approval.getByRole('button',{name:'关闭我的设置'}).click();
-  await capsule.waitFor();
-  if(!await reader.isVisible())await openTask();
   await permission.waitFor();
+  await progress.getByRole('button',{name:'查看任务',exact:true}).click();
+  await reader.waitFor();
+  await reader.getByRole('tab',{name:'任务处理',exact:true}).click();
+  await reader.getByRole('button',{name:'前往权限设置'}).waitFor();
   assert.deepEqual(errors, []);
   console.log('PASS: inline revision, prior versions, live blocker, keyboard disclosures, mobile layout, original screenshot, chosen result and document folder returned to the original session.');
-} finally {
-  await browser.close();
-}
+});

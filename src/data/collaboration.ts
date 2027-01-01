@@ -39,6 +39,8 @@ import { specAttachmentContext } from "./specAttachments";
 import { isGeneratedDiscussionSummary, isGeneratedDiscussionSummaryDecision } from './discussionAuthority';
 import { pinTaskHandoff, type TaskHandoffPin } from './taskHandoff';
 import { currentProjectSpec, projectSpecPin, projectSpecContextCurrent, projectSpecArtifactStale, deriveSpecLineage, type ProjectSpecPin } from "./specLineage";
+import { hasFreshSources, isCollaborationArtifactFresh } from "./artifactFreshness";
+export { isCollaborationArtifactFresh, createArtifactFreshnessReader } from "./artifactFreshness";
 import { inspectIntegrationVersion } from "./resultIntegration";
 import { goalDependencySource, goalDeliveryReadiness } from "./goalDelivery";
 import { validateTaskAttachments } from './taskAttachments';
@@ -714,31 +716,6 @@ function decisions(snapshot: Snapshot, key: string) {
       latest.set(d.decisionId, d);
   return [...latest.values()].filter((d) => d.authority === "confirmed");
 }
-function isFresh(
-  snapshot: Snapshot,
-  a: CollaborationArtifact | undefined,
-  seen = new Set<string>(),
-): boolean {
-  const c = snapshot.collaboration!;
-  if (
-    !a ||
-    seen.has(a.id) ||
-    (c.tasks[a.key]?.acceptedArtifactId===a.id && applicableSharedDecisions(snapshot,a.key).some(d=>!d.selectedOptionId)) ||
-    c.freshness[a.id] === "stale" ||
-    c.freshness[a.id] === "unknown" ||
-    (a.expiresAt && Date.parse(a.expiresAt) <= Date.now())
-  )
-    return false;
-  const path = new Set(seen);
-  path.add(a.id);
-  return a.sourceIds.every((source) =>
-    isFresh(
-      snapshot,
-      c.artifacts.find((candidate) => candidate.id === source),
-      path,
-    ),
-  );
-}
 /** Keep a pre-existing whole-task execution from racing newly decomposed child work. */
 export function activeExecutionAncestor(snapshot:Snapshot,key:string):CollaborationRun|undefined {
   const c=snapshot.collaboration,task=c?.tasks[key];if(!c||!task?.workItemId)return;
@@ -763,22 +740,12 @@ function dependencyReady(snapshot: Snapshot, key: string): boolean {
     source?.status === "done" &&
     !source.requiresRevalidation &&
     !source.legacyCompletion &&
-    isFresh(snapshot, artifact)
+    hasFreshSources(snapshot, artifact)
   );
 }
 export function taskDependencyReady(snapshot:Snapshot,targetKey:string,sourceKey:string):boolean {
   const c = snapshot.collaboration;
   return !!c && ((dependencyReady(snapshot,sourceKey) && !projectSpecArtifactStale(snapshot,c.tasks[sourceKey]?.acceptedArtifactId ?? ""))||!!goalDependencySource(snapshot,targetKey,sourceKey));
-}
-export function isCollaborationArtifactFresh(snapshot: Snapshot, artifactId: string): boolean {
-  const c = snapshot.collaboration;
-  return (
-    !!c && !projectSpecArtifactStale(snapshot, artifactId) &&
-    isFresh(
-      snapshot,
-      c.artifacts.find((a) => a.id === artifactId),
-    )
-  );
 }
 const commonContextTerms = new Set([
   "任务",
@@ -839,7 +806,7 @@ export function deriveLedger(snapshot: Snapshot, taskKeys?: readonly string[]): 
     requiresRevalidation:
       t.requiresRevalidation || specLineage.stale ||
       (!!t.acceptedArtifactId &&
-        !isFresh(
+        !hasFreshSources(
           snapshot,
           c.artifacts.find((a) => a.id === t.acceptedArtifactId),
         )),
@@ -1744,7 +1711,7 @@ function execute(
         const planHash = hashText(stable({root:parent.key, revision:parent.specRevision, tasks:proposal.tasks}));
         if (policy.adoptedPlanHashes?.includes(planHash)) continue;
         const accepted = c.artifacts.find(a => a.id === parent.acceptedArtifactId);
-        if (!accepted || !isFresh(s, accepted) || Object.values(c.externalActions).some(a => a.key === parent.key && ["unknown", "dispatched"].includes(a.status))) continue;
+        if (!accepted || !hasFreshSources(s, accepted) || Object.values(c.externalActions).some(a => a.key === parent.key && ["unknown", "dispatched"].includes(a.status))) continue;
         if (policy.createdTaskIds.length + proposal.tasks.length > policy.maxNewTasks) continue;
         const mapping = new Map<string, string>();
         for (const proposed of proposal.tasks) mapping.set(proposed.key, createTask(s, c, { ...proposed, dependencies: [] }, "automation-policy"));

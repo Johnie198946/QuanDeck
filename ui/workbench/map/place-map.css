@@ -101,18 +101,6 @@
 @media (max-width:760px) {
   .qr-place-inspector { padding:14px 16px; }
 }
-
-.qr-reading-aside .qr-map-bar {
-  box-sizing:border-box;display:flex;align-items:center;gap:7px;flex:none;height:48px;
-  margin:0;padding:0 16px;border-bottom:1px solid var(--qr-line,#e6e6e3);background:white;
-  font-size:13px;font-weight:600;
-}
-.qr-map-bar span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
-.qr-reading-aside .qr-map-bar button {
-  display:grid;place-items:center;flex:none;width:32px;height:32px;padding:0;
-  border:0;border-radius:50%;background:transparent;
-}
-.qr-map-bar button:hover {background:var(--qr-hover,#f3f3f2);}
 .qr-reading-aside > .qr-place-view {position:relative;min-height:0;flex:1;overflow:hidden;}
 .qr-reading-aside > .qr-place-view > .qr-place-panel,
 .qr-reading-aside > .qr-place-view > .qr-place-prompt {position:absolute;inset:0;height:100%;min-height:0;}
@@ -166,7 +154,6 @@
 .qr-unlocated-stops {display:flex;flex-wrap:wrap;gap:6px}
 .qr-unlocated-stops>small {flex-basis:100%}
 .qr-unlocated-stops>button {display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border:1px solid var(--qr-line);border-radius:99px;color:var(--qr-ink);background:var(--qr-surface)}
-
 
 .qd-route-map-swap {position:relative;flex:1;min-height:0;height:100%;width:100%}
 .qd-route-map-swap > .qr-place-prompt {position:absolute;inset:0;pointer-events:none;background:var(--qr-surface)}

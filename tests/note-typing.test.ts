@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import {resolveObjectURL} from 'node:buffer';
 import {blankNote,emptyKnowledge} from '../src/data/knowledgeNotes';
 import {
   activeDraftText,discardNoteDraft,editDraft,flushDraft,flushDraftScratch,
-  noteDraftSession,unpublishedNotes,type DraftSession,
+  noteDraftSession,unpublishedNotes,uploadNoteFiles,type DraftSession,
 } from '../src/components/knowledge/noteDraft';
 
 // A deterministic renderer clock. The fake desktop stores opaque handles only.
@@ -56,6 +57,48 @@ function scratch(session:DraftSession){
   const key=session.scratchKey,token=localStorage.getItem(key);
   assert.ok(token?.startsWith('qdv1:'));
   return JSON.parse(values.get(key+token)!);
+}
+async function checkPreviewLifetime(reopen:boolean){
+  const session=noteDraftSession(blankNote(reopen?'reopened':'closed'),false);
+  const stop=session.observe(()=>{});
+  const file=new File(['preview'],'图.png',{type:'image/png'});
+  const id='picture-'+session.noteId;
+  let finishImport!:()=>void, preview='';
+  const desktop=host.quandeckDesktop;
+  const compare=desktop.compareKnowledge;
+  Object.assign(desktop,{
+    importNoteFile:()=>new Promise(resolve=>{
+      finishImport=()=>resolve({id,name:file.name,type:file.type,size:file.size});
+    }),
+  });
+  const upload=uploadNoteFiles(session,[file],(_,url,placeholder)=>{
+    preview=url;
+    editDraft(session,{body:'![图](attachment:'+placeholder+')'});
+  },()=>{});
+  stop();
+  await Promise.resolve();
+  assert.equal(resolveObjectURL(preview)?.size,file.size,'the import is still running');
+  finishImport();
+  assert.deepEqual(await upload,[]);
+  desktop.compareKnowledge=async()=>{throw new Error('disk full')};
+  try { await assert.rejects(flushDraft(session,true),/disk full/); }
+  finally { desktop.compareKnowledge=compare; }
+  assert.equal(session.previews.get(id),preview);
+  assert.ok(resolveObjectURL(preview),'a failed save keeps the only local preview');
+  const unsubscribe=reopen?session.observe(()=>{}):undefined;
+  const stored=await flushDraft(session,true);
+  assert.equal(stored?.attachments[0]?.id,id);
+  assert.equal(stored?.body,'![图](attachment:'+id+')');
+  if(unsubscribe){
+    unsubscribe();
+    const stopAgain=session.observe(()=>{});
+    await Promise.resolve();
+    assert.ok(resolveObjectURL(preview),'a synchronous remount still needs the image');
+    stopAgain();
+    await Promise.resolve();
+  }
+  assert.equal(session.previews.size,0);
+  assert.equal(resolveObjectURL(preview),undefined);
 }
 async function test(){
   const saved=noteDraftSession(note,true);
@@ -115,6 +158,8 @@ async function test(){
   advance(1000);
   assert.equal(localStorage.getItem(fresh.scratchKey),null);
   assert.deepEqual(unpublishedNotes(new Set()),[]);
+  await checkPreviewLifetime(false);
+  await checkPreviewLifetime(true);
   assert.equal(timers.size,0);
   console.log('Note typing checkpoints, recovery, flush during save and deletion passed');
 }

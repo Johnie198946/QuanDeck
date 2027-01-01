@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+import {openProjectReading} from './fixtures/open-project-reading.mjs';
 
 export async function verifySelectionReply(page, origin) {
+  page.setDefaultTimeout(12000);
   const storageKey = 'quandeck.personal-knowledge.v1';
   const noteTitle = '选词回答状态验收';
   const quote = '哪条路适合步行？';
@@ -13,15 +16,17 @@ export async function verifySelectionReply(page, origin) {
   async function reopen() {
     await page.reload();
     await page.getByRole('button', {name:'帮你记', exact:true}).click();
-    await page.getByRole('button', {name:noteTitle, exact:true}).click();
+    await openProjectReading(page,noteTitle);
     await editor.waitFor();
   }
 
   await page.goto(origin);
   await page.getByRole('button', {name:'帮你记', exact:true}).waitFor();
-  await page.evaluate(({storageKey,noteTitle,quote}) => {
+  await page.evaluate(async ({storageKey,noteTitle,quote}) => {
+    const {localDataSource}=await import('/src/data/repository.ts');
+    const {projectId}=await localDataSource.createProject({name:'选段问答测试'});
     const at = new Date().toISOString();
-    const note = {id:'selection-reply',title:noteTitle,body:'京都车站\n\n**'+quote+'**\n\n行前核对。',
+    const note = {specProjectId:projectId,id:'selection-reply',title:noteTitle,body:'京都车站\n\n**'+quote+'**\n\n行前核对。',
       createdAt:at,updatedAt:at,revision:1,attachments:[],history:[],expansions:[]};
     localStorage.setItem(storageKey,JSON.stringify({schema:1,decisions:[],notes:[note]}));
   },{storageKey,noteTitle,quote});
@@ -62,8 +67,8 @@ export async function verifySelectionReply(page, origin) {
       platform:'darwin',
       readKnowledge:async () => localStorage.getItem(storageKey),
       compareKnowledge:async (before,after) => {
-        if (JSON.parse(after).notes[0].expansions.length && ++fixture.writeAttempts===1) {
-          fixture.initialDuration=JSON.parse(after).notes[0].expansions[0].generationDurationMs;
+        if (JSON.parse(after).notes.find(item=>item.id==='selection-reply').expansions.length && ++fixture.writeAttempts===1) {
+          fixture.initialDuration=JSON.parse(after).notes.find(item=>item.id==='selection-reply').expansions[0].generationDurationMs;
           await new Promise(resolve => {fixture.releaseFailedSave=resolve;});
           throw Error('写盘暂不可用');
         }
@@ -80,7 +85,8 @@ export async function verifySelectionReply(page, origin) {
       },
       expandKnowledge:input => {
         fixture.requests.push(input);
-        return new Promise(resolve => {fixture.answer=text => resolve({answer:text,sourceIds:[]});});
+        return new Promise(resolve => {fixture.answer=text => resolve({answer:text,sourceIds:[input.noteId],discussionProjectId:input.discussionProjectId,
+          discussionProjectName:'选段问答测试',agentConnectionId:'reply-test'});});
       }
     };
   },storageKey);
@@ -98,7 +104,7 @@ export async function verifySelectionReply(page, origin) {
   await composer.getByRole('textbox',{name:'补充问题'}).fill(question);
   await composer.getByRole('button',{name:'发送问题'}).click();
   const chat = page.getByRole('tabpanel',{name:'工作',exact:true});
-  await chat.getByText('等待回答',{exact:false}).waitFor();
+  await chat.getByRole('status').filter({hasText:'等待回答'}).waitFor();
   const request = await page.evaluate(() => window.selectionReply.requests[0]);
   assert.equal(request.selection.quote,quote);
   assert.equal(request.question,question);
@@ -109,19 +115,19 @@ export async function verifySelectionReply(page, origin) {
   assert.ok(!request.noteContext.before.includes(quote) && !request.noteContext.after.includes(quote));
   const emit = (stage,text) => page.evaluate(({stage,text}) => window.selectionReply.emitProgress(stage,text),{stage,text});
   await emit('responding');
-  await chat.getByText('思考中',{exact:true}).waitFor();
+  await chat.getByRole('status').filter({hasText:'思考中'}).waitFor();
   const inputs=chat.locator('details').filter({has:page.getByText('查看本轮输入',{exact:true})});
   await inputs.locator('summary').press('Enter');
   assert.ok(await inputs.evaluate(node=>node.open));
   assert.match(await inputs.innerText(),/example\.org/);
   await emit('responding',streamed);
-  await chat.getByText('正在回答',{exact:true}).waitFor();
+  await chat.getByRole('status').filter({hasText:'正在回答'}).waitFor();
   await chat.getByText(streamed,{exact:true}).waitFor();
   await emit('reconnecting');
-  await chat.getByText('正在重新连接',{exact:false}).waitFor();
+  await chat.getByRole('status').filter({hasText:'正在重新连接'}).waitFor();
   assert.ok(await chat.getByText(streamed,{exact:true}).isVisible(),'reconnect retains the last snapshot');
   await emit('responding');
-  await chat.getByText('正在回答',{exact:true}).waitFor();
+  await chat.getByRole('status').filter({hasText:'正在回答'}).waitFor();
   assert.ok(await chat.getByText(streamed,{exact:true}).isVisible(),'activity without text retains the last snapshot');
   const nextSnapshot=streamed+' 再向东走。';
   await emit('responding',nextSnapshot);
@@ -129,7 +135,7 @@ export async function verifySelectionReply(page, origin) {
   assert.equal(await chat.getByText(streamed,{exact:true}).count(),0);
   assert.equal(await chat.getByRole('button',{name:'复制回答',exact:true}).count(),0);
   await page.evaluate(answer => window.selectionReply.answer(answer),answer);
-  await chat.getByText('正在保存回答…',{exact:true}).waitFor();
+  await chat.getByRole('status').filter({hasText:'正在保存回答…'}).waitFor();
   assert.equal(await chat.getByRole('button',{name:'复制回答',exact:true}).count(),0,'copy waits for durable storage');
   await page.waitForFunction(() => !!window.selectionReply.releaseFailedSave);
   await page.evaluate(() => window.selectionReply.releaseFailedSave());
@@ -143,14 +149,14 @@ export async function verifySelectionReply(page, origin) {
   assert.equal(await page.getByRole('dialog',{name:'选段回答'}).count(),0);
   await thread.getByText('南出口',{exact:true}).waitFor();
   await thread.getByText('原文与反馈',{exact:true}).click();
-  await thread.getByText('回答完成',{exact:true}).waitFor();
+  await thread.getByRole('status').filter({hasText:'回答完成'}).waitFor();
   await thread.getByText('原文与反馈',{exact:true}).click();
   await chat.getByRole('button',{name:'复制回答',exact:true}).click();
   await chat.getByRole('button',{name:'已复制',exact:true}).waitFor();
   const saved = await page.evaluate(key => ({
     copied:window.selectionReply.copiedText,initialDuration:window.selectionReply.initialDuration,
     requestCount:window.selectionReply.requests.length,writeAttempts:window.selectionReply.writeAttempts,
-    note:JSON.parse(localStorage.getItem(key)).notes[0]
+    note:JSON.parse(localStorage.getItem(key)).notes.find(item=>item.id==='selection-reply')
   }),storageKey);
   assert.equal(saved.requestCount,1,'storage retry must not resend to the Agent');
   assert.equal(saved.writeAttempts,2);
@@ -180,10 +186,10 @@ export async function verifySelectionReply(page, origin) {
   assert.deepEqual(next.noteContext,request.noteContext);
   assert.match(next.question,/地标。\n顺便说明/);
   await thread.getByText('南出口',{exact:true}).waitFor();
-  await thread.getByText('等待回答',{exact:false}).waitFor();
+  await thread.getByRole('status').filter({hasText:'等待回答'}).waitFor();
   await emit('responding','经过蓝色招牌。');
   await thread.getByText('经过蓝色招牌。',{exact:true}).waitFor();
-  assert.equal(await thread.getByText('思考中',{exact:true}).count(),0);
+  assert.equal(await thread.getByRole('status').filter({hasText:'思考中'}).count(),0);
   await page.evaluate(() => window.selectionReply.answer('经过带蓝色招牌的店铺。'));
   await thread.locator('.qn-work-text').getByText('经过带蓝色招牌的店铺。',{exact:true}).waitFor();
   const versions=thread.getByLabel('选择历史回复');
@@ -195,7 +201,7 @@ export async function verifySelectionReply(page, origin) {
   assert.equal(await thread.locator('.qn-work-wait').count(),0,'saved answers replace temporary streaming turns');
   assert.equal(await page.getByRole('dialog',{name:'选段回答'}).count(),0);
   await reopen();
-  const persisted = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).notes[0].expansions,storageKey);
+  const persisted = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).notes.find(item=>item.id==='selection-reply').expansions,storageKey);
   assert.equal(persisted.length,2);
   assert.equal(persisted[1].parentAnswerId,persisted[0].id);
   const cdp=await page.context().newCDPSession(page);
@@ -204,7 +210,7 @@ export async function verifySelectionReply(page, origin) {
     const offline=page.getByRole('status').filter({hasText:'当前离线，仍可在本机编辑和保存笔记、灵感及任务。'});
     await offline.waitFor();
     await page.getByRole('button',{name:/查看回答/}).first().waitFor();
-    for (const name of ['帮你想','帮你管','帮你记']) {
+    for (const name of ['首页','帮你管','帮你记']) {
       await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name,exact:true}).click();
       assert.equal(await page.getByText('笔记暂时无法显示。',{exact:true}).count(),0);
       await offline.waitFor();
@@ -217,9 +223,7 @@ export async function verifySelectionReply(page, origin) {
 }
 
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
-  const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-  const browser = await chromium.launch({headless:true,channel:'chrome'});
-  try {
-    console.log('PASS overlay and note chat',await verifySelectionReply(await browser.newPage(),process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173'));
-  } finally {await browser.close();}
+  await withIsolatedPage({},async page=>{
+    console.log('PASS overlay and note chat',await verifySelectionReply(page,process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173'));
+  });
 }

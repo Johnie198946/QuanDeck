@@ -1,3 +1,4 @@
+import { blobFromBytes } from '../../data/blobFromBytes';
 import {placeIcon} from '../../data/maps/placeSymbol';
 import { ModalDialog } from '../ui/ModalDialog';
 import { LoadingState } from '../ui/LoadingState';
@@ -69,7 +70,7 @@ export function DiscussionPhoto({ image, blockId, optionId, binding, sourceUrl }
     host.previewDiscussionAttachment(binding.projectId, binding.planId, binding.conclusionId, blockId, optionId).then(data => {
       if (data.kind !== 'image') throw new Error('引用的附件不是图片。');
       if (!active) return;
-      objectUrl = URL.createObjectURL(new Blob([Uint8Array.from(data.bytes)], { type: data.mime })); setLocalUrl(objectUrl);
+      objectUrl = URL.createObjectURL(blobFromBytes(data.bytes, data.mime)); setLocalUrl(objectUrl);
     }).catch(cause => { if (active) setError(cause instanceof Error ? cause.message : '图片暂时无法读取。'); });
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [image.url, image.attachmentId, binding?.projectId, binding?.planId, binding?.conclusionId, blockId, optionId, attempt]);

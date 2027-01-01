@@ -1,4 +1,3 @@
-.qh-schedule-list > li[data-located] { outline: 2px solid var(--qd-blue-light); outline-offset: 2px; background: #f5f8fc; border-radius: 5px; }
 .qh-schedule-links, .qh-other-drafts { display: flex; gap: 8px; flex-wrap: wrap; }
 .qh-schedule-links:empty { display: none; }
 .qh-schedule-links button, .qh-other-drafts button, .qh-log .qh-progress-link { display: inline-flex; align-items: center; gap: 4px; color: var(--qd-blue); font-size: 12px; text-align: start; }
@@ -15,9 +14,6 @@
 .qh-file-picker[data-dragging] { outline: 2px dashed var(--qd-focus); outline-offset: 2px; }
 .qh-file-picker small { color: var(--qd-muted, #596779); }
 .qh-file-picker [role="alert"] { flex-basis: 100%; }
-
-.qh-schedule-list > li[data-delay=orange] .qh-entry-copy { border-left-color: var(--qd-violet-light); }
-.qh-schedule-list > li[data-delay=red] .qh-entry-copy { border-left-color: var(--qd-violet-deep); }
 .qh-follow-preview { display: flex; align-items: end; flex-wrap: wrap; gap: 8px 14px; max-width: fit-content; margin-block: 8px; padding: 10px 12px; background: #f4f7fa; border-radius: 6px; color: var(--qd-blue-deep); }
 .qh-follow-preview label { display: grid; gap: 4px; font-size: 12px; font-weight: 600; }
 .qh-follow-preview input { inline-size: 13.5rem; max-inline-size:100%; min-block-size:30px; color: inherit; background: white; padding: 3px 6px; border: 1px solid var(--qd-blue-mist); border-radius: 4px; font: inherit; }
@@ -37,8 +33,3 @@
 }
 
 /* Give the title and the source their own pointer and keyboard targets. */
-.qh-entry-copy > .qh-entry-title { display: block; }
-.qh-entry-title:hover strong, .qh-entry-title:focus-visible strong {
-  text-decoration: underline;
-  text-underline-offset: .18em;
-}

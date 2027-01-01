@@ -1,3 +1,4 @@
+import { blobFromBytes } from './blobFromBytes';
 import { desktopHost } from '../integration/desktop';
 import { KNOWLEDGE_FILES, type KnowledgeNote, type NoteSelection } from './knowledgeNotes';
 import { readKnowledge } from './knowledgeStore';
@@ -163,7 +164,7 @@ export async function copyNoteDispatchFiles(projectId: string, noteId: string, f
       if (!response.ok) throw Error('草稿附件已变化，请重新选择：'+file.name);
       blob = await response.blob();
     } else if (host?.readKnowledgeImage) {
-      blob = new Blob([Uint8Array.from(await host.readKnowledgeImage(noteId,file.id))],{type:file.type});
+      blob = blobFromBytes(await host.readKnowledgeImage(noteId,file.id), file.type);
     } else {
       blob = await readOutputBlob(KNOWLEDGE_FILES,file.id);
     }

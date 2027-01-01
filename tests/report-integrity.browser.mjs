@@ -3,12 +3,11 @@ import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {seedNoteAgentSession} from './fixtures/note-agent-session.mjs';
 
-const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedContexts} from './fixtures/isolated-chromium.mjs';
 const url = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
 const folder = process.env.QUANDECK_UI_OUTPUT;
-const browser = await chromium.launch({headless:true});
-try {
-  const ctx = await browser.newContext({viewport:{width:1280,height:910},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:'reduce'});
+await withIsolatedContexts(async newContext=>{
+  const ctx = await newContext({viewport:{width:1280,height:910},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:'reduce'});
   try {
     const page = await ctx.newPage();
     const errors = [];
@@ -101,7 +100,7 @@ try {
       await page.setViewportSize({width:1280,height:910});
     }
     async function preview(period, html) {
-      const offline = await browser.newContext({viewport:{width:1100,height:890}, locale:'zh-CN', javaScriptEnabled:false});
+      const offline = await newContext({viewport:{width:1100,height:890}, locale:'zh-CN', javaScriptEnabled:false});
       try {
         const doc = await offline.newPage();
         await doc.setContent(html);
@@ -211,4 +210,4 @@ try {
     assert.deepEqual(errors, []);
     console.log('PASS report integrity · personal/public, goal validation, 3 interactive charts × 8 widths, offline HTML, manual ending, frozen copy and all three exports, revision and revoked access');
   } finally {await ctx.close()}
-} finally {await browser.close()}
+});

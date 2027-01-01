@@ -1,6 +1,6 @@
 import type {AgendaEntry} from './agendaSchedule';
 import {automaticReceiptRepair} from './automaticReceiptRepair';
-import {deliveryPresentation, deliverySlotEntry} from './deliveryPresentation';
+import {createDeliveryReader} from './deliveryPresentation';
 import type {KnowledgeNote, NoteSelection} from './knowledgeNotes';
 import {isCommentReceipt, projectNoteReceipts, type NoteReceipt} from './noteReceipts';
 import {noteTravelReplyFields} from './noteTravelContext';
@@ -73,7 +73,8 @@ export function agendaEntryResults(entry: AgendaEntry, notes: KnowledgeNote[], p
   // same scoped delivery records the project readers use, including file-only work.
   if (!rows.size && (!hasTaskAnchor || itemId)) {
     const repairSessions = new Set<string>();
-    const deliveries = deliveryPresentation(project, {taskId, workItemId:itemId});
+    const reader = createDeliveryReader(project);
+    const deliveries = reader.view({taskId, workItemId:itemId});
     const add = (result?: PresentedResult | null) => {
       if (!result || result.record.itemId !== itemId) return;
       const repair = automaticReceiptRepair(project, result.artifactId);
@@ -87,7 +88,7 @@ export function agendaEntryResults(entry: AgendaEntry, notes: KnowledgeNote[], p
       rows.set(id, {project, receipt:{id, kind:'成果', title:record.title, text:record.text,
         at:record.at, projectId:project.project.id, projectName:project.project.name, taskId, itemId, entry:result}});
     };
-    for (const slot of deliveries.slots) add(deliverySlotEntry(project, slot));
+    for (const slot of deliveries.slots) add(reader.slot(slot));
     for (const row of deliveries.history) add(row.entry);
 
     const reply = currentRelayReply(project, taskId, itemId);

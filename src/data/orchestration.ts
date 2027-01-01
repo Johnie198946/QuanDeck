@@ -1,6 +1,6 @@
-import { fromMinutes, toMinutes, span, clockTime } from "./format";
+import { fromMinutes, span, clockTime } from "./format";
 import { executionStage } from './executionProgress';
-import type { Attempt, Executor, Orchestration, Snapshot, WorkItem, WorkStatus } from "./types";
+import type { Attempt, Orchestration, Snapshot, WorkItem, WorkStatus } from "./types";
 
 // 主任务编排推导：日记、执行栏、螺旋与菜单栏摘要共用，保证同一 taskId、同一口径。
 
@@ -86,16 +86,6 @@ export function pathOf(o: Orchestration, id: string): WorkItem[] {
   while (cur) {
     path.unshift(cur);
     cur = o.items[cur.parentTaskId];
-  }
-  return path;
-}
-
-export function executorPath(o: Orchestration, executorId: string): Executor[] {
-  const path: Executor[] = [];
-  let cur: Executor | undefined = o.executors[executorId];
-  while (cur) {
-    path.unshift(cur);
-    cur = cur.parentExecutorId ? o.executors[cur.parentExecutorId] : undefined;
   }
   return path;
 }
@@ -271,43 +261,6 @@ export function summarize(snap: Snapshot, o: Orchestration): OrchSummary {
     tokens: { value, recorded, coordination: o.coordinationTokens, partial },
     overall,
   };
-}
-
-/** 并行轨道：按时间区间贪心分配车道，并行的子任务不会被串成连续工时 */
-export function parallelLanes(o: Orchestration) {
-  const spans = o.itemOrder
-    .map((id) => o.items[id])
-    .flatMap((w) =>
-      attemptsOf(o, w).map((a) => ({
-        id: w.id,
-        attemptId: a.id,
-        start: a.startedAt,
-        end: a.endedAt ?? o.syncedAt,
-        live: !a.endedAt,
-      })),
-    )
-    .sort((a, b) => toMinutes(a.start) - toMinutes(b.start));
-  const laneEnds: number[] = [];
-  return spans.map((s) => {
-    const st = toMinutes(s.start);
-    let lane = laneEnds.findIndex((end) => end <= st);
-    if (lane < 0) {
-      lane = laneEnds.length;
-      laneEnds.push(0);
-    }
-    laneEnds[lane] = Math.max(toMinutes(s.end), st + 1);
-    return { ...s, lane };
-  });
-}
-
-/** 执行栏／菜单栏使用的待处理子任务（未完成主任务） */
-export function pendingWork(snap: Snapshot) {
-  const out: { orch: Orchestration; item: WorkItem }[] = [];
-  for (const o of Object.values(snap.orchestrations ?? {})) {
-    if (snap.tasks[o.taskId]?.completion) continue;
-    for (const id of o.itemOrder) if (isPending(o.items[id].status)) out.push({ orch: o, item: o.items[id] });
-  }
-  return out;
 }
 
 export const clock = (m: number) => fromMinutes(m);

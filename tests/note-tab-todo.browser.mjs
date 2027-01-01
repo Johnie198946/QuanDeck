@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
-const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser = await chromium.launch({channel:'chrome',headless:true});
-try {
-  const page = await browser.newPage({viewport:{width:1120,height:760}});
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
+await withBrowser(async newPage=>{
+  const page = await newPage({viewport:{width:1120,height:760}});
   page.setDefaultTimeout(7000);
   const errors = [];
   page.on('pageerror',e => errors.push(e.message));
@@ -57,17 +56,80 @@ try {
   // Simulate the editor rebuilding a paragraph while the note Activity is hidden.
   await page.locator('.qd-writer-content p').nth(53).evaluate(p=>p.replaceWith(p.cloneNode(true)));
   await nav('帮你记').click();
+  await page.getByRole('button',{name,exact:true}).click();
   await line.waitFor();
-  await page.waitForTimeout(150);
+  await page.waitForFunction(()=>getSelection()?.toString()==='临时记录'&&document.activeElement?.isContentEditable);
   const after=await position();
   assert(Math.abs(after.top-before.top)<8,JSON.stringify({before,after}));
   assert.deepEqual({...after,top:0},{...before,top:0});
   await page.keyboard.insertText('继续编辑');
   assert((await line.innerText()).includes('继续编辑'));
-  await page.getByRole('button',{name:'返回笔记库'}).click();
+  await page.getByRole('main').getByRole('button',{name:'帮你记',exact:true}).click();
   await page.locator('.qr-library-page').waitFor();
   await nav('首页').click();await nav('帮你记').click();
   await page.locator('.qr-library-page').waitFor();
+  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes
+    .find(n=>n.id==='editor-regression')?.body.includes('继续编辑'));
+  // Select on mount, before the editor's queued restoration frame.
+  await page.evaluate(()=>{
+    const watch=new MutationObserver(()=>{
+      const el=document.querySelector('.qd-writer-content');
+      const text=el?.querySelector('p')?.firstChild;
+      if(!text || !el.getClientRects().length)return;
+      watch.disconnect();
+      el.focus({preventScroll:true});
+      getSelection().setBaseAndExtent(text,0,text,3);
+      window.immediateSelection=getSelection().toString();
+    });
+    watch.observe(document.body,{childList:true,subtree:true});
+  });
+  await page.getByRole('button',{name,exact:true}).click();
+  await page.waitForFunction(()=>!!window.immediateSelection);
+  const selection=await page.evaluate(async()=>{
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    return [window.immediateSelection,getSelection().toString()];
+  });
+  assert.equal(selection[1],selection[0],'an immediate selection supersedes the saved caret');
+  // Leave a nontrivial scroll offset and selection to detect stale restoration.
+  await line.scrollIntoViewIfNeeded();
+  await line.evaluate(p=>{
+    p.closest('[contenteditable=true]').focus({preventScroll:true});
+    getSelection().setBaseAndExtent(p.firstChild,6,p.firstChild,2);
+  });
+  const moved=await position();
+  assert.equal(moved.text,'继续编辑');
+  assert.ok(moved.top < 760);
+  await page.getByRole('main').getByRole('button',{name:'帮你记',exact:true}).click();
+  await page.locator('.qr-library-page').waitFor();
+  // Simulate another writer. Even identical text in a second note belongs to
+  // its own editor, and a newer body in the first note has its own positions.
+  await page.evaluate(async()=>{
+    const {mutateKnowledge}=await import('/src/data/knowledgeStore.ts');
+    await mutateKnowledge(library=>{
+      const note=library.notes.find(n=>n.id==='editor-regression');
+      library.notes.push({...note,id:'second-note',title:'同文另一篇'});
+      note.revision++;
+      note.body=note.body.replace('继续编辑','另一窗口已修改');
+      note.updatedAt=new Date().toISOString();
+    });
+  });
+  const reopenAtStart=async title=>{
+    await page.getByRole('button',{name:title,exact:true}).click();
+    await line.waitFor();
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    assert.ok((await position()).top>760,'a stale selection must not jump to the old paragraph');
+    assert.equal(await page.evaluate(()=>getSelection()?.toString()),'');
+  };
+  await reopenAtStart(name);
+  assert.match(await line.innerText(),/另一窗口已修改/);
+  await line.scrollIntoViewIfNeeded();
+  await line.evaluate(p=>{
+    p.closest('[contenteditable=true]').focus({preventScroll:true});
+    getSelection().setBaseAndExtent(p.firstChild,6,p.firstChild,2);
+  });
+  await page.getByRole('main').getByRole('button',{name:'帮你记',exact:true}).click();
+  await reopenAtStart('同文另一篇');
+  assert.match(await line.innerText(),/继续编辑/);
   assert.deepEqual(errors,[]);
   console.log('Note editor verified: stable updated heading + todo, selection toggle, unchanged source, restored note, unsaved body, scroll, backward selection, continued typing, explicit return to library.');
-} finally {await browser.close();}
+});

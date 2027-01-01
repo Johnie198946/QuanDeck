@@ -143,6 +143,14 @@ await withIsolatedPage({viewport:{width:1280,height:850}},async page=>{
     const { runs, finish } = window.inboxTest;
     await finish(runs[2], 'v2', '第二版建议九点从京都站出发。');
   });
+  const latest=detail.getByRole('button',{name:'查看 v2 · 待验收',exact:true});
+  await latest.waitFor();
+  const switcher=detail.getByRole('combobox',{name:'选择成果记录'});
+  assert.match(await switcher.locator('option:checked').textContent(),/^v1/);
+  assert.equal(await dialog.getByRole('button',{name:'验收',exact:true}).isEnabled(),false);
+  await latest.click();
+  await latest.waitFor({state:'hidden'});
+  assert.match(await switcher.locator('option:checked').textContent(),/^v2/);
   await detail.getByText('第二版建议九点从京都站出发。', { exact: true }).filter({visible:true}).first().waitFor();
   const acceptance = detail.locator('.qd-receipt-acceptance');
   const confirm = dialog.getByRole('button', { name: '验收',exact:true });

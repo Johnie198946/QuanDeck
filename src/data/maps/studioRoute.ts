@@ -4,7 +4,7 @@ import {boardingMargin,isBoardingWait,ticketWaitCredit,platformChange} from '../
 import {dayDrawing,overviewDrawing,type RouteOptions} from './itineraryMap';
 import {tripItemMap} from './tripMapData';
 import {itineraryPoint} from './itineraryReference';
-import {usableOpenPoint,usableTripPoint} from './publicTrip';
+import {usableOpenPoint,usableTripPoint} from './pointSources';
 import {sameMapPlace} from './replyMapLayers';
 import {travelMapsUrl,routeAddress} from '../travelRoute';
 import {currentTransfer,pendingArrival,timeWindow} from '../travelTime';

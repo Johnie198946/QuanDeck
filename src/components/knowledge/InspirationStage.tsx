@@ -13,7 +13,7 @@ import {
   type InspirationBoard,
   type InspirationNode,
 } from "../../data/inspirationCanvas";
-import { datasetCardFields } from "../../data/canvasDataset";
+import type { CanvasDatasetSource } from "../../data/canvasDataset";
 import { capabilityIcons } from "./CanvasNodeGroup";
 import { CanvasCardSearch } from "./CanvasCardControls";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
@@ -23,7 +23,10 @@ import { CanvasRegionSelector } from "./CanvasRegionSelector";
 import type { CanvasRunScope } from "../../data/canvasRegion";
 import { Icon } from "../ui/Icon";
 
-export type CanvasView = { title: string; note?: KnowledgeNote; typeLabel: string };
+export type CanvasView = {
+  title: string; note?: KnowledgeNote; typeLabel: string;
+  sources?: { source: CanvasDatasetSource; title:string }[];
+};
 export type CanvasSelection = { kind: "note" | "link"; id: string } | null;
 type Gesture =
   | { type: "move"; id: string; start: CanvasPoint; original: CanvasPoint }
@@ -48,8 +51,7 @@ function wirePath(a: CanvasPoint, b: CanvasPoint, belowCards?:number) {
 const compact = (node: InspirationNode) => !node.configuration && !node.dataset && !node.methodCall && !node.resultCard;
 const baseNodeWidth = (node: InspirationNode) => !compact(node) ? NODE_WIDTH : 184;
 const baseNodeHeight = (node: InspirationNode) => !compact(node) ? NODE_HEIGHT : 80;
-function cardFields(node: InspirationNode, notes: Map<string,CanvasView>): [string, string][] {
-  if (node.dataset) return datasetCardFields(node.dataset, id=>notes.get(id)?.title);
+function methodFields(node: InspirationNode): [string, string][] {
   if (node.methodCall) {
     const method = node.methodCall;
     const fields: [string,string][] = [["工具",method.hotelCheck ? "Booking · Agoda · Trip.com" : methodToolLabels[method.tool]], ["产出",method.output || "待填写"]];
@@ -467,12 +469,13 @@ export function InspirationStage({
                   title = note?.title || "原笔记已移除";
                 const active = selection?.kind === "note" && selection.id === id;
                 const config = node.configuration;
-                const fields = cardFields(node,notes);
+                const kind = workflowKind(node);
+                const fields = kind==='method' ? methodFields(node) : [];
                 return (
                   <div
                     key={id}
                     data-compact={compact(node)}
-                    data-workflow-node={workflowKind(node)}
+                    data-workflow-node={kind}
                     data-workflow-in={linked.incoming.has(id)}
                     data-workflow-out={linked.outgoing.has(id)}
                     data-editing={owner?.noteId === id}

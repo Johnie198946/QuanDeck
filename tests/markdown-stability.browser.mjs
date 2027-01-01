@@ -3,31 +3,29 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4317';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/markdown-stability';
 await mkdir(output, { recursive: true });
-const browser = await chromium.launch({ headless: true, ...(process.env.QUANDECK_BROWSER_EXECUTABLE ? { executablePath: process.env.QUANDECK_BROWSER_EXECUTABLE } : { channel: 'chrome' }) });
-const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
-const errors = [];
-page.on('pageerror', error => errors.push(error.message));
-await page.route('**/*', route => new URL(route.request().url()).origin === new URL(origin).origin ? route.continue() : route.abort());
-await page.addInitScript(() => {
-  window.previewCalls = [];
-  window.quandeckDesktop = {
-    platform: 'darwin',
-    previewRunAttachment: async (run, file) => {
-      window.previewCalls.push({ run, file });
-      return { kind: 'html', name: file, html: `<html><body><h1>${file}</h1>${Array.from({ length: 18 }, (_, index) => `<section style="min-height:120px"><h2>攻略章节 ${index + 1}</h2><p>隔离图文攻略正文。后台进展更新时，当前阅读位置应保持不变。</p></section>`).join('')}<p>页尾</p></body></html>`, size: 2048 };
-    },
+await withIsolatedPage({ viewport: { width: 1440, height: 1000 } },async page=>{
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/*', route => new URL(route.request().url()).origin === new URL(origin).origin ? route.continue() : route.abort());
+  await page.addInitScript(() => {
+    window.previewCalls = [];
+    window.quandeckDesktop = {
+      platform: 'darwin',
+      previewRunAttachment: async (run, file) => {
+        window.previewCalls.push({ run, file });
+        return { kind: 'html', name: file, html: `<html><body><h1>${file}</h1>${Array.from({ length: 18 }, (_, index) => `<section style="min-height:120px"><h2>攻略章节 ${index + 1}</h2><p>隔离图文攻略正文。后台进展更新时，当前阅读位置应保持不变。</p></section>`).join('')}<p>页尾</p></body></html>`, size: 2048 };
+      },
+    };
+  });
+  const refresh = async detail => {
+    const before = await page.getByRole('status', { name: '快照版本' }).textContent();
+    await page.evaluate(detail => window.dispatchEvent(new CustomEvent('preview-snapshot', { detail })), detail);
+    await page.waitForFunction(before => document.querySelector('output').textContent !== before, before);
   };
-});
-const refresh = async detail => {
-  const before = await page.getByRole('status', { name: '快照版本' }).textContent();
-  await page.evaluate(detail => window.dispatchEvent(new CustomEvent('preview-snapshot', { detail })), detail);
-  await page.waitForFunction(before => document.querySelector('output').textContent !== before, before);
-};
-try {
   await page.goto(origin + '/tests/markdown-stability.preview.html');
   const trigger = page.getByRole('button', { name: '预览附件：图文攻略', exact: true });
   await trigger.click();
@@ -70,4 +68,4 @@ try {
   const result = { ok: true, snapshotRefreshes: 13, sameDialogAndIframe: true, readingPositionPreserved: true, noRepeatedReads: true, fileAndRunReset: true, widths: [1440, 390], escapeFocusReturn: true, pageErrors: errors };
   await writeFile(path.join(output, 'checks.json'), JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result, null, 2));
-} finally { await browser.close(); }
+});

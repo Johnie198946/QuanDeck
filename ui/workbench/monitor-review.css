@@ -172,7 +172,6 @@ html[data-workbench=desktop] .qmr-monitor .qd-product-monitor-board { width:min(
   .qmr-large .qmr-comments { border-top:1px solid #e2e5df; }
 }
 
-.qd-delivery-review .qmr-accept-label { font:600 var(--qd-type-label,14px)/1.3 var(--font-sans,system-ui); letter-spacing:normal; white-space:nowrap; }
 .qmr-inline {min-width:0;color:var(--qr-ink,#252723);}
 .qmr-inline > h4 {margin:0;padding:12px 0;font-size:16px;}
 .qmr-inline .qmr-document-view {max-height:42dvh;}

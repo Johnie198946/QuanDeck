@@ -1,18 +1,18 @@
+import {newLibraryNote} from './fixtures/workspace-ready.mjs';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
-const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const out = process.env.QUANDECK_UI_OUTPUT || 'output/note-table-size';
 await mkdir(out,{recursive:true});
-const browser = await chromium.launch({headless:true,channel:'chrome'});
-try {
-  const page = await browser.newPage({viewport:{width:1440,height:940}});
+await withBrowser(async newPage=>{
+  const page = await newPage({viewport:{width:1440,height:940}});
   const errors=[];
   page.on('pageerror', e=>errors.push(e.message));
   const nav = name=>page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name,exact:true});
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4569');
   await nav('帮你记').click();
-  await page.getByRole('button',{name:'新建笔记',exact:true}).click();
+  await newLibraryNote(page);
   await page.getByRole('textbox',{name:'笔记标题'}).fill('秋游材料清单');
   const editor = page.getByRole('textbox',{name:'笔记正文'});
   await editor.fill('酒店与观赏日期');
@@ -47,7 +47,8 @@ try {
   assert.ok(Math.abs((await middle.boundingBox()).width-108)<3);
   assert.ok(Math.abs((await middle.boundingBox()).height-76)<3);
   await page.screenshot({path:path.join(out,'table-dimensions.png'),animations:'disabled'});
-  await nav('首页').click();await nav('帮你记').click();await middle.waitFor();
+  await nav('首页').click();await nav('帮你记').click();
+  await page.getByRole('button',{name:'秋游材料清单',exact:true}).click();await middle.waitFor();
   assert.ok(Math.abs((await middle.boundingBox()).height-76)<3);
   await page.reload();await nav('帮你记').click();
   await page.getByRole('button',{name:'秋游材料清单',exact:true}).click();await middle.waitFor();
@@ -57,10 +58,11 @@ try {
   await page.getByRole('button',{name:'退出全屏阅读'}).click();
   await middle.click();await controls.getByRole('button',{name:'恢复表格默认尺寸'}).click();
   assert.equal(await grid.getAttribute('data-note-sized'),null);
-  await nav('首页').click();await nav('帮你记').click();await middle.waitFor();
+  await nav('首页').click();await nav('帮你记').click();
+  await page.getByRole('button',{name:'秋游材料清单',exact:true}).click();await middle.waitFor();
   assert.equal(await grid.getAttribute('data-note-sized'),null);
   await page.setViewportSize({width:390,height:850});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   assert.deepEqual(errors,[]);
   console.log('PASS: pasted table; drag column and row; type exact dimensions; reopen, reload, fullscreen, reset and narrow screen.');
-} finally {await browser.close();}
+});

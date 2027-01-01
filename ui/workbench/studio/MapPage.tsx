@@ -22,7 +22,7 @@ import {hashText} from '../../../src/data/contentHash';
 import {mappedVisits} from '../../../src/data/studioSchedule';
 import {overviewDrawing,routeOptions} from '../../../src/data/maps/itineraryMap';
 import {dayMapRoute,dailyJourney,pendingLocations,visitWindow,walkSteps,walkingMap,directions} from '../../../src/data/maps/studioRoute';
-import {usableTripPoint} from '../../../src/data/maps/publicTrip';
+import {usableTripPoint} from '../../../src/data/maps/pointSources';
 import type {GoogleNoteRoute,GoogleNotePoint} from '../../../src/data/noteMap';
 import {modeName,pointUrl,tripPhotos,placeItem,recommendationPoint,travelDay,type StudioPlace} from '../../../src/data/travelStudio';
 import type {TripItem} from '../../../src/data/tripPlan';
@@ -91,7 +91,15 @@ function ratingLine(detail?:{rating?:number;reviews?:number;priceTier?:number}){
   const {rating,reviews,priceTier}=detail;
   return [rating&&'★ '+rating.toFixed(1)+(reviews?' ('+reviews.toLocaleString()+')':''),priceTier!=null&&(priceTier?'¥'.repeat(priceTier):'免费')].filter(Boolean).join(' · ');
 }
-export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTarget?:MapRouteTarget;located?:StudioPlace;origin:Tab;single:boolean|'overview';keys?:string[];subset?:boolean}){
+export interface MapPageProps {
+  routeTarget?:MapRouteTarget;
+  located?:StudioPlace;
+  origin:Tab;
+  single:boolean|'overview';
+  keys?:string[];
+  subset?:boolean;
+}
+export function MapPage({located,origin,single,keys,subset,routeTarget,seenOnOpen}:MapPageProps&{seenOnOpen:string|undefined}){
   const {travelPrompt,plan:savedPlan,proposal,preview:reviewDraft,day,selectDay,places,note,go,arrange,open,studio,entries:byItem,collectText,busy,notify,capturePlace,locate,brief}=useStudio();
   const plan=proposal?.plan??savedPlan;
   const suggestions=useMemo(()=>recommendedPlaces(studio,places).all,[studio,places]);
@@ -173,7 +181,7 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
   const area=tripSearchArea(studio);
   const {route:along,submit}=useTripSearch(center||composing||block?'':query);
   const last=studio.turns.at(-1);
-  const seen=useRef(located||subset||last?.updateView!=='map'?last?.id:undefined);
+  const seen=useRef(seenOnOpen);
   const [projected,project]=useState<string>();
   // A question sent from the conversation is also the current map layer.
   // A new prompt cannot reuse an older layer's results, and a late Agent

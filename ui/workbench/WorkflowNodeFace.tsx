@@ -7,7 +7,7 @@ import { CanvasResultPreview } from '../../src/components/knowledge/CanvasResult
 import { InlineCardTitle } from '../../src/components/knowledge/CanvasCardControls';
 import { DeferredNoteImage } from '../../src/components/knowledge/NoteThumbnail';
 import { isNotePicture } from '../../src/components/knowledge/noteDraft';
-import { plainNoteBody } from '../../src/components/knowledge/NoteWriter';
+import { plainNoteBody } from '../../src/data/documentText';
 import { Icon, type IconName } from '../../src/components/ui/Icon';
 import { menuOffset, menuSide, menuSpace } from './menuPosition';
 import './workflow-node-face.css';
@@ -111,20 +111,15 @@ export function WorkflowNodeActions({title, rename, remove, open, settings}:{
   </div>;
 }
 
-function datasetSource(source:CanvasDatasetSource, views:Map<string,CanvasView>):[IconName,string] {
-  switch(source.kind) {
-    case 'file': return [isNotePicture(source.file)?'picture':'attachment',source.file.name];
-    case 'link': return ['link',source.url];
-    case 'text': return ['list-bullets',source.text];
-    case 'structured': return ['table',source.fileName || source.text];
-    case 'note': return ['pencil',views.get(source.noteId)?.title || '笔记已移除'];
-  }
-}
+const sourceIcons:Record<CanvasDatasetSource['kind'],IconName>={
+  file:'attachment',link:'link',text:'list-bullets',structured:'table',note:'pencil',
+};
 
 export function WorkflowNodeFace({node,views,fields,running,open}:{
   node:InspirationNode; views:Map<string,CanvasView>; fields:[string,string][]; running:boolean; open:()=>void;
 }) {
-  const note=views.get(node.noteId)?.note;
+  const view=views.get(node.noteId);
+  const note=view?.note;
   const reference=node.idea?.reference;
   const kind=workflowKind(node);
   const fileSource=node.dataset?.sources.find(source=>source.kind==='file' && isNotePicture(source.file));
@@ -136,8 +131,8 @@ export function WorkflowNodeFace({node,views,fields,running,open}:{
     <div className={'qw-node-content qw-node-'+kind}>
       {picture && <figure className="qw-node-picture"><DeferredNoteImage noteId={note?.id || node.noteId} file={picture} alt={picture.name}/></figure>}
       {node.resultCard ? <CanvasResultPreview card={node.resultCard} running={running}/> :
-        node.dataset ? node.dataset.sources.length ? <ul className="qw-node-sources">{node.dataset.sources.slice(0,4).map(source=>{
-          const [icon,name]=datasetSource(source,views);
+        node.dataset ? view?.sources?.length ? <ul className="qw-node-sources">{view.sources.map(({source,title:name})=>{
+          const icon=source.kind==='file' && isNotePicture(source.file)?'picture':sourceIcons[source.kind];
           return <li key={source.id}><Icon name={icon} size={14}/><span title={name}>{name}</span></li>;
         })}</ul> : <span className="qw-node-placeholder"><Icon name="folder" size={24}/>尚未添加资料</span> :
         kind==='method' && fields.length ? <dl className="qw-node-fields">{fields.map(([label,value])=><div key={label}><dt>{label}</dt><dd title={value}>{value}</dd></div>)}</dl> :

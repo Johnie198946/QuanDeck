@@ -93,7 +93,19 @@ async function collectForWork(newPage){
   assert.equal(await savedLink.getAttribute('href'),url);
   assert.ok((await work()).body.includes(draft));
   await savedLink.click();
+  assert.deepEqual(await page.evaluate(()=>window.openedPages),[],'a plain click places the caret in the editable paper');
+  const openModifier=process.platform==='darwin'?'Meta':'Control';
+  await savedLink.click({modifiers:[openModifier]});
   assert.deepEqual(await page.evaluate(()=>window.openedPages),[url]);
+  await savedLink.evaluate(link=>{
+    link.closest('[contenteditable]').focus();
+    const range=document.createRange();
+    range.setStart(link.firstChild,1);range.collapse(true);
+    getSelection().removeAllRanges();getSelection().addRange(range);
+  });
+  await page.keyboard.press(openModifier+'+Enter');
+  assert.deepEqual(await page.evaluate(()=>window.openedPages),[url,url]);
+  assert.ok((await work()).body.includes(draft));
   const plainPicture=root.locator('a:visible').filter({hasText:'north.png'}).first();
   await plainPicture.scrollIntoViewIfNeeded();
   assert.equal(await plainPicture.getAttribute('href'),picture);

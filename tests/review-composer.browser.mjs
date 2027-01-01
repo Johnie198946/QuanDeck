@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const out=process.env.QUANDECK_UI_OUTPUT || '/tmp/qd-review-collection';
 await mkdir(out,{recursive:true});
-try{
-  const page=await browser.newPage({viewport:{width:1380,height:900},timezoneId:'Asia/Shanghai'});
+await withIsolatedPage({viewport:{width:1380,height:900},timezoneId:'Asia/Shanghai'},async page=>{
   page.setDefaultTimeout(9000);
   await page.clock.setFixedTime(new Date('2026-12-01T08:00:00+08:00'));
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4394');
@@ -113,7 +111,11 @@ try{
   const composer=review.getByRole('textbox',{name:'回复成果',exact:true});
   await composer.fill('这次只修改交通建议');
   await composer.press('Enter');
-  await review.getByText('已退回修改',{exact:true}).first().waitFor();
+  const returned=page.getByRole('dialog',{name:'查看成果',exact:true});
+  await returned.getByText('已退回修改',{exact:true}).first().waitFor();
+  const history=await returned.getByRole('region',{name:'版本记录'}).innerText();
+  assert.match(history,/这次只修改交通建议[\s\S]*核对来源[\s\S]*月度汇报\.html · 第二节[\s\S]*核对第二节的数据/);
+  assert.doesNotMatch(history,/startOffset|endOffset|偏移单位/);
   const latest=await page.evaluate(async()=>{
     const {localDataSource}=await import('/src/data/repository.ts');
     const snap=(await localDataSource.listProjects()).find(row=>row.project.name==='交付体验项目');
@@ -130,4 +132,4 @@ try{
   assert.ok(payload[0].document.artifactId);
   assert.match(payload[0].document.version,/^[a-f0-9]{64}$/);
   console.log('PASS compact composer, scroll idle delay, focus and draft, narrow viewport, comment and submission.');
-} finally {await browser.close();}
+});

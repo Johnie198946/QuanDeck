@@ -87,11 +87,16 @@ export function collectionReview(items:ProjectCollectionItem[],note?:ChatNote){
   const start=plan?.schedule?.startDate ?? (plan?.schedule?.dateSource==='cleared'?undefined:note?.projectOutcome?.travel?.startDate);
   const dates=stayDates(items,start);
   const stamps=new Map<string,string>();
+  const revisions:string[]=[];
   const slots=new Map<string,Map<string,Evidence>>();
   // Oldest first for a stable "existing vs new" reading order. Neither wins by recency.
-  for(const item of [...items].reverse()){
-    if(item.flight)continue;
+  for(let i=items.length-1;i>=0;i--){
+    const item=items[i];
     const stamp=itemStamp(item,note);
+    // A flight contributes to the source revision, never a lodging choice.
+    // Keep duplicates even when two materials have the same ID.
+    revisions.push(stamp);
+    if(item.flight)continue;
     stamps.set(item.id,stamp);
     const content=item.text.trim()||item.title;
     for(const {night,place,quote} of stayClaims(content,dates)){
@@ -109,7 +114,7 @@ export function collectionReview(items:ProjectCollectionItem[],note?:ChatNote){
     groups.set(key,{night,topic:monthDay(night)+'住宿',options,
       advice:stayAdvice(night,dates,options,next?.size===1?[...next.keys()][0]:undefined)});
   }
-  const basis=digest([materialBasis(items,note),dates]);
+  const basis=digest([revisions.sort(),dates]);
   const adviceCurrent=!note?.collectionReview?.basis || note.collectionReview.basis===basis;
   for(const row of note?.collectionReview?.comparisons??[]){
     if(!row.options.every(o=>stamps.get(o.id)===o.stamp))continue;

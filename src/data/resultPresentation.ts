@@ -1,7 +1,7 @@
 import { createResultRecords, type ResultRecord } from './results';
-import { integrationEvidence } from './resultIntegration';
+import { createEvidenceReader } from './resultEvidence';
+import { groupRecords } from './recordLookup';
 import type { Snapshot } from './types';
-import { buildExecutionIndex } from './executionProvenance';
 import { stableContent } from './contentHash';
 import { taskKey, type CollaborationArtifact } from './collaboration';
 
@@ -26,21 +26,41 @@ export function isCurrentPublishedOutput(snapshot:Snapshot,taskId:string,itemId:
 /** Reuse the indexes only within this synchronous projection. Every new
  * snapshot, refresh or publication checks the current receipts again. */
 export function createResultReader(snapshot: Snapshot) {
+  return resultReader(snapshot);
+}
+
+function resultReader(snapshot: Snapshot, onlyTaskId?: string) {
   const ledger = snapshot.collaboration;
-  let executions: ReturnType<typeof buildExecutionIndex> | undefined;
-  let artifacts: Map<string, CollaborationArtifact> | undefined;
+  const submissions = ledger?.submissions ?? [];
+  let evidence: ReturnType<typeof createEvidenceReader> | undefined;
+  let byOutput: Map<string, CollaborationArtifact[]> | undefined;
+  let byId: Map<string, CollaborationArtifact[]> | undefined;
+  let byScope: Map<string, number[]> | undefined;
   const {records, sessions} = createResultRecords(snapshot);
+
+  function versionsFor(id: string) {
+    byId ??= groupRecords(ledger?.artifacts ?? [], row => row.id);
+    return byId.get(id);
+  }
+
+  function resolveArtifact(key: string, record: ResultRecord) {
+    if (record.artifactId) return versionsFor(record.artifactId)?.find(row => row.key === key);
+    if (!record.outputId || !ledger) return;
+    byOutput ??= groupRecords(ledger.artifacts, row => row.outputId);
+    const versions = byOutput.get(record.outputId);
+    if (!versions) return;
+    for (let i = versions.length - 1; i >= 0; i--) {
+      const row = versions[i];
+      if (row.key === key && row.body === record.text) return row;
+    }
+  }
 
   /** Published is a storage state, not evidence of acceptance. Source runs come only from saved bindings. */
   function present(taskId: string, record: ResultRecord, pending = false): PresentedResult {
     const key = taskKey(taskId, record.itemId);
-    const artifact = record.artifactId
-      ? snapshot.collaboration?.artifacts.find(item => item.id === record.artifactId && item.key === key)
-      : record.outputId ? [...(snapshot.collaboration?.artifacts ?? [])].reverse().find(item =>
-        item.key === key && item.outputId === record.outputId && item.body === record.text,
-      ) : undefined;
-    if (artifact?.runId) executions ??= buildExecutionIndex(snapshot);
-    const source = artifact && integrationEvidence(snapshot, artifact, executions);
+    const artifact = resolveArtifact(key, record);
+    if (artifact) evidence ??= createEvidenceReader(snapshot, onlyTaskId);
+    const source = artifact && evidence?.(artifact);
     const sessionId = source?.execution?.sessionId ?? record.sessionId;
     const session = sessionId ? snapshot.sessions[sessionId] : undefined;
     const runtime = session?.runtime;
@@ -60,11 +80,30 @@ export function createResultReader(snapshot: Snapshot) {
     if (!itemId) scopes.set(taskKey(taskId), undefined);
     for (const item of branch.items) scopes.set(taskKey(taskId, item.id), item.id);
     const candidates = branch.drafts();
+    const rounds = candidates.some(row => row.replyRoundId) ?
+      groupRecords(candidates, row => row.replyRoundId ? row.sessionId : undefined) : undefined;
+    const saved = branch.completed().map(record => {
+      const archived = record.sessionId && rounds?.get(record.sessionId)?.find(candidate =>
+        candidate.itemId === record.itemId && candidate.at === record.at && candidate.text === record.text);
+      // An execution that just closed is still the same reply already read in a note.
+      return present(taskId, archived ? { ...record, id: archived.id, replyRoundId: archived.replyRoundId } : record);
+    });
+    const published = new Set(saved.map(entry => entry.artifactId));
     const seen = new Set(candidates.map(record => record.artifactId));
-    artifacts ??= new Map(ledger?.artifacts.map(artifact => [artifact.id, artifact]));
-    for (const submission of [...(ledger?.submissions ?? [])].reverse()) {
-      const artifact = artifacts.get(submission.artifactId);
-      if (!artifact || artifact.key !== submission.key || !scopes.has(submission.key) || seen.has(artifact.id)) continue;
+    byScope ??= groupRecords(submissions.map((_, i) => i), i => submissions[i].key);
+    // Interleaved work items can have the same timestamp. Preserve reverse
+    // ledger order across the whole branch, including ties.
+    const positions: number[] = [];
+    for (const key of scopes.keys()) {
+      for (const index of byScope.get(key) ?? []) positions.push(index);
+    }
+    if (scopes.size > 1) positions.sort((a, b) => b - a);
+    else positions.reverse();
+    for (const position of positions) {
+      const submission = submissions[position];
+      if (published.has(submission.artifactId) || seen.has(submission.artifactId)) continue;
+      const artifact = versionsFor(submission.artifactId)?.at(-1);
+      if (!artifact || artifact.key !== submission.key) continue;
       seen.add(artifact.id);
       const sessionId = submission.runId ? ledger?.runs[submission.runId]?.sessionId : undefined;
       candidates.push({
@@ -73,16 +112,16 @@ export function createResultReader(snapshot: Snapshot) {
         origin: submission.runId ? 'agent' : 'human', sessionId, links: artifact.links, attachments: artifact.attachments,
       });
     }
-    const saved = branch.completed().map(record => {
-      const archived = candidates.find(candidate => candidate.replyRoundId && candidate.sessionId === record.sessionId
-        && candidate.at === record.at && candidate.text === record.text);
-      // An execution that just closed is still the same reply already read in a note.
-      return present(taskId, archived ? { ...record, id: archived.id, replyRoundId: archived.replyRoundId } : record);
-    });
-    const drafts = candidates.filter(record => !saved.some(entry =>
-      (record.artifactId && entry.artifactId === record.artifactId) ||
-      (entry.sessionId === record.sessionId && entry.record.text === record.text && (!record.replyRoundId || entry.record.at === record.at)),
-    )).map(record => present(taskId, record, true));
+    let delivered: Map<string, PresentedResult[]> | undefined;
+    const drafts = candidates.filter(record => {
+      if (record.artifactId && published.has(record.artifactId)) return false;
+      // Two manual versions can have identical text and no execution at all.
+      if (!record.sessionId) return true;
+      delivered ??= groupRecords(saved, entry => entry.sessionId);
+      return !delivered.get(record.sessionId)?.some(entry =>
+        !(record.artifactId && entry.artifactId) && entry.record.itemId === record.itemId &&
+        entry.record.text === record.text && (!record.replyRoundId || entry.record.at === record.at));
+    }).map(record => present(taskId, record, true));
     return [...saved, ...drafts].sort((a, b) => b.record.at.localeCompare(a.record.at));
   }
 
@@ -90,11 +129,11 @@ export function createResultReader(snapshot: Snapshot) {
 }
 
 export function presentResult(snapshot: Snapshot, taskId: string, record: ResultRecord, pending = false) {
-  return createResultReader(snapshot).present(taskId, record, pending);
+  return resultReader(snapshot, taskId).present(taskId, record, pending);
 }
 
 export function taskResultEntries(snapshot: Snapshot, taskId: string, itemId: string | null) {
-  return createResultReader(snapshot).entries(taskId, itemId);
+  return resultReader(snapshot, taskId).entries(taskId, itemId);
 }
 
 export { resultExcerpt } from './resultExcerpt';

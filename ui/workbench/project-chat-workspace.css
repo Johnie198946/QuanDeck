@@ -21,7 +21,6 @@
   background:#fff; box-shadow:-4px 0 16px #1c221815; z-index:1;
 }
 .qpa-task-display > .qpa-task-drawer-content {height:100%;min-height:0}
-.qpa-chat-desk .qpa-return-chat { flex:none; margin-inline-start:auto; white-space:nowrap; padding:4px 9px; border-radius:99px; border:1px solid #dedfd9; background:#fff; font-size:12px; }
 .qpa-conversation-column .qpa-live-generation { display:block; }
 .qpa-conversation-column .qpa-live-generation .qpa-process-card {margin:0;padding:0;border:0;box-shadow:none}
 .qpa-live-generation .qpa-output-text { max-height:none; }
@@ -39,8 +38,6 @@
 .qpa-workspace .qpa-chat-desk {overflow:hidden}
 .qpa-workspace .qpa-chat-desk > .qpa-task-display {border-radius:0;border-inline-start:1px solid var(--qd-blue-soft);box-shadow:none}
 .qpa-chat-desk .qpa-conversation-column, .qpa-chat-desk .qpa-bar {background:white}
-.qpa-bar .qpa-collection-toggle {margin-inline-start:auto;border:1px solid #dedfd9;border-radius:10px}
-.qpa-bar .qpa-collection-toggle[aria-expanded=true] {background:var(--qd-blue-soft);color:var(--qd-blue-ink);border-color:var(--qd-blue-line)}
 .qpa-workspace .qpa-chat-desk > .qpa-task-display[data-collection] {
   margin:10px 14px 18px 5px;border:1px solid #e6e8e3;border-radius:18px;background:#fff;
   box-shadow:0 9px 17px -5px #252e2540,0 2px 5px #252e2512;
@@ -57,8 +54,6 @@
 .qpa-collection-tabs button[aria-selected=true] {background:#fff;color:var(--qd-blue-ink);font-weight:680;box-shadow:0 1px 3px #25372624}
 .qpa-collection-pane {flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
 .qpa-collection-content {padding:18px clamp(13px,2vw,29px)}
-.qpa-collection-empty {min-height:100%;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:9px;color:var(--qd-muted);font-size:13px}
-.qpa-collection-empty svg {color:var(--qd-blue)}
 .qpa-new-collection {position:fixed;inset:0;margin:auto;padding:0;width:min(426px,calc(100vw - 32px));max-height:calc(100% - 32px);overflow:auto;color:#243026;background:#fff;border:1px solid var(--qd-blue-line);border-radius:18px;box-shadow:0 20px 70px #1c2a2040}
 .qpa-new-collection::backdrop {background:#1c29265c}
 .qpa-new-collection header {position:relative;padding:16px 44px;text-align:center;border-bottom:1px solid #edf0eb}

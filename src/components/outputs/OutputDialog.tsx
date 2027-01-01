@@ -1,3 +1,4 @@
+import { blobFromBytes } from '../../data/blobFromBytes';
 import { ModalDialog } from '../ui/ModalDialog';
 import { TaskIcon } from "../ui/TaskIcon";
 import { useEffect, useId, useRef, useState } from "react";
@@ -43,7 +44,7 @@ function OutputImageThumbnail({ projectId, outputId, file }: {
       if (file instanceof File) show(file);
       else if (outputId) {
         void readOutputPreview(projectId, outputId, file).then(preview => {
-          if (preview.kind === "image") show(new Blob([Uint8Array.from(preview.bytes)], { type: preview.mime }));
+          if (preview.kind === "image") show(blobFromBytes(preview.bytes, preview.mime));
         }).catch(() => { /* The attachment name remains available when preview fails. */ });
       }
     });

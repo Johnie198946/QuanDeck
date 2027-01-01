@@ -1,15 +1,14 @@
 // Exercise the actual library -> work note transition with synthetic data only.
 // Count layout-dependent reads rather than setting a machine-specific time limit.
 import assert from 'node:assert/strict';
-import {homedir} from 'node:os';
 import {photoWorkNote,original} from './fixtures/photo-work-note.mjs';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withIsolatedContexts} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const key='quandeck.personal-knowledge.v1';
 
-async function run(browser){
-  const context=await browser.newContext({viewport:{width:1440,height:920},locale:'zh-CN',reducedMotion:'reduce'});
+async function run(newContext){
+  const context=await newContext({viewport:{width:1440,height:920},locale:'zh-CN',reducedMotion:'reduce'});
   try{
     const page=await context.newPage(),errors=[],note=photoWorkNote();
     page.on('pageerror',e=>errors.push(e.message));
@@ -145,5 +144,4 @@ async function run(browser){
     console.log(JSON.stringify({characters:note.body.length,samples,peak:media.peak,copyWidth:720,abandoned:abandoned.length}));
   }finally{await context.close()}
 }
-const browser=await chromium.launch({executablePath:homedir()+'/.codex/browser-tests/chromium'});
-try{await run(browser)}finally{await browser.close()}
+await withIsolatedContexts(run);

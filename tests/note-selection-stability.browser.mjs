@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
-try {
- const page=await browser.newPage({viewport:{width:1500,height:1000}});
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
+await withBrowser(async newPage=>{
+ const page=await newPage({viewport:{width:1500,height:1000}});
  page.setDefaultTimeout(8500);
  await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173');
  await page.getByRole('button',{name:'帮你记',exact:true}).waitFor();
@@ -46,7 +45,8 @@ try {
  await page.mouse.up();
  const ask=page.getByRole('button',{name:'就这段提问',exact:true});
  await ask.waitFor();
- await page.waitForSelector('.qd-writer-bar[data-floating]');
+ await page.getByRole('toolbar',{name:'笔记格式'}).waitFor();
+ assert.equal(await page.locator('.qd-writer-bar[data-floating]').count(),0,'studio keeps formatting docked');
  const after=await page.evaluate(()=>({stats:window.stats,quote:getSelection().toString()}));
  assert.equal(after.stats.mounts,1);
  assert.equal(after.stats.unmounts,0);
@@ -69,4 +69,4 @@ try {
  await ask.waitFor();
  assert.equal(await page.evaluate(()=>getSelection().toString().length),1);
  console.log('PASS: native drag stays stable; one action bar after release, and keyboard selection still works.');
-} finally {await browser.close();}
+});

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
+import {openProjectReading} from './fixtures/open-project-reading.mjs';
 
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4319';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/note-header';
 const title = '周末散步摄影手记';
@@ -20,10 +21,10 @@ const body = Array.from({length: 5}, (_, day) => {
 }).join('\n\n');
 
 await mkdir(output, { recursive:true });
-const browser = await chromium.launch({ channel:'chrome', headless:true });
-try {
+await withBrowser(async newPage=>{
   for (const viewport of [{width:1440,height:900}, {width:390,height:844}]) {
-    const page = await browser.newPage({ viewport });
+    const page = await newPage({ viewport });
+    page.setDefaultTimeout(13000);
     const errors = [];
     page.on('pageerror', error=>errors.push(error.message));
     await page.route('**/*', route=>new URL(route.request().url()).origin===origin ? route.continue() : route.abort());
@@ -31,14 +32,26 @@ try {
       Object.defineProperty(navigator,'geolocation',{configurable:true,value:{
         getCurrentPosition(success) {success({coords:{latitude:35.6927,longitude:139.7541,accuracy:100}});}
       }});
+      if(localStorage.getItem('quandeck.personal-knowledge.v1'))return;
       const at = '2026-11-25T07:00:00Z';
       localStorage.setItem('quandeck.personal-knowledge.v1', JSON.stringify({schema:1, decisions:[], notes:[
         {id:'walk',title,body,createdAt:at,updatedAt:at,revision:1,attachments:[],expansions:[],history:[]},
       ]}));
     },{title,body});
     await page.goto(origin);
+    await page.getByRole('navigation',{name:'主导航'}).waitFor();
+    await page.evaluate(async()=>{
+      const {localDataSource}=await import('/src/data/repository.ts');
+      const {projectId}=await localDataSource.createProject({name:'摄影手记测试'});
+      const key='quandeck.personal-knowledge.v1';
+      const library=JSON.parse(localStorage.getItem(key));
+      library.notes.find(note=>note.id==='walk').specProjectId=projectId;
+      localStorage.setItem(key,JSON.stringify(library));
+    });
+    await page.reload();
     await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你记'}).click();
-    await page.getByRole('button',{name:title,exact:true}).click();
+    await page.locator('.qds-start:not(.compact)').waitFor();
+    await openProjectReading(page,title);
     const heading = page.getByRole('textbox',{name:'笔记标题'});
     const toolbar = page.getByRole('toolbar',{name:'笔记格式'});
     const share = page.getByRole('button',{name:'分享笔记'});
@@ -132,4 +145,4 @@ try {
     console.log(JSON.stringify({viewport:viewport.width,scroll:pinnedScroll,positions:headerPositions,iconShareCalls:shared.length,formatApplied:true}));
     await page.close();
   }
-} finally {await browser.close();}
+});

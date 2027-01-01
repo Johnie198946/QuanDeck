@@ -144,8 +144,6 @@ export function managementOverview(snapshot:Snapshot,library:KnowledgeLibrary){
 }
 export type ManagementOverview=ReturnType<typeof managementOverview>;
 
-export type ManagementRow=ManagementOverview['rows'][number];
-
 export function projectDay(value:string|undefined,zone:string){
   if(!value)return;
   if(dateDay(value)!==undefined)return value;

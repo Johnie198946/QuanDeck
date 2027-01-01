@@ -67,8 +67,7 @@ export function canReplyToTask(snapshot: Snapshot, session: Session): boolean {
 }
 
 /** Do not redirect a blocked child conversation into an older paused parent run. */
-export function taskReplyTargets(snapshot: Snapshot, taskId: string): Session[] {
-  const scope = taskExecutionPresentation(snapshot, taskId);
+export function taskReplyTargets(snapshot: Snapshot, taskId: string, scope = taskExecutionPresentation(snapshot, taskId)): Session[] {
   // A finished child turn may accept voluntary feedback without generating a user reminder.
   const tree = snapshot.orchestrations?.[taskId];
   const idleChildren = tree ? Object.values(tree.items).flatMap(item => {

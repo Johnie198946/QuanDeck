@@ -10,6 +10,7 @@ import { useActivityUsage } from './integration/activityUsage';
 import { flushSync as flushPreviewNavigation } from 'react-dom';
 import { ReviewRail } from '../ui/workbench/DrawerReview';
 import { ExternalNoteCollect } from './components/knowledge/ExternalNoteCollect';
+import { ProjectWorkingEditor } from './components/knowledge/DeferredNoteViews';
 import type {NoteDestination} from './components/knowledge/NotesPage';
 import {useProjectTransition} from '../ui/workbench/useProjectTransition';
 import type { LinkedTask } from './components/projects/LinkedTaskDialog';
@@ -32,6 +33,7 @@ import { switchMethodBoard } from './data/methodBoards';
 import { markNoteReceiptsRead, mutateKnowledge } from './data/knowledgeStore';
 import type { WorkspaceTarget } from './data/workspaceQuestion';
 import type { NoteSelection } from './data/knowledgeNotes';
+import { ProjectInboxIndex, ProjectSpace } from '../ui/workbench/DeferredProjects';
 import { NotesPage, IdeasPage, SearchPage } from './components/knowledge/KnowledgePages';
 import type { OpenNoteReceipt } from './components/knowledge/NoteReceiptMarks';
 import { ProductDispatchDock, useProductAttention } from './components/deck/ProductExecution';
@@ -51,10 +53,7 @@ const LinkedTaskDialog = deferredDialog('任务详情', () => import('./componen
 const SettingsDialog = deferredDialog('我的设置', () => import('./components/settings/SettingsDialog').then(m => m.SettingsDialog));
 const ResultsGallery = deferredView('项目成果', () => import('./components/results/ResultsGallery').then(m => m.ResultsGallery));
 const Workspace = deferredView('任务详情', () => import('./components/workspace/Workspace').then(m => m.Workspace));
-const ProjectInboxIndex = deferredView('项目管理', () => import('../ui/workbench/ProjectInboxReview').then(m => m.ProjectInboxIndex));
-const ProjectSpace = deferredView('项目', () => import('../ui/workbench/ProjectSpace').then(m => m.ProjectSpace));
 const ProjectAnalysisWorkspace = deferredView('项目对话', () => import('../ui/workbench/ProjectAnalysisWorkspace').then(m => m.ProjectAnalysisWorkspace), 'panel');
-const ProjectWorkingEditor = deferredView('工作笔记', () => import('./components/knowledge/NotesPage').then(m => m.ProjectWorkingEditor), 'panel');
 
 const host = desktopHost();
 const dataSourcePromise: Promise<WorkdeckDataSource> = host
@@ -507,7 +506,7 @@ function Workbench({ offerAgentWelcome }: { offerAgentWelcome: boolean }) {
                 renderEditor={(note,library)=><ProjectWorkingEditor embedded key={note.id} note={note} isSaved library={library} projects={[snap]} onOpenReceipt={openReceipt} onOpenWorkspaceSource={openWorkspaceSource}/>}
                 />;
   return <WorkspaceAssistantProvider projects={projects} openSource={openWorkspaceSource} navigate={openChatTool}>
-    <ConversationAccess temporary={entry=>askTemporary({
+    <ConversationAccess navigation={navigationId} temporary={entry=>askTemporary({
       ...activePage==='home'&&reportOpen&&{selected:'briefing'},
       ...activePage==='projects'&&projectView!=='hub'&&snap.project.id&&projectEntry(snap),...entry,
     })} start={()=>{

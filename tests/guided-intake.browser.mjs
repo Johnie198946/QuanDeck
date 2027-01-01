@@ -1,19 +1,17 @@
 // Exercise the real launcher, note, project and storage paths with a fresh
 // browser profile. Only the desktop transport and the provider are synthetic.
 import assert from 'node:assert/strict';
-import {homedir} from 'node:os';
 import {mkdir} from 'node:fs/promises';
 import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
 import {readIntent} from '../desktop/app/chat-channels.mjs';
 import {confirmTravelProject} from './fixtures/confirm-travel-project.mjs';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withIsolatedContexts} from './fixtures/isolated-chromium.mjs';
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/);
 const out=process.env.QUANDECK_UI_OUTPUT;
 if(out)await mkdir(out,{recursive:true});
 const key='quandeck.personal-knowledge.v1';
-const browser=await chromium.launch({executablePath:homedir()+'/.codex/browser-tests/chromium'});
 const failures=[];
 const benchmark='下周又要讲北岸了，有点乱';
 const marker='合成摘录，仅北岸项目可见';
@@ -24,9 +22,9 @@ const waitSaved=(page,seed,count=1)=>page.waitForFunction(({key,seed,count})=>{
   const n=JSON.parse(localStorage.getItem(key))?.notes?.find(n=>n.studio?.seed===seed);
   return !!n?.studio?.turns[count-1]?.result;
 },{key,seed,count});
-async function check(id,run,reducedMotion='reduce'){
+async function check(newContext,id,run,reducedMotion='reduce'){
   if(process.env.QD_INTAKE_CASES&&!process.env.QD_INTAKE_CASES.split(',').includes(id))return;
-  const context=await browser.newContext({viewport:{width:1440,height:900},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion,serviceWorkers:'block'});
+  const context=await newContext({viewport:{width:1440,height:900},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion,serviceWorkers:'block'});
   const page=await context.newPage();
   const errors=[],calls=[];
   page.setDefaultTimeout(9500);
@@ -162,8 +160,8 @@ async function check(id,run,reducedMotion='reduce'){
     await shot('failed').catch(()=>{});
   }finally{await context.close()}
 }
-try{
-  await check('travel',async({page,btn,submit,shot,choice,state,calls,fromNotes,fromProject,reload,fits})=>{
+await withIsolatedContexts(async newContext=>{
+  await check(newContext,'travel',async({page,btn,submit,shot,choice,state,calls,fromNotes,fromProject,reload,fits})=>{
     const q='我想去海湾玩四天';
     await submit(q);await waitSaved(page,q);await choice.waitFor();
     assert.equal((await state()).projects.length,0);
@@ -186,7 +184,7 @@ try{
     assert.equal(after.notes[0].studio.favorites.length,1);
     assert.equal(after.projects.length,1);assert.equal(calls.length,1);
   });
-  await check('retry',async({page,btn,submit,choice,state,calls})=>{
+  await check(newContext,'retry',async({page,btn,submit,choice,state,calls})=>{
     const q='我想去海湾玩四天';
     await submit(q);
     await btn('重试').waitFor();
@@ -198,7 +196,7 @@ try{
     const s=await state();
     assert.equal(s.projects.length,1);assert.equal(s.notes.length,1);
   });
-  await check('interrupted',async({page,btn,submit,choice,state,shot,calls,fromNotes,fromProject})=>{
+  await check(newContext,'interrupted',async({page,btn,submit,choice,state,shot,calls,fromNotes,fromProject})=>{
     const q='我想去海湾玩四天';
     await submit(q);await choice.waitFor();
     const n=(await state()).notes[0];
@@ -228,7 +226,7 @@ try{
     assert.equal(calls.length,1);
     await fromProject(s.projects[0].name,s.notes[0],true);
   });
-  await check('legacy',async({page,nav,btn,seed,submit,choice,dialog,shot,state,calls,reload})=>{
+  await check(newContext,'legacy',async({page,nav,btn,seed,submit,choice,dialog,shot,state,calls,reload})=>{
     const [id]=await seed(['海湾旅行计划']);
     await page.evaluate(async id=>{
       const {analysisNoteId}=await import('/src/data/projectAnalysisIdentity.ts');
@@ -268,7 +266,7 @@ try{
     await reload();await submit('继续之前的海湾旅行计划');
     await guide.getByText(/原定灯塔步道/).first().waitFor();
   });
-  await check('briefing',async({page,btn,seed,submit,dialog,shot,state,calls,fromNotes,fromProject,fits})=>{
+  await check(newContext,'briefing',async({page,btn,seed,submit,dialog,shot,state,calls,fromNotes,fromProject,fits})=>{
     const [id]=await seed(['北岸','南岸']);
     const q='帮我把北岸项目本周进展做成工作汇报';
     await submit(q,'一起梳理');
@@ -292,7 +290,7 @@ try{
     await shot('draft');await fromProject('北岸',n);await fromNotes(n);
     assert.equal((await state()).notes.length,1);
   });
-  await check('research',async({page,btn,nav,submit,dialog,shot,state,calls,fromNotes,fromProject,fits})=>{
+  await check(newContext,'research',async({page,btn,nav,submit,dialog,shot,state,calls,fromNotes,fromProject,fits})=>{
     const q='帮我做一份日本旅游市场研究报告';
     await nav('帮你记');await submit(q,'一起梳理');
     const form=dialog('整理成');
@@ -322,7 +320,7 @@ try{
     await shot('draft');await fromNotes(current);await fromProject(p.name,current);
     assert.equal((await state()).projects.length,1);
   });
-  await check('management',async({page,btn,seed,submit,dialog,shot,state,calls,fromNotes,fromProject,fits})=>{
+  await check(newContext,'management',async({page,btn,seed,submit,dialog,shot,state,calls,fromNotes,fromProject,fits})=>{
     const [id]=await seed(['北岸','南岸']);
     const q='把北岸的发布任务拆成三项';
     await submit(q,'安排工作');
@@ -351,7 +349,7 @@ try{
     assert.equal(after.projects.flatMap(p=>p.tasks).length,3);
     assert.deepEqual(after.projects.find(p=>p.id===id).tasks.map(t=>t.id),p.tasks.map(t=>t.id));
   });
-  await check('quick-switch',async({page,nav,btn,seed,submit,dialog,shot,state,calls})=>{
+  await check(newContext,'quick-switch',async({page,nav,btn,seed,submit,dialog,shot,state,calls})=>{
     const [north]=await seed(['北岸']);
     await submit('把北岸的发布任务拆成三项','安排工作');
     await btn('确认保存',dialog('安排工作')).click();
@@ -370,7 +368,7 @@ try{
     assert.equal(calls[0].direct,true);
     await shot('answer');
   });
-  await check('question',async({page,btn,nav,seed,submit,choice,shot,state,calls,fromNotes,reload})=>{
+  await check(newContext,'question',async({page,btn,nav,seed,submit,choice,shot,state,calls,fromNotes,reload})=>{
     await seed(['北岸']);
     await submit(question,'一起梳理');await waitSaved(page,question);
     const saved=await state(),n=saved.notes[0];
@@ -393,7 +391,7 @@ try{
     await btn('资料与成果',page.getByRole('main',{name:'项目空间'})).click();
     assert.equal(await page.getByRole('button',{name:/打开项目文档 /}).count(),0);
   });
-  await check('chain',async({page,seed,choice,submit,send,shot,state,calls,fromNotes,fromProject})=>{
+  for(const discussion of [true,false])await check(newContext,discussion?'chain':'chain-audience',async({page,seed,choice,submit,send,shot,state,calls,fromNotes,fromProject})=>{
     const [north]=await seed(['北岸','南岸']);
     await submit(benchmark);await choice.waitFor();
     let s=await state(),n=s.notes[0];
@@ -409,10 +407,20 @@ try{
     assert.equal(n.studio.work.owner.project,north);
     await page.getByText('听众是谁，需要准备成稿还是先聊思路？',{exact:true}).first().waitFor();
     const next=page.getByLabel('向 Agent 提问',{exact:true});
-    await next.fill('给业务同事讲，先聊思路');await next.press('Enter');await waitSaved(page,benchmark,2);
-    assert.equal(calls[1].interpret.scope,'work');
-    assert.equal(calls[1].interpret.clarification.question,benchmark);
-    assert.equal(calls.at(-1).channel,'briefing');
+    await next.fill(discussion?'给业务同事讲，先聊思路':'给业务同事讲');
+    await next.press('Enter');await waitSaved(page,benchmark,2);
+    if(discussion){
+      assert.equal(calls.length,2,'a request to discuss the outline goes directly to the current work session');
+      assert.equal(calls[1].interpret,undefined);
+      assert.equal(calls[1].work.action,'talk');
+      assert.ok(calls[1].context.includes(benchmark));
+      assert.ok(calls[1].context.includes('听众是谁'));
+    }else{
+      assert.equal(calls[1].interpret.scope,'work');
+      assert.equal(calls[1].interpret.clarification.question,benchmark);
+      assert.equal(calls.at(-1).channel,'briefing');
+    }
+    assert.ok(!JSON.stringify(calls).includes(marker));
     assert.equal(calls.at(-1).noteId,n.id);
     assert.equal(await page.getByText('听众是谁，需要准备成稿还是先聊思路？',{exact:true}).count(),1);
     const clarifying=page.locator('article.answer').filter({hasText:'听众是谁，需要准备成稿还是先聊思路？'});
@@ -423,7 +431,7 @@ try{
     assert.equal(n.studio.work.owner.project,north);
     await shot('follow');await fromProject('北岸',n);
   });
-  await check('choose',async({page,seed,submit,choice,state,calls,send,shot,fromProject,fits})=>{
+  await check(newContext,'choose',async({page,seed,submit,choice,state,calls,send,shot,fromProject,fits})=>{
     await seed(['北岸','南岸'],'确认印刷');
     const q='我想梳理确认印刷任务';
     await submit(q,'一起梳理');await choice.waitFor();
@@ -444,7 +452,7 @@ try{
     assert.deepEqual(s.projects.map(p=>p.tasks),initial.projects.map(p=>p.tasks));
     await fromProject(s.projects.find(p=>p.id===n.studio.work.owner.project).name,n);
   });
-  await check('decline',async({page,seed,submit,choice,state,calls,send,shot})=>{
+  await check(newContext,'decline',async({page,seed,submit,choice,state,calls,send,shot})=>{
     await seed(['北岸']);
     await submit(benchmark);await choice.waitFor();await send('都不是');
     await choice.waitFor({state:'detached'});
@@ -458,7 +466,7 @@ try{
     assert.equal(s.projects.length,1);assert.equal(s.projects[0].documents.length,0);
     assert.equal(s.projects[0].tasks.length,0);await shot('personal');
   });
-  await check('draft',async({page,btn,seed,submit,choice,state,send,calls} )=>{
+  await check(newContext,'draft',async({page,btn,seed,submit,choice,state,send,calls} )=>{
     await seed(['北岸']);
     await submit(benchmark);await choice.waitFor();
     const editor=page.getByLabel('继续梳理',{exact:true});
@@ -476,7 +484,7 @@ try{
     assert.equal(s.notes[0].studio.turns.length,2);
     assert.equal(calls.length,3);
   });
-  await check('reference',async({page,seed,submit,choice,dialog,state,calls,btn,shot,fromNotes})=>{
+  await check(newContext,'reference',async({page,seed,submit,choice,dialog,state,calls,btn,shot,fromNotes})=>{
     const [north]=await seed(['北岸','南岸']);
     await submit(benchmark);await choice.waitFor();
     await btn('仅引用',choice).click();
@@ -491,7 +499,7 @@ try{
     assert.equal(s.projects.flatMap(p=>p.documents).length,0);
     assert.equal(calls.length,1);await fromNotes(n);
   });
-  await check('project-motion',async({page,seed,submit,choice,state,calls,shot,btn,fits})=>{
+  await check(newContext,'project-motion',async({page,seed,submit,choice,state,calls,shot,btn,fits})=>{
     const [id]=await seed(['海湾行程','海湾旅行计划']);
     await page.evaluate(async id=>{
       const {analysisNoteId}=await import('/src/data/projectAnalysisIdentity.ts');
@@ -553,7 +561,7 @@ try{
     assert.equal(after.notes.find(n=>n.studio?.seed===q).studio.work,undefined);
     assert.equal(calls.length,1);
   },'no-preference');
-  await check('numbers',async({page,seed,submit,choice,state,calls,send,shot})=>{
+  await check(newContext,'numbers',async({page,seed,submit,choice,state,calls,send,shot})=>{
     await seed(['海湾行程','海湾旅行计划']);
     const q='我想去海湾玩四天';
     await submit(q);await choice.waitFor();
@@ -564,7 +572,7 @@ try{
     assert.equal(s.notes[0].studio.work,undefined);
     assert.equal(s.projects.length,2);await shot('dialogue');
   });
-  await check('clarification',async({page,submit,send,choice,state,calls,shot})=>{
+  await check(newContext,'clarification',async({page,submit,send,choice,state,calls,shot})=>{
     const q='帮我整理一下';
     await submit(q);await waitSaved(page,q);
     await page.locator('.qds-answer').first().waitFor();
@@ -578,5 +586,5 @@ try{
     assert.equal(s.notes[0].studio.turns[1].channel,'briefing');
     await shot('follow');
   });
-}finally{await browser.close()}
+});
 assert.deepEqual(failures,[]);

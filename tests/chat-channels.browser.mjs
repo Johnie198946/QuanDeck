@@ -1,15 +1,13 @@
 import assert from 'node:assert/strict';
-import {homedir} from 'node:os';
 import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({executablePath:homedir()+'/.codex/browser-tests/chromium'});
+import {withIsolatedContexts} from './fixtures/isolated-chromium.mjs';
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const key='quandeck.personal-knowledge.v1';
 const errors=[];
-try{
+await withIsolatedContexts(async newContext=>{
   for(const home of [true,false]){
-    const context=await browser.newContext({viewport:{width:1440,height:950},locale:'zh-CN',reducedMotion:'reduce'});
+    const context=await newContext({viewport:{width:1440,height:950},locale:'zh-CN',reducedMotion:'reduce'});
     try{
     const page=await context.newPage();
     page.setDefaultTimeout(14000);
@@ -564,4 +562,4 @@ try{
   }
   assert.deepEqual(errors,[]);
   console.log('Chat channels: direct relay, local-only override, ephemeral receipt, both captures, keyboard and pointer, responsive widths, scoped prompts, retry after a switch, saved note and reload passed');
-}finally{await browser.close()}
+});

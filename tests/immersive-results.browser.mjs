@@ -2,14 +2,11 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import {homedir} from 'node:os';
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedContexts} from './fixtures/isolated-chromium.mjs';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/results-immersive/ui';
 await mkdir(output, { recursive: true });
-const browser = await chromium.launch({executablePath:homedir()+'/.codex/browser-tests/chromium'});
-let context;
-try {
-  context=await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+await withIsolatedContexts(async newContext=>{
+  const context=await newContext({ viewport: { width: 1440, height: 1000 } });
   const page=await context.newPage();
   const errors = [], network = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -93,4 +90,4 @@ try {
   const result = { responsive: [1920, 1440, 1024, 768, 320], htmlStoredInOutput: true, passiveSandbox: true, externalNetworkBeforeConsent: network, errors };
   await writeFile(path.join(output, 'checks.json'), JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result));
-} finally { try { await context?.close(); } finally { await browser.close(); } }
+});

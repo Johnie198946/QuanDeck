@@ -1,17 +1,15 @@
 // Run against the local preview with the test-only Chromium wrapper. No network
 // requests, real files, account data or OS clipboard are used by this test.
 import assert from 'node:assert/strict';
-import {homedir} from 'node:os';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {composeStudio} from '../desktop/app/travel-studio.mjs';
 import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withIsolatedContexts} from './fixtures/isolated-chromium.mjs';
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/);
 const out=process.env.QUANDECK_UI_OUTPUT||'output/photo-brief';
 const key='quandeck.personal-knowledge.v1';
-const browser=await chromium.launch({executablePath:homedir()+'/.codex/browser-tests/chromium'});
 const summary='## 明年重点\n\n先做渠道试点〔图 1〕，再做季度客户培训〔图 6〕。\n\n## 营销材料草稿\n\n让每次试用都能验证业务价值。\n\n## 执行方案\n\n首季度制作演示稿，负责人待确认。';
 const makePhotos=async(page,n)=>{
   const images=await page.evaluate(n=>Array.from({length:n},(_,i)=>{
@@ -26,8 +24,8 @@ const makePhotos=async(page,n)=>{
   }),n);
   return images.map((s,i)=>({name:'计划-'+(i+1)+'.png',mimeType:'image/png',buffer:Buffer.from(s,'base64')}));
 };
-async function scenario(width,kind){
-  const context=await browser.newContext({viewport:{width,height:940},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:'reduce'});
+async function scenario(newContext,width,kind){
+  const context=await newContext({viewport:{width,height:940},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:'reduce'});
   const page=await context.newPage(),errors=[],calls=[],inputs=[];
   const legacy=kind==='legacy'||kind==='retry';
   const continuing=kind==='continue'||legacy;
@@ -419,7 +417,7 @@ async function scenario(width,kind){
     throw error;
   }finally{await context.close()}
 }
-try{
+await withIsolatedContexts(async newContext=>{
   await mkdir(out,{recursive:true});
-  for(const [width,kind] of [[1180,'single'],[1280,'plain'],[1320,'retry'],[1442,'legacy'],[1366,'continue'],[1440,'home'],[1024,'study'],[1260,'batch'],[768,'layout'],[320,'layout']])await scenario(width,kind);
-}finally{await browser.close()}
+  for(const [width,kind] of [[1180,'single'],[1280,'plain'],[1320,'retry'],[1442,'legacy'],[1366,'continue'],[1440,'home'],[1024,'study'],[1260,'batch'],[768,'layout'],[320,'layout']])await scenario(newContext,width,kind);
+});

@@ -2,28 +2,27 @@ import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
 
-const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {openIdeaCanvas} from './fixtures/workspace-ready.mjs';
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/canvas-link-conditions';
 await mkdir(output, {recursive:true});
-const browser = await chromium.launch({channel:'chrome'});
-const page = await browser.newPage({viewport:{width:1440, height:900}});
-const errors = [];
-page.on('pageerror', error => errors.push(error.message));
-const btn = name => page.getByRole('button', {name, exact:true});
-const field = name => page.getByLabel(name, {exact:true});
-const knowledgeKey = 'quandeck.personal-knowledge.v1';
-const navigate = () => page.getByRole('navigation', {name:'主导航'}).getByRole('button', {name:'帮你想'}).click();
-const link = () => page.locator('[data-edge-label]').first();
-async function readPlan() {
-  return page.evaluate(async key => {
-    const {canvasWorkflowPlan} = await import('/src/data/canvasWorkflow.ts');
-    const {activeMethodBoard} = await import('/src/data/methodBoards.ts');
-    const library = JSON.parse(localStorage.getItem(key));
-    return canvasWorkflowPlan(library, activeMethodBoard(library).id).links[0].conditions;
-  }, knowledgeKey);
-}
-try {
+await withIsolatedPage({viewport:{width:1440, height:900}},async page=>{
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const btn = name => page.getByRole('button', {name, exact:true});
+  const field = name => page.getByLabel(name, {exact:true});
+  const knowledgeKey = 'quandeck.personal-knowledge.v1';
+  const navigate = () => openIdeaCanvas(page);
+  const link = () => page.locator('[data-edge-label]').first();
+  async function readPlan() {
+    return page.evaluate(async key => {
+      const {canvasWorkflowPlan} = await import('/src/data/canvasWorkflow.ts');
+      const {activeMethodBoard} = await import('/src/data/methodBoards.ts');
+      const library = JSON.parse(localStorage.getItem(key));
+      return canvasWorkflowPlan(library, activeMethodBoard(library).id).links[0].conditions;
+    }, knowledgeKey);
+  }
   await page.goto(origin);
   await navigate();
   await btn('新建数据集').click();
@@ -66,6 +65,4 @@ try {
   assert(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   assert.deepEqual(errors,[]);
   console.log('PASS edited actual edge, saved and reloaded all three hotel conditions, changed budget, removed condition, transmitted custom rule, checked narrow layout');
-} finally {
-  await browser.close();
-}
+});

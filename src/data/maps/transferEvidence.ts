@@ -1,7 +1,7 @@
 import type {GoogleNotePoint,RailwayTrack} from '../noteMap';
 import type {StudioResult} from '../travelStudio';
 import type {TripItem} from '../tripPlan';
-import {railSource,usableOpenPoint} from './publicTrip';
+import {railSource,usableOpenPoint} from './pointSources';
 
 const station=/(?:駅|站|station)$/i;
 const close=(a:GoogleNotePoint,b:GoogleNotePoint)=>Math.hypot(a.lat!-b.lat!,a.lon!-b.lon!)<=.004;

@@ -1,10 +1,8 @@
 import {seedReplyThreads} from './note-reply-fixture.mjs';
 import assert from 'node:assert/strict';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
-try {
-  const page=await browser.newPage({viewport:{width:1440,height:900},timezoneId:'Asia/Shanghai'});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+await withIsolatedPage({viewport:{width:1440,height:900},timezoneId:'Asia/Shanghai'},async page=>{
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   page.setDefaultTimeout(8500);
@@ -86,6 +84,4 @@ try {
   if(process.env.QUANDECK_UI_OUTPUT)await work.screenshot({path:process.env.QUANDECK_UI_OUTPUT+'/followup-work.png'});
   assert.deepEqual(errors,[]);
   console.log('Latest reply, document order, passage navigation, duplicate requests, keyboard history and jump passed.');
-} finally {
-  await browser.close();
-}
+});

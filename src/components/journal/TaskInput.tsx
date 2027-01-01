@@ -1,6 +1,7 @@
 import { ModalDialog } from '../ui/ModalDialog';
 import {useFormQuestion} from '../chat/useFormQuestion';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { TaskExecution } from '../../data/taskExecutionPresentation';
 import { createPortal } from 'react-dom';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -27,20 +28,28 @@ function readDraft(key: string) {
   try { return readTaskInputDraft(localStorage, key); } catch { return newTaskInputDraft(); }
 }
 
-export function TaskInput({ taskId }: { taskId: string }) {
+interface TaskInputProps { taskId: string; execution?: TaskExecution }
+
+export function TaskInput(props: TaskInputProps) {
+  const { snap } = useWorkdeck();
+  const storageKey = `quandeck.task-input.${snap.project.id}.${props.taskId}`;
+  return <TaskInputForm key={storageKey} storageKey={storageKey} {...props} />;
+}
+
+function TaskInputForm({ taskId, execution, storageKey }: TaskInputProps & { storageKey: string }) {
   const { snap, api, agentOf } = useWorkdeck();
   const task = snap.tasks[taskId], projectId = snap.project.id;
-  const storageKey = `quandeck.task-input.${projectId}.${taskId}`, fieldId = useId();
+  const fieldId = useId();
   const [draft, setDraft] = useState(() => readDraft(storageKey));
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
-  const [target, setTarget] = useState(''), [expanded, setExpanded] = useState(() => hasTaskInput(readDraft(storageKey)));
+  const [target, setTarget] = useState(''), [expanded, setExpanded] = useState(() => hasTaskInput(draft));
   const [showInputs, setShowInputs] = useState(false), [previews, setPreviews] = useState<Record<string, string>>({});
   const [dragOver, setDragOver] = useState(false);
   const pending = useRef<string | null>(null), activeKey = useRef<string | null>(storageKey), draftRef = useRef(draft);
   const picker = useRef<HTMLInputElement>(null), field = useRef<HTMLTextAreaElement>(null), opener = useRef<HTMLButtonElement>(null);
   const ownedUrls = useRef(new Set<string>());
   const runtime = api as Partial<RuntimeCommands>;
-  const targets = taskReplyTargets(snap, taskId);
+  const targets = useMemo(() => taskReplyTargets(snap, taskId, execution), [snap, taskId, execution]);
   const selected = targets.find(session => session.id === target) ?? targets[0];
   const question=useFormQuestion(storageKey+':'+selected?.id);
   const targetName = (session: typeof selected) => session ? session.runtime?.workItemId || !task.sessionIds.includes(session.id) ? `子任务 · ${session.title}` : `主任务 · ${task.title}` : '';
@@ -48,9 +57,7 @@ export function TaskInput({ taskId }: { taskId: string }) {
   const remainingFiles = MAX_TASK_ATTACHMENTS - new Set([...(task.attachments ?? []), ...(draft.attachments ?? [])].map(file => file.id)).size;
 
   useEffect(() => {
-    activeKey.current = storageKey; pending.current = null;
-    const current = readDraft(storageKey); draftRef.current = current; setDraft(current);
-    setExpanded(hasTaskInput(current)); setError(''); setNotice(''); setBusy(false); setTarget(''); setShowInputs(false); setPreviews({}); setDragOver(false);
+    activeKey.current = storageKey;
     return () => { if (activeKey.current === storageKey) activeKey.current = null; for (const url of ownedUrls.current) URL.revokeObjectURL(url); ownedUrls.current.clear(); };
   }, [storageKey]);
   const updateDraft = (next: TaskInputDraft) => {

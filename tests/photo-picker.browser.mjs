@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
-import {homedir} from 'node:os';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({executablePath:homedir()+'/.codex/browser-tests/chromium'});
-try{
+import {withIsolatedContexts} from './fixtures/isolated-chromium.mjs';
+await withIsolatedContexts(async newContext=>{
   for(const width of [1280,375]){
-    const context=await browser.newContext({viewport:{width,height:860},reducedMotion:'reduce'});
+    const context=await newContext({viewport:{width,height:860},reducedMotion:'reduce'});
     try{
       const page=await context.newPage();
       const errors=[];
@@ -51,4 +49,4 @@ try{
       console.log(width,'non-blocking selection, cancellation, stale result, retry and ordered photos passed');
     }finally{await context.close()}
   }
-}finally{await browser.close()}
+});

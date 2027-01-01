@@ -68,7 +68,6 @@ dialog.qm-context::backdrop {background:#0006}
 .qm-ctx-detail .qm-ctx-point {margin-top:12px}
 .qm-ctx-point[data-old=true] {color:#747474}
 .qm-ctx-point>small {display:block;margin-bottom:4px}
-.qm-ctx-detail .qm-ctx-attachments {display:flex;gap:5px;align-items:center;margin-top:12px}
 .qm-ctx-links {display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;margin-top:8px}
 .qm-context .qm-ctx-links button {text-decoration:underline}
 .qm-context :is(.qm-ctx-goal,.qm-ctx-rules,.qm-ctx-detail) details {font-size:13px;margin-top:12px}
@@ -152,8 +151,6 @@ dialog.qm-context::backdrop {background:#0006}
 .qm-context .qm-ctx-section .qm-ctx-metric {font-variant-numeric:tabular-nums}
 .qm-context .qm-ctx-scroll {scrollbar-gutter:stable both-edges}
 .qm-context .qm-ctx-board,.qm-context .qm-ctx-detail {max-width:814px}
-.qspace-top .qm-space-memory .qd-link {display:inline-flex;align-items:center;gap:6px;color:var(--qr-ink,#111);background:var(--qr-surface,#fff);border:1px solid var(--qr-line,#e5e5e5);border-radius:24px;padding:7px 13px;font-size:13px;font-weight:570;white-space:nowrap}
-.qspace-top .qm-space-memory .qd-link:hover {background:var(--qr-hover,#f4f4f4)}
 @media(max-width:650px){
  .qm-scope {flex-direction:column;gap:3px}
  .qm-scope h2 {font-size:16px}

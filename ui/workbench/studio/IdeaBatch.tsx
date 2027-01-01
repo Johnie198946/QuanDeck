@@ -30,7 +30,7 @@ export function centerNewRow(element?:Element|null){
   const delta=item.top-frame.top+(Math.min(item.height,frame.height)-frame.height)/2;
   panel.scrollBy({top:delta,behavior:effectsReduced()?'instant':'smooth'});
 }
-export function MoreIdeas({inHeader=false}:{inHeader?:boolean}){
+export function MoreIdeas({inHeader=false,gridMoving=false}:{inHeader?:boolean;gridMoving?:boolean}){
   const {studio,job,ask,places}=useStudio();
   const latest=studio.turns.at(-1);
   const waiting=job&&latest?.mode==='ideas'&&latest.expansion;
@@ -46,13 +46,15 @@ export function MoreIdeas({inHeader=false}:{inHeader?:boolean}){
       before.current=latest?.expansion?new Set(previous.current.places.map(p=>p.key)):undefined;
     }
     previous.current={id:latest?.id,places};
-    if(!before.current)return;
+    // A saved tile stays in its old cell for the heart pulse. The wishlist
+    // can add a full row above this batch when that cell is released.
+    if(!before.current||gridMoving)return;
     const targets=Array.from(section.querySelectorAll<HTMLElement>('[data-idea-key]'));
     const first=targets.find(el=>!before.current!.has(el.dataset.ideaKey!));
     if(!first)return;
     before.current=undefined;
     centerNewRow(first);
-  },[places,latest?.id,latest?.expansion]);
+  },[places,latest?.id,latest?.expansion,gridMoving]);
   return <button ref={button} type="button" className={inHeader?'qds-action qds-more-ideas':'qds-more qds-action qds-more-ideas'}
     disabled={!!job}
     onClick={()=>ask('ideas',moreIdeasQuestion,undefined,{expandIdeas:true,updateView:'ideas'})}>

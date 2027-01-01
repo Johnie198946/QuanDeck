@@ -12,7 +12,7 @@ import {AgendaPreview,ProjectAgenda} from './ProjectAgenda';
 import {subprojectOverview} from '../../src/data/projections/subprojects';
 import {projectAgenda} from '../../src/data/projections/projectAgenda';
 import {collectMissingTripPhoto} from '../../src/data/maps/tripCoverPhotos';
-import {useKnowledgeLibrary} from '../../src/components/knowledge/useKnowledgeLibrary';
+import type { LibraryProps } from './DeferredProjects';
 import {Icon,type IconName} from '../../src/components/ui/Icon';
 import type {ProductAttention} from '../../src/data/productAttention';
 import {HomeTaskDialog} from '../../src/components/homepage/HomeTaskDialog';
@@ -73,7 +73,7 @@ type Props={
   renderDiscussion?:()=>ReactNode;
 };
 
-export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,reminders,onHandleReminder,onBack,onOpenNote,onOpenWorkflow,onOpenSchedule,renderDiscussion,askedTask}:Props) {
+export function ProjectSpace({knowledge,snapshot,now,onEdit,requested,initialSubproject,reminders,onHandleReminder,onBack,onOpenNote,onOpenWorkflow,onOpenSchedule,renderDiscussion,askedTask}:Props & LibraryProps) {
   const {project}=snapshot;
   const [location,setLocation]=useState<ProjectLocation>(requested??{view:initialSubproject!==undefined?'overview':'summary'});
   const {itemId,tripDestination}=location;
@@ -120,7 +120,7 @@ export function ProjectSpace({snapshot,now,onEdit,requested,initialSubproject,re
   useEffect(()=>{
     if(discussion)contents.current?.scrollTo({top:scrollBefore.current});
   },[discussion]);
-  const {library,ready,error}=useKnowledgeLibrary();
+  const {library,ready,error}=knowledge;
   const {toast,projectSnapshots}=useWorkdeck();
   useEffect(()=>{
     if(location.view!=='guide'||!location.actionKey||!ready)return;

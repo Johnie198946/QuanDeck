@@ -9,7 +9,7 @@ import { maintainProjectSpec } from '../src/data/specMaintenance';
 import { acceptedBeforeInitialProjectSpec, currentProjectSpec, projectSpecArtifactStale } from '../src/data/specLineage';
 import { applyIntegration } from '../src/data/resultIntegration';
 import { previewDeliveryPublication, publishDeliveryIn } from '../src/data/deliveryPublication';
-import { persistProjectLibrary } from '../src/data/projectStorage';
+import { persistProjectLibrary, readProjectLibrary } from '../src/data/projectStorage';
 import type { Snapshot } from '../src/data/types';
 
 const memory = new Map<string,string>();
@@ -76,7 +76,9 @@ async function main(){
   assert.deepEqual({artifacts:recovered.collaboration!.artifacts,reviews:recovered.collaboration!.reviews,contexts:recovered.collaboration!.contextPackages,plans:recovered.collaboration!.goalPlans,versions:recovered.integration!.versions},before,'recovery only rebuilds cached flags and appends a reasoned event');
   assert(recovered.collaboration!.events.some(event=>event.type==='assembly_initial_spec_baseline_restored'&&event.detail.includes(invalidation.id)));
   // The installed app runs the same idempotent migration even with automation off.
-  persistProjectLibrary({schema:1,activeProjectId:projectId,projects:{[projectId]:broken},agents:[],defaultAgent:''});
+  const library=readProjectLibrary();
+  library.projects[projectId]=broken;
+  persistProjectLibrary(library);
   const restarted=await new LocalWorkdeckDataSource().load();assert.equal(deriveDeliveryMap(restarted).accepted,2);
   const rejected=structuredClone(broken);command(rejected,html.key,'mark_stale',{artifactId:htmlId,reason:'负责人发现实际错误'});assert.equal(recoverInitialSpecAssemblyBaselines(rejected),false,'explicit invalidation is never reversed');
   const changed=structuredClone(broken);latestGoalPlan(changed,planId)!.slots.find(slot=>slot.taskKey===html.key)!.contract!.revision++;assert.equal(recoverInitialSpecAssemblyBaselines(changed),false,'contract changes cannot use old acceptance');

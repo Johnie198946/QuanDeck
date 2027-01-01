@@ -1,9 +1,10 @@
+import { blobFromBytes } from '../../../src/data/blobFromBytes';
 import {travelDropCue} from './travelDrop';
 import {placeIcon} from '../../../src/data/maps/placeSymbol';
 import {useTripPlaces} from '../useTripPlaces';
 import {LoadingDots} from '../../../src/components/ui/LoadingDots';
 import { LoadingState } from '../../../src/components/ui/LoadingState';
-import {lazy,Suspense,useEffect,useMemo,useRef,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {collectionFile} from '../projectSpaceCollectionData';
 import {readMaterialFile} from '../readMaterialFile';
@@ -13,7 +14,7 @@ import {currentTripMaterial,unlinkTripMaterial} from '../../../src/data/tripRefe
 import {ProjectReferenceButton,TripMaterialGlyph,TripProjectPicker,useTripProject} from './TripProjectPicker';
 import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDialog';
 import {Icon} from '../../../src/components/ui/Icon';
-import type {PreviewPage} from '../../../src/components/runtime/PdfPreview';
+import {PdfPreview,type PreviewPage} from '../../../src/components/runtime/DeferredPdfPreview';
 import {KNOWLEDGE_FILES} from '../../../src/data/knowledgeNotes';
 import {readNoteFilePreview} from '../../../src/data/noteFilePreview';
 import {downloadOutputFile,fileSize} from '../../../src/data/outputFiles';
@@ -35,7 +36,6 @@ import {message,useStudio} from './context';
 import {StopPlacePicker} from './StopPlacePicker';
 import './trip-originals.css';
 
-const PdfPreview=lazy(()=>import('../../../src/components/runtime/PdfPreview'));
 const kind={pdf:'PDF',text:'摘录',link:'网页',image:'图片'};
 
 async function localText(file:File){
@@ -221,6 +221,7 @@ function OriginalReader({source,close,mark,material,confirm}:{source:TripOrigina
   const [image,preview]=useState<{url:string;blob:Blob}>();
   const [pdf,show]=useState<Uint8Array>();
   const [page,changePage]=useState<PreviewPage>();
+  const [reviewPage,setReviewPage]=useState<number>();
   const [mode,set]=useState<'read'|'search'|'review'|'archive'>(mark?'search':'read');
   const [issue,warn]=useState(''),[saving,wait]=useState(false);
   const [text,edit]=useState(''),[picture,select]=useState<string>();
@@ -239,9 +240,9 @@ function OriginalReader({source,close,mark,material,confirm}:{source:TripOrigina
     if(file)void read().then(v=>{
       if(!active)return;
       if(v.kind==='image'){
-        const blob=new Blob([new Uint8Array(v.bytes)],{type:v.mime});
+        const blob=blobFromBytes(v.bytes, v.mime);
         local=URL.createObjectURL(blob);preview({url:local,blob});
-      }else if(v.kind==='pdf')show(new Uint8Array(v.bytes));
+      }else if(v.kind==='pdf')show(v.bytes);
       else if(v.kind==='text')setExcerpt(v.text);
       else warn('这份文件暂时无法预览，可下载原件。');
     }).catch(e=>{if(active)warn(message(e))});
@@ -270,6 +271,7 @@ function OriginalReader({source,close,mark,material,confirm}:{source:TripOrigina
       if(page&&!page.text.trim())data=page.canvas.toDataURL('image/jpeg',.88);
       if(!alive.current)return;
       select(data);
+      setReviewPage(page?.page);
       edit([body,url&&url!==body.trim()?url:'',page?.text].filter(Boolean).join('\n').slice(0,4800));
       set('review');
     }catch(e){warn(message(e))}finally{wait(false)}
@@ -305,7 +307,7 @@ function OriginalReader({source,close,mark,material,confirm}:{source:TripOrigina
         {material&&<small>引用自本项目的「资料收藏」</small>}
         {file&&!image&&!pdf&&excerpt===undefined&&!issue&&<LoadingState>正在读取原件</LoadingState>}
         {image&&<img src={image.url} alt={source.title}/>}
-        {pdf&&file&&<Suspense fallback={<LoadingState>正在读取 PDF</LoadingState>}><PdfPreview bytes={pdf} name={file.name} onPage={changePage}/></Suspense>}
+        {pdf&&file&&<PdfPreview bytes={pdf} name={file.name} onPage={changePage}/>}
         {file&&<button type="button" className="qds-text" onClick={()=>void download().catch(e=>warn(message(e)))}>
           <Icon name="attachment" size={14}/>下载原件 · {fileSize(file.size)}</button>}
         {source.fileId&&!file&&<p role="alert">未找到这份原件，仍可查看已关联的地点。</p>}
@@ -325,7 +327,7 @@ function OriginalReader({source,close,mark,material,confirm}:{source:TripOrigina
       {mode==='review'&&<>
         {picture&&<img src={picture} alt="交给 Agent 的图片"/>}
         <textarea aria-label="交给 Agent 的选段" rows={7} maxLength={4800} value={text} onChange={e=>edit(e.target.value)} placeholder="可补充地点线索"/>
-        <small>{page?'第 '+page.page+' 页 · ':''}仅发送上方{picture?'图片和':''}选段，可编辑至 4,800 字。{picture?'读图需要连接 Codex。':''}</small>
+        <small>{reviewPage?'第 '+reviewPage+' 页 · ':''}仅发送上方{picture?'图片和':''}选段，可编辑至 4,800 字。{picture?'读图需要连接 Codex。':''}</small>
       </>}
       {mode==='archive'&&<p>{ref?'只解除这篇笔记的引用，项目原件和已排的行程保留。':'原件会移到「已收起」。已加入行程、想去和对话的地点保留。'}</p>}
       {issue&&<p role="alert">{issue}</p>}

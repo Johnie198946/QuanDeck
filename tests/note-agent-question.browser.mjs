@@ -1,35 +1,33 @@
 import assert from 'node:assert/strict';
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser = await chromium.launch({headless:true,channel:'chrome'});
-const page = await browser.newPage({viewport:{width:1280,height:900}});
-const url = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
-const errors = [];
-page.on('pageerror', e => errors.push(e.message));
-const notes = page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你记',exact:true});
-const home = page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'首页',exact:true});
-const editor = page.getByRole('textbox',{name:'笔记正文'});
-const key = 'quandeck.personal-knowledge.v1';
-async function ask(quote, question) {
-  await editor.evaluate((el,text) => {
-    el.focus();
-    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    for(let node=walker.nextNode(); node; node=walker.nextNode()){
-      const index=node.data.indexOf(text);
-      if(index<0) continue;
-      const range=document.createRange();
-      range.setStart(node,index);range.setEnd(node,index+text.length);
-      const selection=getSelection();selection.removeAllRanges();selection.addRange(range);return;
-    }
-    throw Error('Missing synthetic excerpt');
-  },quote);
-  await page.getByRole('button',{name:'就这段提问'}).click();
-  await page.getByRole('textbox',{name:'补充问题'}).fill(question);
-  const send=page.getByRole('region',{name:'就这段提问'}).getByRole('button',{name:'发送问题'});
-  await send.evaluate(el=>el.addEventListener('click',()=>{window.measurements.click=performance.now();},{once:true,capture:true}));
-  await send.click();
-  await page.locator('.qd-note-question-status').filter({hasText:'等待回答'}).waitFor();
-}
-try {
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+await withIsolatedPage({viewport:{width:1280,height:900}},async page=>{
+  const url = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const notes = page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你记',exact:true});
+  const home = page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'首页',exact:true});
+  const editor = page.getByRole('textbox',{name:'笔记正文'});
+  const key = 'quandeck.personal-knowledge.v1';
+  async function ask(quote, question) {
+    await editor.evaluate((el,text) => {
+      el.focus();
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for(let node=walker.nextNode(); node; node=walker.nextNode()){
+        const index=node.data.indexOf(text);
+        if(index<0) continue;
+        const range=document.createRange();
+        range.setStart(node,index);range.setEnd(node,index+text.length);
+        const selection=getSelection();selection.removeAllRanges();selection.addRange(range);return;
+      }
+      throw Error('Missing synthetic excerpt');
+    },quote);
+    await page.getByRole('button',{name:'就这段提问'}).click();
+    await page.getByRole('textbox',{name:'补充问题'}).fill(question);
+    const send=page.getByRole('region',{name:'就这段提问'}).getByRole('button',{name:'发送问题'});
+    await send.evaluate(el=>el.addEventListener('click',()=>{window.measurements.click=performance.now();},{once:true,capture:true}));
+    await send.click();
+    await page.locator('.qd-note-question-status').filter({hasText:'等待回答'}).waitFor();
+  }
   await page.goto(url); await notes.waitFor();
   await page.evaluate(key=>{
     const at='2026-11-26T02:00:00Z';
@@ -137,4 +135,4 @@ try {
   assert.ok(Number.isFinite(dispatchMs)&&Number.isFinite(renderMs));
   assert.deepEqual(errors,[]);
   console.log(JSON.stringify({transport:'synthetic controllable provider',dispatchMs,renderMs,editableDuringWait:true,changedQuoteRetained:true,navigationAndRetry:true}));
-} finally {await browser.close();}
+});

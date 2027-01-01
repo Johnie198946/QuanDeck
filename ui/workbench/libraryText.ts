@@ -1,7 +1,7 @@
 /// <reference lib="es2022.intl" />
 import {noteMarkdownSections,noteRouteFigure} from '../../src/data/maps/noteMarkdownSections';
 import { itineraryDisplayText } from '../../src/data/maps/itineraryText';
-import { plainNoteBody } from '../../src/components/knowledge/NoteWriter';
+import { plainNoteBody } from '../../src/data/documentText';
 
 import { readableBlocks } from '../../src/data/noteBlocks';
 

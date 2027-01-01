@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import {analysisNoteId} from '../src/data/projectAnalysisIdentity';
-import {projectDiscussionRecords,projectDispatchRecords} from '../src/data/projectRelayMemory';
+import {indexDiscussionNotes,projectDiscussionRecords,projectDispatchRecords} from '../src/data/projectRelayMemory';
 import {projectSources,projectPlanContext} from '../src/data/projections/projectPlanContext';
 import {applyCollectionChoice,applyProjectOutcome,changedOutcomeProjects,guideChapterKey,guideOwner,guideSourceHash} from '../src/data/projectOutcome';
-import {appliedChoices,optionId,readComparisons,unresolved} from '../src/data/collectionChoices';
+import {hashText} from '../src/data/contentHash';
+import {appliedChoices,collectionReview,materialBasis,optionId,readComparisons,unresolved} from '../src/data/collectionChoices';
 import {outcomeGuideRequest,outcomeGuideSources,readOutcomeGuide} from '../src/data/outcomeGuide';
 import {planningContext} from '../src/data/projectOutlines';
 import {emptyKnowledge} from '../src/data/knowledgeNotes';
@@ -54,6 +55,15 @@ assert.equal(plan.choices.length,1);
 assert.equal(plan.choices[0].night,'2031-03-05');
 assert.deepEqual(plan.choices[0].options,['大阪','京都']);
 assert.doesNotMatch(JSON.stringify(context),/FOREIGN|PRIVATE|ARCHIVED|旧版原文|NEVER_SEND/);
+function checkBatch(current:typeof library) {
+  const index=indexDiscussionNotes(current.notes);
+  for (const snapshot of [s,createEmptySnapshot({id:'another',name:project.name})]) {
+    const records=projectDiscussionRecords(snapshot.project.id,index,snapshot);
+    assert.deepEqual(records,projectDiscussionRecords(snapshot.project.id,current.notes,snapshot));
+    assert.deepEqual(records.projectPlan,projectPlanContext(current,snapshot));
+  }
+}
+checkBatch(library);
 const review=()=>projectSources(library,s);
 const first=review().issues[0];
 assert.ok(first && unresolved(first));
@@ -82,6 +92,15 @@ assert.deepEqual(claims('首晚入住大阪，末晚住京都'),[['2031-03-05','
 assert.deepEqual(stayClaims('12月31日入住大阪，1月2日退房',{first:'2031-12-31',last:'2032-01-05'})
   .map(row=>row.night),['2031-12-31','2032-01-01']);
 const ticket=review().items.find(i=>i.flight)!;
+{
+  // Flight evidence and repeated source IDs still contribute to the exact
+  // material version, even when they are absent from the choice lookup.
+  const item=review().items.find(i=>!i.flight)!;
+  const inputs=[ticket,item,{...item,text:'另一份说明'}];
+  const result=collectionReview(inputs,owner);
+  assert.equal(result.stamps.has(ticket.id),false);
+  assert.equal(result.basis,hashText(JSON.stringify([materialBasis(inputs,owner),result.dates])));
+}
 const later={...ticket,flight:{...ticket.flight,itinerary:JSON.stringify(flight).replaceAll('03-05','03-06')}};
 assert.equal(stayDates([ticket,later],'2031-03-04').first,undefined);
 assert.equal(stayDates([ticket,later]).arrival,undefined);
@@ -139,6 +158,9 @@ assert.doesNotMatch(JSON.stringify(projectPlanContext(droppedFlight,s)),/08:20|X
 const changedSource=structuredClone(library);
 changedSource.notes.find(n=>n.id===source.id)!.records![2].body='首晚先去神户';
 assert.equal(projectPlanContext(changedSource,s)?.outcome,undefined);
+checkBatch(library);
+checkBatch(droppedFlight);
+checkBatch(changedSource);
 const active=review().issues[0];
 applyCollectionChoice(library,s,active,'reopen');
 assert.ok(unresolved(review().issues[0]));

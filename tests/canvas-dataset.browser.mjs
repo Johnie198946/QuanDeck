@@ -3,30 +3,28 @@ import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
 import {zipSync,strToU8} from '../desktop/app/node_modules/fflate/esm/index.mjs';
 
-const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {openIdeaCanvas} from './fixtures/workspace-ready.mjs';
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/canvas/dataset-browser';
 const key = 'quandeck.personal-knowledge.v1';
 await mkdir(output,{recursive:true});
-const browser=await chromium.launch({channel:'chrome'});
-const page=await browser.newPage({viewport:{width:1440,height:960}});
-const errors=[];
-page.on('pageerror',e=>errors.push(e.message));
-page.setDefaultTimeout(8000);
-const button=(name)=>page.getByRole('button',{name,exact:true});
-const field=(name)=>page.getByLabel(name,{exact:true});
-const editor=field('数据集来源');
-const source=(name)=>editor.locator('details').filter({has:page.locator('summary').filter({hasText:name})});
-const entry=(kind)=>field('添加来源类型').selectOption(kind);
-const read=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)).inspirationCanvas.nodes.find(n=>n.dataset)?.dataset.sources,key);
-async function openCanvas(){
-  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你想'}).click();
-  await page.getByRole('heading',{name:'帮你想 · 灵感逻辑'}).waitFor();
-}
-async function save() {
-  await editor.getByRole('button',{name:'添加来源',exact:true}).click();
-  await page.waitForFunction(()=>document.querySelector('select[aria-label="添加来源类型"]')?.value==='');
-}
-try {
+await withIsolatedPage({viewport:{width:1440,height:960}},async page=>{
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.setDefaultTimeout(8000);
+  const button=(name)=>page.getByRole('button',{name,exact:true});
+  const field=(name)=>page.getByLabel(name,{exact:true});
+  const editor=field('数据集来源');
+  const source=(name)=>editor.locator('details').filter({has:page.locator('summary').filter({hasText:name})});
+  const entry=(kind)=>field('添加来源类型').selectOption(kind);
+  const read=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)).inspirationCanvas.nodes.find(n=>n.dataset)?.dataset.sources,key);
+  async function openCanvas(){
+    await openIdeaCanvas(page);
+  }
+  async function save() {
+    await editor.getByRole('button',{name:'添加来源',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('select[aria-label="添加来源类型"]')?.value==='');
+  }
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4944');
   await page.evaluate(k=>{
     const date = new Date().toISOString();
@@ -58,6 +56,7 @@ try {
   await button('画布数据集「数据集」').click();
   assert.deepEqual((await read()).map(s=>s.kind),['structured','text','link','note','file','file']);
   const table=source('TSV · stations.tsv');
+  assert.equal(await editor.locator('table').count(),0,'closed sources do not mount previews');
   await table.locator('summary').click();
   assert.equal(await table.getByRole('cell',{name:'京都'}).innerText(),'京都');
   const memo=source('避开拥挤');
@@ -105,6 +104,8 @@ try {
   await page.screenshot({path:path.join(output,'excel-sheet-preview.png'),animations:'disabled'});
   await button('关闭说明').click();
   assert.match(await surface.innerText(),/关西资料.xlsx/);
+  assert.match(await surface.innerText(),/交通备注/,'a linked note need not have a node of its own');
+  assert.equal(await surface.locator('.qw-node-sources li').count(),4);
   const stored=(await read()).at(-1);
   assert.equal(stored.file.size,bytes.length);
   assert.equal(stored.sheets[1].rows[0].cells[0].ref,'C83');
@@ -114,7 +115,7 @@ try {
     const data=new DataTransfer();data.setData('text/plain',url);
     target.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));
   },map);
-  await surface.getByText('Google 地图',{exact:true}).waitFor();
+  await surface.getByText('Google 地图 · Kansai Airport',{exact:true}).waitFor();
   assert.match(await surface.innerText(),/Kansai Airport/);
   await page.screenshot({path:path.join(output,'maps-source-card.png'),animations:'disabled'});
   assert.equal((await read()).at(-1).url,map);
@@ -124,4 +125,4 @@ try {
   assert.equal((await read()).find(s=>s.sheets).sheets[1].rows[0].cells[0].text,'最后一家住宿');
   assert.deepEqual(errors,[]);
   console.log('PASS: inline dataset creation, TSV/XLSX import, all sheets and sparse cells, direct Maps paste, notes, URL, text edits, attachments, image preview, removal and persistence.');
-} finally {await browser.close();}
+});

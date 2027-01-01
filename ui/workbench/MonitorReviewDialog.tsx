@@ -8,6 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { ReviewDialogFrame } from './ReviewDialogFrame';
 import { Icon } from '../../src/components/ui/Icon';
 import { MonitorReviewDecisions, MonitorReviewHistory } from './MonitorReviewDecisions';
+import { ReviewEvidenceDetails } from '../../src/components/results/ReviewEvidence';
 import { AcceptedResultNextStep } from './AcceptedResultNextStep';
 import { downloadOutputFile } from '../../src/data/outputFiles';
 import { automaticReceiptRepair } from '../../src/data/automaticReceiptRepair';
@@ -231,6 +232,10 @@ export function MonitorReviewDialog({s,target,close,openSource,openRelated,sourc
             <Icon name="message" size={15}/>写批注</button>}
         </div>}
         <div ref={setInfoHost}/>
+        {art && requirements && reviewState && (reviewState.reviewable || reviewState.accepted) &&
+          (!!art.criterionEvidence?.length || !!art.criterionReviewHash || art.version>1) &&
+          <ReviewEvidenceDetails key={art.id} artifact={art} snapshot={s} criteria={requirements.criteria}
+            history={reviewState.accepted} taskPanel sharedDocument/>}
         <MonitorReviewHistory snapshot={s} taskKey={target.scope} artifactId={target.artifact}/>
         {reviewState?.accepted&&reviewState.current&&reviewState.fresh&&<AcceptedResultNextStep s={s} target={target} onOpenTask={openRelated}/>}
         {!fresh&&!prior&&<p role="status">{!art?'尚无可提交验收决定的候选版本。':reviewState?.reason}</p>}
@@ -252,7 +257,7 @@ export function MonitorReviewDialog({s,target,close,openSource,openRelated,sourc
             <div className="qmr-actions"><button type="button" onClick={()=>setEditingMark(undefined)}>取消编辑</button><button disabled={!editingMark.text.trim()}>保存修改</button></div></form>}
         </section>
       </AnnotationTray>}
-      {art&&<MonitorReviewDecisions key={art.id} snapshot={s} artifactId={art.id} acceptanceHost={acceptanceHost} infoHost={infoHost}
+      {reviewState&&<MonitorReviewDecisions key={reviewState.artifact.id} snapshot={s} view={reviewState} acceptanceHost={acceptanceHost} infoHost={infoHost}
         marks={reviewMarkNote(marks,excluded)} onSubmitted={clearSubmittedDraft}/>}
     </div>
   </div>;

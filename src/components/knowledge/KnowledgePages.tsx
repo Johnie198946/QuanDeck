@@ -11,18 +11,18 @@ import {
   buildKnowledgeIndex, knowledgeKindLabels, searchKnowledge,
   type KnowledgeSource,
 } from '../../data/knowledgeIndex';
-import { KNOWLEDGE_FILES } from '../../data/knowledgeNotes';
+import { KNOWLEDGE_FILES, type NoteSelection } from '../../data/knowledgeNotes';
 import { downloadOutputFile } from '../../data/outputFiles';
 import { useSurfaceChange } from '../ui/surfaceMotion';
 import { Icon, type IconName } from '../ui/Icon';
 import type { Snapshot } from '../../data/types';
-import type { NoteSelection } from '../../data/knowledgeNotes';
 import type { OpenNoteReceipt } from './NoteReceiptMarks';
-import type { NoteDestination, NoteDraft } from './NotesPage';
+import type { NoteDestination } from './NotesPage';
+import type { NoteDraft } from './NoteEditor';
+import { NotesWorkspace } from './DeferredNoteViews';
 import { deferredView } from '../layout/PageRenderBoundary';
 import './knowledge.css';
 
-const NotesWorkspace = deferredView('笔记', () => import('./NotesPage').then(m => m.NotesWorkspace));
 const InspirationCanvas = deferredView('画布', () => import('./InspirationCanvas').then(m => m.InspirationCanvas));
 
 const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));

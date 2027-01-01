@@ -1,18 +1,16 @@
 import assert from 'node:assert/strict';
-import {homedir} from 'node:os';
 import {writeFile} from 'node:fs/promises';
 import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withIsolatedContexts} from './fixtures/isolated-chromium.mjs';
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/);
 const key='quandeck.personal-knowledge.v1';
 const shots=process.env.QUANDECK_RESEARCH_SHOTS;
-const browser=await chromium.launch({executablePath:homedir()+'/.codex/browser-tests/chromium'});
 const title='港湾书店的夜间客流';
 const topic='请把港湾书店的夜间客流整理成研究报告';
 const comment='分别比较工作日和周末，注明统计口径。';
-async function run(kind){
- const context=await browser.newContext({viewport:{width:1440,height:940},locale:'zh-CN',reducedMotion:'reduce'});
+async function run(newContext,kind){
+ const context=await newContext({viewport:{width:1440,height:940},locale:'zh-CN',reducedMotion:'reduce'});
  const page=await context.newPage(),errors=[];
  const shot=async name=>{if(shots)await page.screenshot({path:shots+'/'+kind+'-'+name+'.png'})};
  const btn=(name,scope=page)=>scope.getByRole('button',{name,exact:true}).first();
@@ -25,7 +23,7 @@ async function run(kind){
    },key);
    assert.doesNotMatch(html,/<(?:script|iframe|object|embed)\b|模拟临时中断|按批注修改提纲/);
    assert.equal(await reader.locator('body').getAttribute('class'),kind==='travel'?'journal':kind);
-   const offline=await browser.newContext({offline:true,viewport:{width:375,height:810}});
+   const offline=await newContext({offline:true,viewport:{width:375,height:810}});
    try{
      const doc=await offline.newPage();
      const resources=[];
@@ -335,4 +333,6 @@ async function run(kind){
    console.error(errors,await page.locator('body').innerText().then(s=>s.slice(-1100)).catch(()=>''));await shot('error');throw error;
  }finally{await context.close()}
 }
-try{for(const name of ['study','stale','travel','briefing','management'])await run(name)}finally{await browser.close()}
+await withIsolatedContexts(async newContext=>{
+  for(const name of ['study','stale','travel','briefing','management'])await run(newContext,name)
+});

@@ -2,9 +2,9 @@
 // A large mixed manuscript near the existing saved-document size limit.
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {homedir,loadavg} from 'node:os';
+import {loadavg} from 'node:os';
 import {join,resolve,sep} from 'node:path';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withIsolatedContexts} from './fixtures/isolated-chromium.mjs';
 const base=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const build=resolve(process.env.QUANDECK_BUILD||'dist');
 const key='quandeck.personal-knowledge.v1';
@@ -58,8 +58,8 @@ function stat(arr){
  const p=n=>Math.round(sorted[Math.ceil(n*sorted.length)-1]*10)/10;
  return {n:arr.length,median:p(.5),p95:p(.95),max:p(1),over50:arr.filter(v=>v>50).length};
 }
-async function run(browser,trial){
- const context=await browser.newContext({viewport:{width:1440,height:920},locale:'zh-CN',reducedMotion:'reduce',serviceWorkers:'block'});
+async function run(newContext,trial){
+ const context=await newContext({viewport:{width:1440,height:920},locale:'zh-CN',reducedMotion:'reduce',serviceWorkers:'block'});
  try{
    const page=await context.newPage(),errors=[];
    page.setDefaultTimeout(30000);page.on('pageerror',e=>errors.push(e.message));
@@ -224,5 +224,6 @@ async function run(browser,trial){
    }
  }finally{await context.close()}
 }
-const browser=await chromium.launch({executablePath:join(homedir(),'.codex/browser-tests/chromium')});
-try{for(let j=1;j<=Number(process.env.QUANDECK_TRIALS||1);j++)await run(browser,j)}finally{await browser.close()}
+await withIsolatedContexts(async newContext=>{
+  for(let j=1;j<=Number(process.env.QUANDECK_TRIALS||1);j++)await run(newContext,j)
+});

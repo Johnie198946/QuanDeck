@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
-const browser=await chromium.launch({channel:'chrome',headless:true});
-try {
-  const page=await browser.newPage({viewport:{width:1480,height:920}});
+await withIsolatedPage({viewport:{width:1480,height:920}},async page=>{
   await page.goto(origin);
   await page.getByRole('button',{name:'帮你记',exact:true}).waitFor();
   await page.evaluate(()=>{
@@ -42,4 +40,4 @@ try {
   await back();await open('空白手记');
   await tool('配置地点 · 未记录地点');await picker.waitFor();
   console.log('PASS More opens map and guide, editor renders route title, empty/add/edit controls open picker');
-} finally {await browser.close();}
+});

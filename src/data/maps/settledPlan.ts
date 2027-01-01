@@ -3,7 +3,7 @@ import type {TripPlan} from '../tripPlan';
 import {resultPlaces,type StudioResult} from '../travelStudio';
 import {transferEvidence} from './transferEvidence';
 import {suspectWalkSources} from './walkEvidence';
-import {usableOpenPoint} from './publicTrip';
+import {usableOpenPoint} from './pointSources';
 
 const norm=(value?:string)=>value?.normalize('NFKC').replace(/\s+/g,'').toLowerCase()||'';
 

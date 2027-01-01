@@ -2,7 +2,7 @@ import {createRoot} from 'react-dom/client';
 import {readPreferences} from './state/preferences';
 import {installPressMotion} from './components/ui/pressMotion';
 import {LaunchScreen} from './components/ui/LaunchScreen';
-import {startLaunchField} from './components/ui/launchField';
+import {finishEarlyLaunch, startLaunchField} from './components/ui/launchField';
 
 // Keep the selection panel independent of the project, agent and note UI.
 async function start() {
@@ -29,6 +29,7 @@ async function start() {
   return startWorkbench(applyMotion);
 }
 void start().catch(error => {
+  finishEarlyLaunch();
   const root = document.getElementById('root')!;
   const message = error instanceof Error ? error.message : '请重新启动';
   createRoot(root).render(document.documentElement.hasAttribute('data-selection-toolbar')

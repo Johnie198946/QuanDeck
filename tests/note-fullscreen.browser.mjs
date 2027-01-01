@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4394';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/note-reading';
 const title = '沿河走一段，记下城市的声音';
@@ -17,12 +17,11 @@ const paragraphs = [
 const article = [...paragraphs, '[路线图](<https://example.test/map> "预览卡片")',
   '[现场记录.txt](attachment:field-reading)',
   ...Array.from({length: 35}, (_, i) => '沿途记录 ' + (i+1) + '。' + paragraphs[0]), '走到河岸尽头。'].join('\n\n');
-const browser = await chromium.launch({channel:'chrome',headless:true});
 await mkdir(output,{recursive:true});
-try {
+await withBrowser(async newPage=>{
   for (const native of [true,false]) {
     const viewport = native ? {width:1440,height:900} : {width:390,height:844};
-    const page = await browser.newPage({viewport});
+    const page = await newPage({viewport});
     const errors = [];
     page.on('pageerror',e=>errors.push(e.message));
     await page.route('**/*', route=>new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
@@ -44,7 +43,7 @@ try {
       db.close();
     });
     await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你记'}).click();
-  await page.getByRole('button',{name:title,exact:true}).click();
+    await page.getByRole('button',{name:title,exact:true}).click();
     const editor=page.getByRole('textbox',{name:'笔记正文'});
     const open=page.getByRole('button',{name:'全屏阅读',exact:true});
     await editor.waitFor();
@@ -62,6 +61,7 @@ try {
     await reader.getByRole('heading',{name:title}).waitFor();
     const area=reader.locator('.qn-reader-page');
     if (native) await page.waitForFunction(()=>document.fullscreenElement?.classList.contains('qn-reader-page'));
+    await reader.evaluate(el=>Promise.all(el.getAnimations().map(animation=>animation.finished)));
     const bounds=await area.evaluate(el=>({x:el.getBoundingClientRect().left,y:el.getBoundingClientRect().top,w:el.clientWidth,h:el.clientHeight,
       pageW:innerWidth,pageH:innerHeight,font:parseFloat(getComputedStyle(el.querySelector('article')).fontSize)}));
     assert(bounds.x===0 && bounds.y===0 && bounds.w>=bounds.pageW-20 && bounds.h>=bounds.pageH-2);
@@ -72,9 +72,29 @@ try {
     const file = reader.getByRole('group',{name:'附件预览 · 现场记录.txt'});
     await file.scrollIntoViewIfNeeded();
     await file.getByText('Field note').waitFor();
+    const attachment = await file.elementHandle();
     await file.getByRole('button',{name:'展开预览 现场记录.txt'}).click();
     const preview=page.getByRole('dialog',{name:'附件'});
     await preview.getByText('Field note').waitFor();
+    // A saved answer updates the reader while the user is viewing a file.
+    // Refresh the answer without detaching or rereading the open attachment.
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0].body.includes('这句刚刚补上'));
+    await page.evaluate(()=>{
+      const key='quandeck.personal-knowledge.v1';
+      const library=JSON.parse(localStorage.getItem(key));
+      const note=library.notes[0],quote='第一站 · 石桥';
+      const at=new Date(Date.parse(note.updatedAt)+1000).toISOString();
+      note.expansions.push({id:'new-reply',at,question:'第一站停留多久？',answer:'约三分钟。',
+        selection:{quote,offset:note.body.indexOf(quote)},sourceIds:[note.id]});
+      note.updatedAt=at;
+      note.revision++;
+      localStorage.setItem(key,JSON.stringify(library));
+      dispatchEvent(new Event('quandeck:personal-knowledge'));
+    });
+    await page.locator('.qn-reader-copy [data-answer-card-id="new-reply"]').waitFor({state:'attached'});
+    assert.ok(await preview.isVisible());
+    assert.ok(await attachment.evaluate(el=>el.isConnected));
+    await attachment.dispose();
     await preview.getByRole('button',{name:/关闭/}).first().click();
     await preview.waitFor({state:'hidden'});
     await reader.waitFor();
@@ -102,4 +122,4 @@ try {
     await page.close();
   }
   console.log('Passed native fullscreen, modal fallback, large scrolling text, Markdown and links, unsaved draft, editor focus and scroll restoration, keyboard entry and exit.');
-} finally { await browser.close(); }
+});

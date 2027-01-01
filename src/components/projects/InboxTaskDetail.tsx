@@ -19,7 +19,7 @@ import { pendingSessionStatus } from '../../data/derive';
 import type { RuntimeCommands } from '../../data/runtimeContracts';
 import { canRetryDispatch } from '../../data/dispatchRecovery';
 import { WORK_LABEL } from '../../data/orchestration';
-import { currentChangeRequestFor, deliveryReview } from '../../data/deliveryReview';
+import { currentChangeRequestFor } from '../../data/deliveryReview';
 import { updateProductReminder } from '../../data/productAttention';
 import { useWorkdeck } from '../../state/WorkdeckContext';
 import { buildProjectBranches } from '../../data/projections/projectBranches';
@@ -28,7 +28,7 @@ import { NoteDelivery } from '../knowledge/NoteReceiptDetails';
 import { NoteExcerpt } from '../knowledge/NoteExcerpt';
 import { Icon } from '../ui/Icon';
 import { NoteDispatchTrail, type OpenNoteSource } from './NoteDispatchTrail';
-import { findInboxVersion, formatInboxTime, inboxHeading, inboxPausedExecution, inboxResultVersions, inboxRowStatus, inboxTaskTitle, type InboxRow } from '../../data/projections/agentInboxData';
+import { findInboxVersion, initialInboxVersion, formatInboxTime, inboxHeading, inboxPausedExecution, inboxResultVersions, inboxRowStatus, inboxTaskTitle, type InboxRow } from '../../data/projections/agentInboxData';
 
 interface DetailProps {
   row: InboxRow;
@@ -37,7 +37,7 @@ interface DetailProps {
   inlinePermissions?: boolean;
   startInHeader?: boolean;
   replyActionsInHeader?: boolean;
-  onArtifact?: (id?:string)=>void;
+  onArtifact?: (id?:string|null)=>void;
   onReadResult?: (record:{id:string;at:string})=>void;
   actionFooter?: HTMLElement | null;
   renderHeading?: (title: string, versionLabel?: string) => ReactNode;
@@ -53,11 +53,17 @@ export function InboxTaskDetail({row,itemId,resultId,onShowTask,onOpenNote,onAtt
   const {available,defaultId}=useTaskAgents(row.snapshot);
   const [choice,selectAgent]=useState(()=>fixedTaskAgent(row.task)??AUTO_AGENT);
   const recipient=choice===AUTO_AGENT?defaultId:choice;
-  const [version,setVersion] = useState(resultId);
   const versions=useMemo(()=>inboxResultVersions(row,itemId,resultId),[row,itemId,resultId]);
-  const current = version ? findInboxVersion(versions, version) :
-    versions.find(entry=>entry.artifactId && deliveryReview(row.snapshot,entry.artifactId)?.canAccept) ?? versions[0];
-  useLayoutEffect(()=>{onArtifact?.(current?.artifactId);},[current?.artifactId,onArtifact]);
+  // The parent remounts on scope changes. Follow a running session until
+  // it delivers a real version, then keep the artifact being read in view.
+  const [version,setVersion] = useState(resultId);
+  const current = version ? findInboxVersion(versions,version) : initialInboxVersion(row.snapshot,versions);
+  const displayedId=current?.record.id;
+  const artifactId=version && !current ? null : current?.artifactId ?? (current?.record.origin==='human' ? null : undefined);
+  useLayoutEffect(()=>{
+    if(!version && artifactId && displayedId)setVersion(displayedId);
+    onArtifact?.(artifactId);
+  },[artifactId,displayedId,version,onArtifact]);
   const { session, attention } = row;
   const closure = row.task.manualClosure;
   const [confirmingEnd,setConfirmingEnd] = useState(false);
@@ -91,15 +97,16 @@ export function InboxTaskDetail({row,itemId,resultId,onShowTask,onOpenNote,onAtt
     row.task.inputs?.some(input => input.noteSource) ?
       buildProjectBranches(row.snapshot).find(branch => branch.taskId === row.task.id && branch.itemId === itemId) :
       undefined, [current,closure,gate,blocked,question,row.snapshot,row.task,itemId]);
-  const versionLabels=useMemo(()=>{
+  const {versionLabels,latestByKey}=useMemo(()=>{
     const reviews=new Map(ledger?.reviews.map(review=>[review.submissionId,review.verdict]));
     const verdicts=new Map(ledger?.submissions.map(submission=>[submission.artifactId,reviews.get(submission.id)]));
-    const currentIds=new Set(ledger?.submissions.filter(submission=>ledger.tasks[submission.key]?.latestSubmissionId===submission.id).map(submission=>submission.artifactId));
-    return new Map(ledger?.artifacts.map(artifact=>{
+    const latestByKey=new Map(ledger?.submissions.filter(submission=>ledger.tasks[submission.key]?.latestSubmissionId===submission.id)
+      .map(submission=>[submission.key,submission.artifactId]));
+    const versionLabels=new Map(ledger?.artifacts.map(artifact=>{
       const verdict=verdicts.get(artifact.id);
       const state=ledger?.tasks[artifact.key];
       let status='历史版本';
-      if (currentIds.has(artifact.id)) status = state?.status === 'in_review' ? '待验收' : '已提交';
+      if (latestByKey.get(artifact.key)===artifact.id) status = state?.status === 'in_review' ? '待验收' : '已提交';
       if (verdict==='needs_changes') status='已退回';
       if (verdict==='accepted') {
         status=state?.acceptedArtifactId===artifact.id ? '已验收' : '曾验收';
@@ -107,7 +114,15 @@ export function InboxTaskDetail({row,itemId,resultId,onShowTask,onOpenNote,onAtt
       }
       return [artifact.id, 'v'+artifact.version+' · '+status];
     }));
+    return {versionLabels,latestByKey};
   },[ledger]);
+  const latestId=currentArtifact && latestByKey.get(currentArtifact.key);
+  const latest=latestId && latestId!==current?.artifactId && versionLabels.has(latestId)
+    ? versions.find(entry=>entry.artifactId===latestId && entry.slotId===current?.slotId) : undefined;
+  function showVersion(id:string){
+    const selected=versions.find(entry=>entry.record.id===id);
+    if(selected){setVersion(selected.record.id);onReadResult?.(selected.record);}
+  }
   const [busy,setBusy] = useState(false), [feedback,setFeedback] = useState('');
   const pending = useRef(false);
   async function resume() {
@@ -258,12 +273,15 @@ export function InboxTaskDetail({row,itemId,resultId,onShowTask,onOpenNote,onAtt
     {reviewOutside && attention && <div className="qi-detail-actions"><button className="qi-link" type="button" onClick={()=>onAttention(attention.id)}>{attention.action}<Icon name="arrow-right" size={13}/></button></div>}
     {feedback && <p role="status">{feedback}</p>}
     {current && <>
-      <div className="qi-result-head">{!renderHeading && <h2>成果{displayVersion && <small>{displayVersion}</small>}</h2>}{versions.length>1 && <label>成果记录 <select aria-label="选择成果记录" value={current.record.id} onChange={event=>{
-        const selected=versions.find(entry=>entry.record.id===event.target.value);
-        if(selected){setVersion(selected.record.id);onReadResult?.(selected.record);}
-      }}>
+      <div className="qi-result-head">
+        {!renderHeading && <h2>成果{displayVersion && <small>{displayVersion}</small>}</h2>}
+        {latest?.artifactId && <button type="button" className="qi-link" onClick={()=>showVersion(latest.record.id)}>
+          查看 {versionLabels.get(latest.artifactId)}
+        </button>}
+        {versions.length>1 && <label>成果记录 <select aria-label="选择成果记录" value={current.record.id} onChange={event=>showVersion(event.target.value)}>
         {versions.map(entry => <option key={entry.record.id} value={entry.record.id}>{[entry.artifactId && versionLabels.get(entry.artifactId), formatInboxTime(entry.record.at), inboxHeading(entry.record.title)].filter(Boolean).join(' · ')}</option>)}
-      </select></label>}</div>
+        </select></label>}
+      </div>
       {!renderHeading && resultTitle && resultTitle !== inboxTaskTitle(row) && <h3>{resultTitle}</h3>}
       <NoteDelivery key={current.record.id} compact reviewActionHost={reviewActionHost} headingTitle={resultTitle || inboxTaskTitle(row)} compactAction={row.handledBlocker ? recovery : undefined} project={row.snapshot} taskId={row.task.id} entry={current} onDraftChange={rememberReply} showReply={!closure && !blocked && !question && !permission && !resend && (!reviewOutside || retryOpinion)}/>
     </>}

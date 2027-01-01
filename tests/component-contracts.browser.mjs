@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
 
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
-try {
-  const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+await withIsolatedPage({ viewport: { width: 1400, height: 900 } },async page=>{
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173');
@@ -67,6 +65,4 @@ try {
   await project.waitFor({ state: 'hidden' });
   assert.deepEqual(errors, []);
   console.log('PASS distinct project and note entries, independent card actions, dialog dismissal, destructive-action focus and focus restoration.');
-} finally {
-  await browser.close();
-}
+});

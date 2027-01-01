@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { LoadingState } from '../ui/LoadingState';
-import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy, type RenderTask } from 'pdfjs-dist';
+import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy, type PDFPageProxy, type RenderTask } from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -26,43 +26,84 @@ export async function pdfExcerpt(bytes:Uint8Array){
   }finally{await task.destroy()}
 }
 
-export type PreviewPage={page:number;text:string;canvas:HTMLCanvasElement};
-export default function PdfPreview({ bytes, name, onPage }: { bytes: Uint8Array; name: string; onPage?:(page?:PreviewPage)=>void }) {
-  const [document, setDocument] = useState<PDFDocumentProxy | null>(null), [page, setPage] = useState(1), [error, setError] = useState(''), [rendering, setRendering] = useState(true), [pageText, setPageText] = useState('');
-  const canvas = useRef<HTMLCanvasElement>(null);
+export type PreviewPage = {page: number; text: string; canvas: HTMLCanvasElement};
+type PageProps = {name: string; onPage?: (page?: PreviewPage) => void};
+type Opened = {bytes: Uint8Array} & ({pdf: PDFDocumentProxy} | {error: string});
+
+export default function PdfPreview({bytes, name, onPage}: PageProps & {bytes: Uint8Array}) {
+  const [loaded, setLoaded] = useState<Opened>();
+  const [page, setPage] = useState(1);
   useEffect(() => {
-    let active = true; setError(''); setPage(1); setDocument(null); setRendering(true); setPageText('');
+    let active = true;
+    setPage(1);
+    setLoaded(undefined);
     const task = openPdf(bytes);
-    task.promise.then(value => { if (active) setDocument(value); }).catch(reason => { if (active) setError(reason?.name === 'PasswordException' ? '此 PDF 已加密，请在本地 PDF 阅读器中打开。' : 'PDF 暂时无法读取，请查看原文件。'); });
+    task.promise.then(pdf => {
+      if (active) setLoaded({bytes, pdf});
+    }, reason => {
+      if (active) setLoaded({bytes, error: reason?.name === 'PasswordException'
+        ? '此 PDF 已加密，请在本地 PDF 阅读器中打开。' : 'PDF 暂时无法读取，请查看原文件。'});
+    });
     return () => { active = false; void task.destroy(); };
   }, [bytes]);
+
+  // Drop the preceding document during the render that changes the source.
+  const current = loaded?.bytes === bytes ? loaded : undefined;
+  return <div className="qd-attachment-pdf">{!current ? <LoadingState size="inline">正在读取 PDF</LoadingState>
+    : 'error' in current ? <p role="alert">{current.error}</p> : <>
+      <div className="qd-attachment-pdf-controls">
+        <button type="button" disabled={page <= 1} onClick={() => setPage(value => value - 1)}>上一页</button>
+        <span role="status">{page} / {current.pdf.numPages} 页</span>
+        <button type="button" disabled={page >= current.pdf.numPages} onClick={() => setPage(value => value + 1)}>下一页</button>
+      </div>
+      <PdfSheet key={page} pdf={current.pdf} page={page} name={name} onPage={onPage}/>
+    </>}</div>;
+}
+
+function PdfSheet({pdf, page, name, onPage}: PageProps & {pdf: PDFDocumentProxy; page: number}) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [rendered, setRendered] = useState(false);
+  const [text, setText] = useState<string>();
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (!document) return;
-    let active = true, render: RenderTask | undefined; setRendering(true); setPageText('');
-    document.getPage(page).then(value => {
-      if (!active || !canvas.current) return;
-      void value.getTextContent().then(content => { if (active) setPageText(content.items.map(item => 'str' in item ? item.str : '').join(' ')); }).catch(() => {});
-      const original = value.getViewport({ scale: 1 });
-      const viewport = value.getViewport({ scale: Math.min(1.5, 1200 / original.width, 1800 / original.height) });
-      canvas.current.width = viewport.width; canvas.current.height = viewport.height;
-      render = value.render({ canvas: canvas.current, viewport, annotationMode: 0 });
+    const target = canvas.current;
+    if (!target) return;
+    let active = true, render: RenderTask | undefined, sheet: PDFPageProxy | undefined;
+    pdf.getPage(page).then(value => {
+      if (!active) return;
+      sheet = value;
+      void value.getTextContent().then(content => {
+        if (active) setText(content.items.map(item => 'str' in item ? item.str : '').join(' '));
+      }, () => { if (active) setText(''); });
+      const original = value.getViewport({scale: 1});
+      const viewport = value.getViewport({scale: Math.min(1.5, 1200 / original.width, 1800 / original.height)});
+      target.width = viewport.width;
+      target.height = viewport.height;
+      render = value.render({canvas: target, viewport, annotationMode: 0});
       return render.promise;
-    }).then(() => { if (active) setRendering(false); }).catch(reason => { if (active && reason?.name !== 'RenderingCancelledException') { setError('此页无法预览，请查看原文件。'); setRendering(false); } });
-    return () => { active = false; render?.cancel(); };
-  }, [document, page]);
-  useEffect(()=>{
-    if(!onPage)return;
-    onPage(!error&&!rendering&&canvas.current?{page,text:pageText,canvas:canvas.current}:undefined);
-  },[onPage,pageText,rendering,error,page]);
-  return <div className="qd-attachment-pdf">{error ? <p role="alert">{error}</p> : <>
-    {document && <div className="qd-attachment-pdf-controls">
-      <button type="button" disabled={page <= 1} onClick={() => setPage(value => value - 1)}>上一页</button>
-      <span role="status">{page} / {document.numPages} 页</span>
-      <button type="button" disabled={page >= document.numPages} onClick={() => setPage(value => value + 1)}>下一页</button>
-    </div>}
-    {(rendering || !document) && <LoadingState size="inline">正在读取 PDF</LoadingState>}
-    <canvas ref={canvas} aria-label={`${name}，第 ${page} 页`} aria-busy={rendering} role="img"
-      style={rendering ? { display: 'none' } : undefined}/>
-    {pageText && <details className="qd-attachment-pdf-text"><summary>读取页面文字</summary><p>{pageText}</p></details>}
-  </>}</div>;
+    }).then(() => { if (active) setRendered(true); })
+      .catch(() => { if (active) setFailed(true); });
+    return () => {
+      active = false;
+      render?.cancel();
+      sheet?.cleanup();
+      target.width = target.height = 0;
+    };
+  }, [pdf, page]);
+
+  // The canvas can be shown before text extraction finishes. Only publish
+  // a matching pair, and invalidate it before the next page is interactive.
+  useLayoutEffect(() => {
+    if (!onPage || !rendered || text === undefined || !canvas.current) return;
+    onPage({page, text, canvas: canvas.current});
+    return () => onPage(undefined);
+  }, [onPage, page, rendered, text]);
+
+  if (failed) return <p role="alert">此页无法预览，请查看原文件。</p>;
+  return <>
+    {!rendered && <LoadingState size="inline">正在读取 PDF</LoadingState>}
+    <canvas ref={canvas} aria-label={name + '，第 ' + page + ' 页'} aria-busy={!rendered} role="img"
+      style={!rendered ? {display: 'none'} : undefined}/>
+    {rendered && text && <details className="qd-attachment-pdf-text"><summary>读取页面文字</summary><p>{text}</p></details>}
+  </>;
 }

@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser=await chromium.launch(process.platform==='darwin'?{executablePath:(await import('node:os')).homedir()+'/.codex/browser-tests/chromium'}:{});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const out=process.env.QUANDECK_UI_OUTPUT || '/tmp/qd-review-collection';
 await mkdir(out,{recursive:true});
-try{
-  const page=await browser.newPage({viewport:{width:1380,height:900},timezoneId:'Asia/Shanghai'});
+await withIsolatedPage({viewport:{width:1380,height:900},timezoneId:'Asia/Shanghai'},async page=>{
   page.setDefaultTimeout(9000);
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
@@ -338,5 +336,4 @@ try{
   assert.equal(await chooser.count(),0);
   assert.deepEqual(errors,[]);
   console.log('PASS · attachment gallery, inline list paragraphs, criteria edit, live project progress, shared delete dialog, calendar, collection and review regression.');
-
-}finally{try{await Promise.all(browser.contexts().map(context=>context.close()))}finally{await browser.close()}}
+});

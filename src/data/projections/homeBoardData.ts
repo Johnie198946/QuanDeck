@@ -5,7 +5,7 @@ import {closureLabel} from '../taskClosure';
 import {taskScope} from './projectProgress';
 import {publishedMaterials} from './publishedMaterial';
 import { taskDisplayTitle } from '../taskDisplayTitle';
-import { deliveryPresentation, deliverySlotEntry } from '../deliveryPresentation';
+import { createDeliveryReader } from '../deliveryPresentation';
 import { taskDependencyReady, taskKey } from '../collaboration';
 import type { KnowledgeNote } from '../knowledgeNotes';
 import { compareProductAttention, type ProductAttention } from '../productAttention';
@@ -124,7 +124,8 @@ function executionLane(snapshot: Snapshot, node: ProjectRegisterNode, view?:Retu
 const noteKey = (noteId: string, todoId: string) => JSON.stringify([noteId, todoId]);
 export function boardResults(snapshot: Snapshot) {
   snapshot = visibleWork(snapshot);
-  const deliveries = deliveryPresentation(snapshot, {}, true);
+  const reader = createDeliveryReader(snapshot);
+  const deliveries = reader.view({}, true);
   const grouped = new Map<string, BoardResult[]>();
   const slotted = new Set<string>();
   const ledger = snapshot.collaboration;
@@ -143,7 +144,7 @@ export function boardResults(snapshot: Snapshot) {
     grouped.set(taskId, entries);
   };
   for (const slot of deliveries.contributions) {
-    const entry = deliverySlotEntry(snapshot, slot);
+    const entry = reader.slot(slot);
     if (!entry) continue;
     add(slot.taskId, slot.id, entry, slot.artifact?.id);
     if (entry.record.outputId) slotted.add(entry.record.outputId);

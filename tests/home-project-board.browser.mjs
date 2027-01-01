@@ -114,7 +114,15 @@ await withIsolatedPage({viewport:{width:1440,height:960},timezoneId:'Asia/Shangh
   await dialog.getByRole('button',{name:'关闭任务面板'}).click();
   assert.equal(await board.getByLabel('搜索看板').inputValue(),'黄昏展厅','return preserves the board filter and original detail');
   await board.getByLabel('看板负责人').selectOption('');
-  await board.getByLabel('搜索看板').fill('定位图');
+  const search=board.getByLabel('搜索看板');
+  const update=tile('确认河边的集合点').locator('.qh-record-context').filter({hasText:'当地向导已回复，等定位图'});
+  await search.fill('定位图');
+  await update.waitFor();
+  await search.fill('   ');
+  await tile('确认河边的集合点').waitFor();
+  assert.equal(await update.count(),0,'clearing search removes the progress excerpt');
+  await search.fill('向导 定位图');
+  await update.waitFor();
   await tile('确认河边的集合点').click();
   await evidence();
   await dialog.locator('.qhb-log').getByText('当地向导已回复，等定位图',{exact:true}).waitFor();

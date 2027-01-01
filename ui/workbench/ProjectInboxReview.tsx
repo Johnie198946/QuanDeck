@@ -14,7 +14,7 @@ import {Icon} from '../../src/components/ui/Icon';
 import {useTaskBoardData} from '../../src/components/homepage/HomeProjects';
 import {HomeTaskDialog} from '../../src/components/homepage/HomeTaskDialog';
 import {ArchivedProjectsDialog,DeleteProjectButton} from '../../src/components/projects/ProjectLifecycle';
-import {useKnowledgeLibrary} from '../../src/components/knowledge/useKnowledgeLibrary';
+import { ProjectSpace, type LibraryProps } from './DeferredProjects';
 import type {OpenCollectionNote} from './ProjectSpaceCollection';
 import {useSurfaceChange} from '../../src/components/ui/surfaceMotion';
 import {ProjectWorkPanel} from './ProjectWorkPanel';
@@ -31,12 +31,6 @@ import './subprojects.css';
 import './project-inbox-review.css';
 import './project-desk.css';
 import './project-portfolio.css';
-
-export function ProjectBackButton({onClick,label='返回项目列表'}:{onClick:()=>void;label?:string}){
-  return <button className="qr-project-back" type="button" title={label} aria-label={label} onClick={onClick}>
-    <Icon name="chevron-left" size={18}/>
-  </button>;
-}
 
 type Props={
   projects:Snapshot[];reminders:ProductAttention[];now:number;inboxRequest?:object;
@@ -88,7 +82,7 @@ function ProjectRow({row,next,match,onOpen,onStep,add,edit,children}:{
   const progress=total?Math.round(done*100/total):0;
   return <li className="qdesk-row" data-row={project.id}>
     <div className="qdesk-line">
-      <button type="button" className="qdesk-name" aria-label={'打开项目：'+project.name}
+      <button {...ProjectSpace.prepare} type="button" className="qdesk-name" aria-label={'打开项目：'+project.name}
         data-project-id={project.id} onClick={()=>onOpen(project.id)} aria-description={summary||undefined} title={[project.name,summary].filter(Boolean).join(' · ')}>
         <ProjectFolder id={project.id} color={project.color} cover={cover} complete={facts.finished}/>
         <span><strong>{project.name}</strong>{pinned&&<Icon name="pin" size={14}/>}</span>
@@ -197,8 +191,8 @@ function ManagementTabs({active,choose}:{active:IndexView;choose:(view:IndexView
   </nav>;
 }
 
-export function ProjectInboxIndex({projects,reminders,now,inboxRequest,onOpen,onCreate,onTask,onSchedule,onNote,onEdit,onAttention}:Props){
-  const {library,ready,error}=useKnowledgeLibrary();
+export function ProjectInboxIndex({knowledge,projects,reminders,now,inboxRequest,onOpen,onCreate,onTask,onSchedule,onNote,onEdit,onAttention}:Props & LibraryProps){
+  const {library,ready,error}=knowledge;
   const {preferences,update}=usePreferences();
   const pins=preferences.pinnedOutcomes;
   const {cards}=useTaskBoardData(projects,library.notes);

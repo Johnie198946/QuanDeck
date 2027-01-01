@@ -107,9 +107,10 @@ await withIsolatedPage({viewport:{width:1440,height:900},timezoneId:'Asia/Shangh
   }
 
   async function centered() {
-    await dialog.waitFor();
+    // Call after the requested content has replaced the loading dialog.
     await dialog.evaluate(el=>Promise.allSettled(el.getAnimations().map(a=>a.finished)));
     const b=await dialog.boundingBox(), v=page.viewportSize();
+    assert(b,'the open dialog has a visible layout box');
     if(await dialog.evaluate(el=>el.classList.contains('qps-task-drawer'))){
       assert(Math.abs(b.x+b.width-v.width)<2 && b.width<=v.width+1 && b.height<=v.height+1,'task drawer stays on screen');
       return;
@@ -136,9 +137,9 @@ await withIsolatedPage({viewport:{width:1440,height:900},timezoneId:'Asia/Shangh
 
     await appointment.focus();
     await appointment.press('Enter');
-    await centered();
     await dialog.getByRole('heading',{name:longTitle,exact:true}).waitFor();
     await dialog.getByRole('button',{name:'写进展',exact:true}).waitFor();
+    await centered();
     if (output) await page.screenshot({path:path.join(output,'agenda-modal-'+width+'.png')});
     await page.keyboard.press('Escape');
     await dialog.waitFor({state:'hidden'});
@@ -147,8 +148,8 @@ await withIsolatedPage({viewport:{width:1440,height:900},timezoneId:'Asia/Shangh
     // Click the far edge of the record to exercise its whole hit area.
     const box=await task.boundingBox();
     await task.click({position:{x:box.width-5,y:box.height/2}});
-    await centered();
     await dialog.getByText(taskTitle,{exact:true}).first().waitFor();
+    await centered();
     if (output) await page.screenshot({path:path.join(output,'task-modal-'+width+'.png')});
     await page.keyboard.press('Escape');
     await dialog.waitFor({state:'hidden'});
@@ -183,8 +184,8 @@ await withIsolatedPage({viewport:{width:1440,height:900},timezoneId:'Asia/Shangh
   await checkRows(pending);
   const personal = pending.getByRole('button',{name:'查看任务 讨论雪天备选路线',exact:true});
   await personal.click();
-  await centered();
   await dialog.getByRole('button',{name:'完成待办',exact:true}).waitFor();
+  await centered();
   await page.mouse.click(3,3);
   await dialog.waitFor({state:'hidden'});
   await personal.and(page.locator(':focus')).waitFor();

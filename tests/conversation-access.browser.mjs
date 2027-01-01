@@ -77,6 +77,9 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN'},async p
     await scope.getByRole('button',{name:'收起对话',exact:true}).click();
     await rail.click();await focused(chat);
     assert.equal(await chat.inputValue(),'保留在这个项目');
+    const retained = await page.evaluate(async () =>
+      (await import('/tests/conversation-access.fixture.tsx')).checkRegistration());
+    assert.equal(retained,true,'reconnecting an entry between frames must preserve the focus request');
     assert.deepEqual(errors,[]);
     console.log('PASS shell entry, home drafts, 4 non-chat pages, collapsed sidebar, annotations, project continuity, no implicit submit');
   }catch(e){console.error((await page.locator('body').innerText()).slice(0,460));throw e}

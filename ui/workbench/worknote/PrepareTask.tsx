@@ -2,14 +2,14 @@ import {DispatchHeading} from '../../../src/components/projects/DispatchComposer
 import {arrangementAppointment} from '../../../src/data/projections/noteDispatchScope';
 import {noteDispatchFileChoices} from '../../../src/data/noteDispatchPictures';
 import {workQuoteSelection} from '../../../src/data/workPaper';
-import type {WorkBlock,WorkQuote} from '../../../src/data/workNote';
 import {taskAppointment,selectedTaskText} from '../../../src/data/noteTaskSource';
 import {useImperativeHandle,useLayoutEffect,useMemo,useRef,useState,type Ref,type RefObject} from 'react';
 import {createPortal} from 'react-dom';
 import {effectsReduced} from '../../../src/components/ui/useReducedEffects';
 import {ModalDialog} from '../../../src/components/ui/ModalDialog';
 import {ExistingTasks} from '../../../src/components/projects/TaskEntry';
-import {NoteTaskDialog,type NoteTaskSource} from '../../../src/components/knowledge/NoteTaskDialog';
+import type { NoteTaskSource } from '../../../src/components/knowledge/NoteTaskDialog';
+import { NoteTaskDialog } from '../../../src/components/knowledge/DeferredNoteViews';
 import type {PreparedDispatch} from '../../../src/components/knowledge/PreparedDispatch';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {readKnowledge} from '../../../src/data/knowledgeStore';
@@ -17,7 +17,7 @@ import {materialNames,materialKinds,emptyPreparation,checkQuestionDraft,preparat
   savePreparation,needsMask,maskExcerpts,type TaskPreparation,type MaterialKind} from '../../../src/data/notePreparation';
 import {primaryAssignment} from '../../../src/data/noteTaskIdentity';
 import {initialWork} from '../../../src/data/workBrief';
-import {scopeKey,type NotePoint} from '../../../src/data/workNote';
+import {scopeKey,type NotePoint,type WorkBlock,type WorkQuote} from '../../../src/data/workNote';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {ChatTasks} from '../studio/ChatTasks';
 import {usePageBook} from '../studio/useNotePages';

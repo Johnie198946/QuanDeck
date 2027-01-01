@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const base=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4479';
 const out=process.env.QUANDECK_UI_OUTPUT||'output/note-answers';
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({viewport:{width:1320,height:840}});
-const errors=[];
-page.on('pageerror',e=>errors.push(e.message));
-try{
+await withBrowser(async newPage=>{
+  const page=await newPage({viewport:{width:1320,height:840}});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
  await mkdir(out,{recursive:true});await page.goto(base);
  const phrase='雷雨预报出来时怎么调整？';
  await page.evaluate(phrase=>{
@@ -36,7 +35,7 @@ try{
  const form=page.getByRole('region',{name:'就这段提问'});
  await form.getByRole('textbox',{name:'补充问题'}).fill('给我两种走法');
  await form.getByRole('button',{name:'发送问题'}).click();
- const work=page.getByRole('tabpanel',{name:'工作',exact:true});
+ const work=page.getByRole('tabpanel',{name:'批注与任务',exact:true});
  const live=work.locator('[data-stream-snapshot]');
  await live.getByRole('table').first().waitFor();
  assert.ok(!(await page.locator('.qr-reading-page-head').innerText()).includes('室内活动'));
@@ -60,4 +59,4 @@ try{
  const entry=await page.evaluate(()=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0].expansions.at(-1));
  assert.equal(entry.selection.quote,phrase);
  assert.deepEqual(errors,[]);console.log('Passed: streaming and final answers stay with the quote, formatted Markdown and table containment on wide and narrow screens.');
-}finally{await browser.close();}
+});

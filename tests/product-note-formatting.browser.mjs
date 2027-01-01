@@ -1,10 +1,10 @@
+import {newLibraryNote} from './fixtures/workspace-ready.mjs';
 import assert from 'node:assert/strict';
 
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4319';
-const browser = await chromium.launch({ headless: true, channel: 'chrome' });
-try {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+await withBrowser(async newPage=>{
+  const page = await newPage({ viewport: { width: 1440, height: 900 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
@@ -21,6 +21,7 @@ try {
   });
   await page.goto(origin);
   await nav('帮你记').click();
+  await page.getByRole('button',{name:'样式测试',exact:true}).click();
   await body.waitFor();
   async function selectWord(word) {
     await body.evaluate((node, word) => {
@@ -65,6 +66,7 @@ try {
   await nav('首页').click();
   await page.reload();
   await nav('帮你记').click();
+  await page.getByRole('button',{name:'样式测试',exact:true}).click();
   await assertMark('斜体',[true,false]);
   await selectWord('正文');
   await brush.click();
@@ -94,18 +96,22 @@ try {
   await page.keyboard.press('Enter');
   await typeMarker('2026');
   await page.keyboard.insertText('年的安排');
+  assert.equal(await body.locator('hr').count(),0,'leaving a list must not insert a divider');
+  assert.equal(await body.locator('ol, ul').count(),2,'exiting does not duplicate the list');
   assert.deepEqual(await body.locator('ul > li').allTextContents(),['买车票','查日期']);
   assert.match(await body.innerText(),/2026 年的安排/);
 
   await nav('首页').click();
   await page.reload();
   await nav('帮你记').click();
+  await page.getByRole('button',{name:'样式测试',exact:true}).click();
   assert.equal(await body.locator('ol').getAttribute('start'),'8');
   assert.deepEqual(await body.locator('ol > li').allTextContents(),['第一项','第二项']);
   assert.deepEqual(await body.locator('ul > li').allTextContents(),['买车票','查日期']);
   assert.deepEqual(errors, []);
   // A pasted plain-text line can carry Chinese punctuation and no spaces.
-  await page.getByRole('button', {name:'新建', exact:true}).click();
+  await nav('帮你记').click();
+  await newLibraryNote(page);
   await body.fill('08、安排拍摄');
   await page.keyboard.press('End');
   await page.keyboard.press('Enter');
@@ -115,6 +121,4 @@ try {
   await page.keyboard.press('Enter');
   assert.doesNotMatch(await body.innerText(), /10、/);
   console.log('Note formatting passed: marker conversion, contextual bare number, Enter continuation and exit, bullet lists, ordinary years, paint and clear styles, Escape, keyboard application and reopen.');
-} finally {
-  await browser.close();
-}
+});

@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
-const browser=await chromium.launch({headless:true,channel:'chrome'});
-try {
-  const page=await browser.newPage({viewport:{width:1340,height:840},reducedMotion:'no-preference'});
+await withIsolatedPage({viewport:{width:1340,height:840},reducedMotion:'no-preference'},async page=>{
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
@@ -93,6 +91,4 @@ try {
   assert.equal(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).notes[0].body,key),body);
   assert.deepEqual(errors,[]);
   console.log('Agent wait passed · visible orbits, finite shimmer, reduced motion, elapsed time, cancellation and unchanged note');
-} finally {
-  await browser.close();
-}
+});

@@ -4,8 +4,6 @@
 .qd-closeout-state.accepted {color:var(--qd-success,#337357)}
 .qd-closeout-row p.qd-closeout-summary,.qd-closeout-child p{font-size:14px;line-height:1.65;max-width:72ch;margin:6px 0 10px;color:var(--qd-text)}
 .qd-closeout-details > summary,.qd-closeout-child > details > summary{cursor:pointer;color:var(--qd-muted);font-size:13px;width:fit-content}
-.qd-closeout-row .qd-delivery-review{margin:8px 0}
-.qd-closeout-row .qd-delivery-review>summary,.qd-closeout-child .qd-delivery-review>summary{color:var(--qd-brand);font-weight:600}
 .qd-closeout-evidence{border-left:2px solid var(--qd-line-soft);padding-left:14px;margin:14px 0}
 .qd-closeout-evidence dt{font-weight:600;font-size:12px;color:var(--qd-muted);margin-top:10px}
 .qd-closeout-evidence dd{margin:3px 0 10px;font-size:14px;line-height:1.6;white-space:pre-line}

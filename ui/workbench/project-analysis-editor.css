@@ -15,9 +15,6 @@
 /* The actual note controls are mounted once in the project bar. The native title
    field yields to the editable project name, while save conflicts and actions stay available. */
 .qpa-bar .qpa-name {flex:0 1 auto;min-width:0}
-.qpa-bar .qpa-name-form {min-width:0}
-.qpa-bar .qpa-begin-empty {order:2}
-.qpa-bar .qpa-mobile-switch {order:3}
 .qpa-writing {--qpa-note-margin:clamp(18px,2.65vw,51px)}
 .qpa-writing .qpa-editor.qd-notes-shell {--note-gutter:var(--qpa-note-margin);--sheet-margin:var(--qpa-note-margin)}
 .qpa-writing .qpa-editor .qd-note-sticky-header {min-height:0;padding:0;border:0;box-shadow:none}
@@ -32,14 +29,11 @@
 .qpa-writing .qpa-editor .qd-writer-content :is(ul,ol) {margin-block:0 1em;padding-inline-start:1.25em}
 @container analysis (max-width:665px) {
   .qpa-bar .qpa-name {flex:0 1 auto;max-width:none}
-  .qpa-bar .qpa-mobile-switch {margin-inline-start:auto}
   .qpa-writing {--qpa-note-margin:clamp(14px,4vw,32px)}
 }
 @container analysis (max-width:390px) {
   .qpa-workspace .qpa-bar {gap:1px;padding-inline:3px}
-  .qpa-bar .qpa-icon {width:25px}
   .qpa-bar .qpa-name {gap:2px;padding:5px 2px}
   .qpa-bar .qpa-name strong {font-size:13px}
   .qpa-bar .qpa-name>svg {width:10px}
-  .qpa-workspace .qpa-mobile-switch,.qpa-workspace .qpa-begin-empty {padding:5px 6px;font-size:11px!important}
 }

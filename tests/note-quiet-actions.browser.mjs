@@ -2,11 +2,10 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser = await chromium.launch({ headless: true, channel: 'chrome' });
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4392';
-try {
-  const page = await browser.newPage({ viewport: { width: 1260, height: 800 } });
+await withBrowser(async newPage=>{
+  const page = await newPage({ viewport: { width: 1260, height: 800 } });
   const errors = [];
   page.setDefaultTimeout(5000);
   page.on('pageerror', error => errors.push(error.message));
@@ -112,16 +111,18 @@ try {
     await page.setViewportSize({ width, height: 900 });
     await page.evaluate(zoom => { document.documentElement.style.zoom = String(zoom); }, zoom);
     await editor.fill(text);
-    await selectLine(editor);
+    // Select text inside the paragraph. Selecting the editor also returns a full-width block rectangle.
+    await selectLine(editor.locator('p').first());
+    assert.equal(await page.evaluate(()=>getSelection().toString()),text);
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     const geometry=await editor.evaluate(el=>{
       const selection=getSelection().getRangeAt(0);
       const area=el.getBoundingClientRect();
-      const quote=selection.getBoundingClientRect(), tools=document.querySelector('.qd-passage-actions').getBoundingClientRect();
-      const bar=document.querySelector('.qd-writer-bar[data-floating]').getBoundingClientRect();
-      const clear=box=>box.bottom<=quote.top+1||box.top>=quote.bottom-1||box.right<=quote.left||box.left>=quote.right;
-      return {rows:selection.getClientRects().length,clear:clear(tools)&&clear(bar),
-        left:Math.min(tools.left,bar.left)-area.left,right:area.right-Math.max(tools.right,bar.right),
+      const lines=[...selection.getClientRects()].filter(line=>line.width && line.height), tools=document.querySelector('.qd-passage-actions').getBoundingClientRect();
+      const bar=document.querySelector('.qds-format-pane .qd-writer-bar').getBoundingClientRect();
+      const clear=box=>lines.every(quote=>box.bottom<=quote.top+1||box.top>=quote.bottom-1||box.right<=quote.left||box.left>=quote.right);
+      return {rows:lines.length,clear:!!lines.length&&clear(tools)&&clear(bar),
+        left:Math.min(tools.left-area.left,bar.left),right:Math.min(area.right-tools.right,innerWidth-bar.right),
         overlap:Math.min(Math.min(tools.bottom,bar.bottom)-Math.max(tools.top,bar.top),Math.min(tools.right,bar.right)-Math.max(tools.left,bar.left))};
     });
     assert(geometry.clear && geometry.overlap<=1,name+' 保留原文与按钮 '+JSON.stringify(geometry));
@@ -139,4 +140,4 @@ try {
   console.log(measurements);
   assert.deepEqual(errors, []);
   console.log('Passed unobtrusive editing, explicit selection, keyboard to-do, dispatch and non-overlapping tools.');
-} finally { await browser.close(); }
+});

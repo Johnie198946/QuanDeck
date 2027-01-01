@@ -4,6 +4,7 @@ import { createEmptySnapshot } from '../src/data/projectStorage';
 import { applyCollaboration, buildContextPackage, deriveLedger, deriveBlackboard, isCollaborationArtifactFresh, type CollaborationActor } from '../src/data/collaboration';
 import { applyIntegration, inspectIntegration, listIntegrationSources, type IntegrationCommand } from '../src/data/resultIntegration';
 import { currentProjectSpec, projectSpecArtifactStale, deriveSpecLineage } from '../src/data/specLineage';
+import { createArtifactFreshnessReader } from '../src/data/artifactFreshness';
 
 let n=0;
 const s=createEmptySnapshot({id:'spec-project',name:'规范继承'});
@@ -128,4 +129,38 @@ const humanNormArtifact=accepted(humanNormKey,'人工修订后的项目规范正
 const humanNormDraft=integrate('create',{purpose:'project_spec',bundleId:bundle,sourceIds:[replacement,humanNormArtifact],sections:[...currentProjectSpec(s)!.sections,{id:'human-norm-source',title:'人工规范修订',body:'人工修订后的项目规范正文',sourceIds:[humanNormArtifact]}]});assert(humanNormDraft.ok,humanNormDraft.message);
 publish(humanNormDraft.draftId!);
 assert.equal(projectSpecArtifactStale(s,humanNormArtifact),false,'publishing a human normative source cannot invalidate its own evidence');
+{
+  const copy = structuredClone(s), c = copy.collaboration!;
+  const fresh = createArtifactFreshnessReader(copy);
+  for (const row of c.artifacts) assert.equal(fresh(row.id), isCollaborationArtifactFresh(copy, row.id));
+  const add = (id: string, sourceIds: string[]) => {
+    const row = {...c.artifacts[0], id, key: id, runId: undefined, sourceIds};
+    c.artifacts.push(row);
+    return row;
+  };
+  const leaf = add('shared-source', []);
+  let reads = 0;
+  Object.defineProperty(leaf, 'sourceIds', {get() { reads++; return []; }});
+  let previous = [leaf.id];
+  for (let i = 0; i < 12; i++) {
+    previous = [add('left-' + i, previous).id, add('right-' + i, previous).id];
+  }
+  const root = add('shared-root', previous), read = createArtifactFreshnessReader(copy);
+  assert.equal(read(root.id), true);
+  assert.ok(reads <= 2, 'shared dependencies are checked once for lineage and once for freshness');
+  c.freshness[leaf.id] = 'unknown';
+  assert.equal(read(root.id), false);
+  delete c.freshness[leaf.id];
+  leaf.expiresAt = '2000-01-01T00:00:00Z';
+  assert.equal(read(root.id), false, 'a second walk checks current expiry');
+  delete leaf.expiresAt;
+  let tail = root;
+  for (let i = 0; i < 6500; i++) tail = add('chain-' + i, [tail.id]);
+  assert.equal(isCollaborationArtifactFresh(copy, tail.id), true, 'deep histories do not consume the call stack');
+  root.sourceIds.push(tail.id);
+  assert.equal(isCollaborationArtifactFresh(copy, tail.id), false, 'a back edge invalidates the chain');
+  root.sourceIds.pop();
+  root.sourceIds.push('absent-source');
+  assert.equal(isCollaborationArtifactFresh(copy, tail.id), false);
+}
 console.log('spec lineage: canonical role, candidate boundary, source preservation, immutable versions and stale downstream checks passed');

@@ -1,16 +1,16 @@
+import {usableTripPoint} from './pointSources';
 import {flightPins} from './airportReference';
 import {scheduledTransit} from './scheduledTransit';
 import {isAreaPoint} from './areaReference';
 import {desktopHost} from '../../integration/desktop';
-import {routeLegs,routeStops,mapNodes,nodeLabel,type RailSections,type GoogleNoteLeg,type GoogleNotePoint,type GoogleNoteRoute} from '../noteMap';
+import {routeLegs,routeStops,mapNodes,nodeLabel,type RailSections,type GoogleNoteLeg,type GoogleNoteRoute} from '../noteMap';
 import type {LonLat} from './atlasProjection';
 import {meters,routeShape} from './networkGeometry';
 export {routeShape} from './networkGeometry';
 import {mapLineStyle,type LineStyle} from '../../../desktop/app/trip-map-link.mjs';
 
-export const railSource='https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html';
-export const railCredit='国土交通省「国土数値情報（鉄道）2025」加工';
-export const railLicence='https://creativecommons.org/licenses/by/4.0/';
+export {railSource,railCredit,railLicence,associationRecord,lodgingRecord,venueSource,usableOpenPoint,usableTripPoint} from './pointSources';
+
 // Discontinuous evidence is display-only and never serialized into a plan.
 export const railSections=new WeakMap<GoogleNoteLeg,RailSections>();
 export interface PublicPath {relation?:number;partial?:true;localOnly?:boolean;railway?:string;points:LonLat[];mode:string;schematic:boolean;leg:number;style?:LineStyle}
@@ -18,22 +18,6 @@ export interface PathRequest {
   leg:number;from:LonLat;to:LonLat;mode:string;style?:LineStyle;
 }
 export interface TripPin {label:string;lat:number;lon:number;visits:number[]}
-export const associationRecord=(source?:string)=>!!source&&/^https:\/\/www\.japan47go\.travel\/ja\/detail\/[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/.test(source);
-export const lodgingRecord=(source?:string)=>!!source&&/^https:\/\/travel\.rakuten\.co\.jp\/HOTEL\/[1-9]\d{1,7}\/rtmap\.html$/.test(source);
-export function venueSource(p:GoogleNotePoint){
-  if(!p.venueRecord||p.placeId||!p.address||!p.openSource||!/^https:\/\/[a-z0-9][a-z0-9.-]*\.[a-z]{2,}(?:\/[a-z0-9_.%/-]*)?$/i.test(p.openSource))return;
-  const domain=p.openSource.slice(8).split('/')[0];
-  if(!/(?:^|\.)(?:google|maps|googleapis|googleusercontent|goo\.gl|apple|amap|baidu)(?:\.|$)/i.test(domain))return p.openSource;
-}
-export function usableOpenPoint(p:GoogleNotePoint):p is GoogleNotePoint&{lat:number;lon:number}{
-  return !!p.openSource&&!p.placeId&&(p.openSource===railSource||
-    ((associationRecord(p.openSource)||lodgingRecord(p.openSource)||venueSource(p))&&p.lat!>=24&&p.lat!<=46&&p.lon!>=122&&p.lon!<=154)||/^https:\/\/(?:www\.openstreetmap\.org\/(?:node|way|relation)\/\d+$|(?:[a-z]{2}\.wikipedia|www\.wikidata)\.org\/wiki\/)/.test(p.openSource))
-    &&Number.isFinite(p.lat)&&Math.abs(p.lat!)<=85.05&&Number.isFinite(p.lon)&&Math.abs(p.lon!)<=180;
-}
-export function usableTripPoint(p:GoogleNotePoint):p is GoogleNotePoint&{lat:number;lon:number}{
-  return usableOpenPoint(p)||p.personalPin===true&&!p.openSource&&!p.placeId&&
-    Number.isFinite(p.lat)&&Math.abs(p.lat!)<=85.05&&Number.isFinite(p.lon)&&Math.abs(p.lon!)<=180;
-}
 // Route requests are never a drawable layer. Only a checked network shape
 // or a recorded flight can populate paths, including while a lookup is pending.
 export function validSections(pieces:RailSections['pieces'],a:LonLat,b:LonLat){

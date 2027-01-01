@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import path from 'node:path';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4342',output=process.env.QUANDECK_UI_OUTPUT||'/private/tmp/quandeck-output-contract-ui';await mkdir(output,{recursive:true});
-const browser=await chromium.launch({headless:true,channel:'chrome'}),page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];
-page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',route=>new URL(route.request().url()).origin===new URL(url).origin?route.continue():route.abort());
-try{
+const errors=[];
+await withIsolatedPage({viewport:{width:1440,height:1000}},async page=>{
+  page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',route=>new URL(route.request().url()).origin===new URL(url).origin?route.continue():route.abort());
  await page.goto(url);await page.evaluate(async()=>{const {mountOutputContractFixture}=await import('/tests/output-contract.fixture.tsx');await mountOutputContractFixture();});
  const dialog=page.getByRole('dialog'), submit=dialog.getByRole('button',{name:'提交待验收',exact:true});
  await dialog.waitFor();
@@ -42,7 +42,8 @@ try{
  const cancel=confirmation.getByRole('button',{name:'取消',exact:true});
  const confirm=confirmation.getByRole('button',{name:'删除',exact:true});
  await cancel.waitFor();
- const a=await cancel.boundingBox(),b=await confirm.boundingBox();
+ // During entry the whole dialog moves. Compare the two controls in the same frame.
+ const [a,b]=await cancel.evaluate((left,right)=>[left,right].map(node=>node.getBoundingClientRect().toJSON()),await confirm.elementHandle());
  assert(a&&b&&a.x<b.x&&a.y===b.y,'destructive actions share a horizontal row');
  await confirmation.getByRole('button',{name:'关闭删除确认'}).click();
  await confirmation.waitFor({state:'detached'});
@@ -53,4 +54,4 @@ try{
  assert(!(await page.evaluate(async id=>Boolean((await window.outputContractFixture.api.load()).outputs[id]),draftId)),'confirmed removal deletes the persisted draft');
  assert.deepEqual(errors,[]);
  await writeFile(path.join(output,'checks.json'),JSON.stringify({isolatedFixture:true,backendCommit:false,requiredAndOptional:true,acceptanceIsSeparate:true,taskRevisionChangeBlocksCandidate:true,realBrowserUploadAndPaste:true,draftPayload:true,sharedDraftDeletion:true,keyboard:true,widths:[320,768,1024,1440],errors},null,2));console.log('Output contract UI: per-item body/file inputs, upload and paste, candidate-only submission, stale-revision guard, partial drafts, keyboard and four widths passed');
-}finally{await browser.close();}
+});

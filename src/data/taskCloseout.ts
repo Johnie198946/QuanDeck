@@ -1,8 +1,9 @@
 import { taskRequirementsReader, readableCriteria, criterionWithNotes, submissionRequirements } from './projections/taskRequirements';
 import { noteQueryOutcome, relayTaskProgress } from './relayReply';
 import { closureLabel } from './taskClosure';
-import { isCollaborationArtifactFresh, taskKey, type CollaborationTask } from './collaboration';
+import { createArtifactFreshnessReader, taskKey, type CollaborationTask } from './collaboration';
 import { currentChangeRequest } from './deliveryReview';
+import { readableHtmlFeedback } from './htmlAnnotationFeedback';
 import { sessionView } from './derive';
 import { rejectedAdmissionStopped } from './dispatchRecovery';
 import { activeExecution, isTaskExecution, rootExecution } from './sessionHistory';
@@ -66,6 +67,7 @@ function executionNotice(s:Snapshot,task:Task,row?:CollaborationTask) {
 export function taskCloseouts(s: Snapshot) {
   const c=s.collaboration;
   const requirements=taskRequirementsReader(s);
+  const fresh=createArtifactFreshnessReader(s);
   const activeSpecs=new Map((c?.specs??[]).map(v=>[v.key+'@'+v.revision,v]));
   const subs=new Map((c?.submissions??[]).map(v=>[v.id,v]));
   const artifacts=new Map((c?.artifacts??[]).map(v=>[v.id,v]));
@@ -83,13 +85,16 @@ export function taskCloseouts(s: Snapshot) {
   function entry(taskId:string,row?:CollaborationTask):CloseoutEntry {
     const task=s.tasks[taskId], key=row?.key??taskId;
     const spec=row&&activeSpecs.get(key+'@'+row.specRevision);
-    const sub=row?.latestSubmissionId ? subs.get(row.latestSubmissionId) : undefined;
-    const artifact=sub?.key===key ? artifacts.get(sub.artifactId) : undefined;
-    const review=sub&&reviews.get(sub.id);
+    const latest=row?.latestSubmissionId ? subs.get(row.latestSubmissionId) : undefined;
+    const sub=latest?.key===key ? latest : undefined;
+    const submitted=sub&&artifacts.get(sub.artifactId);
+    const artifact=submitted?.key===key ? submitted : undefined;
+    const receipt=sub&&reviews.get(sub.id);
+    const review=receipt?.key===key ? receipt : undefined;
     const returned=row?.status!=='running' && !!currentChangeRequest(row,sub,review);
     const handoff=sub&&handoffs.get(sub.id);
     const pending=row?.status==='in_review';
-    const needsUpdate=(pending || row?.status==='done') && (!!row?.requiresRevalidation || !!artifact && (sub?.specRevision!==row?.specRevision || !isCollaborationArtifactFresh(s,artifact.id)));
+    const needsUpdate=(pending || row?.status==='done') && (!!row?.requiresRevalidation || !!artifact && (sub?.specRevision!==row?.specRevision || !fresh(artifact.id)));
     const accepted=!!artifact && row?.status==='done' && !needsUpdate && !row.legacyCompletion &&
       row.acceptedArtifactId===artifact.id && review?.verdict==='accepted';
     const goal=spec?.goal || task.originalTitle || task.title;
@@ -104,7 +109,8 @@ export function taskCloseouts(s: Snapshot) {
     return { key, itemId:row?.workItemId, title:row?.title??task.title,
       query, relay, label: query?.label ?? notice ?? relay?.label ?? (returned?'待修改':needsUpdate?'需复核':accepted?'已验收':pending?'待验收':recorded?'已记录完成':row?labels[row.status]:'待推进'),
       summary:resultExcerpt(query?.text||summary||row?.blockReason||goal), goal, artifactId:artifact?.id, artifactTitle:artifact?.title || published.get(key)?.title,
-      criteria:current?.criteria.length?readableCriteria(current):(spec?.criteria??[]).map(c=>criterionWithNotes(c,saved?.criterionNotes)), reviewNote:review?.note, remaining:sub?.unresolved??[],
+      criteria:current?.criteria.length?readableCriteria(current):(spec?.criteria??[]).map(c=>criterionWithNotes(c,saved?.criterionNotes)),
+      reviewNote:review?.note && readableHtmlFeedback(review.note), remaining:sub?.unresolved??[],
       returned, pending, accepted, needsUpdate, settled:recorded&&!needsUpdate&&!pending };
   }
   const result=new Map<string,TaskCloseout>();

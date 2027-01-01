@@ -18,6 +18,7 @@ export const MAX_DATASET_SOURCES = 100;
 
 const object = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+const MAX_DATASET_URL = 8192;
 const string = (value: unknown, max: number): value is string =>
   typeof value === 'string' && value.length <= max && !!value.trim();
 
@@ -44,7 +45,7 @@ export function isCanvasDataset(value: unknown): value is CanvasDataset {
     ids.add(source.id);
     switch (source.kind) {
       case 'note': return string(source.noteId, 256);
-      case 'link': return string(source.url, 8192) && !!datasetUrl(source.url);
+      case 'link': return string(source.url, MAX_DATASET_URL) && !!datasetUrl(source.url);
       case 'text': return string(source.text, MAX_DATASET_TEXT);
       case 'structured': return ['json','csv','tsv'].includes(String(source.format)) && string(source.text, MAX_DATASET_TEXT) && (source.fileName === undefined || string(source.fileName,255));
       case 'file': {
@@ -155,28 +156,23 @@ export function datasetLinkInfo(raw: string) {
   return {type:'Google 地图', title:title || (short ? '分享链接' : '地图链接'), href};
 }
 
-const summaries = new WeakMap<CanvasDatasetSource,string>();
-export function datasetCardFields(dataset:CanvasDataset, noteTitle?:(id:string)=>string | undefined): [string,string][] {
-  if (!dataset.sources.length) return [['来源','尚未添加']];
-  const source = dataset.sources[dataset.sources.length-1];
-  const first:[string,string] = ['来源',dataset.sources.length+' 条'];
-  if (source.kind === 'structured') {
-    let summary = summaries.get(source);
-    if (!summary) {
-      try {
-        const table=structuredSample(source.text,source.format);
-        summary=table.rowCount+(source.format==='json'?' 项':' 行数据')+' · '+(table.rows[0]?.join(' / ') || '空表');
-      } catch { summary='数据格式待核对'; }
-      summaries.set(source,summary);
+/** Use the same short label on the card and in the editor. Decoding the table
+ * or loading an attachment belongs to its expanded preview. */
+export function datasetSourceTitle(source:CanvasDatasetSource, noteTitle:(id:string)=>string | undefined) {
+  switch (source.kind) {
+    case 'file': return source.file.name;
+    case 'structured': return source.format.toUpperCase()+' · '+(source.fileName || firstLine(source.text,48));
+    case 'note': return noteTitle(source.noteId) ?? '来源笔记已移除';
+    case 'link':
+    case 'text': {
+      const raw=source.kind==='link'?source.url:source.text;
+      const info=raw.length<=MAX_DATASET_URL ? datasetLinkInfo(raw) : undefined;
+      if (info?.type==='Google 地图') return info.type+' · '+info.title;
+      return source.kind==='link'?raw:firstLine(raw,64);
     }
-    return [first, [source.format.toUpperCase(), source.fileName || '粘贴的数据'], ['预览',summary]];
   }
-  if (source.kind === 'file') {
-    if (source.sheets) return [first,['Excel',source.file.name],['工作表',source.sheets.map(s=>s.name+'（'+s.rows.length+' 行）').join('、')]];
-    return [first,['文件',source.file.name]];
-  }
-  if (source.kind === 'note') return [first,['笔记',noteTitle?.(source.noteId) || '帮你记笔记']];
-  const info=datasetLinkInfo(source.kind==='link'?source.url:source.text);
-  if (info) return [first,[info.type,info.title]];
-  return [first,['文本',source.kind==='text' ? source.text : source.url]];
+}
+
+function firstLine(text:string,limit:number) {
+  return text.trimStart().slice(0,limit).split(/\r?\n/,1)[0].trimEnd();
 }

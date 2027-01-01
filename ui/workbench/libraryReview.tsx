@@ -20,6 +20,7 @@ import { NoteThumbnail } from '../../src/components/knowledge/NoteThumbnail';
 import { Icon } from '../../src/components/ui/Icon';
 import { viewportObserver } from '../../src/components/ui/viewport';
 import { cardText, readableNoteLines } from './libraryText';
+import { prepareEditor } from '../../src/components/knowledge/DeferredNoteViews';
 import { DirectoryCard } from './DirectoryCard';
 import { NoteCoverPicker } from './NoteCoverPicker';
 import { DirectoryHeader } from './DirectoryTitle';
@@ -92,7 +93,7 @@ function LibraryCard({entry,eager,badge,onOpen,onDelete,onError}:{
     onFocusCapture={()=>setFocused(true)} onBlurCapture={event=>{
       if(!event.currentTarget.contains(event.relatedTarget))setFocused(false);
     }}>
-    <DirectoryCard className="qr-library-link" data-library-id={note.id} onClick={()=>onOpen(note.id)}
+    <DirectoryCard {...prepareEditor} className="qr-library-link" data-library-id={note.id} onClick={()=>onOpen(note.id)}
       aria-label={title} title={title} aria-describedby={detailed?description+' '+description+'-receipts':undefined}
       heading={detailed?<><Icon name={glyph} size={16}/><span className="qr-recent-title">{previewTitle(title)}</span></>:title}
       pictureClassName={detailed?'qr-card-media':'qr-card-media qr-still-life'} picture={detailed&&<>{photo?<span aria-hidden="true" className="qd-note-thumbnail has-picture">
@@ -159,7 +160,7 @@ export function LibraryReview({ openGuide,projects,notes,onDesk,entries, onCreat
     card?.scrollIntoView({ block: 'nearest' });
   }, [entries, mode]);
 
-  const createButton = <button type="button" className="qr-new-note qr-primary-action" onClick={onCreate}><Icon name="plus" size={16}/>新建笔记</button>;
+  const createButton = <button type="button" className="qr-new-note qr-primary-action" {...prepareEditor} onClick={onCreate}><Icon name="plus" size={16}/>新建笔记</button>;
   if(showStart)return <section className="qr-library-page qr-record-page" aria-label="帮你记" ref={index}>
     <div className="qr-ink-main">
       <StudioStart notes={notes} open={onOpen} openGuide={openGuide}/>
@@ -172,7 +173,7 @@ export function LibraryReview({ openGuide,projects,notes,onDesk,entries, onCreat
         <button type="button" onClick={()=>changeView(true)}>笔记库 <Icon name="chevron-right" size={15}/></button></header>
       <ul className="qr-ink-cards qdir-cards">
         {tiles}
-        {!entries.length&&<li><button type="button" className="qr-ink-add" onClick={onCreate}><Icon name="plus" size={20}/>新建空白笔记</button></li>}
+        {!entries.length&&<li><button type="button" className="qr-ink-add" {...prepareEditor} onClick={onCreate}><Icon name="plus" size={20}/>新建空白笔记</button></li>}
       </ul>
       {message&&<p role="alert">{message}</p>}
     </div>

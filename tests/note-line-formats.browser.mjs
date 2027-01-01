@@ -1,15 +1,12 @@
 import assert from 'node:assert/strict';
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4319';
-const browser = await chromium.launch({ headless: true, channel: 'chrome' });
 const body = [
   '# 明天的安排', '', '先核对单价', '再核对数量', '', '- **采购清单**', '- 采购清单', '',
   '> 读完样稿', '', '| 时间 | 任务 |', '| --- | --- |', '| 15:00 | 出发 |', '',
   '```txt', '星期六提交草图', '```', '', '![参考图](https://example.test/guide.png)',
 ].join('\n');
-
-try {
-  const page = await browser.newPage({ viewport: { width: 1050, height: 710 } });
+await withIsolatedPage({ viewport: { width: 1050, height: 710 } },async page=>{
   const failures = [];
   page.on('pageerror', error => failures.push(error.message));
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
@@ -57,6 +54,4 @@ try {
   assert.deepEqual((await stored()).todos.map(t => t.lineIndex).sort((a, b) => a - b), [0, 3, 5, 6, 8, 12, 15, 18]);
   assert.deepEqual(failures, []);
   console.log('Passed editor todo conversion in headings, soft breaks, duplicate lists, quotes, tables, fenced code and image rows.');
-} finally {
-  await browser.close();
-}
+});

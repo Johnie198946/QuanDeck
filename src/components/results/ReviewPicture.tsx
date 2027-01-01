@@ -1,3 +1,4 @@
+import { blobFromBytes } from '../../data/blobFromBytes';
 import { LoadingState } from '../ui/LoadingState';
 import { useEffect, useState } from 'react';
 import { readOutputBlob, readOutputPreview } from '../../data/outputFiles';
@@ -26,7 +27,7 @@ async function readPicture(source:ReviewPictureSource) {
       const data = outputId ? await readOutputPreview(projectId,outputId,file)
         : await host!.previewTaskAttachment!(projectId,taskId,file.id,itemId);
       if (data.kind !== 'image') throw Error('文件无法作为图片读取。');
-      return new Blob([Uint8Array.from(data.bytes)],{type:data.mime});
+      return blobFromBytes(data.bytes, data.mime);
     }
     return readOutputBlob(projectId,file.id);
   }
@@ -34,7 +35,7 @@ async function readPicture(source:ReviewPictureSource) {
   if (noteId && noteFileId) {
     try {
       blob = host?.readKnowledgeImage
-        ? new Blob([Uint8Array.from(await host.readKnowledgeImage(noteId,noteFileId))])
+        ? blobFromBytes(await host.readKnowledgeImage(noteId,noteFileId))
         : await readOutputBlob(KNOWLEDGE_FILES,noteFileId);
     } catch { blob = await taskCopy(); }
   } else {

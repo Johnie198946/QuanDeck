@@ -1,17 +1,15 @@
 import assert from 'node:assert/strict';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const base=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4321';
-const browser=await chromium.launch({headless:true,channel:'chrome'});
-const page=await browser.newPage({viewport:{width:360,height:720},reducedMotion:'reduce'});
-const errors=[];
-page.on('pageerror',e=>errors.push(e.message));
-const button=name=>page.getByRole('button',{name,exact:true});
-const dialog=name=>page.getByRole('dialog',{name,exact:true});
-const focus=async locator=>{
-  await locator.waitFor();
-  await page.waitForFunction(node=>document.activeElement===node,await locator.elementHandle(),{timeout:4000});
-};
-try {
+await withIsolatedPage({viewport:{width:360,height:720},reducedMotion:'reduce'},async page=>{
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  const button=name=>page.getByRole('button',{name,exact:true});
+  const dialog=name=>page.getByRole('dialog',{name,exact:true});
+  const focus=async locator=>{
+    await locator.waitFor();
+    await page.waitForFunction(node=>document.activeElement===node,await locator.elementHandle(),{timeout:4000});
+  };
   await page.goto(base+'/tests/secondary-surfaces.preview.html');
   const outer=dialog('编辑记录'),input=page.getByRole('textbox',{name:'草稿'});
   await button('编辑记录').click();
@@ -68,4 +66,4 @@ try {
   assert.equal(await page.getByRole('alert').count(),0);
   assert.deepEqual(errors,[]);
   console.log('PASS 嵌套 Esc、输入法、保存锁、拖出、遮罩、草稿、焦点恢复及窄窗口。');
-} finally { await browser.close(); }
+});

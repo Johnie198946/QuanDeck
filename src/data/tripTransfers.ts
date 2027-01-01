@@ -1,5 +1,5 @@
 import {importantDeparture} from '../../desktop/app/travel-timing.mjs';
-import {usableOpenPoint} from './maps/publicTrip';
+import {usableOpenPoint} from './maps/pointSources';
 import {visitRoute} from './maps/studioRoute';
 import {readJourneyPlans,type JourneyQuery,type JourneyReply} from './noteTimetable';
 import {clockMinutes,travelDay,arrivalLabel} from './travelTime';

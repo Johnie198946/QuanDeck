@@ -295,13 +295,28 @@ await withBrowser(async newPage=>{
         assert.equal((await data())[0].studio.favorites.length,1);
         console.log('PASS ideas, map, alias, nearby, save day 1, reload and favourite');
       }else{
-        await tab('地图').click();
+        // A conversation can get its first candidates before the map code arrives.
+        const gate=Promise.withResolvers();
+        if(!live)await page.route('**/studio/MapPage.tsx*',async route=>{
+          await gate.promise;
+          await route.fallback();
+        },{times:1});
         const map=page.locator('.qds-atlas');
         const names=map.locator('.qds-map-options b');
-        assert.equal(await map.getByRole('searchbox').count(),0);
         const before=searches.length;
-        await chat.fill('平湯温泉');
-        await chat.press('Enter');
+        try{
+          await tab('地图').click();
+          assert.equal(await map.getByRole('searchbox').count(),0);
+          await chat.fill('平湯温泉');
+          await chat.press('Enter');
+          if(!live){
+            await page.waitForFunction(key=>{
+              const turn=JSON.parse(localStorage.getItem(key)).notes[0].studio.turns.at(-1);
+              return turn.question==='平湯温泉'&&turn.candidates?.catalog?.search;
+            },key);
+            assert.equal(await map.count(),0);
+          }
+        }finally{gate.resolve()}
         await names.filter({hasText:'平汤温泉'}).first().waitFor();
         assert.equal(searches.length,before+1);
         assert.equal(calls.length,3);

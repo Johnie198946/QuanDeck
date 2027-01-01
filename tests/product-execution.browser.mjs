@@ -1,18 +1,17 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+import {openWorkspace} from './fixtures/workspace-ready.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4321';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/product/execution-browser';
 await mkdir(output,{recursive:true});
-const browser = await chromium.launch({headless:true,channel:'chrome'});
-const context = await browser.newContext({storageState:{cookies:[],origins:[]}, viewport:{width:1440,height:900}});
-const page = await context.newPage();
+assert.match(origin,/^http:\/\/127\.0\.0\.1:\d+$/);
+await withIsolatedPage({viewport:{width:1440,height:900}},async page=>{
 const errors=[];
 page.on('pageerror', error => errors.push(error.message));
 await page.route('**/*',route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-try {
-  await page.goto(origin);
+  await openWorkspace(page,origin);
   const nav = name => page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name,exact:true});
   const openMonitor = async () => {
     await page.getByRole('button',{name:'展开导航',exact:true}).click();
@@ -44,11 +43,14 @@ try {
   const dock=page.locator('[data-product-dock]');
   await dock.getByRole('button',{name:'我 自己处理'}).click();
   await dialog.waitFor();
-  const mine=dialog.getByRole('radio',{name:/我 自己处理/});
-  assert.equal(await mine.isChecked(),true);
-  assert.equal(await mine.evaluate(el=>getComputedStyle(el).opacity),'0');
+  const mine=dialog.getByRole('button',{name:'我处理',exact:true});
+  const picker=dialog.getByRole('combobox',{name:'选择执行 Agent',exact:true});
+  assert.equal(await mine.getAttribute('aria-pressed'),'true');
+  assert.equal(await picker.evaluate(el=>el.selectedOptions[0].textContent),'我处理');
   await mine.press('Space');
-  assert.equal(await dialog.locator('.qd-relay-people [data-state=selected] .qf-lens').count(),1);
+  assert.equal(await mine.getAttribute('aria-pressed'),'false');
+  await mine.press('Space');
+  assert.equal(await mine.getAttribute('aria-pressed'),'true');
   assert.deepEqual(await current(),{owner:'agent',sessions:0},'drag alone never starts an execution');
   await dialog.getByText(/查看随任务发送的资料/).click();
   await dialog.getByText('预览图请注明测试场景',{exact:true}).waitFor();
@@ -73,4 +75,4 @@ try {
   await card.waitFor();
   assert.deepEqual(errors,[]);
   console.log('product execution: empty monitor, temporary dock, exact task materials, cancellation, confirmed assignment, reminder defer and restore');
-} finally {await browser.close();}
+});

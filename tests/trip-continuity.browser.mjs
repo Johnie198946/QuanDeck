@@ -106,6 +106,7 @@ try{
   await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].studio.favorites.length===2,key);
   await page.locator('.qds-ideas .qds-more-ideas').click();
   await button('查看旧城南门').first().waitFor();
+  await page.waitForFunction(()=>!document.querySelector('.qds-favorite-motion'));
   assert.ok(requests.at(-1).expandIdeas.seen.some(p=>p[0]==='水岸寺'));
   assert.match(requests.at(-1).context,/寺庙和夜市/);
   assert.doesNotMatch(requests.at(-1).context,/周末再逛/);

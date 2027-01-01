@@ -20,8 +20,6 @@
 }
 .qps-task-drawer[open] {display:flex; flex-direction:column;}
 .qps-task-drawer > .qd-activity-reply {padding-inline:clamp(18px,4vw,30px);}
-.qps-task-resize {position:absolute;inset:0 auto 0 0;width:12px;z-index:3;cursor:ew-resize;touch-action:none;outline:none;}
-.qps-task-resize:is(:hover,:focus-visible)::after {content:"";position:absolute;inset:calc(50% - 18px) auto auto 3px;width:3px;height:36px;border-radius:4px;background:var(--qs-muted,#626770);}
 .qps-task-drawer::backdrop {background:rgba(25,32,30,.16);}
 .qps-task-drawer[data-wide]{width:min(1080px,100vw)}
 .qps-task-drawer-body {flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; padding:20px clamp(18px,4vw,30px); font-size:14px; line-height:1.65; overflow-wrap:anywhere;}

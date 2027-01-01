@@ -1,6 +1,6 @@
 import { seedNoteAgentSession } from './fixtures/note-agent-session.mjs';
 import assert from 'node:assert/strict';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const day='2027-03-10';
 const at=day+'T03:00:00.000Z';
@@ -21,12 +21,11 @@ const data={date:day,rows:[
  {title:'城市展览',summary:'拟好展陈方案，等待主办方回复。',highlight:'等待主办方回复',kind:'pending',rowIds:['new']},
 ]}};
 const review={start:day,usage:{},reports:{},days:{[day]:data}};
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({timezoneId:'Asia/Shanghai',locale:'zh-CN',viewport:{width:1512,height:940},deviceScaleFactor:2});
+await withBrowser(async newPage=>{
+ const page=await newPage({timezoneId:'Asia/Shanghai',locale:'zh-CN',viewport:{width:1512,height:940},deviceScaleFactor:2});
 page.setDefaultTimeout(7500);
 const errors=[];
 page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
-try{
  await page.clock.setFixedTime(new Date('2027-03-11T08:00:00+08:00'));
  await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
  await seedNoteAgentSession(page,{activityReview:review});
@@ -40,6 +39,10 @@ try{
     window.quandeckDesktop.resumeActivityReview=async()=>{};
  });
  await page.goto(origin);
+ // A cold dev server can attach the summary button behind the launch screen.
+ // Keep startup separate from the interaction timeout and test a real click.
+ await page.locator('.qd-launch').waitFor({state:'detached',timeout:20000});
+ await page.getByRole('button',{name:/昨日总结$/}).click();
  const region=page.getByRole('region',{name:'每日总结',exact:true});
  const topics=region.locator('.qh-recap-topic');
  await topics.first().waitFor();
@@ -60,6 +63,14 @@ try{
   console.log(width,metrics.width,metrics.height,'overflow',metrics.overflow,'split',metrics.split);
   assert.deepEqual(metrics.mark,all.slice(0,4).map(t=>t.highlight));
   assert.deepEqual(metrics.overflow,[]);assert.deepEqual(metrics.split,[]);
+  if(width<=600){
+    const more=region.getByRole('button',{name:'再看 1 个主题'});
+    await more.evaluate(button=>button.scrollIntoView({block:'end',behavior:'instant'}));
+    assert(await more.evaluate(button=>{
+      const {x,y,width,height}=button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(x+width/2,y+height/2));
+    }),'the bottom navigation must not cover the last topic action at '+width);
+  }
  }
  const more=region.getByRole('button',{name:'再看 1 个主题'});
  await more.click();
@@ -122,4 +133,4 @@ try{
   }
  }
  assert.deepEqual(errors,[]);
-}finally{await browser.close()}
+});

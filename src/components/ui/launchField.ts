@@ -1,6 +1,12 @@
 import {motionColors} from './motionColors';
 import {effectsReduced} from './useReducedEffects';
 
+// Release the early keyboard listener even if loading failed. An earlier Esc
+// cancels only the extra intro time, never the workbench's data loading.
+export function finishEarlyLaunch() {
+  return window.dispatchEvent(new Event('quandeck:before-intro', {cancelable: true}));
+}
+
 // The canvas belongs to the prerendered screen, not the data source. The core
 // and starlight still animate without a worker or a transferable canvas.
 export function startLaunchField() {

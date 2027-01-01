@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { applyDatasetSources, datasetCardFields, datasetLinkInfo, datasetUrl, emptyCanvasDataset, isCanvasDataset, structuredSample, type CanvasDatasetSource } from '../src/data/canvasDataset';
+import { applyDatasetSources, datasetSourceTitle, datasetLinkInfo, datasetUrl, emptyCanvasDataset, isCanvasDataset, structuredSample, type CanvasDatasetSource } from '../src/data/canvasDataset';
 import { eraseKnowledgeNote, usedKnowledgeFiles } from '../src/data/deleteKnowledgeNote';
 import { createMethodBoard, deleteMethodBoard, deleteMethodTemplate, saveMethodTemplate } from '../src/data/methodBoards';
 import { emptyKnowledge, parseKnowledge } from '../src/data/knowledgeNotes';
@@ -33,9 +33,14 @@ assert.equal(datasetLinkInfo('https://maps.app.goo.gl/aBcd')?.type,'Google 地�
 assert.equal(datasetLinkInfo('https://google.com.example.org/maps/place/A')?.type,'网页链接');
 assert.equal(datasetLinkInfo('https://www.google.com/maps?q=京都')?.title,'京都');
 assert.equal(datasetLinkInfo('在地图上找酒店'),undefined);
-assert.deepEqual(datasetCardFields({sources:[{id:'a',kind:'text',text:'https://goo.gl/maps/aBcd'}]}),
-  [['来源','1 条'],['Google 地图','分享链接']]);
-assert.deepEqual(datasetCardFields({sources:[{...csv,fileName:'地点.csv'}]})[1],['CSV','地点.csv']);
+const nameOf=(id:string)=>id==='travel-note'?'交通提示':undefined;
+assert.equal(datasetSourceTitle({id:'a',kind:'text',text:'https://goo.gl/maps/aBcd'},nameOf),'Google 地图 · 分享链接');
+assert.equal(datasetSourceTitle({...csv,fileName:'地点.csv'},nameOf),'CSV · 地点.csv');
+assert.equal(datasetSourceTitle(csv,nameOf),'CSV · 地点,备注');
+assert.equal(datasetSourceTitle(note,nameOf),'交通提示');
+assert.equal(datasetSourceTitle({...note,noteId:'gone'},nameOf),'来源笔记已移除');
+assert.equal(datasetSourceTitle(link,nameOf),'https://example.org/guide');
+assert.equal(datasetSourceTitle({...text,text:'开始\n'+'尾'.repeat(90_000)},nameOf),'开始');
 
 const library=emptyKnowledge();
 library.inspirationCanvas={nodes:[{noteId:'dataset',x:1,y:2,dataset:data}],links:[]};

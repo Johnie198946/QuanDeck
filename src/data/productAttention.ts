@@ -1,7 +1,7 @@
 import { visibleWork } from './projections/visibleWork';
 import {plainDeliveryIssue} from './publicResearch';
 import { partialDeliveryPresentation } from './sessionDelivery';
-import { automaticReceiptRepair } from './automaticReceiptRepair';
+import { receiptRepairReader } from './automaticReceiptRepair';
 import { blockedTaskSession } from './blockedTask';
 import { businessTasks } from './businessTasks';
 import { deriveProjectActivity, type ProjectActivityEntry } from './projectActivity';
@@ -170,13 +170,14 @@ export function selectProductAttention(projects: Snapshot[], now = Date.now()): 
       return runtime?.relay && !session.linkedAsHistory ? [taskKey(runtime.taskId,runtime.workItemId)] : [];
     }));
     const closeouts = taskCloseouts(snapshot);
+    const repairs = receiptRepairReader(snapshot);
     for (const task of businessTasks(snapshot)) {
       const closeout = closeouts.get(task.id);
       for (const scope of closeout ? [closeout.root,...closeout.children] : []) {
         const ledger = snapshot.collaboration?.tasks[scope.key];
         if (relayScopes.has(scope.key) || machineWaits.has(scope.key) || ledger?.archived || ledger?.status === 'cancelled' || scope.settled) continue;
         const common = {taskId:task.id, itemId:scope.itemId, title:scope.title};
-        const repair = automaticReceiptRepair(snapshot, scope.artifactId);
+        const repair = repairs.forArtifact(scope.artifactId);
         if (repair) {
           if (repair.state === 'needs_help') add({...common,id:'repair:'+scope.artifactId,kind:'blocked',label:'补齐受阻',detail:plainDeliveryIssue(repair.reason)});
           continue;

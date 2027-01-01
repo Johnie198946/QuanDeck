@@ -426,7 +426,10 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
       seq = Math.max(seq, saved.seq);
     }
     const discussionChanged = normalizeDiscussionState(this.state);
-    if (normalizeTaskIdentities(this.state) || discussionChanged) this.persist();
+    // The no-project placeholder is not a stored project. Building its empty
+    // identity registry must never write the directory during a read.
+    const identitiesChanged = normalizeTaskIdentities(this.state);
+    if ((identitiesChanged || discussionChanged) && (!options || this.state.project.id)) this.persist();
     ensureTimeline(this.state);
     refreshTimelineStats(this.state);
   }

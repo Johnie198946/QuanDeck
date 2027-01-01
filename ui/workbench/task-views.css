@@ -39,7 +39,6 @@ html[data-workbench="desktop"] .qh-panel-projects {
   border-color: var(--qh-edge);
   border-radius: 12px;
   padding: clamp(12px, 1.3vw, 20px) var(--qr-panel-inset);
-  .qhp-controls { flex-wrap: nowrap; gap: 5px; margin: 0 0 12px; padding-bottom: 10px; border-bottom: 1px solid var(--task-line); }
   :is(button, select, summary):focus-visible { outline: 2px solid #4b514b; outline-offset: 2px; }
 
   .qhb-filters { flex-wrap: wrap; margin: 13px 0 18px; gap: 7px; }
@@ -142,7 +141,6 @@ html[data-workbench="desktop"] .qh-panel-projects {
   .qhg .qhg-track .qgt-band[data-type=planned] { border-inline-end-width: 1px; }
   .qgt-key i { background: var(--qd-blue-line); border-color: var(--qd-blue-light); }
   .qgt-key span + span i { background: repeating-linear-gradient(120deg,var(--qd-blue-wash) 0 3px,var(--qd-blue-mist) 3px 4px); }
-  .qht-day-track .qht-date-only { color: var(--qh-muted); border-color: #aaa; }
   .qr-work-list { overflow: hidden; border-block-end: 1px solid var(--task-line); }
   .qr-work-heading { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 33px; padding: 5px 12px; background: #f5f5f4; border-block: 1px solid var(--task-line); color: var(--qh-ink); text-align: start; }
   .qr-work-heading strong { color: var(--qr-state-fg); font-size: 12px; font-weight: 620; }

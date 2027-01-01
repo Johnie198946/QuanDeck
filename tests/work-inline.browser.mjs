@@ -1,9 +1,8 @@
 // The local app and its actual save/reopen path, with only the Agent reply stubbed.
 import assert from 'node:assert/strict';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
-import {homedir} from 'node:os';
 import {join} from 'node:path';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withIsolatedContexts} from './fixtures/isolated-chromium.mjs';
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173',out=process.env.QUANDECK_UI_OUTPUT;
 assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/);
 const key='quandeck.personal-knowledge.v1';
@@ -12,9 +11,8 @@ const photos=await Promise.all(['兼六园','金泽城','金泽21世纪美术馆
  const {preview,...pic}=guides.find(g=>g.name===subject).photos.find(p=>p.preview?.startsWith(['6941b','c47de','0c533'][i]));
  return {pic:{...pic,subject,caption:subject},data:'data:image/webp;base64,'+(await readFile('public/travel/'+preview+'.webp')).toString('base64')};
 }));
-const browser=await chromium.launch({executablePath:join(homedir(),'.codex/browser-tests/chromium')});
-async function run(kind){
- const context=await browser.newContext({viewport:{width:1480,height:950},locale:'zh-CN',reducedMotion:'reduce',serviceWorkers:'block'});
+async function run(newContext,kind){
+ const context=await newContext({viewport:{width:1480,height:950},locale:'zh-CN',reducedMotion:'reduce',serviceWorkers:'block'});
  const page=await context.newPage(),errors=[];
  page.setDefaultTimeout(6500);
  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
@@ -535,4 +533,6 @@ async function run(kind){
    await shot('failed-'+kind);throw e;
  }finally{await context.close()}
 }
-try{if(out)await mkdir(out,{recursive:true});for(const kind of (process.env.QUANDECK_CASES||'text,dock,polish,mixed,ime,objects,legacy,phone,day,table,stale,exports').split(','))await run(kind)}finally{await browser.close()}
+await withIsolatedContexts(async newContext=>{
+  if(out)await mkdir(out,{recursive:true});for(const kind of (process.env.QUANDECK_CASES||'text,dock,polish,mixed,ime,objects,legacy,phone,day,table,stale,exports').split(','))await run(newContext,kind)
+});

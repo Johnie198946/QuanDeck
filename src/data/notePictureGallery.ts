@@ -1,6 +1,5 @@
 import { mutateKnowledge } from './knowledgeStore';
 import type { KnowledgeNote } from './knowledgeNotes';
-import type { OutputAttachment } from './types';
 
 export const pictureFonts = {
   system: { name: '系统 · 苹方', css: '-apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif' },
@@ -78,4 +77,3 @@ export function applyPictureSuggestions(noteId:string,suggestions:PictureSuggest
     }
   },noteId);
 }
-export type GalleryAttachment=OutputAttachment & { pictureSourceId?:string };

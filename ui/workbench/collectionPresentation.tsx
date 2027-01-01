@@ -1,4 +1,4 @@
-import { safeNoteUrl } from '../../src/components/knowledge/NoteInlineCards';
+import { safeNoteUrl } from '../../src/data/noteUrl';
 import { Icon } from '../../src/components/ui/Icon';
 import type { CollectionIcon } from '../../src/data/projectCollectionIndex';
 import type { OutputAttachment } from '../../src/data/types';

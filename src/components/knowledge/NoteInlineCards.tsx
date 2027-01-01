@@ -1,3 +1,4 @@
+import { safeNoteUrl } from '../../data/noteUrl';
 import { ModalDialog } from '../ui/ModalDialog';
 import { LoadingState } from '../ui/LoadingState';
 import {SharedLinkCard} from './SharedLinkCard';
@@ -14,13 +15,6 @@ import { PreviewBody } from '../runtime/AttachmentPreview';
 import { Icon } from '../ui/Icon';
 import { DeferredNoteImage, isPreviewableNotePicture } from './NoteThumbnail';
 import './note-inline-cards.css';
-
-export function safeNoteUrl(value: string) {
-  try {
-    const url = new URL(value);
-    return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.href : '';
-  } catch { return ''; }
-}
 
 export function LinkCard({ url, label,select,analyze }: { url: string; label: string;select?:()=>void;analyze?:()=>Promise<void> }) {
   const href = safeNoteUrl(url);

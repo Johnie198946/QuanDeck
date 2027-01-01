@@ -2,15 +2,13 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/delivery-map/ui';
 await mkdir(output, { recursive: true });
-const browser = await chromium.launch({ headless: true, channel: 'chrome' });
-const page = await browser.newPage({ viewport: { width: 1440, height: 1100 } });
-const errors = []; page.on('pageerror', error => errors.push(error.message));
-const titles = { airport: '凌晨抵达 · 路线与地图', photos: '街巷与海岸 · 图文片段', hotels: '住宿 · 等你确定', packing: '出发清单' };
-const chapter = id => page.locator('.qd-map-index button[data-delivery-slot]').filter({ hasText: titles[id] });
-try {
+await withIsolatedPage({ viewport: { width: 1440, height: 1100 } },async page=>{
+  const errors = []; page.on('pageerror', error => errors.push(error.message));
+  const titles = { airport: '凌晨抵达 · 路线与地图', photos: '街巷与海岸 · 图文片段', hotels: '住宿 · 等你确定', packing: '出发清单' };
+  const chapter = id => page.locator('.qd-map-index button[data-delivery-slot]').filter({ hasText: titles[id] });
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4228');
   await page.getByRole('navigation', { name: '主导航' }).waitFor();
   await page.evaluate(async () => {
@@ -70,4 +68,4 @@ try {
   assert.deepEqual(errors, []);
   const checks = { widths: [320, 768, 1024, 1440, 1920], states, emptySlot: true, retainedReturnedText: true, projectFinalScope: true, directTaskScope: true, noManualMerge: true, keyboardSelection: true, noTruthMutation: true, expansionAnimation: true, reducedMotion: true, errors };
   await writeFile(path.join(output, 'checks.json'), JSON.stringify(checks, null, 2)); console.log(JSON.stringify(checks));
-} finally { await browser.close(); }
+});

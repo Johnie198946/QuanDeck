@@ -1,3 +1,4 @@
+import { blobFromBytes } from '../../data/blobFromBytes';
 import { LoadingState } from '../ui/LoadingState';
 import { projectFilePath } from '../../data/projectFilePath';
 import { createContext, useEffect, useRef, useState } from 'react';
@@ -53,7 +54,7 @@ export function StoredPicture({ projectId, outputId, file, publishedAttachment, 
     void readOutputPreview(projectId, outputId, file, publishedAttachment).then(data => {
       if (!active) return;
       if (data.kind !== 'image') throw new Error('没有可显示的图片');
-      url = URL.createObjectURL(new Blob([Uint8Array.from(data.bytes)], { type: data.mime }));
+      url = URL.createObjectURL(blobFromBytes(data.bytes, data.mime));
       setSource({key, url});
     }).catch(() => { if (active) setSource({key, error: '图片暂未载入，可在成果中查看附件'}); });
     return () => { active = false; if (url) URL.revokeObjectURL(url); };

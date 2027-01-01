@@ -1,18 +1,14 @@
 // Real note storage/editor and a deterministic, isolated desktop bridge.
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
-import {homedir} from 'node:os';
 import {join} from 'node:path';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withIsolatedContexts} from './fixtures/isolated-chromium.mjs';
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const out=process.env.QUANDECK_UI_OUTPUT;
 const key='quandeck.personal-knowledge.v1',title='展台评审样例',project='温室展览';
-const browser=await chromium.launch(process.platform==='darwin'
- ?{executablePath:join(homedir(),'.codex/browser-tests/chromium')}:{headless:true});
-let context;
-try{
- context=await browser.newContext({viewport:{width:1440,height:877},locale:'zh-CN',reducedMotion:'reduce',serviceWorkers:'block'});
+await withIsolatedContexts(async newContext=>{
+  const context=await newContext({viewport:{width:1440,height:877},locale:'zh-CN',reducedMotion:'reduce',serviceWorkers:'block'});
  await context.route('**/*',route=>new URL(route.request().url()).origin===url?route.continue():route.abort());
  const page=await context.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
@@ -130,4 +126,4 @@ try{
    console.error((await page.locator('body').innerText()).slice(0,800),errors);
    await shot('failed');throw e;
  }
-}finally{try{await context?.close()}finally{await browser.close()}}
+});

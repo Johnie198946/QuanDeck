@@ -2,15 +2,13 @@
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
-import {homedir} from 'node:os';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withIsolatedContexts} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const out=process.env.QUANDECK_UI_OUTPUT||'output/project-desk';
 await mkdir(out,{recursive:true});
-const browser=await chromium.launch({executablePath:join(homedir(),'.codex/browser-tests/chromium')});
 const project='剧场换季计划',first='确认音乐厅档期',second='更新节目册的印刷报价';
-async function verify(mode){
-  const context=await browser.newContext({locale:'zh-CN',timezoneId:'Asia/Shanghai',viewport:{width:1380,height:870},
+async function verify(newContext,mode){
+  const context=await newContext({locale:'zh-CN',timezoneId:'Asia/Shanghai',viewport:{width:1380,height:870},
     reducedMotion:mode==='system'?'reduce':'no-preference'});
   await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
   const page=await context.newPage();
@@ -273,7 +271,7 @@ async function verify(mode){
     assert.deepEqual(errors,[]);
   }
 }
-try{
-  for(const mode of ['full','system','app'])await verify(mode);
+await withIsolatedContexts(async newContext=>{
+  for(const mode of ['full','system','app'])await verify(newContext,mode);
   console.log('PASS project desk · draft · create · complete/reopen · pin · find · keyboard · persistence · three motion settings · five widths · settings · linked notes');
-}finally{await browser.close()}
+});

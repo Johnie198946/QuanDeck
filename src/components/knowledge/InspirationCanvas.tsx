@@ -18,15 +18,16 @@ import {
 } from "../../data/inspirationCanvas";
 import { KNOWLEDGE_FILES, type KnowledgeLibrary, type KnowledgeNote } from "../../data/knowledgeNotes";
 import { mutateKnowledge, purgeDeletedNoteFiles } from "../../data/knowledgeStore";
-import { Icon } from "../ui/Icon";
+import { Icon, type IconName } from "../ui/Icon";
 import { InspirationStage, type CanvasSelection } from "./InspirationStage";
 import { InspirationPicker } from "./InspirationPicker";
-import { LinkCard, NoteFileCard, safeNoteUrl } from "./NoteInlineCards";
+import { LinkCard, NoteFileCard } from "./NoteInlineCards";
+import { safeNoteUrl } from '../../data/noteUrl';
 import { saveOutputFile, removeOutputFile } from "../../data/outputFiles";
 import type { OutputAttachment } from "../../data/types";
-import { plainNoteBody } from "./NoteWriter";
+import { plainNoteBody } from "../../data/documentText";
 import { createJapanTravelWorkflow } from "../../data/japanTravelWorkflow";
-import { applyDatasetSources, type CanvasDataset } from "../../data/canvasDataset";
+import { applyDatasetSources, datasetSourceTitle, type CanvasDataset } from "../../data/canvasDataset";
 import { type CanvasMethod } from "../../data/canvasMethod";
 import { desktopHost } from "../../integration/desktop";
 import { createWorkflowCard, renameCanvasCard } from "../../data/canvasCards";
@@ -48,7 +49,6 @@ import { MethodLibraryDialog, type BoardAction } from "./MethodLibraryDialog";
 import { MethodImportDialog } from "./MethodImportDialog";
 import { IdeaCardEditor } from "./IdeaCardEditor";
 import { MethodStepDetails } from "./MethodStepDetails";
-import type { IconName } from "../ui/Icon";
 import "./inspiration-canvas.css";
 import "./method-workbench.css";
 import "./node-configuration.css";
@@ -194,17 +194,19 @@ function CanvasEditor({directory,setDirectory,initialSelection, initialTemplateI
   const [pending, setPending] = useState(0);
   const [inserted, setInserted] = useState<string | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
+  const originals = useMemo(()=>new Map(library.notes.map(note => [note.id,note])),[library.notes]);
   const notes = useMemo(
     () => {
-      const originals = new Map(library.notes.map(note => [note.id,note]));
+      const sourceTitle=(id:string)=>{const note=originals.get(id);return note && (note.title || '未命名笔记');};
       return new Map(board.nodes.map(node => {
         const note = originals.get(node.idea?.source?.noteId ?? node.idea?.method?.sourceNote?.id ?? node.noteId);
         const title = node.displayTitle || node.idea?.title || note?.title || "原笔记已移除";
         const typeLabel = node.idea?.method?.component || (node.idea?.origin === "manual" ? "我的灵感" : node.idea?.origin === "reference" ? "参考资料" : node.idea ? "笔记中的灵感" : "原有笔记");
-        return [node.noteId,{title, note, typeLabel}];
+        const sources=node.dataset?.sources.slice(-4).map(source=>({source,title:datasetSourceTitle(source,sourceTitle)}));
+        return [node.noteId,{title, note, typeLabel,sources}];
       }));
     },
-    [library.notes,board.nodes],
+    [originals,board.nodes],
   );
   const placed = new Map(board.nodes.map(node => [node.noteId,node]));
   const edge =

@@ -81,6 +81,9 @@ interface ProjectPartitionStorage {
   writeProjectLibraryChanges(input:{metadata:Omit<ProjectLibrary,'projects'>;projectIds:string[];updates:Record<string,string>;removed:string[];expectedRevision:number}):number;
 }
 const persistedRevisions = new WeakMap<ProjectLibrary,number>();
+// The browser store has one serialized value and no partition revision. Keep
+// the exact value read, including legacy fields changed by normalization.
+const browserContents = new WeakMap<ProjectLibrary, string | null>();
 const partitionStorage = () => {
   const storage=globalThis.localStorage as (Storage & Partial<ProjectPartitionStorage>) | undefined;
   return typeof storage?.readProjectLibrary==='function'&&typeof storage.writeProjectLibraryChanges==='function'?storage as Storage & ProjectPartitionStorage:undefined;
@@ -97,6 +100,7 @@ export function readProjectLibrary(): ProjectLibrary {
   }
   if (value.activeProjectId && (!value.projects[value.activeProjectId] || value.projects[value.activeProjectId].project.deletedAt)) value.activeProjectId = Object.keys(value.projects).find(id => !value.projects[id].project.deletedAt) ?? null;
   if(loaded)persistedRevisions.set(value,loaded.revision);
+  else browserContents.set(value, raw ?? null);
   return value;
 }
 export function persistProjectLibrary(library: ProjectLibrary, previous?:ProjectLibrary) {
@@ -109,6 +113,13 @@ export function persistProjectLibrary(library: ProjectLibrary, previous?:Project
       const removed=Object.keys(previous?.projects??{}).filter(id=>!projects[id]);
       const revision=partitions.writeProjectLibraryChanges({metadata,projectIds:Object.keys(projects),updates,removed,expectedRevision:persistedRevisions.get(previous??library)??0});
       persistedRevisions.set(library,revision);
-    }else globalThis.localStorage.setItem(LOCAL_PROJECTS_KEY, JSON.stringify(library));
+    }else{
+      const next = JSON.stringify(library);
+      const expected = browserContents.get(previous ?? library) ?? null;
+      if ((globalThis.localStorage.getItem(LOCAL_PROJECTS_KEY) ?? null) !== expected)
+        throw new Error('项目目录已被其他连接更新，本次修改未保存。请重新加载后再试。');
+      globalThis.localStorage.setItem(LOCAL_PROJECTS_KEY, next);
+      browserContents.set(library, next);
+    }
   }catch(error){throw new Error(error instanceof Error&&error.message.includes('其他连接')?error.message:'本地存储空间不足或数据校验失败，内容未保存。请先导出备份或重新读取后重试。');}
 }

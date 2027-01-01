@@ -120,6 +120,8 @@ await withIsolatedPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedM
   const search=page.getByRole('searchbox',{name:'搜索地图地点'});
   const showSearch=async()=>{
     const open=button('搜索地图地点');
+    // Loading the map can briefly leave both the trigger and the field absent.
+    await open.or(search).first().waitFor();
     if(await open.isVisible())await open.click();
     await search.waitFor();
   };

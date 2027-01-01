@@ -1,35 +1,34 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { mkdir } from 'node:fs/promises';
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const url = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4319';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/notes-selection';
 await mkdir(output,{recursive:true});
-const browser = await chromium.launch({headless:true,channel:'chrome'});
-const page = await browser.newPage({viewport:{width:1460,height:900}});
-const editor = page.getByRole('textbox',{name:'笔记正文'});
-const trigger = page.getByRole('button',{name:'就这段提问',exact:true});
-const input = page.getByRole('textbox',{name:'补充问题'});
-const note = '行程分三天。重复词在这里。\n\n![参考图](attachment:demo-pic)\n\n第一天看 __清晨列车__，再走 *雪景小路*。重复词在这里。\n\n第二天去阿仁欣赏树冰。\n\n' +
-  Array.from({length:16},(_,i)=>'第 '+(i+1)+' 段现场笔记。').join('\n\n');
-const actualErrors=[];
-page.on('pageerror',e=>actualErrors.push(e.message));
-async function select(from,to=from,last=false) {
-  await editor.focus();
-  return editor.evaluate((root,{from,to,last})=>{
-    const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
-    const nodes=[]; for(let text=walker.nextNode();text;text=walker.nextNode()) nodes.push(text);
-    const start=nodes.filter(n=>n.data.includes(from)).at(last?-1:0);
-    const end=nodes.filter(n=>n.data.includes(to)).at(last?-1:0);
-    const range=document.createRange();
-    range.setStart(start,start.data.indexOf(from)); range.setEnd(end,end.data.indexOf(to)+to.length);
-    start.parentElement.scrollIntoView({block:'center'}); const selection=getSelection();
-    selection.removeAllRanges(); selection.addRange(range);
-    const rect=Array.from(range.getClientRects()).filter(rect=>rect.width && rect.height).at(-1);
-    return {x:rect.right,y:rect.top,height:rect.height};
-  },{from,to,last});
-}
-try {
+await withBrowser(async newPage=>{
+  const page = await newPage({viewport:{width:1460,height:900}});
+  const editor = page.getByRole('textbox',{name:'笔记正文'});
+  const trigger = page.getByRole('button',{name:'就这段提问',exact:true});
+  const input = page.getByRole('textbox',{name:'补充问题'});
+  const note = '行程分三天。重复词在这里。\n\n![参考图](attachment:demo-pic)\n\n第一天看 __清晨列车__，再走 *雪景小路*。重复词在这里。\n\n第二天去阿仁欣赏树冰。\n\n' +
+    Array.from({length:16},(_,i)=>'第 '+(i+1)+' 段现场笔记。').join('\n\n');
+  const actualErrors=[];
+  page.on('pageerror',e=>actualErrors.push(e.message));
+  async function select(from,to=from,last=false) {
+    await editor.focus();
+    return editor.evaluate((root,{from,to,last})=>{
+      const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+      const nodes=[]; for(let text=walker.nextNode();text;text=walker.nextNode()) nodes.push(text);
+      const start=nodes.filter(n=>n.data.includes(from)).at(last?-1:0);
+      const end=nodes.filter(n=>n.data.includes(to)).at(last?-1:0);
+      const range=document.createRange();
+      range.setStart(start,start.data.indexOf(from)); range.setEnd(end,end.data.indexOf(to)+to.length);
+      start.parentElement.scrollIntoView({block:'center'}); const selection=getSelection();
+      selection.removeAllRanges(); selection.addRange(range);
+      const rect=Array.from(range.getClientRects()).filter(rect=>rect.width && rect.height).at(-1);
+      return {x:rect.right,y:rect.top,height:rect.height};
+    },{from,to,last});
+  }
   await page.addInitScript(body=>{
     const at='2026-11-25T01:00:00.000Z';
     const image={id:'demo-pic',name:'摄影日程.png',type:'image/png',size:2048};
@@ -123,11 +122,11 @@ try {
   await select('清晨列车');
   await trigger.click(); await input.fill('草稿');
   await work.getByRole('button',{name:'收起提问'}).click();await input.waitFor({state:'hidden'});
-  if(!await editor.isVisible())await page.getByRole('group',{name:'切换工作区'}).getByRole('button',{name:'正文',exact:true}).click();
+  await editor.and(page.locator(':focus')).waitFor();
   await select('清晨列车');await trigger.click();
   assert.equal(await input.inputValue(),'草稿');
   await input.press('Escape');await editor.waitFor();
   assert.equal(await editor.locator('[data-note-prompt], [data-source-start]').count(),0);
   assert.deepEqual(actualErrors,[]);
   console.log('Selection actions use the last selected line and exact original source, support duplicate phrases, jumps across formatted text, inline images, keyboard and narrow-screen dismissal. Native expansion mocked.');
-} finally { await browser.close(); }
+});

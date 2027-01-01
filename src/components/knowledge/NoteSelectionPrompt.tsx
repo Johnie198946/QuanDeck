@@ -92,7 +92,8 @@ export function NoteSelectionPrompt({onAppend,onAnnotate,onDiscuss,onFollow,defa
       const zoom=element.currentCSSZoom||1;
       const available=(right-left)/zoom;
       element.style.maxWidth = Math.floor(available) + 'px';
-      if(onAnnotate)element.dataset.noteTools=available<(onFollow?305:270)?'icons':available<(onFollow?462:391)?'compact':'full';
+      // The full set of compact actions occupies 314 px including borders and separators.
+      if(onAnnotate)element.dataset.noteTools=available<(onFollow?320:290)?'icons':available<(onFollow?462:391)?'compact':'full';
       else delete element.dataset.noteTools;
       const {width,height}=element.getBoundingClientRect();
       const fitsAfter = anchor.right + 6 + width <= right;

@@ -5,6 +5,7 @@ import {hashText} from '../src/data/contentHash';
 import {analysisNoteId} from '../src/data/projectAnalysisIdentity';
 import {linkedTripNote,projectTripNote} from '../src/data/projections/projectSpaceCollection';
 import {projectPlanContext} from '../src/data/projections/projectPlanContext';
+import {indexDiscussionNotes,projectDiscussionRecords} from '../src/data/projectRelayMemory';
 import {savedProjectDiscussion} from '../src/data/projectBriefAgentInput';
 import {tripBrief} from '../src/data/tripBrief';
 import {matchingTrip} from '../src/data/tripProject';
@@ -109,4 +110,13 @@ const legacy={...note,id:analysisNoteId('bay'),studio:undefined,projectTripPlan:
 assert.equal(projectTripNote({...library,notes:[legacy,note]},'bay')?.projectTripPlan,legacy.projectTripPlan);
 assert.equal(linkedTripNote({...library,notes:[note,{...note,id:'two'}]},'bay'),undefined);
 assert.equal(linkedTripNote({...library,notes:[{...note,archivedAt:at}]},'bay'),undefined);
+for(const notes of [[note],[legacy,note],[note,{...note,id:'two'}],[{...note,archivedAt:at}]]){
+  const batch=indexDiscussionNotes(notes);
+  for(const snapshot of [root,elsewhere]){
+    const id=snapshot.project.id;
+    const records=projectDiscussionRecords(id,batch,snapshot);
+    assert.deepEqual(records,projectDiscussionRecords(id,notes,snapshot));
+    assert.deepEqual(records.projectPlan,projectPlanContext({...library,notes},snapshot));
+  }
+}
 console.log('Travel continuity: interest retention, quote versions, request boundaries, project ownership and plan memory passed');

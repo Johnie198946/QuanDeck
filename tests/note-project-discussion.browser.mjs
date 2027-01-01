@@ -3,61 +3,58 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { relayNoteQuestion } from '../desktop/app/knowledge-source.mjs';
 
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4948';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/selection-project';
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
-const page = await browser.newPage({ viewport: { width: 1340, height: 840 }, deviceScaleFactor: 1 });
-page.setDefaultTimeout(7500);
-const quote = '你需要先设计好解决方案';
-const preceding = '创建 AI 任务时，应在所属项目的日程里记录首次执行时间。';
-const following = '验收后，日程需要显示完成时间。';
-const question = '结合项目现有约束，该怎样设计日程？';
-const firstAnswer = '建议沿用已有日程，分别记录首次执行和验收时间。';
-const followAnswer = '可以按这两个时间点验证同一个任务。';
-const projectName = 'QuanDeck优化';
-const goal = '每个任务沿用同一条项目日程。';
-const task = '日程标题需包含任务简称';
-const privateMarker = '针叶林采购明细';
-const attachmentText = '每个日程只允许绑定一个任务编号。';
-const inputs = [];
-const prompts = [];
-const resolvedProjects = [];
-const errors = [];
-page.on('pageerror', error => errors.push(error.message));
-await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+await withIsolatedPage({ viewport: { width: 1340, height: 840 }, deviceScaleFactor: 1 },async page=>{
+  page.setDefaultTimeout(7500);
+  const quote = '你需要先设计好解决方案';
+  const preceding = '创建 AI 任务时，应在所属项目的日程里记录首次执行时间。';
+  const following = '验收后，日程需要显示完成时间。';
+  const question = '结合项目现有约束，该怎样设计日程？';
+  const firstAnswer = '建议沿用已有日程，分别记录首次执行和验收时间。';
+  const followAnswer = '可以按这两个时间点验证同一个任务。';
+  const projectName = 'QuanDeck优化';
+  const goal = '每个任务沿用同一条项目日程。';
+  const task = '日程标题需包含任务简称';
+  const privateMarker = '针叶林采购明细';
+  const attachmentText = '每个日程只允许绑定一个任务编号。';
+  const inputs = [];
+  const prompts = [];
+  const resolvedProjects = [];
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
 
-async function openSelection(text) {
-  const editor = page.getByRole('textbox', { name: '笔记正文' });
-  await editor.evaluate((el, value) => {
-    el.focus();
-    const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    while (texts.nextNode()) {
-      const node = texts.currentNode;
-      const start = node.textContent.indexOf(value);
-      if (start < 0) continue;
-      node.parentElement.scrollIntoView({block:'center'});
-      const range = document.createRange();
-      range.setStart(node, start);
-      range.setEnd(node, start + value.length);
-      const selection = getSelection();
-      selection.removeAllRanges();
-      selection.addRange(range);
-      return;
-    }
-    throw Error('Synthetic excerpt missing');
-  }, text);
-  await page.getByRole('button', { name: '就这段提问' }).click();
-  return page.getByRole('region', { name: '就这段提问' });
-}
+  async function openSelection(text) {
+    const editor = page.getByRole('textbox', { name: '笔记正文' });
+    await editor.evaluate((el, value) => {
+      el.focus();
+      const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      while (texts.nextNode()) {
+        const node = texts.currentNode;
+        const start = node.textContent.indexOf(value);
+        if (start < 0) continue;
+        node.parentElement.scrollIntoView({block:'center'});
+        const range = document.createRange();
+        range.setStart(node, start);
+        range.setEnd(node, start + value.length);
+        const selection = getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        return;
+      }
+      throw Error('Synthetic excerpt missing');
+    }, text);
+    await page.getByRole('button', { name: '就这段提问' }).click();
+    return page.getByRole('region', { name: '就这段提问' });
+  }
 
-async function taskCounts() {
-  return page.evaluate(async () => (await window.discussionRepo.listProjects()).map(snapshot => ({
-    id: snapshot.project.id, tasks: Object.keys(snapshot.tasks).sort(), sessions: Object.keys(snapshot.sessions).sort(),
-  })));
-}
-
-try {
+  async function taskCounts() {
+    return page.evaluate(async () => (await window.discussionRepo.listProjects()).map(snapshot => ({
+      id: snapshot.project.id, tasks: Object.keys(snapshot.tasks).sort(), sessions: Object.keys(snapshot.sessions).sort(),
+    })));
+  }
   // Use the real note store, project repository, project-evidence projection and native relay.
   // The synthetic Agent returns a deterministic receipt. This test never contacts an outside service.
   const relay = async (input, library, selectionOnly = true) => {
@@ -260,6 +257,4 @@ try {
   assert.ok(!prompts.at(-1).prompt.includes(privateMarker));
   assert.deepEqual(errors, []);
   console.log('PASS project selector, adjacent paragraphs, scoped project evidence, explicit cross-note attachment relay with context omitted, retained per-turn receipt behind a clean answer card, reopened follow-up, no-project mode, unchanged task/session records. External inference simulated.');
-} finally {
-  await browser.close();
-}
+});

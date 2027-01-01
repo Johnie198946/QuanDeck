@@ -1,14 +1,14 @@
+import {openProjectReading} from './fixtures/open-project-reading.mjs';
 import assert from 'node:assert/strict';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({viewport:{width:1440,height:960}});
-const errors=[];
-page.on('pageerror',error=>errors.push(error.message));
-page.setDefaultTimeout(11000);
-const title='保存旅行资料回归';
-const key='quandeck.personal-knowledge.v1';
-const out=process.env.QUANDECK_UI_OUTPUT;
-try {
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
+await withBrowser(async newPage=>{
+  const page=await newPage({viewport:{width:1440,height:960}});
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  page.setDefaultTimeout(11000);
+  const title='保存旅行资料回归';
+  const key='quandeck.personal-knowledge.v1';
+  const out=process.env.QUANDECK_UI_OUTPUT;
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173');
   const library=page.getByRole('button',{name:'帮你记',exact:true});
   await library.waitFor();
@@ -17,7 +17,9 @@ try {
     const places=['海滨酒店','山景酒店','河谷酒店'].map((name,i)=>({name,description:'旅馆介绍',lat:30+i,lon:130+i}));
     const route={kind:'route',title:'机场至酒店',stops:[{id:'a',label:'海滨机场'},{id:'b',label:'海滨酒店'}],
       legs:[{from:'a',to:'b',mode:'walking'}]};
-    const note={id:'harbour',title,body,revision:1,createdAt:at,updatedAt:at,attachments:[],history:[],
+    const {localDataSource:api}=await import('/src/data/repository.ts');
+    const {projectId}=await api.createProject({name:'港湾地图核对'});
+    const note={id:'harbour',specProjectId:projectId,title,body,revision:1,createdAt:at,updatedAt:at,attachments:[],history:[],
       expansions:[{id:'inns',at,selection:{quote:body,offset:0},question:body,answer:'先选择住宿地点。',
         travelCards:[{kind:'places',title:'住宿参考',places},route],sourceIds:[]}]};
     const {placeCheckKey,combinePlaceCheck}=await import('/src/data/noteTravelSnapshots.ts');
@@ -51,12 +53,12 @@ try {
           });
           return location.origin+'/fixture-travel-map';
         },
-        noteRouteChoices:async()=>{window.calls.routes++;return {routes:[{polyline:{geoJsonLinestring:{coordinates:[[130,30],[131,31]]}}}]};},
+        noteRouteChoices:async()=>{window.calls.routes++;return {routes:[{polyline:{geoJsonLinestring:{coordinates:[[130,30],[130.5,30.8],[131,31]]}}}]};},
         notePlaceGuide:async()=>{window.calls.guides++;throw Error('Unexpected automatic check');},
         atlasArtGuides:async()=>{window.calls.artwork++;return [];},
       };
     },{key,delayBase});
-    await page.getByRole('button',{name:title,exact:true}).click();
+    await openProjectReading(page,title);
   }
   const map=page.getByRole('tab',{name:'地图',exact:true});
   const comments=page.getByRole('tab',{name:'工作',exact:true});
@@ -84,7 +86,7 @@ try {
   }
   await open();
   await map.click();
-  await page.waitForFunction(key=>Object.values(JSON.parse(localStorage.getItem(key)).notes[0].travelSnapshots?.maps??{}).some(d=>d.pins[0] && d.journeys[0]?.routes?.length),key);
+  await page.waitForFunction(key=>Object.values(JSON.parse(localStorage.getItem(key)).notes.find(n=>n.id==='harbour').travelSnapshots?.maps??{}).some(d=>d.pins[0] && d.journeys[0]?.routes?.length),key);
   await openAnswer();
   assert.deepEqual((await calls()).checks,[]);
   await open();
@@ -115,4 +117,4 @@ try {
   assert.deepEqual(await calls(),{checks:[],maps:2,routes:0,guides:0,artwork:0});
   assert.deepEqual(errors,[]);
   console.log('PASS note-owned place results, read-only evidence without Agent controls, offline static cards, live map restored on restart, fallback and retry without new route or place requests.');
-} finally {await browser.close();}
+});

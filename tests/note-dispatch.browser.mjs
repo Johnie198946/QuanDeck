@@ -5,6 +5,7 @@ import path from 'node:path';
 import { mkdir } from 'node:fs/promises';
 
 import {withBrowser} from './fixtures/isolated-chromium.mjs';
+import {installMemoryClipboard} from './fixtures/memory-clipboard.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4441';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/note-dispatch';
 await mkdir(output,{recursive:true});
@@ -544,7 +545,7 @@ async function checkCopiedAnswerSelection() {
   }
   try {
     await openNote(tab);
-    await tab.context().grantPermissions(['clipboard-read','clipboard-write'],{origin});
+    await tab.evaluate(installMemoryClipboard);
     await tab.evaluate(({key,answer,action}) => {
       const library=JSON.parse(localStorage.getItem(key));
       const note=library.notes.find(n=>n.id==='route');
@@ -603,7 +604,7 @@ async function checkCopiedAnswerSelection() {
     assert.ok(part===phrase || part==='**'+phrase+'**','the partial transfer contains just the selected words and optional bold formatting');
     assert.equal(await editor.innerText(),phrase);
 
-    // Native Chromium copy of a formatted range supplies both HTML and plain text.
+    // The selected DOM range supplies both HTML and plain text.
     // Include prose on both sides of a rendered table to exercise rich paste.
     await message.locator('.qd-answer-content').evaluate(el => {
       const range=new Range(); range.selectNodeContents(el);
@@ -611,10 +612,10 @@ async function checkCopiedAnswerSelection() {
     });
     await tab.keyboard.press(shortcut+'+c');
     const formats=await tab.evaluate(async()=> (await navigator.clipboard.read())[0].types);
-    assert.ok(formats.includes('text/html') && formats.includes('text/plain'),'native rich clipboard');
+    assert.ok(formats.includes('text/html') && formats.includes('text/plain'),'rich clipboard formats');
     const rendered=await pasteAndPreview();
     assert.ok(rendered.startsWith(first) && rendered.endsWith(end),'table paste keeps surrounding prose');
-    assert.ok(/80[.、)]\s*核对计划时间/u.test(rendered),'native rich paste preserves list numbering');
+    assert.ok(/80[.、)]\s*核对计划时间/u.test(rendered),'rich paste preserves list numbering');
     assert.ok(rendered.includes('检查点 8') && rendered.includes(phrase) && rendered.length>6000,'table and long body preserved');
     const title=tab.getByRole('textbox',{name:'笔记标题'});
     await title.focus();
@@ -636,7 +637,7 @@ async function checkCopiedAnswerSelection() {
     const fromReader=await tab.evaluate(()=>navigator.clipboard.readText());
     assert.equal(fromReader,copied,'both copy actions return the complete readable answer');
     assert.deepEqual(await tab.evaluate(()=>window.noteDispatchCalls),[]);
-    console.log('PASS clipboard workflow: collapsed full answer, native partial copy, rich HTML with an 8-row table, paste then select-all of a >6000-character note, exact original in the paper-plane preview, editor-only controls, fullscreen copy, zero dispatch on cancel.');
+    console.log('PASS clipboard workflow: collapsed full answer, in-memory partial copy, rich HTML with an 8-row table, paste then select-all of a >6000-character note, exact original in the paper-plane preview, editor-only controls, fullscreen copy, zero dispatch on cancel.');
   } finally { await tab.close(); }
 }
 
@@ -716,12 +717,12 @@ async function checkExplicitTaskTime() {
     const state=await tab.evaluate(async()=>{
       const snap=await window.noteDispatchStore.load();
       const task=Object.values(snap.tasks).find(task=>task.inputs?.some(input=>input.noteSource));
-      return {plan:snap.plans.find(plan=>plan.id===task.schedulePlanId),calls:window.noteDispatchCalls.length,sessions:task.sessionIds.length};
+      return {taskId:task.id,plan:snap.plans.find(plan=>plan.id===task.schedulePlanId),calls:window.noteDispatchCalls.length,sessions:task.sessionIds.length};
     });
     assert.deepEqual([state.plan.date,state.plan.start,state.plan.minutes,state.plan.kind],['2099-07-12','13:45',35,'fixed']);
     assert.equal(state.calls,0);assert.equal(state.sessions,0);
     await tab.evaluate(()=>window.dispatchEvent(new Event('quandeck:show-journal')));
-    const taskRow=tab.locator('[data-task]').filter({has:tab.locator('button[aria-label^="调整日程："]')}).first();
+    const taskRow=tab.locator(`[data-task="${state.taskId}"]`);
     await taskRow.locator('summary').filter({hasText:/任务详情/}).click();
     await taskRow.getByRole('button',{name:/调整日程：/}).click();
     const editor=tab.getByRole('dialog',{name:'调整日程'});
@@ -1263,6 +1264,7 @@ async function checkExplicitTaskTime() {
     await picturePage.getByRole('button',{name:'发送选段到项目'}).click();
     const dialog=picturePage.getByRole('dialog',{name:'发送到项目'});
     const gallery=dialog.getByRole('group',{name:'随任务发送的原文图片'});
+    await gallery.waitFor();
     assert.equal(await gallery.getByRole('checkbox').count(),2);
     assert.ok(await gallery.getByLabel('pic14.png').isChecked());
     await gallery.getByLabel('extra14.png').uncheck();
@@ -1294,6 +1296,7 @@ async function checkExplicitTaskTime() {
   await captionPage.getByRole('button',{name:'发送选段到项目'}).click();
   const captionDialog=captionPage.getByRole('dialog',{name:'发送到项目'});
   const captionPictures=captionDialog.getByRole('group',{name:'随任务发送的原文图片'});
+  await captionPictures.waitFor();
   assert.equal(await captionPictures.getByRole('checkbox').count(),1);
   assert.ok(await captionPictures.getByLabel('pic14.png').isChecked());
   await captionDialog.getByRole('button',{name:'发送任务'}).click();

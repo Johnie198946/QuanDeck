@@ -272,6 +272,8 @@ flowchart TD
 
 ### 执行检查
 
+- 项目收藏与旅行计划按一次读取核对来源。合成项目共享笔记时，先让两个项目各有一条收藏，再改动一条、撤回一张机票、加入同名旅行或沿用旧手排行程。用 `tests/project-choices.test.ts`、`tests/project-outcome-save.test.ts` 和 `tests/trip-continuity.test.ts` 核对单项目读取、整批同步、计划、选择、回写和交接。材料版本包含机票和重复编号的每一条记录。住宿选项排除机票，旧建议不能越过撤回或改写。内容、授权或归属变化后重新读取。
+
 - 多个项目共用一篇笔记时，分别同步与批量同步应产生相同的业务记录。用 `tests/project-brief-agent-input.test.ts` 核对混合归属的回复、跨笔记引用、原版本和撤回，用 `tests/conversation-memory.test.ts` 核对执行范围。用 `tests/governance.test.ts` 检查有效授权的只读核验、失效后的重复回放和异常时间。
 
 - 独立执行窗口使用合成任务「只核对第二页，暂不发出」。在原会话写草稿、选取接手人、取消或撤回连接，检查草稿仍归原会话，不能替补为其他连接，也不应读取前台项目或发出交接。用 `tests/launch-duration.browser.mjs`、`tests/runtime-ui.browser.mjs` 和 `tests/chat-agent-handoff.browser.mjs` 回归。

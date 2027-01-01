@@ -34,10 +34,10 @@ export function RuntimeRequests(props: RequestControls) {
       {navigationError && <span role="alert">{navigationError}</span>}
     </div>}
     {visible.map(request => <RuntimeRequestForm {...controls} key={JSON.stringify([runId, request.targetSessionId, request.token || request.id])}
-      runId={runId} request={request} />)}
+      runId={runId} request={request} autoOpen={!permissions.length} />)}
   </>;
 }
-function RuntimeRequestForm({ steps, request, runId, tool, busy, onControl, compact, inline, optional, answerLabel, onSkip, inPermissionSettings }: { steps?:QuestionDraft; optional?:boolean; answerLabel?:string; onSkip?:()=>void; inline?: boolean; compact?: boolean; inPermissionSettings?: boolean; request: RuntimeRequest; runId: string; tool?: string; busy: boolean; onControl: (action: string, payload?: unknown) => Promise<boolean> }) {
+function RuntimeRequestForm({ steps, autoOpen, request, runId, tool, busy, onControl, compact, inline, optional, answerLabel, onSkip, inPermissionSettings }: { autoOpen: boolean; steps?:QuestionDraft; optional?:boolean; answerLabel?:string; onSkip?:()=>void; inline?: boolean; compact?: boolean; inPermissionSettings?: boolean; request: RuntimeRequest; runId: string; tool?: string; busy: boolean; onControl: (action: string, payload?: unknown) => Promise<boolean> }) {
   const fieldGroup = useId();
   const localAnswers = useState<Record<string, { selected: string[]; text: string }>>({});
   const [answers,setAnswers] = steps?.answers ?? localAnswers;
@@ -72,7 +72,7 @@ function RuntimeRequestForm({ steps, request, runId, tool, busy, onControl, comp
     return onControl('reply', { requestId: request.id, requestToken:request.token, answer: value });
   };
   if (!inline && request.kind!=='permission' && questions.length) {
-    return <RuntimeChoice request={request} runId={runId} source={source} busy={busy} answers={answers} setAnswers={setAnswers} submit={answer}/>;
+    return <RuntimeChoice autoOpen={autoOpen} request={request} runId={runId} source={source} busy={busy} answers={answers} setAnswers={setAnswers} submit={answer}/>;
   }
   const field = (question:typeof questions[number]) => {
     const {id, multiSelect:multi} = question;

@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import path from 'node:path';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withIsolatedContexts} from './fixtures/isolated-chromium.mjs';
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4349', output=process.env.QUANDECK_UI_OUTPUT||'/private/tmp/quandeck-single-delivery-review-ui';
 await mkdir(output,{recursive:true});
-const browser=await chromium.launch({headless:true,channel:'chrome'}), errors=[];
-try {
+const errors=[];
+await withIsolatedContexts(async newContext=>{
   for(const mode of ['review','manual']) for(const count of [1,2]) {
-    const context=await browser.newContext(), page=await context.newPage({viewport:{width:1440,height:1000}});
+    const context=await newContext({viewport:{width:1440,height:1000}}), page=await context.newPage();
     page.on('pageerror',error=>errors.push(error.message));
     await page.route('**/*',route=>new URL(route.request().url()).origin===new URL(url).origin?route.continue():route.abort());
     await page.goto(url);
@@ -64,4 +64,4 @@ try {
   assert.deepEqual(errors,[]);
   await writeFile(path.join(output,'checks.json'),JSON.stringify({singleClickPerSubmission:true,multipleFilesIndependent:true,taskAndItemPayloads:true,keyboard:true,widths:[320,768,1024,1440],errors},null,2));
   console.log('Single delivery review UI: single-click review and manual output, multi-file isolation, scoped checks, original payload arrays, keyboard and four widths passed');
-} finally {await browser.close();}
+});

@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser = await chromium.launch({channel:'chrome', headless:true});
-try {
-  const page = await browser.newPage({viewport:{width:1280,height:900}});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+await withIsolatedPage({viewport:{width:1280,height:900}},async page=>{
   page.setDefaultTimeout(9000);
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4321');
   const expected = await page.evaluate(async () => {
@@ -45,4 +43,4 @@ try {
   await page.keyboard.press('Escape');
   await panel.waitFor({state:'hidden'});
   console.log('PASS 任务面板两次打开均隔离其他任务，支持按钮和键盘关闭。');
-} finally { await browser.close(); }
+});

@@ -1,5 +1,6 @@
 import type { Snapshot } from './types';
-import type { CollaborationContext } from './collaboration';
+import { firstBy } from './recordLookup';
+import type { CollaborationArtifact, CollaborationContext } from './collaboration';
 import { currentDeliverySlots, receiptForSlot } from './deliveryContract';
 
 /** A role on an existing immutable integration version, never a parallel spec document. */
@@ -20,14 +21,15 @@ export function projectSpecContextCurrent(snapshot: Snapshot, context: Collabora
   return current?.versionId === pinned?.versionId && current?.hash === pinned?.hash;
 }
 /** The evidence that created a normative version must not invalidate itself on publication. */
-function specBasis(snapshot: Snapshot): Set<string> {
+function specBasis(snapshot: Snapshot, artifact: (id: string) => CollaborationArtifact | undefined): Set<string> {
   const ids = new Set<string>();
-  const add = (id: string) => {
-    if (ids.has(id)) return;
+  const pending = currentProjectSpec(snapshot)?.sourcePins.map(pin => pin.artifactId) ?? [];
+  while (pending.length) {
+    const id = pending.pop()!;
+    if (ids.has(id)) continue;
     ids.add(id);
-    snapshot.collaboration?.artifacts.find(a => a.id === id)?.sourceIds.forEach(add);
-  };
-  currentProjectSpec(snapshot)?.sourcePins.forEach(pin => add(pin.artifactId));
+    for (const source of artifact(id)?.sourceIds ?? []) pending.push(source);
+  }
   return ids;
 }
 /** Initial publication establishes a baseline; it does not revoke earlier real acceptances.
@@ -55,20 +57,38 @@ export function acceptedBeforeInitialProjectSpec(snapshot: Snapshot, artifactId:
   }
   return true;
 }
-export function projectSpecArtifactStale(snapshot: Snapshot, artifactId: string, seen = new Set<string>()): boolean {
-  if (seen.has(artifactId) || specBasis(snapshot).has(artifactId)) return false;
-  seen.add(artifactId);
-  const c = snapshot.collaboration, artifact = c?.artifacts.find(a => a.id === artifactId);
-  if (!artifact) return false;
-  const run = artifact.runId ? c?.runs[artifact.runId] : undefined;
-  const context = run ? c?.contextPackages.find(p => p.id === run.contextPackageId) : undefined;
-  // Human submissions have no provider run, but new backend handoffs pin the same
-  // normative version. Historical artifacts without a recorded pin remain unknown.
-  const handoff = !artifact.runId ? c?.handoffs?.find(item => item.artifactId === artifact.id) : undefined;
+export function projectSpecArtifactReader(snapshot: Snapshot, batch: boolean) {
+  const c = snapshot.collaboration;
+  const artifact = firstBy(c?.artifacts ?? [], row => row.id, batch);
+  const context = firstBy(c?.contextPackages ?? [], row => row.id, batch);
+  const handoff = firstBy(c?.handoffs ?? [], row => row.artifactId, batch);
+  const basis = specBasis(snapshot, artifact);
   const current = projectSpecPin(snapshot);
-  const handoffChanged = !!handoff && (handoff.projectSpec?.versionId !== current?.versionId || handoff.projectSpec?.hash !== current?.hash);
-  const initialBaseline = acceptedBeforeInitialProjectSpec(snapshot, artifactId);
-  return (!initialBaseline && ((!!context && !projectSpecContextCurrent(snapshot, context)) || handoffChanged)) || artifact.sourceIds.some(id => projectSpecArtifactStale(snapshot, id, seen));
+
+  function stale(root: string): boolean {
+    const pending = [root], seen = new Set<string>();
+    while (pending.length) {
+      const id = pending.pop()!;
+      if (seen.has(id) || basis.has(id)) continue;
+      seen.add(id);
+      const row = artifact(id);
+      if (!row) continue;
+      const run = row.runId ? c?.runs[row.runId] : undefined;
+      const source = run?.contextPackageId !== undefined ? context(run.contextPackageId) : undefined;
+      const transfer = !row.runId ? handoff(id) : undefined;
+      const pin = source?.projectSpec ?? transfer?.projectSpec;
+      // A historical artifact without a pin still has unknown provenance.
+      if ((source || transfer) && (pin?.versionId !== current?.versionId || pin?.hash !== current?.hash) &&
+        !acceptedBeforeInitialProjectSpec(snapshot, id)) return true;
+      for (const sourceId of row.sourceIds) pending.push(sourceId);
+    }
+    return false;
+  }
+  return {artifact, stale};
+}
+
+export function projectSpecArtifactStale(snapshot: Snapshot, artifactId: string) {
+  return projectSpecArtifactReader(snapshot, false).stale(artifactId);
 }
 export function deriveSpecLineage(snapshot: Snapshot, key: string, selectedArtifactId?: string) {
   const c = snapshot.collaboration, task = c?.tasks[key];

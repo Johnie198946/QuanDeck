@@ -1,22 +1,23 @@
+import {openProjectReading} from './fixtures/open-project-reading.mjs';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
 const out=process.env.QUANDECK_UI_OUTPUT || 'output/route-answer';
 const emptyTransit=process.env.TEST_ROAD==='1';
-const browser=await chromium.launch({channel:'chrome',headless:true});
-try{
+await withBrowser(async newPage=>{
   await mkdir(out,{recursive:true});
-  const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+  const page=await newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+  try {
   const failures=[];
   page.on('pageerror',error=>{failures.push(error.message);console.error(error.message);});
   page.setDefaultTimeout(8000);
   const title='关西行程',body='从关西机场坐巴士到酒店的路线';
   const names=['关西机场第1航站楼','近铁难波站西口（OCAT大楼）','大阪蒙特利格拉斯米尔酒店'];
   const btn=(name,scope=page)=>scope.getByRole('button',{name,exact:true});
-  const open=btn(title), comments=page.getByRole('tab',{name:'工作',exact:true});
+  const comments=page.getByRole('tab',{name:'工作',exact:true});
   const map=page.getByRole('tabpanel',{name:'地图',exact:true});
   const frame=map.locator('iframe[data-note-map-frame]');
   let repository;
@@ -32,11 +33,11 @@ try{
     const {localDataSource:api}=await import(repository);
     const {noteSelectionTaskKey}=await import('/src/data/noteTaskSource.ts');
     const noteId='reply-route',at=new Date().toISOString();
+    const {projectId}=await api.createProject({name:'关西旅行'});
     localStorage.setItem('quandeck.personal-knowledge.v1',JSON.stringify({schema:1,decisions:[],notes:[{
-      id:noteId,title,body,revision:1,createdAt:at,updatedAt:at,attachments:[],history:[],expansions:[],
+      id:noteId,specProjectId:projectId,title,body,revision:1,createdAt:at,updatedAt:at,attachments:[],history:[],expansions:[],
       annotations:[{id:'unrelated',at,text:'查看酒店'}],
     }]}));
-    const {projectId}=await api.createProject({name:'关西旅行'});
     const source={noteId,lineIndex:0,selection:{quote:body,offset:0}};
     const {taskId}=await api.createTaskWithAttachments(body,[],projectId,{
       key:noteSelectionTaskKey(source,body),title:'查看路线',noteSource:source,dispatch:{agentId:'codex',logic:[]},
@@ -46,7 +47,6 @@ try{
   async function start(online=true){
     await page.reload();
     await btn('帮你记').click();
-    await open.waitFor();
     await page.evaluate(({emptyTransit,online})=>{
       Object.defineProperty(navigator,'onLine',{configurable:true,value:online});
       const key='quandeck.personal-knowledge.v1';
@@ -69,7 +69,7 @@ try{
         },
       };
     },{emptyTransit,online});
-    await open.click();
+    await openProjectReading(page,title);
   }
   const documentId=()=>frame.evaluate(node=>node.contentWindow.documentId??=crypto.randomUUID());
   await start();
@@ -96,7 +96,7 @@ try{
   assert.equal(first.frames[0].showSequence,true);
   assert.deepEqual(first.legs.map(leg=>[leg.mode,leg.transitMode??null]),[['transit','BUS'],['walking',null],...(emptyTransit?[['driving',null]]:[])]);
   assert.ok(first.legs.every(leg=>[leg.from,leg.to].every(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon))));
-  await page.waitForFunction(()=>Object.values(JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0].travelSnapshots?.maps??{}).some(x=>x.journeys.length===2 && x.journeys.every(leg=>leg.routes.length)));
+  await page.waitForFunction(()=>Object.values(JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes.find(n=>n.id==='reply-route').travelSnapshots?.maps??{}).some(x=>x.journeys.length===2 && x.journeys.every(leg=>leg.routes.length)));
   const receipt=page.locator('.qn-work-text').filter({hasText:'巴士到 OCAT'}).first();
   const preview=receipt.locator('.q-map-static').first();
   const openWork=async()=>{
@@ -115,7 +115,7 @@ try{
   await frame.waitFor();
   assert.deepEqual(await calls(),first);
   await btn('返回笔记库').click();
-  await open.click();
+  await openProjectReading(page,title);
   await frame.waitFor();
   assert.deepEqual(await calls(),first);
   assert.equal(await documentId(),firstDocument,'the document itself survived the move');
@@ -144,7 +144,7 @@ try{
   const bus=await page.evaluate(()=>{
     const key='quandeck.personal-knowledge.v1';
     const data=JSON.parse(localStorage.getItem(key));
-    const route=Object.values(data.notes[0].travelSnapshots.maps).find(item=>item.journeys.length===2);
+    const route=Object.values(data.notes.find(n=>n.id==='reply-route').travelSnapshots.maps).find(item=>item.journeys.length===2);
     route.journeys[1]={routes:[]};
     localStorage.setItem(key,JSON.stringify(data));
     return route.journeys[0];
@@ -152,7 +152,7 @@ try{
   await start();
   await frame.contentFrame().getByText('paths 2').waitFor();
   const repaired=await page.waitForFunction(()=>{
-    const maps=JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0].travelSnapshots.maps;
+    const maps=JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes.find(n=>n.id==='reply-route').travelSnapshots.maps;
     return Object.values(maps).find(item=>item.journeys.length===2 && item.journeys[1].routes.length);
   });
   assert.deepEqual((await repaired.jsonValue()).journeys[0],bus);
@@ -214,7 +214,7 @@ try{
     assert.ok(views.length>0);
     assert.equal(state.frames.length,1,'one interactive layer shared by all saved cards');
     assert.equal(state.legs.filter(leg=>leg.to.label===targets[i]).length,1,'do not bill a second route query');
-    assert.deepEqual(views[0].stops.map(stop=>stop.glyph),['train',['bed','shopping-bag','star','fork-knife'][i]]);
+    assert.deepEqual(views[0].stops.map(stop=>stop.glyph),['train',['bed','shopping-bag','park','fork-knife'][i]]);
   };
   await focus(0);
   await page.screenshot({path:path.join(out,'two-surfaces.png')});
@@ -273,9 +273,10 @@ try{
   console.log('PASS cached routes, five POI categories, explicit activation and manual tab preference');
   console.log('PASS receipt + Maps link + tab switch + note revisit: 1 map and '+first.legs.length+' provider calls. Restart and reconnect each restored 1 live map, 2 persisted paths, 0 new route queries.');
 } catch(e){
-  for(const page of browser.contexts().flatMap(context=>context.pages())){
+  if(!page.isClosed()){
     console.error(await page.evaluate(()=>[...document.querySelectorAll('.qnr-record,.qr-directions,.qr-document-route')].map(el=>[el.className,el.getAttribute('data-expanded'),el.getAttribute('data-reading-route'),el.innerText.slice(0,56)])));
     await page.screenshot({path:path.join(out,'failure.png')});
   }
   throw e;
-}finally {await browser.close();}
+  }
+});

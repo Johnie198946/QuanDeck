@@ -3,28 +3,26 @@ import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
 
-const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4321';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/product/manage-create';
 await mkdir(output,{recursive:true});
-const browser = await chromium.launch({channel:'chrome',headless:true});
-const page = await browser.newPage({viewport:{width:1280,height:900},locale:'zh-CN'});
-page.setDefaultTimeout(25000);
-page.setDefaultNavigationTimeout(60000);
-const errors = [];
-page.on('pageerror',error=>errors.push(error.message));
-const button=(name,root=page)=>root.getByRole('button',{name,exact:true});
-const setup=page.getByRole('main',{name:'新建项目'});
-const name=setup.getByRole('textbox',{name:'项目名称',exact:true});
-const open=async()=>{await button('新建项目').click();await name.waitFor();};
-const close=async()=>{await page.keyboard.press('Escape');await setup.waitFor({state:'hidden'});};
-const read=()=>page.evaluate(async()=>{
-  const {localDataSource} = await import('/src/data/repository.ts');
-  const {readProjectDraft} = await import('/src/data/projectIntake.ts');
-  const draft=await readProjectDraft('guided-project');
-  return {count:(await localDataSource.listProjects()).length,name:draft?.name,files:draft?.files.map(f=>f.name)};
-});
-try {
+await withIsolatedPage({viewport:{width:1280,height:900},locale:'zh-CN'},async page=>{
+  page.setDefaultTimeout(25000);
+  page.setDefaultNavigationTimeout(60000);
+  const errors = [];
+  page.on('pageerror',error=>errors.push(error.message));
+  const button=(name,root=page)=>root.getByRole('button',{name,exact:true});
+  const setup=page.getByRole('main',{name:'新建项目'});
+  const name=setup.getByRole('textbox',{name:'项目名称',exact:true});
+  const open=async()=>{await button('新建项目').click();await name.waitFor();};
+  const close=async()=>{await page.keyboard.press('Escape');await setup.waitFor({state:'hidden'});};
+  const read=()=>page.evaluate(async()=>{
+    const {localDataSource} = await import('/src/data/repository.ts');
+    const {readProjectDraft} = await import('/src/data/projectIntake.ts');
+    const draft=await readProjectDraft('guided-project');
+    return {count:(await localDataSource.listProjects()).length,name:draft?.name,files:draft?.files.map(f=>f.name)};
+  });
   await page.route('**/*',route=>new URL(route.request().url()).origin===new URL(origin).origin?route.continue():route.abort());
   await page.goto(origin);
   await button('新建').click();
@@ -92,4 +90,4 @@ try {
   assert.equal((await read()).name,undefined);
   assert.deepEqual(errors,[]);
   console.log('PASS 新建抽屉和项目列表共用草稿，长文件名、附件移除、旧任务选择和首次创建通过。');
-} finally { await browser.close(); }
+});

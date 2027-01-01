@@ -40,7 +40,7 @@ export function NoteImage({noteId,file,thumbnail=false}:{noteId:string;file:Outp
       if(active&&!url){open(undefined);show('无法读取这张图片，请重试。')}
     });
     return ()=>{active=false;handle.release()};
-  },[url,noteId,compact?.id,compact?.type,compact?.size]);
+  },[url,noteId,compact?.id,compact?.type,compact?.size,compact?.sha256]);
   useEffect(()=>{
     if(!notice)return;
     const timer=window.setTimeout(()=>show(''),1800);

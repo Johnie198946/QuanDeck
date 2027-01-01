@@ -56,10 +56,6 @@ type OutlineChange=
   | {action:'review';decision:'keep'|'archive';taskIds:string[]};
 export type OutlineEdit=OutlineChange & {kind:'outline';expectedRevision:number};
 export type OutlineInput=OutlineChange;
-export type OutlineRequest=Pick<OutlineSource,'text'|'instruction'|'agentId'|'attachments'> & {
-  previous?:OutlineContent;answer?:string;
-};
-
 function checked(value:unknown,max:number,optional=false):string {
   if(typeof value!=='string'||value.length>max||(!optional&&!value.trim())||value.includes('\0'))
     throw Error('拆分内容为空或过长，请检查后重试。');

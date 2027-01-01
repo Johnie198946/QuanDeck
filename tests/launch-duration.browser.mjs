@@ -1,63 +1,8 @@
 // Run after pnpm build. Measure the packaged renderer, independently of the
 // dev server's module transforms. All requests stay in the test context.
 import assert from 'node:assert/strict';
-import {readdir, stat} from 'node:fs/promises';
-import {join, resolve, sep} from 'node:path';
 import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
-
-const root = resolve(process.env.QUANDECK_RENDERER_DIR || 'dist');
-const origin = 'http://127.0.0.1:4173';
-const repository = (await readdir(join(root, 'assets'))).filter(file => /^repository-.*\.js$/.test(file));
-assert.equal(repository.length, 1, 'Build the desktop renderer first');
-
-// Count the actual startup requests. A page folded back into an eager bundle
-// can disappear from the chunk names while still increasing the first load.
-async function checkStartupSize(assets, maxMiB) {
-  const files = [...assets].filter(file => /\.(js|css)$/.test(file));
-  const sizes = await Promise.all(files.map(file => stat(join(root, 'assets', file))));
-  const bytes = sizes.reduce((total, file) => total + file.size, 0);
-  assert.ok(bytes > 0 && bytes <= maxMiB * 1024 ** 2, `startup scripts and styles: ${bytes} bytes`);
-}
-
-async function serveRenderer(page) {
-  const errors = [];
-  const assets = new Set();
-  page.on('pageerror', error => errors.push(error.message));
-  await page.route('**/*', route => {
-    const url = new URL(route.request().url());
-    const file = resolve(root, '.' + (url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname)));
-    if (url.origin !== origin || !file.startsWith(root + sep)) return route.abort();
-    if (url.pathname.startsWith('/assets/')) assets.add(url.pathname.slice(8));
-    return route.fulfill({path:file});
-  });
-  return {errors, assets};
-}
-
-async function serveWorkspace(page, scenario) {
-  const {errors, assets} = await serveRenderer(page);
-  await page.addInitScript(({scenario, module}) => {
-    let store;
-    const ready = new Promise(resolve => { window.finishLoad = resolve; });
-    window.quandeckDesktop = {
-      platform:'darwin',
-      bootstrap:async () => {
-        store = (await import(module)).localDataSource;
-        return {};
-      },
-      getConnection:async () => ({baseUrl:'http://127.0.0.1:1',token:''}),
-      onStorageError:() => () => {}, onNavigate:() => () => {}, onRunEvent:() => () => {},
-      onSnapshot:fn => store.subscribe(fn),
-      command:async (name, args) => {
-        if (name === 'load' && scenario === 'slow') await ready;
-        if (name === 'load' && scenario === 'error' && !window.retry) throw Error('读取失败');
-        return store[name](...args);
-      },
-      readKnowledge:async () => null,
-    };
-  }, {scenario, module:'/assets/' + repository[0]});
-
-  return {errors, assets};
-}
+import {origin, checkAssetSize, serveRenderer, serveWorkspace} from './fixtures/packaged-renderer.mjs';
 
 async function checkIntro(page, scenario) {
   const {errors, assets} = await serveWorkspace(page, scenario);
@@ -94,8 +39,8 @@ async function checkIntro(page, scenario) {
   assert.equal(await input.evaluate(node => node === document.activeElement),true);
   assert.ok(!page.workers().some(worker => worker.url().includes('launchField.worker')));
   assert.deepEqual([...assets].filter(file =>
-    /^(RuntimeConsole|runtime|NotesPage|ProjectSpace|SettingsDialog|WorkReports|SentenceMaker|journey-ink|AgentWelcome|ProductMonitor|ProjectCreatePage|TemporaryConversation|WorkArrangementDialog)-/.test(file)), []);
-  await checkStartupSize(assets, 5);
+    /^(RuntimeConsole|runtime|NotesPage|UnifiedNote|NoteEditor|ProjectInboxReview|ProjectSpace|SettingsDialog|WorkReports|SentenceMaker|journey-ink|AgentWelcome|ProductMonitor|ProjectCreatePage|TemporaryConversation|WorkArrangementDialog)-/.test(file)), []);
+  await checkAssetSize(assets, 5);
   assert.deepEqual(errors,[]);
   console.log('Launch', scenario, Math.round(elapsed), 'ms since first paint');
 }
@@ -105,15 +50,46 @@ for (const scenario of ['cold', 'slow', 'skip', 'reduce', 'error']) {
     page => checkIntro(page, scenario));
 }
 
+// Esc can arrive while only the static artwork is showing. Hold each side of
+// the entry point separately, then keep the desktop snapshot pending as well.
+for (const chunk of ['index', 'bootstrap']) {
+  await withIsolatedPage({viewport:{width:1280,height:800},serviceWorkers:'block',reducedMotion:'no-preference'}, async page => {
+    const {errors} = await serveWorkspace(page, 'slow');
+    const script = new RegExp('/assets/' + chunk + '-[^/]+\\.js$');
+    const gate = Promise.withResolvers();
+    await page.route(script, async route => { await gate.promise; await route.fallback(); });
+    const screen = page.locator('.qd-launch');
+    const input = page.locator('.qh-start textarea');
+    try {
+      await Promise.all([page.waitForRequest(script), page.goto(origin, {waitUntil:'commit'})]);
+      await screen.waitFor();
+      await page.keyboard.press('Escape');
+    } finally {
+      gate.resolve();
+    }
+    await screen.getByRole('status').filter({hasText:'正在打开工作台'}).waitFor();
+    assert.equal(await input.count(), 0);
+    await page.evaluate(() => window.finishLoad());
+    await input.waitFor({state:'attached'});
+    assert.equal(await input.evaluate(node => !!node.closest('[inert]')), false);
+    await screen.waitFor({state:'detached', timeout:1500});
+    await input.focus();
+    assert.ok(await input.evaluate(node => node === document.activeElement));
+    assert.deepEqual(errors, []);
+    console.log('Early Escape before', chunk, 'skips the intro but still waits for the snapshot.');
+  });
+}
+
 // CSS and JS requests fail independently. A retry has to restore both,
 // without reloading the originating window or submitting its draft.
 async function checkSettings(page, scenario) {
   const {errors} = await serveWorkspace(page, 'reduce');
+  const slow = scenario === 'delay' || scenario === 'dismiss';
   let blocked = true, requests = 0, resume;
   const delayed = new Promise(resolve => { resume = resolve; });
   await page.route('**/SettingsDialog-*.' + (scenario === 'style' ? 'css' : 'js'), async route => {
     requests++;
-    if (blocked && scenario !== 'delay') return route.abort();
+    if (blocked && !slow) return route.abort();
     if (blocked) await delayed;
     await route.fallback();
   });
@@ -128,18 +104,34 @@ async function checkSettings(page, scenario) {
   };
   assert.equal(requests,0);
   await open();
-  if (scenario === 'delay') {
+  if (slow) {
     const loading = page.getByRole('dialog',{name:'正在打开我的设置'});
+    const received = page.waitForResponse('**/SettingsDialog-*.js');
     try {
       await loading.waitFor();
       await page.keyboard.press('Escape');
       await loading.waitFor({state:'detached'});
       assert.ok(await trigger.evaluate(node => node === document.activeElement));
+      if (scenario === 'delay') {
+        await open();
+        await loading.waitFor();
+      }
     } finally {
       blocked = false;
       resume();
     }
-    await open();
+    const response = await received;
+    await response.finished();
+    if (scenario === 'dismiss') {
+      // The module can finish after the dialog was dismissed.
+      await page.evaluate(async url => {
+        await import(url);
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      }, response.url());
+      assert.equal(await page.locator('dialog[open]').count(),0);
+      assert.ok(await trigger.evaluate(node => node === document.activeElement));
+      await open();
+    }
   } else {
     const retry = page.getByRole('button',{name:'重试',exact:true});
     await retry.waitFor();
@@ -149,7 +141,8 @@ async function checkSettings(page, scenario) {
   const dialog = page.locator('dialog.qd-settings-dialog[open]');
   await dialog.waitFor();
   const width = await dialog.evaluate(node => getComputedStyle(node).width);
-  if (scenario !== 'delay') assert.ok(requests >= 2);
+  if (slow) assert.equal(requests, 1, 'reopening should reuse the pending or completed import');
+  else assert.ok(requests >= 2);
   await dialog.getByRole('button',{name:'关闭我的设置'}).click();
   await dialog.waitFor({state:'detached'});
   assert.equal(await draft.inputValue(),'未提交的草稿');
@@ -159,7 +152,7 @@ async function checkSettings(page, scenario) {
 }
 
 const sizes = [];
-for (const scenario of ['delay','script','style']) {
+for (const scenario of ['delay','dismiss','script','style']) {
   sizes.push(await withIsolatedPage({viewport:{width:1280,height:800}, serviceWorkers:'block', reducedMotion:'reduce'},
     page => checkSettings(page, scenario)));
 }
@@ -221,7 +214,7 @@ await withIsolatedPage({serviceWorkers:'block', reducedMotion:'reduce'}, async p
   assert.equal(await composer.inputValue(),'尚未发送的补充');
   assert.deepEqual(await page.evaluate(() => window.operations),[]);
   assert.deepEqual([...assets].filter(file => /^(App|workbench|repository|journey-ink)-/.test(file)),[]);
-  await checkStartupSize(assets, 3);
+  await checkAssetSize(assets, 3);
   assert.deepEqual(errors,[]);
   console.log('Standalone run blocks a disconnected recipient and preserves the unsent draft on cancellation');
 });

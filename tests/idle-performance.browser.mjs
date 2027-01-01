@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4321';
 
 // Measure the affected elements, not wall time. Changing one busy button
@@ -37,14 +37,12 @@ async function checkLocalButtonStyles(page,button,cardCount) {
     .map(e=>e.args?.elementCount).filter(Number.isFinite);
   assert.ok(counts.length&&Math.max(...counts)<cardCount,'style changes should stay local: '+counts);
 }
-
-const browser=await chromium.launch({headless:true,channel:'chrome'});
-try {
-  const page=await browser.newPage({viewport:{width:1280,height:760}});
+await withIsolatedPage({viewport:{width:1280,height:760}},async page=>{
   const errors=[];
   const editors=[];
   page.on('request',req=>{
-    if(/\/StudioWorkspace(?:-[^/]+\.js|\.tsx)$/.test(new URL(req.url()).pathname))editors.push(req.url());
+    const match=/\/(UnifiedNote|NoteEditor)(?:-[^/]+\.js|\.tsx)$/.exec(new URL(req.url()).pathname);
+    if(match)editors.push(match[1]);
   });
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
@@ -169,12 +167,10 @@ try {
   assert.equal(editors.length,0,'the notes start page, library and search do not need the editor bundle');
   await last.click();
   await page.getByRole('textbox',{name:'笔记正文'}).waitFor();
-  assert.equal(editors.length,1,'opening the first note loads one editor');
+  assert.deepEqual(editors.sort(),['NoteEditor','UnifiedNote'],'first open loads the note and its editor once');
   await page.getByRole('region',{name:'一起梳理与笔记'}).getByRole('button',{name:'帮你记',exact:true}).click();
   await page.waitForFunction(id=>document.activeElement?.getAttribute('data-library-id')===id,'item-'+(count-1));
   assert.ok(await last.evaluate(el=>el.getBoundingClientRect().top<innerHeight&&el.getBoundingClientRect().bottom>0));
   assert.deepEqual(errors,[]);
   console.log('idle suggestions, full search, keyboard, dialog and restored position passed',count);
-} finally {
-  await browser.close();
-}
+});

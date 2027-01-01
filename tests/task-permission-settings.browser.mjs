@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import { seedNoteAgentSession } from './fixtures/note-agent-session.mjs';
-const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const url = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
-const browser = await chromium.launch({channel:'chrome'});
-try {
-  const page = await browser.newPage();
+await withIsolatedPage({},async page=>{
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await seedNoteAgentSession(page);
@@ -58,4 +56,4 @@ try {
   assert.deepEqual(await page.evaluate(()=>window.inboxTest.replies),[{id:'run0',action:'reply',payload:{requestId:'read',requestToken:'ui-read-token',approvalOptionId:'wb-deny'}}]);
   assert.deepEqual(errors,[]);
   console.log('PASS · home board → task drawer → focused permission settings → native one-time denial → same task updates.');
-} finally { await browser.close(); }
+});

@@ -89,10 +89,6 @@ function GuideContentBody({chapter,snapshot,text,omit,template}:GuideContentProp
   </>;
 }
 
-export function PendingGuideContent(props:ChapterProps) {
-  return <><GuideContent {...props} text={props.chapter.text}/><Sources {...props}/></>;
-}
-
 interface EditProps {initialTemplate?:'management'|'notebook';fixedTitle?:boolean;library:KnowledgeLibrary;chapter:GuideChapter;project:Snapshot['project'];entry:ReturnType<typeof chapterView>;materials:Map<string,ProjectCollectionItem>;onDone:()=>void}
 export function ChapterEditor({initialTemplate,chapter,project,entry,materials,library,onDone,fixedTitle}:EditProps) {
   const [sourceHash]=useState(()=>guideSourceHash(chapter)),[edition]=useState(chapter.outcome?.id);

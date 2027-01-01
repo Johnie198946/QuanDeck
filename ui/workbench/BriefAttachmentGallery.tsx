@@ -1,3 +1,4 @@
+import { blobFromBytes } from '../../src/data/blobFromBytes';
 import { DialogCloseButton, ModalDialog } from '../../src/components/ui/ModalDialog';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -31,7 +32,7 @@ function useMaterialThumbnail<T extends HTMLElement>(source: MaterialFile) {
       if(!live)return;
       await readMaterialFile(source,true).then(preview=>{
         if(!live || preview.kind!=='image' || !preview.bytes)return;
-        objectUrl=URL.createObjectURL(new Blob([new Uint8Array(preview.bytes)],{type:preview.mime}));
+        objectUrl=URL.createObjectURL(blobFromBytes(preview.bytes, preview.mime));
         setUrl(objectUrl);
       }).catch(()=>{ /* The labeled tile still opens the preview and download controls. */ });
     }

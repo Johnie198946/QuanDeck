@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import {join} from 'node:path';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
-try {
-  const page=await browser.newPage({viewport:{width:1440,height:940}});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+await withIsolatedPage({viewport:{width:1440,height:940}},async page=>{
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   page.setDefaultTimeout(8500);
@@ -101,6 +99,4 @@ try {
   assert.equal(await editor.locator(':scope > [data-writing-line]').count(),0);
   assert.deepEqual(errors,[]);
   console.log('PASS quiet adopted text, margin history and source links, click-to-write, serialization and reopen.');
-} finally {
-  await browser.close();
-}
+});

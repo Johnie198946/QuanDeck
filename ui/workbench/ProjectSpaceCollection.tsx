@@ -19,7 +19,8 @@ import type { CollectionFolder, CollectionTag } from '../../src/data/projectColl
 import {CollectionTripDialog} from './CollectionTripDialog';
 import {readTripPlan} from './tripPlanStore';
 import { CollectionDialog } from './ProjectCollectionDialog';
-import { LinkCard, safeNoteUrl } from '../../src/components/knowledge/NoteInlineCards';
+import { LinkCard } from '../../src/components/knowledge/NoteInlineCards';
+import { safeNoteUrl } from '../../src/data/noteUrl';
 import { useKnowledgeLibrary } from '../../src/components/knowledge/useKnowledgeLibrary';
 import {SavedDirectionsMap} from './TaskResultRouteMap';
 import {FlightItineraryCard} from './CheckFlight';

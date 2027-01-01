@@ -136,4 +136,3 @@ html[data-workbench=desktop] .qd-delete-emblem { color:var(--qr-danger); backgro
 html[data-workbench=desktop] :is(.qr-schedule-composer,.qpa-new-collection,.qh-task-dialog,.qd-delete-task-dialog) footer button:disabled {
   opacity:1; background:var(--qr-hover); color:var(--qr-muted); border-color:transparent; cursor:default;
 }
-html[data-workbench=desktop] .qh-task-steps li[aria-current=step] { background:var(--qr-selected); color:var(--qr-accent); }

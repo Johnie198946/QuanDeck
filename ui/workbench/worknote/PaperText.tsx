@@ -1,4 +1,5 @@
-import React,{useLayoutEffect,useRef} from 'react';
+import React,{useLayoutEffect,useRef,useState} from 'react';
+import {openEditableLink} from '../../../src/components/knowledge/openEditableLink';
 import type {WorkBlock} from '../../../src/data/workNote';
 import {inlineLine,plainLine,rewriteLine,type InlineLine} from '../../../src/data/workInline';
 
@@ -46,6 +47,11 @@ type TextProps={
 };
 export function PaperText({b,line,index,cell,write,start,done,keyboard}:TextProps){
  const ref=useRef<HTMLElement>(null);
+ const [linkError,setLinkError]=useState(false);
+ function openLink(node:Node|null){
+   setLinkError(false);
+   return openEditableLink(ref.current,node,()=>setLinkError(true));
+ }
  const composing=useRef(false),range=useRef<ReturnType<typeof textRange>>(undefined);
  const live=useRef<{node:HTMLElement;source:string;line:InlineLine}>(undefined);
  const tag=cell?'div':b.type==='h'?'h'+(b.level||2):'p';
@@ -97,17 +103,29 @@ export function PaperText({b,line,index,cell,write,start,done,keyboard}:TextProp
      if(live.current?.line.visible!==line.visible)live.current=undefined;
      done?.();
    },
-   onClick:(e:React.MouseEvent)=>{if((e.target as Element).closest('a')&&!e.metaKey&&!e.ctrlKey)e.preventDefault()},
+   onClick:(e:React.MouseEvent)=>{
+     if(!(e.target instanceof Element) || !e.target.closest('a'))return;
+     e.preventDefault();
+     if(!composing.current && e.button===0 && (e.metaKey||e.ctrlKey) && !e.altKey && !e.shiftKey && openLink(e.target))
+       e.stopPropagation();
+   },
    onCompositionStart:(e:React.CompositionEvent<HTMLElement>)=>{range.current=textRange(e.currentTarget);composing.current=true},
    onCompositionEnd:(e:React.CompositionEvent<HTMLElement>)=>{composing.current=false;input(e.currentTarget)},
    onBeforeInput:(e:React.FormEvent<HTMLElement>)=>{if(!composing.current)range.current=textRange(e.currentTarget)},
    onInput:(e:React.FormEvent<HTMLElement>)=>input(e.currentTarget),
    onKeyDown:(e:React.KeyboardEvent<HTMLElement>)=>{
      if(composing.current||e.nativeEvent.isComposing||e.keyCode===229)return;
+     if(e.key==='Enter' && (e.metaKey||e.ctrlKey) && !e.altKey && !e.shiftKey && !e.repeat){
+       const selection=getSelection();
+       if(selection?.isCollapsed && openLink(selection.anchorNode)){
+         e.preventDefault();e.stopPropagation();return;
+       }
+     }
      if(cell&&e.key==='Enter'){e.preventDefault();e.currentTarget.blur();return}
      keyboard?.(e);
    },
  });
  return <>{!cell&&todo&&<input className="paperTodo" type="checkbox" checked={checked} aria-label={'勾选待办 '+line.visible}
-   onChange={()=>write?.(b.text.replace(/\[[ xX]\]/,checked?'[ ]':'[x]'),checked?'取消勾选':'勾选待办')}/>}{body}</>;
+   onChange={()=>write?.(b.text.replace(/\[[ xX]\]/,checked?'[ ]':'[x]'),checked?'取消勾选':'勾选待办')}/>}{body}
+   {linkError&&<span role="alert">暂时打不开原文，请稍后重试。</span>}</>;
 }

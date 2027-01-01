@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
-const browser=await chromium.launch({headless:true,channel:'chrome'});
-try {
-  const page=await browser.newPage({viewport:{width:1366,height:920}});
+await withIsolatedPage({viewport:{width:1366,height:920}},async page=>{
   const key='quandeck.personal-knowledge.v1';
   const body='重复词。左侧**重点重复词保留**右侧。\n\n第二段开头。';
   await page.addInitScript(({key,body})=>{
@@ -52,6 +50,4 @@ try {
   await description.waitFor();
   assert.equal(await description.inputValue(),'重复词');
   assert.equal(await editor.locator('strong > [data-qd-block]').count(),1);
-} finally {
-  await browser.close();
-}
+});

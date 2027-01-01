@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ClipboardEvent, type DragEvent } from 'react';
-import { applyDatasetSources, datasetLinkInfo, datasetUrl, MAX_DATASET_TEXT, structuredSample, type CanvasDataset,
+import { applyDatasetSources, datasetLinkInfo, datasetSourceTitle, datasetUrl, MAX_DATASET_TEXT, structuredSample, type CanvasDataset,
   type CanvasDatasetSource as Source, type DatasetSheet, type DatasetFormat } from '../../data/canvasDataset';
 import { type KnowledgeNote } from '../../data/knowledgeNotes';
 import { importDatasetFiles, pastedDatasetSource, tableFiles, type SaveDataset } from '../../data/importCanvasDataset';
@@ -29,7 +29,11 @@ function WorkbookPreview({sheets}:{sheets:DatasetSheet[]}) {
   const [active,setActive]=useState(0);
   const sheet=sheets[active] ?? sheets[0];
   if (!sheet) return null;
-  const rows=sheet.rows.filter(row=>row.cells.length).slice(0,4);
+  const rows:DatasetSheet['rows']=[];
+  for(const row of sheet.rows){
+    if(row.cells.length)rows.push(row);
+    if(rows.length===4)break;
+  }
   const cols=[...new Set(rows.flatMap(row=>row.cells.map(c=>c.ref.replace(/\d+$/,''))))]
     .sort((a,b)=>a.length-b.length || a.localeCompare(b)).slice(0,5);
   return <div className="qd-dataset-table">
@@ -44,6 +48,26 @@ function WorkbookPreview({sheets}:{sheets:DatasetSheet[]}) {
   </div>;
 }
 
+function SourceDetails({source,title,nodeId,children}:{
+  source:Source;title:string;nodeId:string;children:React.ReactNode;
+}) {
+  // Keep an opened worksheet's tab when folded, but never parse unopened files.
+  const [visited,visit]=useState(false);
+  return <details className="qd-dataset-source" onToggle={event=>{if(event.currentTarget.open)visit(true)}}>
+    <summary><Icon name={source.kind==='file' && source.file.type.startsWith('image/') ? 'picture' : types[source.kind].icon} size={14}/>
+      <span title={title}>{title}</span><Icon name="chevron-down" size={13}/></summary>
+    {visited&&<>
+      {source.kind==='structured' && <TablePreview format={source.format} text={source.text}/>}
+      {source.kind==='text' && <p className="qd-dataset-excerpt">{source.text}</p>}
+      {source.kind==='link' && <a href={source.url} rel="noreferrer" target="_blank">{source.url} ↗</a>}
+      {source.kind==='note' && <small>关联自「帮你记」，使用笔记当前内容。</small>}
+      {source.kind==='file' && source.sheets && <WorkbookPreview sheets={source.sheets}/>}
+      {source.kind==='file' && <NoteFileCard noteId={nodeId} file={source.file} label={source.file.name}/>}
+      {children}
+    </>}
+  </details>;
+}
+
 export function CanvasDatasetEditor({ dataset, nodeId, notes, save }: {
   dataset:CanvasDataset; nodeId:string; notes:readonly KnowledgeNote[]; save:SaveDataset;
 }) {
@@ -55,19 +79,9 @@ export function CanvasDatasetEditor({ dataset, nodeId, notes, save }: {
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
   const lock = useRef(false), files = useRef<HTMLInputElement>(null);
-  const sourceNames = new Map(notes.map(note => [note.id,note.title || '未命名笔记']));
-  function title(source: Source) {
-    switch(source.kind) {
-      case 'structured': return source.format.toUpperCase()+' · '+(source.fileName || source.text.trim().split(/\r?\n/)[0].slice(0,48));
-      case 'text': return source.text.trim().split(/\r?\n/)[0].slice(0,64);
-      case 'file': return source.file.name;
-      case 'link': {
-        const info=datasetLinkInfo(source.url);
-        return info?.type==='Google 地图' ? info.type+' · '+info.title : source.url;
-      }
-      case 'note': return sourceNames.get(source.noteId) ?? '来源笔记已移除';
-    }
-  }
+  const sourceNames = useMemo(()=>new Map(notes.map(note=>[note.id,note.title || '未命名笔记'])),[notes]);
+  const labels = useMemo(()=>dataset.sources.map(source=>
+    datasetSourceTitle(source,id=>sourceNames.get(id))),[dataset.sources,sourceNames]);
   function open(next:SourceKind | '', source?:Source) {
     setError(''); setKind(next); setOriginal(source);
     setText(source?.kind==='text' || source?.kind==='structured' ? source.text : source?.kind==='link' ? source.url : '');
@@ -148,22 +162,14 @@ export function CanvasDatasetEditor({ dataset, nodeId, notes, save }: {
       </label></div>
     {dataset.original&&<button type="button" className="qd-dataset-import" title={dataset.original.name}
       onClick={()=>void run(async()=>{const reveal=desktopHost()?.revealRecognitionFile;if(!reveal)throw Error('请在原来的桌面客户端定位文件。');await reveal(dataset.original!.id);})}>定位 Excel 原件</button>}
-    {dataset.sources.map(source=><details key={source.id} className="qd-dataset-source">
-      <summary><Icon name={source.kind==='file' && source.file.type.startsWith('image/') ? 'picture' : types[source.kind].icon} size={14}/>
-        <span title={title(source)}>{title(source)}</span><Icon name="chevron-down" size={13}/></summary>
-      {source.kind==='structured' && <TablePreview format={source.format} text={source.text}/>}
-      {source.kind==='text' && <p className="qd-dataset-excerpt">{source.text}</p>}
-      {source.kind==='link' && <a href={source.url} rel="noreferrer" target="_blank">{source.url} ↗</a>}
-      {source.kind==='note' && <small>关联自「帮你记」，使用笔记当前内容。</small>}
-      {source.kind==='file' && source.sheets && <WorkbookPreview sheets={source.sheets}/>}
-      {source.kind==='file' && <NoteFileCard noteId={nodeId} file={source.file} label={source.file.name}/>}
+    {dataset.sources.map((source,index)=><SourceDetails key={source.id} source={source} title={labels[index]} nodeId={nodeId}>
       <div className="qd-dataset-row-actions">
         <button type="button" disabled={busy} onClick={()=>open(source.kind,source)}>{source.kind==='file' ? '替换文件' : '编辑来源'}</button>
-        <button type="button" disabled={busy} aria-label={'移除来源 '+title(source)} onClick={()=>void run(async()=>{
+        <button type="button" disabled={busy} aria-label={'移除来源 '+labels[index]} onClick={()=>void run(async()=>{
           await persist([],source); if(original?.id===source.id) open('');
         })}><Icon name="trash" size={12}/>移除</button>
       </div>
-    </details>)}
+    </SourceDetails>)}
     <label className="qd-dataset-type">添加来源<select aria-label="添加来源类型" disabled={busy}
       value={kind} onChange={event=>open(event.target.value as SourceKind)}>
       <option value="">选择类型…</option>{Object.entries(types).map(([value,type])=><option key={value} value={value}>{type.name}</option>)}

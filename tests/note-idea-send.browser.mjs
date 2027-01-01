@@ -107,9 +107,8 @@ export async function verifyIdeaSend(page,origin) {
 }
 
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
-  const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-  const browser=await chromium.launch({headless:true,channel:'chrome'});
-  try {
-    console.log(await verifyIdeaSend(await browser.newPage(),process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173'));
-  } finally {await browser.close();}
+  const {withIsolatedPage}=await import('./fixtures/isolated-chromium.mjs');
+  await withIsolatedPage({},async page=>{
+    console.log(await verifyIdeaSend(page,process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173'));
+  });
 }

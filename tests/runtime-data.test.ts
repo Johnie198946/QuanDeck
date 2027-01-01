@@ -686,7 +686,8 @@ async function stopAcknowledgement() {
   assert((await source.controlSession(sessionId, 'stop')).ok);
   source.dispose();
   base.mutateRuntimeProject(project, d => { const rt = d.sessions[sessionId].runtime!; rt.sequence -= 1; rt.eventIds = rt.eventIds.slice(0, -1); });
-  const restarted = createRuntimeDataSource(new LocalWorkdeckDataSource(), driver);
+  const recoveredBase = new LocalWorkdeckDataSource();
+  const restarted = createRuntimeDataSource(recoveredBase, driver);
   // Main-process recovery is the current evidence, including explicit uncertainty.
   driver.records.find(record => record.runId === runId)!.stoppedConfirmed = false;
   await restarted.syncRuntime();
@@ -694,7 +695,7 @@ async function stopAcknowledgement() {
   assert.equal(snapshot.project.id, project);
   assert.equal(snapshot.sessions[sessionId].runtime!.stoppedConfirmed, false);
   restarted.dispose();
-  base.mutateRuntimeProject(project, d => { d.sessions[sessionId].runtime!.controlPending='resume'; });
+  recoveredBase.mutateRuntimeProject(project, d => { d.sessions[sessionId].runtime!.controlPending='resume'; });
   const reopened = createRuntimeDataSource(new LocalWorkdeckDataSource(),driver);
   const dispatchCount = driver.calls.length, controlCount = driver.controls.length;
   await reopened.syncRuntime();

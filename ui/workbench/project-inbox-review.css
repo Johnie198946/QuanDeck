@@ -1,5 +1,4 @@
 .qr-project-back,.qr-project-origin-back { display: inline-flex; align-items: center; justify-content: center; color: var(--qr-ink); cursor: pointer; }
-.qr-project-back { flex: none; width: 32px; height: 32px; border-radius: 50%; background: white; border: 1px solid var(--qr-line); }
 .qr-project-back:hover,.qr-project-origin-back:hover { background: var(--qr-hover); }
 .qr-project-back:focus-visible,.qr-project-origin-back:focus-visible { outline: 2px solid var(--qd-blue); outline-offset: -2px; }
 .qr-project-origin-back { order: 2; justify-content: flex-start; min-height: 34px; gap: 7px; margin-top: auto; padding: 4px 8px; border-radius: 7px; font-size: 12px; }
@@ -13,8 +12,7 @@
 .qdir-meta{display:flex;align-items:center}
 .qdir-cards>li{position:relative;min-width:0;max-width:460px;overflow:hidden;border:1px solid var(--qr-line);border-radius:13px;background:var(--qr-surface,#fff)}
 .qdir-cards .qdir-open{width:100%;height:100%;display:flex;align-items:stretch;flex-direction:column;gap:0;text-align:left;cursor:pointer;padding:0 0 14px}
-.qdir-cards .qdir-open::after{display:none}.qdir-picture{display:grid;place-items:center;width:100%;height:112px;background:var(--qr-hover,#f4f4f4);overflow:hidden}
-.qdir-cover{width:100%;height:100%;object-fit:cover}.qdir-cards .qr-project-name{padding:13px 14px 5px;font-size:17px}.qdir-summary{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0 14px;min-height:2.9em;font-size:12px;line-height:1.48;color:var(--qr-muted)}
+.qdir-cards .qdir-open::after{display:none}.qdir-picture{display:grid;place-items:center;width:100%;height:112px;background:var(--qr-hover,#f4f4f4);overflow:hidden}.qdir-cards .qr-project-name{padding:13px 14px 5px;font-size:17px}.qdir-summary{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0 14px;min-height:2.9em;font-size:12px;line-height:1.48;color:var(--qr-muted)}
 .qdir-meta{margin:14px 14px 0;justify-content:space-between;gap:10px;color:var(--qr-muted);font-size:11px}
 .qdir-cards .qdir-open .qdir-picture {flex:none}
 .qdir-cards .qdir-open .qdir-summary {flex:1}

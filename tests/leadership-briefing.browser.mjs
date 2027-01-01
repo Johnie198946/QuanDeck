@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
 const screenshots = process.env.QUANDECK_SCREENSHOTS;
 const project = {id:'leadership-pilot', name:'TokenOps 试点复盘'};
@@ -89,10 +89,7 @@ const html = `<!doctype html>
 <footer>抽检通过率为 97.3%，高于 97% 的质量门槛。 <a href="#intro">回到结论</a></footer>
 <script>document.body.dataset.executed = "yes"</script>
 </body></html>`;
-
-const browser = await chromium.launch({headless:true, channel:'chrome'});
-try {
-  const page = await browser.newPage({viewport:{width:1440, height:920}, reducedMotion:'reduce'});
+await withIsolatedPage({viewport:{width:1440, height:920}, reducedMotion:'reduce'},async page=>{
   page.setDefaultTimeout(10000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -256,6 +253,4 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log('Leadership report verified: six sections, presentation, edits, restricted HTML and persistent preferences.');
-} finally {
-  await browser.close();
-}
+});

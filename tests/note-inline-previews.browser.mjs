@@ -1,9 +1,10 @@
+import {newLibraryNote} from './fixtures/workspace-ready.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 const { zipSync, strToU8 } = createRequire(new URL('../desktop/app/package.json', import.meta.url))('fflate');
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4387';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/note-insert';
 const office = contents => Array.from(zipSync(Object.fromEntries(Object.entries(contents).map(([entry,xml]) => [entry,strToU8(xml)]))));
@@ -25,15 +26,15 @@ function pdf() {
   return Array.from(new TextEncoder().encode(text));
 }
 files.push(['场地平面.pdf',pdf()]);
-const browser=await chromium.launch({headless:true,channel:'chrome'});
-const page=await browser.newPage({viewport:{width:1440,height:1024}});
-const errors=[];page.on('pageerror',e=>errors.push(e.message));
-await mkdir(output,{recursive:true});
-const nav=name=>page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name,exact:true});
-const editor=page.getByRole('textbox',{name:'笔记正文'});
-const attachment=name=>page.getByRole('group',{name:'附件预览 · '+name,exact:true});
+await withBrowser(async newPage=>{
+  const page=await newPage({viewport:{width:1440,height:1024}});
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await mkdir(output,{recursive:true});
+  const nav=name=>page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name,exact:true});
+  const editor=page.getByRole('textbox',{name:'笔记正文'});
+  const attachment=name=>page.getByRole('group',{name:'附件预览 · '+name,exact:true});
 try {
-  await page.goto(origin); await nav('帮你记').click();await page.getByRole('button',{name:'新建笔记',exact:true}).click();
+  await page.goto(origin); await nav('帮你记').click();await newLibraryNote(page);
   await page.getByLabel('笔记标题',{exact:true}).fill('展览现场手册');
   await editor.fill('周五开场前需要确认这些资料。');
   await editor.evaluate((el,items)=>{
@@ -62,6 +63,17 @@ try {
     context.fillStyle='#e9f3fc';context.fillRect(0,0,360,64);
     context.fillStyle='#2a5682';context.font='18px sans-serif';context.fillText('场地动线     东门 → 服务台 → 主厅',16,39);
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+    const create=URL.createObjectURL, revoke=URL.revokeObjectURL;
+    let preview;
+    URL.createObjectURL=file=>{
+      const url=create(file);
+      if(file.name==='场地动线.png' && !preview)preview=url;
+      return url;
+    };
+    URL.revokeObjectURL=url=>{
+      if(preview && url===preview)window.pastePreviewReleased=true;
+      revoke(url);
+    };
     const clipboardData=new DataTransfer();clipboardData.items.add(new File([blob],'场地动线.png',{type:'image/png'}));
     el.focus();const range=new Range();range.selectNodeContents(el);range.collapse(false);
     const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
@@ -69,6 +81,7 @@ try {
   });
   await editor.locator('img[alt="场地动线.png"]').waitFor();
   await nav('首页').click();
+  await page.waitForFunction(()=>window.pastePreviewReleased);
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1'))?.notes.some(n=>n.body.includes('example.test')));
   await page.reload();await nav('帮你记').click();await page.getByRole('button',{name:'展览现场手册',exact:true}).click();
   await attachment(files[0][0]).getByText('入场请走东门').waitFor();
@@ -76,6 +89,10 @@ try {
   const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0]);
   assert.equal(saved.attachments.length,5);
   await editor.locator('img[alt="场地动线.png"]').waitFor();
+  assert.equal(await editor.locator('img[alt="场地动线.png"]').evaluate(async image=>{
+    await image.decode();
+    return image.naturalWidth;
+  }),360);
   assert(!saved.body.includes('下载原件') && !saved.body.includes('灯光租赁'),'Card UI must never become note text');
   assert(saved.body.indexOf('展览说明.docx')<saved.body.indexOf('布展预算.xlsx'));
   assert.equal(await page.getByRole('region',{name:'附件',exact:true}).count(),0);
@@ -184,4 +201,5 @@ try {
   console.log('OK: four native-file previews from original bytes, expanded document, original download, link card, save/reload, ordered multi-drop, pasted image, legacy files displayed only at inserted positions in editor and reader, retained unplaced files, plain URL drops, more than twenty placed materials, undo and conversion of a pending document to a todo.');
 } catch(e) {
   console.error(await page.locator('main').innerText().catch(()=>'')); await page.screenshot({path:path.join(output,'note-preview-failure.png')}).catch(()=>{}); throw e;
-} finally {await browser.close();}
+}
+});

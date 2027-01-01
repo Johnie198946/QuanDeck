@@ -121,6 +121,14 @@ async function preview(q:string,travel=false,lookup?:string){
   const next=studioIntent(follow,linked.studio,route(follow));
   assert.equal(next?.scope,'work');
   assert.equal(next?.clarification?.question,first.studio!.seed);
+  const reply='给业务同事讲，先聊思路';
+  const discussion=studioRoute(reply,linked.studio);
+  assert.equal(discussion.stage,'outline');
+  assert.equal(studioIntent(reply,linked.studio,discussion),undefined,'an explicit discussion stage needs no extra classification');
+  const audience='给业务同事讲';
+  const clarification=studioIntent(audience,linked.studio,studioRoute(audience,linked.studio));
+  assert.equal(clarification?.scope,'work');
+  assert.equal(clarification?.clarification?.question,first.studio!.seed);
   const moved=structuredClone(linked.studio!);
   moved.work!.owner={project:south.project};
   assert.equal(studioIntent(follow,moved,route(follow))?.clarification,undefined);

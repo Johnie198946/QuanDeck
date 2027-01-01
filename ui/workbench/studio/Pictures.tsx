@@ -15,7 +15,7 @@ import {useOnline} from '../../../src/components/layout/useOnline';
 import {sameTripOwner,sameTripRequest} from '../../../src/data/tripContinuity';
 import {usePlannedPlace} from './PlannedPlace';
 import {useSubjectPhotos} from './VisitGuide';
-import {cardImageFile} from '../../../src/data/tripCardCovers';
+import {cardImageFile} from '../../../src/data/tripBundledPhotos';
 import {sceneHint} from '../../../src/data/placeContinuity';
 import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import {useReducedEffects} from '../../../src/components/ui/useReducedEffects';

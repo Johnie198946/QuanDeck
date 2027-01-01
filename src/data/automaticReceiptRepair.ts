@@ -1,3 +1,4 @@
+import { firstBy, groupRecords } from './recordLookup';
 import { assertReviewSourcesCurrent, isCollaborationArtifactFresh, taskKey, type CollaborationSubmission } from './collaboration';
 import { waitingQuestion } from './derive';
 import { assessCriterionEvidence } from './evidencePreflight';
@@ -22,39 +23,60 @@ function requiresHuman(issue: string) {
 }
 
 export function currentReceiptRepair(snapshot: Snapshot, taskId: string, itemId?: string) {
-  const key = taskKey(taskId, itemId);
-  const ledger = snapshot.collaboration;
-  const current = ledger?.tasks[key]?.latestSubmissionId;
-  const submission = current && ledger?.submissions.find(row => row.id === current && row.key === key);
-  return submission ? automaticReceiptRepair(snapshot, submission.artifactId) : undefined;
+  return receiptRepairReader(snapshot).current(taskId, itemId);
 }
 
-/** Read-only projection for the scheduler and all surfaces. A sent receipt remains attached to its own version. */
-export function automaticReceiptRepair(snapshot: Snapshot, artifactId?: string): ReceiptRepair | undefined {
+/** Lists share references, never repair decisions. A dispatch still rechecks
+ * the submitted version and the live runtime with automaticReceiptRepair. */
+export function receiptRepairReader(snapshot: Snapshot) {
   const ledger = snapshot.collaboration;
-  if (!ledger || !artifactId || snapshot.project.deletedAt) return;
-  const submission = ledger.submissions.find(row => row.artifactId === artifactId);
-  if (submission?.publicResearch) return; // Public lookups keep the current candidate open for review.
-  const saved = submission?.automaticRepair;
+  const rows = ledger?.submissions ?? [];
+  const byArtifact = firstBy(rows, row => row.artifactId, true);
+  let byKey: Map<string, CollaborationSubmission[]> | undefined;
+  function forArtifact(id?: string) {
+    return id ? repairFor(snapshot, byArtifact(id)) : undefined;
+  }
+  function current(taskId: string, itemId?: string) {
+    const key = taskKey(taskId, itemId);
+    const id = ledger?.tasks[key]?.latestSubmissionId;
+    if (!id) return;
+    byKey ??= groupRecords(rows, row => row.key);
+    return forArtifact(byKey.get(key)?.find(row => row.id === id)?.artifactId);
+  }
+  return {current, forArtifact};
+}
+
+/** A sent receipt remains attached to its own version. */
+export function automaticReceiptRepair(snapshot: Snapshot, artifactId?: string): ReceiptRepair | undefined {
+  return artifactId ? repairFor(snapshot, findReceiptSubmission(snapshot, artifactId)) : undefined;
+}
+
+function repairFor(snapshot: Snapshot, submission?: CollaborationSubmission): ReceiptRepair | undefined {
+  const ledger = snapshot.collaboration;
+  if (!ledger || !submission || snapshot.project.deletedAt) return;
+  const {artifactId} = submission;
+  if (submission.publicResearch) return; // Public lookups keep the current candidate open for review.
+  const saved = submission.automaticRepair;
   if (saved?.state === 'sent') {
-    const task = ledger.tasks[submission!.key];
+    const task = ledger.tasks[submission.key];
     const session = snapshot.sessions[saved.target.sessionId];
     const rt = session?.runtime;
-    if (task?.latestSubmissionId === submission!.id && rt?.resultRevision?.messageId === 'repair-' + submission!.id) {
+    if (task?.latestSubmissionId === submission.id && rt?.resultRevision?.messageId === 'repair-' + submission.id) {
       const problem = rt.incident?.status === 'open' ? rt.incident.message :
         ['failed','cancelled','archived','paused'].includes(session.status) ? session.failure || '原会话已停止，本次补齐尚未收到新版成果。' : '';
       if (problem) return {...saved,state:'needs_help',reason:problem};
     }
     return saved;
   }
-  const task = submission && ledger.tasks[submission.key];
-  const run = submission?.runId && ledger.runs[submission.runId];
+  const task = ledger.tasks[submission.key];
+  const run = submission.runId && ledger.runs[submission.runId];
   const session = run && run.sessionId && snapshot.sessions[run.sessionId];
-  const artifact = ledger.artifacts.find(row => row.id === artifactId && row.key === task?.key);
-  if (!submission || !task || !artifact || !run || !session || !session.source?.sessionId ||
+  if (!task || !run || !session || !session.source?.sessionId ||
       run.purpose !== 'execution' || task.owner !== 'agent' || task.archived || snapshot.tasks[task.taskId]?.manualClosure ||
       task.latestSubmissionId !== submission.id || submission.specRevision !== task.specRevision ||
-      ['done','cancelled'].includes(task.status) || artifact.runId !== run.id) return;
+      ['done','cancelled'].includes(task.status)) return;
+  const artifact = ledger.artifacts.find(row => row.id === artifactId && row.key === task.key);
+  if (!artifact || artifact.runId !== run.id) return;
   const member = ledger.governance?.members[LOCAL_PRINCIPAL];
   if (ledger.governance && (!member?.active || member.role === 'reader')) return;
   const target = saved?.target ?? {projectId:snapshot.project.id,taskId:task.taskId,itemId:task.workItemId,

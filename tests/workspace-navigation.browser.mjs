@@ -1,10 +1,8 @@
 // Isolated browser profile, no connected services or user projects.
 import assert from 'node:assert/strict';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
-const browser=await chromium.launch({headless:true,channel:'chrome'});
-try{
-  const page=await browser.newPage({viewport:{width:1440,height:880},reducedMotion:'no-preference'});
+await withIsolatedPage({viewport:{width:1440,height:880},reducedMotion:'no-preference'},async page=>{
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
@@ -86,6 +84,4 @@ try{
   }
   assert.deepEqual(errors,[]);
   console.log('PASS desktop rail, hover, keyboard, project shortcut, new menu, reload and compact layout');
-}finally{
-  await browser.close();
-}
+});

@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4321';
-const browser = await chromium.launch({ headless:true, channel:'chrome' });
-try {
-  const page = await browser.newPage();
+await withIsolatedPage({},async page=>{
   await page.goto(origin + '/src/data/knowledgeNotes.ts');
   const first = await page.evaluate(async () => {
     const m = await import('/src/components/knowledge/noteDraft.ts');
@@ -87,4 +85,4 @@ try {
   });
   assert(raced,'a source writer changed after adoption must survive');
   console.log('PASS: newest recovered draft, typed stored conflict, no unreviewed overwrite, verified ancestor cleanup across restarts, independent drafts, same-base metadata merge and late snapshots.');
-} finally { await browser.close(); }
+});

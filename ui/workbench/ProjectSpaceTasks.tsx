@@ -69,6 +69,7 @@ import { useWorkdeck } from '../../src/state/WorkdeckContext';
 import { MediaRowButton } from '../../src/components/ui/MediaRowButton';
 import { StoredPicture } from '../../src/components/outputs/ArtifactThumbnail';
 import { resultExcerpt } from '../../src/data/resultExcerpt';
+import { inboxHeading } from '../../src/data/taskDisplayTitle';
 import { downloadOutputFile } from '../../src/data/outputFiles';
 import type { Agent, Snapshot } from '../../src/data/types';
 import { projectSpaceTaskActivity, type TaskActivity, type TaskActivityKind } from '../../src/data/projections/projectSpaceTaskActivity';
@@ -265,6 +266,7 @@ function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark,str
         owner: result ? {kind:'result' as const,taskId:branch.taskId,itemId:branch.itemId,id:result.id}
           : {kind:'task' as const,taskId:branch.taskId,itemId:branch.itemId}})).filter(isBriefImage);
       const resultOutput=event.delivery?.artifact?.outputId || result?.outputId;
+      const resultTitle=event.delivery && (inboxHeading(event.delivery.title) ?? branch.title);
       const resultPictures=event.delivery?.artifact?.attachments || result?.attachments;
       const resultPicture=resultPictures?.find(file=>/\.(png|jpe?g|webp|gif)$/i.test(file.name));
       return <li key={event.id} id={prefix+event.id} data-kind={event.kind} tabIndex={-1}>
@@ -306,12 +308,12 @@ function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark,str
           {event.inputId&&event.retryable&&!branch.task.manualClosure&&!branch.task.completion&&branch.tone!=='done'&&
             <button type="button" className="qps-event-action" disabled={!!busy} onClick={()=>void retry(event.inputId!)}>{busy===event.inputId?'处理中…':'重新发送'}</button>}
           {event.delivery && (event.delivery.artifact || event.delivery.result?.record.outputId || event.delivery.result?.artifactId) &&
-            <MediaRowButton className="qps-delivery-card" onClick={()=>openReport(event.delivery!.id)} aria-label={'查看任务成果：'+event.delivery.title}
+            <MediaRowButton className="qps-delivery-card" onClick={()=>openReport(event.delivery!.id)} aria-label={'查看任务成果：'+resultTitle}
               thumbnail={<span className="qps-delivery-thumb">{resultPicture && resultOutput ?
                 <StoredPicture projectId={snapshot.project.id} outputId={resultOutput} file={resultPicture} alt="" thumbnailOnly/> :
                 cover ? <img src={cover} alt=""/> : <Icon name="box" size={22}/>}</span>}
               trailing={<Icon name="chevron-right" size={15}/>}>
-              <span className="qps-delivery-copy"><strong>{event.delivery.title}</strong>
+              <span className="qps-delivery-copy"><strong>{resultTitle}</strong>
                 {(event.body || resultPictures?.length) ? <small>{event.body ? resultExcerpt(taskOutputMarkdown(event.body),90) : resultPictures!.length+' 个附件'}</small> : null}
               </span>
             </MediaRowButton>}
@@ -325,7 +327,7 @@ function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark,str
 function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,selectedArtifact,onError,replyOnly,confirmOnly}:{
   replyOnly?:boolean;
   confirmOnly?:boolean;
-  snapshot:Snapshot;branch:ProjectBranch;reportTab:boolean;reportId?:string;selectedArtifact?:string;onError:(text:string)=>void;
+  snapshot:Snapshot;branch:ProjectBranch;reportTab:boolean;reportId?:string;selectedArtifact?:string|null;onError:(text:string)=>void;
 }) {
   const {api,refreshProjects,toast}=useWorkdeck();
   const [busy,setBusy]=useState(false);
@@ -335,6 +337,9 @@ function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,selectedArtifa
   const submission=ledger?.submissions.find(row=>row.key===key && row.id===ledger.tasks[key]?.latestSubmissionId);
   const report=useMemo(()=>reportTab ? selectedTaskReport(projectSpaceTaskReports(snapshot,branch.taskId,branch.itemId),reportId) : undefined,
     [reportTab,snapshot,branch.taskId,branch.itemId,reportId]);
+  // A pinned record can disappear. Never let the header fall back to accepting
+  // another submission while the unavailable-version message is visible.
+  if (selectedArtifact===null) return null;
   const artifactId=reportTab ? report?.record.artifactId ?? report?.delivery.artifact?.id : selectedArtifact ?? submission?.artifactId;
   const view=deliveryReview(snapshot,replyOnly?undefined:artifactId);
   const reply = !selectedArtifact && (!reportTab || !report) && (replyOnly || !view?.reviewable) && (replyOnly || branch.task.parallel || branch.node.query || branch.status==='回复待确认' || branch.status==='已确认回复') ? currentRelayReply(snapshot,branch.taskId,branch.itemId) : undefined;
@@ -377,7 +382,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
   pendingReviewReply?:boolean;
   initialReplyId?:string;openTask:(target:TaskLinkTarget,from:{tab:number;replyId?:string;resultId?:string;memberId?:string})=>void;back?:()=>void;
   ask?:()=>void;
-  management?:ReactNode; managementArtifact?:string; recordActions?: ReactNode; initialTab?:number; initialReportId?:string; initialMemberId?:string; branch: ProjectBranch; run?: AnalysisTaskRun; onClose: () => void; cover?:string;
+  management?:ReactNode; managementArtifact?:string|null; recordActions?: ReactNode; initialTab?:number; initialReportId?:string; initialMemberId?:string; branch: ProjectBranch; run?: AnalysisTaskRun; onClose: () => void; cover?:string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();

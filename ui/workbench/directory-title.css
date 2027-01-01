@@ -24,11 +24,6 @@ html[data-workbench=desktop] .qd-product-shell h1.qr-directory-title {font-famil
 html[data-workbench=desktop] .qd-product-shell .qr-library-page .qr-library-row .qd-directory-card {border:1px solid var(--qd-header-rule);border-radius:12px;background:#fff;}
 html[data-workbench=desktop] .qd-product-shell .qr-library-page .qr-card-media .has-picture {height:112px;}
 .qd-directory-toolbar .qr-primary-action {min-height:34px;}
-.qdir-tools .qd-directory-segments {display:inline-flex;gap:1px;padding:3px;border:1px solid #e2e3e5;border-radius:99px;background:#f5f5f6;}
-.qdir-tools .qd-directory-segments button {font-weight:560;}
-.qdir-tools .qd-directory-segments button[aria-pressed=true] {background:white;color:#161719;box-shadow:0 1px 3px #22222219;}
-.qdir-tools .qd-directory-search {width:clamp(140px,21vw,245px);min-height:34px;box-sizing:border-box;}
-.qdir-tools .qd-directory-search input {width:100%;min-width:0;}
 html[data-workbench=desktop] .qd-product-shell :is(.qh-schedule-heading,.qr-report-page,.qspace-short) h1,
 html[data-workbench=desktop] .qd-settings-page-title {
   font-family:var(--font-sans,system-ui);

@@ -1,22 +1,21 @@
-import { LoadingState } from '../../src/components/ui/LoadingState';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { blobFromBytes } from '../../src/data/blobFromBytes';
+import { PdfPreview } from '../../src/components/runtime/DeferredPdfPreview';
+import { useEffect, useRef, useState } from 'react';
 import type { RuntimeAttachmentPreview } from '../../src/integration/desktop';
 import { htmlText } from './monitorFile';
 import type { MaterialFile } from '../../src/data/projections/outcomeMaterials';
 import { readMaterialFile } from './readMaterialFile';
 
-const PdfPreview=lazy(()=>import('../../src/components/runtime/PdfPreview'));
-
 function Sample({preview}:{preview:RuntimeAttachmentPreview}) {
   const [image,setImage]=useState('');
   useEffect(()=>{
     if (preview.kind!=='image') return;
-    const url=URL.createObjectURL(new Blob([Uint8Array.from(preview.bytes)],{type:preview.mime}));
+    const url=URL.createObjectURL(blobFromBytes(preview.bytes, preview.mime));
     setImage(url);
     return ()=>URL.revokeObjectURL(url);
   },[preview]);
   if(preview.kind==='image')return image?<img className="qsc-sample-image" src={image} alt=""/>:null;
-  if(preview.kind==='pdf')return <div className="qsc-sample-pdf"><Suspense fallback={<LoadingState size="inline">正在打开 PDF</LoadingState>}><PdfPreview bytes={preview.bytes} name={preview.name}/></Suspense></div>;
+  if(preview.kind==='pdf')return <div className="qsc-sample-pdf"><PdfPreview bytes={preview.bytes} name={preview.name}/></div>;
   if(preview.kind==='spreadsheet'){
     const sheet=preview.sheets[0];
     return <table className="qsc-sample-grid"><tbody>{sheet?.rows.slice(0,3).map((row,i)=><tr key={i}>{row.cells.slice(0,4).map((cell,j)=><td key={j}>{cell.text || cell.formula}</td>)}</tr>)}</tbody></table>;

@@ -1,3 +1,4 @@
+import { blobFromBytes } from '../../../src/data/blobFromBytes';
 import {materialLabel} from '../../../src/data/materialLabel';
 import {sceneHint} from '../../../src/data/placeContinuity';
 import {useEffect,useRef,useState} from 'react';
@@ -28,7 +29,7 @@ function LocalMedia({file}:{file:FileInfo}){
       if(desktopHost()){
         const media=await readOutputPreview(KNOWLEDGE_FILES,note.id,file);
         if(media.kind!=='video'&&media.kind!=='image')throw Error('请下载后用本机播放器打开。');
-        source=new Blob([new Uint8Array(media.bytes)],{type:media.mime});
+        source=blobFromBytes(media.bytes, media.mime);
       }else source=await readOutputBlob(KNOWLEDGE_FILES,file.id);
       if(live.current){blob.current=URL.createObjectURL(source);src(blob.current)}
     }catch(e){if(live.current)warn(message(e))}

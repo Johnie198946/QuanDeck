@@ -32,7 +32,7 @@ try {
   run(['scripts/check-architecture.mjs']);
   const domainTests = memoryOnly ? [
     'memory-architecture','conversation-memory','temporary-conversation','chat-agent-handoff','request-routing','workspace-chat','ledger-autofill',
-    'requirement-consistency','conversation-constraints',
+    'requirement-consistency','conversation-constraints','project-brief-agent-input','project-choices','project-outcome-save',
     'memory-consumption','dispatch-history','memory-workflow-regression','project-memory-governance','progress-project-memory',
     'schedule-project-memory','note-pages','note-formatting','slide-draft',
     'task-handoff','task-handoff-transfer','task-reply-history','runtime-data','master-dispatch','master-lifecycle','master-native','master-recovery','master-takeover','connected-handoff','parallel-task','automatic-routing','note-dispatch-scope','agent-decisions','task-input-delivery','trip-continuity',

@@ -3,13 +3,12 @@ import {mkdir, readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {seedNoteAgentSession} from './fixtures/note-agent-session.mjs';
 
-const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+import {installMemoryClipboard} from './fixtures/memory-clipboard.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
 const output = process.env.QUANDECK_UI_OUTPUT;
-const browser = await chromium.launch({channel:'chrome', headless:true});
-try {
-  const page = await browser.newPage({viewport:{width:1440,height:920}, timezoneId:'Asia/Shanghai', locale:'zh-CN', reducedMotion:'reduce',
-    permissions:['clipboard-read', 'clipboard-write']});
+await withIsolatedPage({viewport:{width:1440,height:920}, timezoneId:'Asia/Shanghai', locale:'zh-CN', reducedMotion:'reduce'},async page=>{
+  await page.addInitScript(installMemoryClipboard);
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.setDefaultTimeout(6500);
@@ -49,10 +48,11 @@ try {
     await page.screenshot({path:path.join(output,'daily-' + name + '.png')});
   };
   await report.waitFor();
-  await report.getByText('确认新展厅的样板和交付日期', {exact:true}).waitFor();
-  await report.getByText(/东出口可直达酒店/).waitFor();
-  await report.getByText(/原场地周五暂停开放/).waitFor();
-  await report.getByText(/周四前将新版手册/).waitFor();
+  const topics=report.locator('.qr-day-topic');
+  await topics.getByText('确认新展厅的样板和交付日期', {exact:true}).waitFor();
+  await topics.getByText(/东出口可直达酒店/).waitFor();
+  await topics.getByText(/原场地周五暂停开放/).waitFor();
+  await topics.getByText(/周四前将新版手册/).waitFor();
   assert.equal(await report.getByText(/本期 .* 项项目任务有推进记录/).count(), 0);
   await capture('report');
   const route = report.locator('.qr-day-topic').filter({hasText:'东出口'});
@@ -91,6 +91,4 @@ try {
   assert(await report.locator('.qr-report-reading').evaluate(e => e.scrollWidth <= e.clientWidth + 1));
   assert.deepEqual(errors, []);
   console.log('PASS daily report, evidence, selection, copy, finalization and export');
-} finally {
-  await browser.close();
-}
+});

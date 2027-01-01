@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useState, type ComponentType, type ReactNode } from 'react';
+import { Component, useEffect, useState, type ComponentType, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { LoadingState } from '../ui/LoadingState';
 import { ModalDialog } from '../ui/ModalDialog';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
@@ -9,60 +9,63 @@ interface Props {
   onClose?: () => void;
 }
 
-// Vite remembers preloaded URLs even after a failed stylesheet request.
-// Keep the original cascade order and wait for the style before opening.
-function restoreStylesheet(link: HTMLLinkElement) {
-  if (!link.isConnected) return;
-  return new Promise<void>((resolve, reject) => {
-    link.onload = () => resolve();
-    link.onerror = () => reject(new Error('样式加载失败'));
-    link.setAttribute('href', link.href);
-  }).finally(() => { link.onload = link.onerror = null; });
-}
-
 /** Keep loading and failures inside the selected view. A retry remounts Load
- * with a fresh lazy component, while a successful visit can reopen synchronously. */
+ * with a fresh request, while a successful visit can reopen synchronously. */
 export function deferredView<P extends object>(
   label: string, load: () => Promise<ComponentType<P>>, size: 'page' | 'panel' | 'inline' = 'page',
   dismiss?: (props: P) => (() => void) | undefined,
 ) {
   let loaded: ComponentType<P> | undefined;
-  let pending: Promise<{default: ComponentType<P>}> | undefined;
-  const failed = new Set<HTMLLinkElement>();
-  async function open() {
-    if (failed.size) await Promise.all(Array.from(failed, async link => {
-      await restoreStylesheet(link);
-      failed.delete(link);
-    }));
-    // Dynamic imports enqueue their links synchronously. Only track the
-    // links created by this import, never unrelated pages or dialogs.
-    const before = document.head.lastElementChild;
-    const result = load();
-    for (let node = before?.nextElementSibling; node; node = node.nextElementSibling) {
-      if (node instanceof HTMLLinkElement && node.rel === 'stylesheet') {
-        const link = node;
-        link.addEventListener('error', () => failed.add(link), {once:true});
-      }
-    }
-    loaded = await result;
-    return {default: loaded};
+  let pending: Promise<ComponentType<P>> | undefined;
+  function requestView() {
+    if (loaded) return Promise.resolve(loaded);
+    return pending ??= load().then(View => loaded = View).finally(() => { pending = undefined; });
   }
-  function resolve() {
-    return pending ??= open().finally(() => { pending = undefined; });
-  }
+  type Result = { View: ComponentType<P> } | { error: unknown };
   function Load(props: P) {
-    const [View] = useState(() => loaded ?? lazy(resolve));
+    // Reuse a press in progress or start on mount. Commit local imports
+    // directly so they do not wait for a Suspense fallback.
+    const [result, setResult] = useState<Result | undefined>(() => loaded && { View: loaded });
+    useEffect(() => {
+      if (result) return;
+      let active = true;
+      requestView().then(
+        View => { if (active) setResult({ View }); },
+        error => { if (active) setResult({ error }); },
+      );
+      return () => { active = false; };
+    }, [result]);
+    if (result && 'error' in result) throw result.error;
+    if (result) return <result.View {...props}/>;
     const onClose = dismiss?.(props);
     const loading = <LoadingState size={size}>{'正在打开' + label}</LoadingState>;
-    const fallback = onClose ? <ModalDialog className="qd-discussion-dialog qd-confirm-dialog"
+    return onClose ? <ModalDialog className="qd-discussion-dialog qd-confirm-dialog"
       aria-label={'正在打开' + label} onDismiss={onClose} dismissOnBackdrop>
       {loading}
       <footer><button type="button" className="qd-btn ghost" onClick={onClose}>取消</button></footer>
     </ModalDialog> : loading;
-    return <Suspense fallback={fallback}><View {...props}/></Suspense>;
   }
-  return function DeferredView(props: P) {
+  function DeferredView(props: P) {
     return <PageRenderBoundary label={label} onClose={dismiss?.(props)}><Load {...props}/></PageRenderBoundary>;
+  }
+  // Only prepare component code. A failed speculative request can be retried on mount.
+  return Object.assign(DeferredView, {
+    preload() {
+      if (!loaded && !pending) void requestView().catch(() => {});
+    },
+  });
+}
+
+// A primary press can load local code. Only the click chooses a destination.
+// Hover, right-click, programmatic focus and touch scrolling do no work.
+export function prepareOnPress({preload}: {preload: () => void}) {
+  return {
+    onPointerDown(event: PointerEvent<HTMLButtonElement>) {
+      if (!event.defaultPrevented && event.isPrimary && !event.ctrlKey && event.button === 0 && event.pointerType !== 'touch') preload();
+    },
+    onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+      if (!event.defaultPrevented && (event.key === 'Enter' || event.key === ' ')) preload();
+    },
   };
 }
 

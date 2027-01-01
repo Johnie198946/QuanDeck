@@ -2,24 +2,22 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import { withIsolatedPage } from './fixtures/isolated-chromium.mjs';
+import { openProjectResults } from './fixtures/workspace-ready.mjs';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/spec-lineage/ui';
 const url = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4268';
 await mkdir(output, { recursive: true });
-const browser = await chromium.launch({ headless: true, channel: 'chrome' });
-const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
-const errors = [];
-page.on('pageerror', error => errors.push(error.message));
-await page.route('**/*', route => new URL(route.request().url()).origin === new URL(url).origin ? route.continue() : route.abort());
-// Prepare fixture state without mounting a second live copy of the workbench.
-const seedUrl = new URL('/spec-lineage-seed',url).href;
-await page.route(seedUrl,route=>route.fulfill({contentType:'text/html',body:'<!doctype html>'}));
-const panel = page.getByRole('region', { name: '项目规范与任务来源' });
-const navigate = () => page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '成果', exact: true }).click();
-try {
+await withIsolatedPage({ viewport: { width: 1440, height: 1000 } }, async page => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/*', route => new URL(route.request().url()).origin === new URL(url).origin ? route.continue() : route.abort());
+  // Prepare fixture state without mounting a second live copy of the workbench.
+  const seedUrl = new URL('/spec-lineage-seed',url).href;
+  await page.route(seedUrl,route=>route.fulfill({contentType:'text/html',body:'<!doctype html>'}));
+  const panel = page.getByRole('region', { name: '项目规范与任务来源' });
   await page.goto(seedUrl);
   await page.evaluate(async () => { localStorage.clear(); const { createDeliveryFixture } = await import('/tests/delivery-map.fixture.ts'); await createDeliveryFixture(); });
-  await page.goto(url); await navigate();
+  await openProjectResults(page,url);
   await panel.getByRole('button', { name: '建立项目规范' }).click();
   assert.equal(await panel.getByRole('checkbox').count(), 1, 'only accepted evidence can be selected');
   await panel.getByRole('checkbox', { name: /把时间留给街巷和海岸/ }).check();
@@ -29,7 +27,7 @@ try {
   assert(await panel.getByRole('button', { name: '发布项目规范 v1' }).isDisabled());
   await confirmation().check(); await panel.getByRole('button', { name: '发布项目规范 v1' }).click();
   await panel.getByText('项目规范 v1', { exact: true }).waitFor();
-  await page.reload(); await navigate();
+  await openProjectResults(page);
   await panel.getByText('项目规范 v1', { exact: true }).waitFor();
   await panel.getByRole('button', { name: '查看规范与修订' }).click();
   await panel.getByRole('button', { name: '创建规范修订草案' }).click();
@@ -58,7 +56,7 @@ try {
     const output = await submitAndReviewOutput(api,{ taskId: task.taskId, workItemId: task.workItemId, title: '图文章节新规范来源', body: '每个真实图片都有来源，每个章节都可验收。', status: 'published'});
     if (!output.ok) throw Error(output.message);
   });
-  await page.goto(url); await navigate();
+  await openProjectResults(page,url);
   await panel.getByText(/规范来源有待核对/).waitFor();
   await panel.getByRole('button', { name: '查看规范与修订' }).click();
   await panel.locator('input[type="checkbox"]:checked').uncheck();
@@ -73,4 +71,4 @@ try {
   assert.deepEqual(errors, []);
   await writeFile(path.join(output, 'checks.json'), JSON.stringify({ acceptedOnly: true, publishedThroughUI: true, reloadRetainsVersion: true, saveBeforePublish: true, immutableHistory: true, sourceReplacementReason: true, widths: [320, 768, 1440, 1920], errors }, null, 2));
   console.log('spec lineage browser: accepted-only source selection, publication, revision, reload, immutable history, responsive widths passed');
-} finally { await browser.close(); }
+});

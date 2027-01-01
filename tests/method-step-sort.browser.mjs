@@ -2,49 +2,48 @@ import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {openIdeaCanvas} from './fixtures/workspace-ready.mjs';
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const out=process.env.QUANDECK_UI_OUTPUT || 'output/step-sort';
 const frames=path.join(out,'frames');
 await mkdir(frames,{recursive:true});
-const browser=await chromium.launch({channel:'chrome'});
-const page=await browser.newPage({viewport:{width:1440,height:1050},deviceScaleFactor:2});
-page.setDefaultTimeout(8000);
-const errors=[];
-page.on('pageerror',error=>errors.push(error.message));
-const btn=name=>page.getByRole('button',{name,exact:true});
-const field=index=>page.getByRole('textbox',{name:'步骤 '+index,exact:true});
-const grip=index=>btn('拖动步骤 '+index);
-const rows=page.locator('.qd-method-step');
-const values=['搜索附近住宿','核对温泉与早餐\n记录设施来源与对应房型','生成酒店清单'];
-const storage='quandeck.personal-knowledge.v1';
-const positions=()=>rows.evaluateAll(items=>items.map(el=>{
-  const {top,bottom,height,left,width}=el.getBoundingClientRect();
-  return {top,bottom,height,left,width,body:el.querySelector('textarea').value};
-}));
-const rect=async locator=>{const b=await locator.boundingBox();assert(b);return b;};
-const order=()=>rows.locator('textarea').evaluateAll(inputs=>inputs.map(input=>input.value));
-const stored=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)).inspirationCanvas.nodes.find(n=>n.noteId==='qa-method').methodCall.steps,storage);
-const font=locator=>locator.evaluate(el=>{const s=getComputedStyle(el);return [s.fontFamily,s.fontSize,s.fontWeight,s.lineHeight]});
-const center=async locator=>{const b=await rect(locator);return {x:b.x+b.width/2,y:b.y+b.height/2};};
-async function open() {
-  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你想'}).click();
-  await btn('画布方法「核实候选酒店」').click();
-  await grip(1).waitFor();
-}
-async function resize() {
-  const b=await rect(field(2));
-  await page.mouse.move(b.x+b.width-4,b.y+b.height-4);
-  await page.mouse.down();
-  await page.mouse.move(b.x+b.width-4,b.y+b.height+24,{steps:6});
-  await page.mouse.up();
-}
-async function dropAcross(start,end) {
-  const r=await positions(), from=await center(grip(start+1));
-  const distance=start<end?r[end].bottom-r[start].bottom:r[end].top-r[start].top;
-  await page.mouse.move(from.x,from.y);await page.mouse.down();
-  await page.mouse.move(from.x,from.y+distance,{steps:12});await page.mouse.up();
-}
-try {
+await withIsolatedPage({viewport:{width:1440,height:1050},deviceScaleFactor:2},async page=>{
+  page.setDefaultTimeout(8000);
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  const btn=name=>page.getByRole('button',{name,exact:true});
+  const field=index=>page.getByRole('textbox',{name:'步骤 '+index,exact:true});
+  const grip=index=>btn('拖动步骤 '+index);
+  const rows=page.locator('.qd-method-step');
+  const values=['搜索附近住宿','核对温泉与早餐\n记录设施来源与对应房型','生成酒店清单'];
+  const storage='quandeck.personal-knowledge.v1';
+  const positions=()=>rows.evaluateAll(items=>items.map(el=>{
+    const {top,bottom,height,left,width}=el.getBoundingClientRect();
+    return {top,bottom,height,left,width,body:el.querySelector('textarea').value};
+  }));
+  const rect=async locator=>{const b=await locator.boundingBox();assert(b);return b;};
+  const order=()=>rows.locator('textarea').evaluateAll(inputs=>inputs.map(input=>input.value));
+  const stored=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)).inspirationCanvas.nodes.find(n=>n.noteId==='qa-method').methodCall.steps,storage);
+  const font=locator=>locator.evaluate(el=>{const s=getComputedStyle(el);return [s.fontFamily,s.fontSize,s.fontWeight,s.lineHeight]});
+  const center=async locator=>{const b=await rect(locator);return {x:b.x+b.width/2,y:b.y+b.height/2};};
+  async function open() {
+    await openIdeaCanvas(page);
+    await btn('画布方法「核实候选酒店」').click();
+    await grip(1).waitFor();
+  }
+  async function resize() {
+    const b=await rect(field(2));
+    await page.mouse.move(b.x+b.width-4,b.y+b.height-4);
+    await page.mouse.down();
+    await page.mouse.move(b.x+b.width-4,b.y+b.height+24,{steps:6});
+    await page.mouse.up();
+  }
+  async function dropAcross(start,end) {
+    const r=await positions(), from=await center(grip(start+1));
+    const distance=start<end?r[end].bottom-r[start].bottom:r[end].top-r[start].top;
+    await page.mouse.move(from.x,from.y);await page.mouse.down();
+    await page.mouse.move(from.x,from.y+distance,{steps:12});await page.mouse.up();
+  }
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4717');
   await page.evaluate(({storage,first})=>{
     const node={noteId:'qa-method',x:40,y:20,idea:{origin:'manual',title:'核实候选酒店',detail:''},
@@ -87,8 +86,11 @@ try {
   assert.deepEqual(await stored(),await order());
   assert(Math.abs((await positions())[0].height-rowBefore[1].height)<0.5,'Tall row retains its own textarea height after moving');
   const saved=await order();
-  const a=await center(grip(1));await page.mouse.move(a.x,a.y);await page.mouse.down();
-  await page.mouse.move(a.x,a.y+75,{steps:6});await page.keyboard.press('Escape');await page.mouse.up();
+  await grip(1).hover();
+  const a=await center(grip(1));await page.mouse.down();
+  await page.mouse.move(a.x,a.y+75,{steps:6});
+  await panel.locator('[data-sorting=true]').waitFor();
+  await page.keyboard.press('Escape');await page.mouse.up();
   assert.deepEqual(await order(),saved);assert.deepEqual(await stored(),saved);
   await page.reload();await open();
   assert.deepEqual(await order(),saved);
@@ -104,4 +106,4 @@ try {
   assert.deepEqual(errors,[]);
   await writeFile(path.join(out,'step-sort-qa.json'),JSON.stringify(report,null,2));
   console.log('PASS whole-row pointer drag, live neighbor displacement, unequal heights, cancel, persisted order, keyboard, zoom, field typography and unboxed grip.');
-}finally{await browser.close();}
+});

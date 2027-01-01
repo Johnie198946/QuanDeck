@@ -27,8 +27,6 @@ html[data-workbench="desktop"] .qh-outcome-dialog :focus-visible {
   outline:2px solid var(--qa-ink);
   outline-offset:2px;
 }
-.qr-agenda .qh-schedule-heading h1 { font-size:clamp(22px,2.5vw,34px);line-height:1.25;letter-spacing:-.04em; }
-.qr-agenda .qh-schedule-heading p {font-size:12px;color:var(--qa-dim);}
 .qr-agenda .qh-shelf-bar [role=group] button {
   min-height:30px;padding:4px 12px;border:0;border-radius:20px;color:var(--qa-dim);background:transparent;
 }
@@ -43,10 +41,6 @@ html[data-workbench="desktop"] .qh-outcome-dialog :focus-visible {
 .qr-agenda .qh-week-step:hover,.qr-agenda .qh-week-day:not([aria-pressed=true]):hover,
 .qr-agenda .qh-shelf-bar button:not([aria-pressed=true]):hover {background:var(--qa-fill);color:var(--qa-ink);}
 .qr-agenda .qh-schedule-summary {font-size:12px;min-height:24px;}
-.qr-agenda .qh-schedule-list>li {border-color:var(--qa-line);}
-.qr-agenda .qh-schedule-list>li[data-located] {background:var(--qa-selected);outline-color:var(--qa-ink);border-radius:8px;}
-.qr-agenda .qh-entry-copy {border-left-color:var(--qa-line);}
-.qr-agenda .qh-entry-copy>button:hover strong {text-decoration:underline;text-underline-offset:3px;}
 .qr-agenda .qh-entry-time time {font-variant-numeric:tabular-nums;}
 .qr-agenda .qh-schedule-links button,.qr-agenda .qh-other-drafts button,
 .qr-agenda .qh-log .qh-progress-link,.qr-agenda .qh-log .qh-progress-applied,
@@ -92,7 +86,6 @@ html[data-workbench="desktop"] .qh-outcome-dialog footer button:not(.primary) {c
   .qd-home-shell .qh-panel.qr-agenda {padding:15px var(--qr-panel-inset,12px);}
   .qr-agenda .qh-week {gap:1px;}
   .qr-agenda .qh-week-day {min-height:49px;border-radius:9px;}
-  .qr-agenda .qh-schedule-list>li {grid-template-columns:46px minmax(0,1fr) 18px;column-gap:6px;}
 }
 
 .qr-agenda .qh-log-actions > .qr-result-action {

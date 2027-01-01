@@ -150,10 +150,6 @@ export function needsAttention(v: TaskView) {
   return v === "failed" || v === "rejected" || v === "unknown";
 }
 
-export function isInFlight(v: TaskView) {
-  return v === "running" || v === "acknowledged" || v === "submitting";
-}
-
 /** 子代理按真实父级排成树：parentId 缺省挂在会话下，否则挂在对应子代理下一层 */
 export function subAgentTree<T extends { id: string; parentId?: string }>(list: T[]) {
   const ids = new Set(list.map((x) => x.id));

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const title='航班收藏测试';
 const request='找首尔出发去上海，北京或上海回程的机票。';
 const response=[
@@ -30,8 +29,8 @@ const response=[
   '- 异地进出按两张单程计算，行李另计。',
 ].join('\n');
 
-try {
-  const page=await browser.newPage({viewport:{width:1440,height:940},timezoneId:'Asia/Shanghai'});
+await withBrowser(async newPage=>{
+  const page=await newPage({viewport:{width:1440,height:940},timezoneId:'Asia/Shanghai'});
   page.setDefaultTimeout(8500);
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
@@ -72,6 +71,7 @@ try {
   const openComments=async()=>{
     await page.reload({timeout:60000});
     await navigate('帮你记');
+    await page.locator('.qds-start').first().waitFor();
     await page.getByRole('button',{name:title,exact:true}).click();
     await page.getByRole('tab',{name:'批注与任务',exact:true}).click();
     await page.getByRole('tabpanel',{name:'批注与任务',exact:true}).waitFor();
@@ -122,7 +122,7 @@ try {
   await navigate('帮你管');
   await page.getByRole('button',{name:'打开项目：'+title,exact:true}).click();
   await page.getByRole('button',{name:'资料与成果',exact:true}).click();
-  const recent=page.locator('.qspace-recent').getByRole('button',{name:'ICN → PVG · PEK → ICN'});
+  const recent=page.getByRole('list',{name:'资料与成果列表'}).getByRole('button',{name:'打开资料 ICN → PVG · PEK → ICN'});
   await recent.waitFor();
   await page.getByRole('button',{name:/^资料收藏/}).click();
   const listed=page.locator('.qsc-flight .qfc-ticket');
@@ -147,6 +147,4 @@ try {
   await ticket.getByRole('button',{name:'查看来源任务'}).click();
   assert.deepEqual(errors,[]);
   console.log('Flight choices persist on the correct day after reload, with open jaw, two fare sources and a separate reference memo.');
-} finally {
-  await browser.close();
-}
+});

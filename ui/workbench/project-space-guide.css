@@ -68,12 +68,6 @@ button.qsg-chip:hover {border-color:currentColor;}
 .qsg-empty {display:flex;align-items:center;gap:14px;padding:34px 0;}
 .qsg-empty h3,.qsg-pending h3 {margin:0;font-size:17px;font-weight:640;}
 .qsg-empty p,.qsg-pending small {font-size:12px;color:var(--qsg-muted);}
-.qsg-pending {border-top:1px solid var(--qsg-line);padding:18px 0;}
-.qsg-pending small {margin-inline-start:6px;}
-.qsg-pending details {border-bottom:1px solid var(--qsg-line);}
-.qsg-pending summary {display:flex;align-items:center;gap:10px;padding:14px 2px;cursor:pointer;font-size:14px;}
-.qsg-pending summary span {flex:1;}
-.qsg-preview {max-width:80ch;padding:0 0 18px;}
 .qsg-select {display:flex;align-items:center;gap:10px;margin-top:16px;font-size:13px;}
 .qsg-select select {max-width:78%;border:1px solid var(--qsg-line);border-radius:5px;padding:5px 8px;background:white;}
 .qsg-reader button:focus-visible {outline:2px solid var(--qs-blue);outline-offset:2px;}
@@ -184,7 +178,6 @@ button.qsg-chip:hover {border-color:currentColor;}
 .qsg-visits figure :is(img,.qh-entry-picture) {display:block;width:100%;aspect-ratio:1.35;object-fit:cover;}
 
 .qsg-visits .qsg-visit-photo {display:grid;place-items:center;align-self:start;aspect-ratio:1.35;background:#f4f4f3;color:#666;}
-
 
 .qsg-organize {margin-top:14px;}
 .qsg-organize p {margin:6px 0 0;font-size:12px;}

@@ -67,7 +67,8 @@ export function MergeFxLayer() {
     const anims: Animation[] = [];
     let raf = 0;
     const done = setTimeout(endMergeFx, fx.reduced ? 240 : 760);
-    const record = document.querySelector<HTMLElement>(`[data-record="${fx.sessionId}"]`);
+    const entry = document.querySelector<HTMLElement>(`[data-record="${fx.sessionId}"]`);
+    const record = entry?.closest('details:not([open])') ? null : entry;
     const task = document.querySelector<HTMLElement>(`[data-task="${fx.taskId}"]`);
     const scroller = document.querySelector<HTMLElement>(".qd-journal-scroll");
     const agent = agentOf(fx.agentId);
@@ -79,22 +80,24 @@ export function MergeFxLayer() {
         record.style.overflow = "";
       }
     };
-    if (!record || !scroller) return cleanup;
+    // A collapsed task has no visible session record. Land on the card without opening its forms.
+    const target = record ?? task;
+    if (!target || !scroller) return cleanup;
 
     if (fx.reduced) {
-      anims.push(record.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out" }));
-      if (!inView()) record.scrollIntoView({ block: "center" });
+      if (record) anims.push(record.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out" }));
+      if (!inView()) target.scrollIntoView({ block: "center" });
       return cleanup;
     }
 
     function inView() {
       const v = scroller!.getBoundingClientRect();
-      const r = record!.getBoundingClientRect();
+      const r = target!.getBoundingClientRect();
       return r.top >= v.top + 4 && r.top + 24 <= v.bottom - 4;
     }
 
     const targetVisible = inView();
-    if (!targetVisible) record.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (!targetVisible) target.scrollIntoView({ block: "center", behavior: "smooth" });
 
     // 1. 缩略副本收拢（仅源与目标都在视野内时）
     if (fx.from && targetVisible && ghost.current) {
@@ -106,7 +109,7 @@ export function MergeFxLayer() {
         const t = Math.min(1, (now - start) / FLY);
         const e = 1 - Math.pow(1 - t, 3);
         // 每帧读取目标位置：源行同时在收起，目标会上移
-        const r = record.getBoundingClientRect();
+        const r = target.getBoundingClientRect();
         const tx = r.left;
         const ty = r.top + 11;
         const x = from.x + (tx - from.x) * e;
@@ -120,18 +123,20 @@ export function MergeFxLayer() {
     }
 
     // 2. 目标关联记录展开
-    const cs = getComputedStyle(record);
-    const h = record.offsetHeight;
-    record.style.overflow = "hidden";
-    anims.push(
-      record.animate(
-        [
-          { height: "0px", paddingTop: "0px", paddingBottom: "0px", opacity: 0 },
-          { height: `${h}px`, paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom, opacity: 1 },
-        ],
-        { duration: REVEAL, delay: REVEAL_DELAY, easing: EASE, fill: "backwards" },
-      ),
-    );
+    if (record) {
+      const cs = getComputedStyle(record);
+      const h = record.offsetHeight;
+      record.style.overflow = "hidden";
+      anims.push(
+        record.animate(
+          [
+            { height: "0px", paddingTop: "0px", paddingBottom: "0px", opacity: 0 },
+            { height: `${h}px`, paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom, opacity: 1 },
+          ],
+          { duration: REVEAL, delay: REVEAL_DELAY, easing: EASE, fill: "backwards" },
+        ),
+      );
+    }
     // 3. 目标浅高亮淡出
     if (task) {
       anims.push(

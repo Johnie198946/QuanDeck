@@ -1,3 +1,4 @@
+import { blobFromBytes } from '../../data/blobFromBytes';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { readOutputBlob } from '../../data/outputFiles';
 import { KNOWLEDGE_FILES, type KnowledgeNote } from '../../data/knowledgeNotes';
@@ -37,12 +38,12 @@ async function readPreview(load: () => Promise<Blob>, thumbnail: boolean) {
 export const isPreviewableNotePicture = (file: {type:string; name?:string}) => isNotePicture(file) || /^image\/hei[cf]$/i.test(file.type) || /\.hei[cf]$/i.test(file.name ?? '');
 
 export function acquireNotePicture(noteId: string, file: OutputAttachment, size?: 'thumbnail'|'enlarged') {
-  const key = JSON.stringify([noteId, file.id, file.type, file.size, size]);
+  const key = JSON.stringify([noteId, file.id, file.type, file.size, file.sha256, size]);
   let picture = pictures.get(key);
   if (!picture) {
     const host = desktopHost();
     const original = () => host?.readKnowledgeImage
-      ? host.readKnowledgeImage(noteId, file.id).then(bytes => new Blob([Uint8Array.from(bytes)], { type: file.type }))
+      ? host.readKnowledgeImage(noteId, file.id).then(bytes => blobFromBytes(bytes, file.type))
       : readOutputBlob(KNOWLEDGE_FILES, file.id);
     const preview = host?.readKnowledgePicturePreview;
     const blob = preview && (size || !isNotePicture(file))
@@ -51,7 +52,7 @@ export function acquireNotePicture(noteId: string, file: OutputAttachment, size?
           if (picture?.owners === 0) throw new DOMException('预览已关闭', 'AbortError');
           try {
             const bytes = await preview(noteId, file.id, size !== 'thumbnail');
-            return new Blob([Uint8Array.from(bytes)], { type: 'image/jpeg' });
+            return blobFromBytes(bytes, 'image/jpeg');
           } catch (error) {
             if (picture?.owners && isNotePicture(file)) return original();
             throw error;
@@ -95,7 +96,7 @@ function useVisiblePicture(noteId: string, file: OutputAttachment, keepLoaded: b
     const handle = acquireNotePicture(noteId, file, thumbnail?'thumbnail':undefined);
     void handle.url.then(url => { if (active) setSrc(url); }, () => {});
     return () => { active = false; handle.release(); };
-  }, [noteId, file.id, file.type, file.size, visible, thumbnail]);
+  }, [noteId, file.id, file.type, file.size, file.sha256, visible, thumbnail]);
   return { element, src, clear: () => setSrc('') };
 }
 
@@ -132,7 +133,7 @@ function PaperImage({ noteId, file, alt, className, thumbnail, queue }: ImagePro
       }
     });
     return () => { live = false; cancel(); picture?.release(); };
-  }, [queue, noteId, file.id, file.type, file.size, thumbnail]);
+  }, [queue, noteId, file.id, file.type, file.size, file.sha256, thumbnail]);
   if (failed) return <span>{alt} · 图片暂不可用</span>;
   return <span className="qd-paper-picture">
     <img ref={ref} decoding="async" alt={alt} className={className} data-note-image={file.id}/>

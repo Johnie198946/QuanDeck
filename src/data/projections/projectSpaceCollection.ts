@@ -17,11 +17,13 @@ import { clipMap, clipMapPictures, routeClipPictures } from '../maps/tripClipGeo
 // A conversation is the plan owner only when the project has one unambiguous
 // trip. No fallback by title, recency, archived membership or sibling subproject.
 export function linkedTripNote(library:KnowledgeLibrary,projectId:string) {
+  return linkedTrip(library,projectId,analysisNoteId(projectId),library.notes);
+}
+function linkedTrip(library:KnowledgeLibrary,projectId:string,id:string,candidates:KnowledgeLibrary['notes']) {
   if(!projectId)return;
-  const id=analysisNoteId(projectId);
   const root=library.notes.find(note=>note.id===id) as ChatNote|undefined;
   if(root?.archivedAt||root?.projectTripPlan||library.deletedNoteIds?.includes(id))return;
-  const trips=library.notes.filter(n=>n.id!==id&&!n.archivedAt&&n.studio?.kind==='travel'&&
+  const trips=candidates.filter(n=>n.id!==id&&!n.archivedAt&&n.studio?.kind==='travel'&&
     n.studio.work?.owner?.project===projectId&&!library.deletedNoteIds?.includes(n.id));
   const planned=trips.filter(n=>n.projectTripPlan);
   if(planned.length===1)return planned[0];
@@ -31,9 +33,10 @@ export function linkedTripNote(library:KnowledgeLibrary,projectId:string) {
 // Read projection only. Collection and analysis fields belong to the project's
 // own notebook. Never expose the linked conversation, annotations or attachments.
 export function projectTripNote(library:KnowledgeLibrary, projectId:string) {
-  const id=analysisNoteId(projectId);
+  return tripView(library,analysisNoteId(projectId),linkedTripNote(library,projectId));
+}
+function tripView(library:KnowledgeLibrary,id:string,linked:ReturnType<typeof linkedTripNote>) {
   const root=library.notes.find(note=>note.id===id && !note.archivedAt) as ChatNote | undefined;
-  const linked=linkedTripNote(library,projectId);
   if(!linked?.projectTripPlan)return root;
   const {createdAt,updatedAt,revision}=linked;
   const shell:ChatNote=root??{id:linked.id,title:linked.projectTripPlan.title,body:'',createdAt,updatedAt,
@@ -54,7 +57,9 @@ export interface CollectedProjectSource extends TripSource {
 }
 
 export function collectTripSources(library:KnowledgeLibrary,projectId:string,snapshot?:Snapshot):CollectedProjectSource[] {
-  const note=projectTripNote(library,projectId);
+  return tripSources(library.notes,projectId,projectTripNote(library,projectId),snapshot);
+}
+function tripSources(candidates:KnowledgeLibrary['notes'],projectId:string,note:ChatNote|undefined,snapshot?:Snapshot):CollectedProjectSource[] {
   const ids=new Set(note?.projectCollectedReplies ?? []);
   const sources=new Map<string,CollectedProjectSource>();
   for (const turn of note?.projectAnalysisChat ?? []) {
@@ -75,7 +80,7 @@ export function collectTripSources(library:KnowledgeLibrary,projectId:string,sna
     }
   }
   const collected=[...ids].reverse().flatMap(id=>sources.get(id) ?? []);
-  for (const sourceNote of library.notes) {
+  for (const sourceNote of candidates) {
     if (sourceNote.archivedAt) continue;
     for (const quote of sourceNote.projectQuotes ?? []) {
       if (quote.projectId!==projectId) continue;
@@ -145,14 +150,24 @@ export function projectFileItem(file:OutputAttachment,at=''):ProjectCollectionIt
 }
 
 export function getProjectSpaceCollection(library:KnowledgeLibrary,projectId:string,snapshot?:Snapshot):ProjectCollectionItem[] {
+  return readProjectCollection(library,projectId,snapshot).items;
+}
+
+// Resolve one consistent view for this read. The next read, including any
+// save retry, must check the current owner and collection again.
+// The batch index narrows only trips, quotes and filed records. Resolve
+// the canonical notebook and any receipt bindings against the full library.
+export function readProjectCollection(library:KnowledgeLibrary,projectId:string,snapshot?:Snapshot,candidates=library.notes) {
   const ownerId=analysisNoteId(projectId);
-  const items:ProjectCollectionItem[]=collectTripSources(library,projectId,snapshot).map(source=>({
+  const linked=linkedTrip(library,projectId,ownerId,candidates);
+  const note=tripView(library,ownerId,linked);
+  const items:ProjectCollectionItem[]=tripSources(candidates,projectId,note,snapshot).map(source=>({
     id:'saved:'+source.id, sourceId:source.sourceId, quoteId:source.quoteId, taskId:source.taskId, itemId:source.itemId, outputId:source.outputId, title:source.title, text:source.text, at:source.at, source:source.kind,
     noteId:source.sourceNoteId, noteTitle:source.kind==='note'?source.title:undefined, files:source.files,
   }));
-  items.push(...savedFlights(projectTripNote(library,projectId),projectId));
+  items.push(...savedFlights(note,projectId));
   let receipts:ReturnType<typeof projectNoteReceipts>|undefined;
-  for (const note of library.notes) {
+  for (const note of candidates) {
     const sights:GoogleNotePoint[]=[];
     const routeClips:ProjectCollectionItem[]=[];
     if (note.archivedAt) continue;
@@ -202,5 +217,6 @@ export function getProjectSpaceCollection(library:KnowledgeLibrary,projectId:str
       items.push(projectFileItem(file,snapshot.project.createdAt));
     }
   }
-  return items.sort((a,b)=>(Date.parse(b.at)||0)-(Date.parse(a.at)||0) || a.id.localeCompare(b.id));
+  items.sort((a,b)=>(Date.parse(b.at)||0)-(Date.parse(a.at)||0) || a.id.localeCompare(b.id));
+  return {note,items,linked};
 }

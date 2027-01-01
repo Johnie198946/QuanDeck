@@ -1,9 +1,11 @@
 import './delivery-presentation.test';
-import { inboxRows, inboxResultVersions } from '../src/data/projections/agentInboxData';
+import { inboxRows, inboxResultVersions, initialInboxVersion } from '../src/data/projections/agentInboxData';
 import assert from 'node:assert/strict';
 import { applyCollaboration } from '../src/data/collaboration';
 import { createEmptySnapshot } from '../src/data/projectStorage';
 import { createResultReader, taskResultEntries, presentResult, resultExcerpt } from '../src/data/resultPresentation';
+import { listIntegrationSources } from '../src/data/resultIntegration';
+import { taskCloseouts } from '../src/data/taskCloseout';
 import type { Snapshot, Session } from '../src/data/types';
 
 const snap = createEmptySnapshot({ id: 'presentation-test', name: '旅行' });
@@ -21,7 +23,30 @@ assert.equal(entries.length, 1);
 assert.equal(entries[0].status, '待核对', 'published storage must not imply accepted');
 assert.equal(entries[0].record.text, body, 'complete report is retained');
 assert.equal(entries[0].runId, undefined, 'manual result does not invent a runtime');
+{
+  const project=structuredClone(snap);
+  project.tasks[taskId].noteWork={request:'guide',logicKey:'source',agentId:'codex',units:['核对攻略'],shared:[],waitsFor:[]};
+  const target={projectId:project.project.id,taskId};
+  const read=(scope?:typeof target & {itemId?:string})=>inboxRows([project],scope).find(r=>r.task.id===taskId)!;
+  assert.equal(read().results.length,0,'no fabricated Agent return');
+  assert.equal(read().published,undefined,'only a focused detail receives manual outputs');
+  const focused=read(target);
+  assert.equal(focused.results.length,0);
+  assert.equal(focused.group,read().group);
+  assert.equal(inboxResultVersions(focused).length,1);
+  assert.equal(inboxResultVersions(focused,'other').length,0,'a narrower detail cannot inherit published results from the parent');
+  const manual=inboxResultVersions(focused,undefined,entries[0].record.id);
+  assert.equal(manual.length,1,'a pinned manual receipt is not duplicated');
+  assert.equal(manual[0].record.text,body);
+  assert.equal(manual[0].record.origin,'human');
+  assert.equal(inboxResultVersions(read({...target,itemId:'other'}),'other').length,0);
+  assert.equal(read({...target,projectId:'other'}).published,undefined);
+}
+const prior=Array.from({length:200},(_,i)=>({...entries[0],artifactId:'historic-'+i}));
+assert.equal(initialInboxVersion(snap,[...prior,...entries]),entries[0],'choose the first reviewable entry even after older items');
+assert.equal(initialInboxVersion(snap,[]),undefined);
 command('review', { submissionId, verdict: 'accepted', note: '核对完毕', checks: [true] }, taskId);
+assert.equal(initialInboxVersion(snap,[...prior,...entries]),prior[0],'fall back to display order once accepted');
 entries = taskResultEntries(snap, taskId, null);
 assert.equal(entries[0].status, '已确认');
 snap.collaboration!.tasks[taskId].requiresRevalidation = true;
@@ -46,15 +71,49 @@ assert.equal(entries[0].runId, 'actual-runtime', 'published artifact uses saved 
 assert.equal(entries[0].sessionId, sessionId);
 const many = structuredClone(snap);
 const links = many.collaboration!.executionLinks;
-let scans = 0;
+const receipts = many.collaboration!.reviews;
+let scans = 0, reviewScans = 0;
 Object.defineProperty(many.collaboration!, 'executionLinks', {get: () => { scans++; return links; }});
+Object.defineProperty(many.collaboration!, 'reviews', {get: () => { reviewScans++; return receipts; }});
 const batch = createResultReader(many);
 assert.deepEqual(batch.entries(taskId, null), entries);
 assert.equal(batch.present(taskId, entries[0].record).runId, 'actual-runtime');
 assert.equal(scans, 1, 'the same synchronous read does not rescan execution history per artifact');
+assert.equal(reviewScans, 1, 'slot and list views share the same receipt index');
 many.collaboration!.artifacts[0].expiresAt = '2001-01-01T00:00:00Z';
 assert.equal(taskResultEntries(many, taskId, null)[0].status, '需重新核对');
 assert.equal(scans, 2, 'a new read rechecks live sources even if the snapshot identity is unchanged');
+assert.equal(reviewScans, 2);
+{
+  const copy = structuredClone(snap), ledger = copy.collaboration!;
+  const submitted = ledger.submissions[0], approved = ledger.reviews[0];
+  const newer = {...submitted, id: 'repeated-submission', specRevision: submitted.specRevision + 1};
+  ledger.submissions.push(newer);
+  ledger.reviews.unshift({...approved, id: 'earlier-review', submissionId: newer.id});
+  const before = structuredClone(copy);
+  const source = listIntegrationSources(copy)[0];
+  assert.equal(source.reviewId, approved.id, 'the last approved receipt wins even at equal times');
+  assert.equal(source.eligible, true);
+  assert.equal(taskResultEntries(copy, taskId, null)[0].status, '已确认');
+  assert.deepEqual(copy, before, 'reading history never reorders the saved ledger');
+  ledger.reviews.reverse();
+  assert.equal(listIntegrationSources(copy)[0].eligible, false);
+  assert.equal(taskResultEntries(copy, taskId, null)[0].status, '需重新核对');
+}
+{
+  const copy = structuredClone(snap), ledger = copy.collaboration!;
+  ledger.reviews[0].key = 'another-task';
+  ledger.executionLinks![0].taskId = 'another-task';
+  const single = taskResultEntries(copy, taskId, null);
+  assert.deepEqual(createResultReader(copy).entries(taskId, null), single);
+  assert.equal(single[0].status, '需重新核对');
+  assert.equal(single[0].runId, undefined, 'a mismatched task key cannot supply an execution');
+  assert.equal(taskCloseouts(copy).get(taskId)?.root.accepted, false);
+  const source = listIntegrationSources(copy)[0];
+  assert.equal(source.eligible, false, 'another task cannot supply an approval');
+  assert.equal(source.reviewId, '');
+  assert.equal(source.runtimeRunId, undefined);
+}
 const unbound = structuredClone(snap) as Snapshot;
 unbound.collaboration!.executionLinks = [];
 assert.equal(taskResultEntries(unbound, taskId, null)[0].runId, undefined, 'no arbitrary latest-session fallback for a published result');
@@ -103,3 +162,19 @@ assert.equal(restored?.record.text,'历史路线 A → B','restore exact histori
 assert.equal(restored?.artifactId,old.id);
 const otherScope=inboxRows([historical],{projectId:historical.project.id,taskId,itemId:'unrelated-item'})[0];
 assert.equal(inboxResultVersions(otherScope,'unrelated-item',pin).length,0,'other child cannot display a root version');
+
+// A manual revision can reuse the output and body while changing its title.
+// Keep the rejected version readable, and bind the saved output to the new one.
+{
+  const id = command('create_task', {title: '核对清单', goal: '核对清单', owner: 'me', criteria: ['标题含日期']}).resourceId!;
+  const draft = command('submit', {title: '清单', body: '保留原来的内容'}, id).resourceId!;
+  const original = snap.collaboration!.artifacts.at(-1)!;
+  command('review', {submissionId: draft, verdict: 'needs_changes', note: '在标题补上日期', checks: [false]}, id);
+  command('submit', {outputId: original.outputId, title: '清单（周二）', body: original.body}, id);
+  const latest = snap.collaboration!.artifacts.at(-1)!;
+  const versions = taskResultEntries(snap, id, null);
+  assert.equal(versions.length, 2);
+  assert.equal(versions.find(row => row.record.title === original.title)?.artifactId, original.id);
+  assert.equal(versions.find(row => row.record.title === latest.title)?.artifactId, latest.id);
+  assert.equal(versions.filter(row => row.status === '已确认').length, 0);
+}

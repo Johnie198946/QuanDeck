@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
-import {homedir} from 'node:os';
 import {createAgentApprovalSettings} from '../scripts/runtime/agent-approval-settings.mjs';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser=await chromium.launch({executablePath:homedir()+'/.codex/browser-tests/chromium'});
-const context=await browser.newContext({viewport:{width:1440,height:950}});
-try {
+import {withIsolatedContexts} from './fixtures/isolated-chromium.mjs';
+await withIsolatedContexts(async newContext=>{
+  const context=await newContext({viewport:{width:1440,height:950}});
   const page=await context.newPage(), errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await page.goto((process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173')+'/tests/attention-rail.preview.html');
@@ -100,4 +98,4 @@ try {
   assert.equal(await question.getByRole('button',{name:'发送回答'}).count(),1);
   assert.deepEqual(errors,[]);
   console.log('PASS · cross-project allow/deny, global settings do not decide pending requests, structured answer, selection retained across settings, and cleared pending list.');
-} finally { try { await context.close(); } finally { await browser.close(); } }
+});
