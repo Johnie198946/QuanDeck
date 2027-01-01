@@ -1,12 +1,12 @@
 import {projectGoal} from './projectGoal';
 import {closureLabel} from './taskClosure';
-import { deriveProjectActivity, needsAttention } from './projectActivity';
+import { needsAttention } from './projectActivity';
 import { reviewWaitPresentation } from './reviewWaitPresentation';
-import { workItemPresentation } from './workItemPresentation';
-import { taskExecutionPresentation } from './taskExecutionPresentation';
+import { workItemPresenter } from './workItemPresentation';
+import { projectExecutions } from './taskExecutionPresentation';
 import { dashboardOverview, OVERVIEW_LABELS, type OverviewBucket } from './dashboard';
-import { latestAttempt, whoLabel } from './orchestration';
-import { taskMapItems } from './taskMap';
+import { whoLabel } from './orchestration';
+import { indexTaskChildren, taskMapItems } from './taskMap';
 import { executionProgress, sessionProgress, type ExecutionProgress } from './executionProgress';
 import { projectWorkflow } from './projectWorkflow';
 import type { Snapshot, WorkItem } from './types';
@@ -43,26 +43,29 @@ const workBucket = (status: WorkItem['status']): OverviewBucket => status === 'd
 export function overviewProject(snapshot: Snapshot): OverviewNode {
   const projectId = snapshot.project.id;
   const { rows } = dashboardOverview(snapshot);
-  const activity = deriveProjectActivity(snapshot).entries;
+  const executions = projectExecutions(snapshot);
   const children = rows.map(row => {
     const task = row.task;
     const orchestration = snapshot.orchestrations?.[task.id];
     const items = orchestration ? taskMapItems(orchestration) : [];
     const seen = new Set<string>();
-    const direct = (parentId: string) => items.filter(item => item.parentTaskId === parentId && item.id !== parentId);
+    const direct = indexTaskChildren(items);
+    const displayOf = orchestration && !task.manualClosure && workItemPresenter(snapshot, orchestration, executions.activity(task.id));
+    let incomplete = 0;
     const progress = (parentId: string) => {
       const list = direct(parentId);
       return list.length ? { done: list.filter(item => item.status === 'done').length, total: list.length, label: '直属子任务' } : undefined;
     };
     const build = (item: WorkItem, detached = false): OverviewNode => {
       seen.add(item.id);
-      if (task.manualClosure) return {
+      if (!displayOf) return {
         key:overviewNodeKey(projectId,task.id,item.id), kind:'work', projectId, taskId:task.id, itemId:item.id,
         title:item.title, description:item.expected, state:item.status === 'done' ? '已完成' : '随主任务结束',
         bucket:'done', detached, children:direct(item.id).filter(child=>!seen.has(child.id)).map(child=>build(child)),
       };
-      const display = workItemPresentation(snapshot, orchestration!, item, activity);
-      const attempt = latestAttempt(orchestration!, item);
+      const display = displayOf(item);
+      if (display.awaitingCompletion) incomplete++;
+      const {attempt} = display;
       const session = attempt?.sessionId ? snapshot.sessions[attempt.sessionId] : undefined;
       const agentId = (attempt && orchestration!.executors[attempt.executorId]?.agentId) || (item.executorId && orchestration!.executors[item.executorId]?.agentId) || undefined;
       const execution = display.delivery ? null : display.progress ?? (item.status === 'done' || item.status === 'cancelled' ? null : session ? sessionProgress(session) : attempt ? executionProgress(
@@ -82,12 +85,11 @@ export function overviewProject(snapshot: Snapshot): OverviewNode {
     if (task.manualClosure) return {key:overviewNodeKey(projectId,task.id), kind:'task' as const, projectId, taskId:task.id,
       title:task.title, state:closureLabel(task.manualClosure), bucket:'done' as const, detail:task.manualClosure.note, children:nested};
     const workflow = projectWorkflow(snapshot, task.id);
-    const executionView = taskExecutionPresentation(snapshot, task.id);
+    const executionView = executions.task(task.id);
     const attention = executionView.attention;
-    const pending = activity.find(entry => entry.taskId === task.id && needsAttention(entry));
+    const pending = executionView.activity.find(needsAttention);
     const current = pending ? executionView.rows.find(value => value.entry?.id === pending.id) : executionView.rows.find(value => value.sessionId === executionView.primarySession?.id);
     const currentAgentId = current?.agentId ?? row.session?.agentId;
-    const incomplete = orchestration ? Object.values(orchestration.items).filter(item=>workItemPresentation(snapshot,orchestration,item,activity).awaitingCompletion).length : 0;
     const reviewCount = executionView.deliveries.filter(delivery => !delivery.accepted).length;
     const ledger = snapshot.collaboration?.tasks[task.id];
     const awaitingReview = !incomplete && (reviewCount > 0 && !executionView.rows.length || ledger?.status === 'in_review');

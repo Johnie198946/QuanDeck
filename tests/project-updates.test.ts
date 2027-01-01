@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { ProjectUpdateReader, createProjectSnapshotSync, mergeProjectUpdates, subscribeWorkbenchSnapshots } from '../src/data/projectUpdates';
+import { ProjectUpdateReader, createProjectSnapshotSync, mergeProjectUpdates, readProjectById, subscribeWorkbenchSnapshots } from '../src/data/projectUpdates';
 import { createEmptySnapshot } from '../src/data/projectStorage';
 import { LocalWorkdeckDataSource } from '../src/data/repository';
+import { projectDiscussionRecords } from '../src/data/projectRelayMemory';
 
 const make = (id: string) => createEmptySnapshot({ id, name: id, description: '', color: '#A94435', createdAt: '2026-11-17T00:00:00Z' });
 const deferred = <T,>() => { let resolve!: (value: T) => void; let reject!: (error: Error) => void; const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
@@ -17,6 +18,15 @@ async function main() {
   await legacySync.refresh(); legacy.defaultAgent = 'changed-without-business-version'; await legacySync.refresh();
   assert.deepEqual(legacyUpdates, ['', 'changed-without-business-version']);
   const first = make('one'), second = make('two');
+  const removedProject = make('removed');
+  removedProject.project.deletedAt = '2026-11-19T00:00:00.000Z';
+  const targetIds: (string | undefined)[] = [];
+  const legacySource = {listProjects:async (id?: string) => { targetIds.push(id); return [second,removedProject,first]; }};
+  assert.equal(await readProjectById(legacySource,'one'),first);
+  assert.equal(await readProjectById(legacySource,'removed'),undefined);
+  assert.equal(await readProjectById(legacySource,'missing'),undefined);
+  assert.equal(await readProjectById(legacySource,undefined),undefined);
+  assert.deepEqual(targetIds,['one','removed','missing'],'an absent target must not fall through to an unscoped read');
   first.journal.summary = '保留实际正文';
   const reader = new ProjectUpdateReader();
   const initial = reader.read([first, second]);
@@ -184,6 +194,13 @@ async function main() {
       if ((value as {project?:{id:string}})?.project?.id === siblingId) activeCopies++;
       return clone(value,options);
     };
+    const scoped = await readProjectById(repository,projectId);
+    assert.equal(scoped?.project.id,projectId);
+    scoped!.project.name = '只在界面改动';
+    assert.equal((await readProjectById(repository,projectId))?.project.name,'增量读取回归');
+    assert.deepEqual(await repository.listProjects('missing'),[]);
+    assert.deepEqual(await repository.listProjects('constructor'),[]);
+    assert.equal(activeCopies,0,'targeted reads must not copy the current foreground project');
     await repository.updateProject(projectId, {name: '已修改名称'});
   } finally { globalThis.structuredClone = clone; }
   assert.equal(signals,1,'a background edit invalidates the catalog once');
@@ -234,10 +251,21 @@ async function main() {
     assert.deepEqual(task.inputs, [{id:'human', text:'用户说明', autoReviewCheckpointId:undefined},
       {id:'automatic', text:'自动审核', autoReviewCheckpointId:'review'}]);
     assert(!('journal' in source || 'outputs' in source || 'sessions' in source));
+    assert(!('notebookMemory' in source.project || 'attachments' in source.project || 'goalHistory' in source.project));
+    assert.equal(source.project.description, '核对当前仓库地址');
+    assert.equal(source.project.goalSource, 'human');
+    assert.deepEqual(repository.readProjectLocationSources(id), source);
+    source.project.memoryLocations!.sourceDirectory = '/changed-by-observer';
     task.inputs[0].text = '订阅方修改';
     sourceChanges++;
   });
   repository.mutateRuntimeProject(siblingId, draft => {
+    draft.project.description = '核对当前仓库地址';
+    draft.project.goalSource = 'human';
+    draft.project.memoryLocations = {sourceDirectory:'/fixture'};
+    draft.project.notebookMemory = projectDiscussionRecords(siblingId, []);
+    draft.project.goalHistory = [{revision:1, text:'历史项目说明', at:'2026-12-01T10:00:00Z'}];
+    draft.project.attachments = [];
     const task = draft.tasks[taskId];
     task.originalTitle = '原始任务';
     task.createdFrom = {type:'suggestion',id:'proposal'};
@@ -248,6 +276,9 @@ async function main() {
   });
   stopSources();
   assert.equal(sourceChanges, 1);
+  assert.equal(repository.readProjectLocationSources(siblingId).project.memoryLocations?.sourceDirectory,'/fixture');
+  assert.throws(()=>repository.readProjectLocationSources(projectId),/不可用/);
+  assert.deepEqual(await repository.listProjects(projectId),[], 'removed projects are absent from directed reads');
   assert.equal((await repository.load()).tasks[taskId].inputs?.[0].text, '用户说明');
   console.log('Project updates: unchanged reads, opaque cursor invalidation, deletions, stable references, coalescing, disposal, retry and repository integration passed');
 }

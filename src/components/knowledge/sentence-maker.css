@@ -1,11 +1,3 @@
-.qsentence-trigger,.qd-notes-shell .qd-writer-tools>button.qsentence-trigger{
-  display:inline-flex;justify-content:center;align-items:center;gap:6px;min-height:31px;padding:4px 10px;
-  color:var(--qr-sienna,var(--qd-blue));background:color-mix(in srgb,var(--qr-sienna,var(--qd-blue)) 7%,var(--qr-surface,#fff));
-  border-radius:9px;font-size:13px;font-weight:550;line-height:1.4;white-space:nowrap;cursor:pointer
-}
-.qd-notes-shell .qd-writer-tools>button.qsentence-trigger{gap:4px;min-height:27px;font-size:12px;padding:3px 6px}
-button.qsentence-trigger:hover,.qd-notes-shell .qd-writer-tools>button.qsentence-trigger:hover{
-  background:color-mix(in srgb,var(--qr-sienna,var(--qd-blue)) 12%,var(--qr-surface,#fff))}
 dialog.qsentence-maker,dialog.qsentence-add {
   --qc-paper:var(--qr-surface,#fff);--qc-ink:var(--qr-ink,#1c1b19);--qc-muted:var(--qr-note,#706e6b);--qc-tint:var(--qr-sienna,var(--qd-blue));
   --qc-edge:var(--qr-line,#e8e7e5);--qc-soft:var(--qr-hover,#f6f5f3);

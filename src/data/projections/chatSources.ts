@@ -18,7 +18,7 @@ import {isDiscarded} from '../taskClosure';
 import {projectRegister,type ProjectRegisterNode} from './projectRegister';
 import {writtenProgress} from './projectProgress';
 import {buildKnowledgeIndex} from '../knowledgeIndex';
-import {taskResultEntries} from '../resultPresentation';
+import {createResultReader} from '../resultPresentation';
 import {currentProjectLog,logKinds} from '../projectLog';
 import {methodBoards} from '../methodBoards';
 import {selectProductAttention,productReminderHidden,readProductReminderActions} from '../productAttention';
@@ -171,6 +171,7 @@ export function chatBranches(projects:Snapshot[],id?:string){
     !s.deletedTasks?.[t.taskId]&&(!t.itemId||!s.deletedWorkItems?.[t.taskId+'::'+t.itemId])&&t.node.bucket!=='cancelled'));
 }
 function taskRows(snapshot:Snapshot,zone:string,notes:KnowledgeLibrary['notes']){
+  const resultReader=createResultReader(snapshot);
   const requirements=taskRequirementsReader(snapshot,notes);
   const {project:p}=snapshot,rows:Source[]=[];
   const scope={project:p.id,projectName:p.name};
@@ -198,7 +199,7 @@ function taskRows(snapshot:Snapshot,zone:string,notes:KnowledgeLibrary['notes'])
         requested,description,node.detail,predecessor&&'前置任务 '+predecessor,latest?.text,latest?.nextStep&&'下一步 '+latest.nextStep)});
     for(const point of progress)rows.push({...base,id:p.id+':'+point.id,kind:'progress',title:node.title,
       body:join(point.text,point.nextStep&&'下一步 '+point.nextStep),date:localDay(point.at,zone)});
-    for(const {record,status} of taskResultEntries(snapshot,taskId,itemId??null)){
+    for(const {record,status} of resultReader.entries(taskId,itemId??null)){
       if(record.text)rows.push({...base,id:p.id+':reply:'+record.id,kind:'delivery',title:record.title||node.title,
         body:readableDocument(record.text),travel:base.travel||travelIntent(record.title+' '+record.text.slice(0,500)),status,date:localDay(record.at,zone)});
     }

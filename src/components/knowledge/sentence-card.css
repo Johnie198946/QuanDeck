@@ -3,8 +3,6 @@
 .qsentence-iris{--card-ink:var(--qd-violet)}
 .qsentence-rose{--card-ink:var(--qd-violet)}
 .qsentence-honey{--card-ink:var(--qd-violet)}
-.qsentence-glyph {flex:none;overflow:visible}
-.qsentence-glyph g{transform-box:fill-box;transform-origin:center}
 .qsentence-card {
   --card-line:color-mix(in srgb,var(--card-ink) 13%,transparent);
   --card-secondary:var(--qr-note,#696968);--card-paper:var(--qr-surface,#fff);
@@ -87,8 +85,6 @@
   html:not([data-motion=reduced]) .qsentence-card[data-preview] .qsentence-bar i{transition:width .25s ease-out;animation:qsentence-grow .42s ease-out}
   html:not([data-motion=reduced]) .qsentence-card .qsentence-tasks i{transition:background .18s,border-color .18s}
   html:not([data-motion=reduced]) .qsentence-card .qsentence-tasks svg{animation:qsentence-paper-in .22s ease-out}
-  html:not([data-motion=reduced]) .qsentence-glyph g{transition:transform .35s cubic-bezier(.18,.8,.14,1.5)}
-  html:not([data-motion=reduced]) button:is(:hover,:focus-visible) .qsentence-glyph g{transform:translate(1px,-2px) rotate(6deg)}
 }
 @keyframes qsentence-grow{from{transform:scaleX(0)}}
 @keyframes qsentence-paper-in{from{opacity:0;transform:translateY(4px) scale(.99)}}

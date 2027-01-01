@@ -1,3 +1,4 @@
+import { readProjectById } from '../../data/projectUpdates';
 import {TaskMaterialPicker,TaskMaterialRow,type MaterialView} from '../../../ui/workbench/worknote/TaskMaterialPicker';
 import {bindTaskMaterials,checkedDraft,hasDraftSource,hasSelection,taskMaterialDraft,type TaskMaterialDraft} from '../../data/taskMaterialDraft';
 import {materialQuestion} from '../../data/taskPreparation';
@@ -147,7 +148,7 @@ export function HomeTaskDialog({projects,initialProject,initialSub,projectLocked
         try {
           setSending(true);
           const startPlan=async(selected:ParallelPlan)=>{
-            const current=(await api.listProjects()).find(p=>p.project.id===id);
+            const current=await readProjectById(api, id);
             if(!current?.tasks[result.taskId!] || !runtime.runParallelTask)throw Error('未找到刚创建的任务。');
             return runtime.runParallelTask(id,result.taskId!,{kind:'start',plan:selected,expectedScope:parallelScope(current,current.tasks[result.taskId!])});
           };

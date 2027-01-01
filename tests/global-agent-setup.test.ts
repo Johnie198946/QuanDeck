@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { LocalWorkdeckDataSource } from '../src/data/repository';
-import { reusableAgentProfiles, projectDiscussionConnections, canAttemptAgentDispatch, applicationAgentProfileLabel } from '../src/integration/agentProfiles';
+import { reusableAgentProfiles, projectDiscussionConnections, canAttemptAgentDispatch, applicationAgentProfiles } from '../src/integration/agentProfiles';
 import type { RuntimeConnectionBinding } from '../src/data/runtimeContracts';
 const records=[{tool:'codex' as const,projectPath:'/old-a',binary:'/bin/codex',model:'a'},{tool:'codex' as const,projectPath:'/old-b',binary:'/bin/codex',model:'a'}];
 assert.equal(reusableAgentProfiles(records).profiles.length,1);
@@ -23,14 +23,22 @@ assert.equal(canAttemptAgentDispatch(legacyWorkBuddy,undefined,verifiedWorkBuddy
 assert.equal(canAttemptAgentDispatch({...legacyWorkBuddy,capabilities:{dispatch:true}}),true,'verified WorkBuddy can start tasks in a new project');
 assert.equal(canAttemptAgentDispatch({...legacyWorkBuddy,capabilities:{dispatch:true}},undefined,{...verifiedWorkBuddy,status:'needs_login'}),false,'a signed-out WorkBuddy cannot accept tasks');
 const legacyHermes={tool:'hermes' as const,projectPath:'/old-project',connectionId:'verified',binary:'/bin/hermes'};
-assert.equal(applicationAgentProfileLabel('hermes',[legacyHermes]),'所有项目共享 · 已兼容旧配置','one verified legacy Hermes record already works app-wide without another save');
-assert.equal(applicationAgentProfileLabel('hermes',[legacyHermes,{...legacyHermes,projectPath:'/another-project'}]),'所有项目共享 · 已兼容旧配置','different historical project folders do not make otherwise identical application settings conflict');
+assert.equal(applicationAgentProfiles([legacyHermes]).labelFor('hermes'),'所有项目共享 · 已兼容旧配置','one verified legacy Hermes record already works app-wide without another save');
+assert.equal(applicationAgentProfiles([legacyHermes,{...legacyHermes,projectPath:'/another-project'}]).labelFor('hermes'),'所有项目共享 · 已兼容旧配置','different historical project folders do not make otherwise identical application settings conflict');
 const conflictingHermes=[legacyHermes,{...legacyHermes,model:'another-model'}];
-assert.equal(applicationAgentProfileLabel('hermes',conflictingHermes),'配置冲突 · 需选择一次应用配置');
+assert.equal(applicationAgentProfiles(conflictingHermes).labelFor('hermes'),'配置冲突 · 需选择一次应用配置');
 assert.equal(reusableAgentProfiles(conflictingHermes).profiles.length,0,'conflict label agrees with backend refusal to guess');
-assert.equal(applicationAgentProfileLabel('hermes',[...conflictingHermes,{...legacyHermes,scope:'application'}]),'所有项目共享 · 新执行使用','one explicit application choice resolves conflicting legacy history');
-assert.equal(applicationAgentProfileLabel('codex',[...conflictingHermes,...records]),'所有项目共享 · 已兼容旧配置','a conflict on another Agent does not mark the current identity conflicted');
-assert.equal(applicationAgentProfileLabel('missing',records),'尚未配置应用 Agent');
+assert.equal(applicationAgentProfiles([...conflictingHermes,{...legacyHermes,scope:'application'}]).labelFor('hermes'),'所有项目共享 · 新执行使用','one explicit application choice resolves conflicting legacy history');
+assert.equal(applicationAgentProfiles([...conflictingHermes,...records]).labelFor('codex'),'所有项目共享 · 已兼容旧配置','a conflict on another Agent does not mark the current identity conflicted');
+assert.equal(applicationAgentProfiles(records).labelFor('missing'),'尚未配置应用 Agent');
+const ambiguousApps=applicationAgentProfiles([
+  legacyHermes, records[0],
+  {...legacyHermes,scope:'application',model:'a'},
+  {...legacyHermes,scope:'application',model:'b'},
+  {...records[0],agentId:'second-codex'},
+]);
+assert.deepEqual(ambiguousApps.profiles.map(profile=>profile.agentId||profile.tool),['codex','second-codex']);
+assert.equal(ambiguousApps.labelFor('hermes'),'配置冲突 · 需选择一次应用配置');
 const memory=new Map<string,string>();Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:(key:string)=>memory.get(key)??null,setItem:(key:string,value:string)=>memory.set(key,value),removeItem:(key:string)=>memory.delete(key)}});
 (async()=>{
  let failure=false,prepareCalls=0;

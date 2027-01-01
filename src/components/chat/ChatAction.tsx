@@ -31,7 +31,7 @@ import {blankNote,noteDraftSession,editDraft,flushDraft} from '../knowledge/note
 import {flightRequestDraft,flightSourceForRequest} from '../../data/receiptFlightResults';
 import {CheckFlightDialog} from '../../../ui/workbench/CheckFlight';
 import {receiptSearchFields} from '../../../ui/workbench/ReceiptFlightOptions';
-import {flightBlockMarkdown} from '../../../ui/workbench/NoteBlocks';
+import { flightBlockMarkdown } from '../../data/flightSearchContext';
 import {airportDraft} from '../../../ui/workbench/FlightSearchForm';
 import {SentenceMaker} from '../knowledge/SentenceMaker';
 import {CreateScheduleDialog,EditScheduleTodo} from '../../../ui/workbench/ScheduleTodoComposer';
@@ -45,7 +45,6 @@ type Props={
   request:ActionRequest;close:()=>void;go:(target:Target)=>void;saved:(result:SavedAction)=>void;
   navigate:(call:ToolCall)=>void;change:(call:ToolCall)=>void;projects:Snapshot[];localOnly:boolean;
 };
-export const destinations:Tool[]=['home','notes','experiences','projects','inbox','ideas','monitor','search','schedule','tasks','board','gantt','outcomes','reports','recap'];
 const agendaTools:Tool[]=['editSchedule','finishSchedule','undoSchedule'];
 const taskTools:Tool[]=['dispatch','taskDetail','scheduleTask'];
 const label=(entry:AgendaEntry)=>scheduleDate(entry,localZone())+' · '+(entry.dayEnd?'全天':timeInZone(entry.at,localZone()))+' · '+entry.source;

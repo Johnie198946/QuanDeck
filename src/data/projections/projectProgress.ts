@@ -1,7 +1,7 @@
 import {progressPlanTitle,noteLinkedTaskTitle} from '../taskDisplayTitle';
 import {taskScheduleAt} from '../agentScheduleTime';
 import type {ScheduleAssociation} from '../noteTodos';
-import {isBusinessTask} from '../projectWorkflow';
+import {businessTaskFilter, isBusinessTask} from '../projectWorkflow';
 import {visibleWork} from './visibleWork';
 import {isDiscarded} from '../taskClosure';
 import {sourceReplies} from '../noteReceipts';
@@ -63,11 +63,12 @@ export function ownerForTodo(projects:Snapshot[],legacy?:ReadonlyMap<string,{not
   const refs=new Map<string,NonNullable<ReturnType<typeof associationScope>>|null>();
   for(const project of projects){
     if(project.project.deletedAt)continue;
+    const include=businessTaskFilter(project);
     for(const task of Object.values(project.tasks)){
       if(project.deletedTasks?.[task.id]||isDiscarded(task.manualClosure)||!task.inputs?.length)continue;
       for(const input of task.inputs??[]){
         const ref=input.noteSource??legacy?.get(input.id);
-        if(!ref?.todoId||!isBusinessTask(project,task.id))continue;
+        if(!ref?.todoId||!include(task.id))continue;
         const key=JSON.stringify([ref.noteId,ref.todoId]);
         const previous=refs.get(key);
         if(task.subprojectId&&!project.projectPlanning?.subprojects?.some(g=>g.id===task.subprojectId))refs.set(key,null);

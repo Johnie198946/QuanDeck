@@ -894,7 +894,8 @@ async function selectedResultDispatch() {
 async function projectDispatchIndex() {
   memory.clear();
   const driver = Object.assign(new Transport(), { contextAccess: () => 'fixture index reader' });
-  const api = createRuntimeDataSource(new LocalWorkdeckDataSource(), driver);
+  const base = new LocalWorkdeckDataSource();
+  const api = createRuntimeDataSource(base, driver);
   const makeProject = async () => (await api.createProject({name:'同名项目'})).projectId!;
   const add = async (projectId: string, title: string) =>
     (await api.createTaskWithAttachments(title, [], projectId)).taskId!;
@@ -909,8 +910,13 @@ async function projectDispatchIndex() {
   const receipt = await api.collaborate({projectId:a,taskId:peer,expectedVersion:revision,type:'submit',
     idempotencyKey:'fixture-index-submit',payload:{title:'清单',body:'未经选择的材料正文',handoff:{summary:'三份资料已移交',completed:[],decisions:[],remaining:[],nextSteps:[]}}});
   assert(receipt.ok,receipt.message);
+  const list = base.listProjects.bind(base);
+  let fullReads = 0;
+  base.listProjects = async () => { fullReads++; return list(); };
   const first = await api.dispatchProjectTask(a,target,'codex');
+  base.listProjects = list;
   assert(first.ok,first.message);
+  assert.equal(fullReads,0,'a directed dispatch and its receipt must not copy the entire project library');
   const prompt = driver.calls[0].prompt;
   for (const value of [peer,'in_review','梨园苗木','三份资料已移交','unreviewed','协作黑板']) assert(prompt.includes(value),value);
   for (const value of [foreign,'船坞私有事项','未经选择的材料正文']) assert(!prompt.includes(value),value);

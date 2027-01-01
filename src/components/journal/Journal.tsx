@@ -3,13 +3,14 @@ import {projectGoal} from '../../data/projectGoal';
 import { WorkspaceMenuBody } from '../../../ui/workbench/MethodSuggestions';
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useWorkdeck } from "../../state/WorkdeckContext";
-import type { TaskCloseout } from '../../data/taskCloseout';
+import { taskCloseouts, type TaskCloseout } from '../../data/taskCloseout';
 import type { JournalBlock } from '../../data/types';
 import { AnnotationHistory, AnnotationProvider } from './AnnotationHistory';
 import { taskProgressTrail } from '../../data/taskProgressTrail';
 import { TaskCloseoutRow } from './TaskCloseoutRow';
 import { Composer } from "./Composer";
-import type { ProjectActivityEntry } from '../../data/projectActivity';
+import { needsAttention } from '../../data/projectActivity';
+import { projectExecutions } from '../../data/taskExecutionPresentation';
 import { ProjectActivityRow } from '../deck/ProjectActivityRow';
 import { SuggestionNotice } from './SuggestionNotice';
 import { SessionEntry } from "./SessionEntry";
@@ -91,10 +92,7 @@ function prioritizeTaskRuns(blocks: JournalBlock[], priority: (taskId: string) =
   return ordered;
 }
 
-export function Journal({projection, attention, running, back, backLabel, onSchedule}:{
-  attention:ProjectActivityEntry[];
-  running:ProjectActivityEntry[];
-  projection:{closeouts:Map<string,TaskCloseout>;journal:ReturnType<typeof businessJournal>;closed:boolean;reviewOnly:boolean};
+export function Journal({back, backLabel, onSchedule}:{
   back:()=>void;
   backLabel:string;
   onSchedule:()=>void;
@@ -108,7 +106,21 @@ export function Journal({projection, attention, running, back, backLabel, onSche
       ? mergeFx
       : null;
   const [filter, setFilter] = useState<'all' | 'active' | 'done' | 'review'>('all');
-  const {closeouts,journal,closed,reviewOnly}=projection, focused=closed||reviewOnly;
+  const {closeouts, journal, closed, reviewOnly, attention, running, executions} = useMemo(() => {
+    const closeouts = taskCloseouts(snap);
+    const journal = businessJournal(snap, 'all', closeouts);
+    const closed = journal.total > 0 && journal.completed === journal.total;
+    const reviewOnly = !closed && journal.total > 0 && journal.blocks.every(block => {
+      if (block.kind !== 'task') return true;
+      const model = closeouts.get(block.taskId);
+      return model?.done || model?.root.pending && model.children.every(child => child.pending || child.settled || child.label === '已取消');
+    });
+    const executions = projectExecutions(snap);
+    const {entries} = executions;
+    return {closeouts, journal, closed, reviewOnly, executions,
+      attention: entries.filter(needsAttention), running: entries.filter(entry => entry.state === 'running')};
+  }, [snap]);
+  const focused = closed || reviewOnly;
   const [addOpen,setAddOpen]=useState(false);
   useEffect(()=>{const open=()=>setAddOpen(true);window.addEventListener('quandeck:new-task',open);window.addEventListener('quandeck:prefill',open);return()=>{window.removeEventListener('quandeck:new-task',open);window.removeEventListener('quandeck:prefill',open)}},[]);
   const {total,completed:completeCount}=journal;
@@ -208,7 +220,8 @@ export function Journal({projection, attention, running, back, backLabel, onSche
                 b.kind === "text" ? (
                   <TextBlock key={b.id} blockId={b.id} text={b.text} />
                 ) : b.kind === "task" ? (
-                  closeouts.get(b.taskId)?.quiet ? <TaskCloseoutRow key={b.id} taskId={b.taskId} model={closeouts.get(b.taskId)!}/> : <TaskRow key={b.id} taskId={b.taskId} model={closeouts.get(b.taskId)}/>
+                  closeouts.get(b.taskId)?.quiet ? <TaskCloseoutRow key={b.id} taskId={b.taskId} model={closeouts.get(b.taskId)!}/> :
+                  <TaskRow key={b.id} taskId={b.taskId} model={closeouts.get(b.taskId)} execution={executions.task(b.taskId)}/>
                 ) : (
                   <SessionEntry key={b.id} sessionId={b.sessionId} />
                 );

@@ -18,7 +18,7 @@ import {webSources} from '../../../src/components/ui/ai/webSources';
 import {type Note,type Project,type Offer,type Quote,type Block,block,type WorkLink,type WorkReference} from './model';
 import {acceptNotePaste} from '../../../src/components/knowledge/notePaste';
 import type {ClipboardPaste} from '../../../src/data/notePaste';
-import {CardGlyph} from '../../../src/components/knowledge/SentenceCard';
+import {CardGlyph} from '../../../src/components/knowledge/CardButton';
 import {currentProduction} from '../../../src/data/workProduction';
 import {TaskEntry} from '../../../src/components/projects/TaskEntry';
 import type {WorkTarget} from '../../../src/data/projections/workWriting';

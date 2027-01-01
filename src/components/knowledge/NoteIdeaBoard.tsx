@@ -1,6 +1,6 @@
 import {useMemo,useRef,useState} from 'react';
 import type {KnowledgeNote} from '../../data/knowledgeNotes';
-import {noteIdeaCards} from '../../../ui/workbench/NoteBlocks';
+import { noteIdeaCards } from '../../data/noteBlocks';
 import {IdeaWires} from './NoteIdeaConnections';
 
 export function NoteIdeaBoard({note,startId,onBack}:{note:KnowledgeNote;startId:string;onBack:()=>void}) {

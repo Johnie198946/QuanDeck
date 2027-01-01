@@ -1,3 +1,4 @@
+import { readProjectById } from './projectUpdates';
 import {KNOWLEDGE_FILES,type KnowledgeNote} from './knowledgeNotes';
 import {readKnowledge} from './knowledgeStore';
 import {usedKnowledgeFiles} from './deleteKnowledgeNote';
@@ -76,7 +77,7 @@ export async function archiveCopy(api:Pick<WorkdeckDataSource,'listProjects'>,no
   if(!plan||!info||!proof||proof.marks.length||!contents.trim())throw Error('请处理批注并确认成品后归档。');
   if(plan.editions?.some(e=>e.approvalId===proof.id))return note;
   const project=info.owner?.project;
-  const snapshot=project&&(await api.listProjects()).find(p=>p.project.id===project&&!p.project.deletedAt);
+  const snapshot=project&&await readProjectById(api, project);
   if(project&&!snapshot)throw Error('所属项目已移除，请先核对归属。');
   if(snapshot&&info.owner?.sub&&!snapshot.projectPlanning?.subprojects?.some(g=>g.id===info.owner?.sub))
     throw Error('所属子项目已移除，请先核对归属。');

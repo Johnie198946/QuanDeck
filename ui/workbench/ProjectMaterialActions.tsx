@@ -1,3 +1,4 @@
+import { readProjectById } from '../../src/data/projectUpdates';
 import {useMemo,useRef,useState} from 'react';
 import {HomeTaskDialog} from '../../src/components/homepage/HomeTaskDialog';
 import {Icon} from '../../src/components/ui/Icon';
@@ -52,7 +53,7 @@ function ContinueTask({snapshot,sources,onClose,onNew,onDone}:{
     let saved=false;
     try{
       const attachments=await prepareTaskMaterials(api,projectId,selected);
-      const current=(await api.listProjects()).find(row=>row.project.id===projectId&&!row.project.deletedAt);
+      const current=await readProjectById(api, projectId);
       const target=current&&materialTargets(current).find(item=>item.id===id);
       if(!target||active.version!==target.version||send&&(!target.agent||target.session!==active.session))
         throw Error('任务或执行者已变化，请重新打开核对。');

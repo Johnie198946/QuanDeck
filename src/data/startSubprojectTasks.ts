@@ -1,3 +1,4 @@
+import { readProjectById } from './projectUpdates';
 import type {WorkdeckDataSource} from './repository';
 import type {RuntimeCommands} from './runtimeContracts';
 import type {Snapshot} from './types';
@@ -27,7 +28,7 @@ export async function startSubprojectTasks(api:Pick<WorkdeckDataSource,'listProj
   for(const id of selected){
     try{
       const prior=startableSplit(before,id);
-      const snapshot=(await api.listProjects()).find(p=>p.project.id===projectId&&!p.project.deletedAt);
+      const snapshot=await readProjectById(api, projectId);
       const now=snapshot&&startableSplit(snapshot,id);
       if(!prior||!now||prior.owner!==now.owner||prior.version!==now.version||
           prior.agent!==now.agent||prior.automatic!==now.automatic||snapshot?.tasks[id].subprojectId!==before.tasks[id].subprojectId||

@@ -1,6 +1,6 @@
 import type {KnowledgeNote} from '../knowledgeNotes';
 import {isUnreadReceipt,type ReceiptAnchor} from '../noteReceipts';
-import {isBusinessTask} from '../projectWorkflow';
+import {businessTaskFilter} from '../projectWorkflow';
 import {resultExcerpt} from '../resultExcerpt';
 import {isDiscarded} from '../taskClosure';
 import {reviewableArtifact} from '../taskCloseout';
@@ -64,17 +64,21 @@ export function noteChatActivity(note:KnowledgeNote,projects:Snapshot[],anchors:
     const key=taskKey(row.project.project.id,row.taskId);
     if(row.pending||!live.get(key)?.pending)live.set(key,row);
   }
-  const rows=groups.flatMap(({snapshot,rows})=>rows.flatMap(row=>isBusinessTask(snapshot,row.taskId)?
-    [chatTask(note,snapshot,row,live.get(taskKey(snapshot.project.id,row.taskId)))]:[]));
+  const rows=groups.flatMap(({snapshot,rows})=>{
+    const include=businessTaskFilter(snapshot);
+    return rows.flatMap(row=>include(row.taskId)?
+      [chatTask(note,snapshot,row,live.get(taskKey(snapshot.project.id,row.taskId)))]:[]);
+  });
   const existing=new Set(rows.map(row=>row.key));
   for(const project of sources){
     const idSet=explicitTasks(note,project.project.id);
     if(!idSet.size)continue;
+    const include=businessTaskFilter(project);
     const states=projectTaskStatuses(project,{notes:[note],lookup:taskForTodo(sources,undefined,[note])});
     const updates=states.updates();
     for(const id of idSet){
       const task=project.tasks[id],view=states.get(id);
-      if(!task||!view||existing.has(taskKey(project.project.id,id))||!isBusinessTask(project,id)||
+      if(!task||!view||existing.has(taskKey(project.project.id,id))||!include(id)||
         (work?.owner?.sub&&work.owner.sub!==task.subprojectId&&
           !note.relatedWork?.some(r=>r.kind==='task'&&r.project===project.project.id&&r.task===id))||isDiscarded(task.manualClosure)||
         project.collaboration?.tasks[id]?.archived||(!task.manualClosure&&project.collaboration?.tasks[id]?.status==='cancelled'))continue;

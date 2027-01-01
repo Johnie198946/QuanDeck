@@ -1,13 +1,14 @@
 import {memo,useState} from 'react';
 import {createPortal} from 'react-dom';
 import type {KnowledgeNote} from '../../data/knowledgeNotes';
-import {NoteAnswerBody} from '../knowledge/NoteAnswerBody';
+import {deferredView} from '../layout/PageRenderBoundary';
 import {ReceiptNote} from '../results/receiptMarkdownSections';
 import {ModalDialog,DialogCloseButton} from '../ui/ModalDialog';
 import {Icon} from '../ui/Icon';
 import '../knowledge/note-answer.css';
 import './progress-body.css';
 
+const NoteAnswerBody = deferredView('进展正文', () => import('../knowledge/NoteAnswerBody').then(m => m.NoteAnswerBody), 'inline');
 const images = new Map<string,string>();
 
 /** Preserve the receipt's exact source. Slicing a Markdown string can turn a

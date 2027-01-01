@@ -1,3 +1,5 @@
+import '../../src/assets/journey-ink/journey-ink.css';
+
 // The supplied ink font covers only part of the Chinese character set. Keep a
 // title in one typeface when the title includes dates, Latin text or missing ink.
 let coverage: Array<[number, number]> | undefined;

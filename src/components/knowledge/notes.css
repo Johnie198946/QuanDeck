@@ -78,7 +78,6 @@ html:has(.qd-note-sticky-header) { scroll-padding-block-start: var(--qd-note-hea
   .qd-notebook .qd-note-edit > :is(.qd-note-ask, .qd-note-expansion, .qd-note-expansions, .qd-note-sources, .qd-note-history) { margin-inline: 14px; }
 }
 
-.qd-notes-shell .qd-knowledge-page { max-width: none; padding: 0 clamp(10px,1vw,20px) 12px; }
 .qd-notes-shell .qd-notebook { grid-template-columns: clamp(214px, 22vw, 352px) minmax(0,1fr); gap: clamp(10px,1vw,18px); }
 .qd-notes-shell .qd-note-edit { background: #fff; border: 1px solid #e0e6f0; border-radius: 13px; }
 .qd-notes-shell .qd-note-edit { min-height: calc(100dvh - var(--qd-header-height) - 12px); }

@@ -22,18 +22,18 @@ export function useTaskBoardData(projects: BoardProps['projects'], notes: BoardP
   const sources = useMemo(() => legacyNoteSources(projects, notes), [projects, notes]);
   const model = useMemo(() => homeBoardModel(projects,notes,sources,Date.now(),scopeProjectId),[projects, notes, sources, today,scopeProjectId]);
   const cards = useMemo(()=>scopeProjectId?model.cards.filter(card=>card.projectId===scopeProjectId):model.cards,[model,scopeProjectId]);
-  return {projects, notes, legacyNoteSources: sources, cards, calendarEntries:model.entries, today, scopeProjectId};
+  return {projects, notes, legacyNoteSources: sources, cards, calendarEntries:model.entries, sharedAgenda:model.sharedAgenda, today};
 }
 
 export function HomeProjects({ heading, expandControl, cards, initialView = 'board', ...props }: BoardProps & { cards: BoardCard[]; heading?: ReactNode; expandControl?: ReactNode; initialView?: View }) {
   const { focusAgenda, taskFocus } = props;
-  const digest=!props.expanded&&!props.scopeProjectId;
+  const digest=!props.expanded;
   const [filter,setFilter]=useState<'open'|'respond'|'done'>('open');
   // Personal to-dos already have their own agenda here. The expanded
   // board still includes them in the existing cross-project filters.
-  const projectsOnly=digest?cards.filter(c=>c.projectId):cards;
-  const done=projectsOnly.filter(c=>c.state==='done').length;
-  const responses=digest?projectsOnly.filter(c=>briefHandoff(c).needsMe).length:0;
+  const projectsOnly = useMemo(() => digest ? cards.filter(card => card.projectId) : [], [cards, digest]);
+  const done = projectsOnly.filter(card => card.state === 'done').length;
+  const responses = projectsOnly.filter(card => briefHandoff(card).needsMe).length;
   const [mode, setMode] = useState<View>(initialView);
   const results = useSurfaceChange<HTMLDivElement>(digest ? ['open','respond','done'].indexOf(filter) : views.findIndex(item => item.value === mode), 'panel');
   const [project,setProject]=useState('');
@@ -46,12 +46,12 @@ export function HomeProjects({ heading, expandControl, cards, initialView = 'boa
         onClick={()=>setFilter('respond')}>等我回应 <small>{responses}</small></button>}
       <button type="button" aria-pressed={filter==='done'} onClick={()=>setFilter('done')}>已完成 <small>{done}</small></button>
     </nav>:undefined} views={views} label="任务管理视图" value={mode} select={setMode}
-      afterViews={<FollowCenter notes={props.notes} project={props.scopeProjectId} visit={props.onOpenNote}/>}
+      afterViews={<FollowCenter notes={props.notes} visit={props.onOpenNote}/>}
       add={<button type="button" className="qh-home-add"
-        aria-label="新建任务" title="新建任务" aria-haspopup="dialog" onClick={() => props.onCreateTask(props.scopeProjectId || selectedProject)}>
+        aria-label="新建任务" title="新建任务" aria-haspopup="dialog" onClick={() => props.onCreateTask(selectedProject)}>
         <Icon name="plus" size={16}/><span>新建任务</span>
       </button>} expand={expandControl}/>
-    <div ref={results} className="qh-panel-scroll" id={props.scopeProjectId ? undefined : "home-projects-content"}>
+    <div ref={results} className="qh-panel-scroll" id="home-projects-content">
       {digest?<HomeBoard {...props} cards={projectsOnly} mode="board" digest={filter} project="" setProject={setProject}/>:mode === 'gantt' ? <HomeProjectGantt {...props} cards={cards}/> : <HomeBoard {...props} cards={cards} mode={mode} project={project} setProject={setProject}/>}
     </div>
   </div>;

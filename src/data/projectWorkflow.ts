@@ -112,11 +112,26 @@ export function projectWorkflow(snapshot: Snapshot, taskId: string) {
   return { phase, planId: plan?.id, approved: !!plan && planIsApproved(plan), taskCount: tasks.length, completed };
 }
 
-/** Synthetic planning executions remain auditable in the ledger, not business task totals. */
-export function isBusinessTask(snapshot: Snapshot, taskId: string): boolean {
-  if (snapshot.collaboration?.tasks[taskId]?.archived || needsSplitReview(snapshot,snapshot.tasks[taskId]) || taskId.startsWith('planning:')) return false;
-  const sessions = Object.values(snapshot.sessions).filter(s => s.runtime?.taskId === taskId);
-  return !sessions.length || !sessions.every(s => s.runtime?.purpose === 'discussion' && s.runtime.planId && snapshot.ideaPlans?.[s.runtime.planId]?.taskId !== taskId);
+/** Classify sessions by the original runtime task. A single real execution
+ * keeps a task visible even when its other sessions only discussed a plan. */
+export function businessTaskFilter(snapshot: Snapshot) {
+  let planningOnly: Map<string, boolean> | undefined;
+  return (taskId: string) => {
+    if (snapshot.collaboration?.tasks[taskId]?.archived || needsSplitReview(snapshot,snapshot.tasks[taskId]) || taskId.startsWith('planning:')) return false;
+    if (!planningOnly) {
+      planningOnly = new Map();
+      for (const {runtime} of Object.values(snapshot.sessions)) {
+        if (!runtime?.taskId || planningOnly.get(runtime.taskId) === false) continue;
+        planningOnly.set(runtime.taskId, runtime.purpose === 'discussion' && !!runtime.planId &&
+          snapshot.ideaPlans?.[runtime.planId]?.taskId !== runtime.taskId);
+      }
+    }
+    return !planningOnly.get(taskId);
+  };
+}
+
+export function isBusinessTask(snapshot: Snapshot, taskId: string) {
+  return businessTaskFilter(snapshot)(taskId);
 }
 
 /** Materialize the approved graph once. Project directions have no synthetic business root. */

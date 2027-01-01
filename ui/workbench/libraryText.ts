@@ -3,7 +3,7 @@ import {noteMarkdownSections,noteRouteFigure} from '../../src/data/maps/noteMark
 import { itineraryDisplayText } from '../../src/data/maps/itineraryText';
 import { plainNoteBody } from '../../src/components/knowledge/NoteWriter';
 
-import {readableBlocks} from './NoteBlocks';
+import { readableBlocks } from '../../src/data/noteBlocks';
 
 export {cardText} from './previewText';
 

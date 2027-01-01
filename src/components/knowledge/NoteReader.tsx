@@ -9,7 +9,8 @@ import { locateSelection, type KnowledgeLibrary, type NoteExpansion } from '../.
 import { previewAnswerSelection } from '../../data/answerAnchor';
 import {FlightItineraryCard} from '../../../ui/workbench/CheckFlight';
 import {NoteRoutePreview} from '../../../ui/workbench/NoteRouteBlock';
-import { findIdeaPassage, isCardCode, readableBlocks } from '../../../ui/workbench/NoteBlocks';
+import { findIdeaPassage, readableBlocks } from '../../data/noteBlocks';
+import { isCardCode } from '../../../ui/workbench/NoteBlocks';
 import type { OutputAttachment } from '../../data/types';
 import { Icon } from '../ui/Icon';
 import { LinkCard, NoteFileCard, safeNoteUrl } from './NoteInlineCards';

@@ -9,7 +9,7 @@ import {OutputAssets} from '../outputs/OutputAssets';
 import {isVisualDocument, OutputPreview} from '../results/OutputPreview';
 import {InlineReceiptPreview, ReceiptFlightLookup, ReceiptNote} from '../results/receiptMarkdownSections';
 import {ResultContent} from '../results/ResultDocument';
-import {savedReceiptFlightQueries} from '../../../ui/workbench/NoteBlocks';
+import { savedReceiptFlightQueries } from '../../data/flightSearchContext';
 
 const emptyImages: ReadonlyMap<string,string> = new Map();
 

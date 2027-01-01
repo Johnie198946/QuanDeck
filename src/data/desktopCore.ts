@@ -71,7 +71,7 @@ export { findResultContinuation } from './resultContinuation';
 export { canvasMethodPlan } from './canvasMethod';
 export { methodBoards } from './methodBoards';
 
-export { projectDiscussionRecords, projectIntakeMemory } from './projectRelayMemory';
+export { indexDiscussionNotes, projectDiscussionRecords, projectIntakeMemory } from './projectRelayMemory';
 
 export { canvasWorkflowPlan, saveCanvasWorkflowResults } from './canvasWorkflow';
 

@@ -123,7 +123,10 @@ await withIsolatedPage({ locale: 'zh-CN', viewport: { width: 1280, height: 800 }
   await button(nav, '帮你记').click();
   await page.locator('.qr-library-link[data-library-id="shift"]').click();
   await button(page, '查看任务 · ' + goal).click();
-  await button(page.getByRole('region', { name: '任务结果' }), '查看任务详情').click();
+  const result = page.getByRole('region', { name: '任务结果' });
+  await result.getByText(body, { exact: true }).waitFor();
+  const opened = page.locator('[data-work-current="true"]').filter({ has: result });
+  await button(opened, '查看任务详情').click();
   await drawer.getByRole('region', { name: '修改意见' }).getByText(note).waitFor();
   await drawer.getByRole('tab', { name: '目标与验收', selected: true }).waitFor();
   assert.equal(await active(), ids.other);

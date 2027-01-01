@@ -19,7 +19,7 @@ import {changedDispatch, changedReply, discardDispatchIssue, discardReplyIssue, 
 import { markdownFileReferences, projectFilePath } from './projectFilePath';
 import {executionQuestion,executionQuestionKey} from './derive';
 import {taskConfirmationHoldsSchedule} from './projectPlanning';
-import {assertProjectRole, LOCAL_PRINCIPAL} from './governance';
+import {assertProjectRole, grantAllowsProject, issueArtifactReadToken, LOCAL_PRINCIPAL} from './governance';
 import {researchableGaps, lookupInstructions} from './publicResearch';
 import { frozenWorkbenchContract, workbenchCheckInstructions, workbenchCoverage } from './workbenchDeliveryChecks';
 import { sessionProgress } from './executionProgress';
@@ -42,7 +42,7 @@ import { isIndependentNoteTask, renderNoteWorkBoundary } from './noteWorkSharing
 import { noteLogicPrompt } from './noteDispatchLogic';
 import { reconcileProjectAssembly, refreshProjectAssemblyInputs, assemblySubmissionInputs, prepareAssemblyForDispatch } from './projectAssembly';
 import { currentDeliverySlots, hasVerifiedPrototypeFiles, type VerifiedDeliveryFile } from './deliveryContract';
-import { admissionAttemptState, canRestoreRejection, canRetryDispatch, ownedAdmissionRecord, rejectedAdmissionStopped, rejectedDirectionDraft, rejectionMessage } from "./dispatchRecovery";
+import { admissionAttemptState, canRestoreRejection, canRetryDispatch, indexRecoveryRuns, ownedAdmissionRecord, rejectedAdmissionStopped, rejectedDirectionDraft, rejectionMessage } from "./dispatchRecovery";
 import { isDirectionRetrospective, isGeneratedDiscussionSummary } from './discussionAuthority';
 import type { CreateTaskFromHandoffInput, CreateTaskFromHandoffResult } from './taskHandoffTransfer';
 import { readAgentConclusion } from "./discussionConclusion";
@@ -62,6 +62,7 @@ import type { DiscussionFeedbackInput, DiscussionFeedbackResult } from "./discus
 import { planIsApproved } from './projectWorkflow';
 import { DISCUSSION_RESPONSE_INSTRUCTIONS, PLAN_BREAKDOWN_INSTRUCTIONS } from './discussionPresentation';
 import { LocalWorkdeckDataSource, type WorkdeckDataSource } from './repository';
+import { runtimeSourceConflict } from './projectRuntimeReads';
 import { recordExecutionProvenance } from './executionProvenance';
 import type { Agent, CommandResult, Session, Snapshot, Orchestration, SessionStatus } from './types';
 import type { DirectionMessage, RuntimeDriver, RuntimeCommands, RuntimeConnectionBinding, RuntimeEvent, RuntimeRunInput, RuntimeReceipt, RuntimeAction, ObservedRuntimeSession } from './runtimeContracts';
@@ -82,7 +83,6 @@ import { partialDeliveryCanContinue, partialDeliveryRound, partialContinuationPr
 import { configuredSystemAgent } from './systemAgent';
 import { IntelligenceRuntime } from './intelligenceRuntime';
 import { IntegrationReviewRuntime } from './integrationReview';
-import { issueArtifactReadToken } from './governance';
 import { createUsageAccounting, recordUsageReceipt } from './usageAccounting';
 
 export type RuntimeWorkdeckDataSource = WorkdeckDataSource & Pick<LocalWorkdeckDataSource,'getProjectSnapshot'> & RuntimeCommands & { dispose(): void; stopGoalAutomation():Promise<void>; getSessionDelivery(sessionId: string): Promise<SessionDelivery | undefined>; stopIntelligence(): void; flushRuntime(): Promise<void>; flushIntelligence(): Promise<void>; syncReviewDependencies():Promise<void>; syncTrackedSources(): Promise<void> };
@@ -519,9 +519,9 @@ class RuntimeSource {
     this.goalQueue=this.goalQueue.then(async()=>{try{while(this.goalDirty&&!this.goalDisposed){this.goalDirty=false;await this.advanceGoals();}}catch(error){this.goalError=error;}finally{this.goalDraining=false;}});
   }
   private async recoverGoalReservations(){
-    for(const project of await this.base.listProjects()){
-      const candidate=structuredClone(project);
-      if(repairInheritedDeliverySlots(candidate))this.base.mutateRuntimeProject(project.project.id,d=>{repairInheritedDeliverySlots(d);});
+    for(const project of await this.base.readGoalRecoveryProjects()){
+      // Inspect the detached read. Recalculate against the live draft on write.
+      if(repairInheritedDeliverySlots(project))this.base.mutateRuntimeProject(project.project.id,d=>{repairInheritedDeliverySlots(d);});
       const pending=Object.values(project.collaboration?.goalAutomation??{}).filter(a=>Object.values(a.attempts).some(r=>r.state==='reserved')||a.decomposition?.state==='reserved'||a.decomposition?.closeState==='pending');
       if(!pending.length)continue;
       this.base.mutateRuntimeProject(project.project.id,d=>{for(const old of pending){const a=d.collaboration!.goalAutomation![old.planId];
@@ -633,8 +633,7 @@ class RuntimeSource {
   }
   async bindRuntimeConnection(agentId: string, connection: RuntimeConnectionBinding, guard?: { projectId: string; expectedConnectionId: string }): Promise<CommandResult> {
     if (!connection.connectionId || !connection.projectPath) return { ok: false, message: '缺少已验证的连接与项目目录' };
-    const projects = await this.base.listProjects();
-    const snapshot = guard ? projects.find(project => project.project.id === guard.projectId) : await this.base.load();
+    const snapshot = guard ? await this.base.getProjectSnapshot(guard.projectId) : await this.base.load();
     if (!snapshot) return { ok: false, message: '原连接所属项目已不存在' };
     const guardError = (value: Snapshot) => {
       if (!guard) return null;
@@ -648,9 +647,8 @@ class RuntimeSource {
     if (problem) return { ok: false, message: problem };
     if (!snapshot.agents.some(a => a.id === agentId)) return { ok: false, message: '请先登记 Agent' };
     if (!snapshot.project.id) return { ok: false, message: '请先创建项目，再为项目连接 Agent' };
-    const normalizePath = (value: string) => { const normalized = value.replace(/\\/g, '/').replace(/\/+$/, ''); return /^[a-z]:/i.test(normalized) ? normalized.toLowerCase() : normalized; };
-    const collision = projects.find(project => project.project.id !== snapshot.project.id && Object.values(project.runtimeConnections ?? {}).some(binding => binding.connectionId === connection.connectionId || binding.tool === connection.tool && normalizePath(binding.projectPath) === normalizePath(connection.projectPath)));
-    if (collision) return { ok: false, message: `此工作目录已归属项目「${collision.project.name}」。请选择独立项目目录，避免会话重复记入多个项目。` };
+    const owner = this.base.connectionOwner(snapshot.project.id, connection);
+    if (owner !== undefined) return { ok: false, message: `此工作目录已归属项目「${owner}」。请选择独立项目目录，避免会话重复记入多个项目。` };
     this.base.mutateRuntimeProject(snapshot.project.id, d => {
       const changed = guardError(d);
       if (changed) throw new Error(changed);
@@ -753,7 +751,7 @@ class RuntimeSource {
     return this.beginDiscussion(planId, agentId, scope, projectId, automatic);
   }
   private async beginDiscussion(planId: string, agentId?: string, scope = 'root', projectId?: string, automatic?:{planId:string;version:number}, message?:DirectionMessage) {
-    const snapshot = projectId ? (await this.base.listProjects()).find(p => p.project.id === projectId) : await this.base.load();
+    const snapshot = projectId ? await this.base.getProjectSnapshot(projectId) : await this.base.load();
     if (!snapshot) return { ok: false, message: '项目不存在' };
     const plan = snapshot.ideaPlans?.[planId];
     if (!plan || scope !== 'root' && !plan.draft.sections.some(section => section.id === scope)) return { ok: false, message: '讨论范围不存在' };
@@ -823,7 +821,7 @@ class RuntimeSource {
     const transfer = (async () => {
       const created = await this.base.createTaskFromHandoff(projectId, input);
       if (!created.ok || !created.taskId || !input.execute) return created;
-      const snapshot = (await this.base.listProjects()).find(project => project.project.id === projectId);
+      const snapshot = await this.base.getProjectSnapshot(projectId);
       const task = snapshot?.tasks[created.taskId];
       if (!snapshot || !task) return { ...created, ok: false, message: '交接任务已创建，但项目或任务状态已变化，请从台帐查看' };
       const prior = task.sessionIds.map(id => snapshot.sessions[id]).find(session => session?.runtime?.purpose === 'execution');
@@ -878,12 +876,13 @@ class RuntimeSource {
     }
   }
   private async dispatchInternal(taskId: string, agentId: string, itemId?: string, discussion?: DiscussionTarget, retryOf?: string, reviewSubmissionId?: string, projectId?: string, automatic?:{planId:string;version:number}, scheduled=false, workbenchBrief=false,reference?:string) {
-    let snapshot = projectId ? (await this.base.listProjects()).find(p => p.project.id === projectId) : await this.base.load();
+    let snapshot = projectId ? await this.base.getProjectSnapshot(projectId) : await this.base.load();
     if (!snapshot) return { ok: false, message: '项目不存在' };
     if(needsSplitReview(snapshot,snapshot.tasks[taskId])) return {ok:false,message:'请先在项目管理核对这项历史拆分，再开始执行。'};
     if(!this.driver.relayTasks&&!discussion&&!reviewSubmissionId&&prepareAssemblyForDispatch(structuredClone(snapshot),taskKey(taskId,itemId))){
       this.base.mutateRuntimeProject(snapshot.project.id,d=>{prepareAssemblyForDispatch(d,taskKey(taskId,itemId));});
-      snapshot=(await this.base.listProjects()).find(p=>p.project.id===snapshot!.project.id)!;
+      snapshot = await this.base.getProjectSnapshot(snapshot.project.id);
+      if (!snapshot) return { ok: false, message: '项目不存在' };
     }
     if (!this.driver.relayTasks && !discussion && !reviewSubmissionId && !retryOf) {
       const previous = Object.values(snapshot.sessions).filter(session => session.taskId === taskId && !session.linkedAsHistory &&
@@ -1275,7 +1274,7 @@ class RuntimeSource {
         if (reworkFiles.length) attachmentPrompt += '\n\n被退回版本的附件（仅供本任务按意见修改，可按需读取）：\n' + prepared.filter(file => reworkFiles.some(ref => ref.id === file.id)).map(file => JSON.stringify(file)).join('\n');
       }
     } catch(error) { return {ok:false,message:'固定来源未能交付，未派发任务：'+message(error)}; }
-    const sourceProjects = this.driver.contextAccess ? await this.base.listProjects() : [];
+    const sourceProjects = this.driver.contextAccess ? this.base.readGrantSources(snapshot.project.id) : [];
     const at = new Date().toISOString(), sessionId = reuseSession ? continuing!.id : uuid('session'), dispatchId = uuid('dispatch');
     const managedRunId = uuid('managed-run');
     let binding!: RuntimeSubmissionBinding, prompt = '', noteSourceTask = false, installRequired = false;
@@ -1383,7 +1382,7 @@ class RuntimeSource {
       binding = { projectId: d.project.id, taskId, ...(itemId ? { workItemId: itemId } : {}), runId: managedRunId, contextPackageId: context.id, taskVersion: context.taskVersion, specRevision: context.specRevision, claimEpoch: context.claimEpoch };
       const grants:{sourceProjectId:string;token:string;artifactIds:string[]}[]=[],references:unknown[]=[];let omittedGrants=0;
       for(const source of sourceProjects.filter(p=>p.project.id!==d.project.id))for(const grant of Object.values(source.collaboration?.governance?.grants??{})) {
-        if(grants.length>=10||grant.targetProjectId!==d.project.id||grant.revokedAt||Date.parse(grant.expiresAt)<=Date.now())continue;
+        if(grants.length>=10||!grantAllowsProject(grant,d.project.id))continue;
         try {
           const capability=issueArtifactReadToken(source,d,{runId:managedRunId,grantId:grant.id});
           grants.push({sourceProjectId:source.project.id,token:capability.token,artifactIds:grant.artifactIds});
@@ -1547,11 +1546,12 @@ class RuntimeSource {
       throw Error('原执行的连接不能改变');
     if (meta.runId && meta.runId !== receipt.runId || located.session.source && located.session.source.sessionId !== receipt.sessionId) throw new Error('RUNTIME_OWNER_MISMATCH：原执行的源会话身份不能改变');
     const effectiveTool = receipt.tool ?? Object.values(located.snapshot.runtimeConnections ?? {}).find(connection => connection.connectionId === receipt.connectionId)?.tool ?? meta.connection.tool;
-    const conflicts = (project: Snapshot) => Object.values(project.sessions).some(owner => (project.project.id !== located.snapshot.project.id || owner.id !== sessionId) && (owner.runtime?.runId === receipt.runId || owner.source?.tool === effectiveTool && owner.source.connectionId === receipt.connectionId && owner.source.sessionId === receipt.sessionId));
-    if ((await this.base.listProjects()).some(conflicts)) throw new Error('SOURCE_SESSION_OWNED：源会话已属于另一条执行记录，未绑定到当前任务');
+    const claim = {projectId: located.snapshot.project.id, sessionId, runId: receipt.runId,
+      tool: effectiveTool, connectionId: receipt.connectionId, sourceSessionId: receipt.sessionId};
+    if (this.base.hasRuntimeSourceConflict(claim)) throw new Error('SOURCE_SESSION_OWNED：源会话已属于另一条执行记录，未绑定到当前任务');
     this.base.mutateRuntimeProject(located.snapshot.project.id, d => {
       const s = d.sessions[sessionId];
-      if (conflicts(d)) throw new Error('SOURCE_SESSION_OWNED：源会话已被另一条执行记录绑定');
+      if (runtimeSourceConflict(d, claim)) throw new Error('SOURCE_SESSION_OWNED：源会话已被另一条执行记录绑定');
       const effectiveConnection = applyRunConnection(d, s, receipt);
       if (receipt.taskWorkspace) s.runtime!.taskWorkspace = structuredClone(receipt.taskWorkspace);
       s.runtime!.runId = receipt.runId; s.runtime!.acceptedAt = receipt.acceptedAt; s.runtime!.stoppedConfirmed = receipt.stoppedConfirmed === true; if (receipt.protocol) s.runtime!.protocol = receipt.protocol; s.dispatchPhase = 'acknowledged'; delete s.failure;
@@ -3133,14 +3133,13 @@ class RuntimeSource {
       return result;
     } finally {
       this.recovering = null;
-      if (this.driver.relayTasks) for (const project of await this.base.listProjects())
-        for (const task of Object.values(project.tasks)) if ((task.parallel || task.routing) && !task.completion && !task.manualClosure)
-          this.coordination.queue(project.project.id,task.id);
+      if (this.driver.relayTasks) for (const {projectId, taskId} of this.base.pendingCoordinations())
+        this.coordination.queue(projectId, taskId);
     }
   }
   private async recover(): Promise<CommandResult> {
-    const runs = await this.driver.listRuns?.() ?? [], known = new Set(runs.map(run => run.runId));
-    const projects = await this.base.listProjects();
+    const {byRun, byDispatch} = indexRecoveryRuns(await this.driver.listRuns?.() ?? []);
+    const projects = await this.base.readRuntimeRecoveryProjects();
     if (this.driver.relayTasks) for (const snapshot of projects) {
       if (!Object.values(snapshot.sessions).some(session=>session.runtime?.purpose==='execution' && !session.runtime.relay)) continue;
       this.base.mutateRuntimeProject(snapshot.project.id,d=>{
@@ -3150,12 +3149,14 @@ class RuntimeSource {
     for (const snapshot of projects) for (const session of Object.values(snapshot.sessions)) {
       const rt = session.runtime;
       if (!rt) continue;
+      const related = rt.runId ? byRun.get(rt.runId) : undefined;
       if(rt.nodeReleased){
-        if(rt.runId && rt.parallelGroupId && rt.workItemId && runs.some(run=>run.runId===rt.runId && run.prompt))
+        if(rt.runId && rt.parallelGroupId && rt.workItemId && related?.some(run=>run.prompt))
           await this.driver.releaseNode?.({projectId:rt.projectId,taskId:rt.taskId,groupId:rt.parallelGroupId,memberId:rt.workItemId,runId:rt.runId,dispatchId:rt.dispatchId});
         continue;
       }
-      const admission=runs.find(record=>ownedAdmissionRecord(session,record));
+      const dispatched = byDispatch.get(rt.dispatchId);
+      const admission = dispatched?.find(record => ownedAdmissionRecord(session, record));
       const master=snapshot.tasks[rt.taskId]?.routing?.master;
       if(master?.sessionId===session.id && master.sending && !master.halted &&
         !this.parallelSubmissions.has(JSON.stringify([rt.projectId,rt.taskId])))
@@ -3170,14 +3171,14 @@ class RuntimeSource {
         });
       }
       if(admission?.acceptance==='rejected'&&admission.stoppedConfirmed===true&&session.dispatchPhase!=='acknowledged'){this.restoreRejectedAdmission(snapshot,session,admission);continue;}
-      const current = runs.find(run => run.runId === rt.runId && run.sessionId === session.source?.sessionId && run.connectionId === rt.connection.connectionId);
+      const current = related?.find(run => run.sessionId === session.source?.sessionId && run.connectionId === rt.connection.connectionId);
       if (current && typeof current.stoppedConfirmed === 'boolean' && current.stoppedConfirmed !== rt.stoppedConfirmed) {
         this.base.mutateRuntimeProject(snapshot.project.id, d => { d.sessions[session.id].runtime!.stoppedConfirmed = current.stoppedConfirmed; });
         rt.stoppedConfirmed = current.stoppedConfirmed;
       }
       if (terminal.has(session.status)) continue;
-      if (rt.runId && known.has(rt.runId)) {
-        const restored = runs.find(run => run.runId === rt.runId)!;
+      const restored = related?.[0];
+      if (restored) {
         if (session.dispatchPhase !== 'acknowledged' && restored.acceptance === 'acknowledged') await this.accept(session.id, restored);
         // The durable cursor has already applied this prefix. Do not locate and
         // clone every project for thousands of historical no-op events at boot.
@@ -3202,7 +3203,7 @@ class RuntimeSource {
         });
         continue;
       }
-      const receipt = rt.parallelGroupId ? admission : runs.find(run => run.dispatchId === rt.dispatchId);
+      const receipt = rt.parallelGroupId ? admission : dispatched?.[0];
       if (receipt?.acceptance === 'acknowledged') { await this.accept(session.id, receipt); continue; }
       // An interrupted reservation without an admission receipt is not proof of rejection.
       if (rt.parallelGroupId && session.dispatchPhase==='submitting' && !this.parallelSubmissions.has(JSON.stringify([rt.projectId,rt.taskId]))) {

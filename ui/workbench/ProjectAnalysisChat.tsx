@@ -1,3 +1,4 @@
+import { readProjectById } from '../../src/data/projectUpdates';
 import {projectTripNote} from '../../src/data/projections/projectSpaceCollection';
 import {ChatAgent,ChatAgentScope,useChatRecipient} from '../../src/components/chat/ChatAgent';
 import {TemporaryButton,useConversationEntry} from '../../src/components/chat/ConversationAccess';
@@ -355,7 +356,7 @@ export function ProjectAnalysisChat({ snapshot, ready, inspect,historyOpen,hideH
       if(!previous && !choice){changeDraft('');changeQuote(undefined);}
       let reply:ChatReply;
       if (execution && taskTarget) {
-        const fresh=(await api.listProjects()).find(project=>project.project.id===id&&!project.project.deletedAt);
+        const fresh=await readProjectById(api, id);
         controller.signal.throwIfAborted();
         if(!fresh)throw Error('项目状态已变化，请重试。');
         const route=planTaskContinuation(fresh,taskTarget);

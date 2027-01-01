@@ -10,8 +10,31 @@ import { activityText, latestAttempt, WORK_LABEL } from './orchestration';
 import type { Orchestration, Snapshot, WorkItem, WorkStatus } from './types';
 
 /** Read-only leaf display. Every surface uses the same concrete source request as the rail. */
-export function workItemPresentation(snapshot: Snapshot, orchestration: Orchestration, item: WorkItem, activity: ProjectActivityEntry[] = deriveProjectActivity(snapshot).entries) {
+export function workItemPresentation(snapshot: Snapshot, orchestration: Orchestration, item: WorkItem, activity = deriveProjectActivity(snapshot).entries) {
   const entry = activity.find(value => value.taskId === orchestration.taskId && value.itemId === item.id);
+  return presentItem(snapshot, orchestration, item, entry);
+}
+
+/** Keep the first (highest-priority) activity per item. Filters and rows use
+ * the same presentation for the lifetime of this projection. */
+export function workItemPresenter(snapshot: Snapshot, orchestration: Orchestration, activity: ProjectActivityEntry[]) {
+  const first = new Map<string, ProjectActivityEntry>();
+  for (const entry of activity) {
+    if (entry.taskId === orchestration.taskId && entry.itemId !== undefined && !first.has(entry.itemId))
+      first.set(entry.itemId, entry);
+  }
+  const items = new Map<WorkItem, ReturnType<typeof presentItem>>();
+  return (item: WorkItem) => {
+    let result = items.get(item);
+    if (!result) {
+      result = presentItem(snapshot, orchestration, item, first.get(item.id));
+      items.set(item, result);
+    }
+    return result;
+  };
+}
+
+function presentItem(snapshot: Snapshot, orchestration: Orchestration, item: WorkItem, entry?: ProjectActivityEntry) {
   const attempt = latestAttempt(orchestration, item);
   const readiness=goalDeliveryReadiness(snapshot,taskKey(orchestration.taskId,item.id));
   const partial=readiness.partial&&!['done','cancelled'].includes(item.status);

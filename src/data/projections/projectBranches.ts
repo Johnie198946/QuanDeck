@@ -11,7 +11,7 @@ import {pendingReviewSubmission} from '../deliveryReview';
 import { taskKey } from '../collaboration';
 import { latestAttempt } from '../orchestration';
 import { overviewProject, type OverviewNode } from '../overviewTree';
-import { taskResultEntries } from '../resultPresentation';
+import { createResultReader } from '../resultPresentation';
 import { sessionProgress } from '../executionProgress';
 import type { Snapshot, Task, WorkItem } from '../types';
 import { scopedAnalysisRow } from './analysisTaskEvidence';
@@ -31,6 +31,7 @@ function branchesForSnapshot(snapshot:Snapshot):BaseBranch[] {
   const result:BaseBranch[]=[];
   if(!snapshot.project.id || snapshot.project.deletedAt)return result;
   const statuses=projectTaskStatuses(snapshot);
+  const reader=createResultReader(snapshot);
   const rows=new Map(inboxRows([snapshot]).map(row=>[row.task.id,row]));
   function collect(node:OverviewNode,parent?:BaseBranch) {
     const task=node.taskId && snapshot.tasks[node.taskId];
@@ -42,13 +43,13 @@ function branchesForSnapshot(snapshot:Snapshot):BaseBranch[] {
     let row:InboxRow;
     if(item) {
       const tree=snapshot.orchestrations![task.id],attempt=latestAttempt(tree,item);
-      const session=Object.values(snapshot.sessions).filter(s=>{
+      const session=reader.sessions(task.id).filter(s=>{
         if(s.taskId!==task.id || s.linkedAsHistory)return false;
         const rt=s.runtime;
         return rt?rt.projectId===snapshot.project.id && rt.taskId===task.id && rt.purpose==='execution' && rt.workItemId===item.id:
           !!attempt && s.id===attempt.sessionId && s.origin==='dispatch';
       }).sort((a,b)=>b.lastActivity.localeCompare(a.lastActivity))[0];
-      const results=taskResultEntries(snapshot,task.id,item.id).filter(r=>{
+      const results=reader.entries(task.id,item.id).filter(r=>{
         if(r.record.itemId!==item.id)return false;
         const sid=r.sessionId||r.record.sessionId,source=sid && snapshot.sessions[sid];
         if(!source)return true;
@@ -58,7 +59,7 @@ function branchesForSnapshot(snapshot:Snapshot):BaseBranch[] {
           (rt.workItemId===item.id || !rt.workItemId && !!(r.artifactId || r.record.outputId)):item.attemptIds.some(a=>tree.attempts[a]?.sessionId===sid);
       });
       row={...fallback,item,session,results,problem:item.waiting?.question||item.statusReason,at:session?.lastActivity||item.completedAt||attempt?.startedAt||task.createdAt};
-    }else row=scopedAnalysisRow(rows.get(task.id)||fallback);
+    }else row=scopedAnalysisRow(rows.get(task.id)||fallback,reader.entries(task.id,null));
     // Keep the execution fact for commands, independently of the visible task badge.
     const taskStatus=overviewTaskLabel(snapshot,node,statuses);
     const base={taskStatus,key:node.key,projectId:snapshot.project.id,taskId:task.id,itemId:item?.id,parentKey:parent?.key,parentTitle:parent?.title,title:item?node.title:taskDisplayTitle(task,row.results.map(result=>result.record.title)),task,item,row,node};

@@ -1,6 +1,7 @@
+import { readProjectById } from '../../data/projectUpdates';
 import { localValues } from '../../integration/protectedStorage';
 import {AgentLogo} from '../ui/AgentLogo';
-import {ProjectMemoryButton} from './ProjectMemoryDialog';
+import {ProjectMemoryButton} from './ProjectMemoryButton';
 import {PlanIllustration} from './PlanIllustration';
 import {outlineFailure,useOutlineRecovery} from './outlineRecovery';
 import {ProjectChoices} from './ProjectChoices';
@@ -55,7 +56,7 @@ export function OutlineCenter({children,group,note}:{children:ReactNode;group:(p
   const [receipt,setReceipt]=useState<{draft:ProjectOutline;snapshot:Snapshot;id:string;count:number;groups:number}>();
   const pending=useRef(new Set<string>());
   async function latest(id:string){
-    const snapshot=(await api.listProjects()).find(s=>s.project.id===id&&!s.project.deletedAt);
+    const snapshot=await readProjectById(api, id);
     if(!snapshot)throw Error('找不到当前项目。');
     return snapshot;
   }

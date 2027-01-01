@@ -18,7 +18,7 @@ import {canCompleteReply} from '../../data/taskClosure';
 import {confirmableNoteReply} from '../../data/noteReceipts';
 import {receiptNarrative} from '../../data/receiptNarrative';
 import {AgendaQuote, AgendaReplies} from './AgendaReading';
-import {AgendaAnswerPreview} from './AgendaResultPreview';
+import {deferredView} from '../layout/PageRenderBoundary';
 import {TaskCardConfirmation} from '../ui/TaskCardConfirmation';
 import { ActivityMonth } from './ActivityReview';
 import { HomePanelToolbar } from './HomePanelToolbar';
@@ -40,7 +40,7 @@ import { Icon } from '../ui/Icon';
 
 import { agendaQuestionKey, liveAgendaQuestions, observeAgendaQuestions, projectAgendaQuestions, questionOnDay } from '../../data/agendaQuestions';
 import { scheduleOutcomeGroups } from '../../data/scheduleOutcomeGroups';
-import { occurrences, scheduleDate } from '../../data/scheduleOccurrence';
+import { hasOccurrence, occurrences, scheduleDate } from '../../data/scheduleOccurrence';
 import { statusTone } from './statusTone';
 import { agendaStatus, compareAgendaRows, overdueScheduleDays, scheduleEntries, type AgendaEntry } from '../../data/agendaSchedule';
 import { ScheduleProgressLog, progressDraft } from './ScheduleProgressLog';
@@ -51,7 +51,7 @@ import { RelatedMaterials } from './RelatedMaterials';
 
 import './schedule-followups.css';
 import './daily-agenda.css';
-import {ProjectMemoryButton} from '../projects/ProjectMemoryDialog';
+import {ProjectMemoryButton} from '../projects/ProjectMemoryButton';
 import {AgendaTaskAction} from './AgendaTaskAction';
 import {agendaStartBranch} from '../../data/projections/taskExecutionActions';
 import {scheduleFollowUps} from '../../data/projections/taskSchedule';
@@ -85,12 +85,15 @@ function RecordButton({deletion, title, label, at, time, status, onClick, path, 
   </HomeCardButton>;
 }
 
+const AgendaAnswerPreview = deferredView('问答', () => import('./AgendaResultPreview').then(m => m.AgendaAnswerPreview), 'inline');
+
 function dueTime(entry: AgendaEntry, zone:string) {
   return entry.dayEnd && scheduleDate(entry,zone) !== dateInZone(entry.at,zone) ? '24:00' : timeInZone(entry.at,zone);
 }
 
 interface Props {
   compact?:boolean;
+  sharedAgenda?: AgendaEntry[];
   review?: ActivityReview;
   showResults: boolean;
   setShowResults: (show: boolean) => void;
@@ -108,7 +111,7 @@ interface Props {
   onOpenNoteTodo: OpenCollectionNote;
 }
 
-export function HomeSchedule({ compact,review, showResults, setShowResults, inactive, expandControl, notes, projects, ready, error, onOpenProject, onOpenNoteTodo, onOpenResult, focusRequest, onScheduleFocused, onOpenBoard }: Props) {
+export function HomeSchedule({ compact,review, sharedAgenda, showResults, setShowResults, inactive, expandControl, notes, projects, ready, error, onOpenProject, onOpenNoteTodo, onOpenResult, focusRequest, onScheduleFocused, onOpenBoard }: Props) {
   const { api, refreshProjects, toast } = useWorkdeck();
   const [filter,selectFilter]=useState<'all'|'open'|'done'>('all');
   const [detailKey, setDetailKey] = useState<string>();
@@ -117,8 +120,8 @@ export function HomeSchedule({ compact,review, showResults, setShowResults, inac
   const [selected, setSelected] = useState<string>();
   const [calendarAnchor,openCalendar]=useState<HTMLButtonElement>();
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const scheduled = useMemo(() => sharedAgenda ?? scheduleEntries(notes, projects), [sharedAgenda, notes, projects]);
   const entries = useMemo(() => {
-    const scheduled = scheduleEntries(notes, projects);
     const progress = new Map<string, NonNullable<AgendaEntry['progress']>>();
     for (const day of Object.values(review?.days ?? {})) for (const row of day.rows) {
       if (!row.target) continue;
@@ -126,6 +129,7 @@ export function HomeSchedule({ compact,review, showResults, setShowResults, inac
       records.push({ id: 'activity:' + day.date + ':' + row.id, text: row.details.join('\n'), at: row.at, source: 'activity' });
       progress.set(row.target, records);
     }
+    if (!progress.size) return scheduled;
     return scheduled.map(entry => {
       const activity = progress.get(entry.key);
       const mirrored = entry.mirroredPlanKey ? progress.get(entry.mirroredPlanKey) : undefined;
@@ -133,7 +137,7 @@ export function HomeSchedule({ compact,review, showResults, setShowResults, inac
       return { ...entry, progress: [...entry.progress ?? [], ...activity ?? [], ...mirrored ?? []]
         .sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)) };
     });
-  }, [notes, projects, review]);
+  }, [scheduled, review]);
   const deadlines = useMemo(() => entries.flatMap(row => row.done || row.cancelled ? [] : [row.end ?? row.at]), [entries]);
   const now = useScheduleClock(zone, deadlines);
   const today = dateInZone(now, zone);
@@ -197,22 +201,24 @@ export function HomeSchedule({ compact,review, showResults, setShowResults, inac
   const todoIndex = useMemo(() => new Map(notes.flatMap(note => (note.todos ?? []).map(todo => [JSON.stringify([note.id,todo.id]),todo] as const))), [notes]);
   const liveQuestions = useSyncExternalStore(observeAgendaQuestions, liveAgendaQuestions);
   const questions = useMemo(() => projectAgendaQuestions(notes,projects,liveQuestions), [notes,projects,liveQuestions]);
+  const rows = useMemo(() => occurrences(entries, date, today, zone), [entries, date, today, zone]);
+  const dayQuestions = useMemo(() => questions.flatMap(question => {
+    const at = questionOnDay(question,date,zone);
+    return at === undefined ? [] : [{kind:'question' as const, at, question, done:question.answeredAt !== undefined}];
+  }), [questions, date, zone]);
+  const total = rows.length + dayQuestions.length;
   const days = useMemo(() => {
     // Use noon in UTC to calculate weekdays independently of the device's offset.
     const monday = nextDate(date, -((new Date(date + 'T12:00:00Z').getUTCDay() + 6) % 7));
     return Array.from({length: 7}, (_, index) => {
       const day = nextDate(monday, index);
-      return { day, hasItems: questions.some(row => questionOnDay(row,day,zone) !== undefined) || occurrences(entries, day, today, zone).length > 0 ||
-        review?.reports[day.slice(0, 7)]?.date === day };
+      const hasItems = day === date ? total > 0 :
+        hasOccurrence(entries, day, today, zone) || questions.some(row => questionOnDay(row,day,zone) !== undefined);
+      return { day, hasItems: hasItems || review?.reports[day.slice(0, 7)]?.date === day };
     });
-  }, [entries, date, today, zone, review, questions]);
+  }, [entries, date, today, zone, review, questions, total]);
   const schedulePane = useSurfaceChange<HTMLDivElement>(Number(showResults), 'panel');
   const weekStrip = useSurfaceChange<HTMLDivElement>(days[0].day, 'week');
-  const rows = useMemo(() => occurrences(entries, date, today, zone), [entries, date, today, zone]);
-  const dayQuestions = questions.flatMap(question => {
-    const at = questionOnDay(question,date,zone);
-    return at === undefined ? [] : [{kind:'question' as const, at, question, done:question.answeredAt !== undefined}];
-  });
   const agendaRows = [
     ...rows.map(row => ({kind:'entry' as const, key:row.entry.key, at:row.at, row, done:row.entry.done,
       action:agenda(row.entry), finishedAt:Date.parse(row.entry.completedAt ?? '') || row.at})),
@@ -235,7 +241,6 @@ export function HomeSchedule({ compact,review, showResults, setShowResults, inac
     if (detailKey && ((!activeRow && !activeQuestion) || inactive || showResults)) setDetailKey(undefined);
   }, [detailKey, activeRow, activeQuestion, inactive, showResults]);
 
-  const total = rows.length + dayQuestions.length;
   const finished = rows.filter(({entry})=>entry.done).length + dayQuestions.filter(row=>row.done).length;
   const pending = rows.filter(({entry})=>!entry.done && !entry.cancelled).length + dayQuestions.filter(row=>!row.done).length;
   const view = compact ? filter : 'all';

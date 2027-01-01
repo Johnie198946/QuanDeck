@@ -3,7 +3,8 @@ import { acceptNotePaste } from '../../../src/components/knowledge/notePaste';
 import { pastedMarkdown } from '../../../src/data/notePaste';
 import type { PictureOwner } from '../../../src/components/knowledge/NoteMedia';
 import { HeadingMenu } from '../../../src/components/knowledge/HeadingMenu';
-import { CardButton, SavedSentence, SentenceMaker } from '../../../src/components/knowledge/SentenceMaker';
+import { CardButton } from '../../../src/components/knowledge/CardButton';
+import { SavedSentence, SentenceMaker } from '../../../src/components/knowledge/SentenceMaker';
 import { Icon } from '../../../src/components/ui/Icon';
 import { ResultMarkdown } from '../../../src/components/results/ResultDocument';
 import {

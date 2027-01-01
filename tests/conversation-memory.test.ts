@@ -4,7 +4,7 @@ import {createStudio,editStudio,linkStudioProject} from '../src/data/studioStore
 import {readKnowledge} from '../src/data/knowledgeStore';
 import {LocalWorkdeckDataSource} from '../src/data/repository';
 import {conversationInputs,mergeConversations,projectConversations,selectConversations} from '../src/data/projections/conversationMemory';
-import {projectDiscussionRecords,projectDispatchRecords} from '../src/data/projectRelayMemory';
+import {indexDiscussionNotes,projectDiscussionRecords,projectDispatchRecords} from '../src/data/projectRelayMemory';
 import {savedProjectDiscussion} from '../src/data/projectBriefAgentInput';
 import {requestWork} from '../src/data/workRequest';
 import {writingDirectory} from '../src/data/projections/workWriting';
@@ -71,7 +71,11 @@ function turn(question:string,answer='建议复核版本',extra:Partial<StudioTu
   const task=(await api.createTaskWithAttachments('场地和消防核验',[],project)).taskId!;
   const snapshot=await api.getProjectSnapshot(project);
   const before=structuredClone(snapshot.collaboration?.decisions);
-  snapshot.project.notebookMemory=projectDiscussionRecords(project,await current(),snapshot);
+  const notes = await current();
+  const individual = projectDiscussionRecords(project,notes,snapshot);
+  const batch = projectDiscussionRecords(project,indexDiscussionNotes(notes),snapshot);
+  assert.deepEqual(batch,individual,'batch and individual projections keep the same conversation scope');
+  snapshot.project.notebookMemory=batch;
   const memory=savedProjectDiscussion(snapshot,await current());
   assert.deepEqual(snapshot.collaboration?.decisions,before);
   assert.equal(memory.ledger.notebook.conversations?.length,2);

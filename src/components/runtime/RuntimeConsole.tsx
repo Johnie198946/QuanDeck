@@ -1,4 +1,5 @@
-import {ChatAgent,ChatAgentScope,useChatRecipient} from '../chat/ChatAgent';
+import { readProjectById } from '../../data/projectUpdates';
+import {ChatAgent,ChatAgentScope,useRunRecipient} from '../chat/ChatAgent';
 import {createDesktopDataSource} from '../../data/desktopRepository';
 import {currentTaskExecution,transferTaskConversation} from '../../data/projectTaskInput';
 import { localValues } from '../../integration/protectedStorage';
@@ -24,7 +25,6 @@ import { RuntimeRequests } from './RuntimeRequests';
 import { Icon } from '../ui/Icon';
 import type { DiscussionFeedbackInput } from '../../data/discussionVisual';
 import type { FeedbackReceipt } from '../discussion/BlockFeedback';
-import './runtime-console.css';
 
 const labels: Record<string, string> = { running: '正在处理', queued: '排队中', waiting_reply: '等待你的回复', waiting_permission: '等待授权', paused: '已暂停', failed: '需要处理', done: '已归档', cancelled: '已取消' };
 export function RuntimeConsole({ runId }: { runId: string }) {
@@ -36,7 +36,7 @@ export function RuntimeConsole({ runId }: { runId: string }) {
   const draftKey = `quandeck.reply-draft.v1:${runId}`;
   const [prompt, setPrompt] = useState(() => { try { return localValues.getItem(draftKey) || ''; } catch { return ''; } });
   const [files, setFiles] = useState<RuntimeAttachment[]>(() => { try { const value = JSON.parse(localValues.getItem(draftKey + ':files') || '[]'); return Array.isArray(value) ? value.filter(file => typeof file?.name === 'string' && typeof file?.path === 'string') : []; } catch { return []; } }), [draftError, setDraftError] = useState(false);
-  const recipient=useChatRecipient(runId,undefined,run?.agentId||run?.tool,true,true);
+  const recipient=useRunRecipient(runId,run?.agentId||run?.tool);
   const [successor,setSuccessor]=useState('');
   const sending = useRef(false), refreshSequence = useRef(0);
   const refresh = useCallback(async () => {
@@ -101,7 +101,7 @@ export function RuntimeConsole({ runId }: { runId: string }) {
     sending.current=true;setBusy(true);setError('');setActionNotice('');
     try{
       const api=createDesktopDataSource(host);
-      const read=async()=>(await api.listProjects()).find(snapshot=>snapshot.project.id===run.projectId&&!snapshot.project.deletedAt);
+      const read = () => readProjectById(api, run.projectId);
       const snapshot=await read();
       if(!snapshot)throw Error('当前项目已移除。');
       await transferTaskConversation(api,snapshot,run.taskId,run.workItemId,runId,selected.id,

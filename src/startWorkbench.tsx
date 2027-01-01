@@ -1,7 +1,6 @@
 import { localValues, protectLegacyDrafts } from './integration/protectedStorage';
 import React from "react";
 import ReactDOM from "react-dom/client";
-import App from "./App";
 import "./index.css";
 import "./quiet.css";
 import "./components/layout/workbench-display.css";
@@ -10,8 +9,6 @@ import { CONFIGURED_AGENTS_KEY, getConfiguredAgents, isEmptyAgentSetting } from 
 import { readPreferences } from './state/preferences';
 import { refreshWorkBuddyReceipt } from './integration/agentConnectionReplacement';
 import { gateway, saveGatewaySettings } from './integration/gateway';
-import { AgentQuestions } from './components/runtime/AgentQuestions';
-import { RuntimeConsole } from './components/runtime/RuntimeConsole';
 import { installSegmentMotion } from './components/ui/segmentMotion';
 import { LaunchBoundary } from './components/ui/LaunchBoundary';
 
@@ -25,9 +22,7 @@ import '../ui/workbench/header-controls.css';
 import './components/ui/secondary-surfaces.css';
 import './components/ui/surface-motion.css';
 
-export async function startWorkbench(applyMotion: () => void) {
-  installCustomDropdowns();
-  const host = desktopHost();
+async function bootstrap(host: ReturnType<typeof desktopHost>, run: string | null) {
   let offerAgentWelcome = false;
   if (host) {
     const keys = ['quandeck.projects.v1', CONFIGURED_AGENTS_KEY, 'quandeck.preferences.v1'];
@@ -43,7 +38,6 @@ export async function startWorkbench(applyMotion: () => void) {
     saveGatewaySettings(await host.getConnection());
     host.onStorageError(message => window.dispatchEvent(new CustomEvent('quandeck:storage-error', { detail: message })));
   }
-  const run = new URLSearchParams(location.search).get('run');
   if (host && !run) {
     // Older desktop-only connections have an identity but no task capabilities. Recheck
     // once on startup without sending a prompt; unavailable clients can retry in Settings.
@@ -57,13 +51,31 @@ export async function startWorkbench(applyMotion: () => void) {
       }
     })();
   }
+  return offerAgentWelcome;
+}
+
+export async function startWorkbench(applyMotion: () => void) {
+  installCustomDropdowns();
+  const host = desktopHost();
+  const run = host ? new URLSearchParams(location.search).get('run') : null;
+  // Load only the requested window, in parallel with the native handshake.
+  // The standalone console must never initialize App's project data source.
+  const [view, {AgentQuestions}, offerAgentWelcome] = await Promise.all([
+    run
+      ? import('./components/runtime/RuntimeConsole').then(({RuntimeConsole}) =>
+          () => <RuntimeConsole runId={run}/>)
+      : import('./App').then(({default: App}) =>
+          (welcome: boolean) => <App offerAgentWelcome={welcome}/>),
+    import('./components/runtime/AgentQuestions'),
+    bootstrap(host, run),
+  ]);
   if (host) applyMotion();
   const disposeSegments = installSegmentMotion();
   import.meta.hot?.dispose(disposeSegments);
   ReactDOM.hydrateRoot(document.getElementById('root')!, <React.StrictMode>
     <LaunchBoundary mainWindow={!!host && !run}>
       {host && <AgentQuestions/>}
-      {run && host ? <RuntimeConsole runId={run} /> : <App offerAgentWelcome={offerAgentWelcome}/>}
+      {view(offerAgentWelcome)}
     </LaunchBoundary>
   </React.StrictMode>);
 }

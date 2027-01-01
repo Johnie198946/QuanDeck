@@ -1,3 +1,4 @@
+import { readProjectById } from './projectUpdates';
 import type {KnowledgeNote} from './knowledgeNotes';
 import {readKnowledge} from './knowledgeStore';
 import type {WorkdeckDataSource} from './repository';
@@ -19,7 +20,7 @@ export type ArrangementDraft={
 };
 
 async function activeProject(api:Source,id:string){
-  const found=(await api.listProjects()).find(s=>s.project.id===id&&!s.project.deletedAt);
+  const found=await readProjectById(api, id);
   if(!found)throw Error('所属项目已移除，请重新选择。');
   return found;
 }

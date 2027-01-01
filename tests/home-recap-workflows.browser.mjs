@@ -55,8 +55,9 @@ async function reopenNote(title){
 async function writeNote(title,body){
  if(await backToNotes.isVisible()) await backToNotes.click();
  const library=button('笔记库',page.locator('.qr-ink-main'));
- if(await library.isVisible())await library.click();
  const blank=button('新建空白笔记');
+ await library.or(blank).or(button('新建笔记')).first().waitFor();
+ if(await library.isVisible())await library.click();
  await blank.or(button('新建笔记')).first().waitFor();
  await (await blank.isVisible()?blank:button('新建笔记')).click();
  await page.getByRole('textbox',{name:'笔记标题'}).fill(title);

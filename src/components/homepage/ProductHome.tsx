@@ -18,7 +18,7 @@ import { DailyRecap } from './DailyRecap';
 import { useActivityArchive } from './ActivityReview';
 import { HomeSchedule } from './HomeSchedule';
 import { HomeCompletionProvider } from './HomeCompletion';
-import { WorkReports } from './WorkReports';
+import { deferredView } from '../layout/PageRenderBoundary';
 import {StudioStart} from '../../../ui/workbench/studio/StudioStart';
 import './product-home.css';
 import './home-followup.css';
@@ -26,6 +26,8 @@ import './dashboard-layout.css';
 import './home-records.css';
 import './day-desk.css';
 import './home-start.css';
+
+const WorkReports = deferredView('工作汇报', () => import('./WorkReports').then(m => m.WorkReports));
 
 interface Props {
   homeDraft?: React.Ref<((text: string) => boolean) | null>;
@@ -168,7 +170,7 @@ export function ProductHome({ homeDraft, onManageAgents, onNotes, onProjects,age
       <HomeDeleteProvider>
       <HomeCompletionProvider projects={projects} notes={notes} showBriefs={!expanded}>
       <div ref={modules} className="qh-modules" data-panel-focus={expanded ?? 'split'}>
-        <HomeSchedule compact={!expanded} review={review} onOpenBoard={openBoard} focusRequest={focusRequest}
+        <HomeSchedule compact={!expanded} review={review} sharedAgenda={boardData.sharedAgenda} onOpenBoard={openBoard} focusRequest={focusRequest}
           showResults={showResults} setShowResults={setShowResults} inactive={!!expanded && expanded !== 'schedule'}
           expandControl={expandButton('schedule',showResults ? '成果库' : '日程')}
           onScheduleFocused={() => setFocusRequest(undefined)} notes={notes} projects={projects} ready={ready} error={error}

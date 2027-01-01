@@ -1,6 +1,6 @@
 import { dashboardOverview } from './dashboard';
 import type { OverviewBucket } from './dashboard';
-import { completedResults } from './results';
+import { createResultRecords } from './results';
 import { instant } from './timeline';
 import type { Snapshot } from './types';
 
@@ -11,7 +11,8 @@ export function portfolioOverview(snapshots: Snapshot[]) {
   const unique = new Map(snapshots.filter(snap => snap.project.id).map(snap => [snap.project.id, snap]));
   const projects = [...unique.values()].map(snap => {
     const overview = dashboardOverview(snap);
-    const reports = overview.rows.flatMap(row => completedResults(snap, row.task.id, null).map(report => {
+    const {records} = createResultRecords(snap);
+    const reports = overview.rows.flatMap(row => records(row.task.id, null).completed().map(report => {
       let timestamp = Number.NaN;
       try { timestamp = Date.parse(instant(report.at, snap.date, snap.project.timeZone)); } catch { /* A missing source time remains unknown. */ }
       return { ...report, taskId: row.task.id, taskTitle: row.task.title, projectId: snap.project.id, projectName: snap.project.name, timestamp };

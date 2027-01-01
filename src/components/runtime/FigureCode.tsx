@@ -1,22 +1,18 @@
-import { LoadingState } from '../ui/LoadingState';
-import { RouteMap } from '../../../ui/workbench/TaskResultRouteMap';
+import { ReceiptRouteCard, RouteMap, TravelRouteFigure } from '../results/RouteFigures';
 import { inlineRouteMapLanguage, readInlineRouteMap } from '../../data/inlineRouteMap';
 import { readTravelRoute } from '../../data/travelRoute';
-import { TravelRouteFigure } from '../discussion/TravelRouteFigure';
 import {ReceiptNote} from '../results/receiptMarkdownSections';
 import {inferAtlasRoute} from '../../data/maps/confirmedRoute';
-import {lazy,Suspense,useContext,useMemo,memo,isValidElement,type ReactNode} from 'react';
+import {useContext,useMemo,memo,isValidElement,type ReactNode} from 'react';
 import { isDiscussionChart } from '../../data/discussionPresentation';
 import { readFlowDiagram } from '../../data/flowDiagram';
 import { FlowDiagram } from '../discussion/FlowDiagram';
 import { DiscussionChart } from './DiscussionChart';
 
-const ReceiptRouteCard=lazy(()=>import('../../../ui/workbench/ReceiptRouteCard').then(m=>({default:m.ReceiptRouteCard})));
-
 function AtlasFigure({source,fallback}:{source:string;fallback:ReactNode}) {
   const route=useMemo(()=>inferAtlasRoute('', '```route-atlas\n'+source+'\n```'),[source]);
   if(!route)return <details><summary>路线数据无法读取</summary><pre>{fallback}</pre></details>;
-  return <Suspense fallback={<LoadingState size="inline">正在打开路线卡</LoadingState>}><ReceiptRouteCard route={route}/></Suspense>;
+  return <ReceiptRouteCard route={route}/>;
 }
 
 const TravelFigure = memo(function TravelFigure({source, fallback}:{source:string;fallback:ReactNode}) {

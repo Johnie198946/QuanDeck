@@ -7,7 +7,7 @@ import type { ChatNote } from '../projectChatRecords';
 import {referenceLabel} from '../flightReferenceFare';
 import {readFlightItinerary} from '../savedFlight';
 import { receiptNarrative } from '../receiptNarrative';
-import { taskResultEntries } from '../resultPresentation';
+import { createResultReader } from '../resultPresentation';
 import { referencedImageIds, tripSourceFromTurn, urlImages, type TripSource } from '../tripPlan';
 import type { OutputAttachment, Snapshot } from '../types';
 import { notePlaces } from '../maps/readingPlace';
@@ -64,8 +64,9 @@ export function collectTripSources(library:KnowledgeLibrary,projectId:string,sna
     });
   }
   if (snapshot?.project.id===projectId && [...ids].some(id=>id.startsWith('result:'))) {
+    const resultReader=createResultReader(snapshot);
     for (const task of Object.values(snapshot.tasks)) {
-      for (const {record} of taskResultEntries(snapshot,task.id,null)) {
+      for (const {record} of resultReader.entries(task.id,null)) {
         const id='result:'+record.id;
         if (ids.has(id)) sources.set(id,{id,title:note?.projectCollectionNames?.[id] || record.title,text:record.text,
           kind:'result',at:record.at,files:record.attachments,sourceId:record.id,taskId:task.id,itemId:record.itemId,outputId:record.outputId,

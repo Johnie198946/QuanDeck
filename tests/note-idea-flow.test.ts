@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import {connectIdea,emptyIdeaFlow,ideaInputs,ideaInputContext} from '../src/data/noteIdeaFlow';
 import {matchesNoteTaskSource,noteSelectionTaskKey} from '../src/data/noteTaskSource';
+import {findIdeaPassage, newIdeaCard, noteIdeaCards, readableBlocks} from '../src/data/noteBlocks';
+
+const ideaText = newIdeaCard('station',true).replace('{"flowTask":"1"}','{"flowTask":"1","text":"车站换乘"}');
+const ideaBody = '先核对车次' + ideaText + '再确认接驳';
+assert.equal(findIdeaPassage(ideaBody,'station')?.idea,'车站换乘');
+assert.equal(noteIdeaCards(ideaBody).get('station')?.task,true);
+assert.match(readableBlocks(ideaBody),/先核对车次\s+车站换乘\s+再确认接驳/);
+assert.equal(findIdeaPassage(ideaBody + ideaText,'station'),undefined);
+assert.equal(noteIdeaCards(ideaBody + ideaText).size,0,'ambiguous identities do not select another passage');
 
 const flow=emptyIdeaFlow();
 const first={id:'output',version:'v1',text:'北陆优先'};

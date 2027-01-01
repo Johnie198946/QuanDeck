@@ -1,15 +1,12 @@
+.qd-writing button.qd-chat-agent.is-author,
 button.qd-chat-agent.is-author {
   display:inline-flex; align-items:center; justify-content:center; flex:none; vertical-align:middle;
   padding:0; min-height:0; border:0; background:transparent; color:var(--qr-muted); cursor:pointer;
   border-radius:50%; line-height:1;
+  &:is(:hover,[aria-expanded=true]) {background:var(--qr-hover); box-shadow:0 0 0 3px var(--qr-hover)}
+  &[data-unavailable] {color:var(--qr-danger)}
 }
-button.qd-chat-agent:is(:hover,[aria-expanded=true]) {background:var(--qr-hover); box-shadow:0 0 0 3px var(--qr-hover)}
 button.qd-chat-agent:focus-visible {outline:2px solid var(--qr-info); outline-offset:2px}
-button.qd-chat-agent[data-unavailable] {color:var(--qr-danger)}
-@container side (max-width:425px) {
-  .qd-writing .composer .composeTools:has(.qd-chat-agent) {gap:2px}
-  .qd-writing .composer .qd-task-agent {min-width:90px}
-}
 /* Reply avatars keep their author. Their recipient menu mirrors the composer. */
 html[data-workbench=desktop] div.qd-chat-choices {
   position:fixed;inset:auto;margin:0;box-sizing:border-box;width:max-content;

@@ -1,5 +1,5 @@
 import {isDiscarded} from './taskClosure';
-import {isBusinessTask} from './projectWorkflow';
+import {businessTaskFilter} from './projectWorkflow';
 import {noteDueEndsDay,sameAssociation,type NoteTodo} from './noteTodos';
 import {associationScope,ownerForTodo} from './projections/projectProgress';
 import type { ProjectLibrary } from './projectStorage';
@@ -10,8 +10,9 @@ import type { Snapshot } from './types';
 function bindings(snapshot?:Snapshot) {
   if (!snapshot || snapshot.project.deletedAt) return '';
   const refs:string[][]=[];
+  const include=businessTaskFilter(snapshot);
   for(const task of Object.values(snapshot.tasks)){
-    if(snapshot.deletedTasks?.[task.id]||isDiscarded(task.manualClosure)||!isBusinessTask(snapshot,task.id))continue;
+    if(snapshot.deletedTasks?.[task.id]||isDiscarded(task.manualClosure)||!include(task.id))continue;
     // A project can also be referenced from an appointment with no task input.
     refs.push([task.id,task.subprojectId??'']);
     for(const input of task.inputs??[]){

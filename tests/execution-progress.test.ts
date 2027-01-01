@@ -1,7 +1,7 @@
 import { taskView, taskCounts } from '../src/data/derive';
 import { taskProgressTrail } from '../src/data/taskProgressTrail';
 import { ensureCollaboration } from '../src/data/collaboration';
-import { workItemPresentation } from '../src/data/workItemPresentation';
+import { workItemPresentation, workItemPresenter } from '../src/data/workItemPresentation';
 import { overviewProject, flattenOverview } from '../src/data/overviewTree';
 import assert from 'node:assert/strict';
 import { executionProgress, executionStage, sessionProgress } from '../src/data/executionProgress';
@@ -9,7 +9,7 @@ import { deriveProjectActivity, needsAttention } from '../src/data/projectActivi
 import { createEmptySnapshot } from '../src/data/projectStorage';
 import type { Session, WorkStatus } from '../src/data/types';
 import { taskReplyTargets } from '../src/data/taskInput';
-import { taskExecutionPresentation } from '../src/data/taskExecutionPresentation';
+import { projectExecutions, taskExecutionPresentation } from '../src/data/taskExecutionPresentation';
 import { activityText, latestAttempt } from '../src/data/orchestration';
 
 const run: Session = { id: 'run', agentId: 'codex', title: '生成攻略', taskId: null, origin: 'dispatch', status: 'running', startedAt: '2026-11-16T12:00:00Z', lastActivity: '2026-11-16T12:00:00Z', step: null, tokens: 999999, rounds: [], subAgents: [] };
@@ -114,6 +114,20 @@ scoped.sessions['s-酒店'].runtime!.requests.permission.prompt='允许安装锁
 assert.equal(taskExecutionPresentation(scoped,'t').rows[0].progress?.label,'等待你的授权');
 const displayBefore = JSON.stringify(scoped);
 const pendingLeaf = workItemPresentation(scoped,tree,tree.items['酒店']);
+const grouped = projectExecutions(scoped);
+assert.deepEqual(grouped.task('t'),taskExecutionPresentation(scoped,'t'));
+assert.equal(grouped.task('t'),grouped.task('t'),'reuse a task presentation within one project revision');
+assert.deepEqual(grouped.task('other').activity,[]);
+const displayItem = workItemPresenter(scoped,tree,grouped.activity('t'));
+assert.deepEqual(displayItem(tree.items['酒店']),pendingLeaf);
+assert.equal(displayItem(tree.items['酒店']),displayItem(tree.items['酒店']),'one presentation per item per read');
+const revised = structuredClone(scoped);
+revised.sessions['s-酒店'].runtime!.requests.permission.prompt='请再次确认。';
+const updated = projectExecutions(revised);
+assert.notEqual(updated.task('t'),grouped.task('t'),'re-read a task after the revision changes');
+const revisedTree = revised.orchestrations!.t;
+assert.equal(workItemPresenter(revised,revisedTree,updated.activity('t'))(revisedTree.items['酒店']).detail,'请再次确认。');
+assert.equal(displayItem(tree.items['酒店']).detail,'允许安装锁定的依赖？');
 assert.equal(pendingLeaf.state,'waiting_permission');
 assert.equal(pendingLeaf.detail,'允许安装锁定的依赖？');
 assert.equal(pendingLeaf.entry?.attemptId,'a-酒店');

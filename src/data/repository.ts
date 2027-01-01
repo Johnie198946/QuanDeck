@@ -24,7 +24,7 @@ import { scheduleEntries } from './agendaSchedule';
 import { briefOriginal, readTaskBriefFields, type TaskBriefFields } from "./taskBriefFields";
 import { historicalNoteReminders, noteReminder, taskReminder, taskScheduleAt, setTaskScheduleAt, type AgentReminder } from './agentScheduleTime';
 import { automaticReceiptRepair } from './automaticReceiptRepair';
-import { LOCAL_PRINCIPAL } from './governance';
+import { grantAllowsProject, LOCAL_PRINCIPAL, reconcileGrantedSources, readAndRecordGrantedArtifact } from './governance';
 import { reviewDependencyState } from './reviewDependency';
 import { rereadAcceptanceEvidence, type EvidenceFileReader } from './evidencePreflight';
 import { checkedFollowUp, type TaskFollowUp } from './projections/taskReplyHistory';
@@ -37,6 +37,8 @@ import { noteRequirement } from './noteRequirement';
 import { matchesNoteTaskSource, type NoteSourceRef } from './noteTaskSource';
 import { reconcileProjectAssembly, recoverInitialSpecAssemblyBaselines } from './projectAssembly';
 import { ProjectUpdateReader, type ProjectUpdates } from './projectUpdates';
+import { connectionOwner, projectLocationSources, runtimeSourceConflict, type SourceClaim } from './projectRuntimeReads';
+import type { RuntimeConnectionBinding } from './runtimeContracts';
 export type OutputAttachmentVerifier=(snapshot:Snapshot,input:SaveTaskOutputInput)=>Promise<import('./collaboration').VerifiedDeliveryFile[]>;
 import { previewDeliveryChange, applyDeliveryChange as applyDeliveryChangeIn, type DeliveryChangeInput, type DeliveryChangeResult } from './deliveryChanges';
 import { previewDeliveryPublication, publishDeliveryIn, type DeliveryPublicationPreview, type PublishDeliveryInput, type PublishDeliveryResult } from './deliveryPublication';
@@ -61,7 +63,6 @@ import { buildTaskMemoryIndex, queryTaskMemory as queryMemory, readTaskEvidence 
 import { applyCollaboration, ensureCollaboration, reconcileCollaborationEdits, taskKey, type CollaborationCommand, type CollaborationResult } from './collaboration';
 import { normalizeTaskIdentities } from "./taskIdentity";
 import { exportRevisionFile, previewRevisionImport, applyRevisionImport as applyFileRevision, type RevisionPreview } from './projectionImport';
-import { reconcileGrantedSources, readAndRecordGrantedArtifact } from './governance';
 import { buildQualityCostReport, createUsageAccounting } from './usageAccounting';
 import { readAndRecordContextEvidence, type ContextEvidenceRequest, type EvidenceReaderBinding } from './contextEvidence';
 import { estimateTokens, hashText } from './collaboration';
@@ -151,7 +152,7 @@ export interface WorkdeckDataSource {
   readTaskEvidence(projectId:string,taskKey:string,artifactId:string):Promise<import('./collaboration').CollaborationArtifact|undefined>;
   createTaskFromHandoff(projectId:string,input:CreateTaskFromHandoffInput):Promise<CreateTaskFromHandoffResult>;
   readonly mode: "local" | "sample" | "live";
-  listProjects(): Promise<Snapshot[]>;
+  listProjects(projectId?: string): Promise<Snapshot[]>;
   readProjectUpdates?(known: Record<string, string>): Promise<ProjectUpdates>;
   /** Native change signal; project snapshots are pulled once through the delta reader. */
   subscribeProjectChanges?(listener: (change: { activeProjectId: string }) => void): () => void;
@@ -477,7 +478,10 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
   private projectUpdateReader = new ProjectUpdateReader();
   async readProjectUpdates(known: Record<string, string> = {}) { return this.projectUpdateReader.read([this.state], known); }
   refreshPersistedSnapshot(snapshot:Snapshot) {this.state=structuredClone(snapshot);this.taskMemoryCache=undefined;}
-  async listProjects() { return [this.peek()]; }
+  async listProjects(projectId?: string) {
+    if (projectId !== undefined && (projectId !== this.state.project.id || this.state.project.deletedAt)) return [];
+    return [this.peek()];
+  }
   async getQualityCostReport(projectId:string) {if(projectId!==this.state.project.id)throw Error('项目不存在');return buildQualityCostReport(this.peek(),this.state.usageAccounting??createUsageAccounting());}
   async exportTaskRevisions(projectId:string) {if(projectId!==this.state.project.id)throw Error('项目不存在');return exportRevisionFile(this.peek());}
   async previewTaskRevisions(projectId:string,raw:string) {if(projectId!==this.state.project.id)throw Error('项目不存在');return previewRevisionImport(this.peek(),raw);}
@@ -3130,22 +3134,6 @@ export const sampleDataSource: WorkdeckDataSource = new Proxy({} as WorkdeckData
 
 const CONFIG_COMMANDS = new Set(['registerAgent', 'addCustomAgent', 'updateCustomAgent', 'removeCustomAgent', 'setDefaultAgent', 'setTracked', 'toggleStar', 'togglePin']);
 
-// projectMemoryLocations reads explicit repository declarations from these
-// fields only. Keep the ledger, sessions, attachments and outputs out of this
-// observer, even on a write to the foreground project.
-function projectLocationSources({project, tasks, collaboration}: Snapshot) {
-  return {
-    project: structuredClone(project),
-    tasks: Object.values(tasks).map(({id, title, originalTitle, createdFrom, inputs}) => ({
-      id, title, originalTitle, createdFrom: createdFrom && {type: createdFrom.type},
-      inputs: inputs?.map(({id, text, autoReviewCheckpointId}) => ({id, text, autoReviewCheckpointId})),
-    })),
-    collaboration: {
-      reviews: collaboration?.reviews?.map(({id, reviewer, note}) => ({id, reviewer, note})),
-    },
-  };
-}
-
 /** Each project has its own command engine. A pending command can never mutate the project selected later. */
 export interface LocalWorkdeckDataSource extends WorkdeckDataSource {}
 export class LocalWorkdeckDataSource {
@@ -3310,25 +3298,32 @@ export class LocalWorkdeckDataSource {
       this.emit();
     }
   }
-  private commit(next: ProjectLibrary) {
+  private commit(next: ProjectLibrary, reason: 'write' | 'checkGrants' = 'write') {
     // Callers own their changed snapshots. Preserve unrelated project identities
     // rather than cloning the whole workspace on every source event.
     next={...next,projects:{...next.projects}};
     const previous=this.library;
-    if(this.trusted?.progressNotes && todoLinksChanged(previous,next))
+    if(reason === 'write' && this.trusted?.progressNotes && todoLinksChanged(previous,next))
       projectTodoProgress(next,this.trusted.progressNotes());
-    for(let pass=0;pass<Object.keys(next.projects).length;pass++) {
-      let dirty=false;
-      for(const [id,snapshot] of Object.entries(next.projects)) {
-        if(!snapshot.collaboration?.governance?.reads?.length)continue;
-        if(snapshot===previous.projects[id])next.projects[id]=structuredClone(snapshot);
-        const target=next.projects[id];
-        const before=target.collaboration?.sequence;
-        reconcileGrantedSources(Object.values(next.projects),target);
-        if(target.collaboration?.sequence!==before){target.version++;dirty=true;}
+    const recipients = Object.keys(next.projects).filter(id => next.projects[id].collaboration?.governance?.reads?.length);
+    let reconciled = false;
+    // A -> B -> C may be stored in reverse order. Recheck until no grant
+    // changes, preserving the same atomic commit across the entire chain.
+    for (let pass = 0; pass < recipients.length; pass++) {
+      let dirty = false;
+      for (const id of recipients) {
+        const snapshot = next.projects[id];
+        reconcileGrantedSources(next.projects, snapshot, () => {
+          if (snapshot === previous.projects[id]) next.projects[id] = structuredClone(snapshot);
+          next.projects[id].version++;
+          dirty = true;
+          return next.projects[id];
+        });
       }
-      if(!dirty)break;
+      if (!dirty) break;
+      reconciled = true;
     }
+    if (reason === 'checkGrants' && !reconciled) return false;
     persistProjectLibrary(next,previous);
     this.library = next;
     if (this.trusted?.priorityPending) for (const [id,project] of Object.entries(next.projects)) {
@@ -3336,6 +3331,7 @@ export class LocalWorkdeckDataSource {
         .some(job=>job.status==='queued'||job.status==='retry')) this.trusted.priorityPending(id);
     }
     for(const [id,engine] of this.engines)if(next.projects[id]&&next.projects[id]!==previous.projects[id])engine.refreshPersistedSnapshot(next.projects[id]);
+    return true;
   }
   /** Trusted capability gateway only; absent from BUSINESS_COMMANDS. */
   async readGrantedEvidence(sourceProjectId:string,targetProjectId:string,input:Parameters<typeof readAndRecordGrantedArtifact>[2]) {
@@ -3366,18 +3362,7 @@ export class LocalWorkdeckDataSource {
     return page;
   }
   reconcileProjectSources() {
-    const targets=Object.values(this.library.projects).filter(p=>p.collaboration?.governance?.reads?.length);
-    if(!targets.length)return;
-    const next={...this.library,projects:{...this.library.projects}};
-    let changed=false;
-    for(const original of targets){
-      const snapshot=structuredClone(original),before=snapshot.collaboration?.sequence;
-      reconcileGrantedSources(Object.values(next.projects),snapshot);
-      if(snapshot.collaboration?.sequence!==before){snapshot.version++;next.projects[snapshot.project.id]=snapshot;changed=true;}
-    }
-    if(changed){
-      this.commit(next);this.emit();
-    }
+    if (this.commit(this.library, 'checkGrants')) this.emit();
   }
   private engine(id = this.library.activeProjectId ?? '') {
     if (id && (!this.library.projects[id] || this.library.projects[id].project.deletedAt)) throw new Error('项目已删除、归档或不存在');
@@ -3456,9 +3441,54 @@ export class LocalWorkdeckDataSource {
     return this.engine().load();
   }
   subscribe(listener: (snapshot: Snapshot) => void) { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
-  async listProjects() {
+  private copyProjects(matches: (project: Snapshot) => boolean) {
     if (this.readError) throw this.readError;
-    return Object.keys(this.library.projects).filter(id => !this.library.projects[id].project.deletedAt).map(id => this.engine(id).peek());
+    const projects: Snapshot[] = [];
+    for (const id of Object.keys(this.library.projects)) {
+      const project = this.library.projects[id];
+      if (!project.project.deletedAt && matches(project)) projects.push(this.engine(id).peek());
+    }
+    return projects;
+  }
+  async listProjects(projectId?: string) {
+    if (projectId === undefined) return this.copyProjects(() => true);
+    const project = await this.getProjectSnapshot(projectId);
+    return project ? [project] : [];
+  }
+  /** Runtime-only reads. Check metadata against the current library before copying any history. */
+  readProjectLocationSources(projectId: string) {
+    const project = this.liveProject(projectId);
+    if (!project) throw Error('项目暂不可用');
+    return projectLocationSources(project);
+  }
+  connectionOwner(projectId: string, connection: RuntimeConnectionBinding) {
+    if (this.readError) throw this.readError;
+    return connectionOwner(Object.values(this.library.projects), projectId, connection);
+  }
+  hasRuntimeSourceConflict(claim: SourceClaim) {
+    if (this.readError) throw this.readError;
+    return Object.values(this.library.projects).some(project =>
+      !project.project.deletedAt && runtimeSourceConflict(project, claim));
+  }
+  readGrantSources(targetId: string) {
+    const now = Date.now();
+    return this.copyProjects(project => project.project.id !== targetId &&
+      Object.values(project.collaboration?.governance?.grants ?? {}).some(grant => grantAllowsProject(grant, targetId, now)));
+  }
+  async readGoalRecoveryProjects() {
+    return this.copyProjects(({collaboration}) => !!collaboration &&
+      (Object.keys(collaboration.goalPlans ?? {}).length > 0 || Object.keys(collaboration.goalAutomation ?? {}).length > 0));
+  }
+  async readRuntimeRecoveryProjects() {
+    return this.copyProjects(project => Object.values(project.sessions).some(session => session.runtime)
+      || Object.values(project.tasks).some(task => task.scheduleDispatch));
+  }
+  pendingCoordinations() {
+    if (this.readError) throw this.readError;
+    return Object.values(this.library.projects).filter(project => !project.project.deletedAt)
+      .flatMap(project => Object.values(project.tasks)
+        .filter(task => (task.parallel || task.routing) && !task.completion && !task.manualClosure)
+        .map(task => ({projectId:project.project.id, taskId:task.id})));
   }
   trackedProjectAgents() {
     if (this.readError) throw this.readError;
@@ -3467,11 +3497,14 @@ export class LocalWorkdeckDataSource {
         .filter(agent => agent.tracked && project.runtimeConnections?.[agent.id])
         .map(agent => ({agentId:agent.id, projectId:project.project.id})));
   }
+  private liveProject(projectId: string) {
+    if (this.readError) throw this.readError;
+    const project = this.library.projects[projectId];
+    return project?.project && project.project.id === projectId && !project.project.deletedAt ? project : undefined;
+  }
   /** Trusted main/runtime reader: one project, never another project's history. */
   async getProjectSnapshot(projectId:string):Promise<Snapshot|undefined> {
-    if(this.readError)throw this.readError;
-    const project=this.library.projects[projectId];
-    return project&&!project.project.deletedAt?this.engine(projectId).peek():undefined;
+    return this.liveProject(projectId) ? this.engine(projectId).peek() : undefined;
   }
   /** Internal runtime lookup. Inspect identity fields before copying a single
    * owning project; ambiguity is an integrity error, never first-match routing. */
@@ -3493,8 +3526,7 @@ export class LocalWorkdeckDataSource {
   /** Inspect authorization before cloning. Revisit every enabled project on
    * each wake, so another project's release of shared capacity cannot starve it. */
   async readGoalAutomationProjects(): Promise<Snapshot[]> {
-    if (this.readError) throw this.readError;
-    return Object.values(this.library.projects).filter(project => !project.project.deletedAt && Object.values(project.collaboration?.goalAutomation ?? {}).some(policy => policy.enabled)).map(project => this.engine(project.project.id).peek());
+    return this.copyProjects(project => Object.values(project.collaboration?.goalAutomation ?? {}).some(policy => policy.enabled));
   }
   pendingReferenceCorrections(): string[] {
     if (this.readError) throw this.readError;
@@ -3503,10 +3535,7 @@ export class LocalWorkdeckDataSource {
         !s.runtime.referenceRepair && s.status==='waiting_reply' && !s.runtime.stoppedConfirmed).map(s=>s.id));
   }
   readScheduledProjects(): Snapshot[] {
-    if (this.readError) throw this.readError;
-    return Object.values(this.library.projects)
-      .filter(project => !project.project.deletedAt && Object.values(project.tasks).some(task => task.scheduleDispatch))
-      .map(project => this.engine(project.project.id).peek());
+    return this.copyProjects(project => Object.values(project.tasks).some(task => task.scheduleDispatch));
   }
   /** Scan stored metadata; a large project is cloned only for an actionable dependency. */
   readyReceiptRepairs(): {projectId:string;artifactId:string;retryAt?:number}[] {
@@ -3606,7 +3635,7 @@ export class LocalWorkdeckDataSource {
     this.library = loaded; this.emit();
   }
   /** Resolve current application settings at operation time. Cached bindings never define user settings. */
-  async resolveProjectAgentConnection(projectId:string,agentId:string):Promise<CommandResult & {binding?:import('./runtimeContracts').RuntimeConnectionBinding}> {
+  async resolveProjectAgentConnection(projectId:string,agentId:string):Promise<CommandResult & {binding?:RuntimeConnectionBinding}> {
     if(this.readError)throw this.readError;
     const project=this.library.projects[projectId], previous=project?.runtimeConnections?.[agentId];
     if(!project || project.project.deletedAt)return {ok:false,message:'项目已不存在'};

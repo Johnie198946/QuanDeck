@@ -1,3 +1,4 @@
+import { readProjectById } from '../data/projectUpdates';
 import type {KnowledgeNote} from '../data/knowledgeNotes';
 import {makeSelection} from '../data/knowledgeNotes';
 import {collectNoteSelection,readKnowledge,setLibraryFavorite} from '../data/knowledgeStore';
@@ -26,7 +27,7 @@ export async function saveNoteAction(api:WorkdeckDataSource,call:ToolCall,review
   const target:Target={page:'notes',id:note.id};
   const text=value.trim();
   if(call.tool==='collect'){
-    const project=(await api.listProjects()).find(s=>s.project.id===call.projectId&&!s.project.deletedAt)?.project;
+    const project=(await readProjectById(api, call.projectId))?.project;
     if(!project)throw Error('该项目已不可用。');
     if(!note.body.trim())throw Error('这篇笔记还没有可收藏的正文。');
     await collectNoteSelection({id:project.id,name:project.name},note.id,makeSelection(note.body,0,note.body.length),note.title);
@@ -60,7 +61,7 @@ export async function saveNoteAction(api:WorkdeckDataSource,call:ToolCall,review
   return {label:rename?'已改名为「'+title+'」':'已追加到「'+title+'」',target};
 }
 export async function setProjectPin(api:WorkdeckDataSource,id:string,pin:boolean,before:boolean):Promise<SavedAction>{
-  const snapshot=(await api.listProjects()).find(s=>s.project.id===id&&!s.project.deletedAt);
+  const snapshot=await readProjectById(api, id);
   if(!snapshot)throw Error('项目已变化。');
   const {pinnedOutcomes}=readPreferences(),current=pinnedOutcomes||[];
   if(current.includes(id)!==before)throw Error('固定状态已改变，请核对后重试。');

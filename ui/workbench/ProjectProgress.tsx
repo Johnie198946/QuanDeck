@@ -11,7 +11,7 @@ import {progressOccurrences,occurrenceLabel,whenLabel,sameSlot,type Occurrence,t
 import {OccurrenceSelect,fromNote,scheduleOptions} from './ProgressDestination';
 import {ProgressTrail} from './ProgressTrail';
 import {ProgressCount,ProgressEditor,ProgressEvent} from '../../src/components/projects/ProgressControls';
-import {ProjectMemoryButton} from '../../src/components/projects/ProjectMemoryDialog';
+import {ProjectMemoryButton} from '../../src/components/projects/ProjectMemoryButton';
 import {memoryExcerpt} from '../../src/data/projectMemoryFacts';
 import {dayBounds,timeInZone} from '../../src/data/timeline';
 import {useEffect,useMemo,useRef,useState} from 'react';

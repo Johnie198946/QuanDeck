@@ -1,3 +1,4 @@
+import { readProjectById } from './projectUpdates';
 import {parallelScope,validateParallelPlan,type ParallelPlan} from './parallelTask';
 import type { WorkdeckDataSource, NoteTaskOrigin } from './repository';
 import type { RuntimeCommands } from './runtimeContracts';
@@ -34,7 +35,7 @@ export async function sendNoteDispatch(api: Source, {projectId, text, origin, re
   if (!claimed.dispatchMode) return {...claimed, ok:false, message:'项目服务未返回分工信息，任务已保存。请打开任务核对后再分派。'};
   const {taskId} = claimed;
   try {
-    const snapshot = (await api.listProjects()).find(s => s.project.id === projectId);
+    const snapshot = await readProjectById(api, projectId);
     if (!snapshot?.tasks[taskId]) return {...claimed, ok:false, message:'任务已保存，项目资料已变化，请在项目管理核对。'};
     if (snapshot.tasks[taskId].manualClosure) return {...claimed, ok:false, message:'这项任务已结束。'};
     if (snapshot.tasks[taskId].parallel) return {...claimed,message:'这条笔记已有并行任务，请在原任务中查看分工。'};
@@ -44,7 +45,7 @@ export async function sendNoteDispatch(api: Source, {projectId, text, origin, re
     if (!prior && plan && !plan.cancelled && Date.parse(instant(plan.start,plan.date ?? snapshot.date,snapshot.project.timeZone)) > Date.now())
       return {...claimed,deferred:true,message:'已排期，到点后派发。'};
     const mayRetry = async () => {
-      const latest = (await api.listProjects()).find(project => project.project.id === projectId);
+      const latest = await readProjectById(api, projectId);
       if (!latest?.tasks[taskId] || latest.tasks[taskId].manualClosure) return false;
       const session = latestRootExecution(latest, taskId);
       return !session || canRetryDispatch(session);
@@ -77,7 +78,7 @@ export async function sendNoteDispatch(api: Source, {projectId, text, origin, re
       if (!binding?.ok) return {...claimed,ok:false,retryable:true,message:binding?.message || '任务已保存，工作文件夹尚未绑定，请重试。'};
     }
     if (parallel) {
-      const latest=(await api.listProjects()).find(s=>s.project.id===projectId);
+      const latest=await readProjectById(api, projectId);
       if (!latest?.tasks[taskId] || !api.runParallelTask || agentId!==parallel.coordinatorId)
         return {...claimed,ok:false,message:'原任务或执行者已变化，请在任务中核对。'};
       const result=await api.runParallelTask(projectId,taskId,{kind:'start',expectedScope:parallelScope(latest,latest.tasks[taskId]),

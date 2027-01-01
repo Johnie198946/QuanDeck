@@ -1,3 +1,4 @@
+import { readProjectById } from '../data/projectUpdates';
 import { forgetProductReminders } from '../data/productAttention';
 import { removeProjectReviewDrafts } from '../../ui/workbench/reviewDrafts';
 import { closeDeletionSession, deletionIssues } from '../data/deletion';
@@ -53,7 +54,7 @@ export function useWorkDeletion() {
   }
 
   async function settleExecution(projectId: string, taskId: string, workItemId?: string) {
-    const snapshot = (await api.listProjects()).find(project => project.project.id === projectId);
+    const snapshot = await readProjectById(api, projectId);
     if (!snapshot) return;
     const ids = workItemId ? new Set([workItemId]) : undefined;
     if (ids) {

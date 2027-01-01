@@ -1,3 +1,4 @@
+import { readProjectById } from '../../../src/data/projectUpdates';
 import {LoadingState} from '../../../src/components/ui/LoadingState';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,type RefObject} from 'react';
 import {createPortal} from 'react-dom';
@@ -269,7 +270,7 @@ export function useTaskMaterialReview(){
       if(!scope)return;
       expected.set(task.id,scope);
     }
-    const fresh=(await api.listProjects()).find(p=>p.project.id===project.project.id&&!p.project.deletedAt);
+    const fresh=await readProjectById(api, project.project.id);
     if(!active.current)return;
     if(!fresh||tasks.some(task=>{
       const current=fresh.tasks[task.id];

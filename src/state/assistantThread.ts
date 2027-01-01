@@ -1,3 +1,4 @@
+import { readProjectById } from '../data/projectUpdates';
 import type {ChatContext,TurnInput} from './workspaceChat';
 import {answerWorkspace} from './workspaceChat';
 import type {ChatReply,ChatTurn,Citation,Origin,Proposal,Target,ToolCall,WorkspaceScope} from '../data/chat/catalog';
@@ -62,7 +63,7 @@ export function workspaceConversation(context:()=>ChatContext|Promise<ChatContex
       if(more&&last&&offset>=last.total)throw Error('已显示全部来源。');
       const ctx=await context();
       signal.throwIfAborted();
-      const projectName=area==='note'&&origin.projectId?(await ctx.api.listProjects()).find(p=>p.project.id===origin.projectId&&!p.project.deletedAt)?.project.name:undefined;
+      const projectName=area==='note'&&origin.projectId?(await readProjectById(ctx.api, origin.projectId))?.project.name:undefined;
       if(area==='note'&&origin.projectId&&!projectName)throw Error('所选项目已移除，请重新选择项目。');
       const reply=await answerWorkspace(ctx,{text:question,origin,prior:previous?[previous]:[],signal,stage,
         context:quote,channel,localOnly:local,...more&&last?.query&&{page:{query:last.query,offset}}});

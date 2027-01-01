@@ -162,7 +162,11 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
 /** Resolve the calendar once. Project-only entries have no task card but are
  * still part of the calendar and Gantt views. */
 export function homeBoardModel(projects: Snapshot[], notes: KnowledgeNote[], legacy: ReadonlyMap<string, NoteSourceRef>, now: number,scopeProjectId?:string) {
-  notes=notes.filter(note=>!note.archivedAt);
+  const activeNotes = notes.filter(note => !note.archivedAt);
+  // The home agenda also includes archived notes and never infers legacy
+  // ownership. Only share a projection when both inputs are equivalent.
+  const shareAgenda = activeNotes.length === notes.length && !legacy.size;
+  notes = activeNotes;
   projects = projects.filter(s => !s.project.deletedAt).map(visibleWork);
   const cards: BoardCard[] = [];
   const byNote = new Map(notes.map(note => [note.id, note]));
@@ -341,7 +345,7 @@ export function homeBoardModel(projects: Snapshot[], notes: KnowledgeNote[], leg
   cards.sort((a,b) => a.state.localeCompare(b.state) || Number(!!b.reason)-Number(!!a.reason) ||
     (a.state === 'done' && b.state === 'done' ? b.at.localeCompare(a.at) : (a.due ?? '9999').localeCompare(b.due ?? '9999')) ||
     b.at.localeCompare(a.at) || a.key.localeCompare(b.key));
-  return {cards,entries};
+  return {cards, entries, sharedAgenda: shareAgenda ? entries : undefined};
 }
 
 export function cardSource(card: BoardCard) {

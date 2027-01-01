@@ -1,0 +1,14 @@
+.qsentence-trigger,.qd-notes-shell .qd-writer-tools>button.qsentence-trigger{
+  display:inline-flex;justify-content:center;align-items:center;gap:6px;min-height:31px;padding:4px 10px;
+  color:var(--qr-sienna,var(--qd-blue));background:color-mix(in srgb,var(--qr-sienna,var(--qd-blue)) 7%,var(--qr-surface,#fff));
+  border-radius:9px;font-size:13px;font-weight:550;line-height:1.4;white-space:nowrap;cursor:pointer
+}
+.qd-notes-shell .qd-writer-tools>button.qsentence-trigger{gap:4px;min-height:27px;font-size:12px;padding:3px 6px}
+button.qsentence-trigger:hover,.qd-notes-shell .qd-writer-tools>button.qsentence-trigger:hover{
+  background:color-mix(in srgb,var(--qr-sienna,var(--qd-blue)) 12%,var(--qr-surface,#fff))}
+.qsentence-glyph {flex:none;overflow:visible}
+.qsentence-glyph g{transform-box:fill-box;transform-origin:center}
+@media(prefers-reduced-motion:no-preference){
+  html:not([data-motion=reduced]) .qsentence-glyph g{transition:transform .35s cubic-bezier(.18,.8,.14,1.5)}
+  html:not([data-motion=reduced]) button:is(:hover,:focus-visible) .qsentence-glyph g{transform:translate(1px,-2px) rotate(6deg)}
+}

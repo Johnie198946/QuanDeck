@@ -44,8 +44,16 @@ export function mergeProjectUpdates(previous: Snapshot[], update: ProjectUpdates
 }
 
 interface ProjectUpdateSource {
-  listProjects(): Promise<Snapshot[]>;
+  listProjects(projectId?: string): Promise<Snapshot[]>;
   readProjectUpdates?(known: Record<string, string>): Promise<ProjectUpdates>;
+}
+
+/** Narrow desktop reads before cloning and IPC. Older sources can still
+ * return the full list, so always check ownership and deletion on receipt. */
+export async function readProjectById(source: Pick<ProjectUpdateSource, 'listProjects'>, projectId: string | undefined) {
+  if (!projectId) return undefined;
+  const snapshots = await source.listProjects(projectId);
+  return snapshots.find(({project}) => project.id === projectId && !project.deletedAt);
 }
 
 /** Coalesce bursts without dropping a change received during an in-flight read. */

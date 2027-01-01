@@ -11,7 +11,7 @@ execFileSync(process.execPath, [require.resolve('typescript/bin/tsc'), 'src/inte
   'src/integration/travelQuery.d.ts', '--resolveJsonModule', '--esModuleInterop', '--rootDir', '.', '--outDir', dir, '--module', 'commonjs', '--target', 'ES2022', '--lib', 'ES2022,DOM', '--skipLibCheck']);
 mkdirSync(path.join(dir, 'node_modules'));
 symlinkSync(path.dirname(require.resolve('react/package.json')), path.join(dir, 'node_modules/react'));
-const { applicationAgentEntries, persistAgentConfiguration, getConfiguredAgents, removeConfiguredAgent, replaceConfiguredAgentConnection, restoreConfiguredAgentConnection, CONFIGURED_AGENTS_KEY } = require(path.join(dir, 'src/integration/configuredAgents.js'));
+const { applicationAgentEntries, configuredAgentOptions, persistAgentConfiguration, getConfiguredAgents, removeConfiguredAgent, replaceConfiguredAgentConnection, restoreConfiguredAgentConnection, CONFIGURED_AGENTS_KEY } = require(path.join(dir, 'src/integration/configuredAgents.js'));
 const { refreshWorkBuddyReceipt } = require(path.join(dir, 'src/integration/agentConnectionReplacement.js'));
 const { getTestedConnections, requireModelReply, saveTestedConnection } = require(path.join(dir, 'src/integration/gateway.js'));
 process.on('exit', () => rmSync(dir, {recursive:true, force:true}));
@@ -299,6 +299,16 @@ test('application DSH model replacement and restore never inspect or rebind proj
  const receipt={...ready,connectionId:'replacement',dshModelSource:{profile:'verified-model',revision:'r1'}};
  const changed=await replaceConfiguredAgentConnection(api,original,receipt);assert.equal(changed.scope,'application');assert.equal(changed.previousApplicationConnection.connectionId,ready.connectionId);
  const restored=await restoreConfiguredAgentConnection(api,changed);assert.equal(restored.scope,'application');assert.equal(restored.connectionId,ready.connectionId);
+});
+
+test('configured options preserve identity order, first explicit profile and remaining custom agents',()=>{
+ const first={tool:'codex',agentId:'lead'}, second={tool:'claude'};
+ const app={...first,scope:'application'};
+ const records=[first,second,app,{...app,displayName:'another'}];
+ assert.deepEqual(applicationAgentEntries(records),[app,second]);
+ const lead={id:'lead',custom:true}, other={id:'other',custom:true}, claude={id:'claude'};
+ assert.deepEqual(configuredAgentOptions([claude,other,lead,{id:'lead',name:'duplicate'},{id:'hidden'}],records),
+   [lead,claude,other]);
 });
 
 test('one application entry per identity retains migration history until removal; removal cannot resurrect a legacy profile',async()=>{

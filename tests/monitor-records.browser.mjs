@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 
-const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
-const browser = await chromium.launch({channel:'chrome', headless:true});
 const errors = [];
 const button = (scope, name) => scope.getByRole('button', {name, exact:typeof name === 'string'});
 
+await withBrowser(async newPage => {
 async function monitor(multiple) {
-  const page = await browser.newPage({viewport:{width:1320,height:840}, locale:'zh-CN'});
+  const page = await newPage({viewport:{width:1320,height:840}, locale:'zh-CN'});
   page.setDefaultNavigationTimeout(60000);
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(origin);
@@ -39,7 +39,6 @@ async function monitor(multiple) {
   return {page, queue};
 }
 
-try {
   const {page, queue} = await monitor(false);
   const progress = button(queue, /查看进度依据/);
   assert.equal(await progress.count(), 2);
@@ -85,6 +84,4 @@ try {
   await queued.waitFor();
   assert.deepEqual(errors, []);
   console.log('PASS queue filters, postpone and restore a reminder without changing tasks');
-} finally {
-  await browser.close();
-}
+});

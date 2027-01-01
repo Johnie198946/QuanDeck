@@ -1,5 +1,5 @@
 import {createContext,useContext,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
-import type {Proposal,Target,ToolCall} from '../../data/chat/catalog';
+import type {Proposal,Target,Tool,ToolCall} from '../../data/chat/catalog';
 import {describeChange,settingsFor,settingsReply} from '../../data/chat/settings';
 import {isSection} from '../../data/chat/catalog';
 import type {WorkspaceTarget} from '../../data/workspaceQuestion';
@@ -9,7 +9,11 @@ import {workspaceConversation,type PrepareWorkspace,type RequestedAction} from '
 import {commitSettings,proposalGroup,readSettings} from '../../state/chatSettings';
 import {useWorkdeck} from '../../state/WorkdeckContext';
 import {ConfirmDialog} from '../ui/ConfirmDialog';
-import {ChatAction,destinations,type ActionRequest} from './ChatAction';
+import type {ActionRequest} from './ChatAction';
+import {deferredDialog} from '../layout/PageRenderBoundary';
+
+const ChatAction = deferredDialog('操作窗口', () => import('./ChatAction').then(m => m.ChatAction));
+const destinations:Tool[]=['home','notes','experiences','projects','inbox','ideas','monitor','search','schedule','tasks','board','gantt','outcomes','reports','recap'];
 
 type Props={projects:Snapshot[];children:ReactNode;openSource:(target:WorkspaceTarget)=>void;navigate:(call:ToolCall)=>void};
 const Workspace=createContext<PrepareWorkspace>(()=>undefined);

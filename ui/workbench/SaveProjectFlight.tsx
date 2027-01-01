@@ -1,3 +1,4 @@
+import { readProjectById } from '../../src/data/projectUpdates';
 import {createContext,useContext,useState,type ReactNode} from 'react';
 import {useKnowledgeLibrary} from '../../src/components/knowledge/useKnowledgeLibrary';
 import {Icon} from '../../src/components/ui/Icon';
@@ -32,7 +33,7 @@ function CollectButton({input,saved}:{input:Props;saved?:string}) {
     setBusy(true);
     setError('');
     try{
-      const snapshot=(await api.listProjects()).find(row=>row.project.id===input.receipt.projectId);
+      const snapshot=await readProjectById(api, input.receipt.projectId);
       if(!snapshot)throw Error('原项目已移除，请重新打开。');
       await saveReceiptChoice(snapshot,input);
     }catch(reason){setError(reason instanceof Error?reason.message:'收藏失败，请重试。');}

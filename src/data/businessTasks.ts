@@ -1,11 +1,12 @@
 import { splitReviewRows } from './splitReview';
 import { taskCloseouts } from './taskCloseout';
-import { isBusinessTask } from './projectWorkflow';
+import { businessTaskFilter } from './projectWorkflow';
 import type { Snapshot } from './types';
 
 /** Read-only projections: planning runs remain in the ledger and discussion history. */
 export function businessTasks(snapshot: Snapshot) {
-  return Object.values(snapshot.tasks).filter(task => isBusinessTask(snapshot, task.id));
+  const include = businessTaskFilter(snapshot);
+  return Object.values(snapshot.tasks).filter(task => include(task.id));
 }
 
 // A group created solely by unconfirmed, legacy work is not shared context.
@@ -16,12 +17,13 @@ export function visibleSubprojects(snapshot: Snapshot, tasks = businessTasks(sna
 }
 
 export function businessJournal(snapshot: Snapshot, filter: 'all' | 'active' | 'done' = 'all', closeouts=taskCloseouts(snapshot)) {
+  const include = businessTaskFilter(snapshot);
   const businessBlocks = snapshot.journal.blocks.filter(block => {
-    if (block.kind === 'task') return !!snapshot.tasks[block.taskId] && isBusinessTask(snapshot, block.taskId);
+    if (block.kind === 'task') return !!snapshot.tasks[block.taskId] && include(block.taskId);
     if (block.kind === 'session') {
       const session = snapshot.sessions[block.sessionId];
       const taskId = session?.runtime?.taskId ?? session?.taskId;
-      return !taskId || isBusinessTask(snapshot, taskId);
+      return !taskId || include(taskId);
     }
     return true;
   });

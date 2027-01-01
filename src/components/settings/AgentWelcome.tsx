@@ -4,10 +4,8 @@ import departure from '../../assets/agent-welcome/departure.webp';
 import notebook from '../../assets/agent-welcome/notebook.webp';
 import observatory from '../../assets/agent-welcome/observatory.webp';
 import { AGENT_GUIDES } from '../../integration/agentGuides';
-import { CONFIGURED_AGENTS_KEY, isEmptyAgentSetting, useConfiguredAgents, type ConfiguredAgent } from '../../integration/configuredAgents';
+import { useConfiguredAgents, type ConfiguredAgent } from '../../integration/configuredAgents';
 import { TOOL_LABELS, testsModelReply, type ToolId } from '../../integration/contracts';
-import { localValues } from '../../integration/protectedStorage';
-import { readPreferences, saveReviewedPreferences } from '../../state/preferences';
 import { useWorkdeck } from '../../state/WorkdeckContext';
 import { desktopHost } from '../../integration/desktop';
 import { QuanDeckMark } from '../brand/QuanDeckLogo';
@@ -16,7 +14,6 @@ import { useReducedEffects } from '../ui/useReducedEffects';
 import { AgentConnectionSetup, type QuickConnection } from '../deck/AgentConnectionSetup';
 import { AgentLogo } from '../ui/AgentLogo';
 import { Icon } from '../ui/Icon';
-import { useLaunchComplete } from '../ui/LaunchBoundary';
 import { DialogCloseButton, ModalDialog } from '../ui/ModalDialog';
 import { useSurfaceChange } from '../ui/surfaceMotion';
 import './agent-welcome.css';
@@ -32,52 +29,7 @@ const examples = [
   { name: '拆解任务', text: '下周五要做一次产品演示，帮我倒推准备计划，列出每天要做的事。' },
 ];
 type Stage = typeof story[number]['stage'] | 'verify' | 'help' | 'saved';
-type HomeDraft = RefObject<((text: string) => boolean) | null>;
-
-// Decide once, after the actual launch artwork has left the screen. A window
-// opened behind another one must not take focus or interrupt an ongoing action.
-export function AgentWelcomeOnLaunch({homeDraft, atHome}: {homeDraft: HomeDraft; atHome: boolean}) {
-  const ready = useLaunchComplete();
-  const [state, setState] = useState<'waiting' | 'open' | 'done'>('waiting');
-  const { toast } = useWorkdeck();
-  useLayoutEffect(() => {
-    // Tray actions and native deep links can change the active destination
-    // even while a modal is open. Give it up without recording a user skip.
-    if (!atHome) {
-      setState('done');
-      return;
-    }
-    if (!ready || state !== 'waiting') return;
-    function considerOpening() {
-      if (document.hidden || !document.hasFocus()) return;
-      const available = document.querySelector('.qd-product-home')?.getClientRects().length &&
-        !document.querySelector('dialog[open], [aria-modal="true"]') &&
-        !document.activeElement?.matches('input, textarea, [contenteditable=true]');
-      try {
-        setState(available && !readPreferences().agentWelcomeDismissed &&
-          isEmptyAgentSetting(localValues.getItem(CONFIGURED_AGENTS_KEY)) ? 'open' : 'done');
-      } catch { setState('done'); }
-    }
-    considerOpening();
-    document.addEventListener('visibilitychange', considerOpening);
-    window.addEventListener('focus', considerOpening);
-    return () => {
-      document.removeEventListener('visibilitychange', considerOpening);
-      window.removeEventListener('focus', considerOpening);
-    };
-  }, [ready, state, atHome]);
-
-  if (!atHome || state !== 'open') return null;
-  return <AgentWelcome homeDraft={homeDraft} onClose={dismissed => {
-    setState('done');
-    if (!dismissed) return;
-    const { agentWelcomeDismissed } = readPreferences();
-    if (!agentWelcomeDismissed) {
-      void saveReviewedPreferences({ agentWelcomeDismissed: true }, { agentWelcomeDismissed })
-        .catch(() => toast('未能保存引导偏好，下次打开时可能会再次提示。', 'error'));
-    }
-  }}/>;
-}
+export type HomeDraft = RefObject<((text: string) => boolean) | null>;
 
 function ConnectionFlight({ model }: { model: QuickConnection }) {
   const { guide, pending, workBuddyStage, verified, diagnosis, error } = model;

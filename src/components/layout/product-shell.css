@@ -188,8 +188,8 @@
 #qd-page-content { min-width: 0; }
 #qd-page-content:focus-visible { outline-offset: -2px; }
 
-/* Navigation shared by the notebook and project workspace. */
-.qd-product-shell:is(.qd-notes-shell, .qd-projects-shell) {
+/* The notebook has its own workbench palette. */
+.qd-product-shell.qd-projects-shell {
   --qd-brand: var(--qd-blue-deep);
   --qd-brand-soft: #edf3ff;
   --qd-focus: var(--qd-blue);

@@ -1,3 +1,5 @@
+import {blockPattern,decodeNoteBlock} from './noteBlocks';
+import {fencedBlock} from './sentenceCards';
 import {airportNames} from './flightAirports';
 import {readAgentFlightCard,type ReceiptFlightResults} from './receiptFlightResults';
 import type {FlightQuery} from '../integration/desktop';
@@ -32,4 +34,29 @@ export function storedSearchResults(fields:Fields):ReceiptFlightResults|undefine
       from:airports.from,to:airports.to,date:card.date,returnDate:card.returnDate,adults:card.adults,cabin:card.cabin,
     }))return result;
   } catch { /* An older or incomplete snapshot can still be searched again. */ }
+}
+
+export function savedReceiptFlightQueries(body:string) {
+  const saved=new Map<string,NonNullable<ReturnType<typeof storedSearchResults>>>();
+  for(const match of body.matchAll(blockPattern)) {
+    const block=decodeNoteBlock(match[1] ?? match[2]);
+    if(block?.kind!=='flight' || !/^receipt-flight:[a-f0-9]{64}$/.test(block.id) || !block.fields.flightReference)continue;
+    const query=storedSearchResults(block.fields);
+    if(query)saved.set(block.id,query);
+  }
+  return saved;
+}
+
+export function flightBlockMarkdown(id:string,fields:Fields){
+  return fencedBlock(JSON.stringify({id,kind:'flight',fields,steps:[]}));
+}
+export function saveReceiptFlightInBody(body:string,key:string,fields:Fields) {
+  const id='receipt-flight:'+key;
+  const markdown=flightBlockMarkdown(id,fields);
+  for(const match of body.matchAll(blockPattern)){
+    const block=decodeNoteBlock(match[1] ?? match[2]);
+    if(block?.kind==='flight' && block.id===id)
+      return body.slice(0,match.index)+markdown+body.slice(match.index!+match[0].length);
+  }
+  return body+(body && !body.endsWith('\n\n') ? body.endsWith('\n')?'\n':'\n\n' : '')+markdown;
 }

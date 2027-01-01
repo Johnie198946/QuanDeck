@@ -57,7 +57,7 @@
     background: rgb(94 100 111 / 6%);
   }
 
-  html[data-workbench="desktop"] .qd-product-shell :is(.qhb-tile:not(:hover), .qr-outcome-index,
+  html[data-workbench="desktop"] .qd-product-shell :is(.qr-outcome-index,
     .qr-outcome-reader, .qpc-composer, .qtm-workflow) {
     background-color: var(--glass-sheet);
     border: 1px solid var(--glass-edge);

@@ -2,11 +2,10 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import { withIsolatedPage } from './fixtures/isolated-chromium.mjs';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/discussion-ui';
 await mkdir(output,{recursive:true});
-const browser = await chromium.launch({headless:true,...(process.env.QUANDECK_BROWSER_EXECUTABLE ? {executablePath:process.env.QUANDECK_BROWSER_EXECUTABLE}: {})});
-const page = await browser.newPage({viewport:{width:1440,height:1050}});
+await withIsolatedPage({viewport:{width:1440,height:1050}}, async page => {
 const errors=[];page.on('pageerror',error=>errors.push(error.message));
 const conclusion={summary:'**先确定出行条件，再整理路线。** 这次以曼谷和芭提雅的小众体验为主。',confirmed:['目的地：曼谷、芭提雅','行程节奏：轻松，优先小众体验'],open:['哪天出发，计划玩几天？','预算按两人合计还是每人计算？'],cards:[{title:'下一步',body:'补充日期和预算后，比较两地交通与住宿区域。'}],charts:[{title:'示例数据 · 偏好比较',type:'bar',labels:['文化','海岛','美食'],series:[{label:'示例权重',values:[3,2,4]}]}],attachments:[{name:'行程草稿.docx',path:'行程草稿.docx'},{name:'行程预算.xlsx',path:'行程预算.xlsx'}]};
 const initial={runId:'ui-fixture',sessionId:'019a7d11-6213-7110-9279-000000000003',title:'泰国游玩攻略',purpose:'discussion',workflow:{planId:'plan1',conclusionId:'conclusion1',approved:false,taskCount:0,draftVersion:1,taskId:'task1',projectId:'project1'},tool:'codex',connectionId:'local-codex',projectPath:'/project/旅行',prompt:'内部任务协议，不应在默认界面展开 Authorization: Bearer test-secret-should-be-masked',tokens:22500,status:'waiting_reply',controls:{canReply:true,canResume:true},events:[{id:'initial',at:'2026-11-16T12:09:00Z',message:{id:'user0',role:'user',text:'内部任务协议，不应在默认界面展开 Authorization: Bearer test-secret-should-be-masked'}},{id:'network',at:'2026-11-16T12:09:01Z',notice:'模型连接已恢复'},{id:'reply',at:'2026-11-16T12:10:00Z',message:{id:'reply1',text:'<quandeck-conclusion>'+JSON.stringify(conclusion)+'</quandeck-conclusion>'}},{id:'duplicate',at:'2026-11-16T12:10:01Z',reply:{id:'reply1',text:'<quandeck-conclusion>'+JSON.stringify(conclusion)+'</quandeck-conclusion>'}}]};
@@ -17,7 +16,6 @@ await page.addInitScript(({initial})=>{
 },{initial});
 let sourceBody;
 await page.route('http://127.0.0.1:4175/v1/source/open',async route=>{sourceBody=route.request().postDataJSON();await route.fulfill({json:{status:'opened',destination:'desktop',message:'已请求 Codex 客户端打开对应会话'}})});
-try{
  await page.goto((process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4186')+'/?run=ui-fixture');
  await page.getByRole('heading',{name:'补充信息',exact:true}).waitFor();
  assert.equal(await page.locator('.qd-runtime-message.is-agent').count(),1,'reply events must not duplicate messages');
@@ -143,4 +141,4 @@ try{
  });
  await blocker.waitFor({state:'hidden'});
  assert.deepEqual(errors,[]);console.log(JSON.stringify({ok:true,responsive:[1440,1024,768,320],structuredReply:true,noDuplicateMessages:true,explicitConfirmation:true,editedValues:true,draftRecovery:true,failedSendPreservesInput:true,sourceJump:true,documentPreview:true,sheetPreview:true,attachmentSelection:true,pausedBlocker:true,supersededBlockerHidden:true,consoleErrors:errors},null,2));
-}finally{await browser.close()}
+});

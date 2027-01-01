@@ -22,9 +22,13 @@ const newest = (a: Session, b: Session) => (b.lastActivity ?? '').localeCompare(
  * remain historical evidence rather than masquerading as the child's current state.
  */
 export function taskExecutionPresentation(snapshot: Snapshot, taskId: string) {
+  return presentExecution(snapshot, taskId, deriveProjectActivity(snapshot).entries);
+}
+
+function presentExecution(snapshot: Snapshot, taskId: string, entries: ProjectActivityEntry[]) {
   const task = snapshot.tasks[taskId];
   const roots = task ? taskSessions(snapshot, task).filter(session => !session.linkedAsHistory && !supersededStoppedSession(snapshot, session) && !settledDiscussion(snapshot, session)) : [];
-  const activity = deriveProjectActivity(snapshot).entries.filter(entry => entry.taskId === taskId);
+  const activity = entries.filter(entry => entry.taskId === taskId);
   const orchestration = snapshot.orchestrations?.[taskId];
   const deliveredChildren = orchestration ? Object.values(orchestration.items).flatMap(item => {
     const sessionId = latestAttempt(orchestration, item)?.sessionId;
@@ -50,6 +54,23 @@ export function taskExecutionPresentation(snapshot: Snapshot, taskId: string) {
   const decisions = activity.filter(entry => entry.decisionPlanId).length;
   if (decisions) attention.push({state:'waiting_reply',count:decisions,label:`${decisions} 项待确认`});
   const deliveries = [...deliveredChildren, ...roots.flatMap(session => idleSessionDelivery(snapshot, session) ?? [])];
-  return { hasChildActivity, rows, primarySession, primaryTitle, attention, deliveries };
+  return { activity, hasChildActivity, rows, primarySession, primaryTitle, attention, deliveries };
+}
 
+export type TaskExecution = ReturnType<typeof taskExecutionPresentation>;
+
+/** Reuse the ordered groups for one snapshot only. A new revision gets a new reader. */
+export function projectExecutions(snapshot: Snapshot) {
+  const {entries, groups} = deriveProjectActivity(snapshot);
+  const byTask = new Map(groups.map(group => [group.id, group.entries]));
+  const activity = (taskId: string) => byTask.get(taskId) ?? [];
+  const presentations = new Map<string, TaskExecution>();
+  function task(taskId: string) {
+    const cached = presentations.get(taskId);
+    if (cached) return cached;
+    const value = presentExecution(snapshot, taskId, activity(taskId));
+    presentations.set(taskId, value);
+    return value;
+  }
+  return {entries, activity, task};
 }

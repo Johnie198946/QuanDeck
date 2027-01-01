@@ -117,6 +117,8 @@ await withIsolatedPage({viewport:{width:1440,height:890},locale:'zh-CN',reducedM
         label.fontWeight==='400'&&getComputedStyle(el,'::picker-icon').position==='absolute';
     });
     assert.ok(fits);
+    assert.equal(await author.evaluate(el=>getComputedStyle(el).padding),'0px','reply avatar keeps its compact hit area');
+    assert.equal(await page.locator('.qd-knowledge-page').evaluate(el=>getComputedStyle(el).padding),'0px','work notes fill the writing area');
     await composer.click();
     await page.waitForFunction(()=>window.pickerFrames.length>=20&&document.querySelector('select.qd-chat-agent:open'));
     await chooseVisible('@auto');

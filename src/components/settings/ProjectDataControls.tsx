@@ -3,7 +3,7 @@ import { useWorkdeck } from '../../state/WorkdeckContext';
 import { desktopHost } from '../../integration/desktop';
 import { saveProjectDocument } from '../../integration/projectDocuments';
 import type { RevisionPreview } from '../../data/projectionImport';
-import { ProjectMemoryButton } from '../projects/ProjectMemoryDialog';
+import { ProjectMemoryButton } from '../projects/ProjectMemoryButton';
 import { DeleteProjectButton } from '../projects/ProjectLifecycle';
 import { ProjectGovernanceControls } from './ProjectGovernanceControls';
 

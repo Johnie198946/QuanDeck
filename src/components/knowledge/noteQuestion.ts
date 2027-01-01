@@ -3,7 +3,7 @@ import {hasSecret} from '../../data/chat/privacy';
 import { ideaInputContext } from '../../data/noteIdeaFlow';
 import questionLimits from '../../../desktop/app/question-limits.json';
 import { setAgendaQuestion } from '../../data/agendaQuestions';
-import { findIdeaPassage, readableBlocks } from '../../../ui/workbench/NoteBlocks';
+import { findIdeaPassage, readableBlocks } from '../../data/noteBlocks';
 import { capturePreviewAnchor } from '../../data/answerAnchor';
 import { methodBoards } from '../../data/methodBoards';
 import { locateSelection, type NoteExpansion, type NoteSelection, type QuestionMaterials } from '../../data/knowledgeNotes';

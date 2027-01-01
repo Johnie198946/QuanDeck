@@ -1,5 +1,5 @@
 import type { KnowledgeNote } from './knowledgeNotes';
-import { dateInZone } from './timeline';
+import { dayBounds } from './timeline';
 import type { Snapshot } from './types';
 
 export interface AgendaQuestion {
@@ -62,6 +62,7 @@ export function projectAgendaQuestions(notes: KnowledgeNote[], projects: Snapsho
 }
 
 export function questionOnDay(row: AgendaQuestion, date: string, zone: string) {
-  if (dateInZone(row.askedAt, zone) === date) return row.askedAt;
-  if (row.answeredAt !== undefined && dateInZone(row.answeredAt, zone) === date) return row.answeredAt;
+  const [start, end] = dayBounds(date, zone);
+  if (row.askedAt >= start && row.askedAt < end) return row.askedAt;
+  if (row.answeredAt !== undefined && row.answeredAt >= start && row.answeredAt < end) return row.answeredAt;
 }

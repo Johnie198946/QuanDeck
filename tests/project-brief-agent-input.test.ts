@@ -63,7 +63,7 @@ assert.deepEqual(projectDiscussion.sourceNoteIds,[busyNote.id]);
 assert.doesNotMatch(JSON.stringify(projectDiscussion),/未归入项目的私事|不相关/);
 assert.equal(savedProjectDiscussion(snapshot,[{...busyNote,archivedAt:at}], '日程').ledger.notebook.quotes.length,0);
 
-import { agentProjectRecords, buildProjectRelayMemory, projectDiscussionRecords, renderProjectRelayMemory } from '../src/data/projectRelayMemory';
+import { agentProjectRecords, buildProjectRelayMemory, indexDiscussionNotes, projectDiscussionRecords, renderProjectRelayMemory } from '../src/data/projectRelayMemory';
 import { ensureCollaboration } from '../src/data/collaboration';
 const selection = {before:'PRIVATE_UNSELECTED',quote:'选中的说明',after:'PRIVATE_NEIGHBOUR',offset:0};
 const expansion = {id:'answer',at,selection,question:'请作判断',answer:'Agent 对设计的建议',sourceIds:[],discussionProjectId:projectId};
@@ -74,6 +74,10 @@ const researchNote: KnowledgeNote = {...note, expansions:[
   {...expansion,id:'second',discussionProjectId:'other',answer:'PRIVATE_ANSWER'},
 ]};
 const stored = projectDiscussionRecords(projectId,[researchNote]);
+const batch = indexDiscussionNotes([researchNote,{...researchNote,id:'archived',archivedAt:at}]);
+assert.deepEqual(projectDiscussionRecords(projectId,batch),stored,'shared notes keep the individual quote and reply boundaries');
+assert.deepEqual(projectDiscussionRecords('other',batch),projectDiscussionRecords('other',[researchNote]));
+assert.deepEqual(projectDiscussionRecords('empty',batch),projectDiscussionRecords('empty',[]));
 assert.deepEqual(stored.discussions.map(d => d.readFiles),[[readFile]]);
 assert.doesNotMatch(JSON.stringify(stored),/PRIVATE_/);
 snapshot.project.notebookMemory=stored;
@@ -149,6 +153,12 @@ const withRefs: KnowledgeNote={...researchNote,expansions:[{...researchNote.expa
   memoryRefs:[{kind:'passage',noteId:referenceNote.id,revision:2,start:14,end:18}],
   attachmentRefs:[{noteId:referenceNote.id,revision:3,fileId:'keep-id'}]}]};
 const referenced=savedProjectDiscussion(snapshot,[withRefs,referenceNote]);
+const indexed = projectDiscussionRecords(projectId,indexDiscussionNotes([withRefs,referenceNote]),snapshot);
+assert.deepEqual(indexed,projectDiscussionRecords(projectId,[withRefs,referenceNote],snapshot));
+assert.doesNotMatch(JSON.stringify(indexed),/PRIVATE_/);
+assert.equal(indexed.discussions[0].attachmentRefs?.[0].name,'chosen.pdf');
+const withdrawn = indexDiscussionNotes([withRefs,{...referenceNote,archivedAt:at}]);
+assert.deepEqual(projectDiscussionRecords(projectId,withdrawn,snapshot),projectDiscussionRecords(projectId,[withRefs],snapshot));
 const passage=referenced.ledger.notebook.discussions[0].references?.[0];
 assert.equal(passage?.kind === 'passage' && passage.text,'明确所选');
 assert.equal(referenced.ledger.notebook.discussions[0].attachmentRefs?.[0].name,'chosen.pdf');

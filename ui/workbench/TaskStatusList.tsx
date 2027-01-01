@@ -5,11 +5,10 @@ import { Icon } from '../../src/components/ui/Icon';
 
 interface Props {
   cards: BoardCard[];
-  scoped?:boolean;
   openCard: (card: BoardCard) => void;
 }
 
-export function TaskStatusList({ cards, openCard, scoped }: Props) {
+export function TaskStatusList({ cards, openCard }: Props) {
   const [closed, setClosed] = useState<BoardCard['state'][]>([]);
   return <div className="qr-work-list" aria-label="全部工作">
     {boardLanes.map(([state,label]) => {
@@ -22,7 +21,7 @@ export function TaskStatusList({ cards, openCard, scoped }: Props) {
           <span className={'qhb-dot '+state}/><strong>{label}</strong><small>{rows.length}</small>
           <Icon name={expanded ? 'chevron-down' : 'chevron-right'} size={13}/>
         </button>
-        {expanded && rows.map(card => <HomeTaskRecord scoped={scoped} grouping={label} key={card.key} card={card} open={openCard}/>)}
+        {expanded && rows.map(card => <HomeTaskRecord grouping={label} key={card.key} card={card} open={openCard}/>)}
       </section>;
     })}
   </div>;

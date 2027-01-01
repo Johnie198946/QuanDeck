@@ -1,3 +1,4 @@
+import { readProjectById } from '../../data/projectUpdates';
 import type {PreparedEditor} from './PreparedDispatch';
 import {chooseSubproject,DispatchComposer,DispatchHeading,DispatchPath,DispatchSelect} from '../projects/DispatchComposer';
 import {ExecutionPicker} from '../projects/TaskComposer';
@@ -356,7 +357,7 @@ export function NoteTaskDialog({ notes,source, onDispatched, onOpenTask, onClose
           if(!source.preparation||!committed||committed.id!==noteId)throw Error('请重新核对任务草稿。');
           verifyPreparedSource(note,committed.revision,source.text,source.preparation.scope,source.preparation.goal);
           if(projectId){
-            const current=(await api.listProjects()).find(s=>s.project.id===projectId&&!s.project.deletedAt);
+            const current=await readProjectById(api, projectId);
             if(!target||!current||current.project.name!==target.project.name||
               (!newScope && selectedGroup && !visibleSubprojects(current).some(g=>g.id===selectedGroup.id&&g.name===selectedGroup.name)))
               throw Error('所属项目已变化，请重新选择项目。');
@@ -418,7 +419,7 @@ export function NoteTaskDialog({ notes,source, onDispatched, onOpenTask, onClose
       const analyzeOnArrival = !!agentId && !!host?.retryNoteTaskAnalysis && !continuing && !independent && !planning && scheduleLater;
       let organization:NoteOrganization|undefined;
       if (planning || manual || scopeName.trim()) {
-        const original=target ?? (await api.listProjects()).find(snapshot=>snapshot.project.id===id);
+        const original=target ?? await readProjectById(api, id);
         if (!original) throw Error('请重新打开项目。');
         const expectedRevision=original.projectPlanning?.revision??0;
         if (planning) {

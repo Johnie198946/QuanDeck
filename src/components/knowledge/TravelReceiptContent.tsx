@@ -15,7 +15,7 @@ import {InlineReceiptPreview, ReceiptFlightLookup, ReceiptNote, SuppressReceiptR
 import {receiptSearchFields} from '../../../ui/workbench/ReceiptFlightOptions';
 import {ReceiptFlightCards} from '../../../ui/workbench/ReceiptFlightCards';
 import {ReceiptPlacesCard} from '../../../ui/workbench/ReceiptPlacesCard';
-import {ReceiptRouteCard} from '../../../ui/workbench/ReceiptRouteCard';
+import {ReceiptRouteCard} from '../results/RouteFigures';
 
 export const SaveReceiptFlight = createContext<((key:string, fields:Record<string,string>)=>Promise<boolean>) | undefined>(undefined);
 

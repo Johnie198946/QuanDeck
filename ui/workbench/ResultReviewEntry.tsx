@@ -8,13 +8,16 @@ import { isCurrentPublishedOutput, taskResultEntries, type PresentedResult } fro
 import { resultReplyTarget } from '../../src/data/resultReply';
 import type { Snapshot } from '../../src/data/types';
 import { useWorkdeck } from '../../src/state/WorkdeckContext';
-import { MonitorReviewDialog } from './MonitorReviewDialog';
+import { deferredView } from '../../src/components/layout/PageRenderBoundary';
 import { ReviewDialogFrame } from './ReviewDialogFrame';
 import { desktopHost } from '../../src/integration/desktop';
 import { OfflineReportDraft } from './reportDraftMode';
 import { markKey, type ReviewTarget } from './monitorAnnotations';
 import { reportRound, reportState } from '../../src/data/projections/projectTaskDeliveries';
 import './task-review-panel.css';
+
+const MonitorReviewDialog = deferredView('成果审阅', () => import('./MonitorReviewDialog').then(m => m.MonitorReviewDialog),
+  'panel', props => props.inline ? undefined : props.close);
 
 type OpenRelated=(projectId:string,taskId:string)=>void;
 interface Props {

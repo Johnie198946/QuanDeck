@@ -1,6 +1,5 @@
 import {OutlineCenter} from './components/projects/OutlineReview';
 import {ConversationAccess} from './components/chat/ConversationAccess';
-import {TemporaryConversation} from '../ui/workbench/studio/TemporaryConversation';
 import {projectEntry,type TemporaryEntry} from './data/temporaryConversation';
 import {useExperienceLearning} from './state/useExperienceLearning';
 import { readNoteAnswerHref } from './data/noteAnswerHref';
@@ -11,12 +10,9 @@ import { useActivityUsage } from './integration/activityUsage';
 import { flushSync as flushPreviewNavigation } from 'react-dom';
 import { ReviewRail } from '../ui/workbench/DrawerReview';
 import { ExternalNoteCollect } from './components/knowledge/ExternalNoteCollect';
-import {ProjectWorkingEditor, type NoteDestination} from './components/knowledge/NotesPage';
-import {ProjectInboxIndex} from '../ui/workbench/ProjectInboxReview';
+import type {NoteDestination} from './components/knowledge/NotesPage';
 import {useProjectTransition} from '../ui/workbench/useProjectTransition';
-import {ProjectSpace} from '../ui/workbench/ProjectSpace';
-import { LinkedTaskDialog, type LinkedTask } from './components/projects/LinkedTaskDialog';
-import {ProjectAnalysisWorkspace} from '../ui/workbench/ProjectAnalysisWorkspace';
+import type { LinkedTask } from './components/projects/LinkedTaskDialog';
 
 import { Activity, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { WorkdeckDataSource } from './data/repository';
@@ -24,18 +20,13 @@ import { createDesktopDataSource } from './data/desktopRepository';
 import { createHttpDataSource } from './data/httpRepository';
 import { desktopHost } from './integration/desktop';
 import { WorkdeckProvider, useWorkdeck } from './state/WorkdeckContext';
-import { ProjectDialog } from './components/projects/ProjectDialog';
 import { ProductNavigation, type MainPage } from './components/layout/ProductNavigation';
-import { SettingsDialog } from './components/settings/SettingsDialog';
-import { AgentWelcomeOnLaunch } from './components/settings/AgentWelcome';
+import { AgentWelcomeOnLaunch } from './components/settings/AgentWelcomeOnLaunch';
 import { AgentToolPrompts } from './components/settings/AgentToolkit';
-import { ResultsGallery } from './components/results/ResultsGallery';
 import { ScheduleSheet } from './components/schedule/ScheduleSheet';
-import { Journal } from './components/journal/Journal';
 import { Toasts } from './components/ui/Toasts';
 import { useSurfaceChange } from './components/ui/surfaceMotion';
 import { MergeFxLayer } from './components/journal/MergeFx';
-import { Workspace } from './components/workspace/Workspace';
 import { LaunchStatus } from './components/ui/LaunchBoundary';
 import { switchMethodBoard } from './data/methodBoards';
 import { markNoteReceiptsRead, mutateKnowledge } from './data/knowledgeStore';
@@ -43,31 +34,27 @@ import type { WorkspaceTarget } from './data/workspaceQuestion';
 import type { NoteSelection } from './data/knowledgeNotes';
 import { NotesPage, IdeasPage, SearchPage } from './components/knowledge/KnowledgePages';
 import type { OpenNoteReceipt } from './components/knowledge/NoteReceiptMarks';
-import { ProjectCreatePage } from './components/projects/ProjectCreatePage';
-import { ProductMonitor, ProductDispatchDock, useProductAttention } from './components/deck/ProductExecution';
+import { ProductDispatchDock, useProductAttention } from './components/deck/ProductExecution';
 import { useOnline } from './components/layout/useOnline';
-import { PageRenderBoundary } from './components/layout/PageRenderBoundary';
+import { deferredDialog, deferredView, PageRenderBoundary } from './components/layout/PageRenderBoundary';
 import {WorkspaceAssistantProvider} from './components/chat/WorkspaceAssistant';
 import type {ToolCall} from './data/chat/catalog';
 import { ProductHome } from './components/homepage/ProductHome';
-import { deriveProjectActivity, needsAttention } from './data/projectActivity';
-import { taskCloseouts } from './data/taskCloseout';
 import { requiresProjectResponse } from './data/productAttention';
-import { businessJournal } from './data/businessTasks';
 
-function ProjectJournal({back,backLabel,onSchedule}:{back:()=>void;backLabel:string;onSchedule:()=>void}) {
-  const { snap } = useWorkdeck();
-  const closeouts = taskCloseouts(snap);
-  const journal = businessJournal(snap, 'all', closeouts);
-  const closed = journal.total > 0 && journal.completed === journal.total;
-  const reviewOnly = !closed && journal.total > 0 && journal.blocks.every(block => {
-    if (block.kind !== 'task') return true;
-    const model = closeouts.get(block.taskId);
-    return model?.done || model?.root.pending && model.children.every(child => child.pending || child.settled || child.label === '已取消');
-  });
-  const entries = deriveProjectActivity(snap).entries;
-  return <Journal back={back} backLabel={backLabel} onSchedule={onSchedule} projection={{closeouts,journal,closed,reviewOnly}} attention={entries.filter(needsAttention)} running={entries.filter(entry => entry.state === 'running')} />;
-}
+const ProductMonitor = deferredView('帮你盯', () => import('./components/deck/ProductMonitor').then(m => m.ProductMonitor));
+const ProjectCreatePage = deferredView('新建项目', () => import('./components/projects/ProjectCreatePage').then(m => m.ProjectCreatePage));
+const ProjectDialog = deferredDialog('编辑项目', () => import('./components/projects/ProjectDialog').then(m => m.ProjectDialog));
+const TemporaryConversation = deferredDialog('临时问问', () => import('../ui/workbench/studio/TemporaryConversation').then(m => m.TemporaryConversation));
+const ProjectJournal = deferredView('项目任务', () => import('./components/journal/Journal').then(m => m.Journal));
+const LinkedTaskDialog = deferredDialog('任务详情', () => import('./components/projects/LinkedTaskDialog').then(m => m.LinkedTaskDialog));
+const SettingsDialog = deferredDialog('我的设置', () => import('./components/settings/SettingsDialog').then(m => m.SettingsDialog));
+const ResultsGallery = deferredView('项目成果', () => import('./components/results/ResultsGallery').then(m => m.ResultsGallery));
+const Workspace = deferredView('任务详情', () => import('./components/workspace/Workspace').then(m => m.Workspace));
+const ProjectInboxIndex = deferredView('项目管理', () => import('../ui/workbench/ProjectInboxReview').then(m => m.ProjectInboxIndex));
+const ProjectSpace = deferredView('项目', () => import('../ui/workbench/ProjectSpace').then(m => m.ProjectSpace));
+const ProjectAnalysisWorkspace = deferredView('项目对话', () => import('../ui/workbench/ProjectAnalysisWorkspace').then(m => m.ProjectAnalysisWorkspace), 'panel');
+const ProjectWorkingEditor = deferredView('工作笔记', () => import('./components/knowledge/NotesPage').then(m => m.ProjectWorkingEditor), 'panel');
 
 const host = desktopHost();
 const dataSourcePromise: Promise<WorkdeckDataSource> = host

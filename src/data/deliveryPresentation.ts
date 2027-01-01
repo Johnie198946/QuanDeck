@@ -1,7 +1,7 @@
 import type { Snapshot } from "./types";
 import { deriveDeliveryMap } from "./goalDelivery";
 import { receiptForSlot } from "./deliveryContract";
-import { presentResult, taskResultEntries, type PresentedResult } from "./resultPresentation";
+import { createResultReader, presentResult, type PresentedResult } from "./resultPresentation";
 import { workBranch } from "./results";
 import { businessTasks } from "./businessTasks";
 
@@ -46,11 +46,13 @@ export function deliveryPresentation(snapshot: Snapshot, scope: DeliveryScope = 
   const usedOutputs = new Set(slots.map((slot) => slot.artifact?.outputId).filter(Boolean));
   const history: { taskId: string; taskTitle: string; entry: PresentedResult }[] = [];
   // The project browser lists saved task outputs alongside project slots. Only slots affect totals.
+  const visible = businessTasks(snapshot);
   const recordTasks = scope.taskId ? [snapshot.tasks[scope.taskId]].filter(Boolean)
-    : includeAllTaskRecords ? businessTasks(snapshot) : [];
+    : includeAllTaskRecords ? visible : [];
+  const results = createResultReader(snapshot);
   for (const task of recordTasks) {
     const seen = new Set<string>();
-    for (const entry of taskResultEntries(snapshot, task.id, scope.workItemId ?? null)) {
+    for (const entry of results.entries(task.id, scope.workItemId ?? null)) {
       if ((entry.record.outputId && usedOutputs.has(entry.record.outputId)) || seen.has(entry.record.id)) continue;
       seen.add(entry.record.id);
       history.push({ taskId: task.id, taskTitle: task.title, entry });
@@ -61,7 +63,7 @@ export function deliveryPresentation(snapshot: Snapshot, scope: DeliveryScope = 
   const filled = required.filter(
     (slot) => slot.state === "candidate" || slot.state === "accepted",
   ).length;
-  const tasks = businessTasks(snapshot).map((task) => ({
+  const tasks = visible.map((task) => ({
     taskId: task.id,
     title: task.title,
   }));

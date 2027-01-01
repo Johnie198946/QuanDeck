@@ -272,6 +272,11 @@ flowchart TD
 
 ### 执行检查
 
+- 多个项目共用一篇笔记时，分别同步与批量同步应产生相同的业务记录。用 `tests/project-brief-agent-input.test.ts` 核对混合归属的回复、跨笔记引用、原版本和撤回，用 `tests/conversation-memory.test.ts` 核对执行范围。用 `tests/governance.test.ts` 检查有效授权的只读核验、失效后的重复回放和异常时间。
+
+- 独立执行窗口使用合成任务「只核对第二页，暂不发出」。在原会话写草稿、选取接手人、取消或撤回连接，检查草稿仍归原会话，不能替补为其他连接，也不应读取前台项目或发出交接。用 `tests/launch-duration.browser.mjs`、`tests/runtime-ui.browser.mjs` 和 `tests/chat-agent-handoff.browser.mjs` 回归。
+- 指定同名项目中的一个执行任务。资料只来自目标项目和仍有明确授权的来源。用 `tests/runtime-collaboration.test.ts` 和 `tests/management-integration.test.ts` 核对实际发送内容、到期、撤回和转授权限制。用 `tests/runtime-data.test.ts` 检查重开时跳过已入账事件，仍核对新事件的会话归属、停止回执和版本。
+
 用 `tests/chat-agent-handoff.test.ts` 与 `tests/chat-agent-handoff.browser.mjs` 回放工作笔记和项目对话从指定切回自动，核对记录、发出参数、交接限制、历史作者和重开选择。`tests/note-parallel-answers.browser.mjs` 核验选段新问题、追问时改回自动、项目范围、父回答和停止后不写回。`tests/note-task-studio.browser.mjs` 和 `tests/note-team-preparation.browser.mjs` 检查准备窗口、材料边界、自动分工和重复派发保护。
 
 任务执行者的覆盖清单包括首页、项目、新建和另派、笔记与分项、关联日程、批量开始和交接新任务。用 `tests/request-routing.test.ts` 排除相邻笔记和旧回复，用 `tests/note-dispatch-scope.test.ts` 回读自动、指定、本人、并行四类记录及调用。用 `tests/task-agent-picker.browser.mjs` 核对同图标的两种选择、默认变更及调度请求，用 `tests/connected-handoff.browser.mjs` 核对断连、换人与原执行者标志。

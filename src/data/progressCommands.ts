@@ -1,3 +1,4 @@
+import { readProjectById } from './projectUpdates';
 import {scheduleEntries} from './agendaSchedule';
 import {readKnowledge,addNoteTodoProgress} from './knowledgeStore';
 import type {KnowledgeNote} from './knowledgeNotes';
@@ -34,7 +35,7 @@ export async function recordProgress(api:Source,command:ProgressCommand){
   if(!text.trim() || text.trim().length>2000)throw Error('请填写 1 到 2000 字的进展。');
   if(!('slot' in command)){
     const {projectId,taskId}=command;
-    const snapshot=(await api.listProjects()).find(s=>!s.project.deletedAt&&s.project.id===projectId);
+    const snapshot=await readProjectById(api, projectId);
     if(!snapshot?.tasks[taskId]||snapshot.deletedTasks?.[taskId]||!isBusinessTask(snapshot,taskId)||isDiscarded(snapshot.tasks[taskId].manualClosure))
       throw Error('任务已移动或归档，请重新选择。');
     const result=await api.addTaskInput(projectId,taskId,text,id,[],{personal:true,progressOrigin:origin,nextStep,

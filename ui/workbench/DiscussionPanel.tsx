@@ -1,3 +1,4 @@
+import { readProjectById } from '../../src/data/projectUpdates';
 import {matchedLineChange} from '../../src/data/projectReferenceLines';
 import {ProjectSpacePlanning} from './ProjectSpacePlanning';
 import {ReadProjectFile,ReferencePicker,SourcePassage} from './DiscussionSources';
@@ -120,7 +121,7 @@ function DecisionForm({data,turn,close,inspect}:{data:SourceData;turn:ProjectCha
     if(!subject.trim()||writing.current||existing||!api.updateProjectPlanning)return;
     writing.current=true;working(true);fail('');
     try{
-      const fresh=(await api.listProjects()).find(row=>row.project.id===snapshot.project.id&&!row.project.deletedAt);
+      const fresh=await readProjectById(api, snapshot.project.id);
       if(!fresh)throw Error('项目已移除。');
       await verifyDecision({...data,snapshot:fresh},turn,revision.current);
       const receipt=await api.updateProjectPlanning(snapshot.project.id,{kind:'log',operation:'save',id,expectedRevision:revision.current,

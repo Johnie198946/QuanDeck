@@ -1,4 +1,5 @@
 
+import { readProjectById } from '../../../src/data/projectUpdates';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {desktopHost} from '../../../src/integration/desktop';
@@ -39,7 +40,7 @@ function useSave(){
 export function useSource(){
   const {api}=useWorkdeck();
   return async (base:KnowledgeNote,from:PageOrigin|undefined,text:string)=>{
-    const snap=from&&'receiptId' in from?(await api.listProjects()).find(p=>p.project.id===from.projectId):undefined;
+    const snap=from&&'receiptId' in from?await readProjectById(api, from.projectId):undefined;
     return (note:KnowledgeNote)=>{
       if(!from){
         if(note.revision!==base.revision||note.body!==base.body)throw Error('正文已变化，请重新查看大纲。');
@@ -284,7 +285,7 @@ function useSlideReceipts(book?:PageControls){
     const command=draftOutline(note,text,from,mode,goal);
     if(!command)return;
     async function sync(){
-      const project='receiptId' in from?(await api.listProjects()).find(p=>p.project.id===from.projectId):undefined;
+      const project='receiptId' in from?await readProjectById(api, from.projectId):undefined;
       const saved=await book!.commit(note,command!,current=>{
         const groups=project?noteWorkGroups(current,[project],projectNoteReceipts([project],[current]).get(current.id)??[]):[];
         const verified=pendingSlideDraft(current,groups);

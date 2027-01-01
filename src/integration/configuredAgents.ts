@@ -1,12 +1,12 @@
 import { localValues } from './protectedStorage';
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { WorkdeckDataSource, AgentRegistration } from "../data/repository";
 import type { Agent } from "../data/types";
 import type { ConnectionInput, ConnectionTest, ToolId } from "./contracts";
 import type { RuntimeCommands, RuntimeConnectionBinding } from "../data/runtimeContracts";
 import { commitPreference } from "./preferenceStorage";
 import { TOOL_LABELS } from "./contracts";
-import { applicationAgentProfileLabel, canAttemptAgentDispatch, reusableAgentProfiles } from './agentProfiles';
+import { applicationAgentProfiles, canAttemptAgentDispatch } from './agentProfiles';
 import { getTestedConnections, removeTestedConnection } from "./gateway";
 
 export interface ConfiguredAgent extends ConnectionInput {
@@ -124,15 +124,24 @@ export function toolForAgent(agent: Agent): ToolId | undefined {
   if (agent.id === "dsh" || agent.name === "DeepSeek Harness") return "dsh";
 }
 export function applicationAgentEntries(records:ConfiguredAgent[]) {
-  return [...new Set(records.map(entry=>entry.agentId || entry.tool))].map(id=>records.find(entry=>(entry.agentId || entry.tool)===id && entry.scope==='application') ?? records.find(entry=>(entry.agentId || entry.tool)===id)!);
+  const entries = new Map<string, ConfiguredAgent>();
+  for (const record of records) {
+    const id = record.agentId || record.tool;
+    const current = entries.get(id);
+    if (!current || (record.scope === 'application' && current.scope !== 'application')) entries.set(id, record);
+  }
+  return [...entries.values()];
 }
 export function configuredAgentOptions(snapshotAgents: Agent[], configured: ConfiguredAgent[]) {
+  if (!snapshotAgents.length) return [];
   const ids = new Set(configured.map(entry => entry.agentId || entry.tool));
-  const agents = [...ids].flatMap(id => {
-    const agent = snapshotAgents.find(entry => entry.id === id);
-    return agent ? [agent] : [];
-  });
-  return [...agents, ...snapshotAgents.filter(agent => agent.custom && !ids.has(agent.id))];
+  const byId = new Map<string, Agent>();
+  const custom: Agent[] = [];
+  for (const agent of snapshotAgents) {
+    if (!byId.has(agent.id)) byId.set(agent.id, agent);
+    if (agent.custom && !ids.has(agent.id)) custom.push(agent);
+  }
+  return [...ids].flatMap(id => byId.get(id) ?? []).concat(custom);
 }
 export function useConfiguredAgents(snapshotAgents: Agent[]) {
   const [configured, setConfigured] = useState(getConfiguredAgents);
@@ -142,8 +151,15 @@ export function useConfiguredAgents(snapshotAgents: Agent[]) {
     for (const name of [EVENT, "quandeck:gateway-tested", "quandeck:gateway-settings", "storage"]) window.addEventListener(name, update);
     return () => { for (const name of [EVENT, "quandeck:gateway-tested", "quandeck:gateway-settings", "storage"]) window.removeEventListener(name, update); };
   }, []);
-  const identities = [...new Set(configured.map((entry) => entry.agentId || entry.tool))];
-  const agents = configuredAgentOptions(snapshotAgents,configured);
-  const profileLabels=Object.fromEntries(identities.map(id=>[id,applicationAgentProfileLabel(id,configured)]));
-  return { configured:applicationAgentEntries(configured), reusableProfiles:reusableAgentProfiles(configured).profiles, tested, agents, profileLabels };
+  const selection = useMemo(() => {
+    const entries = applicationAgentEntries(configured);
+    const {profiles, labelFor} = applicationAgentProfiles(configured);
+    const profileLabels = Object.fromEntries(entries.map(entry => {
+      const id = entry.agentId || entry.tool;
+      return [id, labelFor(id)];
+    }));
+    return {configured:entries, reusableProfiles:profiles, profileLabels};
+  }, [configured]);
+  const agents = useMemo(() => configuredAgentOptions(snapshotAgents, selection.configured), [snapshotAgents, selection]);
+  return { ...selection, tested, agents };
 }

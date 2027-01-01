@@ -1,15 +1,13 @@
 // Synthetic renderer only. No live provider, file write or user setting.
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
+import { withIsolatedPage } from './fixtures/isolated-chromium.mjs';
 const output=process.env.QUANDECK_UI_OUTPUT||'output/agent-approval';
 await mkdir(output,{recursive:true});
-const page=await browser.newPage({viewport:{width:1024,height:660}});
+await withIsolatedPage({viewport:{width:1024,height:660}}, async page => {
 const errors=[];
 page.on('pageerror',e=>errors.push(e.message));
 page.setDefaultTimeout(15000);
-try {
   await page.addInitScript(()=>{
     window.replies=[];
     window.quandeckDesktop={
@@ -88,4 +86,4 @@ try {
   assert.deepEqual(await page.evaluate(()=>window.replies),[['large',1],['ask',null],['no',null],['once',0]]);
   assert.deepEqual(errors,[]);
   console.log('PASS: long command and rule, narrow viewport, isolated reply queue, keyboard dismissal, literal text');
-} finally {await browser.close()}
+});

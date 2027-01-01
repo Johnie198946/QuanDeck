@@ -1,6 +1,6 @@
 import { declaredOutcomeTemplate, type OutcomeNoteTemplate } from './outcomeNoteTemplate';
 import type { CommandResult, Snapshot } from "./types";
-import { hashText, isCollaborationArtifactFresh } from "./collaboration";
+import { hashText, isCollaborationArtifactFresh, type CollaborationArtifact } from "./collaboration";
 import { validateSpecAttachmentPins, type SpecAttachmentPin, type SpecAttachmentImport } from "./specAttachments";
 import { buildExecutionIndex } from "./executionProvenance";
 
@@ -261,35 +261,47 @@ function conditionsHash(snapshot: Snapshot, taskKey: string) {
     }),
   );
 }
+/** Both result display and publication verify the exact saved artifact. Only
+ * publication needs a pin containing the complete conditions and content. */
+export function integrationEvidence(
+  snapshot: Snapshot,
+  artifact: CollaborationArtifact,
+  executions?: ReturnType<typeof buildExecutionIndex>,
+) {
+  const c = snapshot.collaboration!;
+  const task = c.tasks[artifact.key];
+  const submissions = c.submissions.filter(
+    (s) => s.artifactId === artifact.id && s.key === artifact.key,
+  );
+  const review = c.reviews
+    .filter((r) => r.verdict === "accepted" && submissions.some((s) => s.id === r.submissionId))
+    .at(-1);
+  const submission = submissions.find((s) => s.id === review?.submissionId);
+  const execution = artifact.runId
+    ? ((executions ?? buildExecutionIndex(snapshot)).get(artifact.key) ?? []).find((e) => e.runId === artifact.runId)
+    : undefined;
+  const reasons = [
+    ...(!review || !submission ? ["尚未人工验收"] : []),
+    ...(!task ||
+    task.status !== "done" ||
+    task.archived ||
+    task.legacyCompletion ||
+    task.requiresRevalidation
+      ? ["任务尚未完成有效验收"]
+      : []),
+    ...(task?.acceptedArtifactId && task.acceptedArtifactId !== artifact.id ? ["已被其他成果版本替代"] : []),
+    ...(submission && submission.specRevision !== task?.specRevision ? ["任务要求已变化"] : []),
+    ...(!isCollaborationArtifactFresh(snapshot, artifact.id) ? ["来源已失效或过期"] : []),
+  ];
+  return { task, review, submission, execution, reasons, eligible: task?.acceptedArtifactId === artifact.id && !reasons.length };
+}
+
 export function listIntegrationSources(snapshot: Snapshot): IntegrationSource[] {
   const c = snapshot.collaboration;
   if (!c) return [];
   const executions = buildExecutionIndex(snapshot);
   return c.artifacts.map((artifact) => {
-    const task = c.tasks[artifact.key];
-    const submissions = c.submissions.filter(
-      (s) => s.artifactId === artifact.id && s.key === artifact.key,
-    );
-    const review = c.reviews
-      .filter((r) => r.verdict === "accepted" && submissions.some((s) => s.id === r.submissionId))
-      .at(-1);
-    const submission = submissions.find((s) => s.id === review?.submissionId);
-    const execution = artifact.runId
-      ? (executions.get(artifact.key) ?? []).find((e) => e.runId === artifact.runId)
-      : undefined;
-    const reasons = [
-      ...(!review || !submission ? ["尚未人工验收"] : []),
-      ...(!task ||
-      task.status !== "done" ||
-      task.archived ||
-      task.legacyCompletion ||
-      task.requiresRevalidation
-        ? ["任务尚未完成有效验收"]
-        : []),
-      ...(task?.acceptedArtifactId && task.acceptedArtifactId !== artifact.id ? ["已被其他成果版本替代"] : []),
-      ...(submission && submission.specRevision !== task?.specRevision ? ["任务要求已变化"] : []),
-      ...(!isCollaborationArtifactFresh(snapshot, artifact.id) ? ["来源已失效或过期"] : []),
-    ];
+    const { task, review, submission, execution, reasons, eligible } = integrationEvidence(snapshot, artifact, executions);
     return {
       artifactId: artifact.id,
       artifactHash: artifact.hash,
@@ -311,7 +323,7 @@ export function listIntegrationSources(snapshot: Snapshot): IntegrationSource[] 
             runtimeRunId: execution.runtimeRunId,
           }
         : {}),
-      eligible: task?.acceptedArtifactId === artifact.id && reasons.length === 0,
+      eligible,
       reasons,
     };
   });

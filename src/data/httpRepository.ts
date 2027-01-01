@@ -64,10 +64,11 @@ export function createHttpDataSource(baseUrl: string): WorkdeckDataSource & { na
   return {
     mode: "live",
     load,
-    listProjects: async () => {
+    listProjects: async (projectId?: string) => {
       const payload = await request("projects");
       if (!Array.isArray(payload?.projects) || payload.projects.some((snapshot: Snapshot) => !snapshot?.project?.id || !snapshot.tasks || !snapshot.sessions)) throw new Error("项目列表数据不完整");
-      return payload.projects;
+      return projectId === undefined ? payload.projects : payload.projects.filter(({project}: Snapshot) =>
+        project.id === projectId && !project.deletedAt);
     },
     subscribe(listener: (snapshot: Snapshot) => void) {
       listeners.add(listener);

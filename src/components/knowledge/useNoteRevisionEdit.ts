@@ -1,3 +1,4 @@
+import { readProjectById } from '../../data/projectUpdates';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import {insertBlockText} from '../../data/documentText';
 import { planNoteRevision, planNoteRangeEdit } from '../../data/noteRevision';
@@ -64,7 +65,7 @@ export function useNoteRevisionEdit(session:DraftSession, shell:RefObject<HTMLEl
     try{
       const note=await flushDraft(session,true);
       if(!note||session.discarded||note.body!==expectedBody)throw Error('笔记已变化，请核对后重新选段。');
-      const project=(await api.listProjects()).find(p=>p.project.id===projectId);
+      const project=await readProjectById(api, projectId);
       const anchors=await verifyResultExcerpts(note,project,cuts,readWorkDocument);
       const {body,keys,added,changes}=planResultAppend(note,projectId,cuts,anchors);
       if(preview!==undefined&&body!==preview)throw Error('合并预览已变化，请重新选择。');

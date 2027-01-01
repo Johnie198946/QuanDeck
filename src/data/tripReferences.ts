@@ -1,3 +1,4 @@
+import { readProjectById } from './projectUpdates';
 import {mutateKnowledge,readKnowledge} from './knowledgeStore';
 import {linkedTripNote} from './projections/projectSpaceCollection';
 import type {WorkdeckDataSource} from './repository';
@@ -6,7 +7,7 @@ import type {TripOriginal,TripProjectRef} from './tripMaterials';
 
 type ProjectReader=Pick<WorkdeckDataSource,'listProjects'>;
 async function project(api:ProjectReader,id:string){
-  const snapshot=(await api.listProjects()).find(s=>s.project.id===id&&!s.project.deletedAt);
+  const snapshot=await readProjectById(api, id);
   if(!snapshot)throw Error(unavailableMaterial);
   return snapshot;
 }

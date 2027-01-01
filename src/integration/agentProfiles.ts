@@ -6,23 +6,32 @@ export function reusableAgentProfiles(value: unknown) {
   const records: AgentProfileRecord[] = Array.isArray(value) ? value.filter(record => record && Object.prototype.hasOwnProperty.call(TOOL_LABELS, record.tool) && typeof record.projectPath === 'string' && (!record.agentId || typeof record.agentId === 'string')) : [];
   const profiles: AgentProfileRecord[] = [], conflicts: string[] = [];
   const signature = (record: AgentProfileRecord) => JSON.stringify([record.tool, record.binary || '', record.nodePath || '', !!record.codexSystemProxy, record.provider || '', record.model || '', record.dshModelSource?.profile || '', record.dshModelSource?.revision || '']);
-  for (const id of new Set(records.map(record => record.agentId || record.tool))) {
-    const group = records.filter(record => (record.agentId || record.tool) === id);
+  const groups = new Map<string, AgentProfileRecord[]>();
+  for (const record of records) {
+    const id = record.agentId || record.tool;
+    const group = groups.get(id);
+    if (group) group.push(record);
+    else groups.set(id, [record]);
+  }
+  for (const [id, group] of groups) {
     const explicit = group.filter(record => record.scope === 'application');
     const candidates = explicit.length ? explicit : group;
-    if (new Set(candidates.map(signature)).size > 1) { conflicts.push(id); continue; }
-    if (candidates[0]) profiles.push(candidates[0]);
+    if (candidates.length > 1 && new Set(candidates.map(signature)).size > 1) conflicts.push(id);
+    else profiles.push(candidates[0]);
   }
   return { profiles, conflicts };
 }
 
 /** UI labels share the backend selector, so legacy compatibility never implies a required reconfiguration. */
-export function applicationAgentProfileLabel(agentId:string,records:unknown):string {
-  const selected=reusableAgentProfiles(records);
-  if(selected.conflicts.includes(agentId))return '配置冲突 · 需选择一次应用配置';
-  const profile=selected.profiles.find(value=>(value.agentId || value.tool)===agentId);
-  if(!profile)return '尚未配置应用 Agent';
-  return profile.scope==='application' ? '所有项目共享 · 新执行使用' : '所有项目共享 · 已兼容旧配置';
+export function applicationAgentProfiles(records: unknown) {
+  const {profiles, conflicts} = reusableAgentProfiles(records);
+  const labels = new Map<string, string>();
+  for (const profile of profiles) {
+    labels.set(profile.agentId || profile.tool, profile.scope === 'application'
+      ? '所有项目共享 · 新执行使用' : '所有项目共享 · 已兼容旧配置');
+  }
+  for (const id of conflicts) labels.set(id, '配置冲突 · 需选择一次应用配置');
+  return {profiles, labelFor: (id: string) => labels.get(id) ?? '尚未配置应用 Agent'};
 }
 
 /** Read-only legacy/browser hints; native starts resolve current application settings before using a transport. */

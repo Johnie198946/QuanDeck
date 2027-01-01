@@ -15,8 +15,12 @@ import {
 import { readSentence, sentenceBlock, type SentenceBlock } from '../../data/sentenceCards';
 import { DialogCloseButton, ModalDialog } from '../ui/ModalDialog';
 import { cardDocumentContext } from '../../data/documentText';
-import { CardButton, SentenceMaker, SavedSentence, type CardEdit } from './SentenceMaker';
+import { CardButton, SentenceMaker } from './CardButton';
+import type { CardEdit } from './SentenceMaker';
+import { deferredView } from '../layout/PageRenderBoundary';
 import { HeadingMenu } from './HeadingMenu';
+
+const SavedSentence = deferredView('卡片', () => import('./SentenceMaker').then(m => m.SavedSentence), 'inline');
 
 type CardLocation = TextRange & { card: SentenceBlock };
 type CardController = { change?: (pos: CardLocation) => CardEdit; busy?: boolean };

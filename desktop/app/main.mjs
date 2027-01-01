@@ -458,12 +458,13 @@ async function ensureCore() {
       void updateTray().catch(error => broadcast('storage-error', error.message));
       scheduleProjections();
     });
-    await updateTray(); // establish the incremental cursor before runtime recovery
-    const notes = readKnowledge().notes;
-    for (const snapshot of await core.listProjects()) {
+    // Reuse the detached snapshots that established the tray's initial cursor.
+    const projects = await updateTray() ?? await core.listProjects();
+    const notes = module.indexDiscussionNotes(readKnowledge().notes);
+    for (const snapshot of projects) {
       if (snapshot.project.deletedAt) continue;
       syncNotebookMemory(snapshot, notes, module.projectDiscussionRecords, (id, change) => core.mutateRuntimeProject(id, change));
-      syncProjectLocation(await core.getProjectSnapshot(snapshot.project.id));
+      syncProjectLocation(localSource.readProjectLocationSources(snapshot.project.id));
     }
     await core.syncRuntime(); await updateTray(); scheduleProjections();
     noteFollower?.changed();
@@ -492,6 +493,7 @@ async function updateTray() {
   if (!tray || !core) return;
   traySync ??= createProjectSnapshotSync(core, renderTray);
   await traySync.refresh();
+  return traySync.current();
 }
 const toolbarHost = {
   address:'quandeck://app/?selection-toolbar=1',
@@ -973,7 +975,7 @@ if (ownsInstance) app.whenReady().then(async () => {
       await ensureCore();
       available();
       store.setDiscussionSourceDirectory(projectId, null);
-      syncProjectLocation(await core.getProjectSnapshot(projectId));
+      syncProjectLocation(core.readProjectLocationSources(projectId));
       return null;
     }
     if (action !== 'choose') throw Error('无效的目录操作');
@@ -988,12 +990,12 @@ if (ownsInstance) app.whenReady().then(async () => {
       await ensureCore();
       available();
       store.setDiscussionSourceDirectory(projectId, directory);
-      const snapshot=await core.getProjectSnapshot(projectId);
+      const snapshot=core.readProjectLocationSources(projectId);
       const known=projectMemoryLocations(snapshot,directory);
       const origin=known?.repositoryUrl ? undefined : await readSelectedGitOrigin(directory);
       available();
       if (store.discussionSourceDirectory(projectId)===directory) {
-        syncProjectLocation(await core.getProjectSnapshot(projectId), directory, origin);
+        syncProjectLocation(core.readProjectLocationSources(projectId), directory, origin);
       }
     }
     return store.discussionSourceDirectory(projectId) ?? null;
@@ -1192,7 +1194,7 @@ if (ownsInstance) app.whenReady().then(async () => {
   });
   const compareKnowledge = async (expected, value, reason, signal) => {
     const source = await ensureCore();
-    const { checkNoteDeletions,projectDiscussionRecords,syncFollowScope } = await import('./workdeck-core.mjs');
+    const { checkNoteDeletions,indexDiscussionNotes,projectDiscussionRecords,syncFollowScope } = await import('./workdeck-core.mjs');
     signal?.throwIfAborted();
     if (maintenanceActive) throw new Error('正在维护数据，请稍后重试');
     if (store.storage.getItem(knowledgeKey) !== expected) return false;
@@ -1237,10 +1239,11 @@ if (ownsInstance) app.whenReady().then(async () => {
     catch (error) { console.warn('自动整理成果笔记暂缓', error.message); }
     try { activityReview?.knowledgeChanged(previousLibrary, library); }
     catch (error) { console.warn('记录画布活动失败', error.message); }
+    const discussionNotes = linkedProjects.size > 1 ? indexDiscussionNotes(library.notes) : library.notes;
     for (const id of linkedProjects) {
       const snapshot = store.readProject(id);
       if (snapshot && !snapshot.project.deletedAt && !deletingProjects.has(id))
-        syncNotebookMemory(snapshot, library.notes, projectDiscussionRecords, (key, change) => source.mutateRuntimeProject(key, change));
+        syncNotebookMemory(snapshot, discussionNotes, projectDiscussionRecords, (key, change) => source.mutateRuntimeProject(key, change));
     }
     for (const id of library.deletedNoteIds ?? []) if (!deletedNoteQuestions.has(id)) {
       deletedNoteQuestions.add(id); service.runtime.forgetNote(id); generateGraph.forgetNote(id);

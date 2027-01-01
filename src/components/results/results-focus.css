@@ -12,6 +12,7 @@
 .qd-delivery-body { min-width: 0; }
 .qd-result-prose { color: var(--qd-body); font-size: var(--qd-type-body); line-height: var(--qd-reading-leading); overflow-wrap: anywhere; }
 .qd-result-prose :is(p, .qd-markdown-paragraph) { margin: 0 0 1.1em; white-space: normal; }
+.qd-result-prose .qd-markdown-paragraph:last-child { margin-bottom: 0; }
 .qd-result-prose :is(h1, h2, h3, h4, h5, h6) { color: var(--qd-text); line-height: 1.5; font-weight: 600; margin: 1.8em 0 .8em; letter-spacing: -.01em; }
 .qd-result-prose h1 { font-size: 25px; }
 .qd-result-prose h2 { font-size: 21px; border-bottom: 1px solid var(--qd-line-soft); padding-bottom: 9px; }

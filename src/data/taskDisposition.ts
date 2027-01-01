@@ -1,3 +1,4 @@
+import { readProjectById } from './projectUpdates';
 import {canReopenTask} from './projections/taskLinks';
 import type {WorkdeckDataSource} from './repository';
 import type {Session,Snapshot} from './types';
@@ -42,7 +43,7 @@ export function taskCheckMode(snapshot:Snapshot) {
 export async function settleTask(api:Commands,source:Snapshot,taskId:string,action:TaskDisposition,note=''){
   const projectId=source.project.id;
   const read=async()=>{
-    const current=(await api.listProjects()).find(s=>s.project.id===projectId&&!s.project.deletedAt);
+    const current=await readProjectById(api, projectId);
     if(!current?.tasks[taskId])throw Error('任务已变化，请重新打开。');
     return current;
   };

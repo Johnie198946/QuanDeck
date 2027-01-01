@@ -1,3 +1,4 @@
+import { readProjectById } from '../../src/data/projectUpdates';
 import { useRef, useState } from 'react';
 import { taskKey } from '../../src/data/collaboration';
 import type { RuntimeCommands } from '../../src/data/runtimeContracts';
@@ -24,7 +25,7 @@ export function useAnalysisExecution(projectId:string,api:TaskApi) {
   }
   // After admission, the project snapshot supplies all progress.
   async function dispatch(taskId:string,itemId?:string) {
-    const project=(await api.listProjects()).find(p=>p.project.id===projectId && !p.project.deletedAt);
+    const project=await readProjectById(api, projectId);
     const task=project?.tasks[taskId];
     if(!project||!task)throw Error('任务已移除，请返回项目列表。');
     const {mayStart,retrySession}=analysisAdmission(project,task,undefined,itemId);

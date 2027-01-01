@@ -11,7 +11,6 @@ import {AgentAnswerMarkdown} from './AgentAnswerMarkdown';
 import {ReceiptFlightOptions} from './ReceiptFlightOptions';
 import {fareText, flightCabins, readFlightItinerary, savedFlightFields, type SavedBound, type ItinerarySnapshot} from './flightItinerary';
 import {storedSearchResults} from '../../src/data/flightSearchContext';
-export {storedSearchResults} from '../../src/data/flightSearchContext';
 import type {ReceiptFlightResults} from '../../src/data/receiptFlightResults';
 import {ReceiptFlightLookup} from '../../src/components/results/receiptMarkdownSections';
 import {SavedFlightTicket} from './SavedFlightTicket';

@@ -1,7 +1,3 @@
-html[data-workbench="desktop"] .qh-panel-projects .qhb-tile { position: relative; }
-html[data-workbench="desktop"] .qh-panel-projects .qr-tile-open { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; padding: 0; border: 0; border-radius: inherit; background: transparent; }
-html[data-workbench="desktop"] .qh-panel-projects .qr-board-date { position: relative; z-index: 2; display: inline-flex; align-items: center; gap: 4px; width: fit-content; padding: 1px 5px; border: 1px solid var(--qh-edge); border-radius: 5px; background: white; color: var(--qh-muted); font: inherit; line-height: 1.5; }
-html[data-workbench="desktop"] .qh-panel-projects .qr-board-date:hover { border-color: #858883; color: #20221f; }
 html[data-workbench="desktop"] .qr-board-calendar {
   --date-ink: var(--qr-ink,#212322);
   position: fixed; inset: 0; margin: auto; width: min(720px,calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 24px);

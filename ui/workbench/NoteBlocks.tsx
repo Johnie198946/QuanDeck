@@ -1,5 +1,5 @@
 import { ModalDialog } from '../../src/components/ui/ModalDialog';
-import {fencedBlock,readSentence,readableCard,sentenceBlock} from '../../src/data/sentenceCards';
+import {fencedBlock,readSentence,sentenceBlock} from '../../src/data/sentenceCards';
 import {SavedSentence} from '../../src/components/knowledge/SentenceMaker';
 import questionLimits from '../../desktop/app/question-limits.json';
 import {useLayoutEffect,useRef,useState,type ReactNode,type RefObject} from 'react';
@@ -8,11 +8,11 @@ import {Icon,type IconName} from '../../src/components/ui/Icon';
 import type {OutputAttachment,Snapshot} from '../../src/data/types';
 import {planningTask} from '../../src/data/projectPlanning';
 import {NoteRouteBlock} from './NoteRouteBlock';
-import {CheckFlightDialog,FlightItineraryCard,storedSearchResults} from './CheckFlight';
+import {CheckFlightDialog,FlightItineraryCard} from './CheckFlight';
 import {useReadingDetail} from './ReadingDetailContext';
 import './note-blocks.css';
 
-import {blockPattern,blockTypes,decodeNoteBlock as decode,type Block,type BlockKind,type Properties} from '../../src/data/noteBlocks';
+import {blockTypes,decodeNoteBlock as decode,type Block,type BlockKind,type Properties} from '../../src/data/noteBlocks';
 export {blockTypes,type BlockKind} from '../../src/data/noteBlocks';
 export const blockIcons:Record<BlockKind,IconName>={idea:'bulb',path:'merge',task:'check-square',calendar:'calendar',booking:'bookmark',route:'map',flight:'airplane'};
 type Upload=(files:File[])=>Promise<OutputAttachment[]>;
@@ -28,44 +28,6 @@ export function isCardCode(raw:string, classes:unknown) {
   return Array.isArray(classes) && classes.includes('language-quandeck') ? !!decode(raw) : !!inlineIdeaData(raw);
 }
 
-// Locate the original text by component identity. Older notes can serialize
-// the same fields with different whitespace or escaped Unicode characters.
-export function findIdeaPassage(body:string, id:string) {
-  let found: {offset:number; markdown:string; idea:string} | undefined;
-  for (const match of body.matchAll(blockPattern)) {
-    const block=decode(match[1] ?? match[2]);
-    if (block?.kind !== 'idea' || block.id !== id) continue;
-    if (found) return undefined;
-    found={offset:match.index!,markdown:match[0],idea:block.fields.text ?? ''};
-  }
-  return found;
-}
-
-export function noteIdeaCards(body:string) {
-  const cards = new Map<string,{id:string;text:string;task:boolean}>();
-  const duplicates = new Set<string>();
-  for (const match of body.matchAll(blockPattern)) {
-    const block = decode(match[1] ?? match[2]);
-    if (block?.kind !== 'idea' || !block.id || Object.prototype.hasOwnProperty.call(Object.prototype,block.id)) continue;
-    if (cards.has(block.id)) duplicates.add(block.id);
-    cards.set(block.id,{id:block.id,text:block.fields.text ?? '',task:block.fields.flowTask==='1'});
-  }
-  for (const id of duplicates) cards.delete(id);
-  return cards;
-}
-
-export function newIdeaCard(id:string, task:boolean) {
-  return '\n\n' + ['```quandeck',JSON.stringify({id,kind:'idea',fields:task?{flowTask:'1'}:{},steps:[]}), '```'].join('\n') + '\n';
-}
-
-export function readableBlocks(value:string){
-  return value.replace(blockPattern,(original,fenced:string,inline:string)=>{
-    const block=decode(fenced ?? inline);
-    if(!block)return original;
-    if(block.kind==='sentence')return readableCard(block.fields);
-    return block.fields.title || block.fields.text || block.steps[0]?.title || block.fields.date || block.fields.category || blockTypes[block.kind];
-  });
-}
 export function blockNode(kind:BlockKind, selectedIdea?:string) {
   const node=document.createElement(selectedIdea === undefined ? 'div' : 'span');
   node.contentEditable='false';node.textContent='\u200b';
@@ -87,30 +49,6 @@ export function hydrateBlocks(root:HTMLElement){
     const node=document.createElement('div');node.contentEditable='false';node.dataset.qdBlock=JSON.stringify(data);
     code.parentElement?.replaceWith(node);
   }
-}
-export function savedReceiptFlightQueries(body:string) {
-  const saved=new Map<string,NonNullable<ReturnType<typeof storedSearchResults>>>();
-  for(const match of body.matchAll(blockPattern)) {
-    const block=decode(match[1] ?? match[2]);
-    if(block?.kind!=='flight' || !/^receipt-flight:[a-f0-9]{64}$/.test(block.id) || !block.fields.flightReference)continue;
-    const query=storedSearchResults(block.fields);
-    if(query)saved.set(block.id,query);
-  }
-  return saved;
-}
-
-export function flightBlockMarkdown(id:string,fields:Properties){
-  return fencedBlock(JSON.stringify({id,kind:'flight',fields,steps:[]}));
-}
-export function saveReceiptFlightInBody(body:string,key:string,fields:Properties) {
-  const id='receipt-flight:'+key;
-  const markdown=flightBlockMarkdown(id,fields);
-  for(const match of body.matchAll(blockPattern)){
-    const block=decode(match[1] ?? match[2]);
-    if(block?.kind==='flight' && block.id===id)
-      return body.slice(0,match.index)+markdown+body.slice(match.index!+match[0].length);
-  }
-  return body+(body && !body.endsWith('\n\n') ? body.endsWith('\n')?'\n':'\n\n' : '')+markdown;
 }
 export function blockMarkdown(node:HTMLElement){
   if (node.tagName === 'SPAN') {

@@ -1,3 +1,4 @@
+import { readProjectById } from '../../src/data/projectUpdates';
 import {useRef,useState} from 'react';
 import {Icon} from '../../src/components/ui/Icon';
 import type {Snapshot} from '../../src/data/types';
@@ -38,7 +39,7 @@ export function TaskExecutionButton({snapshot,branch,agentChoice,agents,onSetup,
     onExecuting(true);
     onSetup('');
     try {
-      const fresh=(await api.listProjects()).find(project=>project.project.id===snapshot.project.id && !project.project.deletedAt);
+      const fresh=await readProjectById(api, snapshot.project.id);
       const current=fresh && buildProjectBranches(fresh).find(item=>item.taskId===branch.taskId && item.itemId===branch.itemId);
       const next=fresh && current && selectedExecutionAction(fresh,current,agentChoice);
       if (!next || next.kind!==action.kind || next.id!==action.id ||

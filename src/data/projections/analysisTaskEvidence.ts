@@ -1,7 +1,7 @@
 import type { InboxRow } from './agentInboxData';
 import { taskKey } from '../collaboration';
 import { noteLinkedTaskTitle } from '../taskDisplayTitle';
-import { taskResultEntries } from '../resultPresentation';
+import type { PresentedResult } from '../resultPresentation';
 import { sessionProgress } from '../executionProgress';
 import type { Session, Snapshot, Task, WorkItem } from '../types';
 import { analysisNoteId } from '../projectAnalysisIdentity';
@@ -17,11 +17,11 @@ function parentExecutions(snapshot:Snapshot,task:Task) {
   return Object.values(snapshot.sessions).filter(session=>ownsExecution(snapshot,task,session) && !session.runtime?.workItemId);
 }
 
-export function scopedAnalysisRow(row:InboxRow):InboxRow {
+export function scopedAnalysisRow(row:InboxRow, entries:PresentedResult[]):InboxRow {
   const {snapshot,task}=row;
   const covered=new Set(row.results.flatMap(item=>[item.artifactId,item.record.outputId,item.record.id]).filter(Boolean));
   // The Agent inbox deliberately excludes human-published outputs. They belong to this task's own detail.
-  const published=taskResultEntries(snapshot,task.id,null).filter(item=>
+  const published=entries.filter(item=>
     (item.artifactId || item.record.outputId || item.record.attemptId) &&
     ![item.artifactId,item.record.outputId,item.record.id].some(id=>id && covered.has(id)));
   const results=[...row.results,...published].sort((a,b)=>b.record.at.localeCompare(a.record.at)).filter(item=>{

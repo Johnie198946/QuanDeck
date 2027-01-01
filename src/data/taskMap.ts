@@ -21,6 +21,18 @@ export function taskMapChildren(orchestration: Orchestration, parentId: string):
   return taskMapItems(orchestration).filter(item => item.parentTaskId === parentId && item.id !== parentId);
 }
 
+/** Keep the caller's order, whether it is display order or saved result order. */
+export function indexTaskChildren(items: WorkItem[]) {
+  const children = new Map<string, WorkItem[]>();
+  for (const item of items) {
+    if (item.id === item.parentTaskId) continue;
+    const siblings = children.get(item.parentTaskId);
+    if (siblings) siblings.push(item);
+    else children.set(item.parentTaskId, [item]);
+  }
+  return (parentId: string) => children.get(parentId) ?? [];
+}
+
 /** Parent links, not dependency links, define the drill-down path. */
 export function taskMapPath(orchestration: Orchestration, itemId: string): WorkItem[] {
   const path: WorkItem[] = [];

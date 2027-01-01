@@ -1,7 +1,6 @@
-import { workItemPresentation } from '../../data/workItemPresentation';
-import { deriveProjectActivity } from '../../data/projectActivity';
+import { workItemPresenter } from '../../data/workItemPresentation';
 import { DeleteWorkButton } from "../projects/DeleteWorkButton";
-import { taskExecutionPresentation } from "../../data/taskExecutionPresentation";
+import type { TaskExecution } from "../../data/taskExecutionPresentation";
 import { TaskIcon } from "../ui/TaskIcon";
 import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
@@ -12,7 +11,6 @@ import {
   pathOf,
   summarize,
   topItems,
-  latestAttempt,
 } from "../../data/orchestration";
 import { formatDuration, formatTokens } from "../../data/format";
 import type { Orchestration, WorkItem } from "../../data/types";
@@ -30,12 +28,10 @@ const SHOW_LABEL = new Set(["failed", "queued", "not_started", "cancelled"]);
  * 主任务执行摘要（日记中的同一条主任务记录）：
  * 默认只显示摘要与需要人处理的事项；“展开子任务”后为轻量缩进列表，选择与执行栏联动。
  */
-export function OrchestrationBlock({ o }: { o: Orchestration }) {
+export function OrchestrationBlock({ o, execution }: { o: Orchestration; execution: TaskExecution }) {
   const { snap, agentOf, scope, selectWork, subtasksOpen, setSubtasksOpen, openSourceSession, openAttemptSource, openTaskDirection, openWorkspace } = useWorkdeck();
   const sum = summarize(snap, o);
-  const execution = taskExecutionPresentation(snap, o.taskId);
-  const activity = deriveProjectActivity(snap).entries;
-  const displayOf = (item: WorkItem) => workItemPresentation(snap, o, item, activity);
+  const displayOf = workItemPresenter(snap, o, execution.activity);
   const pending = Object.values(o.items).filter(item => { const display=displayOf(item); return display.awaitingCompletion || ['waiting_permission','waiting_reply','failed'].includes(display.state); });
   const incomplete = pending.some(item => displayOf(item).awaitingCompletion);
   const agent = agentOf(o.mainAgentId!);
@@ -55,11 +51,11 @@ export function OrchestrationBlock({ o }: { o: Orchestration }) {
     : `${formatTokens(sum.tokens.value)}${sum.tokens.partial ? "（部分未同步）" : ""}`;
 
   const row = (w: WorkItem, depth: number) => {
-    const display = workItemPresentation(snap, o, w, activity);
+    const display = displayOf(w);
     const state = display.state;
     const kids = childrenOf(o, w.id);
     const kidsOpen = !!nestedOpen[w.id];
-    const attempt = latestAttempt(o, w);
+    const {attempt} = display;
     const isSel = selected === w.id;
     return (
       <li key={w.id}>
@@ -136,7 +132,7 @@ export function OrchestrationBlock({ o }: { o: Orchestration }) {
         </button>
       </div>}
 
-      <TaskProgress o={o} />
+      <TaskProgress o={o} sum={sum} attention={execution.attention} displayOf={displayOf} />
 
       {sum.overall.reason && !incomplete && !execution.attention.length && sum.overall.status !== "running" && (
         <p className={`qd-orch-reason tone-${sum.overall.status === "review" ? "review" : "wait"}`}>

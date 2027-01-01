@@ -3,7 +3,7 @@ import { effectsReduced } from '../ui/useReducedEffects';
 import {useRef, useState, type RefObject} from 'react';
 import {connectIdea, emptyIdeaFlow, ideaInputs, type IdeaConnection, type IdeaInput, type IdeaPorts as PortSelection, type NoteIdeaFlow} from '../../data/noteIdeaFlow';
 import {mutateKnowledge} from '../../data/knowledgeStore';
-import {newIdeaCard, noteIdeaCards} from '../../../ui/workbench/NoteBlocks';
+import { newIdeaCard, noteIdeaCards } from '../../data/noteBlocks';
 import {IdeaPorts} from './NoteIdeaConnections';
 
 type Dialog = {cardId:string; text:string; id?:string; commentId?:string};

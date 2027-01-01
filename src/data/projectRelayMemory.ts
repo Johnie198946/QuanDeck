@@ -51,10 +51,36 @@ export function projectIntakeMemory(note: ChatNote | undefined) {
 }
 
 /** Only the material actually filed or discussed in this project may leave its originating notebook. */
-export function projectDiscussionRecords(projectId: string, notes: KnowledgeNote[], snapshot?:Snapshot, focus?:ConversationFocus) {
+function discussionNotes(notes: KnowledgeNote[]) {
   const live = notes.filter((note) => !note.archivedAt);
   const byId = new Map(live.map((note) => [note.id, note]));
-  const quotes = live.flatMap((note) =>
+  return { live, byId };
+}
+
+/** Build once for a single multi-project sync. Membership only narrows the
+ * scan. A note can contain entries belonging to several different projects. */
+export function indexDiscussionNotes(notes: KnowledgeNote[]) {
+  const source = discussionNotes(notes);
+  const groups = new Map<string, KnowledgeNote[]>();
+  for (const note of source.live) {
+    const owners = new Set<string>();
+    const project = note.studio?.work?.owner?.project;
+    if (project) owners.add(project);
+    for (const quote of note.projectQuotes ?? []) owners.add(quote.projectId);
+    for (const answer of note.expansions) if (answer.discussionProjectId) owners.add(answer.discussionProjectId);
+    for (const id of owners) {
+      const group = groups.get(id);
+      if (group) group.push(note);
+      else groups.set(id, [note]);
+    }
+  }
+  return { ...source, groups };
+}
+
+export function projectDiscussionRecords(projectId: string, notes: KnowledgeNote[] | ReturnType<typeof indexDiscussionNotes>, snapshot?:Snapshot, focus?:ConversationFocus) {
+  const {live, byId} = Array.isArray(notes) ? discussionNotes(notes) : notes;
+  const scoped = Array.isArray(notes) ? live : notes.groups.get(projectId) ?? [];
+  const quotes = scoped.flatMap((note) =>
     (note.projectQuotes ?? [])
       .filter((quote) => quote.projectId === projectId)
       .map((quote) => ({
@@ -65,7 +91,7 @@ export function projectDiscussionRecords(projectId: string, notes: KnowledgeNote
         text: quote.text,
       })),
   );
-  const discussions = live.flatMap((note) =>
+  const discussions = scoped.flatMap((note) =>
     note.expansions
       .filter((answer) => answer.discussionProjectId === projectId)
       .map((answer) => ({
@@ -160,8 +186,8 @@ export function projectDiscussionRecords(projectId: string, notes: KnowledgeNote
     .sort((a,b)=>b.at.localeCompare(a.at)).slice(0,12)
     .map(({at,text,taskId,noteId})=>({at,text,taskId,noteId}));
   const taskIntakes = projectIntakeMemory(chatNote);
-  const conversations=projectConversations(projectId,live,snapshot,focus);
-  const deliverables=projectDeliverables(projectId,live,snapshot);
+  const conversations=projectConversations(projectId,scoped,snapshot,focus);
+  const deliverables=projectDeliverables(projectId,scoped,snapshot);
   const records: {taskRequirements?:Record<string,TaskRequirements>;deliverables?:typeof deliverables;conversations?:typeof conversations;quotes: typeof quotes; discussions: typeof discussions; chat?: typeof chat;
     appointments?:Appointment[];todoUpdates?:TodoUpdate[]; analysis?: typeof analysis; taskIntakes?: typeof taskIntakes; savedFlights?:typeof flights; projectPlan?:ReturnType<typeof projectPlanContext>} = {quotes, discussions};
   // Binding resolution is global. Never infer ownership from just this project.

@@ -1,4 +1,4 @@
-import {taskResultEntries} from './resultPresentation';
+import {createResultReader} from './resultPresentation';
 import {businessTasks} from './businessTasks';
 import {relayReplyRound} from './relayReply';
 import type {Snapshot} from './types';
@@ -46,9 +46,10 @@ export function markdownResults(snapshot:Snapshot,onlyTask?:string,onlyItem?:str
         status:reply.id===rt.confirmedReplyId?'已确认':'任务回复'});
     }
   }
+  const resultReader=createResultReader(snapshot);
   for(const id of possible){
     if(!tasks.has(id))continue;
-    for(const {record,status} of taskResultEntries(snapshot,id,onlyItem??null)){
+    for(const {record,status} of resultReader.entries(id,onlyItem??null)){
       if((onlyItem && record.itemId!==onlyItem)||!eligible(record.at))continue;
       const links=(record.links??[]).filter(link=>/^https?:\/\//iu.test(link.url)).map(link=>'- '+link.label+' <'+link.url+'>');
       const body=[record.text.trim(),links.join('\n')].filter(Boolean).join('\n\n');

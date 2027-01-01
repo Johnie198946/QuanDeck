@@ -128,7 +128,11 @@ try{
  await dialog.getByLabel('所属子项目').selectOption({label:'竞争分析'});
  await screenshot('personal');
  await button('加入个人待办',dialog).click();
- await button(/查看子项目 · 产品发布 \/ 竞争分析/).click();await current.waitFor();
+ await button(/^本篇任务 · /).click();
+ const summary=page.getByRole('dialog',{name:'任务与结果'}).getByRole('region',{name:'本篇任务'});
+ await summary.locator('.qd-task-chip').filter({hasText:personal}).focus();
+ await summary.getByRole('article').getByText(personal,{exact:true}).waitFor();
+ await button(/查看子项目 · 产品发布 \/ 竞争分析/,summary).click();await current.waitFor();
  assert.equal(await current.getByRole('listitem').count(),3);
  assert.equal(await page.evaluate(()=>window.noteDispatchCalls.length),0);
  await page.reload();

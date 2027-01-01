@@ -1,6 +1,5 @@
 import { taskMapGroups, taskMapItems } from '../../data/taskMap';
-import { deriveProjectActivity } from '../../data/projectActivity';
-import { workItemPresentation } from '../../data/workItemPresentation';
+import { workItemPresenter } from '../../data/workItemPresentation';
 import { taskExecutionPresentation } from '../../data/taskExecutionPresentation';
 import { TaskIcon } from "../ui/TaskIcon";
 import "../ui/task-label.css";
@@ -34,9 +33,9 @@ export function TaskScope({o, selectedId:selected, onSelect}: {
 }) {
   const {snap,agentOf} = useWorkdeck();
   const sum = summarize(snap, o);
-  const activity = deriveProjectActivity(snap).entries;
-  const attention = taskExecutionPresentation(snap, o.taskId).attention;
-  const displayItem = (item: WorkItem) => ({ ...item, status: workItemPresentation(snap, o, item, activity).state });
+  const {activity, attention} = taskExecutionPresentation(snap, o.taskId);
+  const displayOf = workItemPresenter(snap, o, activity);
+  const displayItem = (item: WorkItem) => ({ ...item, status: displayOf(item).state });
   const agent = o.mainAgentId ? agentOf(o.mainAgentId) : null;
   const items = Object.values(o.items);
   const byOwner = {
@@ -80,7 +79,7 @@ export function TaskScope({o, selectedId:selected, onSelect}: {
   const visible = (w: WorkItem) => matchFilter(displayItem(w), filter) && (!q || w.title.includes(q));
 
   const row = (w: WorkItem, depth: number, flat = false) => {
-    const display = workItemPresentation(snap, o, w, activity);
+    const display = displayOf(w);
     const state = display.state;
     const kids = flat ? [] : childrenOf(o, w.id);
     const kidsOpen = !!nestedOpen[w.id];

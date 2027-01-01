@@ -19,9 +19,7 @@
 }
 
 .qh-panel.qh-schedule { min-height:350px; padding:clamp(17px,2vw,30px); }
-.qh-schedule-heading, .qh-schedule-summary { display:flex; justify-content:space-between; align-items:center; gap:12px; }
-.qh-schedule-heading p { color:var(--qh-muted); font-size:13px; margin:0 0 4px; }
-.qh-schedule-heading h1 { color:var(--qh-ink); font-size:var(--qd-type-display); font-weight:710; letter-spacing:-.045em; line-height:1.25; }
+.qh-schedule-summary { display:flex; justify-content:space-between; align-items:center; gap:12px; }
 .qh-week-step:hover, .qh-week-day:hover { background:var(--qd-brand-soft); color:var(--qh-blue); }
 .qh-week { display:grid; grid-template-columns:auto repeat(7,minmax(0,1fr)) auto; gap:3px; align-items:center; margin:22px 0 5px; padding-bottom:13px; border-bottom:1px solid var(--qh-edge); }
 .qh-week-day { min-width:0; min-height:64px; display:grid; justify-items:center; align-content:center; gap:1px; border-radius:7px; color:var(--qh-muted); font-size:12px; }
@@ -34,22 +32,9 @@
 .qh-week-step { display:grid; place-items:center; color:var(--qh-muted); border-radius:5px; min-height:34px; min-width:25px; }
 .qh-schedule-summary { min-height:24px; color:var(--qh-muted); font-size:12px; }
 .qh-schedule-summary button { color:var(--qh-blue); }
-.qh-schedule-list { list-style:none; padding:0; margin:0; }
-.qh-schedule-list > li { display:grid; grid-template-columns:minmax(58px,auto) minmax(0,1fr) 22px; align-items:center; gap:14px; padding:12px 2px; }
-.qh-schedule-list > li + li { border-top:1px solid var(--qd-line-soft); }
 .qh-entry-time { display:grid; align-content:center; font-variant-numeric:tabular-nums; color:var(--qh-ink); }
 .qh-entry-time time { font-weight:650; font-size:16px; line-height:1.35; }
 .qh-entry-time small { color:var(--qh-muted); font-size:11px; }
-
-.qh-entry-copy { min-width:0; border-left:2px solid var(--qd-brand-soft); padding-left:12px; }
-.qh-entry-copy button { text-align:start; max-width:100%; }
-.qh-entry-copy strong { display:block; font-size:15px; font-weight:630; overflow-wrap:anywhere; }
-.qh-entry-copy span { display:inline-flex; align-items:center; gap:4px; color:var(--qh-muted); font-size:12px; overflow-wrap:anywhere; }
-.qh-entry-copy svg { flex:none; }
-.qh-entry-copy button:hover span { color:var(--qh-blue); }
-.qh-schedule-list > li > input[type=checkbox] { width:18px; height:18px; accent-color:var(--qh-blue); cursor:pointer; }
-.qh-schedule-list > li > svg { color:var(--qh-muted); }
-.qh-schedule-list > li.is-done .qh-entry-copy strong { color:var(--qh-muted); text-decoration:line-through; }
 .qh-schedule-error { font-size:13px; max-width:40ch; }
 .qh-schedule-error { color:var(--qd-error); }
 @media(max-width:580px) {
@@ -68,10 +53,6 @@
 .qh-log-actions { display:flex; align-items:center; gap:12px; }
 .qh-log-actions button { display:inline-flex; align-items:center; gap:4px; min-height:24px; color:var(--qh-muted); font-size:12px; }
 .qh-log-actions button:hover,.qh-log-actions button[aria-expanded=true] { color:var(--qh-blue); }
-@media(max-width:580px) {
-  .qh-schedule-list > li { column-gap:8px; }
-  .qh-entry-copy { padding-left:8px; }
-}
 
 /* Keep the expanded state on the dashboard. A :has() ancestor of a universal
    selector invalidates unrelated document subtrees on textarea edits. */

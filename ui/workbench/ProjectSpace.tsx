@@ -2,7 +2,7 @@ import {useWorkdeck} from '../../src/state/WorkdeckContext';
 import { LoadingState } from '../../src/components/ui/LoadingState';
 import {useSurfaceChange} from '../../src/components/ui/surfaceMotion';
 import {Activity,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
-import {ProjectMemoryButton} from '../../src/components/projects/ProjectMemoryDialog';
+import {ProjectMemoryButton} from '../../src/components/projects/ProjectMemoryButton';
 import {ProjectResources,resourceView} from './ProjectResources';
 import {projectResources} from '../../src/data/projections/projectResources';
 import {projectWriting} from '../../src/data/projections/projectWriting';

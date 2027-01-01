@@ -6,50 +6,32 @@ import { motion } from 'motion/react';
 import { useHomeCompletion } from './HomeCompletion';
 import { HomeTaskCheck, useCompletionOrder } from './HomeTaskCheck';
 import { HomeTaskRecord } from './HomeTaskRecord';
-import {HomeCardQuestions} from './HomeCardQuestions';
-import { TaskPriorityPill } from '../ui/TaskPriorityPill';
 import { findTaskOrigin } from '../../../ui/workbench/homeTaskMotion';
-import { BoardDateChip } from '../../../ui/workbench/BoardDateChip';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KnowledgeNote } from '../../data/knowledgeNotes';
 import type { NoteSourceRef } from '../../data/noteTaskSource';
 import type { Snapshot } from '../../data/types';
-import { NoteTaskDialog, type NoteTaskSource } from '../knowledge/NoteTaskDialog';
+import type { NoteTaskSource } from '../knowledge/NoteTaskDialog';
+import { deferredDialog } from '../layout/PageRenderBoundary';
 import { Icon } from '../ui/Icon';
-import { HomeBoardDetail, type BoardNavigation } from './HomeBoardDetail';
+import type { BoardNavigation } from './HomeBoardDetail';
 import { statusTone } from './statusTone';
-import { boardSearchIndex, boardLanes, boardCardStatus, cardTakeaway, cardSource, reviewAction, type BoardCard } from '../../data/projections/homeBoardData';
+import { boardSearchIndex, boardLanes, boardCardStatus, cardTakeaway, reviewAction, type BoardCard } from '../../data/projections/homeBoardData';
 import { HomeWorkList } from './HomeWorkList';
 import './home-board.css';
 
 export interface HomeTaskFocus { projectId:string; taskId:string; itemId?:string; resultId?:string; nonce:number }
+const HomeBoardDetail = deferredDialog('任务详情', () => import('./HomeBoardDetail').then(m => m.HomeBoardDetail));
+const NoteTaskDialog = deferredDialog('笔记任务', () => import('../knowledge/NoteTaskDialog').then(m => m.NoteTaskDialog));
+
 export interface BoardProps extends BoardNavigation {
   digest?:'done'|'open'|'respond';
-  scopeProjectId?: string;
   calendarEntries?:import('../../data/agendaSchedule').AgendaEntry[];
   taskFocus?: HomeTaskFocus;
   focusAgenda?: { key:string; nonce:number }; onAgendaFocused?: () => void;
   projects: Snapshot[]; notes: KnowledgeNote[]; legacyNoteSources: ReadonlyMap<string,NoteSourceRef>;
   onCreateProject?: () => void;
   onCreateTask: (projectId?: string) => void; expanded?: boolean; today?: string;
-}
-function BoardTile({card, open, projects, showProject}: {projects:Snapshot[];card: BoardCard; open: () => void; showProject: boolean}) {
-  const update = cardTakeaway(card);
-  const source = cardSource(card);
-  const label = '查看任务 '+card.title;
-  const status=boardCardStatus(card);
-  const reason=card.attention?.action ?? reviewAction(card) ?? (card.reason!==status && card.reason);
-  return <article data-home-card={card.key} className="qhb-tile">
-    <HomeCardButton type="button" deletion={boardDeletion(card)} className="qr-tile-open" aria-label={label} aria-description={[status,card.ownerName,card.priority].filter(Boolean).join('，')} aria-haspopup="dialog" onClick={open}/>
-
-    <span className="qhb-context"><span className="qht-source" data-kind={source.kind}>{source.label}</span>{showProject && card.projectId && <span className="qhb-project-name" title={card.project}>{card.project}</span>}<TaskPriorityPill priority={card.priority}/></span>
-    <strong>{card.title}</strong>
-    <HomeCardQuestions card={card} projects={projects}/>
-    {update && <span className="qhb-update" title={update.text}><span>{update.label}</span>{update.text}</span>}
-    <span className="qhb-tile-meta"><span>{card.agentIds?.length?card.agentIds.slice(0,3).map(id=><TaskOwnerMark key={id} id={id} size={15} snapshot={projects.find(p=>p.project.id===card.projectId)}/>):<TaskOwnerMark size={14} agent={card.owners.includes('agent')}/>}{card.ownerName}</span>
-      {reason && <small className="qhb-reason" title={card.attention?.detail || card.reason}>{reason}</small>}
-      {card.due && (<BoardDateChip card={card}/>)}</span>
-  </article>;
 }
 
 function ProjectBriefs({cards, digest, openCard}: {
@@ -83,11 +65,9 @@ function ProjectBriefs({cards, digest, openCard}: {
   </motion.div>;
 }
 
-export function HomeBoard({projects,notes,cards,digest,mode,project,setProject,scopeProjectId,expanded,onCreateProject,onCreateTask,focusAgenda,taskFocus,onAgendaFocused,...actions}: BoardProps & {cards:BoardCard[]; mode:'board'|'list'; project:string; setProject:(id:string)=>void}) {
-  const index=useMemo(()=>cards.map(card=>({card,search:boardSearchIndex(card)})),[cards]);
+export function HomeBoard({projects,notes,cards,digest,mode,project,setProject,onCreateProject,focusAgenda,taskFocus,onAgendaFocused,...actions}: BoardProps & {cards:BoardCard[]; mode:'board'|'list'; project:string; setProject:(id:string)=>void}) {
   const [owner,setOwner]=useState(''), [query,setQuery]=useState('');
   const [respond,onlyResponses]=useState(false);
-  const [more,setMore]=useState<string[]>([]);
   const [selection,setSelection]=useState(''), [send,setSend]=useState<NoteTaskSource>();
   const [focusKey,setFocusKey] = useState('');
   const applied = useRef<typeof focusAgenda>(undefined);
@@ -97,7 +77,6 @@ export function HomeBoard({projects,notes,cards,digest,mode,project,setProject,s
     if (!card) return;
     applied.current = focusAgenda;
     setProject(''); setOwner(''); setQuery(''); onlyResponses(false);
-    setMore(previous => previous.includes(card.state) ? previous : [...previous,card.state]);
     setFocusKey(focusAgenda.key); setSelection(card.key);
     onAgendaFocused?.();
   }, [cards,focusAgenda,onAgendaFocused]);
@@ -114,9 +93,12 @@ export function HomeBoard({projects,notes,cards,digest,mode,project,setProject,s
   },[taskFocus,cards]);
   const projectFilter=project==='personal' || projects.some(s=>s.project.id===project) ? project : '';
   const words=(digest?'':query).toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
-  const matching=digest?cards:index.filter(({card,search})=>
-    (scopeProjectId || !projectFilter || (card.projectId??'personal')===projectFilter)
-    && words.every(word=>search.includes(word))).map(row=>row.card);
+  const searching = words.length > 0;
+  const index = useMemo(() => searching ? cards.map(boardSearchIndex) : undefined, [cards, searching]);
+  const filterProject = !digest && projectFilter;
+  const matching = !filterProject && !index ? cards : cards.filter((card,i) =>
+    (!filterProject || (card.projectId ?? 'personal') === filterProject)
+    && (!index || words.every(word => index[i].includes(word))));
   const agents=new Map<string,{label:string;count:number}>();
   if(!digest)for(const card of matching)for(const id of card.agentIds??[]){
     const label=projects.find(p=>p.project.id===card.projectId)?.agents.find(a=>a.id===id)?.name||id;
@@ -127,31 +109,27 @@ export function HomeBoard({projects,notes,cards,digest,mode,project,setProject,s
     || card.agentIds?.some(id=>'agent:'+id===owner)):matching;
   const requests=digest?[]:owned.filter(card=>briefHandoff(card).needsMe);
   const visible=respond&&!digest?requests:owned;
-  const [status, setStatus] = useState<BoardCard['state'] | 'all'>('all');
-  const projectBoard = !!scopeProjectId && mode === 'board';
-  const lanes = boardLanes.map(([state,label])=>({state,label,rows:visible.filter(card=>card.state===state)}));
-  const displayedLanes = projectBoard ? lanes.filter(lane=>lane.rows.length) : lanes;
-  const records = status === 'all' ? visible : visible.filter(card => card.state === status);
+  const lanes = digest || mode === 'list' ? [] : boardLanes.map(([state,label]) => ({
+    state, label, rows:visible.filter(card => card.state === state),
+  }));
   const emptyBoard = (mode === 'board') && cards.length === 0;
-  const hasFilters=!!(owner||respond||!scopeProjectId&&(projectFilter||words.length));
+  const hasFilters=!!(owner||respond||projectFilter||words.length);
   const noMatches = !emptyBoard && !visible.length && hasFilters;
-  const selected = cards.find(card=>card.key===selection);
+  const selected = selection && cards.find(card=>card.key===selection);
   const origin=useRef<HTMLElement>(undefined);
-  const openCard=(card:BoardCard)=>{
+  const openCard=useCallback((card:BoardCard)=>{
     origin.current=findTaskOrigin(card.key);
     setFocusKey('');
     const itemId=briefHandoff(card).needsMe?card.attention?.itemId:undefined;
     setFocusedScope(itemId&&card.projectId&&card.taskId?{projectId:card.projectId,taskId:card.taskId,itemId,nonce:Date.now()}:undefined);
     setSelection(card.key);
-  };
-  const reset=()=>{setProject('');setOwner('');setQuery('');setMore([]);setStatus('all');onlyResponses(false);};
-  const mixedRequests=requests.length>0 && owned.some(card=>card.state!=='done'&&!briefHandoff(card).needsMe);
-  const showFilters=scopeProjectId ? agents.size>1||mixedRequests||hasFilters : expanded||hasFilters;
+  },[]);
+  const reset=()=>{setProject('');setOwner('');setQuery('');onlyResponses(false);};
   return <div className="qhb-board" data-empty-board={emptyBoard || undefined}>
-    {!digest&&showFilters&&<div className="qhb-filters">
-      {!scopeProjectId&&<><label className="qhb-search"><Icon name="search" size={15}/><input type="search" aria-label={mode==='list'?'搜索任务列表':'搜索看板'} placeholder="搜索任务、原想法、成果…" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+    {!digest&&<div className="qhb-filters">
+      <label className="qhb-search"><Icon name="search" size={15}/><input type="search" aria-label={mode==='list'?'搜索任务列表':'搜索看板'} placeholder="搜索任务、原想法、成果…" value={query} onChange={e=>setQuery(e.target.value)}/></label>
       <select aria-label="看板项目" value={projectFilter} onChange={e=>setProject(e.target.value)}>
-        <option value="">全部项目</option><option value="personal">个人待办</option>{projects.filter(s=>!s.project.deletedAt).map(s=><option key={s.project.id} value={s.project.id}>{s.project.name}</option>)}</select></>}
+        <option value="">全部项目</option><option value="personal">个人待办</option>{projects.filter(s=>!s.project.deletedAt).map(s=><option key={s.project.id} value={s.project.id}>{s.project.name}</option>)}</select>
       <select aria-label="看板负责人" value={owner} onChange={e=>setOwner(e.target.value)}>
         <option value="">全部负责人</option><option value="me">我负责</option><option value="agent">AI 负责</option><option value="unassigned">待分派</option>
         {!!agents.size&&<optgroup label="按 Agent 筛选">{Array.from(agents,([key,{label,count}])=>
@@ -162,33 +140,17 @@ export function HomeBoard({projects,notes,cards,digest,mode,project,setProject,s
         onClick={()=>onlyResponses(!respond)}>等我回应 <small>{requests.length}</small></button>}
     </div>}
     {digest?<ProjectBriefs cards={cards} digest={digest} openCard={openCard}/>:noMatches ? <div className="qhb-empty"><span>没有找到符合条件的任务</span><button type="button" onClick={reset}>清除筛选</button></div> :
-    mode==='list' ? <HomeWorkList scoped={!!scopeProjectId} cards={visible} projects={projects} showEmpty={!hasFilters} openCard={openCard} openProject={actions.onOpenProject} openStep={actions.onOpenBoardTask} createProject={onCreateProject}/> :
-    !expanded && !projectBoard ? <>
-      <nav className="qh-task-status-filters" aria-label="筛选任务状态">
-        <button type="button" aria-pressed={status==='all'} onClick={()=>setStatus('all')}>全部 <small>{visible.length}</small></button>
-        {lanes.map(({state,label,rows})=><button type="button" key={state} aria-pressed={status===state}
-          onClick={()=>setStatus(state)}><i className={'qhb-dot '+state}/>{label} <small>{rows.length}</small></button>)}
-      </nav>
-      {records.map(card=><HomeTaskRecord key={card.key} card={card} open={openCard}/>)}
-      {!records.length && !emptyBoard && <p className="qhb-lane-empty">暂无任务</p>}
-    </> : <>{!projectBoard && <p className="qhb-scroll-hint">横向滚动查看完整看板</p>}
-    <div className="qhb-lanes" tabIndex={projectBoard ? undefined : 0} role="region" aria-label="任务看板列">{displayedLanes.map(({state,label,rows})=>{
-      const initialCount = projectBoard ? 6 : 3;
-      const showAll = !!expanded || more.includes(state);
-      const limit = showAll ? rows.length : initialCount;
-      return <section className={'qhb-lane '+state} key={state} aria-label={label}>
-        <h3><span className={'qhb-dot '+state}/>{label}<small aria-label={rows.length+' 项'}>{rows.length}</small></h3>
-        {rows.slice(0,limit).map(card=>!projectBoard
-          ? <HomeTaskRecord key={card.key} card={card} inLane grouping={label} showContext={!!words.length} open={openCard}/>
-          : <BoardTile key={card.key} card={card} projects={projects} showProject={!scopeProjectId} open={()=>openCard(card)}/>)}
-        {!rows.length && !emptyBoard && <p className="qhb-lane-empty">暂无任务</p>}
-        {!expanded && rows.length > initialCount && <button type="button" className="qhb-more" aria-expanded={showAll}
-          aria-label={showAll ? '收起' + label + '任务' : '另有 ' + (rows.length - initialCount) + ' 项' + label + '任务'}
-          onClick={() => setMore(previous => showAll ? previous.filter(s => s !== state) : [...previous, state])}>
-          {showAll ? '收起' : '另有 ' + (rows.length - initialCount) + ' 项'}<Icon name="chevron-down" size={13}/>
-        </button>}
-      </section>;
-    })}</div></>}
+    mode==='list' ? <HomeWorkList cards={visible} projects={projects} openCard={openCard} openProject={actions.onOpenProject} createProject={onCreateProject}/> :
+    <>
+      <p className="qhb-scroll-hint">横向滚动查看完整看板</p>
+      <div className="qhb-lanes" tabIndex={0} role="region" aria-label="任务看板列">
+        {lanes.map(({state,label,rows})=><section className={'qhb-lane '+state} key={state} aria-label={label}>
+          <h3><span className={'qhb-dot '+state}/>{label}<small aria-label={rows.length+' 项'}>{rows.length}</small></h3>
+          {rows.map(card=><HomeTaskRecord key={card.key} card={card} inLane grouping={label} showContext={searching} open={openCard}/>)}
+          {!rows.length && !emptyBoard && <p className="qhb-lane-empty">暂无任务</p>}
+        </section>)}
+      </div>
+    </>}
     {emptyBoard && <div className="qhb-first-task">
       <Icon name="check-square" size={26}/>
       <h3>还没有任务</h3>

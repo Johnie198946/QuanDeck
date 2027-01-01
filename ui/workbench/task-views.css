@@ -54,9 +54,6 @@ html[data-workbench="desktop"] .qh-panel-projects {
   .qhb-search input { min-height: 30px; font-size: 12px; }
   .qhb-search:focus-within { outline: 2px solid #565a54; outline-offset: 1px; }
   .qhb-filters select { min-height: 32px; }
-  .qhb-brief { margin-bottom: 15px; }
-  .qhb-brief, .qhb-brief > svg, .qhb-brief small, .qhb-update, .qhb-update > span { color: var(--qh-muted); }
-  .qhb-brief button { color: var(--qh-ink); }
 
   /* Keep all statuses on one horizontal axis, including a partially visible
      next lane in narrow windows. The panel owns horizontal scrolling. */
@@ -81,25 +78,11 @@ html[data-workbench="desktop"] .qh-panel-projects {
   .qhb-dot.blocked { border-radius: 3px; }
   .qhb-dot.review { border-radius: 2px; transform: rotate(45deg) scale(.82); }
   .qhb-lane h3 { color: var(--qr-state-fg); }
-  .qhb-tile { border: 1px solid var(--qh-edge); border-radius: 6px; padding: 11px 12px; gap: 8px; color: var(--qh-ink); box-shadow: none; }
-  .qhb-tile-meta > :is(span,small), .qhw-state {
-    justify-self: start;
-    width: fit-content;
-    border: 1px solid var(--qh-edge);
-    border-radius: 5px;
-    padding: 1px 5px;
-    background: #fff;
-    line-height: 1.5;
-  }
-  .qhb-tile:hover { border-color: #93998e; background: #fff; }
-  .qhb-tile > strong { font-size: 13px; line-height: 1.5; font-weight: 600; }
-  .qhb-context, .qhb-tile-meta, .qhb-reason { color: var(--qh-muted); }
+  .qhb-context { color: var(--qh-muted); }
   .qhb-context { font-size: 10.5px; }
-  .qhb-tile-meta { justify-content: flex-start; }
   .qhb-context .qht-source { background: transparent; padding: 0; }
   .qht-source[data-kind] { color: #535650; background: #f0f1ed; border-radius: 4px; padding: 1px 5px; font-weight: 510; font-size: 11px; }
-  .qhb-more, .qhb-empty button { color: var(--qh-ink); }
-  .qhb-more:hover { background: #ededeb; }
+  .qhb-empty button { color: var(--qh-ink); }
   .qhb-lane-empty { color: var(--qh-muted); margin: 10px 0; }
   .qhb-empty, .qhg-empty { color: var(--qh-muted); }
 
@@ -109,11 +92,7 @@ html[data-workbench="desktop"] .qh-panel-projects {
   .qhw-group { border: 0; border-bottom: 1px solid var(--task-line); border-radius: 0; margin-bottom: 12px; }
   .qhw-group-head { min-height: 40px; padding: 4px 10px; background: var(--qd-canvas); }
   .qhw-group-head > button { color: var(--qh-ink); }
-  .qhw-group-head small, .qhw-steps summary, .qhw-row, .qhw-state { color: var(--qh-muted); }
-  .qhw-row { min-height: 44px; }
-  .qhw-title strong { color: var(--qh-ink); font-size: 13px; font-weight: 560; }
-  .qhw-item + .qhw-item { border-color: var(--task-line); }
-  .qhw-row:hover, .qhw-steps button:hover { background: var(--task-faint); }
+  .qhw-group-head small { color: var(--qh-muted); }
 
   .qhg-toolbar { margin: 0 0 8px; gap: 6px; color: var(--qh-muted); }
   .qhg-toolbar > :is(button, select) { min-height: 30px; padding: 4px 11px; border-radius: 999px; }
@@ -169,17 +148,9 @@ html[data-workbench="desktop"] .qh-panel-projects {
   .qr-work-heading strong { color: var(--qr-state-fg); font-size: 12px; font-weight: 620; }
   .qr-work-heading small { font-size: 11px; color: var(--qh-muted); }
   .qr-work-heading svg { margin-left: auto; color: var(--qh-muted); }
-  .qr-work-item + .qr-work-item { border-block-start: 1px solid var(--task-line); }
-  .qr-work-line { display: grid; grid-template-columns: minmax(60px, 8.5em) minmax(0,1fr); align-items: center; gap: 14px; min-height: 38px; padding-inline: 12px; }
-  .qr-work-line:has(.qr-work-row:hover), .qr-work-line:focus-within { background: #fafaf9; }
-  .qr-work-project { width: fit-content; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--qh-muted); font-size: 11px; line-height: 22px; text-align: start; }
-  button.qr-work-project:hover { text-decoration: underline; }
-  .qr-work-row { display: flex; min-width: 0; min-height: 38px; align-items: center; justify-content: space-between; gap: 12px; padding: 3px 0; border: 0; text-align: start; color: var(--qh-ink); }
-  .qr-work-row strong { min-width: 0; font-size: 12.5px; font-weight: 530; line-height: 1.45; overflow-wrap: anywhere; }
-  .qr-work-meta, .qr-work-chip { display: inline-flex; align-items: center; }
-  .qr-work-meta { flex-shrink: 0; gap: 5px; }
+  .qr-work-chip { display: inline-flex; align-items: center; }
   .qr-work-chip { gap: 4px; min-height: 19px; padding: 1px 5px; border: 1px solid var(--qh-edge); border-radius: 5px; color: var(--qh-muted); font-size: 10.5px; line-height: 1.35; white-space: nowrap; }
-  .qr-work-chip[data-state], .qhg-task button .qht-row-copy [data-state], .qhw-steps button small[data-state] {
+  .qr-work-chip[data-state], .qhg-task button .qht-row-copy [data-state] {
     display: inline-flex; align-items: center; gap: 4px; width: fit-content; padding: 1px 6px;
     border: 0; border-radius: 999px; color: var(--qr-state-fg); background: var(--qr-state-bg);
     font-size: 11px; line-height: 1.55; font-weight: 600;
@@ -204,76 +175,18 @@ html[data-workbench="desktop"] .qh-panel-projects {
 
     .qhb-filters select { width: 100%; max-width: none; }
     .qhb-lanes { grid-template-columns: repeat(5, minmax(180px, 77%)); }
-    .qr-work-line { grid-template-columns: minmax(0,1fr); gap: 1px; padding: 6px 8px; }
-    .qr-work-project { line-height: 14px; font-size: 10px; }
-    .qr-work-row { flex-wrap: wrap; justify-content: start; min-height: 24px; gap: 4px 10px; }
-    .qr-work-meta { margin-inline-start: auto; }
     .qr-work-heading { padding-inline: 8px; }
 
     .qht-range { margin: 0; }
     .qhg-toolbar { justify-content: flex-start; }
-    .qhw-row { min-height: 50px; }
-    .qhw-row > :nth-child(n+3) { color: var(--qh-muted); }
   }
 }
 
-/* Project boards have the width to show cards and their latest update together. */
+/* The project timeline shares the task panel toolbar. */
 html[data-workbench="desktop"] .qspace .qh-panel-projects {
   padding: 0;
   font-family: inherit;
   .qh-home-toolbar { padding-bottom: var(--qd-s3); margin-bottom: 0; }
-  .qhb-filters { margin: var(--qd-s3) 0; align-items: center; }
-  .qhb-search { margin-inline-end: auto; }
-  .qhb-filters select { width: auto; max-width: 100%; }
-  .qhb-first-task { display: grid; justify-items: center; gap: var(--qd-s2); padding: var(--qd-s6); color: var(--qr-muted); }
-  .qhb-lanes {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-    align-items: start;
-    overflow: visible;
-    padding: 0;
-  }
-  .qhb-lane {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-    align-content: start;
-    gap: var(--qd-s2);
-    min-height: 0;
-    padding: var(--qd-s3);
-    border-radius: var(--qs-radius);
-    background: var(--qr-canvas);
-    border: 1px solid var(--qr-line);
-  }
-  .qhb-lane > :is(h3,.qhb-more) { grid-column: 1 / -1; }
-  .qhb-lane h3 { padding: 0 2px 3px; color: var(--qr-ink); font-size: var(--qd-type-meta); }
-  .qhb-lane h3 small { font-variant-numeric: tabular-nums; color: var(--qr-muted); }
-  .qhb-tile {
-    min-width: 0;
-    gap: var(--qd-s2);
-    margin: 0;
-    padding: var(--qd-s3);
-    border-radius: var(--qd-r);
-    background: var(--qr-surface);
-  }
-  .qhb-tile > strong { font-size: var(--qd-type-label); text-decoration: none; }
-  .qhb-context { gap: var(--qd-s2); color: var(--qr-muted); }
-  .qhb-context .qd-priority-pill { margin-inline-start: auto; }
-  .qhb-update {
-    white-space: normal;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow-wrap: anywhere;
-    font-size: var(--qd-type-caption);
-    line-height: 1.5;
-  }
-  .qhb-tile-meta { margin-block-start: auto; padding-block-start: 2px; }
-  .qhb-tile-meta > :is(span,small) { padding: 0; border: 0; background: transparent; }
-  .qhb-tile:focus-within { border-color: var(--qr-muted); }
-  @container (max-width: 540px) {
-    .qhb-filters { display: flex; flex-wrap: wrap; }
-    .qhb-search { flex: 1 0 100%; }
-    .qhb-filters select { flex: 1 1 6rem; }
-  }
 }
 
 @media (max-width: 450px) {
@@ -286,8 +199,7 @@ html[data-workbench="desktop"] .qspace .qh-panel-projects {
 
 html[data-workbench="desktop"] .qh-panel-projects :is(
   .qht-row-copy[data-done] > strong,
-  .qgt-lane[data-task-caption] .qgt-band[data-state=done] .qgt-band-text,
-  .qhb-lane.done .qhb-tile > strong
+  .qgt-lane[data-task-caption] .qgt-band[data-state=done] .qgt-band-text
 ) { text-decoration-line: line-through; text-decoration-thickness: 1px; }
 
 .qhb-scroll-hint { display: none; }

@@ -1,3 +1,4 @@
+import { readProjectById } from '../../data/projectUpdates';
 import { ModalDialog } from '../ui/ModalDialog';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -64,7 +65,7 @@ export function TaskHandoffDialog({ sourceTaskKey, sourceTitle, onClose }: { sou
       if (result.taskId) {
         if(result.ok&&!result.replayed&&plan){
           try{
-            const fresh=(await api.listProjects()).find(p=>p.project.id===snap.project.id);
+            const fresh=await readProjectById(api, snap.project.id);
             const task=fresh?.tasks[result.taskId];
             if(!fresh||!task||!runtime.runParallelTask||!fresh.collaboration?.handoffTransfers?.some(t=>
               t.id===result.transferId&&t.targetTaskKey===task.id&&t.sourceTaskKey===sourceTaskKey))throw Error('交接已变化。');

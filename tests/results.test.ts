@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createSampleSnapshot } from '../src/data/fixtures';
-import { completedResults, methodFor, taskOverviewRows } from '../src/data/results';
+import { completedResults, methodFor, taskOverviewRows, workBranch } from '../src/data/results';
 import { latestAttempt } from '../src/data/orchestration';
 import { SampleWorkdeckDataSource } from '../src/data/repository';
 import { businessJournal, businessTasks } from '../src/data/businessTasks';
@@ -50,11 +50,33 @@ async function run() {
   const execution = structuredClone(legacy.sessions['session-legacy-discussion']);
   execution.id = 'real-execution'; execution.runtime!.purpose = 'execution'; legacy.sessions[execution.id] = execution;
   assert(businessTasks(legacy).some(task => task.id === 'legacy-discussion'), 'mixed-purpose history is not hidden');
+  const reversed = structuredClone(legacy);
+  reversed.sessions = Object.fromEntries(Object.entries(reversed.sessions).reverse());
+  assert.deepEqual(businessTasks(reversed), businessTasks(legacy), 'a later discussion cannot hide real execution');
+  let reads=0;
+  const sessions=reversed.sessions;
+  Object.defineProperty(reversed, 'sessions', {get:()=>{reads++;return sessions;}});
+  assert.deepEqual(businessTasks(reversed), businessTasks(legacy));
+  assert.equal(reads,1,'classify all discussion histories in a single pass');
 
   const snap = createSampleSnapshot();
   const o = snap.orchestrations!['task-a'];
   const done = Object.values(o.items).find(item => item.status === 'done' && item.source)!;
   const running = Object.values(o.items).find(item => item.status === 'running')!;
+  const branch = structuredClone(o);
+  const item = (id:string, parentTaskId:string) => ({...done, id, parentTaskId});
+  branch.items = {
+    leaf:item('leaf','child'), other:item('other',o.taskId), parent:item('parent',o.taskId),
+    child:item('child','parent'), orphan:item('orphan','missing'),
+  };
+  const ids = (id:string) => workBranch(branch,id).map(row=>row.id);
+  assert.deepEqual(ids('parent'), ['leaf','parent','child'], 'equal-time reports keep saved order, including nested children');
+  assert.deepEqual(ids('missing'), [], 'an absent parent cannot inherit an unrelated result');
+  assert.deepEqual(ids('orphan'), ['orphan']);
+  branch.items.parent.parentTaskId = 'child';
+  assert.deepEqual(ids('child'), ['leaf','parent','child'], 'a cycle visits each item once and remains in scope');
+  branch.items.other.parentTaskId = 'other';
+  assert.deepEqual(ids('other'), ['other']);
   const completed = completedResults(snap, 'task-a', null);
   assert(completed.length > 0);
   assert(completed.every(record => o.items[record.itemId!].status === 'done'));

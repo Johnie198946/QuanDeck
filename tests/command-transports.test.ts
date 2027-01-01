@@ -3,6 +3,7 @@ import {BUSINESS_COMMANDS, HTTP_COMMANDS} from '../src/data/commands';
 import {createDesktopDataSource} from '../src/data/desktopRepository';
 import {createHttpDataSource} from '../src/data/httpRepository';
 import {createEmptySnapshot} from '../src/data/projectStorage';
+import {readProjectById} from '../src/data/projectUpdates';
 import type {DesktopHost} from '../src/integration/desktop';
 
 // These operations must stay on their original transport even when the business interface grows.
@@ -31,6 +32,14 @@ async function verify() {
   assert.equal('navigateToDate' in desktop,false);
 
   const snapshot=createEmptySnapshot({id:'test-project',name:'测试'});
+  const targeted=createDesktopDataSource({
+    command:async(name:string,args:unknown[])=>{
+      assert.equal(name,'listProjects');
+      assert.deepEqual(args,[snapshot.project.id]);
+      return [snapshot];
+    },
+  } as DesktopHost);
+  assert.equal(await readProjectById(targeted,snapshot.project.id),snapshot);
   const base='https://workbench.example';
   const root=base+'/v1/';
   const paths:string[]=[];
@@ -56,6 +65,9 @@ async function verify() {
   const http=createHttpDataSource(base);
   await http.load();await http.listProjects();
   assert.deepEqual(paths,['snapshot','projects']);
+  assert.deepEqual(await http.listProjects('elsewhere'),[]);
+  assert.deepEqual(await readProjectById(http,snapshot.project.id),snapshot);
+  assert.deepEqual(paths.slice(-2),['projects','projects'],'legacy HTTP servers keep their existing GET route');
   for (const name of post) assert.equal(await Reflect.apply(Reflect.get(http,name),http,['fixture']),name);
   await assert.rejects(http.navigateToDate('bad'));
   await http.navigateToDate('2026-12-11');

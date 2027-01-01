@@ -4,11 +4,11 @@ import {mkdir} from 'node:fs/promises';
 import {settingsUI} from './fixtures/settings.mjs';
 import {seedNoteAgentSession} from './fixtures/note-agent-session.mjs';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const output=process.env.QUANDECK_UI_OUTPUT || 'output/settings';
 await mkdir(output,{recursive:true});
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({viewport:{width:1280,height:840},locale:'zh-CN',reducedMotion:'reduce'});
+await withIsolatedPage({viewport:{width:1280,height:840},locale:'zh-CN',reducedMotion:'reduce'},async page=>{
+
 const errors=[],requests=[];
 page.on('pageerror',err=>errors.push(err.message));
 page.setDefaultTimeout(25000);
@@ -50,7 +50,6 @@ await page.route('http://127.0.0.1:9099/**',async route=>{
   ]});
   return route.fulfill({status:404,headers,json:{error:'unexpected request'}});
 });
-
 try {
   await seedNoteAgentSession(page);
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173');
@@ -236,4 +235,5 @@ await configure();
   console.error(errors,(await page.locator('dialog[open]').allInnerTexts()).map(t=>t.slice(-650)));
   await page.screenshot({path:output+'/settings-agent-failure.png'});
   throw error;
-} finally {await browser.close();}
+}
+});

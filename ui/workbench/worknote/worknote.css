@@ -511,6 +511,10 @@ dialog>.modalBody{display:block;width:100%;overflow:auto;min-height:0;padding:20
 .cardInput,.boxLabel textarea{width:100%;resize:vertical;min-height:103px;display:block;font-size:15px;font-weight:430}
 
 
+@container side (max-width:425px){
+.composer .composeTools:has(.qd-chat-agent){gap:2px}
+.composer .qd-task-agent{min-width:90px}
+}
 @container side (width < 370px){.promptArea{padding-inline:12px}
 .chatHistory{padding-inline:15px;gap:16px}
 .assistant .bar{padding-inline:12px}

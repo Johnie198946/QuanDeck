@@ -9,6 +9,10 @@ export interface ArtifactGrant {
   id: string; version: number; principalId: string; targetProjectId: string;
   artifactIds: string[]; createdAt: string; expiresAt: string; revokedAt?: string;
 }
+/** Shared first check. Principal, run, version and artifact checks still apply. */
+export function grantAllowsProject(grant: ArtifactGrant | undefined, projectId: string, now = Date.now()) {
+  return !!grant && grant.targetProjectId === projectId && !grant.revokedAt && Date.parse(grant.expiresAt) > now;
+}
 export interface ArtifactReadToken {
   digest: string; sourceProjectId: string; targetProjectId: string; principalId: string;
   grantId: string; grantVersion: number; runId: string; claimEpoch: number;
@@ -118,7 +122,7 @@ function approvedArtifact(source: Snapshot, artifactId: string) {
 }
 function liveRun(target: Snapshot, runId: string) {
   const c = target.collaboration, run = c?.runs[runId], task = run && c?.tasks[run.key];
-  if (target.project.deletedAt || !run || !task || task.archived || task.activeRunId !== run.id || run.claimEpoch !== task.claimEpoch || run.specRevision !== task.specRevision || !['queued', 'running', 'waiting_input', 'waiting_permission'].includes(run.status) || Date.parse(run.leaseExpiresAt) <= Date.now()) deny('RUN_REVOKED', '执行已结束、失联或被接管');
+  if (target.project.deletedAt || !run || !task || task.archived || task.activeRunId !== run.id || run.claimEpoch !== task.claimEpoch || run.specRevision !== task.specRevision || !['queued', 'running', 'waiting_input', 'waiting_permission'].includes(run.status) || !(Date.parse(run.leaseExpiresAt) > Date.now())) deny('RUN_REVOKED', '执行已结束、失联或被接管');
   return run;
 }
 /** Caller must persist target atomically before returning the raw capability to the runtime. */
@@ -127,7 +131,7 @@ export function issueArtifactReadToken(source: Snapshot, target: Snapshot, input
   assertProjectRole(source.collaboration, principalId, ['owner', 'editor', 'reader']);
   assertProjectRole(target.collaboration, principalId, ['owner', 'editor']);
   const run = liveRun(target, input.runId), grant = ensureGovernance(source.collaboration).grants[input.grantId];
-  if (!grant || grant.revokedAt || grant.principalId !== principalId || grant.targetProjectId !== target.project.id || Date.parse(grant.expiresAt) <= Date.now()) deny('GRANT_REVOKED', '跨项目授权无效');
+  if (!grantAllowsProject(grant, target.project.id) || grant.principalId !== principalId) deny('GRANT_REVOKED', '跨项目授权无效');
   for (const artifactId of grant.artifactIds) approvedArtifact(source, artifactId);
   const token = crypto.randomUUID() + crypto.randomUUID(), digest = hashText(token);
   const expiresAt = new Date(Math.min(Date.now() + integer(input.ttlMs ?? 300000, 1000, 900000), Date.parse(grant.expiresAt), Date.parse(run.leaseExpiresAt))).toISOString();
@@ -138,13 +142,14 @@ export function issueArtifactReadToken(source: Snapshot, target: Snapshot, input
 export function readGrantedArtifact(source: Snapshot, target: Snapshot, input: {token: string; artifactId: string; offset?: number; limit?: number}) {
   if (!target.collaboration || !source.collaboration || typeof input.token !== 'string') deny('FORBIDDEN', '读取凭证无效');
   const token = ensureGovernance(target.collaboration).readTokens[hashText(input.token)];
-  if (!token || token.revokedAt || token.sourceProjectId !== source.project.id || token.targetProjectId !== target.project.id || Date.parse(token.expiresAt) <= Date.now()) deny('TOKEN_EXPIRED', '读取凭证已失效');
+  if (!token || token.revokedAt || token.sourceProjectId !== source.project.id || token.targetProjectId !== target.project.id || !(Date.parse(token.expiresAt) > Date.now())) deny('TOKEN_EXPIRED', '读取凭证已失效');
   const run = liveRun(target, token.runId);
   if (run.claimEpoch !== token.claimEpoch || run.specRevision !== token.specRevision) deny('RUN_REVOKED', '执行身份已变化');
   assertProjectRole(source.collaboration, token.principalId, ['owner', 'editor', 'reader']);
   assertProjectRole(target.collaboration, token.principalId, ['owner', 'editor']);
   const grant = ensureGovernance(source.collaboration).grants[token.grantId];
-  if (!grant || grant.revokedAt || grant.version !== token.grantVersion || grant.principalId !== token.principalId || grant.targetProjectId !== target.project.id || Date.parse(grant.expiresAt) <= Date.now() || !grant.artifactIds.includes(input.artifactId)) deny('GRANT_REVOKED', '该成果版本未获有效授权');
+  if (!grantAllowsProject(grant, target.project.id) || grant.version !== token.grantVersion ||
+      grant.principalId !== token.principalId || !grant.artifactIds.includes(input.artifactId)) deny('GRANT_REVOKED', '该成果版本未获有效授权');
   const artifact = approvedArtifact(source, input.artifactId), offset = integer(input.offset ?? 0, 0, artifact.body.length), limit = integer(input.limit ?? 2000, 1, 8000);
   return { sourceProjectId: source.project.id, artifactId: artifact.id, hash: artifact.hash, title: artifact.title, body: artifact.body.slice(offset, offset + limit), offset, nextOffset: offset + limit < artifact.body.length ? offset + limit : null, totalCharacters: artifact.body.length, runId: token.runId, grantId: grant.id, sourceRef: {id: artifact.id, uri: `quandeck://projects/${encodeURIComponent(source.project.id)}/artifacts/${encodeURIComponent(artifact.id)}`, title: artifact.title} };
 }
@@ -156,48 +161,79 @@ export function readAndRecordGrantedArtifact(source: Snapshot, target: Snapshot,
   if (!g.reads.some(r => r.id === receipt.id)) g.reads.push(receipt);
   return fragment;
 }
-/** Revocation never rewrites history; it invalidates dependent current versions and live claims. */
-export function reconcileGrantedSources(sources: Snapshot[], target: Snapshot): {invalidReadIds: string[]; staleArtifactIds: string[]} {
+/** Recheck every grant against the current library. Ask for a writable copy
+ * only on the first invalidation, leaving unaffected revisions untouched. */
+export function reconcileGrantedSources(
+  sources: Readonly<Record<string, Snapshot>>, target: Snapshot, writable: () => Snapshot = () => target,
+): {invalidReadIds: string[]; staleArtifactIds: string[]} {
   const c = target.collaboration, g = c?.governance;
-  if (!c || !g?.reads?.length) return {invalidReadIds:[], staleArtifactIds:[]};
-  g.invalidReads ??= {};
-  const newlyInvalid: string[] = [], invalidRuns = new Set<string>();
+  const invalidReadIds: string[] = [], staleArtifactIds: string[] = [];
+  if (!c || !g?.reads?.length) return {invalidReadIds, staleArtifactIds};
+  let draft: CollaborationState | undefined;
+  const edit = () => draft ??= writable().collaboration!;
+  const invalidRuns = new Set<string>();
   for (const read of g.reads) {
-    const source = sources.find(s => s.project.id === read.sourceProjectId);
+    if (g.invalidReads?.[read.id]) {
+      invalidRuns.add(read.runId);
+      continue;
+    }
+    const source = sources[read.sourceProjectId];
     try {
-      if (!source?.collaboration) deny('SOURCE_UNAVAILABLE', '来源项目不存在');
+      if (!source?.collaboration || source.project.id !== read.sourceProjectId) deny('SOURCE_UNAVAILABLE', '来源项目不存在');
+      // A missing registry has no grants. A read must not initialize it on the original snapshot.
+      if (!source.collaboration.governance) deny('GRANT_REVOKED', '跨项目授权已撤销或过期');
       assertProjectRole(source.collaboration, read.principalId, ['owner','editor','reader']);
       assertProjectRole(c, read.principalId, ['owner','editor']);
-      const grant = source.collaboration.governance?.grants[read.grantId];
-      if (!grant || grant.revokedAt || grant.version !== read.grantVersion || grant.principalId !== read.principalId || grant.targetProjectId !== target.project.id || !grant.artifactIds.includes(read.artifactId) || Date.parse(grant.expiresAt) <= Date.now()) deny('GRANT_REVOKED', '跨项目授权已撤销或过期');
+      const grant = source.collaboration.governance.grants[read.grantId];
+      if (!grantAllowsProject(grant, target.project.id) || grant.version !== read.grantVersion ||
+          grant.principalId !== read.principalId || !grant.artifactIds.includes(read.artifactId))
+        deny('GRANT_REVOKED', '跨项目授权已撤销或过期');
       const artifact = approvedArtifact(source, read.artifactId);
       if (artifact.hash !== read.artifactHash) deny('SOURCE_CHANGED', '来源成果完整性已变化');
     } catch (error) {
-      if (!g.invalidReads[read.id]) {
-        g.invalidReads[read.id] = {at:new Date().toISOString(), reason:error instanceof Error?error.message:'来源授权无效'};
-        newlyInvalid.push(read.id);
-      }
+      const invalid = edit().governance!.invalidReads ??= {};
+      invalid[read.id] = {at:new Date().toISOString(), reason:error instanceof Error?error.message:'来源授权无效'};
+      invalidReadIds.push(read.id);
+      invalidRuns.add(read.runId);
     }
-    if (g.invalidReads[read.id]) invalidRuns.add(read.runId);
   }
+  if (!invalidRuns.size) return {invalidReadIds, staleArtifactIds};
   const impacted = new Set(c.artifacts.filter(a => a.runId && invalidRuns.has(a.runId)).map(a => a.id));
   let changed = true;
-  while (changed) { changed = false; for (const a of c.artifacts) if (!impacted.has(a.id) && a.sourceIds.some(id => impacted.has(id))) {impacted.add(a.id); changed=true;} }
-  const staleArtifactIds: string[] = [];
-  for (const id of impacted) {
-    if (c.freshness[id] !== 'stale') { c.freshness[id] = 'stale'; staleArtifactIds.push(id); }
-    const artifact=c.artifacts.find(a=>a.id===id)!, task=c.tasks[artifact.key];
-    if (task?.acceptedArtifactId===id && !task.requiresRevalidation) {task.requiresRevalidation=true;task.version++;}
-  }
-  for (const runId of invalidRuns) {
-    const run=c.runs[runId], task=run && c.tasks[run.key];
-    if (run && task && task.activeRunId===runId && ['queued','running','waiting_input','waiting_permission'].includes(run.status)) {
-      run.status='cancelled';run.error='跨项目资料授权失效'; delete task.activeRunId;task.claimEpoch++;task.version++;
-      if (task.status==='running') {task.status='blocked';task.blockReason=run.error;}
+  while (changed) {
+    changed = false;
+    for (const a of c.artifacts) if (!impacted.has(a.id) && a.sourceIds.some(id => impacted.has(id))) {
+      impacted.add(a.id);
+      changed = true;
     }
   }
-  if (newlyInvalid.length || staleArtifactIds.length) c.events.push({id:'event-'+crypto.randomUUID(),sequence:++c.sequence,type:'cross_project_source_invalidated',actor:'service',at:new Date().toISOString(),detail:JSON.stringify({readIds:newlyInvalid,artifactIds:staleArtifactIds})});
-  return {invalidReadIds:newlyInvalid,staleArtifactIds};
+  const artifacts = new Map(c.artifacts.map(a => [a.id, a]));
+  for (const id of impacted) {
+    if (c.freshness[id] !== 'stale') {
+      edit().freshness[id] = 'stale';
+      staleArtifactIds.push(id);
+    }
+    const key = artifacts.get(id)!.key;
+    if (c.tasks[key]?.acceptedArtifactId === id && !c.tasks[key].requiresRevalidation) {
+      const task = edit().tasks[key];
+      task.requiresRevalidation = true;
+      task.version++;
+    }
+  }
+  for (const runId of invalidRuns) {
+    const current = c.runs[runId];
+    if (!current || c.tasks[current.key]?.activeRunId !== runId ||
+        !['queued','running','waiting_input','waiting_permission'].includes(current.status)) continue;
+    const state = edit(), run = state.runs[runId], task = state.tasks[run.key];
+    run.status='cancelled';run.error='跨项目资料授权失效'; delete task.activeRunId;task.claimEpoch++;task.version++;
+    if (task.status==='running') {task.status='blocked';task.blockReason=run.error;}
+  }
+  if (invalidReadIds.length || staleArtifactIds.length) {
+    const state = edit();
+    state.events.push({id:'event-'+crypto.randomUUID(),sequence:++state.sequence,type:'cross_project_source_invalidated',
+      actor:'service',at:new Date().toISOString(),detail:JSON.stringify({readIds:invalidReadIds,artifactIds:staleArtifactIds})});
+  }
+  return {invalidReadIds, staleArtifactIds};
 }
 export function configureAutomation(c: CollaborationState, actor: string, input: Record<string, unknown>): void {
   assertProjectRole(c, actor, ['owner']);

@@ -23,6 +23,21 @@ export default defineConfig(({ mode }) => {
     build: {
       sourcemap: emitSourcemaps ? "inline" : false,
       minify: !emitSourcemaps,
+      // Group the static dependencies of each window before collecting the
+      // workbench. Otherwise each lazy page creates many tiny shared files.
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              { name: 'launch', test: /[\\/]src[\\/]main\.tsx$/ },
+              { name: 'bootstrap', test: /[\\/]src[\\/]startWorkbench\.tsx$/ },
+              { name: 'conversation', test: /[\\/](AgentQuestions|ChatAgent|desktopRepository|projectTaskInput|assistantThread|RunProgress|useVisibleClock)\.tsx?$/ },
+              { name: 'runtime', test: /[\\/]RuntimeConsole\.tsx$/ },
+              { name: 'workbench', test: /[\\/]src[\\/]App\.tsx$/ },
+            ],
+          },
+        },
+      },
     },
     plugins: [
       react(),

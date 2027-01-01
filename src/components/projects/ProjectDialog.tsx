@@ -15,7 +15,7 @@ import { reusableAgentProfiles } from '../../integration/agentProfiles';
 import { ArchiveProjectButton, DeleteProjectButton } from './ProjectLifecycle';
 import { useProjectFolder } from '../settings/ProjectFolderSettings';
 import { DiscussionSourceDirectory } from './DiscussionSourceDirectory';
-import { ProjectMemoryButton } from './ProjectMemoryDialog';
+import { ProjectMemoryButton } from './ProjectMemoryButton';
 
 export function ProjectDialog({ projectId, initialName, initialGoal, initialDeadline, initialOwner, requestId, onClose, onSaved }: {
   projectId?:string;initialName?:string;initialGoal?:string;initialDeadline?:string;initialOwner?:string;requestId?:string;

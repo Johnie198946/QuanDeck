@@ -54,7 +54,6 @@ html[data-workbench=desktop] .qd-product-shell .qd-directory-header {
 html[data-workbench=desktop] .qd-product-shell .qd-directory-header h1 {font-size:15px;font-weight:650;line-height:1.25;letter-spacing:0;}
 .qd-directory-header h1>svg {display:none;}
 html[data-workbench=desktop] .qd-product-shell .qd-directory-header .qr-primary-action {display:inline-flex;align-items:center;gap:5px;height:30px;min-height:30px;padding:0 12px;border:0;background:#101010;color:white;border-radius:99px;font:550 12px/1 var(--font-sans,system-ui);}
-.qd-directory-header .qpc-create .qpc-toggle {min-height:30px;height:30px;}
 .qr-library-page .qr-library-list {grid-template-columns:repeat(auto-fill,minmax(min(100%,238px),1fr));}
 .qr-library-page .qr-library-row {max-width:460px;}
 html[data-workbench=desktop] .qd-product-shell .qd-directory-header h1 {font-size:14px;font-weight:600}

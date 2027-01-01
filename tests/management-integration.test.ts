@@ -34,14 +34,35 @@ async function main(){
   const bArtifact=(await snapshot(b)).collaboration!.tasks[bKey].acceptedArtifactId!;
   const cKey=await task(c,'agent'), cRun=await claim(c,cKey), bc=await grant(b,c,bArtifact,cRun);
   await base.readGrantedEvidence(b,c,{token:bc.token,artifactId:bArtifact,limit:100});
+  assert.deepEqual(base.readGrantSources(a),[]);
+  assert.deepEqual(base.readGrantSources(b).map(s=>s.project.id),[a]);
+  assert.deepEqual(base.readGrantSources(c).map(s=>s.project.id),[b],'a grant does not pass through its recipient');
   await accept(c,cKey,await agentOutput(c,cKey,cRun));
+  const cursor = await base.readProjectUpdates({});
+  const copied: string[] = [], clone = globalThis.structuredClone;
+  try {
+    globalThis.structuredClone = (value, options) => {
+      const id = (value as {project?:{id:string}})?.project?.id;
+      if (id === b || id === c) copied.push(id);
+      return clone(value,options);
+    };
+    base.reconcileProjectSources();
+    base.mutateRuntimeProject(a, draft => {draft.project.description='项目说明更新，已授权成果不变。';});
+  } finally {globalThis.structuredClone = clone;}
+  const revised = await base.readProjectUpdates(cursor.revisions);
+  assert.deepEqual(revised.snapshots.map(p=>p.project.id),[a],'valid grant checks do not republish unchanged targets');
+  assert.deepEqual(copied,[],'checking unchanged grants does not copy recipient histories');
   const before=await base.listProjects(), disk=memory.get(LOCAL_PROJECTS_KEY);
   failWrite=true;await assert.rejects(()=>cmd(a,'revoke_grant',{grantId:ab.id}));failWrite=false;
   assert.deepEqual(await base.listProjects(),before,'failed transitive reconciliation leaves every project and cached engine unchanged');
   assert.equal(memory.get(LOCAL_PROJECTS_KEY),disk);
   const chainNow=Date.now;Date.now=()=>Date.parse(ab.expiresAt)+1;
-  try {base.reconcileProjectSources();} finally {Date.now=chainNow;}
+  try {
+    assert.deepEqual(base.readGrantSources(b),[],'expiry takes effect before reconciliation');
+    base.reconcileProjectSources();
+  } finally {Date.now=chainNow;}
   assert((await cmd(a,'revoke_grant',{grantId:ab.id})).ok);
+  assert.deepEqual(base.readGrantSources(b),[],'a revoked grant does not reopen when the clock moves back');
   assert.equal((await snapshot(b)).collaboration!.tasks[bKey].requiresRevalidation,true);
   assert.equal((await snapshot(c)).collaboration!.tasks[cKey].requiresRevalidation,true,'reverse-order cross-project chains reach a fixed point in one commit');
   await task(c);

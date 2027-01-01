@@ -6,7 +6,7 @@ import { carriedScheduleAt, overdueScheduleDays, scheduleEntries, type AgendaEnt
 
 import type { Snapshot } from '../src/data/types';
 import type { KnowledgeNote } from '../src/data/knowledgeNotes';
-import { scheduleOccurrence } from '../src/data/scheduleOccurrence';
+import { hasOccurrence, occurrences, scheduleOccurrence } from '../src/data/scheduleOccurrence';
 
 const brokenTime = {
   project:{id:'sample',name:'安排', timeZone:'America/New_York'}, date:'2026-03-08',tasks:{},
@@ -29,6 +29,24 @@ const zone = 'Asia/Shanghai';
 const at = (local: string) => Date.parse(local + ':00+08:00');
 const due = at('2026-11-26T17:00');
 const entry: AgendaEntry = {key:'note:n:t',noteId:'n',todoId:'t',title:'核对清单',source:'笔记',at:due,done:false};
+{
+  const today = '2026-11-27';
+  const examples: AgendaEntry[] = [
+    entry,
+    {...entry, dayEnd:true, at:at('2026-11-27T00:00')},
+    {...entry, end:at('2026-11-28T01:00')},
+    {...entry, done:true, completedAt:new Date(at('2026-11-28T17:00')).toISOString()},
+    {...entry, createdAt:at('2026-11-25T09:00')},
+    {...entry, cancelled:true},
+    {...entry, followup:true},
+  ];
+  for (const day of ['2026-11-25','2026-11-26',today,'2026-11-28','2026-11-29']) {
+    for (const sample of [[], ...examples.map(row => [row]), examples])
+      assert.equal(hasOccurrence(sample,day,today,zone), occurrences(sample,day,today,zone).length > 0);
+  }
+  const unread = new Proxy(entry, {get: () => {throw Error('week strip did not stop at the first match');}});
+  assert.equal(hasOccurrence([entry,unread],'2026-11-26',today,zone),true);
+}
 let ledger: ReminderLedger = {};
 function tick(time: number, rows = [entry]) {
   const update = agendaReminders(rows, ledger, time, zone);
@@ -179,6 +197,11 @@ assert.deepEqual(agendaReminders([{...linked,remindAt:due+7200000},entry],shared
   assert.equal(questionOnDay(rows[0],'2026-12-03',zone),sent);
   assert.equal(questionOnDay(rows[0],'2026-12-04',zone),answered);
   assert.equal(questionOnDay(rows[0],'2026-12-05',zone),undefined);
+  const late = Date.parse('2026-11-01T23:59:59.999-05:00');
+  const dst = {...rows[0], askedAt:late, answeredAt:late+1};
+  assert.equal(questionOnDay(dst,'2026-11-01','America/New_York'),late);
+  assert.equal(questionOnDay(dst,'2026-11-02','America/New_York'),late+1);
+  assert.equal(questionOnDay({...dst,askedAt:late-1,answeredAt:late},'2026-11-01','America/New_York'),late-1);
   assert.deepEqual(projectAgendaQuestions([{...note, archivedAt:new Date().toISOString()}],projects,[]),[]);
   assert.deepEqual(projectAgendaQuestions([note],[],[]),[]);
   const historic = projectAgendaQuestions([{...note,expansions:[{...note.expansions[0],askedAt:undefined}]}],projects,[]);

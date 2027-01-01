@@ -146,8 +146,9 @@ try{
  const expected={from:'HKG',to:'KIX',date:travelDate,adults:1,cabin:1,nonstop:false};
  assert.deepEqual(await page.evaluate(()=>JSON.parse(JSON.stringify(window.flightQueries))),[expected,{...expected,adults:2},expected]);
  assert.equal(page.context().pages().length,1);
- await modal.locator('.qd-flight-row summary').first().click();
- await modal.getByRole('button',{name:'选这班',exact:true}).click();
+ const fareRow=modal.locator('.qd-flight-row').filter({hasText:'QA501'});
+ await fareRow.locator('summary').click();
+ await fareRow.getByRole('button',{name:'选这班',exact:true}).click();
  await modal.getByRole('button',{name:'核对行程'}).click();
  await modal.getByRole('region',{name:'行程与费用确认'}).waitFor();
  await modal.getByRole('button',{name:'返回票价'}).click();
@@ -200,7 +201,7 @@ try{
  // Reopening a saved search shows its options in the note itself. A different
  // date must never inherit the price from another flight search.
  await page.evaluate(async date=>{
-   const {saveReceiptFlightInBody}=await import('/ui/workbench/NoteBlocks.tsx');
+   const {saveReceiptFlightInBody}=await import('/src/data/flightSearchContext.ts');
    const {blankNote}=await import('/src/components/knowledge/noteDraft.ts');
    const {mutateKnowledge}=await import('/src/data/knowledgeStore.ts');
    const fields={category:'航班',from:'HKG',to:'KIX',date,directOnly:'true'};

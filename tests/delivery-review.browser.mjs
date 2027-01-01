@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const output=process.env.QUANDECK_UI_OUTPUT||'output/delivery-review/ui';await mkdir(output,{recursive:true});
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4291';
-const browser=await chromium.launch({headless:true,channel:'chrome'});
-const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',error=>errors.push(error.message));
+await withIsolatedPage({viewport:{width:1440,height:1000}},async page=>{
+const errors=[];page.on('pageerror',error=>errors.push(error.message));
 page.setDefaultTimeout(15000);
 await page.route('**/*',route=>new URL(route.request().url()).origin===new URL(url).origin?route.continue():route.abort());
-try{
+try {
   await page.goto(url);
   await page.getByRole('navigation',{name:'主导航'}).waitFor();
   const fixture=await page.evaluate(async()=>{
@@ -115,4 +115,5 @@ try{
   console.error((await page.locator('body').innerText()).slice(0,2500),errors);
   await page.screenshot({path:path.join(output,'failure.png')});
   throw error;
-}finally{await browser.close();}
+}
+});

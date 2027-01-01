@@ -18,9 +18,12 @@ import { Icon, type IconName } from '../ui/Icon';
 import type { Snapshot } from '../../data/types';
 import type { NoteSelection } from '../../data/knowledgeNotes';
 import type { OpenNoteReceipt } from './NoteReceiptMarks';
-import { NotesWorkspace, type NoteDestination, type NoteDraft } from './NotesPage';
-import { InspirationCanvas } from './InspirationCanvas';
+import type { NoteDestination, NoteDraft } from './NotesPage';
+import { deferredView } from '../layout/PageRenderBoundary';
 import './knowledge.css';
+
+const NotesWorkspace = deferredView('笔记', () => import('./NotesPage').then(m => m.NotesWorkspace));
+const InspirationCanvas = deferredView('画布', () => import('./InspirationCanvas').then(m => m.InspirationCanvas));
 
 const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
 const asError = (error: unknown) => error instanceof Error ? error.message : '暂时无法加载资料，请重试';

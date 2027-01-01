@@ -1,3 +1,4 @@
+import { readProjectById } from './projectUpdates';
 import type { CommandResult, Session, Snapshot } from './types';
 import type { RuntimeAction } from './runtimeContracts';
 
@@ -57,7 +58,7 @@ export async function closeDeletionSession(api: {
   listProjects(): Promise<Snapshot[]>;
   controlSession(sessionId: string, action: RuntimeAction): Promise<CommandResult>;
 }, projectId: string, sessionId: string): Promise<CommandResult> {
-  const read = async () => (await api.listProjects()).find(project => project.project.id === projectId)?.sessions[sessionId];
+  const read = async () => (await readProjectById(api, projectId))?.sessions[sessionId];
   let session = await read();
   if (!session) return { ok: false, message: '会话已变化，请刷新后重试' };
   if (sessionSettled(session)) return { ok: true };

@@ -1,3 +1,4 @@
+import { readProjectById } from './projectUpdates';
 import {currentRelayReply} from './relayReply';
 import type {Snapshot} from './types';
 import { taskKey,taskDependencyReady } from './collaboration';
@@ -49,7 +50,7 @@ export function currentTaskExecution(snapshot:Snapshot,taskId:string,itemId?:str
 /** Re-read the task for each action. A successful command alone is not a receipt for this input. */
 export async function sendProjectSpaceTaskInput(api:Commands,projectId:string,taskId:string,itemId:string|undefined,inputId:string,expectedExecution?:string,selectedAgent?:string,automaticAgent?:string) {
   const read = async () => {
-    const snapshot=(await api.listProjects()).find(s=>s.project.id===projectId && !s.project.deletedAt);
+    const snapshot=await readProjectById(api, projectId);
     if(!snapshot || !snapshot.tasks[taskId] || !sourceOwner(snapshot,taskId,itemId))throw Error('任务已移除。');
     return snapshot;
   };

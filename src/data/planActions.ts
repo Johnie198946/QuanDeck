@@ -1,3 +1,4 @@
+import { readProjectById } from './projectUpdates';
 import type { IdeaPlan, Snapshot } from './types';
 import type { DesktopHost } from '../integration/desktop';
 
@@ -25,7 +26,7 @@ export async function decomposePlan(source: PlanDecompositionSource, host: Deskt
   if (session?.runtime?.runId && !host && !['archived', 'cancelled', 'failed'].includes(session.status)) return { ok: false, message: '请从桌面会话继续拆分，等待当前讨论归档后再启动' };
   const started = await source.startDiscussion(plan.id, plan.discussion?.agentId ?? snapshot.defaultAgent, 'root', projectId);
   if (!started.ok || !started.sessionId) return started;
-  const project = (await source.listProjects()).find(p => p.project.id === projectId);
+  const project = await readProjectById(source, projectId);
   const runId = project?.sessions[started.sessionId]?.runtime?.runId;
   if (runId && host) await host.openRun(runId);
   return started;

@@ -46,15 +46,27 @@ await withIsolatedPage({serviceWorkers:'block',viewport:{width:1460,height:1040}
   const panel=page.getByRole('tabpanel',{name:'批注与任务',exact:true});
   const frames=panel.locator('.qn-work-row[data-comment-kind]');
   await frames.first().waitFor();
+  // Project work uses a bordered card. Its annotation icon stays at the
+  // source selection, independent of the current progress or unread badge.
+  const taskPin=page.locator('.qn-comment-pin[data-comment-kind="task"]');
+  await taskPin.waitFor();
+  assert.equal(await taskPin.count(),1);
   const values=await frames.evaluateAll(rows=>rows.map(row=>{
-    const icon=row.querySelector('.qn-work-icon');
+    const icon=row.dataset.commentKind==='task'
+      ? document.querySelector('.qn-comment-pin[data-comment-kind="task"]')
+      : row.querySelector('.qn-work-icon');
     const frame=getComputedStyle(row);
-    return {kind:row.dataset.commentKind,icon:icon.innerHTML,color:getComputedStyle(icon).color,
+    return {kind:row.dataset.commentKind,icon:icon.querySelector('svg').innerHTML,color:getComputedStyle(icon).color,
       background:frame.backgroundColor,radius:frame.borderRadius};
   }));
   assert.deepEqual(values.map(row=>row.kind).sort(),['idea','question','task']);
   for(const field of ['color','icon']) assert.equal(new Set(values.map(row=>row[field])).size,3,field);
-  for(const field of ['background','radius']) assert.equal(new Set(values.map(row=>row[field])).size,1,field);
+  const [idea,question,task]=['idea','question','task'].map(kind=>values.find(row=>row.kind===kind));
+  assert.equal(idea.background,question.background);
+  assert.equal(idea.radius,question.radius);
+  assert.notEqual(task.background,idea.background);
+  assert.ok(parseFloat(task.radius)>parseFloat(idea.radius));
+  await panel.getByRole('article',{name:'周末写生'}).locator('[data-comment-kind="task"]').waitFor();
   for(const [kind,reply] of [['idea','工作室集合'],['question','单程大约二十分钟'],['task','海湾站离工作室']]){
     const frame=panel.locator('.qn-work-row[data-comment-kind="'+kind+'"]');
     const summary=frame.locator('.qn-work-open');
@@ -68,5 +80,5 @@ await withIsolatedPage({serviceWorkers:'block',viewport:{width:1460,height:1040}
     assert.equal(await frame.locator('.qn-work-result').count(),0);
   }
   if(process.env.QUANDECK_COMMENT_KIND_SCREENSHOT)await panel.screenshot({path:process.env.QUANDECK_COMMENT_KIND_SCREENSHOT});
-  console.log('PASS: one row per thread, shared layout and distinct task, idea and question icons.');
+  console.log('PASS: one row per thread, project card, source marker and distinct task, idea and question icons.');
 });

@@ -1,11 +1,13 @@
 import {useState,type ReactNode} from 'react';
 import type {agendaEntryResults} from '../../data/agendaEntryResults';
 import {Icon} from '../ui/Icon';
-import {AgendaResultPreview} from './AgendaResultPreview';
+import {deferredView} from '../layout/PageRenderBoundary';
 import type {RelayReply} from '../../data/relayReply';
 import {TaskReplyActions} from '../projects/TaskReplyActions';
 import {NoteExcerpt} from '../knowledge/NoteExcerpt';
 import type {NoteSelection} from '../../data/knowledgeNotes';
+
+const AgendaResultPreview = deferredView('日程回复', () => import('./AgendaResultPreview').then(m => m.AgendaResultPreview), 'inline');
 
 const replyDate = new Intl.DateTimeFormat('zh-CN', {
   year:'numeric', month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', hourCycle:'h23',

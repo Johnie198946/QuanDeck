@@ -1,3 +1,4 @@
+import { readProjectById } from '../../src/data/projectUpdates';
 import {useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {useWorkdeck} from '../../src/state/WorkdeckContext';
@@ -56,7 +57,7 @@ function PhotoSearch({project,places,close}:{project:Snapshot['project'];places:
     if(busy||!included.length)return;
     wait('save');fail('');
     try{
-      const current=(await api.listProjects()).find(s=>s.project.id===project.id&&!s.project.deletedAt);
+      const current=await readProjectById(api, project.id);
       if(!current)throw Error('项目已移除。');
       await mutateKnowledge(library=>{
         const valid=guidePhotoQuery(current,library,picked);

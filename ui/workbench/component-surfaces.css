@@ -26,8 +26,6 @@ html[data-workbench=desktop] .qpa-chat-desk {
   --qpa-ink:#000; --qpa-muted:#666; --qpa-rule:#e6e6e6; --qpa-bar-height:48px; --qpa-heading-height:48px;
 }
 html[data-workbench=desktop] .qpa-chat-desk > .qpa-bar { min-height:48px; gap:4px; padding:4px clamp(8px,1vw,16px); }
-.qpa-chat-desk .qpa-bar .qpc-toggle { width:26px; height:30px; }
-.qpa-chat-desk .qpa-bar .qpc-edit:has(.qpc-toggle > svg) { margin-inline-start:-5px; }
 .qpa-chat-desk .qpa-bar .qpa-name { gap:4px; padding-inline:3px; }
 .qpa-chat-desk .qpa-bar button[aria-label="打开项目工具"] { margin-inline-start:auto; }
 html[data-workbench=desktop] .qpa-workspace .qpa-chat-desk > .qpa-task-display {

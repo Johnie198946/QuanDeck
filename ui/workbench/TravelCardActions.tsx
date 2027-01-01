@@ -1,3 +1,4 @@
+import { readProjectById } from '../../src/data/projectUpdates';
 import {createContext,useContext,useEffect,useMemo,useState,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import {Icon} from '../../src/components/ui/Icon';
@@ -51,7 +52,7 @@ export function TravelCardActions({card,map,region,compact,copyOnly}:Props){
         id=created.projectId;
         await refreshProjects();
       }
-      const project=(await api.listProjects()).find(s=>s.project.id===id&&!s.project.deletedAt)?.project;
+      const project=(await readProjectById(api, id))?.project;
       if(!project)throw Error('项目已移除，请重新选择。');
       const record=mapRecord(project,origin,clip);
       await addTravelMapRecord(project,record,note?.id);

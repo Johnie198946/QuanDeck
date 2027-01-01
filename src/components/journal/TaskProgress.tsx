@@ -1,26 +1,27 @@
 import { TaskProgressTrail } from './TaskProgressTrail';
-import { deriveProjectActivity } from "../../data/projectActivity";
-import { workItemPresentation } from "../../data/workItemPresentation";
+import type { workItemPresenter } from "../../data/workItemPresentation";
 import { executionStage } from '../../data/executionProgress';
-import { taskExecutionPresentation } from "../../data/taskExecutionPresentation";
+import type { TaskExecution } from "../../data/taskExecutionPresentation";
 import { TaskIcon } from "../ui/TaskIcon";
-import { latestAttempt, summarize, topItems } from "../../data/orchestration";
+import { topItems, type OrchSummary } from "../../data/orchestration";
 import type { Orchestration } from "../../data/types";
 import { useWorkdeck } from "../../state/WorkdeckContext";
 
 /** Task counts express completed work items, never estimated effort or Agent step percentages. */
-export function TaskProgress({ o }: { o: Orchestration }) {
+export function TaskProgress({ o, sum, attention, displayOf }: {
+  o: Orchestration;
+  sum: OrchSummary;
+  attention: TaskExecution['attention'];
+  displayOf: ReturnType<typeof workItemPresenter>;
+}) {
   const { snap, selectWork } = useWorkdeck();
-  const sum = summarize(snap, o);
-  const attention = taskExecutionPresentation(snap, o.taskId).attention;
-  const activity = deriveProjectActivity(snap).entries;
-  const displayOf = (item: (typeof o.items)[string]) => workItemPresentation(snap, o, item, activity);
-  const stateOf = (item: (typeof o.items)[string]) => displayOf(item).state;
-  const incomplete = Object.values(o.items).filter(item => displayOf(item).awaitingCompletion).length;
-  const items = topItems(o).filter((item) => item.status !== "cancelled");
   if (!sum.total) return null;
-  const active = Object.values(o.items).filter((item) => stateOf(item) === "running");
-  const queued = Object.values(o.items).filter((item) => stateOf(item) === "queued").length;
+  const stateOf = (item: (typeof o.items)[string]) => displayOf(item).state;
+  const all = Object.values(o.items);
+  const incomplete = all.filter(item => displayOf(item).awaitingCompletion).length;
+  const items = topItems(o).filter((item) => item.status !== "cancelled");
+  const active = all.filter((item) => stateOf(item) === "running");
+  const queued = all.filter((item) => stateOf(item) === "queued").length;
   return (
     <div className="qd-home-progress" aria-label={`${o.label}任务进度`}>
       <TaskProgressTrail snapshot={snap} scope={{ taskId: o.taskId }} compact />
@@ -39,8 +40,7 @@ export function TaskProgress({ o }: { o: Orchestration }) {
       {active.length > 0 && (
         <div className="qd-home-progress-now">
           {active.slice(0, 2).map((item) => {
-            const attempt = latestAttempt(o, item);
-            const step = attempt?.step;
+            const step = displayOf(item).attempt?.step;
             return <button type="button" key={item.id} title={item.title} onClick={() => selectWork(o.taskId, item.id)}>
               <span className="qd-active-dot" aria-hidden="true" />
               <span className="qd-task-name"><TaskIcon snapshot={snap} taskId={o.taskId} workItemId={item.id} size={16}/><span>{item.title}</span></span>

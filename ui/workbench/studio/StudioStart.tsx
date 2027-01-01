@@ -3,7 +3,8 @@ import {ChatAgent,useChatRecipient} from '../../../src/components/chat/ChatAgent
 import { sessionDraftWriter,sessionValues } from '../../../src/integration/protectedStorage';
 import {asksForCard} from '../../../src/data/sentenceProjection';
 import {prepareConversation} from '../../../src/integration/assistantQuestions';
-import {CardButton,SentenceMaker} from '../../../src/components/knowledge/SentenceMaker';
+import {CardButton, SentenceMaker} from '../../../src/components/knowledge/CardButton';
+import {deferredDialog} from '../../../src/components/layout/PageRenderBoundary';
 import {PromptField} from '../../../src/components/ui/ai/PromptField';
 import {useState,useRef,useId,useMemo,useEffect,useImperativeHandle,useLayoutEffect,useSyncExternalStore} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
@@ -29,11 +30,10 @@ import {planningPrompt} from '../../../src/data/photoBrief';
 import {createPastedStudio,createStudio,submitStudio,studioJob,studioReturns,watchStudio} from '../../../src/data/studioStore';
 import {currentUpdate,updateTitle} from '../../../src/data/projections/tripUpdates';
 import {FoldActions} from '../../../src/components/ui/FoldActions';
-import {Organize,type OutputType} from '../worknote/Organize';
+import type {OutputType} from '../worknote/Organize';
 import {isTripFlightSearch} from '../../../src/data/studioFlights';
 import {useConversationEntry,useOpenTemporary} from '../../../src/components/chat/ConversationAccess';
 import {projectEntry} from '../../../src/data/temporaryConversation';
-import {TripSetup} from './TripSetup';
 import {suggestBrief,type TripBrief} from '../../../src/data/tripBrief';
 import {type StudioMode} from '../../../src/data/travelStudio';
 import {CreateScheduleDialog} from '../ScheduleTodoComposer';
@@ -41,7 +41,6 @@ import {captureHeading,captureSchedule,homeAction,progressText,recordPrefix,type
 import {appendSelectedProgress,captureProgress,deliverWriting,type ProgressEntry} from '../../../src/data/workStore';
 import {progressSuggestions} from '../../../src/data/projections/progressSuggestions';
 import {NoteProgress} from '../worknote/NoteProgress';
-import {WorkArrangementDialog} from '../worknote/WorkArrangementDialog';
 import {CaptureButton} from './CaptureButton';
 import {InkArt} from './InkArt';
 import {AddMaterial,type Clip} from './AddMaterial';
@@ -51,6 +50,10 @@ import {requestWork} from '../../../src/data/workRequest';
 import '../worknote/worknote.css';
 import './studio.css';
 import './composer.css';
+
+const TripSetup = deferredDialog('旅行设置', () => import('./TripSetup').then(m => m.TripSetup));
+const WorkArrangementDialog = deferredDialog('工作安排', () => import('../worknote/WorkArrangementDialog').then(m => m.WorkArrangementDialog));
+const Organize = deferredDialog('整理笔记', () => import('../worknote/Organize').then(m => m.Organize));
 
 const organized=options.flatMap(({output},i)=>output?[i]:[]);
 const prompts=['想找一条冬天能拍雪景的铁路线','日本，想慢慢玩三天','分析开户用时变化'];

@@ -12,7 +12,7 @@ const tracks = ':is(' + [
   '.qd-idea-detail-tabs', '.qd-memory-views', '.qd-dashboard-dimensions', '.qd-map-view-switch',
   '.qd-project-toolbar>nav', '.qd-overview-scope nav', '.qd-results-sections', '.qr-tabs', '.qd-filters[role="toolbar"]',
   '.qd-os-toggle', '.qd-dsh-mode', '.qd-rail-tabs', '.qd-chips[role="group"]', '.qd-health-switcher',
-  '.qh-quick-state', '.qh-home-view-switch', '.qh-task-status-filters', '.qr-book-filter', '.ql-files-filter',
+  '.qh-quick-state', '.qh-home-view-switch', '.qr-book-filter', '.ql-files-filter',
   '.qds-mobile', '.qds-segment', '.qds-map-tabs', '.qds-pills', '.qds-date-strip', '.qr-itinerary-views',
   '.qcr-areas', '.qdx-facets', '.qfp-bounds', '.qgrowth-nav', '.qpg-segments', '.qpa-view-strip',
   '.qd-directory-segments', '.qpm-log-kinds', '.qpm-filters', '.qpm-groups', '.qtrip-day-strip',

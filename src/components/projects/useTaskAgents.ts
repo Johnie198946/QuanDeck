@@ -47,8 +47,10 @@ function subscribe(notify:()=>void){
   };
 }
 
+const noSubscription=()=>()=>{};
+const noConnections=()=>undefined;
 export function useAgentConnections(enabled:boolean,projectId?:string){
-  const connections=useSyncExternalStore(subscribe,current);
+  const connections=useSyncExternalStore(enabled?subscribe:noSubscription,enabled?current:noConnections);
   useEffect(()=>{if(enabled)refresh();},[enabled,projectId]);
   return connections;
 }
@@ -59,7 +61,8 @@ export function useTaskAgents(target?:Snapshot){
   const runtime=api as typeof api & Partial<RuntimeCommands>;
   const canRun=api.mode==='live' && typeof runtime.dispatchProjectTask==='function';
   const host=desktopHost();
-  const connections=useAgentConnections(canRun,target?.project.id);
+  const needsConnections=!!(canRun&&host?.agentGateway&&reusableProfiles.length);
+  const connections=useAgentConnections(needsConnections,target?.project.id);
   const available=Object.assign(new Map<string,string>(),{identities:target?.agents??snap.agents});
   if(canRun){
     const profiles=host?.agentGateway ? dispatchableProfiles(reusableProfiles,connections??[]) : reusableProfiles;
@@ -83,5 +86,5 @@ export function useTaskAgents(target?:Snapshot){
   }
   const preferred=(target??snap).defaultAgent;
   const defaultId=available.has(preferred)?preferred:available.keys().next().value??'';
-  return {available,defaultId,host,runtime,canRun,loading:!!(canRun&&host?.agentGateway&&!connections)};
+  return {available,defaultId,host,runtime,canRun,configured,loading:needsConnections&&!connections};
 }

@@ -71,28 +71,30 @@ async function main() {
     assert((await source.bindRuntimeConnection('dsh', binding('after-analysis'), { projectId: original, expectedConnectionId: 'after-archive' })).ok);
     assert.equal(launches, 1, 'binding and replacement never replay the previous task');
 
-    // A runtime event can arrive after listProjects captured its snapshot but before the guarded write.
+    // A runtime event can arrive after getProjectSnapshot captured its snapshot but before the guarded write.
     // Validate the current state again in the atomic project mutation, not just the earlier read.
-    const listProjects = base.listProjects.bind(base);
-    base.listProjects = async () => {
-      const projects = await listProjects();
+    const readProject = base.getProjectSnapshot.bind(base);
+    base.getProjectSnapshot = async id => {
+      const project = await readProject(id);
+      if (id !== original) return project;
       base.mutateRuntimeProject(original, snapshot => {
         snapshot.sessions[sessionId].runtime!.connection = binding('after-analysis');
         snapshot.sessions[sessionId].status = 'running';
       });
-      return projects;
+      return project;
     };
     await denied(() => source.bindRuntimeConnection('dsh', binding('racing-write'), { projectId: original, expectedConnectionId: 'after-analysis' }), /关联会话/);
-    base.listProjects = listProjects;
+    base.getProjectSnapshot = readProject;
     assert.equal((await source.listProjects()).find(project => project.project.id === original)!.runtimeConnections!.dsh.connectionId, 'after-analysis');
     base.mutateRuntimeProject(original, snapshot => { snapshot.sessions[sessionId].status = 'archived'; });
-    base.listProjects = async () => {
-      const projects = await listProjects();
+    base.getProjectSnapshot = async id => {
+      const project = await readProject(id);
+      if (id !== original) return project;
       base.mutateRuntimeProject(original, snapshot => { snapshot.intelligence!.jobs['title-job'].status = 'queued'; });
-      return projects;
+      return project;
     };
     await denied(() => source.bindRuntimeConnection('dsh', binding('racing-analysis'), { projectId: original, expectedConnectionId: 'after-analysis' }), /后台分析/);
-    base.listProjects = listProjects;
+    base.getProjectSnapshot = readProject;
     assert.equal((await source.listProjects()).find(project => project.project.id === original)!.runtimeConnections!.dsh.connectionId, 'after-analysis');
     assert.equal((await source.load()).project.id, visible);
     console.log('runtime-binding: original project targeting, stable Agent identity, stale and live-session guards, background jobs, and atomic revalidation');

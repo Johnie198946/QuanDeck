@@ -1,6 +1,7 @@
 import { noteQueryOutcome } from './relayReply';
-import type { DiscussionConclusion, IdeaPlan, Orchestration, PlanDoc, Snapshot, WorkItem, OutputAttachment } from "./types";
-import { latestAttempt, pathOf, summarize } from "./orchestration";
+import type { DiscussionConclusion, IdeaPlan, Orchestration, PlanDoc, Snapshot, WorkItem, OutputAttachment, Session, TaskOutput } from "./types";
+import { latestAttempt, summarize } from "./orchestration";
+import { indexTaskChildren } from "./taskMap";
 import { rootPlanOf } from "./ideaEngine";
 import { taskView } from "./derive";
 import { adoptedConclusionsAt } from "./discussion";
@@ -56,23 +57,87 @@ export function methodFor(snap: Snapshot, taskId: string, item: WorkItem | null)
   return { plan, doc, version, adopted: !!adopted, inherited: !!item && plan.itemId !== item.id, unavailableVersion, conclusions };
 }
 
-export function workBranch(o: Orchestration, itemId: string | null) {
+function indexWorkBranches(o: Orchestration) {
   const values = Object.values(o.items);
-  return itemId ? values.filter(item => pathOf(o, item.id).some(parent => parent.id === itemId)) : values;
+  const children = indexTaskChildren(values);
+  const order = new Map(values.map((item, index) => [item, index]));
+  return (itemId: string) => {
+    const root = o.items[itemId];
+    if (!root || root.id !== itemId) return [];
+    const branch = new Set([root]);
+    for (const item of branch) for (const child of children(item.id)) branch.add(child);
+    // Reports with matching timestamps must keep their saved order.
+    return [...branch].sort((a,b) => order.get(a)! - order.get(b)!);
+  };
+}
+
+export function workBranch(o: Orchestration, itemId: string | null) {
+  return itemId ? indexWorkBranches(o)(itemId) : Object.values(o.items);
+}
+
+/** Index only references. The readers never outlive one projection of one snapshot. */
+function byTask<T extends {taskId: string | null}>(records: Record<string,T>) {
+  let index: Map<string,T[]> | undefined;
+  return (taskId:string) => {
+    if (!index) {
+      index = new Map();
+      for (const entry of Object.values(records)) {
+        if (!entry.taskId) continue;
+        const rows = index.get(entry.taskId);
+        if (rows) rows.push(entry);
+        else index.set(entry.taskId, [entry]);
+      }
+    }
+    return index.get(taskId) ?? [];
+  };
+}
+
+export function createResultRecords(snap: Snapshot) {
+  const outputs = byTask(snap.outputs ?? {});
+  const sessions = byTask(snap.sessions);
+  const branches = new Map<Orchestration, ReturnType<typeof indexWorkBranches>>();
+  function itemsOf(tree: Orchestration, itemId: string | null) {
+    if (!itemId) return Object.values(tree.items);
+    let read = branches.get(tree);
+    if (!read) {
+      read = indexWorkBranches(tree);
+      branches.set(tree, read);
+    }
+    return read(itemId);
+  }
+  function records(taskId: string, itemId: string | null) {
+    const tree = snap.orchestrations?.[taskId];
+    const items = tree ? itemsOf(tree, itemId) : [];
+    const scope = new Set(itemId ? items.map(item => item.id) : []);
+    return {
+      items,
+      completed: () => completedInBranch(snap, taskId, itemId, items, scope, outputs(taskId)),
+      drafts: () => draftsInBranch(snap, taskId, itemId, scope, sessions(taskId)),
+    };
+  }
+  return {records, sessions};
+}
+
+export function completedResults(snap: Snapshot, taskId: string, itemId: string | null) {
+  return createResultRecords(snap).records(taskId, itemId).completed();
+}
+
+export function executionDrafts(snap: Snapshot, taskId: string, itemId: string | null) {
+  return createResultRecords(snap).records(taskId, itemId).drafts();
 }
 
 /** Completed reports keep their exact attempt identity. Ongoing replies remain progress. */
-export function completedResults(snap: Snapshot, taskId: string, itemId: string | null): ResultRecord[] {
+function completedInBranch(snap: Snapshot, taskId: string, itemId: string | null, items: WorkItem[],
+  scope: Set<string>, outputs: TaskOutput[]): ResultRecord[] {
   const orchestration = snap.orchestrations?.[taskId];
   let reports: ResultRecord[] = [];
   if (!snap.tasks[taskId]) return [];
-  const scope = new Set(orchestration ? workBranch(orchestration, itemId).map(item => item.id) : []);
-  const manual: ResultRecord[] = Object.values(snap.outputs ?? {}).filter(output => output.taskId === taskId && output.status === "published" && (!itemId || !!output.workItemId && scope.has(output.workItemId))).map(output => ({
+  const manual: ResultRecord[] = outputs.filter(output => output.status === "published" && (!itemId || !!output.workItemId && scope.has(output.workItemId))).map(output => ({
     id: `output:${output.id}`, outputId: output.id, title: output.title, text: output.body, at: output.updatedAt,
     origin: output.origin, itemId: output.workItemId ?? undefined, links: output.links, attachments: output.attachments,
   }));
   if (orchestration) {
-    reports = workBranch(orchestration, itemId).flatMap(item => {
+    reports = items.flatMap(item => {
       const attempt = latestAttempt(orchestration, item);
       const round = attempt?.rounds.at(-1);
       if (item.status !== "done" || !round || !attempt || attempt.status !== "done" || (attempt.sessionId && snap.sessions[attempt.sessionId]?.runtime?.collaboration)) return [];
@@ -98,11 +163,9 @@ export function completedResults(snap: Snapshot, taskId: string, itemId: string 
 }
 
 /** Unreviewed public execution replies, scoped to the task tree. */
-export function executionDrafts(snap: Snapshot, taskId: string, itemId: string | null): ResultRecord[] {
-  const tree = snap.orchestrations?.[taskId];
-  const branch = new Set(tree ? workBranch(tree, itemId).map(item => item.id) : []);
+function draftsInBranch(snap: Snapshot, taskId: string, itemId: string | null, branch: Set<string>, sessions: Session[]): ResultRecord[] {
   const drafts: ResultRecord[] = [];
-  for (const session of Object.values(snap.sessions)) {
+  for (const session of sessions) {
     const runtime = session.runtime;
     if (runtime?.relay || runtime?.purpose !== 'execution' || runtime.taskId !== taskId || runtime.projectId !== snap.project.id ||
         session.taskId !== taskId || session.linkedAsHistory ||

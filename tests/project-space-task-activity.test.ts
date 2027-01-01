@@ -6,7 +6,7 @@ import { LocalWorkdeckDataSource } from '../src/data/repository';
 import { createRuntimeDataSource } from '../src/data/runtimeDataSource';
 import type { RuntimeDriver, RuntimeEvent, RuntimeRunInput } from '../src/data/runtimeContracts';
 import { projectSpaceTaskActivity, submissionInputId, taskInputDeliveryState } from '../src/data/projections/projectSpaceTaskActivity';
-import { projectSpaceLiveEvents } from '../ui/workbench/projectSpaceLiveEvents';
+import { projectSpaceLiveEvents } from '../src/data/projections/taskExecutionStream';
 import { buildProjectBranches } from '../src/data/projections/projectBranches';
 import { appendTaskReplyPreview, currentSessionProgress, taskExecutionStream } from '../src/data/projections/taskExecutionStream';
 import { createEmptySnapshot } from '../src/data/projectStorage';

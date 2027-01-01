@@ -19,9 +19,21 @@ export type ChatRecipient={
   hint:string; automatic?:Candidate; reset?:true;
 };
 
-export function useChatRecipient(scope:string,saved?:string,defaultAgent?:string,project=false,execution=false):ChatRecipient{
-  const [choice,setChoice]=useState<{scope:string;id:string}>();
+export function useChatRecipient(scope:string,saved?:string,defaultAgent?:string,project=false):ChatRecipient{
   const {snap}=useWorkdeck();
+  return useRecipient(scope,{saved,defaultAgent:defaultAgent??snap.defaultAgent,project,agents:snap.agents});
+}
+
+// A separate run has no workbench provider. Only an explicit handoff can
+// read its project, and the active workbench project may be unrelated.
+export function useRunRecipient(runId:string,agentId?:string):ChatRecipient{
+  return useRecipient(runId,{defaultAgent:agentId,project:true,execution:true});
+}
+
+function useRecipient(scope:string,{saved,defaultAgent,project,agents,execution}:{
+  saved?:string;defaultAgent?:string;project:boolean;agents?:Snapshot['agents'];execution?:boolean;
+}):ChatRecipient{
+  const [choice,setChoice]=useState<{scope:string;id:string}>();
   const {reusableProfiles}=useConfiguredAgents([]);
   const gateway=!!desktopHost()?.agentGateway;
   const connections=useAgentConnections(gateway&&reusableProfiles.length>0);
@@ -32,7 +44,7 @@ export function useChatRecipient(scope:string,saved?:string,defaultAgent?:string
     if(!id||!execution&&!['codex','claude','dsh','antigravity','hermes','workbuddy'].includes(tool)||
       tool==='workbuddy'&&profile.capabilities?.dispatch!==true)return [];
     const identity=configuredAgentIdentity(tool,profile);
-    const logo=snap.agents.find(a=>a.id===identity.id)?.logo;
+    const logo=agents?.find(a=>a.id===identity.id)?.logo;
     const agent=logo?{...identity,logo}:identity;
     const live=connections?.find(row=>row.connectionId===id&&row.tool===tool&&(row.agentId||row.tool)===agent.id);
     if(gateway&&!live)return [];
@@ -41,7 +53,7 @@ export function useChatRecipient(scope:string,saved?:string,defaultAgent?:string
       (health.status==='unavailable'||health.canStart===false))return [];
     return [{id,agent,tool}];
   });
-  const preferred=options.find(a=>a.agent.id===(defaultAgent??snap.defaultAgent))??options[0];
+  const preferred=options.find(a=>a.agent.id===defaultAgent)??(execution?undefined:options[0]);
   const current=connection?options.find(a=>a.id===connection):preferred;
   // A live execution can only be transferred to a specific recipient.
   const automatic=execution?undefined:preferred;

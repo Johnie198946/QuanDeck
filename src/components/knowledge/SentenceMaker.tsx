@@ -7,36 +7,11 @@ import { assertCardSize, flipCheck, sentenceFields, sentenceLimit, type Sentence
 import { cardGroups, templates, templateIds, type CardGroup, type TemplateId } from '../../data/sentenceTemplates';
 import { DialogCloseButton, ModalDialog } from '../ui/ModalDialog';
 import { Icon } from '../ui/Icon';
-import { SentenceCard, CardGlyph, patternIcon } from './SentenceCard';
+import { CardGlyph } from './CardButton';
+import { SentenceCard, patternIcon } from './SentenceCard';
 import './sentence-maker.css';
 
 export type CardEdit = (next: SentenceFields | string | undefined) => void | Promise<void>;
-export function CardButton({
-  open,
-  disabled,
-  compact = false,
-}: {
-  open: () => void;
-  disabled?: boolean;
-  compact?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      aria-haspopup="dialog"
-      className="qsentence-trigger"
-      disabled={disabled}
-      aria-label="一句话成卡"
-      title="一句话成卡 · 可选中正文再点"
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={open}
-    >
-      <CardGlyph />
-      <span>{compact ? '成卡' : '一句话成卡'}</span>
-    </button>
-  );
-}
-
 export function SavedSentence({
   fields,
   review,

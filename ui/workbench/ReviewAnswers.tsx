@@ -1,6 +1,6 @@
 import {ChatAgentScope,useChatRecipient} from '../../src/components/chat/ChatAgent';
 import {answerAnnotationScope,HtmlAnnotationScope} from '../../src/components/runtime/HtmlAnnotationContext';
-import { readableBlocks } from './NoteBlocks';
+import { readableBlocks } from '../../src/data/noteBlocks';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { locateSelection, type NoteExpansion, type NoteSelection } from '../../src/data/knowledgeNotes';
 import { DialogCloseButton, ModalDialog } from '../../src/components/ui/ModalDialog';

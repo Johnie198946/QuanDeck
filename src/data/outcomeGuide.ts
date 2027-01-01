@@ -11,7 +11,7 @@ import type {KnowledgeLibrary} from './knowledgeNotes';
 import type {Snapshot} from './types';
 import {savedFlightEvidence} from './savedFlight';
 import {getProjectSpaceCollection,projectTripNote} from './projections/projectSpaceCollection';
-import {taskResultEntries} from './resultPresentation';
+import {createResultReader} from './resultPresentation';
 import {businessTasks} from './businessTasks';
 import {declaredOutcomeTemplate, isOutcomeNoteTemplate, projectOutcomeTemplate, type OutcomeNoteTemplate} from './outcomeNoteTemplate';
 import {taskKey} from './collaboration';
@@ -118,9 +118,10 @@ export function outcomeGuideSources(snapshot:Snapshot,library:KnowledgeLibrary) 
   // Only attach current constraints to an existing, in-scope result. They
   // are not results themselves and never create an extra source or receipt.
   const requirements=!management&&template!=='travel'?taskRequirementsReader(snapshot,retainedNotes(library)):undefined;
+  const resultReader=createResultReader(snapshot);
   const results=tasks.flatMap(task=>{
     const seen=new Set<string>();
-    return taskResultEntries(snapshot,task.id,null).flatMap(({record,status})=>{
+    return resultReader.entries(task.id,null).flatMap(({record,status})=>{
       const key=taskKey(task.id,record.itemId);
       if(seen.has(key) || snapshot.collaboration?.tasks[key]?.archived || !record.text.trim())return [];
       seen.add(key);

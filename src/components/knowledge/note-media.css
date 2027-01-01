@@ -24,12 +24,13 @@
 .qn-local-filename{display:grid;justify-items:center;align-content:center;gap:5px;width:70px;height:70px;padding:5px;color:var(--qr-muted);background:var(--qr-subtle);border-radius:9px}
 .qn-local-filename>span{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60px}
 
+.qd-writing [data-slot="prompt-box"] button.qn-upload,
 [data-slot="prompt-box"] button.qn-upload{
   display:inline-flex;align-items:center;justify-content:center;flex:none;gap:5px;
   padding:6px 9px;min-height:32px;min-width:32px;border-radius:18px;color:var(--qr-copy);
-  font-size:13px;font-weight:500;white-space:nowrap;background:var(--qr-subtle);cursor:pointer
+  font-size:13px;font-weight:500;white-space:nowrap;background:var(--qr-subtle);cursor:pointer;
+  &:where(:hover,:focus-visible){background:var(--qr-hover)}
 }
-[data-slot="prompt-box"] button.qn-upload:where(:hover,:focus-visible){background:var(--qr-hover)}
 [data-slot="prompt-box"]:not(.qds-prompt) button.qn-upload span{display:none}
 [data-slot="prompt-box"][data-photo-drop]{outline:2px dashed var(--qr-accent);outline-offset:2px}
 .qn-paste-tray .qn-paste-thumb{flex:none}

@@ -3,7 +3,7 @@ import { inboxRows, inboxResultVersions } from '../src/data/projections/agentInb
 import assert from 'node:assert/strict';
 import { applyCollaboration } from '../src/data/collaboration';
 import { createEmptySnapshot } from '../src/data/projectStorage';
-import { taskResultEntries, presentResult, resultExcerpt } from '../src/data/resultPresentation';
+import { createResultReader, taskResultEntries, presentResult, resultExcerpt } from '../src/data/resultPresentation';
 import type { Snapshot, Session } from '../src/data/types';
 
 const snap = createEmptySnapshot({ id: 'presentation-test', name: '旅行' });
@@ -44,6 +44,17 @@ snap.collaboration!.executionLinks = [{ id: 'execution:managed-run', projectId: 
 entries = taskResultEntries(snap, taskId, null);
 assert.equal(entries[0].runId, 'actual-runtime', 'published artifact uses saved runtime receipt, never the managed run ID');
 assert.equal(entries[0].sessionId, sessionId);
+const many = structuredClone(snap);
+const links = many.collaboration!.executionLinks;
+let scans = 0;
+Object.defineProperty(many.collaboration!, 'executionLinks', {get: () => { scans++; return links; }});
+const batch = createResultReader(many);
+assert.deepEqual(batch.entries(taskId, null), entries);
+assert.equal(batch.present(taskId, entries[0].record).runId, 'actual-runtime');
+assert.equal(scans, 1, 'the same synchronous read does not rescan execution history per artifact');
+many.collaboration!.artifacts[0].expiresAt = '2001-01-01T00:00:00Z';
+assert.equal(taskResultEntries(many, taskId, null)[0].status, '需重新核对');
+assert.equal(scans, 2, 'a new read rechecks live sources even if the snapshot identity is unchanged');
 const unbound = structuredClone(snap) as Snapshot;
 unbound.collaboration!.executionLinks = [];
 assert.equal(taskResultEntries(unbound, taskId, null)[0].runId, undefined, 'no arbitrary latest-session fallback for a published result');

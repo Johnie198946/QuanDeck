@@ -1,5 +1,4 @@
 /* The compact header keeps the date, view switch and daily action in one reading order. */
-.qh-schedule-heading { flex-wrap: wrap; }
 .qh-agenda-title { min-width: 0; margin-inline-end: auto; }
 
 html[data-workbench="desktop"] .qd-home-shell .qd-product-home .qh-modules {
@@ -12,17 +11,6 @@ html[data-workbench="desktop"] .qd-home-shell .qd-product-home .qh-modules {
     padding-top: var(--board-gap);
     border-radius: 14px;
     box-shadow: none;
-  }
-
-  .qh-schedule-heading {
-    display: flex;
-    justify-content: flex-start;
-    align-items: center;
-    gap: 12px;
-    padding: 0;
-    border-radius: 0;
-    background: transparent;
-    margin-bottom: 16px;
   }
   .qh-agenda-title h1 { font-size: var(--home-section-title); letter-spacing: -.025em; line-height: 1.35; }
 
@@ -78,21 +66,7 @@ html[data-workbench="desktop"] .qd-home-shell .qd-product-home .qh-modules {
   .qh-week-day i { width: 4px; height: 4px; }
   .qh-schedule-summary { color: var(--qr-muted); margin-top: 6px; }
   .qr-agenda[data-empty] .qh-schedule-summary:not(:has(button)) { display: none; }
-  .qh-schedule-list > li {
-    grid-template-columns: 58px 18px minmax(0, 1fr);
-    align-items: start;
-    column-gap: 10px;
-    padding-block: 10px;
-  }
   .qh-entry-time { grid-column: 1; grid-row: 1; }
-  .qh-schedule-list > li > :is(input, svg) { grid-column: 2; grid-row: 1; margin: 2px 0 0; }
-  .qh-entry-copy { grid-column: 3; grid-row: 1; border: 0; padding: 0; }
-  .qh-entry-origin { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
-  .qh-entry-origin .qh-schedule-links > button[aria-label] { width: 26px; padding: 0; justify-content: center; border-radius: 5px; }
-  .qh-entry-origin .qh-schedule-links > button:hover { background: var(--qr-hover); }
-  .qh-entry-title:focus-visible { outline-color: var(--qr-accent); }
-
-  .qhp-controls { padding-bottom: 12px; margin-bottom: 12px; border-color: var(--qr-line); }
   .qhb-lanes { align-items: start; scrollbar-color: var(--qr-line) transparent; }
   .qhb-lane {
     --lane-color: var(--qr-muted);
@@ -125,27 +99,7 @@ html[data-workbench="desktop"] .qd-home-shell .qd-product-home .qh-modules {
   .qhb-dot { --qr-state-fg: var(--lane-color); }
   .qhb-lane-empty { text-align: start; margin: 12px 9px; color: var(--qr-muted); font-size: 12px; }
 
-  .qhb-tile {
-    padding: 12px;
-    gap: 7px;
-    border: 1px solid var(--qr-line);
-    border-radius: 9px;
-    background: var(--qr-surface);
-    box-shadow: none;
-  }
-  .qhb-tile:hover { border-color: var(--qr-muted); }
-  .qhb-tile:has(.qr-tile-open:focus-visible) {
-    outline: 2px solid var(--qd-blue);
-    outline-offset: -2px;
-  }
-  .qhb-tile > strong {
-    color: var(--qr-ink);
-    font-size: 15px;
-    line-height: 1.45;
-  }
-  .qhb-context, .qhb-update, .qhb-tile-meta { color: var(--qr-muted); font-size: 12px; }
-  .qhb-tile-meta > span { padding-inline: 0; border: 0; background: transparent; }
-  .qhb-tile-meta { justify-content: space-between; }
+  .qhb-context { color: var(--qr-muted); font-size: 12px; }
   .qhb-first-task {
     display: grid;
     justify-items: center;
@@ -163,7 +117,6 @@ html[data-workbench="desktop"] .qd-home-shell .qd-product-home .qh-modules {
 }
 @media (max-width: 650px) {
   html[data-workbench="desktop"] .qd-home-shell .qd-product-home .qh-modules {
-    .qh-schedule-heading { gap: 8px; margin-bottom: 10px; }
     .qh-schedule-views { order: 1; }
     .qh-agenda-title { flex: 1 0 calc(100% - 128px); }
     .qh-week { gap: 1px; padding: 3px 1px; }
@@ -189,14 +142,6 @@ html[data-workbench="desktop"] .qd-home-shell .qd-product-home .qh-modules[data-
     line-height: 1.2;
     font-weight: 650;
     letter-spacing: -.035em;
-  }
-  .qr-agenda .qh-schedule-heading {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-rows: auto auto;
-    align-items: center;
-    gap: 14px 8px;
-    margin: 0;
   }
   .qr-agenda .qh-agenda-title, .qh-panel-projects h2 button {
     display: flex; align-items: center; gap: 8px; min-width: 0;
@@ -238,7 +183,6 @@ html[data-workbench="desktop"] .qd-home-shell .qd-product-home .qh-modules[data-
   html[data-workbench="desktop"] .qd-home-shell .qd-product-home .qh-modules[data-panel-focus] {
     --tile-padding: 14px;
     --home-section-title: 20px;
-    .qr-agenda .qh-schedule-heading { gap: 10px 6px; }
     .qr-agenda .qh-week-day { min-height: 51px; }
     .qr-agenda .qr-schedule-add { padding-inline: 9px; }
   }
@@ -250,8 +194,6 @@ html[data-workbench="desktop"] .qd-home-shell .qd-product-home .qh-modules[data-
     .qr-schedule-add span { display: none; }
   }
 }
-
-html[data-workbench=desktop] .qd-product-home .qh-modules .qh-schedule-heading h2 svg {color:var(--qr-info)}
 html[data-workbench=desktop] .qd-product-home .qh-recap-heading>svg,.qh-project-notes strong svg {color:var(--qr-coral)}
 .qh-project-notes>div>button:nth-child(3n+1) {background:var(--qr-apricot)}
 .qh-project-notes>div>button:nth-child(3n+2) {background:var(--qr-cream)}

@@ -16,7 +16,7 @@ import { sendProjectSpaceTaskInput } from '../src/data/projectTaskInput';
 import { sessionSubmissionIssue } from '../src/data/sessionDelivery';
 import { submitAndReviewOutput } from './manual-acceptance.fixture';
 import { pendingHandoffSubmission } from '../src/data/reviewEvidence';
-import { canRetryDispatch, rejectedDirectionDraft } from '../src/data/dispatchRecovery';
+import { canRetryDispatch, indexRecoveryRuns, rejectedDirectionDraft } from '../src/data/dispatchRecovery';
 import { interruptedDispatch, taskEndIssue } from '../src/data/taskClosure';
 import { analysisAdmission } from '../src/data/projections/analysisTaskExecution';
 import {planTaskContinuation} from '../ui/workbench/taskChatContinuation';
@@ -570,6 +570,17 @@ async function projectScopedRuntimeReads() {
     assert.deepEqual(copied,[a], 'identity lookup copies the owning snapshot only');
     found!.session.title='cannot mutate stored history';
     assert.equal((await base.findRuntimeSession({sessionId:session.id}))!.session.title,session.title);
+    copied.length = 0;
+    assert.deepEqual((await base.readRuntimeRecoveryProjects()).map(project=>project.project.id),[a]);
+    assert.deepEqual(await base.readGoalRecoveryProjects(),[]);
+    assert.deepEqual(base.readGrantSources(a),[]);
+    assert.deepEqual(base.pendingCoordinations(),[]);
+    const claim = {projectId:a,sessionId:session.id,runId,tool:session.source!.tool,
+      connectionId:session.source!.connectionId,sourceSessionId:session.source!.sessionId};
+    assert.equal(base.hasRuntimeSourceConflict(claim),false);
+    assert.equal(base.hasRuntimeSourceConflict({...claim,projectId:b,runId:'different'}),true);
+    assert.equal(base.hasRuntimeSourceConflict({...claim,sessionId:'another',sourceSessionId:'different'}),true);
+    assert.deepEqual(copied,[a],'recovery visits active sessions and checks identity without copying unrelated projects');
   } finally {globalThis.structuredClone=clone;}
   const list=base.listProjects.bind(base); let fullReads=0;
   base.listProjects=async()=>{fullReads++;return list();};
@@ -577,6 +588,8 @@ async function projectScopedRuntimeReads() {
   assert.equal(fullReads,0,'normal event routing and an automation wake do not clone the whole library');
   assert.equal((await base.getProjectSnapshot(a))!.sessions[session.id].step?.label,'明确的新进展');
   assert.equal((await base.load()).project.id,b,'background receipt never changes the selected project');
+  await source.syncRuntime();
+  assert.equal(fullReads,0,'startup recovery does not fetch every project');
   source.dispose();
   // Every enabled scope is revisited, even unchanged: another project may have
   // released shared Agent capacity since the previous pass.
@@ -607,6 +620,12 @@ async function startupReplayCursor() {
   }
   await source.flushRuntime();source.dispose();
   const [active,archived]=driver.records;
+  const otherConnection = {...active,connectionId:'separate-connection'};
+  const otherAttempt = {...active,runId:'separate-run'};
+  const records = indexRecoveryRuns([active,archived,otherConnection,otherAttempt]);
+  assert.deepEqual(records.byRun.get(active.runId),[active,otherConnection]);
+  assert.deepEqual(records.byDispatch.get(active.dispatchId!),[active,otherConnection,otherAttempt]);
+  assert.equal(records.byRun.get(archived.runId)?.[0],archived);
   active.events=Array.from({length:300},(_,index)=>({id:`history-${index}`,sequence:index+1,runId:active.runId,sessionId:active.sessionId,at:new Date(driver.clock+index+1).toISOString(),status:'running' as const}));
   active.status='paused';active.stoppedConfirmed=true;archived.status='done';archived.stoppedConfirmed=true;
   base.mutateRuntimeProject(project,d=>{
@@ -615,17 +634,22 @@ async function startupReplayCursor() {
   });
   const restartedBase=new LocalWorkdeckDataSource(),restarted=createRuntimeDataSource(restartedBase,driver);
   restarted.stopIntelligence();await restarted.stopGoalAutomation();
-  let commits=0,lists=0;const off=restartedBase.subscribe(()=>commits++),list=restartedBase.listProjects.bind(restartedBase);
+  let commits=0,lists=0,lookups=0;
+  const off=restartedBase.subscribe(()=>commits++),list=restartedBase.listProjects.bind(restartedBase);
+  const find=restartedBase.findRuntimeSession.bind(restartedBase);
   restartedBase.listProjects=async()=>{lists++;return list();};
+  restartedBase.findRuntimeSession=async query=>{lookups++;return find(query);};
   const before=memory.get('quandeck.projects.v1');
   await restarted.syncRuntime();
   assert.equal(commits,0,'identical stop receipts (including archived runs) do not write new project revisions');
-  assert.equal(lists,1,'already persisted source events are skipped before full-library session lookup');
+  assert.equal(lists,0,'recovery skips unrelated project history');
+  assert.equal(lookups,0,'already persisted source events are skipped before session lookup');
   assert.equal(memory.get('quandeck.projects.v1'),before);
   active.events!.push({id:'new-after-restart',sequence:301,runId:active.runId,sessionId:active.sessionId,at:new Date(driver.clock+1000).toISOString(),status:'running',stoppedConfirmed:false,step:{completed:2,total:3,label:'恢复新进展'}});
   active.status='paused';
   await restarted.syncRuntime();
   const current=(await restarted.load()).sessions;
+  assert.ok(lookups>0,'a fresh event still goes through session ownership checks');
   const session=Object.values(current).find(s=>s.runtime?.runId===active.runId)!;
   assert.equal(session.runtime!.sequence,301,'events above the persisted cursor still recover');
   assert.equal(session.step?.label,'恢复新进展');

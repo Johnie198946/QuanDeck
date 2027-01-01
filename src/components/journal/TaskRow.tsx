@@ -7,7 +7,7 @@ import { TaskProgressTrail } from './TaskProgressTrail';
 import './task-input.css';
 import { ProgressIndicator } from './RunProgress';
 import { TOOL_LABELS } from '../../integration/contracts';
-import { taskExecutionPresentation } from '../../data/taskExecutionPresentation';
+import type { TaskExecution } from '../../data/taskExecutionPresentation';
 import { AgentLogo } from '../ui/AgentLogo';
 import { TaskInput } from './TaskInput';
 import { DeleteWorkButton } from "../projects/DeleteWorkButton";
@@ -41,7 +41,7 @@ export function useDispatch() {
   return async (taskId: string, agentId?: AgentId) => { requestProductDispatch({projectId:snap.project.id,taskId,agentId}); };
 }
 
-export function TaskRow({ taskId, model }: { taskId: string; model?:TaskCloseout }) {
+export function TaskRow({ taskId, model, execution }: { taskId: string; model?:TaskCloseout; execution: TaskExecution }) {
   const {
     snap,
     api,
@@ -66,7 +66,6 @@ export function TaskRow({ taskId, model }: { taskId: string; model?:TaskCloseout
   const counts = taskCounts(snap, task);
   const sessions = taskSessions(snap, task);
   const done = view === "done";
-  const execution = taskExecutionPresentation(snap, taskId);
   const latestSession = execution.primarySession;
   const dispatch = useDispatch();
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -296,7 +295,7 @@ export function TaskRow({ taskId, model }: { taskId: string; model?:TaskCloseout
 
       {detailsOpen && orch && hasChildren && (
         <div className={`qd-records ${scope?.taskId === taskId ? "is-in-scope" : ""}`}>
-          <OrchestrationBlock o={orch} />
+          <OrchestrationBlock o={orch} execution={execution} />
         </div>
       )}
 
@@ -320,7 +319,7 @@ export function TaskRow({ taskId, model }: { taskId: string; model?:TaskCloseout
 
       {idea && (
         <div className="qd-records">
-          <IdeaBlock taskId={taskId} methodOnly={!!orch && Object.keys(orch.items).length > 0} />
+          <IdeaBlock taskId={taskId} plan={idea} />
         </div>
       )}
 

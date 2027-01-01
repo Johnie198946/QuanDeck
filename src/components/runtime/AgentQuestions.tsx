@@ -7,6 +7,8 @@ import {AgentGate} from './AgentGate';
 import {DialogCloseButton, ModalDialog} from '../ui/ModalDialog';
 import {RuntimeRequests} from './RuntimeRequests';
 import {useQuestionDraft} from './QuestionSteps';
+// The main window also renders requests, rich replies and progress.
+import './runtime-console.css';
 
 type Pending=AgentInteraction & {reply:(answer?:unknown)=>void};
 type Form=Extract<Pending,{questions:unknown}>;
