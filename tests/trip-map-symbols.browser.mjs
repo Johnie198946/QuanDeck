@@ -112,7 +112,7 @@ if(out)await writeFile(out+'/icon-checks.json',JSON.stringify(checks,null,2));
 
 // An ordered route and a one-stop note must keep their category artwork
 // even when they don't use the exploration price/cluster layout.
-await withIsolatedPage({viewport:{width:900,height:650},locale:'zh-CN'},async page=>{
+await withIsolatedPage({viewport:{width:900,height:650},locale:'zh-CN',reducedMotion:'no-preference'},async page=>{
   page.setDefaultTimeout(7000);
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
@@ -140,5 +140,83 @@ await withIsolatedPage({viewport:{width:900,height:650},locale:'zh-CN'},async pa
   }
   assert.equal(calls.length,0);
   assert.deepEqual(errors,[]);
-  console.log('PASS Google ordered stops, number badges, single place and safe fallback.');
+  await page.evaluate(async points=>{
+    const frame=document.querySelector('iframe');
+    const src=await window.mapFrame({mode:'walking',showSequence:true,actualRoute:true,atlas:true,mapPage:true,from:points[0],stops:points,legs:[]});
+    await new Promise(resolve=>{frame.onload=resolve;frame.src=src});
+  },stops);
+  const frame=page.frameLocator('iframe');
+  await frame.locator('.pin').first().waitFor();
+  assert.equal(await frame.locator('.pin .stop-number,.pin .name,.pin[data-count]:not([data-count=""]),#pending-layers:visible').count(),0);
+  assert.equal(await frame.locator('.pin svg').count(),stops.length);
+  const map=frame.locator('#map');
+  const zoom=await map.evaluate(()=>window.testMap.getZoom());
+  const steps=async(button,n)=>{
+    await map.evaluate(()=>{window.testMap.frames=[]});
+    for(let i=0;i<n;i++)await frame.locator('#map-'+button).click();
+    await page.waitForTimeout(520);
+    return map.evaluate(()=>window.testMap.frames);
+  };
+  const up=await steps('plus',2);
+  assert.ok(new Set(up).size>3&&Math.abs(up.at(-1)-zoom-2)<.001,'consecutive clicks retarget the moving camera');
+  const down=await steps('minus',1);
+  assert.ok(new Set(down).size>3&&Math.abs(down.at(-1)-zoom-1)<.001);
+  const drag=async(direction,native=false)=>map.evaluate(async (_,[direction,native])=>{
+    const m=window.testMap;
+    const tick=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+    const shift=px=>m.setCenter({...m.center,lng:m.center.lng+direction*px*360/(256*2**m.zoom)});
+    m.glides=[];
+    m.fire('dragstart');
+    for(let i=0;i<4;i++){await tick();shift(10);m.fire('drag')}
+    m.fire('dragend');
+    if(native)shift(5);
+    await tick();await tick();
+    return m.glides;
+  },[direction,native]);
+  for(const direction of [-1,1]){
+    const glides=await drag(direction);
+    assert.equal(glides.length,1);
+    assert.ok(glides[0][0]*direction>4&&glides[0][0]*direction<=105&&glides[0][1]===0);
+  }
+  assert.deepEqual(await drag(1,true),[],'native momentum must not be doubled');
+  await page.evaluate(()=>document.querySelector('iframe').contentWindow.postMessage({reduceMotion:true},location.origin));
+  const reduced=await steps('minus',1);
+  assert.equal(reduced.length,1);
+  assert.ok(Math.abs(reduced[0]-zoom)<.001);
+  assert.deepEqual(await drag(1),[]);
+  console.log('PASS Google itinerary frame',up.length,down.length,'zoom steps, both drags, native inertia and reduced motion');
+  assert.deepEqual(errors,[]);
+  // On a round trip, a first click on a compressed group fits all the
+  // land stops. It must neither skip straight to one station nor open a page.
+  const replace=(routeToken,replaceRoute)=>page.evaluate(data=>{
+    document.querySelector('iframe').contentWindow.postMessage(data,location.origin);
+  },{routeToken,replaceRoute});
+  const air={label:'南港机场',glyph:'airplane',lat:22.3,lon:113.9};
+  const trip=[air,{label:'海岛机场',glyph:'airplane',lat:34.43,lon:135.24},stops[1],
+    {label:'山间城市',glyph:'train',lat:36.56,lon:136.67},air];
+  const legs=trip.slice(1).map((_,i)=>({from:i,to:i+1,mode:'transit',...((i===0||i===3)&&{crossing:'flight'})}));
+  await replace('trip',{showSequence:true,atlas:true,mode:'transit',itinerary:{mapPage:true,view:'overview'},from:air,stops:trip,legs});
+  const cluster=frame.locator('.pin[title*="点按放大"]:visible');
+  await cluster.first().waitFor();
+  assert.ok((await frame.locator('.pin[title="南港机场"]').getAttribute('aria-label')).includes('1、5'));
+  const before=await map.evaluate(()=>window.testMap.zoom);
+  await cluster.first().click();
+  await page.waitForTimeout(570);
+  assert.equal(await frame.locator('.pin:visible').count(),3);
+  assert.equal(await frame.locator('.pin[title="南港机场"]:visible').count(),0);
+  assert.ok(await map.evaluate(()=>window.testMap.zoom)>before+.5);
+  assert.equal(await frame.locator('.pin .name,.pin .stop-number,.pin[data-count]').count(),0);
+  await frame.locator('#map-fit').click();
+  await page.waitForTimeout(550);
+  assert.ok(Math.abs(await map.evaluate(()=>window.testMap.zoom)-before)<.01);
+  await cluster.first().waitFor();
+  await frame.locator('#map-plus').click();
+  await replace('places',{showSequence:true,atlas:true,mode:'transit',from:stops[0],stops,legs:[]});
+  await frame.locator('.pin .name').first().waitFor({state:'attached'});
+  const idle=await map.evaluate(()=>window.testMap.frames.length);
+  await page.waitForTimeout(450);
+  assert.equal(await map.evaluate(()=>window.testMap.frames.length),idle);
+  assert.notEqual(await map.evaluate(()=>window.testMap.get('isFractionalZoomEnabled')),true);
+  assert.deepEqual(errors,[]);
+  console.log('PASS Google ordered stops, icon-only itinerary, ground zoom, fit, camera cleanup and regular places');
 });

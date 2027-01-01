@@ -44,8 +44,8 @@ export function watchTripControls(surface:HTMLElement,change:(boxes:TripControlB
 }
 
 // Keep the dot on the geographic point. Only the label is moved. On a wide
-// overview dense clusters expand on click; individual days keep visit numbers.
-export function groupTripPins(entries:Pin[],view:L.Point,selected:number,overview:boolean){
+// overview dense clusters expand on click at their actual geographic position.
+export function groupTripPins(entries:Pin[],view:L.Point,selected:number,overview:boolean,iconsOnly=false){
   const groups:{pin:Pin;size:number;members:number[]}[]=[];
   entries.sort((a,b)=>Number(b.index===selected)-Number(a.index===selected));
   for(const pin of entries){
@@ -53,16 +53,29 @@ export function groupTripPins(entries:Pin[],view:L.Point,selected:number,overvie
     const {point,el}=pin;
     const inside=point.x>=-4&&point.x<=view.x+4&&point.y>=-4&&point.y<=view.y+4;
     const group=inside&&overview?groups.find(g=>g.pin.point.distanceTo(point)<42):undefined;
-    el.hidden=!inside||!!group;
+    const hidden=!inside||!!group;
+    if(el.hidden!==hidden)el.hidden=hidden;
     if(group){group.size++;group.members.push(pin.index)}
     else if(inside)groups.push({pin,size:1,members:[pin.index]});
   }
-  for(const {pin:{el,marker},size,members} of groups){
+  const names=iconsOnly?new Map(entries.map(e=>[e.index,e.marker.options.title])):undefined;
+  for(const {pin:{el,marker,index},size,members} of groups){
     if(!el)continue;
-    el.dataset.members=members.sort((a,b)=>a-b).join(',');
+    const ids=members.sort((a,b)=>a-b).join(',');
+    if(names){
+      const active=index===selected;
+      if(el.dataset.current!==String(active)){
+        el.dataset.current=String(active);
+        el.setAttribute('aria-pressed',String(active));
+        marker.setZIndexOffset(active?1500:0);
+      }
+      if(el.dataset.members===ids)continue;
+      el.title=size>1?members.map(i=>names.get(i)).join('、')+'，点按放大':marker.options.title||'';
+    }
+    el.dataset.members=ids;
     el.dataset.cluster=size>1?String(size):'';
-    el.style.setProperty('--qd-count','"'+el.dataset.cluster+'"');
-    el.style.setProperty('--qd-extra','"+'+(size-1)+'"');
+    if(!iconsOnly)el.style.setProperty('--qd-extra','"+'+(size-1)+'"');
+    if(!iconsOnly)el.style.setProperty('--qd-count','"'+el.dataset.cluster+'"');
     const order=el.firstElementChild?.getAttribute('data-order');
     el.setAttribute('aria-label',(order?'第 '+order.replace(/·/g,'、')+' 站，':'')+marker.options.title+
       (size>1?'，附近共 '+size+' 处，放大查看':''));

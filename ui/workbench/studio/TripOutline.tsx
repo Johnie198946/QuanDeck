@@ -1,5 +1,4 @@
 import {useMemo,useState} from 'react';
-import {PlanRouteMaps} from '../TripMap';
 import {Icon} from '../../../src/components/ui/Icon';
 import {applyOutline,currentOutline,fillOutline,outlineWithCards,remainingOutline,unappliedOutline} from '../../../src/data/tripOutline';
 import {plannedVisits} from '../../../src/data/studioSchedule';
@@ -10,12 +9,6 @@ import {Favorite} from './PlaceFavorite';
 import {SuggestRoute} from './SuggestRoute';
 import {PlaceCover} from './Pictures';
 import {message,useStudio} from './context';
-
-// The receipt opens the current plan. An old reply never owns a copy of it.
-export function ItineraryMaps(){
-  const {plan,studio,places,note,mapOverview,mapDay}=useStudio();
-  return plan?<PlanRouteMaps plan={plan} studio={studio} places={places} owner={note.id} mapOverview={mapOverview} mapDay={mapDay}/>:null;
-}
 
 type Route=NonNullable<ReturnType<typeof currentOutline>>;
 // Unaccepted suggestions and their actions stay with the originating reply.

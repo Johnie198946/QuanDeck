@@ -272,8 +272,7 @@ export function Schedule(){
   return <section className="qds-pad qds-agenda" ref={root}>
     <div className="qds-heading"><h2>{routeQuery(plan?.title||note.title)?.join(' → ')||plan?.title||note.title}</h2><div className="qds-actions">
       {!!count&&<PlanRecheck/>}
-      {!!count?<button type="button" className="qds-btn" onClick={mapOverview}><Icon name="map" size={15}/>全程路线图</button>:
-        <button type="button" className="qds-icon" aria-label="看地图" onClick={()=>mapDay(day)}><Icon name="map" size={16}/></button>}
+      <button type="button" className="qds-icon" aria-label="看地图" onClick={count?mapOverview:()=>mapDay(day)}><Icon name="map" size={16}/></button>
       <button type="button" className="qds-action" onClick={()=>arrange(newTripItem(),day)}><Icon name="plus" size={14}/>加一站</button>
       {!count&&<SuggestRoute/>}</div></div>
     <div className="qds-actions qds-facts">

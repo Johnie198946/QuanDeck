@@ -156,10 +156,8 @@ async function checkTrip(newPage,start,partial=false){
     const applied=await waitNote(n=>n.studio.turns.at(-1)?.applied);
     assert.deepEqual(counts(applied),[0,5,1,0]);
     assert.equal(applied.projectTripPlan.schedule.startDate,start);
-    const maps=chat.getByRole('group',{name:'每日路线图',exact:true});
-    await maps.getByRole('button',{name:/^D2 路线图/}).waitFor();
-    await maps.getByRole('button',{name:/^D3 路线图/}).waitFor();
-    assert.equal(await maps.getByRole('button').count(),2);
+    assert.equal(await chat.locator('.qtrip-map,.qds-route-receipt').count(),0);
+    assert.equal(await chat.getByRole('group',{name:'每日路线图'}).count(),0);
     await page.reload();
     await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你记',exact:true}).click();
     await button(applied.title).click();

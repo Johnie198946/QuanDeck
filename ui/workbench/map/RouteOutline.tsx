@@ -29,14 +29,14 @@ function project(point:Point, start:number):Point {
 
 // Place each capsule as near its coordinate as the available space allows. The
 // dot and short leader still identify the real position when labels are crowded.
-function positionLabels(pins:(Point|undefined)[],names:string[],width:number,height:number,stopCount=pins.length) {
+function positionLabels(pins:(Point|undefined)[],names:string[],width:number,height:number,stopCount=pins.length,iconsOnly=false) {
   const occupied:{x:number;y:number;w:number}[]=[];
   const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(n,max));
   const h=28;
   return pins.map((pin,index)=>{
     if(!pin || width<50 || height<h+4)return;
     // Keep space for the category glyph, optional thumbnail, corner number and leg mode.
-    const w=Math.min(width-4,150,(index<stopCount ? 63 : 34)+Array.from(names[index]).length*12);
+    const w=iconsOnly?32:Math.min(width-4,150,(index<stopCount ? 63 : 34)+Array.from(names[index]).length*12);
     const firstX=clamp(pin[0],w/2+2,width-w/2-2),firstY=clamp(pin[1]-h/2,h/2+2,height-h/2-2);
     let best:{x:number;y:number;w:number}|undefined,score=Infinity;
     for(let row=0;row<=Math.ceil(height/(h+4));row++) {
@@ -164,15 +164,16 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments:rec
     return [{point:[(a[0]+b[0])/2,(a[1]+b[1])/2] as Point,caption,icon}];
   }):[];
   const labels=positionLabels([...anchors,...badges.map(b=>b.point)],
-    [...names,...badges.map(b=>b.caption)],width,height,anchors.length);
+    [...names,...badges.map(b=>b.caption)],width,height,anchors.length,!!route.itinerary?.mapPage);
   const crowded=stops.flatMap((stop,i)=>anchors[i] && !labels[i]?[{stop,i}]:[]);
   const rail=journeys?.some(j=>j.source?.includes('国土交通省'));
   const google=journeys?.some(j=>j.source==='Google Maps');
   const missing=stops.flatMap((stop,i)=>!markers.has(i)||valid(pins[i])?[]:[{stop,i}]);
   const incomplete=route.showSequence&&missing.length>0&&tracks.length===0&&
     new Set(points.map(p=>p.join(','))).size<2;
-  return <section className="qd-route-outline" data-needs-order={incomplete||undefined} data-unlocated={!points.length || undefined} aria-label={segments?"路线预览":"无底图路线预览"}>
-    <header><small role="status">{notice}{tracks.some(t=>t.roadReference) && <span> · 橙线为道路参考，非巴士轨迹</span>}{!segments&&tracks.some(t=>t.schematic)&&<span> · 虚线为航班示意</span>} {onRetry && <button type="button" onClick={onRetry}>重试底图</button>}</small>{external && <a className="qd-outline-link" href={external.url} target="_blank" rel="noreferrer">{external.label}</a>}</header>
+  return <section className="qd-route-outline" data-needs-order={incomplete||undefined} data-unlocated={!points.length || undefined} aria-label={segments?"路线预览":"无底图路线预览"}
+    aria-description={route.itinerary?.mapPage&&pendingLegs.length?'缺少完整轨迹的区间有'+pendingLegs.join('、'):undefined}>
+    <header><small role="status">{notice}{tracks.some(t=>t.roadReference) && <span> · 橙线为道路参考，非巴士轨迹</span>}{!route.itinerary?.mapPage&&!segments&&tracks.some(t=>t.schematic)&&<span> · 虚线为航班示意</span>} {onRetry && <button type="button" onClick={onRetry}>重试底图</button>}</small>{!route.itinerary?.mapPage&&external && <a className="qd-outline-link" href={external.url} target="_blank" rel="noreferrer">{external.label}</a>}</header>
     {order.length>0 && <div className="qd-route-order" role="group" aria-label="路线顺序">
       <small>路线顺序　·　地点待定位</small>
       {order.map(({index,label,via},rank)=><button type="button" key={index} aria-pressed={index===selected}
@@ -206,20 +207,20 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments:rec
         const photo=s.photo ?? guides[i]?.photos.find(p=>p.source?.startsWith('https://commons.wikimedia.org/'));
         return <button key={i} className="qd-outline-pin" type="button" aria-label={names[i]} aria-pressed={i===selected} title={names[i]}
           style={{left:label.x,top:label.y,width:label.w}} onClick={()=>onSelect?.(i,stops[i])}>
-          {showPhotos && !route.itinerary?.localOnly && photo&&<img src={photo.url} alt="" onError={e=>{e.currentTarget.hidden=true;}}/>}
-          {legs.length>0&&<small>{markers.get(i)?.number}</small>}
-          <Icon name={placeIcon(s.kind,s.label)} size={15}/><span>{names[i]}</span>
+          {showPhotos && !route.itinerary?.mapPage && !route.itinerary?.localOnly && photo&&<img src={photo.url} alt="" onError={e=>{e.currentTarget.hidden=true;}}/>}
+          {!route.itinerary?.mapPage&&legs.length>0&&<small>{markers.get(i)?.number}</small>}
+          <Icon name={placeIcon(s.kind,s.label)} size={15}/>{!route.itinerary?.mapPage&&<span>{names[i]}</span>}
         </button>;
       })}
     </div>}
     <footer>
-      {!order.length&&pendingLegs.length>0 && <details><summary>{local.some(p=>p.partial)?'部分轨迹待核（'+pendingLegs.length+' 段）':pendingLegs.length+' 段路线暂无路径'}</summary>
+      {!route.itinerary?.mapPage&&!order.length&&pendingLegs.length>0 && <details><summary>{local.some(p=>p.partial)?'部分轨迹待核（'+pendingLegs.length+' 段）':pendingLegs.length+' 段路线暂无路径'}</summary>
         {pendingLegs.map((label,i)=><div key={i}>{label}</div>)}
       </details>}
-      {crowded.length>0 && <details><summary>邻近地点（{crowded.length}）</summary><div className="qr-unlocated-stops">
+      {!route.itinerary?.mapPage&&crowded.length>0 && <details><summary>邻近地点（{crowded.length}）</summary><div className="qr-unlocated-stops">
         {crowded.map(({stop,i})=><button type="button" key={i} onClick={()=>onSelect?.(i,stops[i])}><Icon name={placeIcon(stop.kind,stop.label)} size={12}/>{names[i]}</button>)}
       </div></details>}
-      {!order.length&&missing.length>0 && <div className="qr-unlocated-stops" role="group" aria-label="尚未定位的地点">
+      {!route.itinerary?.mapPage&&!order.length&&missing.length>0 && <div className="qr-unlocated-stops" role="group" aria-label="尚未定位的地点">
         <small>尚未定位的地点</small>
         {missing.map(({stop,i})=><button type="button" key={i} onClick={()=>onSelect?.(i,stops[i])}><Icon name={placeIcon(stop.kind,stop.label)} size={12}/>{names[i]}</button>)}
       </div>}

@@ -664,8 +664,11 @@ test('scheduled map hides minor stops and never draws ground connectors, even du
     {...to,displayLabel:'D1 · 西湾',displayNumber:2},{label:'南机场',lat:34,lon:49,displayNumber:3}];
   const legs=[{from:0,to:1,mode:'walking'},{from:1,to:2,mode:'transit',transitMode:'BUS'},
     {from:2,to:3,mode:'transit',crossing:'flight'}];
-  const noteMap=noteMapRequest({from,stops,legs,itinerary:{view:'overview'},showSequence:true,mode:'transit'});
+  const noteMap=noteMapRequest({from,stops,legs,itinerary:{view:'overview',mapPage:true},atlas:true,showSequence:true,mode:'transit'});
   assert.ok(noteMap.actualRoute);
+  assert.equal(noteMap.mapPage,true);
+  assert.equal(noteMapRequest({...noteMap,atlas:false}).mapPage,undefined);
+  assert.equal(noteMapRequest({...noteMap,actualRoute:false}).mapPage,undefined);
   const world={document,location:{hash:'#token',pathname:'/note'},history:{replaceState(){}},setTimeout,clearTimeout,AbortSignal,URLSearchParams,
     fetch:async url=>{assert.equal(url,'/session');return Response.json({key:exampleKey,noteMap})},
     parent:{postMessage(){}},addEventListener:(k,fn)=>{events[k]=fn},
@@ -681,7 +684,10 @@ test('scheduled map hides minor stops and never draws ground connectors, even du
   assert.ok(lines[0].options.geodesic);
   send([leg([[20,10],[23,11]]),{...leg([[23,11],[30,25],[40,30]]),roadReference:true},{routes:[]}]);
   assert.equal(lines.length,1);
-  assert.match(document.getElementById('pending-count').textContent,/航班示意/);
+  assert.equal(document.getElementById('pending-layers').hidden,true);
+  assert.match(document.getElementById('map')['aria-description'],/缺少完整轨迹的区间有/);
+  assert.doesNotMatch(document.getElementById('pending-count').textContent||'',/航班示意|段路线暂无路径/);
+  assert.ok(markers.every(m=>m.content.children.length===1&&m.content.children[0].className==='photo'));
   const first=[[20,10],[20.1,10.3],[23,11]];
   send([leg(first),{routes:[]},{routes:[]}]);
   assert.equal(lines.length,3);

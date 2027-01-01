@@ -1,4 +1,3 @@
-import {PlanRouteMaps} from './TripMap';
 import {projectTripNote} from '../../src/data/projections/projectSpaceCollection';
 import {ChatAgent,ChatAgentScope,useChatRecipient} from '../../src/components/chat/ChatAgent';
 import {TemporaryButton,useConversationEntry} from '../../src/components/chat/ConversationAccess';
@@ -536,12 +535,10 @@ export function ProjectAnalysisChat({ snapshot, ready, inspect,historyOpen,hideH
         onCollect={reply && onOpenCollection ? trigger=>collect(replyCollection({...turn,reply}),trigger) : undefined}
         onRetry={turn.execution && reply ? undefined : ()=>void send(turn)} onFeedback={feedback=>void act(()=>updateChatTurn(id,turn.id,turn.attempt,{feedback}).then(()=>{}))}>
         {reply && answer(turn,reply)}
-        {reply&&trip&&scopeNote&&<div className="qpc-itinerary">
-          {turn.itineraryView&&<small>按当前行程显示，原安排已保留。</small>}
-          <PlanRouteMaps plan={source?.localOnly?{...trip,mapLocalOnly:true}:trip} studio={scopeNote.studio} owner={scopeNote.id}/>
-          {savedTrip?.revision===trip.revision&&<button type="button" className="qpc-text-action" disabled={busy}
+        {reply&&trip&&turn.itineraryView&&<p className="qpc-progress" role="status">已保留原行程。</p>}
+        {reply&&trip&&savedTrip?.state==='filled'&&savedTrip.revision===trip.revision&&
+          <button type="button" className="qpc-text-action" disabled={busy}
             onClick={()=>void act(async()=>{await undoChatItinerary(id,turn.id,turn.attempt)})}>撤销这次填入</button>}
-        </div>}
         {savedTrip&&savedTrip.state!=='filled'&&<p className="qpc-progress" role="status">
           {savedTrip.state==='changed'?'行程或会话已更改，这次仅保留回复。':savedTrip.state==='undone'?'已撤销这次填入。':'逐日安排不完整或时段有冲突，已保留原行程。'}</p>}
         {reply&&!unsaved&&<ReplyActions turn={turn} inspect={inspect} data={data}/>}

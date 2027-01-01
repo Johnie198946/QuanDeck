@@ -1,3 +1,4 @@
+import {useReducedEffects} from '../../../src/components/ui/useReducedEffects';
 import {LoadingState} from '../../../src/components/ui/LoadingState';
 import {itineraryJourney} from '../../../src/data/maps/routeEvidence';
 import {areaZoom,directionPoint} from '../../../src/data/maps/areaReference';
@@ -181,8 +182,9 @@ function MapContents({orderedDay,saved,snapshotOwner,request,selected,onSelect,p
   const [guides,setGuides]=useState<Record<number,PlaceGuide>>({});
   const [attempt,setAttempt]=useState(0);
   const retries=useRef(0);
-  const selection=useRef({selected,onSelect,cameraMode});
-  selection.current={selected,onSelect,cameraMode};
+  const reduceMotion=useReducedEffects();
+  const selection=useRef({selected,onSelect,cameraMode,reduceMotion});
+  selection.current={selected,onSelect,cameraMode,reduceMotion};
   useEffect(()=>{
     let active=true;
     const route=withSavedPins(JSON.parse(request) as GoogleNoteRoute,initial);
@@ -293,7 +295,7 @@ function MapContents({orderedDay,saved,snapshotOwner,request,selected,onSelect,p
           unwatch=watchTripControls(frame.current,(controlBoxes,pendingStops)=>post({controlBoxes,pendingStops}));
         }
         if(available)post({journeys:available});
-        post({focusStop:selection.current.selected,camera:selection.current.cameraMode});
+        post({focusStop:selection.current.selected,camera:selection.current.cameraMode,reduceMotion:selection.current.reduceMotion});
         if(!started && !nativeDirections){started=true;void sendJourneys();}
       } else if(!route.itinerary&&Number.isInteger(msg?.needGuide) && msg.needGuide>=0 && msg.needGuide<stops.length){
         if(!requestedGuides.has(msg.needGuide)){requestedGuides.add(msg.needGuide);guideQueue.push(msg.needGuide);void locateStops();}
@@ -382,6 +384,9 @@ function MapContents({orderedDay,saved,snapshotOwner,request,selected,onSelect,p
   useEffect(()=>{
     if(state.url)frame.current?.contentWindow?.postMessage({focusStop:selected,camera:cameraMode,routeToken:frame.current?.dataset.routeToken},new URL(state.url).origin);
   },[selected,state.url,cameraMode,cameraRevision]);
+  useEffect(()=>{
+    if(state.url&&state.ready)frame.current?.contentWindow?.postMessage({reduceMotion,routeToken:frame.current?.dataset.routeToken},new URL(state.url).origin);
+  },[reduceMotion,state.url,state.ready]);
   // A user may unlock their login keychain or change Settings in another window.
   // Recheck silently when returning to a note; only Settings requests permission.
   useEffect(()=>{

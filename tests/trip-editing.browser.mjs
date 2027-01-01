@@ -144,7 +144,13 @@ try{
   assert.ok(await page.evaluate(id=>window.albums.some(a=>a.turnId===id&&!a.coverOnly),item.journey.turn));
   await button(sheet,'关闭详情').click();
   await tab('日历');await right.getByText(noteText).first().waitFor();await shot('calendar');
-  await tab('地图');await right.getByText(place,{exact:true}).first().waitFor();
+  await tab('地图');
+  await button(right,'地点列表').click();
+  const stops=right.getByRole('group',{name:'地图地点列表'});
+  await stops.waitFor();
+  assert.deepEqual(await stops.locator('.qds-map-option b').allTextContents(),['海湾塔',place,'江心寺']);
+  await button(stops,'收起').click();
+  await stops.waitFor({state:'hidden'});
   const card=right.locator('.qds-map-card');
   await button(card,'下一站').click();
   const reminder=card.getByText('进殿前换鞋',{exact:true});
@@ -163,16 +169,23 @@ try{
   await card.getByText(noteText,{exact:true}).waitFor();await shot('map');
   assert.equal(await card.getByText('进殿前换鞋',{exact:true}).count(),0);
   const outline=right.locator('.qd-route-outline');
-  await outline.getByText('2 段路线暂无路径',{exact:true}).waitFor();
+  await outline.waitFor();
+  const gaps=await outline.getAttribute('aria-description');
+  assert.ok(gaps?.includes('海湾塔 → '+place)&&gaps.includes(place+' → 江心寺'),gaps);
+  assert.equal(await outline.locator('footer details,.qr-unlocated-stops').count(),0);
   assert.equal(await outline.locator('polyline').count(),0);
   assert.equal(await outline.locator('.qd-outline-pin').count(),1);
-  assert.equal(await outline.getByRole('group',{name:'尚未定位的地点'}).getByRole('button').count(),2);
+  assert.equal(await right.locator('.qds-unknown').count(),0);
+  assert.ok(await button(card,'补坐标 · 江心寺').isVisible());
   const clearMap=async()=>{
     const head=await right.locator('.qds-map-head').boundingBox();
     const info=await outline.locator('header').boundingBox();
     const footer=await outline.locator('footer').boundingBox();
     assert.ok(head.y+head.height<=info.y+1);
-    assert.ok(footer.y+footer.height<=(await card.boundingBox()).y+1);
+    // Only provider credits can remain in the footer. A map with no
+    // attributions should not reserve space for the old warning sheet.
+    if(footer)assert.ok(footer.y+footer.height<=(await card.boundingBox()).y+1);
+    else assert.equal((await outline.locator('footer').textContent()).trim(),'');
   };
   await clearMap();
   await page.setViewportSize({width:560,height:650});

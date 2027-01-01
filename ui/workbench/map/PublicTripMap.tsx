@@ -85,16 +85,19 @@ export function PublicTripMap({request,selected,onSelect,cameraMode,cameraRevisi
   const gaps=labels.flatMap((name,i)=>ready.has(i)?[]:[name+(incomplete.has(i)?' · 部分轨迹待核':'')]);
   const busy=!!waiting||checking;
   const osm=route.stops?.some(p=>p.openSource?.startsWith('https://www.openstreetmap.org/'))||lines.some(p=>p.relation||!p.localOnly&&!p.railway&&!p.schematic);
+  const mapPage=route.itinerary?.mapPage;
   const flight=lines.some((v:PublicPath)=>v.mode==='flight');
-  return <div className="qd-public-trip" data-scheduled={route.itinerary?.view} data-base={base} data-drawn={lines.length} data-unavailable={busy?undefined:gaps.length} data-night={amapPreview||undefined}>
-    <PlaceMap overview={route.itinerary&&route.itinerary.view==='overview'} ground={ground} selected={point} stops={pins} stopIndex={index} local={false} frameStops details={details} ordered={ordered} zooms={zooms} cameraMode={cameraMode} cameraRevision={cameraRevision} paths={lines} onBase={setBase} night={amapPreview}
+  return <div className="qd-public-trip" role={mapPage?'group':undefined}
+    aria-label={mapPage?[flight&&'航班示意',!busy&&gaps.length>0&&'缺少完整轨迹的区间有'+gaps.join('、')].filter(Boolean).join('。')||undefined:undefined}
+    data-scheduled={route.itinerary?.view} data-base={base} data-drawn={lines.length} data-unavailable={busy?undefined:gaps.length} data-night={amapPreview||undefined}>
+    <PlaceMap mapPage={mapPage} overview={route.itinerary&&route.itinerary.view==='overview'} ground={ground} selected={point} stops={pins} stopIndex={index} local={false} frameStops details={details} ordered={ordered} zooms={zooms} cameraMode={cameraMode} cameraRevision={cameraRevision} paths={lines} onBase={setBase} night={amapPreview}
       numbers={numbers} onSelect={k=>{
         const options=pins[k].visits,position=options.indexOf(selected);
         onSelect?.(options[(position+1)%options.length]);
       }}/>
-    <div className={route.itinerary?"qtrip-map-key":undefined}>
-    <span className="qr-map-source">{amapPreview&&'高德地图 · 坐标近似转换 · '}{flight&&'虚线为航班示意 · '}
-      {!!gaps.length&&(busy||!route.itinerary)&&<span role="status" title={gaps.join('、')}>{busy?'查询路线中':'缺少 '+gaps.length+' 段轨迹'} · </span>}
+    <div className={route.itinerary&&!mapPage?"qtrip-map-key":undefined}>
+    <span className="qr-map-source">{amapPreview&&'高德地图 · 坐标近似转换 · '}{!mapPage&&flight&&'虚线为航班示意 · '}
+      {!mapPage&&!!gaps.length&&(busy||!route.itinerary)&&<span role="status" title={gaps.join('、')}>{busy?'查询路线中':'缺少 '+gaps.length+' 段轨迹'} · </span>}
       {route.stops?.some(p=>p.openSource?.startsWith('https://www.wikidata.org/wiki/'))&&<><a href="https://www.wikidata.org/" target="_blank" rel="noreferrer">Wikidata</a> · </>}
       {route.stops?.some(p=>p.openSource?.includes('.wikipedia.org/wiki/'))&&<><a href="https://www.wikipedia.org/" target="_blank" rel="noreferrer">Wikipedia</a> · </>}
       {usesAirports&&<><a href={airportSource} target="_blank" rel="noreferrer">OurAirports</a> · </>}
@@ -105,12 +108,12 @@ export function PublicTripMap({request,selected,onSelect,cameraMode,cameraRevisi
       {base==='vector'&&<><a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noreferrer">© OpenMapTiles</a> · </>}
       {base==='apple'&&<><a href="https://www.apple.com/legal/internet-services/maps/" target="_blank" rel="noreferrer">Apple 地图 · 条款</a>{osm&&' · '}</>}
       {(osm||base&&base!=='apple')&&<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a>}</span>
-    {!!route.itinerary&&!!gaps.length&&!busy&&<details className="qtrip-map-gaps">
+    {!mapPage&&!!route.itinerary&&!!gaps.length&&!busy&&<details className="qtrip-map-gaps">
       <summary>{incomplete.size===gaps.length?'部分轨迹待核（'+gaps.length+' 段）':gaps.length+(incomplete.size?' 段轨迹待核':' 段暂无轨迹')}</summary>
       <ul>{gaps.map((name,i)=><li key={i}>{name}</li>)}</ul>
       {!!(requests.length||pairs.length)&&<button type="button" onClick={()=>again(n=>n+1)}>重新查询</button>}
     </details>}
     </div>
-    {missing.length>0&&<span className="qd-pending-points">{index===-1?'所选地点待定位':missing.length+' 处待定位'}</span>}
+    {!mapPage&&missing.length>0&&<span className="qd-pending-points">{index===-1?'所选地点待定位':missing.length+' 处待定位'}</span>}
   </div>;
 }

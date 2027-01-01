@@ -55,7 +55,8 @@ export function noteMapRequest(input,glyphs=travelSymbols,lineStyle=mapLineStyle
   return {
     from: stop(input.from), ...(input.to && {to:stop(input.to)}), mode:input.mode,
     ...(stops && {stops}), ...((legs || legacySegments) && {legs:legs || legacySegments}),
-    ...(input.showSequence===true && !operation && {showSequence:true,...(actualRoute&&{actualRoute:true}),...(input.atlas===true&&{atlas:true})}),
+    ...(input.showSequence===true && !operation && {showSequence:true,...(actualRoute&&{actualRoute:true,
+      ...(input.atlas===true&&(input.itinerary?.mapPage===true||input.mapPage===true)&&{mapPage:true})}),...(input.atlas===true&&{atlas:true})}),
     ...(operation==='guide' && input.coverOnly===true && {coverOnly:true}),
     ...(operation==='lookup' && input.mapDetails===true && {mapDetails:true}),
     ...(operation==='lookup' && [1,5,20,50].includes(input.radiusKm) && {radiusKm:input.radiusKm}),
@@ -105,6 +106,12 @@ export function routeOverlay(maps) {
       const {x,y,width,height}=pin.pixel;
       const {node,members,label}=pin;
       const count=members.length;
+      if(pin.atlas==='itinerary'){
+        node.title=count>1?members.map(m=>m.label).join('、')+'，点按放大':label;
+        if(count>1)node.setAttribute('aria-label',node.title);
+        else node.setAttribute('aria-label',pin.description||label);
+        continue;
+      }
       node.setAttribute('data-count',count>1?String(count):'');
       node.setAttribute('aria-label',count>1?label+'等 '+count+' 个地点，展开查看':label);
       const w=captionWidth(label,width);
@@ -184,7 +191,8 @@ export function routeOverlay(maps) {
     }
     constructor({map,position,content,zIndex,atlas,index,title}){
       super();
-      this.atlas=atlas;this.index=index;this.label=title;this.wide=!!content.querySelector?.('.price');
+      this.atlas=atlas;this.index=index;this.label=title;
+      this.description=content.getAttribute?.('aria-label');this.wide=!!content.querySelector?.('.price');
       this.point=position;this.node=content;
       content.style.position='absolute';
       content.style.transform='translate(-50%,-50%)';
@@ -217,7 +225,109 @@ export function routeOverlay(maps) {
   };
 }
 
-export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, matchPlace, symbols, overlay, normalize, makeIcons) {
+// Serialized with the note frame. Only the scheduled layer on the travel
+// note's map tab owns this camera. No transforms on tiles or overlays.
+function itineraryCamera(map,area) {
+  const fractional=map.get?.('isFractionalZoomEnabled');
+  map.setOptions?.({isFractionalZoomEnabled:true});
+  let reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
+  let frame,goal;
+  const samples=[];
+  function cancel(){
+    if(frame!=null)cancelAnimationFrame(frame);
+    frame=goal=undefined;
+    samples.length=0;
+  }
+  function focus(zoom,position){
+    cancel();
+    const start=map.getZoom()??zoom;
+    const center=map.getCenter?.();
+    if(!map.moveCamera || !window.requestAnimationFrame || map.get?.('isFractionalZoomEnabled')===false){
+      if(position)map.setCenter(position);
+      map.setZoom(zoom);
+      return;
+    }
+    if(reduced || (start===zoom&&!position)){
+      map.moveCamera({zoom,...(position&&{center:position})});
+      return;
+    }
+    const duration=Math.min(480,260+34*Math.abs(zoom-start));
+    const begin=performance.now();
+    goal=zoom;
+    const tick=now=>{
+      const t=Math.min(1,Math.max(0,(now-begin)/duration));
+      const ease=1-(1-t)**3;
+      const next={zoom:t===1?zoom:start+(zoom-start)*ease};
+      if(position&&center){
+        const lon=(position.lng-center.lng()+540)%360-180;
+        next.center=t===1?position:{lat:center.lat()+(position.lat-center.lat())*ease,lng:center.lng()+lon*ease};
+      }
+      map.moveCamera(next);
+      if(t<1)frame=requestAnimationFrame(tick);
+      else frame=goal=undefined;
+    };
+    frame=requestAnimationFrame(tick);
+  }
+  // Keep the same padding as fitBounds. A user-initiated fit can be much
+  // larger than the viewport, where the SDK may otherwise jump instantly.
+  function frameBounds(bounds,pad,expand=false){
+    const projection=map.getProjection?.();
+    if(!projection?.fromPointToLatLng||!pad)return false;
+    const sw=projection.fromLatLngToPoint(bounds.getSouthWest());
+    const ne=projection.fromLatLngToPoint(bounds.getNorthEast());
+    if(!sw||!ne)return false;
+    const width=area.clientWidth-pad.left-pad.right,height=area.clientHeight-pad.top-pad.bottom;
+    const dx=(ne.x-sw.x+256)%256,dy=sw.y-ne.y;
+    if(width<=0||height<=0||!(dx||dy))return false;
+    const zoom=Math.max(2,Math.min(17,Math.log2(Math.min(width/dx,height/dy))));
+    if(expand&&zoom<=(map.getZoom()??0)+.5)return false;
+    const scale=2**zoom;
+    const center=projection.fromPointToLatLng(new google.maps.Point(
+      sw.x+dx/2+(pad.right-pad.left)/(2*scale),ne.y+dy/2+(pad.bottom-pad.top)/(2*scale)));
+    if(!center)return false;
+    focus(zoom,{lat:center.lat(),lng:center.lng()});
+    return true;
+  }
+  // Let Maps track the pointer. If it already coasts after release, let it
+  // finish. Otherwise ask Maps to ease a short distance at the release speed.
+  function point(){
+    const center=map.getCenter?.();
+    const p=center&&map.getProjection?.()?.fromLatLngToPoint(center);
+    return p&&{x:p.x,y:p.y,time:performance.now(),zoom:map.getZoom()};
+  }
+  function sample(){
+    if(reduced||!map.panBy)return;
+    const p=point();
+    if(!p)return;
+    while(samples.length&&p.time-samples[0].time>90)samples.shift();
+    samples.push(p);
+  }
+  const drag=map.addListener('drag',sample);
+  const end=map.addListener('dragend',()=>{
+    const first=samples[0],last=samples.at(-1);
+    samples.length=0;
+    if(!last||first.zoom!==last.zoom||last.time-first.time<8||performance.now()-last.time>60)return;
+    const scale=2**last.zoom;
+    const dx=((last.x-first.x+384)%256-128)*scale,dy=(last.y-first.y)*scale;
+    const distance=Math.hypot(dx,dy);
+    const factor=Math.min(85/(last.time-first.time),.16*Math.min(area.clientWidth,area.clientHeight)/distance);
+    if(!(distance*factor>4))return;
+    frame=requestAnimationFrame(()=>{
+      frame=undefined;
+      const now=point();
+      if(!now||now.zoom!==last.zoom||Math.hypot(now.x-last.x,now.y-last.y)*scale>1)return;
+      map.panBy(Math.round(dx*factor),Math.round(dy*factor));
+    });
+  });
+  return {
+    cancel,focus,frameBounds,sample,
+    step(delta){focus(Math.max(2,Math.min(21,(goal??map.getZoom()??11)+delta)))},
+    reduce(value){reduced=value;if(reduced)cancel()},
+    dispose(){cancel();drag?.remove();end?.remove();map.setOptions?.({isFractionalZoomEnabled:fractional})}
+  };
+}
+
+export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, matchPlace, symbols, overlay, normalize, makeIcons, makeCamera) {
   const icons=makeIcons(symbols);
   const notice = document.getElementById('status');
   const retry = document.getElementById('retry');
@@ -544,8 +654,6 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
         event.currentTarget.querySelector('span').textContent=layer===0?'图层':layer===1?'地形':'卫星';
         event.currentTarget.title='切换到'+['标准地图','地形图','卫星图'][(layer+1)%types.length];
       };
-      document.getElementById('map-plus').onclick=()=>map.setZoom(Math.min(21,(map.getZoom()??11)+1));
-      document.getElementById('map-minus').onclick=()=>map.setZoom(Math.max(2,(map.getZoom()??11)-1));
     }
     // Both panes reuse their own base map within this note. Drawings, delayed
     // Places results and stop selections belong to one route revision only.
@@ -585,9 +693,16 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
       const drawn=new Set(), retried=new Set();
       let journeyReplies;
 
-      const atlasPins=quiet&&noteMap.atlas&&!legs.length;
-      // The travel toolbar owns corrections for these specific stop indexes.
-      // Keep every other provider warning, including missing route segments.
+      const compact=noteMap.mapPage===true;
+      const area=document.getElementById('map');
+      const camera=compact?makeCamera(map,area):null;
+      if(controls){
+        document.getElementById('map-plus').onclick=()=>camera?camera.step(1):map.setZoom(Math.min(21,(map.getZoom()??11)+1));
+        document.getElementById('map-minus').onclick=()=>camera?camera.step(-1):map.setZoom(Math.max(2,(map.getZoom()??11)-1));
+      }
+      const atlasPins=quiet&&!compact&&noteMap.atlas&&!legs.length;
+      // The travel note already owns a list of stops and location editing.
+      // Other surfaces still show their own provider and segment warnings.
       let pendingStops=new Set();
       const stays=!noteMap.atlas && noteMap.showSequence && !legs.length && stops.every(stop=>stop.kind==='hotel');
       let selected=stays?-1:0, manual=false,received=false,located=false,fit=false,fittedCount=0,drawnLegs=0;
@@ -643,6 +758,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
         const pending=document.getElementById('pending-layers');
         const missing=located ? stops.flatMap((stop,i)=>stop.hiddenStop||marks.has(i)||pendingStops.has(i)?[]:[stop.displayLabel||stop.label]) : [];
         const segments=received ? legs.flatMap((leg,i)=>drawn.has(i)||noteMap.actualRoute&&(connectors.has(i)||journeyReplies?.[i]?.pending)?[]:[stops[leg.from].label+' → '+stops[leg.to].label]) : [];
+        if(compact){pending.hidden=true;return segments}
         const roadCount=journeyReplies?.filter(item=>item?.roadReference).length??0;
         const looking=noteMap.actualRoute&&journeyReplies?.some(r=>r.pending);
         pending.hidden=!looking&&!missing.length && !segments.length && !connectors.size && !roadCount && !gaps.size;
@@ -662,14 +778,33 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
         const zoom=stops[index]?.areaZoom;
         return zoom&&zoom<=7&&Math.min(area.clientHeight,area.clientWidth)<380?Math.max(2,zoom-1):zoom;
       }
-      function report(onPositioned) {
-        updatePendingLayers();
+      function atlasPadding(){
+        return noteMap.atlas&&area.clientHeight>320 ? {
+          top:Math.min(196,Math.round(area.clientHeight*.29)),bottom:Math.min(legs.length?195:152,Math.round(area.clientHeight*(legs.length ? .31 : .26))),
+          left:Math.min(72,Math.round(area.clientWidth*.15)),right:Math.min(88,Math.round(area.clientWidth*.19))}:null;
+      }
+      // Zoom to the whole local journey first, even when a flight compresses
+      // several separate groups of stops. Never remove any paths or stops.
+      function expandGround(members){
+        if(!camera||!legs.some(l=>l.crossing==='flight'))return false;
+        const airOnly=new Set(legs.flatMap(l=>l.crossing==='flight'?[l.from,l.to]:[]));
+        for(const leg of legs)if(leg.crossing!=='flight'){airOnly.delete(leg.from);airOnly.delete(leg.to)}
+        const land=new Set([...marks].flatMap(([i,slot])=>airOnly.has(i)?[]:[slot]));
+        if(land.size<2||land.size===new Set(marks.values()).size||members.some(m=>!land.has(marks.get(m.index))))return false;
+        const bounds=new google.maps.LatLngBounds();
+        land.forEach(slot=>bounds.extend(slot.position));
+        routePositions.forEach(p=>bounds.extend(p));
+        return camera.frameBounds(bounds,atlasPadding(),true);
+      }
+      function report(onPositioned,animate=false) {
+        const missingLegs=updatePendingLayers();
         if(!located && !marks.size && !drawnLegs)return;
         // A route can share this view with attractions outside its path.
         const visibleMarks=new Set(marks.values());
         const points=[...routePositions,...Array.from(visibleMarks,slot=>slot.position)];
         const waiting=noteMap.nativeJourneys && legs.length && !received;
-        area.setAttribute('aria-description',visibleMarks.size+' 个地点，已绘制 '+drawnLegs+' 段路线');
+        area.setAttribute('aria-description',visibleMarks.size+' 个地点，已绘制 '+drawnLegs+' 段路线'+
+          (missingLegs?.length?'。缺少完整轨迹的区间有'+missingLegs.join('、'):''));
         if(!manual && (!fit || fittedCount<marks.size) && points.length && (!waiting || marks.size===stops.length)){
           fit=true;fittedCount=marks.size;
           if(onPositioned){
@@ -679,7 +814,8 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
             const timeout=setTimeout(()=>{finish.remove();onPositioned(false);},8000);
           }
           if(points.every(p=>p.lat===points[0].lat && p.lng===points[0].lng)){
-            map.setCenter(points[0]);map.setZoom(areaScale(0)??15);
+            if(animate&&camera)camera.focus(areaScale(0)??15,points[0]);
+            else {map.setCenter(points[0]);map.setZoom(areaScale(0)??15)}
           } else {
             const bounds=new google.maps.LatLngBounds();
             points.forEach(p=>bounds.extend(p));
@@ -691,9 +827,8 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
               bounds.extend({lat:center.lat(),lng:center.lng()-span});
               bounds.extend({lat:center.lat(),lng:center.lng()+span});
             }
-            const pad=noteMap.atlas&&area.clientHeight>320 ? {
-              top:Math.min(196,Math.round(area.clientHeight*.29)),bottom:Math.min(legs.length?195:152,Math.round(area.clientHeight*(legs.length ? .31 : .26))),
-              left:Math.min(72,Math.round(area.clientWidth*.15)),right:Math.min(88,Math.round(area.clientWidth*.19))}:null;
+            const pad=atlasPadding();
+            if(animate&&camera?.frameBounds(bounds,pad)){notice.hidden=true;return}
             map.fitBounds(bounds,pad ?? (stays ? {top:56,left:48,bottom:58,right:54}:quiet ? {top:area.clientHeight>=410?132:40,left:48,bottom:72,right:54}:{top:35,left:30,bottom:38,right:Math.min(145,Math.round(area.clientWidth*.3))}));
           }
         } else if(onPositioned) onPositioned(false);
@@ -701,18 +836,21 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
       }
       let cameraStop,centeredPosition;
       function userMovedMap(){manual=true;cameraStop=undefined;}
+      function interrupt(){camera?.cancel();userMovedMap()}
       const fitButton=document.getElementById('map-fit');
-      if(fitButton&&noteMap.atlas)fitButton.onclick=()=>{manual=false;cameraStop=undefined;fit=false;report();};
+      if(fitButton&&noteMap.atlas)fitButton.onclick=()=>{camera?.cancel();manual=false;cameraStop=undefined;fit=false;report(undefined,true);};
       function centerRequestedStop(){
         const position=marks.get(cameraStop)?.position;
         if(!position || (centeredPosition?.lat===position.lat && centeredPosition?.lng===position.lng))return;
         centeredPosition=position;
-        map.setCenter(position);
         const zoom=areaScale(cameraStop);
-        if(zoom!=null || (map.getZoom() ?? 0)<15)map.setZoom(zoom??15);
+        if(camera)camera.focus(zoom??Math.max(15,map.getZoom()??0),position);
+        else {
+          map.setCenter(position);
+          if(zoom!=null || (map.getZoom() ?? 0)<15)map.setZoom(zoom??15);
+        }
       }
-      const drag=map.addListener('dragstart',userMovedMap);
-      const area=document.getElementById('map');
+      const drag=map.addListener('dragstart',()=>{interrupt();camera?.sample()});
       // The split pane can resize after the initial idle event. Refit only
       // an untouched overview, never a traveller's manually adjusted camera.
       let viewWidth=area.clientWidth,viewHeight=area.clientHeight;
@@ -725,8 +863,8 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
       observer?.observe(area);
       const zoomButtons=noteMap.atlas?['map-plus','map-minus'].map(id=>document.getElementById(id)):[];
       for(const btn of zoomButtons)btn?.addEventListener('click',userMovedMap);
-      area.addEventListener('pointerdown',userMovedMap);
-      area.addEventListener('wheel',userMovedMap,{passive:true});
+      area.addEventListener('pointerdown',interrupt);
+      area.addEventListener('wheel',interrupt,{passive:true});
       function select(index){
         selected=index;
         const active=marks.get(index);
@@ -737,11 +875,12 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
       }
       retire=()=>{
         disposed=true;
+        camera?.dispose();
         observer?.disconnect();
         for(const btn of zoomButtons)btn?.removeEventListener('click',userMovedMap);
         drag?.remove();
-        area.removeEventListener('wheel',userMovedMap);
-        area.removeEventListener('pointerdown',userMovedMap);
+        area.removeEventListener('wheel',interrupt);
+        area.removeEventListener('pointerdown',interrupt);
         for(const pin of new Set(marks.values()))detachMarker(pin.marker);
         for(const path of paths)path.setMap(null);
         for(const badge of lineSymbols)detachMarker(badge);
@@ -753,6 +892,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
       };
       handleLayer=event=>{
         if(event.origin!=='quandeck://app' || event.source!==parent)return;
+        if(typeof event.data?.reduceMotion==='boolean')camera?.reduce(event.data.reduceMotion);
         if(quiet&&noteMap.atlas&&event.data?.controlBoxes){
           Marker.setControlBoxes(event.data.controlBoxes);
           if(Array.isArray(event.data.pendingStops)){
@@ -769,7 +909,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
           if(event.data.camera==='stop'){
             manual=true;cameraStop=i;centeredPosition=undefined;centerRequestedStop();
           } else if(event.data.camera==='overview'){
-            manual=false;cameraStop=undefined;fit=false;report();
+            camera?.cancel();manual=false;cameraStop=undefined;fit=false;report();
           }
           return;
         }
@@ -927,14 +1067,19 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
         if(!slot){
           const node=document.createElement('button');node.type='button';node.className=stops.length>1||quiet?'pin route-stop':'pin';
           const disc=document.createElement('span');disc.className='photo';disc.setAttribute('aria-hidden','true');
-          const number=document.createElement('span');number.className='stop-number';number.textContent=String(ordinal);
           if(document.createElementNS) {
             const glyph=Object.hasOwn(symbols,place.glyph)?place.glyph:'map-pin';
             disc.append(icons.place(glyph));node.setAttribute('data-glyph',glyph);
           }
-          if(stops.length>1&&!atlasPins)disc.append(number);
-          const name=document.createElement('span');name.className='name';name.textContent=title;
-          node.append(disc,name);node.setAttribute('aria-label',stops.length>1?'第 '+ordinal+' 站，'+title:title);node.setAttribute('aria-pressed',String(i===selected));
+          if(stops.length>1&&!atlasPins&&!compact){
+            const number=document.createElement('span');number.className='stop-number';number.textContent=String(ordinal);
+            disc.append(number);
+          }
+          node.append(disc);
+          if(!compact){
+            const name=document.createElement('span');name.className='name';name.textContent=title;node.append(name);
+          }
+          node.setAttribute('aria-label',stops.length>1?'第 '+ordinal+' 站，'+title:title);node.setAttribute('aria-pressed',String(i===selected));
           if(atlasPins){
             node.setAttribute('data-atlas','true');
             if(place.planned)node.setAttribute('data-planned','true');
@@ -952,9 +1097,13 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
               const zoom=map.getZoom()??8;
               if(zoom<19&&members.some(m=>m.point.lat!==slot.position.lat||m.point.lng!==slot.position.lng)){
                 userMovedMap();
+                if(expandGround(members))return;
                 const nearest=Math.min(...members.slice(1).map(m=>Math.hypot(m.pixel.x-members[0].pixel.x,m.pixel.y-members[0].pixel.y)).filter(d=>d>0));
                 const delta=Number.isFinite(nearest)?Math.ceil(Math.log2(52/nearest)):7;
-                map.setCenter(slot.position);map.setZoom(Math.min(19,zoom+Math.max(2,delta)));return;
+                const nextZoom=Math.min(19,zoom+Math.max(2,delta));
+                if(camera)camera.focus(nextZoom,slot.position);
+                else {map.setCenter(slot.position);map.setZoom(nextZoom)}
+                return;
               }
               // Co-located venues stay separately reachable at maximum zoom.
               const choices=members.map(m=>m.index).sort((a,b)=>a-b);
@@ -964,7 +1113,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
             const chosen=marks.get(index);
             emit({stop:index,coordinate:{lat:chosen.position.lat,lon:chosen.position.lng,placeId:chosen.placeId}});
           };
-          const marker=new Marker({map,position,title,content:node,...(quiet&&{atlas:atlasPins,index:i}),anchorLeft:"-16px",anchorTop:"-50%",zIndex:i===selected?1000:1});
+          const marker=new Marker({map,position,title,content:node,...(quiet&&{atlas:compact?'itinerary':atlasPins,index:i}),anchorLeft:"-16px",anchorTop:"-50%",zIndex:i===selected?1000:1});
           slot={node,disc,marker,rank,position};marks.set(i,slot);
         } else if(rank>slot.rank){
           if(stops.length===1 && (slot.position.lat!==position.lat || slot.position.lng!==position.lng))fit=false;
@@ -976,7 +1125,9 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
           if(visits.length>1){
             const badge=slot.node.querySelector?.('.stop-number');
             if(badge)badge.textContent=visits.join('·');
-            slot.node.setAttribute('aria-label','第 '+visits.join('、')+' 站，'+place.label);
+            const description='第 '+visits.join('、')+' 站，'+title;
+            if(compact)slot.marker.description=description;
+            slot.node.setAttribute('aria-label',description);
           }
         }
         if(identity){
@@ -1269,5 +1420,5 @@ export function noteMapPage(nonce) {
   </style><div id="map" aria-label="Google 地图"></div><p id="status" role="status">正在加载行程地图…</p><button id="retry" hidden>重试地图</button>
   <div id="map-controls" hidden><button id="map-layers" type="button" aria-label="切换地图图层" title="切换到地形图" aria-pressed="false"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="m2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg> <span>图层</span></button><button id="map-fit" type="button" aria-label="显示全部地点" title="显示全部地点"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5"/><circle cx="12" cy="12" r="3"/></svg></button><div><button id="map-plus" type="button" aria-label="放大地图">＋</button><button id="map-minus" type="button" aria-label="缩小地图">−</button></div></div>
   <details id="pending-layers" hidden><summary id="pending-count"></summary><div id="pending-names"></div></details>
-  <details id="credits" hidden><summary>图片与路线来源</summary><div id="sources"></div></details><script nonce="${nonce}">(${runNoteMap.toString()})(${queryJourney.toString()},${referenceJourney.toString()},${googlePlaceGuide.toString()},${matchGooglePlace.toString()},${JSON.stringify(travelSymbols)},${routeOverlay.toString()},(input,glyphs)=>(${noteMapRequest.toString()})(input,glyphs,${mapLineStyle.toString()}),${travelGlyphs.toString()});</script></html>`;
+  <details id="credits" hidden><summary>图片与路线来源</summary><div id="sources"></div></details><script nonce="${nonce}">(${runNoteMap.toString()})(${queryJourney.toString()},${referenceJourney.toString()},${googlePlaceGuide.toString()},${matchGooglePlace.toString()},${JSON.stringify(travelSymbols)},${routeOverlay.toString()},(input,glyphs)=>(${noteMapRequest.toString()})(input,glyphs,${mapLineStyle.toString()}),${travelGlyphs.toString()},${itineraryCamera.toString()});</script></html>`;
 }

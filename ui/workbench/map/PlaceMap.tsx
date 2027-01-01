@@ -1,4 +1,4 @@
-import { effectsReduced } from '../../../src/components/ui/useReducedEffects';
+import { effectsReduced, useReducedEffects } from '../../../src/components/ui/useReducedEffects';
 import { LoadingDots } from '../../../src/components/ui/LoadingDots';
 import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import * as L from 'leaflet';
@@ -26,7 +26,7 @@ export function isOnLocalMap(place: LocatedStop) {
 }
 
 type Props = {
-  overview?:boolean;ground?:number[];
+  mapPage?:boolean;overview?:boolean;ground?:number[];
   zooms?:(number|undefined)[];cameraMode?:'overview'|'stop';cameraRevision?:number;
   details?:GoogleNotePoint[];ordered?:boolean;numbers?:number[][];paths?:PublicPath[];onBase?:(source:BaseSource)=>void;night?:boolean;
   selected: LocatedStop; stops: ReadingStop[]; stopIndex: number; local: boolean; frameStops?: boolean; onSelect: (index: number) => void;
@@ -48,8 +48,10 @@ function withLineBounds(bounds:L.LatLngBounds,paths?:PublicPath[]){
   }
   return bounds;
 }
-export function PlaceMap({selected, stops, stopIndex, local, frameStops = false, onSelect,details,ordered,numbers,paths,onBase,night=false,zooms,cameraMode,cameraRevision,overview,ground}: Props) {
+export function PlaceMap({selected, stops, stopIndex, local, frameStops = false, onSelect,details,ordered,numbers,paths,onBase,night=false,zooms,cameraMode,cameraRevision,mapPage=false,overview,ground}: Props) {
   const canvas = useRef<HTMLDivElement>(null);
+  const reduced=useReducedEffects();
+  const zoomTarget=useRef<number|undefined>(undefined);
   const instance = useRef<L.Map | null>(null);
   const markers = useRef(new Map<number, L.Marker>());
   const [limits, setLimits] = useState({minus: false, plus: false});
@@ -84,15 +86,48 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
     const {x,y}=map.getSize();
     return selectedZoom&&selectedZoom<=7&&Math.min(x,y)<380?Math.max(2,selectedZoom-1):selectedZoom;
   }
+  function frame(map:L.Map,bounds:L.LatLngBounds,maxZoom:number,animate:boolean){
+    const options={...routeInsets(map),maxZoom,animate};
+    if(mapPage&&animate)map.flyToBounds(bounds,{...options,duration:.48});
+    else map.fitBounds(bounds,options);
+  }
+  function moveTo(map:L.Map,center:L.LatLngExpression,zoom:number,animate:boolean){
+    if(mapPage&&animate)map.flyTo(center,zoom,{duration:.42});
+    else map.setView(center,zoom,{animate,duration:.36});
+  }
+  function zoomBy(step:number){
+    const map=instance.current;
+    if(!map)return;
+    if(!mapPage){map.zoomIn(step*(map.options.zoomDelta??1));return}
+    adjusted.current=true;
+    // Successive button presses retarget the flight from its current frame.
+    const zoom=Math.min(map.getMaxZoom(),Math.max(map.getMinZoom(),(zoomTarget.current??map.getZoom())+step));
+    zoomTarget.current=zoom;
+    map.flyTo(map.getCenter(),zoom,{animate:!effectsReduced(),duration:.3});
+  }
   function showAll(map:L.Map,animate=false){
     adjusted.current=false;
     const bounds=withLineBounds(L.latLngBounds(source.filter(hasPoint).map(s=>L.latLng(s.lat,s.lon))),paths);
     if(!bounds.isValid())return;
     if(bounds.getNorthEast().equals(bounds.getSouthWest())){
-      map.setView(bounds.getCenter(),frameZoom(map)??15,{animate});return;
+      moveTo(map,bounds.getCenter(),frameZoom(map)??15,animate);return;
     }
-    map.fitBounds(bounds,{...routeInsets(map),maxZoom:17,animate});
+    frame(map,bounds,17,animate);
   }
+  // Use the existing cluster interaction. A distant flight may compress
+  // the land stops into several clusters, so frame the whole local route
+  // first. A second activation zooms in on the remaining close stops.
+  const expandGroup=useEffectEvent((map:L.Map,member:number[],at:L.LatLng)=>{
+    adjusted.current=true;
+    if(ground?.length&&member.every(i=>ground.includes(i))){
+      const bounds=withLineBounds(L.latLngBounds(ground.map(i=>source[i]).filter(hasPoint).map(p=>L.latLng(p.lat,p.lon))),paths);
+      const inset=routeInsets(map);
+      if(bounds.isValid()&&map.getBoundsZoom(bounds,false,inset.paddingTopLeft.add(inset.paddingBottomRight))>map.getZoom()+0.5){
+        frame(map,bounds,16,!effectsReduced());return;
+      }
+    }
+    moveTo(map,at,Math.min(map.getZoom()+4,map.getMaxZoom()),!effectsReduced());
+  });
   const getCenter = useEffectEvent(() => L.latLng(selected.lat, selected.lon));
   const select = useEffectEvent((index: number) => onSelect(index));
   const arrange = useEffectEvent(() => {
@@ -102,6 +137,12 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
     let entries = [...markers.current].map(([index,marker])=>({
       index, marker, el:marker.getElement(), point:map.latLngToContainerPoint(marker.getLatLng()),
     }));
+    // Keep itinerary pins on the track during zoom and drag. The date
+    // and stop names are available from the itinerary and marker titles.
+    if(mapPage){
+      groupTripPins(entries,viewport,stopIndex,true,true);
+      return;
+    }
     if(numbers&&map.getContainer().closest('.qds-atlas')){
       const protectedAreas=vehicles.current.map<TripControlBox>(center=>{
         const {x,y}=map.latLngToContainerPoint(center);
@@ -171,9 +212,12 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
   });
   useLayoutEffect(() => {
     if (!canvas.current) return;
-    const map = L.map(canvas.current, {
+    const surface=canvas.current;
+    const map = L.map(surface, {
       zoomControl: false, attributionControl: false, zoomSnap: local ? 0 : fineZoom ? 0.25 : 1, zoomDelta: local ? 0.5 : 1,
-      minZoom: 2, maxZoom: local ? 20 : 19, maxBoundsViscosity: 1, scrollWheelZoom: false,
+      minZoom: 2, maxZoom: local ? 20 : 19, maxBoundsViscosity: 1,
+      scrollWheelZoom:mapPage,
+      ...mapPage&&{inertia:!effectsReduced(),inertiaDeceleration:2900,inertiaMaxSpeed:560,easeLinearity:.32,wheelPxPerZoomLevel:86},
       zoomAnimation: !effectsReduced(),
     });
     instance.current = map;
@@ -186,6 +230,19 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
     adjusted.current=cameraMode==='stop'&&stopIndex>=0;
     const host = canvas.current.parentElement!;
     const manual = () => { adjusted.current = true; };
+    // Leaflet follows the pointer while dragging. A trackpad can also
+    // send horizontal wheel deltas with its own momentum after release.
+    const wheel=(event:WheelEvent)=>{
+      manual();
+      zoomTarget.current=undefined;
+      if(event.ctrlKey||Math.abs(event.deltaX)<=Math.abs(event.deltaY))return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const scale=event.deltaMode===1?16:event.deltaMode===2?map.getSize().x:1;
+      map.stop();
+      map.panBy([event.deltaX*scale,event.deltaY*scale],{animate:false});
+    };
+    if(mapPage)surface.addEventListener('wheel',wheel,{capture:true,passive:false});
     host.addEventListener('pointerdown', manual);
     host.addEventListener('keydown', manual);
     if(frameMany()&&!adjusted.current)fitOverview(map);
@@ -216,23 +273,29 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
     });
     if(sheet)layout.observe(sheet,{attributes:true,attributeFilter:['data-compare']});
     map.on('zoomend zoomlevelschange', updateZoom);
+    map.on('zoomend dragstart',()=>{zoomTarget.current=undefined});
     updateSize();
     updateZoom();
     const cancelBase=local?undefined:attachTripBase(map,numbered,night,reportSource,setTileStatus);
     map.on('move zoomend resize viewreset', arrange);
-    const unwatch=numbered?watchTripControls(map.getContainer(),boxes=>{controls.current=boxes;arrange()}):undefined;
+    const unwatch=numbered&&!mapPage?watchTripControls(map.getContainer(),boxes=>{controls.current=boxes;arrange()}):undefined;
     return () => {
       cancelBase?.();
       unwatch?.();
       controls.current=[];
       observer.disconnect();
       layout.disconnect();
+      zoomTarget.current=undefined;
+      surface.removeEventListener('wheel',wheel,true);
       host.removeEventListener('pointerdown', manual);
       host.removeEventListener('keydown', manual);
       map.remove();
       instance.current = null;
     };
-  }, [local, numbered, night, frameStops, fineZoom]);
+  }, [local, numbered, night, frameStops, fineZoom, mapPage]);
+  useLayoutEffect(()=>{
+    if(mapPage&&instance.current)instance.current.options.inertia=!reduced;
+  },[mapPage,reduced]);
   // An import first knows its endpoints, then receives the selected route.
   // Rebuild only the markers while preserving the map, its tiles and camera.
   useLayoutEffect(()=>{
@@ -241,25 +304,28 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
     const atlas=canvas.current?.closest('.qds-atlas');
     getSource().forEach((stop,index) => {
       if (!hasPoint(stop) || (local && !isOnLocalMap(stop))) return;
-      const pin = document.createElement('span'), label = document.createElement('span');
+      const pin = document.createElement('span');
       const visits=numbers?.[index]?.join('·')||String(index+1);
       const {glyph,price,planned}=faces[index];
       pin.className='qr-map-pin-face';pin.dataset.glyph=glyph;
       pin.append(travelIcons.place(glyph));
-      label.className='qr-map-name';label.textContent=stop.label;
       const content=document.createElement('span');
       content.setAttribute('aria-hidden','true');content.append(pin);
       if(price&&atlas){
         const tier=document.createElement('small');
         tier.className='qr-pin-price';tier.textContent=price;content.append(tier);
       }
-      content.append(label);
-      if(sequence||planned){
+      if(!mapPage){
+        const label=document.createElement('span');
+        label.className='qr-map-name';label.textContent=stop.label;
+        content.append(label);
+      }
+      if(sequence)content.dataset.order=visits;
+      if(!mapPage&&(sequence||planned)){
         const badge=document.createElement('span');
         badge.className='qr-map-badge';
         badge.textContent=planned?'✓':visits.length>6?visits.split('·')[0]+'…':visits;
         if(planned)badge.dataset.planned='true';
-        else content.dataset.order=visits;
         content.append(badge);
       }
       const marker = L.marker([stop.lat,stop.lon], {
@@ -269,14 +335,16 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
       markers.current.set(index,marker);
       // Leaflet owns the projected anchor. The glyph provides selection feedback.
       if(atlas)marker.getElement()?.setAttribute('data-qd-press','off');
-      marker.getElement()?.setAttribute('aria-label', (sequence?'第 '+visits+' 站，':'')+stop.label);
+      if(mapPage)marker.getElement()?.setAttribute('data-dot','true');
+      marker.getElement()?.setAttribute('aria-label', (sequence?'第 '+visits.replace(/·/g,'、')+' 站，':'')+stop.label);
       const activate=()=>{
         if(marker.getElement()?.dataset.cluster){
           const members=marker.getElement()?.dataset.members?.split(',').map(Number)??[];
           if(map.getZoom()>=map.getMaxZoom()||members.every(i=>markers.current.get(i)?.getLatLng().equals(marker.getLatLng()))){
             if(members.length>1){select(members[(members.indexOf(index)+1)%members.length]);return}
           }else{
-            map.setView(marker.getLatLng(),Math.min(map.getZoom()+4,map.getMaxZoom()),{animate:false});
+            if(mapPage)expandGroup(map,members,marker.getLatLng());
+            else map.setView(marker.getLatLng(),Math.min(map.getZoom()+4,map.getMaxZoom()),{animate:false});
             return;
           }
         }
@@ -296,7 +364,7 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
       for(const pin of markers.current.values())pin.remove();
       markers.current.clear();
     };
-  }, [local, numbered, night, markerData, frameStops]);
+  }, [local, numbered, night, markerData, frameStops, mapPage]);
   useLayoutEffect(() => {
     const key = [selected.lat,selected.lon,stopIndex,cameraMode,cameraRevision].join(',');
     const previous=initialSelection.current;
@@ -306,7 +374,7 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
       if(cameraMode==='overview'||!cameraMode&&frameMany()&&previous.markers!==markerData)showAll(map,animate);
       else if(numbers&&stopIndex>=0){
         adjusted.current=true;
-        map.setView([selected.lat,selected.lon],frameZoom(map)??Math.max(14,map.getZoom()),{animate,duration:.36});
+        moveTo(map,[selected.lat,selected.lon],frameZoom(map)??Math.max(14,map.getZoom()),animate);
       }else map.panTo([selected.lat,selected.lon], {animate:false});
     }
     initialSelection.current = {key,markers:markerData};
@@ -346,7 +414,7 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
         const map=instance.current;
         if(map)showAll(map,!effectsReduced());
       }}><Icon name="expand" size={15}/></button>}
-      {!!ground?.length&&<button type="button" className="qr-fit-ground" aria-label="放大地面行程" title="放大地面行程" onClick={()=>{
+      {!mapPage&&!!ground?.length&&<button type="button" className="qr-fit-ground" aria-label="放大地面行程" title="放大地面行程" onClick={()=>{
         const map=instance.current;
         if(!map)return;
         const bounds=withLineBounds(L.latLngBounds(ground.map(i=>source[i]).filter(hasPoint).map(p=>L.latLng(p.lat,p.lon))),paths);
@@ -354,9 +422,12 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
         adjusted.current=true;
         map.fitBounds(bounds,{...routeInsets(map),maxZoom:16,animate:!effectsReduced()});
       }}>地面</button>}
-      <button type="button" aria-label="回到选中地点" title="回到选中地点" onClick={()=>instance.current?.panTo([selected.lat,selected.lon],{animate:false})}><Icon name="map-pin" size={16}/></button>
-      <button type="button" aria-label="放大地图" title="放大地图" disabled={limits.plus} onClick={()=>instance.current?.zoomIn()}><Icon name="plus" size={16}/></button>
-      <button type="button" aria-label="缩小地图" title="缩小地图" disabled={limits.minus} onClick={()=>instance.current?.zoomOut()}><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg></button>
+      <button type="button" aria-label="回到选中地点" title="回到选中地点" onClick={()=>{
+        const map=instance.current;
+        if(map)map.panTo([selected.lat,selected.lon],{animate:mapPage&&!effectsReduced(),duration:.35});
+      }}><Icon name="map-pin" size={16}/></button>
+      <button type="button" aria-label="放大地图" title="放大地图" disabled={limits.plus} onClick={()=>zoomBy(1)}><Icon name="plus" size={16}/></button>
+      <button type="button" aria-label="缩小地图" title="缩小地图" disabled={limits.minus} onClick={()=>zoomBy(-1)}><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg></button>
     </div>
   </>;
 }

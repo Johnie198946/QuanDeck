@@ -31,18 +31,6 @@
   }
 
 
-.qds-route-receipt{margin-block:16px 8px}
-.qds-daily.qds-route-receipt>.qds-section-head{margin:0}
-.qds-route-receipt .qds-ribbon button b{width:auto;min-width:26px;padding-inline:5px;border-radius:99px}
-.qds-route-receipt .qds-ribbon button{overflow-wrap:anywhere}
-
-.qpc-itinerary {display:grid;min-width:0;gap:6px;container-type:inline-size;}
-.qpc-itinerary .qds-map .qtrip-map>.qr-place-panel {height:clamp(245px,56cqw,385px);min-height:210px;}
-.qpc-itinerary .qds-section-head {display:flex;align-items:center;justify-content:space-between;}
-.qpc-itinerary .qds-ribbon button[aria-pressed=true] {background:var(--qs-ink);color:var(--qs-surface);}
-.qpc-itinerary .qtrip-map-select select {min-width:0;max-width:100%;}
-.qpc-itinerary .qtrip-map-select {flex-wrap:wrap;}
-
 .qtrip-map-gaps {
   position:absolute; z-index:5; inset:auto 65px 30px auto; max-width:min(280px,calc(100% - 82px)); max-height:50%;
   border:1px solid var(--qs-line); border-radius:10px; overflow:auto; padding:6px 10px;
@@ -61,5 +49,4 @@
 .qtrip-map-gaps summary { cursor:pointer; }
 .qtrip-map-gaps ul { list-style:decimal; padding-inline-start:18px; margin-block:6px; }
 .qtrip-map-gaps button { color:inherit; text-decoration:underline; text-underline-offset:3px; }
-.qds-atlas .qtrip-map-gaps {inset:auto 12px 154px auto;}
 .qtrip-overview-map .qtrip-map-gaps {bottom:103px;}

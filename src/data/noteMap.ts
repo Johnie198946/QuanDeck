@@ -69,7 +69,7 @@ export interface ItineraryNode {
 }
 export interface GoogleNoteRoute {
   /** Derived at read time from TripPlan. Keep every physical leg behind the visible hubs. */
-  itinerary?:{view:'day'|'overview';nodes?:ItineraryNode[];localOnly?:true;japanRail?:true;version?:string};
+  itinerary?:{view:'day'|'overview';mapPage?:true;nodes?:ItineraryNode[];localOnly?:true;japanRail?:true;version?:string};
   /** Explicit itinerary only. Never infer connections between unrelated pins. */
   showSequence?:boolean;
   from: GoogleNotePoint;

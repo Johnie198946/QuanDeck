@@ -148,18 +148,6 @@ dialog.qds-modal.qds-stop-editor{width:min(440px,calc(100vw - 32px))}
 .qds-unknown summary{padding:6px 12px}.qds-unknown>div{max-height:28dvh;overflow:auto;padding:4px 12px 9px}
 .qds-unknown a{display:block;margin:4px 0}
 .qds-atlas .qds-unknown{max-width:min(calc(100% - 78px),306px);overflow-wrap:anywhere}
-.qds-single-pin[open]{width:min(245px,38%);padding:5px}
-.qds-single-pin summary{font-weight:600;cursor:pointer}
-.qds-single-pin>div{padding:2px;max-height:min(34dvh,calc(100dvh - 367px))}
-.qds-single-pin>div>div,.qds-single-pin button{display:flex;align-items:center;gap:5px;min-width:0}
-.qds-single-pin button{font-size:12px;text-align:left;flex:1;padding:7px;gap:8px;border-radius:11px}
-.qds-single-pin :is(button:hover,button[aria-pressed=true]){background:var(--qr-hover)}
-.qds-single-pin b{border-radius:50%;width:21px;height:21px;display:grid;place-items:center;background:var(--qr-copy);color:var(--qr-surface);flex:none;font-size:11px}
-.qds-single-pin button>span{min-width:0}
-.qds-single-pin button strong{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:580}
-.qds-single-pin button small{font-size:11px;color:var(--qr-muted)}
-.qds-single-pin a{font-size:16px;padding:4px 7px}
-@container paper (max-width:620px){.qds-single-pin[open]{width:228px}}
 /* Explore presents six at a time. Keep the caption separate from the date and gallery count. */
 .qds-work .qds-explore .qds-discover{margin:0 0 10px;padding:6px 8px 6px 17px;height:50px;gap:12px;flex-wrap:nowrap}
 .qds-heading .qds-btn:disabled{opacity:.55}
@@ -394,15 +382,12 @@ dialog.qds-modal.qds-stop-editor{width:min(440px,calc(100vw - 32px))}
 .qds-unknown-choice button{min-width:0;text-align:left;flex:1;padding:8px;border-radius:10px}
 .qds-unknown-choice button:is(:hover,[aria-pressed=true]){background:var(--qr-hover)}
 .qds-unknown-choice a{padding:4px 8px;font-size:15px}
-.qds-walk-shortcut{position:absolute;top:66px;left:15px;border-radius:17px;background:var(--qr-surface);box-shadow:var(--qds-shadow)}
-.qds-atlas:has(.qds-walk-shortcut) .qds-unknown{top:106px}
 .qds-atlas .qds-walk-link{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:8px 12px;font-size:12px;font-weight:610;color:var(--qr-copy);border-radius:18px}
 .qds-walk-link:hover{background:var(--qr-hover)}
 .qds-walk-sheet .qds-dialog-scroll{overflow-wrap:anywhere}
-.qds-atlas a.qds-whole-walk,.qds-walk-sheet a.qds-whole-walk{display:inline-flex;align-items:center;gap:5px;color:var(--qr-copy);font-size:12px;font-weight:600;padding:8px 10px;border-radius:12px}
+.qds-walk-sheet a.qds-whole-walk{display:inline-flex;align-items:center;gap:5px;color:var(--qr-copy);font-size:12px;font-weight:600;padding:8px 10px;border-radius:12px}
 .qds-whole-walk:hover{background:var(--qr-hover)}
 .qds-walk-sheet a.qds-leg-walk{margin-right:16px}
-.qds-atlas:has(.qds-walk-shortcut .qds-whole-walk+.qds-walk-link) .qds-unknown{top:145px}
 .qds-walk-sheet p{font-size:13px;line-height:1.65;margin:4px 0;color:var(--qr-note)}
 .qds-walk-sheet ol{padding:0;margin:15px 0 0;list-style:none}
 .qds-walk-sheet li{position:relative;border-left:1px solid var(--qr-line);margin-left:5px;padding:0 0 21px 19px}
@@ -418,7 +403,7 @@ dialog.qds-modal.qds-stop-editor{width:min(440px,calc(100vw - 32px))}
 /* Only replace the fallback where the map has no geometry to draw.
    As soon as a route or a second pin loads, the live map takes over. */
 .qds-unmapped{display:none}
-.qds-atlas:has(.qd-route-outline[data-needs-order]):has(>.qds-unmapped)>:is(.qds-map,.qds-walk-shortcut,.qds-unknown){visibility:hidden}
+.qds-atlas:has(.qd-route-outline[data-needs-order]):has(>.qds-unmapped)>:is(.qds-map,.qds-unknown){visibility:hidden}
 .qds-atlas:has(.qd-route-outline[data-needs-order]):has(>.qds-unmapped){background:#f8f8f6}
 .qds-atlas:has(.qd-route-outline[data-needs-order])>.qds-unmapped{display:block;position:absolute;inset:65px 0 127px;overflow:auto;padding:11px 20px;scroll-padding-block:9px;overscroll-behavior:contain}
 .qds-unmapped>div{max-width:570px;margin:auto}
@@ -427,7 +412,6 @@ dialog.qds-modal.qds-stop-editor{width:min(440px,calc(100vw - 32px))}
 .qds-unmapped header strong{font-size:20px;font-weight:625}
 .qds-unmapped header button{font-size:12px;gap:6px;padding:7px}
 .qds-unmapped p{gap:8px;color:var(--qr-note);font-size:12px;margin:4px 0 13px;flex-wrap:wrap}
-.qds-unmapped .qds-walk-link{background:white;border:1px solid var(--qr-line)}
 .qds-unmapped ol{list-style:none;padding:0;margin:0}
 .qds-unmapped li{gap:4px;background:white;border:1px solid var(--qr-line);border-radius:17px;margin-bottom:10px;position:relative}
 .qds-unmapped li[data-selected]{border-color:#242522}

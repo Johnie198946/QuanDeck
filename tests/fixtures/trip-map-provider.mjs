@@ -10,9 +10,14 @@ function installMap(){
     points=[];
     extend(p){this.points.push(p);return this}
     getCenter(){return new LatLng(35,135.75)}
+    getSouthWest(){return new LatLng(Math.min(...this.points.map(p=>p.lat)),Math.min(...this.points.map(p=>p.lng)))}
+    getNorthEast(){return new LatLng(Math.max(...this.points.map(p=>p.lat)),Math.max(...this.points.map(p=>p.lng)))}
   }
   class MapView{
     pins=new Set();
+    listeners=new Map();
+    frames=[];
+    glides=[];
     constructor(div,options){
       this.div=div;this.options=options;
       this.center=options.center;this.zoom=options.zoom;
@@ -26,7 +31,25 @@ function installMap(){
     setZoom(zoom){this.zoom=zoom;this.draw()}
     setCenter(p){this.center=p;this.draw()}
     setMapTypeId(id){this.layer=id}
-    addListener(){return{remove(){}}}
+    get(name){return this.options[name]}
+    setOptions(settings){Object.assign(this.options,settings)}
+    getCenter(){return new LatLng(this.center.lat,this.center.lng)}
+    getProjection(){return {
+      fromLatLngToPoint:p=>({x:p.lng()*256/360,y:-p.lat()*256/360}),
+      fromPointToLatLng:p=>new LatLng(-p.y*360/256,p.x*360/256),
+    }}
+    moveCamera({zoom,center}){
+      if(center)this.center=center;
+      this.frames.push(zoom);
+      this.setZoom(zoom);
+    }
+    panBy(dx,dy){this.glides.push([dx,dy])}
+    addListener(name,handler){
+      const group=this.listeners.get(name)??new Set();
+      group.add(handler);this.listeners.set(name,group);
+      return{remove:()=>group.delete(handler)};
+    }
+    fire(name){for(const handler of this.listeners.get(name)??[])handler()}
     fitBounds({points},pad){
       const {clientWidth:w,clientHeight:h}=this.div;
       const lats=points.map(p=>p.lat),lngs=points.map(p=>p.lng);
@@ -54,7 +77,7 @@ function installMap(){
     getPanes(){return {overlayMouseTarget:this.map.div}}
     getMap(){return this.map}
   }
-  window.google={maps:{LatLng,LatLngBounds:Bounds,OverlayView,Polyline:class{setMap(){}},
+  window.google={maps:{LatLng,LatLngBounds:Bounds,Point:class{constructor(x,y){this.x=x;this.y=y}},OverlayView,Polyline:class{setMap(){}},
     importLibrary:async()=>({Map:MapView,AdvancedMarkerElement:class{}}),
     event:{addListenerOnce:(_map,_name,fn)=>{queueMicrotask(fn);return {remove(){}}}}}};
   window.readyMap();

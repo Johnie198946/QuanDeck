@@ -22,7 +22,7 @@ import {hashText} from '../../../src/data/contentHash';
 import {mappedVisits} from '../../../src/data/studioSchedule';
 import {overviewDrawing,routeOptions} from '../../../src/data/maps/itineraryMap';
 import {dayMapRoute,dailyJourney,pendingLocations,visitWindow,walkSteps,walkingMap,directions} from '../../../src/data/maps/studioRoute';
-import {usableTripPoint,singlePinJourney,stopSequence} from '../../../src/data/maps/publicTrip';
+import {usableTripPoint} from '../../../src/data/maps/publicTrip';
 import type {GoogleNoteRoute,GoogleNotePoint} from '../../../src/data/noteMap';
 import {modeName,pointUrl,tripPhotos,placeItem,recommendationPoint,travelDay,type StudioPlace} from '../../../src/data/travelStudio';
 import type {TripItem} from '../../../src/data/tripPlan';
@@ -310,6 +310,8 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
     });
     // Recommendations stay independent. Only scheduled routes or an explicit road trip have legs.
     if(!route&&entries.length)route={from:entries[0].point,mode:'transit',legs:[],stops:entries.map(e=>e.point),showSequence:true};
+    // Scope the compact presentation to the travel note's existing map tab.
+    if(route?.itinerary)route={...route,itinerary:{...route.itinerary,mapPage:true}};
     return {entries,route,steps,walkUrl};
   },[scope,places,plan,studio,search,matches,details,destinations,whereRoute,group,applied]);
   const selected=located&&!search?entries.findIndex(e=>e.place?.key===located.key||
@@ -383,7 +385,6 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
     limitPending(missing);browseList(open);
     if(open)editQuery(false);
   }
-  const sequence=!preview&&!layer&&route&&typeof scope==='number'&&singlePinJourney(route)?stopSequence(route):[];
   const options=target?.options||[],multiple=options.length>1;
   const date=(i:number)=>compactDate(travelDay(plan?.schedule?.startDate,i),i);
   const timing=multiple?(options[0].day===options.at(-1)?.day?date(options[0].day)+'　'+
@@ -517,10 +518,11 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
       {!search&&!creating&&!panel&&scope==='where'&&whereRoute&&
         <DestinationTools route={whereRoute} photos={wherePhotos} edit={brief} select={pickHit}/>}
       {center&&<div className="qds-near-label"><button type="button" onClick={()=>expand(!expanded)}>{center.name}附近 · {matches.length} 处</button>
-        <select aria-label="附近距离" value={radius} onChange={e=>{within(+e.target.value);focus(undefined);expand(true)}}>
+        <select className="qd-select" aria-label="附近距离" value={radius} onChange={e=>{within(+e.target.value);focus(undefined);expand(true)}}>
         {[1,5,20,50].map(n=><option key={n} value={n}>{n} 公里</option>)}</select></div>}
       {panel&&<div className="qds-map-options qds-browse" role="group" aria-label="地图地点列表">
         <div className="qds-near-label"><span>{pendingList?'待定位 · '+unknown.length+' 处':entries.length+' 个地点'}</span><button type="button" className="qds-text" onClick={()=>browseList(false)}>收起</button></div>
+        {route?.itinerary&&guidance}
         {entries.map(({place,point,when,hub},i)=>pendingList&&!unresolved.includes(i)?null:<div key={i} data-active={current===i||undefined}>
           <button className="qds-map-option" type="button" aria-pressed={current===i} onClick={()=>pickHit(i)}>
             <TripPlaceThumb place={place} point={point}/>
@@ -568,7 +570,7 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
         <header><strong>{typeof scope==='number'?date(scope)+' · 路线顺序':scope==='overview'?'全程路线':'地点清单'}</strong>
           <button type="button" onClick={()=>toggleRaw(true)}>查看底图 <Icon name="map" size={14}/></button>
         </header>
-        <p>位置待核，可按名称查找。{allWalk}{guidance}</p>
+        <p>位置待核，可按名称查找。</p>
         <ol>{entries.map(({point,place,when,item,hub},i)=><li key={i} data-selected={i===current||undefined}>
           <button type="button" aria-pressed={i===current} onClick={()=>focus(i)}>
             <b>{i+1}</b>
@@ -580,20 +582,7 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
       </div>
     </div>}
     {showRaw&&<button type="button" className="qds-btn qds-raw-back" onClick={()=>toggleRaw(false)}>返回清单</button>}
-    {sequence.length>0?<details className="qds-unknown qds-single-pin" key={scope} open>
-      <summary>当天路线 · {pending.length} 处坐标待核</summary>
-      {allWalk}{guidance}
-      <div>{sequence.map(({label,via,index:i})=>{
-        const missing=unknown.includes(entries[i]);
-        return <div key={i}>
-          <button type="button" onClick={()=>focus(i)} aria-pressed={i===current}>
-            <b>{i+1}</b><span><strong>{label}</strong><small>{[via,missing?'坐标待核':'已定位'].filter(Boolean).join(' · ')}</small></span>
-          </button>
-          {missing&&pinButton(entries[i],true)}
-          {missing&&<a href={pointUrl(entries[i].point)} target="_blank" title="在地图中查找" aria-label={'在地图中查找'+label} rel="noreferrer">↗</a>}
-        </div>;
-      })}</div>
-    </details>:!preview&&!filtering&&!showRaw&&!creating&&pending.length>0&&<details className="qds-unknown" key={scope}>
+    {!route?.itinerary&&!preview&&!filtering&&!showRaw&&!creating&&pending.length>0&&<details className="qds-unknown" key={scope}>
       <summary>{pending.length} 处坐标待核{unknown.length>pending.length?' · '+unknown.length+' 次停靠':''}</summary>
       <div>{unknown.map(e=>{
         const i=entries.indexOf(e);
@@ -605,7 +594,6 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
         </div>
       })}</div>
     </details>}
-    {!showRaw&&(guidance||walkUrl)&&!sequence.length&&entries.length!==unknown.length&&<div className="qds-walk-shortcut">{allWalk}{guidance}</div>}
     {target&&cardVisible&&<div className="qds-map-card" aria-live="polite" onKeyDown={e=>{
       if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();step(e.key==='ArrowRight'?1:-1)}
     }}>

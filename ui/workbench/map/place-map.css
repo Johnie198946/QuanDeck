@@ -201,7 +201,8 @@
   transform-origin:0 50%;transform:rotate(var(--qr-lead-angle));background:#414848;pointer-events:none;z-index:-1;
 }
 /* A leader between two close badges can look like a transfer on a schedule. */
-.qd-public-trip[data-scheduled] .qr-map-canvas .qr-map-marker::before{display:none}
+.qd-public-trip[data-scheduled] .qr-map-canvas .qr-map-marker::before,
+.qds-atlas .qd-public-trip[data-scheduled] .qr-map-canvas .qr-map-marker::after{display:none}
 .qd-public-trip .qr-map-marker .qr-map-pin-face{position:relative}
 .qd-public-trip .qr-map-marker[data-current=true] .qr-map-pin-face{background:var(--qr-ink);color:var(--qr-surface)}
 
