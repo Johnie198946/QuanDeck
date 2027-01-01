@@ -9,9 +9,9 @@ export function ContinueRoute(){
   const {ask,busy,plan,studio}=useStudio();
   const current=studio.turns.find(t=>t.id===studio.activePlanId);
   if(!current?.applied||!sameTripRequest(studio,current)||!plan||plan.days.length<2||
-     current.filledDays||current.stopped||current.error||current.result?.planning?.phase!=='daily')return null;
+     current.filledDays||current.stopped||current.error)return null;
   const complete=plan.days.every(d=>d.items.length);
-  if(!complete&&!current.planSection)return null;
+  if(complete?current.result?.planning?.phase!=='daily':!current.planSection)return null;
   const prompt=complete?'全部日程都确认了，请串联整趟行程，保留手排、预订和锁定项，尽量不走回头路。':
     '请补齐其余日期，保留已采用的日期和手排、预订、锁定项，先给我看整体行程。';
   return <button type="button" className="qds-text" disabled={busy} title={prompt}

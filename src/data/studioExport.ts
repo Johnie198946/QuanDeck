@@ -1,4 +1,8 @@
-import {journalPlate} from './editionPlates';
+import {journalArt,journalLayout} from './travelJournal';
+import {journalStyle} from './journalStyle';
+import {tripBrief} from './tripBrief';
+import {tripHighlights} from './tripPace';
+import type {PendingItinerary} from './projections/pendingItinerary';
 import {currentReminder} from './tripReminders';
 import {visitPin} from './maps/personalPin';
 import {paperStructure} from './workStructures';
@@ -88,6 +92,17 @@ export function tripImageUrls(note:KnowledgeNote,{places,rows}=tripRows(note)){
     .filter((url):url is string=>!!url);
 }
 export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html',images?:ReadonlyMap<string,string>){
+  return renderStudio(note,format,images);
+}
+
+// The reader can display a marked proposal. A file export always starts
+// with the real note and never accepts a proposal parameter.
+export function journalReadingCopy(note:KnowledgeNote,proposal?:PendingItinerary){
+  const local=routeOptions(note.projectTripPlan,note.studio).localOnly;
+  return renderStudio(proposal?{...note,projectTripPlan:proposal.plan}:note,'html',local?new Map():undefined,proposal);
+}
+
+function renderStudio(note:KnowledgeNote,format:'md'|'csv'|'html',images?:ReadonlyMap<string,string>,proposal?:PendingItinerary){
   const imageSource=(url:string)=>{
     const source=publicImageLink(url);
     if(!source)return '';
@@ -99,9 +114,9 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html',images?
   if(format==='html'&&studio?.work&&studio.kind!=='travel'&&!plan)return workPublication(note,{images,offline:!!images});
   if(format==='md'&&!plan)return '# '+title+'\n\n'+readableDocument(body);
   const start=plan?.schedule?.startDate;
-  const report=tripRows(note);
+  const result=proposal?.result??(studio&&planResult(studio));
+  const report=tripRows(note,result);
   if(format==='csv')return csvTravel(report);
-  const result=studio&&planResult(studio);
   const {places}=report,details=byItem(report);
   const {notice:changed,lead,checks}=guideHeader(plan,result);
   const alerts=plan?tripChecks(plan,result):[];
@@ -144,11 +159,13 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html',images?
     cover=subjectCover(ready,studio.seed);
     if(cover)spare-=imageSource(cover.photo.url).length;
   }
+  const layout=journalLayout(studio?.journalLayout).id;
+  const highlights=plan?tripHighlights(plan,places,studio?.favorites??[]):[];
   const options=routeOptions(plan,studio);
   const overview=plan&&tripMapOverview(plan.days,places,options);
   const hubs=overview?.itinerary?.nodes?.map(({day,label})=>
     '<li><a href="#day'+day+'">D'+(day+1)+' · '+esc(label)+'</a></li>').join('');
-  const routeIndex=hubs?'<section><h2>全程路线图</h2><div class="route">'+printTrip(overview)+'<ol>'+hubs+'</ol></div></section>':'';
+  const routeIndex=hubs?'<section id="overview"><h2>全程路线图</h2><div class="route">'+printTrip(overview)+'<ol>'+hubs+'</ol></div></section>':'';
   const chapters=plan?.days.map((d,i)=>{
     const path=dailyJourney(d.items,places),{stops,visitIds}=path;
     const route=dayMapRoute(d.items,i,options,path);
@@ -165,6 +182,9 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html',images?
       const building=pin?.pinLabel?.startsWith('按建筑定位')&&pin.point.label===p.label;
       return '<li>'+visit+(building?' <small>'+esc(pin?.pinLabel)+'</small>':'')+' <span>'+link(p.personalPin?'我的坐标 ↗':usableOpenPoint(p)?'地图 ↗':'待定位 · 按名称查找 ↗',travelMapsUrl(p))+'</span></li>';
     }).join('');
+    const focus=d.items.flatMap((item,k)=>highlights[i].includes(item.id)?
+      ['<a href="#day'+i+'-item'+k+'">'+esc(item.title)+'</a>']:[]);
+    const leadStops=focus.length?'<div class="day-lead"><small>今日重点</small>'+focus.join('<span> / </span>')+'</div>':'';
     const parts=d.items.map((item,k)=>{
       const j=item.journey,href=directions(item);
       const time=timeWindow(item,'待排');
@@ -185,7 +205,7 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html',images?
         ...(info?.changes?info.changes.map(p=>link(p.label+' ↗',p.url)):[href?link(j?.mode==='visit'?'打开地图 ↗':'查路线 ↗',href):'']),
         info?.photo&&!src&&publicImageLink(info.photo.url)?link('查看实景原图 ↗',info.photo.url):'',
         ...(info?.citations||j?.sources||[]).map(([,name,url])=>link(name||'来源',url))].filter(Boolean);
-      return '<section id="day'+i+'-item'+k+'"><time>'+esc(time)+'<small>'+basis+'</small></time><div>'+
+      return '<section id="day'+i+'-item'+k+'"'+(highlights[i].includes(item.id)?' class="landmark"':'')+'><time>'+esc(time)+'<small>'+basis+'</small></time><div>'+
         (transfer?'<small class="'+(transfer.risk?'risk':'')+'">'+esc(transfer.text)+'</small>':'')+
         (shot&&src&&position>=0?'<a class="activity-pic" href="#site'+position+'"><img loading="lazy" referrerpolicy="no-referrer" src="'+src+'" alt="'+esc(shot.caption)+'"></a>':'')+
         (item.reviewAddress?'<small class="risk">地址已更新，请核对步行时间和营业时段</small>':'')+
@@ -198,11 +218,25 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html',images?
     }).join('');
     const issues=alerts.filter(row=>row.day===i+1);
     const advice=[d.advice?.food,d.advice?.base,currentReminder(d,i,result)].map(para).join('');
-    return '<article id="day'+i+'"><header><small>DAY '+String(i+1).padStart(2,'0')+'</small><a href="#top">返回目录 ↑</a></header>'+
-      '<h2>'+esc(dayHeading(d,i,start))+'</h2>'+
-      (key?'<div class="route">'+printTrip(route,{day:i,rows})+'<ol>'+key+'</ol></div>':'')+(walk?link('Google 地图 · 全程步行 ↗',walk):'')+changeTime+
-      (issues&&issues.length?'<aside class="risk">'+issues.map(x=>para(x.why)).join('')+'</aside>':'')+parts+
-      (advice?'<aside>'+advice+'</aside>':'')+dayCost(report,i)+'</article>';
+    // A single usable pin gives an ordered list, not a geographic path.
+    // For long days let the timetable lead and keep each link within reach.
+    const longList=stops.length>6&&stops.filter(p=>usableOpenPoint(p)).length<2;
+    const stopLinks='<ol>'+key+'</ol>';
+    const legend=longList?'<details class="stop-links"><summary>查看 '+stops.length+' 站的地图链接</summary>'+stopLinks+'</details>':stopLinks;
+    const pathMap=(key?'<div class="route">'+printTrip(route,{day:i,rows})+legend+'</div>':'')+
+      (walk?link('Google 地图 · 全程步行 ↗',walk):'')+changeTime;
+    const detail=(issues.length?'<aside class="risk">'+issues.map(x=>para(x.why)).join('')+'</aside>':'')+
+      parts+(advice?'<aside class="daily-advice">'+advice+'</aside>':'')+dayCost(report,i);
+    const heading='<h2>'+esc(dayHeading(d,i,start))+'</h2>';
+    const folio='<header><small>DAY '+String(i+1).padStart(2,'0')+'</small><a href="#top">返回目录 ↑</a></header>';
+    const sectionTitle=layout==='zen'?'<div class="chapter-title">'+heading+leadStops+'</div>':heading+leadStops;
+    const timetable=layout==='rail'?'<div class="notebook">'+detail+'</div>':
+      layout==='film'?'<div class="frames">'+detail+'</div>':detail;
+    const routeLast=longList||layout==='island'||layout==='rail';
+    const dayRoute=pathMap?'<div id="route'+i+'">'+pathMap+'</div>':'';
+    const jump=dayRoute&&routeLast?'<a class="day-route" href="#route'+i+'">当日路线 ↓</a>':'';
+    const chapter=folio+sectionTitle+jump+(routeLast?timetable+dayRoute:dayRoute+timetable);
+    return '<article id="day'+i+'">'+chapter+'</article>';
   }).join('')||'';
   const sites=places.map((p,i)=>{
     const v=p.profile,personal=visitPin(plan,p.point);
@@ -236,22 +270,47 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html',images?
   const travel=studio?.kind==='travel'||!!plan;
   const cardCover=travel&&!cover?notePhotos(note)[0]:undefined;
   const coverSrc=cover?imageSource(cover.photo.url):cardCover&&imageSource(cardCover.url);
-  const days=plan?.days.length||0;
-  const dates=start&&days?[start,days>1&&travelDay(start,days-1)].filter(Boolean).join(' — '):'';
-  const detailsLine=['旅行手记',dates,days&&days+' 天'].filter(Boolean).join('　/　');
+  const brief=studio?.kind==='travel'?(plan?studio.trip:tripBrief(studio)):undefined;
+  const days=plan?.days.length||brief?.days||0;
+  const first=start||brief?.start;
+  const dates=first&&days?[first,days>1&&travelDay(first,days-1)].filter(Boolean).join(' — '):'';
+  const count=plan?.days.reduce((total,d)=>total+d.items.length,0);
+  const detailsLine=[proposal?'旅行手记 · 草案':'旅行手记',dates||brief?.when,days&&days+' 天',count&&count+' 项安排'].filter(Boolean).join('　/　');
+  const destination=brief?.destination||result?.shape.area;
+  const displayTitle=travel&&!linked&&!studio?.fromExisting&&destination&&(title===studio?.seed||title===body)&&title.length>20?
+    destination+'旅行手记':title||destination||'旅行手记';
+  const selected=new Set(studio?.favorites);
+  const planned=new Set(plan?.days.flatMap(d=>d.items.map(v=>v.journey?.placeKey)));
+  const wishes=places.flatMap((p,i)=>selected.has(p.key)&&!planned.has(p.key)?['<a href="#site'+i+'">'+esc(p.name)+'</a>']:[]);
+  const wishlist=wishes.length?'<nav class="wishlist"><b>还想去</b><div>'+wishes.join('')+'</div></nav>':'';
+  const site=cover?'#site'+places.findIndex(p=>p.key===cover.place.key):'';
+  const keepsake=!!cover&&!!coverSrc&&(layout==='island'||layout==='rail'||layout==='zen');
+  const coverCredit=cover&&coverSrc&&!keepsake?'<a href="'+site+'">'+esc(cover.place.name)+' ↗</a>':
+    cardCover&&coverSrc?'<small class="card-credit">'+photoCredit(cardCover)+'</small>':'<small>封面插画</small>';
+  const photo=coverSrc?'<img referrerpolicy="no-referrer" alt="'+esc(cover?.photo.caption||cardCover?.subject)+'" src="'+coverSrc+'">':'';
+  const picture=keepsake?journalArt(layout)+'<a class="keepsake" href="'+site+'">'+photo+
+    '<span>'+esc(cover!.place.name)+' ↗</span></a>':photo||journalArt(layout);
+  const masthead='<div class="mast"><span>'+esc(detailsLine)+'</span><h1'+(layout==='zen'&&displayTitle.length>18?' class="long"':'')+'>'+esc(displayTitle)+'</h1></div>';
+  const jacket=layout==='rail'?'<div class="print">'+picture+coverCredit+'</div>'+masthead:
+    layout==='zen'?'<div class="silk">'+picture+coverCredit+'</div>'+masthead:
+    layout==='film'?'<div class="reel">'+picture+coverCredit+'</div>'+masthead:
+    layout==='island'?picture+masthead+'<i class="postmark" aria-hidden="true">BON<br>VOYAGE</i>'+coverCredit:
+    picture+masthead+coverCredit;
   const appendix=linked?documentAppendix(studio):'';
-  const heading=travel?
-    '<div class="cover">'+(coverSrc?'<img alt="'+esc(cover?.photo.caption||cardCover?.subject)+'" src="'+coverSrc+'">':journalPlate())+
-    '<div><span>'+esc(detailsLine)+'</span><h1>'+esc(title)+'</h1></div>'+
-    (cover&&coverSrc?'<a href="#site'+places.findIndex(p=>p.key===cover.place.key)+'">'+esc(cover.place.name)+' ↗</a>':
-      cardCover&&coverSrc?'<small class="card-credit">'+photoCredit(cardCover)+'</small>':'<small>封面插画</small>')+'</div>':'<h1>'+esc(title)+'</h1>';
+  const heading=travel?'<div class="cover">'+jacket+'</div>':'<h1>'+esc(title)+'</h1>';
   const links=plan?.days.map((d,i)=>{
     const date=travelDay(start,i);
-    return '<a href="#day'+i+'"><time>'+esc(date?date.slice(5).replace('-',' / '):'第 '+(i+1)+' 天')+'</time>'+
-      '<span>'+esc(daySubject(d.title,date)||'查看安排')+'</span></a>';
+    const focus=d.items.filter(t=>highlights[i].includes(t.id)).map(t=>t.title).join(' · ');
+    const label=daySubject(d.title,date);
+    const row='<span>'+esc(label||focus||d.items[0]?.title||'待安排')+
+      (label&&focus&&focus!==label?'<small>'+esc(focus)+'</small>':'')+'</span>';
+    return '<a href="#day'+i+'"><time>'+esc(date?date.slice(5).replace('-',' / '):'第 '+(i+1)+' 天')+'</time>'+row+'</a>';
   }).join('')||'';
   const gallery=places.map((p,i)=>'<a href="#site'+i+'">'+esc(p.name)+'</a>').join('');
   const check=plan?checks:result?.shape.check;
+  const index=links?'<nav class="index"><b>每日行程</b>'+(hubs?'<a class="map-link" href="#overview">全程路线图 ↘</a>':'')+'<div>'+links+'</div></nav>':'';
+  const bodyCopy='<div class="note-body">'+renderDocument(text,images)+'</div>';
+  const introduction=layout==='film'?index+bodyCopy:bodyCopy+index;
   return `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>${esc(title)}</title><meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${images?'data:':'https:'}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <style>
@@ -333,11 +392,11 @@ aside.ledger{font-size:14px}.ledger p{border-top:1px solid #e1e5e3;padding:.45em
 .note-body .quote{border-left:3px solid #82a79c;margin:20px 0;padding-left:16px;color:#344941}
 ${writtenStyle}
 ${(text.includes('quandeck')||appendix.includes('quandeck'))?sentencePrintStyle:''}
-</style><body id="top" class="${travel?'journal':'document'}">${heading}<div class="note-body">${renderDocument(text,images)}</div>
-${links?'<nav class="index"><b>每日行程</b><div>'+links+'</div></nav>':''}
+${travel?journalStyle:''}
+</style><body id="top" class="${travel?'journal':'document'}"${travel?' data-layout="'+layout+'"':''}>${heading}${introduction}${wishlist}
 ${routeIndex}
-${costIndex(report)}
-${gallery?'<nav><b>地点与实景</b><br>'+gallery+'</nav>':''}
 ${check?.length?'<aside><b>出发前核对</b>'+check.map(para).join('')+'</aside>':''}
-${chapters}${linked?'<div class="note-body">'+renderDocument(appendix,images)+'</div>':''}${sites}</body></html>`;
+${chapters}${linked?'<div class="note-body">'+renderDocument(appendix,images)+'</div>':''}
+${costIndex(report)}
+${gallery?'<nav><b>地点与实景</b><br>'+gallery+'</nav>':''}${sites}</body></html>`;
 }

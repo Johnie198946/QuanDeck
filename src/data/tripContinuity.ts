@@ -107,7 +107,7 @@ export function priorEditorChange(turn:StudioTurn):import('./tripOperations').Tr
 // early constraints even after many batches of “more”. No assistant text,
 // selections, private annotations, workspace history or prior destination.
 export function tripTurns(studio:Studio,pending?:StudioTurn){
-  return studio.turns.filter(t=>tripUserInput(studio,t)&&
+  return studio.turns.filter(t=>!!t.question&&tripUserInput(studio,t)&&
     !t.error&&t.mode!=='write'&&t.mode!=='pictures'&&t.mode!=='explore'&&
     t.mode!=='flights'&&(!studio.fromExisting||t.mode!=='note')&&
     ((t.basedOnBrief??0)===(studio.briefRevision??0)||t.tripDestination&&t.tripDestination===studio.trip?.destination||

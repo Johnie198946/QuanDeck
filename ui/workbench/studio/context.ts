@@ -12,6 +12,8 @@ export type Tab=keyof typeof tabs;
 // changeMapRoute may turn a preview into a private, synced route.
 export type MapRouteTarget=string|{route:import('../../../src/data/tripMapImport').MapRoutePreview;selected:number;batch?:string[]};
 export interface StudioTools {
+  proposal?:import('../../../src/data/projections/pendingItinerary').PendingItinerary;
+  toggleProposal?:(show:boolean)=>void;
   cardCovers?:ReturnType<typeof import('../../../src/data/tripCardCovers').createCardCovers>;
   scheduleBinding?:import('../../../src/data/projections/scheduleNoteProjects').ScheduleBinding;
   pace?:import('../../../src/data/tripPace').TripPace;

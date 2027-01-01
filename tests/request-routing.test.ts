@@ -8,7 +8,7 @@ import {methodGuidance,methodLabel,projectRequest,selectMethod,studioMethodPlan,
 import {intentChannel,plainStudioChat,studioInput,studioIntent,studioRoute,usesCurrentTrip} from '../src/data/studioIntents';
 import {suggestBrief} from '../src/data/tripBrief';
 import {itineraryAction,afterPlanFlight} from '../src/data/tripContinuity';
-import {connectTrip,tripSection} from '../src/data/tripPlanScope';
+import {connectTrip,directCityPlan,tripSection} from '../src/data/tripPlanScope';
 import {homeAction} from '../src/data/studioCapture';
 import {admitDiscovery,discoverySource} from '../src/data/tripDiscovery';
 import {admitTemporary} from '../src/data/temporaryConversation';
@@ -283,6 +283,17 @@ const images=[{type:'image/png',size:60,name:'请写周报.png'}];
     assert.equal(part.days,/[两2]天/.test(q)?2:1,q);
   }
   assert.equal(itineraryAction('可以帮我排一下京都行程吗？',true),'preview');
+  const kyoto=scope('帮我排一下京都行程')!;
+  for(const text of ['帮我排一下京都行程','请安排京都的日程','帮我排一下 京都 行程！']){
+    assert.equal(itineraryAction(text,true),'fill',text);
+    assert.equal(directCityPlan(text,kyoto),true,text);
+  }
+  for(const text of ['「帮我排一下京都行程」','比如帮我排一下京都行程','请安排大阪的日程',
+    '先排京都两天','能帮我排一下京都行程吗？','帮我排一下京都行程等我确认','帮我排一下京都行程，先不写入']){
+    assert.equal(directCityPlan(text,kyoto),false,text);
+  }
+  assert.equal(directCityPlan('帮我排一下京都行程',{...kyoto,blocked:'没有足够的连续空档'}),false);
+  assert.equal(directCityPlan('帮我排一下京都行程',{...kyoto,requested:2}),false);
   assert.equal(scope('再排整体'),undefined);
   assert.equal(scope('先排第 1 天，然后逐天补齐')?.area,undefined);
   assert.equal(scope('先排1月1日至3日京都行程')?.first,4);

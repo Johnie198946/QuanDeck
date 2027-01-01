@@ -12,3 +12,31 @@
 .qds-work .qd-edition-reader .editionTools button:first-of-type{margin-left:auto}
 .qds-work .qd-edition-reader .editionTools button:hover{background:var(--qr-hover,#f5f5f4)}
 @container edition (max-width:430px){.qds-work .editionTools span{display:none}.qds-work .qd-edition-reader .editionTools{gap:4px}}
+.qds-work .qd-edition-reader .editionTools:has(.journal-switch){flex-wrap:wrap;padding-block:9px;gap:6px}
+.qds-work .qd-edition-reader .editionTools .journal-switch{padding-inline:11px;background:var(--qr-hover);font-weight:550;border-radius:18px;color:var(--qr-ink)}
+.qds-work .qd-edition-reader .editionTools .journal-switch[aria-expanded=true]{background:var(--qr-ink);color:var(--qr-surface)}
+.qds-work .editionTools .journal-sync{margin-left:4px}
+.qds-work .editionTools .journal-choices{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));order:10;flex:1 1 100%;gap:clamp(5px,1.4cqw,16px);padding-block:8px 2px}
+.qds-work .qd-edition-reader .editionTools .journal-choices button{display:block;width:100%;padding:0 0 5px;min-width:0;position:relative;font-size:clamp(11px,2.4cqw,13px);color:var(--qr-note)}
+.qds-work .journal-choices button img{width:100%;display:block;border-radius:9px;object-fit:cover;aspect-ratio:1.85;height:auto;max-height:88px;margin-bottom:6px}
+.qds-work .journal-choices button b{font-weight:530}
+.qds-work .journal-choices button[aria-pressed=true] img{outline:2px solid var(--qr-ink);outline-offset:1px}
+.qds-work .journal-choices button[aria-pressed=true] b{font-weight:650;color:var(--qr-ink)}
+.qds-work .journal-choices button i{position:absolute;right:5px;top:5px;display:grid;place-items:center;background:var(--qr-ink);color:var(--qr-surface);border-radius:50%;height:20px;width:20px}
+@container edition (max-width:425px){
+ .qds-work .qd-edition-reader .editionTools:has(.journal-switch){padding-inline:9px;gap:4px}
+ .qds-work .qd-edition-reader .editionTools:has(.journal-switch) button:not(.journal-switch){padding-inline:5px}
+ .qds-work .qd-edition-reader .editionTools:has(.journal-switch) button:not(.journal-switch)>svg{display:none}
+}
+@container edition (max-width:320px){
+ .qds-work .qd-edition-reader .editionTools:has(.journal-switch) strong{display:none}
+ .qds-work .editionTools .journal-choices{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(prefers-reduced-motion:no-preference){
+ html:not([data-motion=reduced]) .journal-choices,html:not([data-motion=reduced]) .qd-edition-reader:has(.journal-switch) iframe{animation:journal-reveal .23s ease-out both}
+ html:not([data-motion=reduced]) .journal-choices button img{transition:transform .18s ease-out}
+ html:not([data-motion=reduced]) .journal-choices button:hover img{transform:translateY(-2px)}
+ html:not([data-motion=reduced]) .journal-switch>svg:last-child{transition:transform .2s ease-out}
+ html:not([data-motion=reduced]) .journal-switch[aria-expanded=true]>svg:last-child{transform:rotate(180deg)}
+}
+@keyframes journal-reveal{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}

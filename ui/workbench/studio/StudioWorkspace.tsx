@@ -26,6 +26,7 @@ import {createCardCovers} from '../../../src/data/tripCardCovers';
 import {useSavedTripCards} from './useSavedTripCards';
 import {tripBrief,tripWindow} from '../../../src/data/tripBrief';
 import {acknowledgeStudioTurn,submitStudio,linkedGuide,updateBrief,linkStudioProject,undoFilledItinerary,undoScheduleEdit,watchStudio,studioJob,studioJobs,undoDraft,canSync,fillingItinerary} from '../../../src/data/studioStore';
+import {pendingItinerary} from '../../../src/data/projections/pendingItinerary';
 import {byItem,tripRows} from '../../../src/data/studioTable';
 import {StudioContext,tabs,type Tab,type MapRouteTarget,message} from './context';
 import {useTripPace} from './TripPace';
@@ -100,6 +101,10 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   const job=studioJob(note.id);
   const studio=useSavedTripCards(note.studio!,note.id,!!jobs?.length),plan=note.projectTripPlan;
   const travel=studio.kind==='travel',result=planResult(studio);
+  const [hiddenDraft,hideDraft]=useState<string>();
+  const availableDraft=useMemo(()=>pendingItinerary(note),[note]);
+  const proposal=availableDraft?.turn.id===hiddenDraft?undefined:availableDraft;
+  const visiblePlan=proposal?.plan??plan;
   const {toast,projectSnapshots,snap}=useWorkdeck();
   const calendar=useMemo(()=>scheduleNoteProjects(note,projectSnapshots),[note,projectSnapshots]);
   const recipient=useStudioRecipient(note.id,scheduleConversation(studio,calendar?.binding),snap.defaultAgent);
@@ -121,7 +126,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   const [tab,show]=useState<Tab>(()=>{
     if(travel&&tripSources)return 'sources';
     if(returning?.updateView)return scope==='saved'?'saved':returning.originalId?'ideas':returning.updateView;
-    return travel&&!linkedGuide(note)&&(!studio.generated||studio.planning)?plan?.days.some(d=>d.items.length)?'schedule':'ideas':'body';
+    return travel&&!linkedGuide(note)&&(!studio.generated||studio.planning)?visiblePlan?.days.some(d=>d.items.length)?'schedule':'ideas':'body';
   });
   const [trip,configure]=useState<KnowledgeNote>(),[finishing,prepare]=useState(false);
   const [inSession,restore]=useState<KnowledgeNote>();
@@ -152,7 +157,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
     setDay(index);setLeg(undefined);
     savedPositions.current.traffic=0;
   },[]);
-  const range=useMemo(()=>tripWindow(studio,plan),[studio,plan]);
+  const range=useMemo(()=>tripWindow(studio,visiblePlan),[studio,visiblePlan]);
   const day=Math.max(0,Math.min(current,(range.days??1)-1));
   const [collapsed,hide]=useState(false),[focus,expand]=useState(false);
   const panel=useRef<HTMLElement>(null);
@@ -189,7 +194,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   const [mapOrigin,remember]=useState<Tab>('schedule'),[single,mapScope]=useState<boolean|'overview'>(returning?.updateView==='map');
   const [picker,arrange]=useState<{item?:TripItem;day?:number;slot?:string;prefill?:import('../../../src/data/tripOperations').TimeDraft;selection?:StudioPlace}>();
   const [jump,requestJump]=useState<{index:number}>();
-  const [proposal,previewDay]=useState<{id:string;index:number}>();
+  const [dayPreview,previewDay]=useState<{id:string;index:number}>();
   const [quote,setQuote]=useState('');
   const main=useRef<HTMLDivElement>(null),nav=useRef<HTMLElement>(null);
   const pending=useRef(job?.id);
@@ -274,7 +279,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
     // Schedule positions itself at the requested day/leg during mount. A
     // scroll offset left over from another day would erase that selection.
     const changedDay=previousDay.current[tab]!==day;
-    const positioned=tab==='schedule'&&!!plan?.days[day]&&(!!legId||changedDay&&day>0);
+    const positioned=tab==='schedule'&&!!visiblePlan?.days[day]&&(!!legId||changedDay&&day>0);
     if(main.current&&!positioned){
       main.current.scrollTop=changedDay&&['calendar','schedule'].includes(tab)?0:savedPositions.current[tab]||0;
     }
@@ -305,16 +310,17 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   const filled=studio.turns.find(t=>t.id===studio.activePlanId&&t.applied&&t.fillItinerary);
   const undoFill=filled&&studio.planning&&!studio.generated&&filled.planRevision===plan?.revision&&
     filled.basedOnBrief===(studio.briefRevision??0);
-  const seenPlan=useRef(studio.activePlanId);
+  const latestPlan=studio.activePlanId??proposal?.turn.id;
+  const seenPlan=useRef(latestPlan);
   useLayoutEffect(()=>{
-    if(seenPlan.current===studio.activePlanId)return;
-    seenPlan.current=studio.activePlanId;
-    if(!filled)return;
-    if(filled.fillItinerary)notice('已写入行程，可在行程页撤销');
+    if(seenPlan.current===latestPlan)return;
+    seenPlan.current=latestPlan;
+    if(!filled&&!proposal)return;
+    if(filled)notice('已写入行程，可在行程页撤销');
     if(['ideas','explore','saved','schedule'].includes(tab)&&!edit&&!picker&&!sheet){
-      selectDay(0);go('schedule');
+      selectDay(((filled??proposal?.turn)?.planSection?.first??1)-1);go('schedule');
     }
-  },[studio.activePlanId,filled,notice,tab,edit,picker,sheet,selectDay,go]);
+  },[latestPlan,proposal,filled,notice,tab,edit,picker,sheet,selectDay,go]);
   const name=note.title||'未命名笔记';
   const latest=[...studio.turns].reverse().find(t=>t.applied);
   const items=travel?[...travelTabs,...(completed||studio.generated||studio.fromExisting||tab==='body'?['body' as const]:[]),
@@ -334,7 +340,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
     if(t==='edition'&&format&&tab==='body'){
       void formatting.flush().then(()=>go(t),e=>notice(message(e),true));return;
     }
-    if(t==='map'){locate(undefined);mapScope(scheduled&&['schedule','body','calendar','traffic','guide'].includes(tab))}
+    if(t==='map'){locate(undefined);mapScope(proposal?'overview':scheduled&&['schedule','body','calendar','traffic','guide'].includes(tab))}
     go(t);
   };
   const undo=reversible?()=>void undoDraft(note).then(()=>{go('body');notice('已撤销成稿，回复仍在对话中')},e=>notice(message(e),true)):undefined;
@@ -361,8 +367,11 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
     else go('traffic');
   };
   const table=useMemo(()=>tripRows(note),[note]);
-  const entries=useMemo(()=>byItem(table),[table]);
-  const tools={cardCovers,scheduleBinding:calendar?.binding,travelPrompt:travel&&!folded&&!side.selected,note,studio,library,range,closedDays,foldDay,plan,result,places,pace,services,entries,ledger:table.ledger,go,tab,day,selectDay,legId,chooseLeg,busy:!!job,job,jobs,ask,
+  const agenda=useMemo(()=>proposal&&(tab==='calendar'||tab==='schedule')?
+    tripRows({...note,projectTripPlan:proposal.plan},proposal.result):table,[table,proposal,note,tab]);
+  const entries=useMemo(()=>byItem(agenda),[agenda]);
+  const tools={proposal,toggleProposal:availableDraft?(show:boolean)=>hideDraft(show?undefined:availableDraft.turn.id):undefined,
+    cardCovers,scheduleBinding:calendar?.binding,travelPrompt:travel&&!folded&&!side.selected,note,studio,library,range,closedDays,foldDay,plan,result,places,pace,services,entries,ledger:table.ledger,go,tab,day,selectDay,legId,chooseLeg,busy:!!job,job,jobs,ask,
     showMapRoute:(target:MapRouteTarget)=>{
       showRoute(target);setMapKeys(undefined);locate(undefined);mapScope(false);go('map');
     },
@@ -374,7 +383,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
     mapDay:(i:number)=>{showRoute(undefined);setMapKeys(undefined);locate(undefined);selectDay(i);mapScope(true);go('map')},open:enter,locate:(p:StudioPlace)=>{locate(p);go('map')},
     previewDay:(id:string,index:number)=>previewDay({id,index}),
     showDay,arrange:(item:TripItem,day?:number,slot?:string,prefill?:import('../../../src/data/tripOperations').TimeDraft,selection?:StudioPlace)=>arrange({item,day,slot,prefill,selection}),dates:()=>arrange({}),notify:notice,tripChange};
-  const eventCount=travel?plan?.days.reduce((sum,d)=>sum+d.items.length,0)??0:0;
+  const eventCount=travel?visiblePlan?.days.reduce((sum,d)=>sum+d.items.length,0)??0:0;
   const destination=travel?tripBrief(studio,plan).destination||'':'';
   const totals:Partial<Record<Tab,number>>={schedule:eventCount,calendar:eventCount,sources:studio.collected?.filter(c=>!c.archived).length};
   const toolbar=<div className="qds-toolbar">
@@ -389,10 +398,10 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
         e.preventDefault();activate(items[i]);nav.current?.querySelectorAll('button')[i]?.focus();
       }}>
         {items.map(t=><button type="button" key={t} role="tab" aria-selected={!chatting&&tab===t}
-          data-review={t==='schedule'&&pace&&pace.first>=0||undefined}
+          data-journal={travel&&t==='edition'||undefined} data-review={t==='schedule'&&pace&&pace.first>=0||undefined}
           title={t==='schedule'&&pace&&pace.first>=0?'第 '+(pace.first+1)+' 天 · '+pace.days[pace.first].notice?.reason:undefined}
           id={'qds-tab-'+t} aria-controls="qds-article" tabIndex={t===tab?0:-1}
-          onClick={()=>activate(t)}>{t==='body'||t==='guide'||t==='saved'||t==='inspire'?<Mark name={t==='inspire'?'guide':t} size={14}/>:<Icon name={glyph[t]} size={14}/>}{travel&&t==='sources'?'素材':tabs[t]}{t==='saved'&&studio.favorites.length>0&&' '+studio.favorites.length}
+          onClick={()=>activate(t)}>{travel&&t==='edition'?<Mark name="guide" size={15}/>:t==='body'||t==='guide'||t==='saved'||t==='inspire'?<Mark name={t==='inspire'?'guide':t} size={14}/>:<Icon name={glyph[t]} size={14}/>}{travel&&t==='edition'?'旅行手记':travel&&t==='sources'?'素材':tabs[t]}{t==='saved'&&studio.favorites.length>0&&' '+studio.favorites.length}
           {travel&&!!totals[t]&&<small aria-hidden="true" className="qds-tab-total">{totals[t]}</small>}</button>)}
       </nav>
       {!chatting&&(tab==='body'||tab==='guide')&&<DocumentContents key={note.id+'-'+tab} reader={main} plan={plan}
@@ -505,7 +514,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
       {past&&<History choose={t=>{history(false);viewDraft(t)}} close={()=>history(false)}/>}
       {viewing&&<Draft turn={viewing} close={()=>viewDraft(undefined)}/>}
       {edit&&<TextEditor append={typeof edit==='string'?edit:undefined} close={()=>editing(false)}/>}
-      {proposal&&<DayPreview {...proposal} close={()=>previewDay(undefined)}/>}
+      {dayPreview&&<DayPreview {...dayPreview} close={()=>previewDay(undefined)}/>}
       {download&&<ExportDocument close={()=>saveAs(false)}/>}
       {sheet&&<PlaceSheet key={sheet.session} initial={sheet.p} photo={sheet.photo} close={()=>view(undefined)}/>}
       {placeEditor&&<PlaceCaptureDialog editor={placeEditor} close={()=>capturePlace(undefined)}/>}

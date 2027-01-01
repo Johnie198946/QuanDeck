@@ -1,0 +1,26 @@
+.qds-work .qds-draft-bar{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;background:var(--qr-subtle,var(--qr-hover));border-radius:14px;padding:10px 14px;margin:10px 0 16px;color:var(--qr-copy);font-size:13px}
+.qds-draft-bar>div{flex:1 1 160px}
+.qds-draft-bar strong{font-size:14px;font-weight:600}
+.qds-draft-bar small{display:block;margin-top:4px;color:var(--qr-warning);font-size:12px;line-height:1.6}
+.qds-work .qds-draft-bar .qr-primary-action{font-size:13px;min-height:32px;padding:0 14px;border-radius:18px;color:var(--qr-surface);background:var(--qr-ink);white-space:nowrap}
+.qds-work .qds-draft-bar .qr-primary-action:disabled{opacity:.6}
+.qds-work .qds-trip-path{display:flex;align-items:center;gap:14px;min-width:0;margin:6px 0 18px}
+.qds-work .qds-trip-path>.qds-text{flex:none;gap:6px;font-size:13px;font-weight:570;color:var(--qr-copy)}
+.qds-trip-path>div{flex:1;display:flex;align-items:center;overflow:auto hidden;scrollbar-width:thin;scroll-snap-type:x proximity;gap:18px}
+.qds-work .qds-trip-path>div>button{display:flex;gap:6px;align-items:center;flex:none;position:relative;scroll-snap-align:start;min-height:34px;padding:0 4px;font-size:13px;outline-offset:-2px;border-radius:9px}
+.qds-trip-path>div>button+button:before{content:"";position:absolute;right:100%;width:18px;border-top:1px dashed var(--qr-border,var(--qr-line))}
+.qds-trip-path b{flex:none;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--qr-sienna);background:var(--qr-hover);border-radius:8px;padding:3px 6px}
+.qds-trip-path span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:13em}
+.qds-work .qds-trip-path>div>button:hover{background:var(--qr-hover)}
+.qds-work .qds-tabs button[data-journal]{font-weight:620;color:var(--qr-sienna)}
+.qds-work .qds-tabs button[data-journal][aria-selected=true]{color:var(--qr-ink)}
+@container paper (max-width:480px){
+  .qds-work .qds-trip-nav .qds-toolbar:has(.qds-tabs button[data-journal]){gap:2px;padding-inline:4px}
+  .qds-work .qds-trip-nav .qds-toolbar .qds-tabs:has(button[data-journal]) button{min-width:29px}
+  .qds-work .qds-trip-nav .qds-toolbar .qds-tabs button[data-journal],.qds-work .qds-toolbar .qds-tabs button[data-journal]{min-width:52px;flex-basis:auto}
+  .qds-work .qds-trip-path{gap:8px}
+}
+@media(prefers-reduced-motion:no-preference){
+  html:not([data-motion=reduced]) .qds-trip-path b{transition:transform .18s ease}
+  html:not([data-motion=reduced]) .qds-trip-path button:hover b{transform:translateY(-2px)}
+}

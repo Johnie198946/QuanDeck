@@ -329,6 +329,7 @@ export interface Studio {
   inputOwner?:string;
   seedOwner?:string;
   trip?:import('./tripBrief').TripBrief; planning?:boolean; localGuide?:boolean; briefRevision?:number;
+  journalLayout?:import('./travelJournal').JournalLayout;
   lastAdjustment?:{revision:number;turn?:string;planning?:boolean;days:TripDay[]};
   beforeGuide?:{title:string;body:string};
   work?:import('./workNote').WorkInfo;

@@ -5,7 +5,7 @@ import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 
 // Use the real frame and its marker code with a deterministic projection.
 // Nothing in this test needs a map key, external tiles or a signed-in user.
-const base='http://127.0.0.1:4461',out=process.env.QUANDECK_UI_OUTPUT;
+const base=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4461',out=process.env.QUANDECK_UI_OUTPUT;
 const symbols=JSON.parse(await readFile(new URL('../desktop/app/travel-symbols.json',import.meta.url),'utf8'));
 const labels={
   'fork-knife':'花园食堂',coffee:'河畔咖啡',bar:'星光酒吧',bed:'北山旅馆','shopping-bag':'中央市场',

@@ -6,11 +6,15 @@ import {dayMapRoute,tripMapOverview} from '../src/data/maps/studioRoute';
 import {itineraryBrief,resumablePlan} from '../src/data/itineraryDraft';
 import {checkProposal,nextProposal,tripBrief} from '../src/data/tripBrief';
 import {acceptItinerary,fillingItinerary,linkedGuide,newStudio,publishGuide,scheduleItem,setStopNote,submitStudio,undoDraft,undoFilledItinerary,writeStudioAppendix,writeStudioText} from '../src/data/studioStore';
-import {dateNotice,guideHeader,placeItem,planResult,type StudioProgress,type StudioRequest,type StudioResult} from '../src/data/travelStudio';
+import {dateNotice,guideHeader,placeItem,planResult,studioPlaces,type StudioProgress,type StudioRequest,type StudioResult} from '../src/data/travelStudio';
 import {retainedDays} from '../src/data/tripRevisions';
 import {selectedPlace} from '../src/data/tripEdits';
 import {tripOperationContext} from '../src/data/tripOperations';
-import {exportStudio} from '../src/data/studioExport';
+import {exportStudio,journalReadingCopy} from '../src/data/studioExport';
+import {setJournalLayout} from '../src/data/studioStore';
+import {journalLayouts} from '../src/data/travelJournal';
+import {pendingItinerary} from '../src/data/projections/pendingItinerary';
+import {sectionStart} from '../src/data/tripPlanScope';
 import {newTripDay,newTripItem,type TripPlan} from '../src/data/tripPlan';
 
 // Exercise the actual note writer, including a lost compare-and-swap, using
@@ -73,7 +77,120 @@ async function begin(note=trip(),question='按收藏生成行程',others:Knowled
   return {complete:async(r=receipt(4))=>{finish(r);await task},interrupt:async()=>{fail(Error('中断'));await task}};
 }
 
+async function verifyJournal(){
+  const source=trip();
+  source.studio!.trip!.days=11;
+  const create=async(question:string)=>{
+    const {complete}=await begin(source,question);
+    const result=receipt(11);
+    result.planning!.total=11;
+    result.shape.days.forEach((day,i)=>{
+      day.events=Array.from({length:i===7?14:13},(_,j)=>{
+        const hour=String(7+j).padStart(2,'0');
+        return [hour+':00',hour+':40','visit','彩湾小院 '+(i+1)+'-'+(j+1),'','','散步','','','plan','','','','海湾'];
+      });
+    });
+    await complete(result);
+  };
+  await create('先看看行程建议，暂不写入行程');
+  assert(!read().projectTripPlan);
+  const first=read(),before=raw;
+  const projection=pendingItinerary(first)!;
+  assert(projection);
+  assert.equal(projection.plan.days.length,11);
+  assert.equal(projection.plan.days.flatMap(d=>d.items).length,144);
+  assert.equal(projection.issue,'');
+  assert.equal(projection.plan.mapLocalOnly,true);
+  assert.deepEqual(pendingItinerary(read())!.plan,projection.plan);
+  const html=journalReadingCopy(read(),projection);
+  assert.match(html,/旅行手记 · 草案/);
+  assert.match(html,/彩湾小院 8-14/);
+  assert.equal((html.match(/<section id="day\d+-item\d+"/g)||[]).length,144);
+  assert.doesNotMatch(exportStudio(read(),'html'),/彩湾小院/);
+  assert.equal(raw,before);
+  for(const change of ['scope','source','missingSource','owner','revision','brief','plan','selection','cancel','partial','undo','removed','request','error','work','channel']){
+    const note=read(),s=note.studio!,t=s.turns.at(-1)!,r=t.result!;
+    if(change==='scope')r.noteId='foreign';
+    if(change==='owner')s.membershipRevision=2;
+    if(change==='source')r.sourceIds=[];
+    if(change==='missingSource')Reflect.deleteProperty(r,'sourceIds');
+    if(change==='channel')t.channel='research';
+    if(change==='revision')note.revision++;
+    if(change==='brief')s.briefRevision=1;
+    if(change==='plan')note.projectTripPlan=emptyPlan();
+    if(change==='selection')s.favorites.push('other');
+    if(change==='cancel')t.stopped=true;
+    if(change==='partial')r.shape.days.pop();
+    if(change==='undo')t.previous={title:seed,body:seed};
+    if(change==='removed')t.dismissed=true;
+    if(change==='request')r.requestId='other';
+    if(change==='error')t.error='未完成';
+    if(change==='work')t.memoryOmitted=true;
+    assert.equal(pendingItinerary(note),undefined,change);
+  }
+  const overlap=read();
+  overlap.studio!.turns.at(-1)!.result!.shape.days[3].events[1][0]='07:05';
+  assert.match(pendingItinerary(overlap)!.issue,/重叠/);
+  const legacy=read();
+  delete legacy.studio!.turns.at(-1)!.result!.planning;
+  assert.equal(pendingItinerary(legacy)!.plan.days.length,11);
+  externalChange(n=>{n.studio!.turns.at(-1)!.result!.sourceIds=[]});
+  await assert.rejects(acceptItinerary(first,projection.turn.id),/来源/);
+  assert.equal(read().projectTripPlan,undefined);
+  raw=before;
+  externalChange(n=>{
+    const r=n.studio!.turns.at(-1)!.result!;
+    delete r.planning;
+    r.shape.days[0].events[0][3]='后来更新的地点';
+  });
+  await assert.rejects(acceptItinerary(legacy,projection.turn.id),/更新/);
+  assert.equal(read().projectTripPlan,undefined);
+  raw=before;
+  const ideas=read(),draft=ideas.studio!.turns.at(-1)!;
+  draft.result!.shape.places=[['p1','海湾步道','海湾','步道','散步','','海湾步道',null,null,'',''],
+    ['p2','未选择的沙滩','海湾','海滨','踏浪','','白沙滩',null,null,'','']];
+  draft.result!.shape.profiles=['p1','p2'].map(id=>({id,address:'港口 '+id,intro:'海滨',history:'',play:'散步',
+    season:'春',fee:'',transport:'',hours:'',booking:'',tips:'',photos:[],links:[],sources:''}));
+  const [wish]=studioPlaces(ideas.studio!);
+  ideas.studio!.favorites=[wish.key];
+  const beforePlanning=journalReadingCopy(ideas);
+  assert.match(beforePlanning,/还想去/);
+  assert.match(beforePlanning,/海湾步道/);
+  assert.doesNotMatch(beforePlanning,/未选择的沙滩|彩湾小院/);
+  assert.doesNotMatch(exportStudio(ideas,'html'),/未选择的沙滩|彩湾小院/);
+  await setJournalLayout(first,'island');
+  assert.equal(read().studio!.journalLayout,'island');
+  assert.equal(read().revision,first.revision);
+  assert.equal(read().projectTripPlan,undefined);
+  await assert.rejects(setJournalLayout(first,'zen'),/已更改/);
+  const picked=await acceptItinerary(read(),projection.turn.id);
+  assert.equal(picked.projectTripPlan!.days.flatMap(d=>d.items).length,144);
+  assert.equal(pendingItinerary(picked),undefined);
+  const item=picked.projectTripPlan!.days[2].items[9];
+  await setStopNote(picked,item.id,'重点，记得带画册');
+  const snapshot=read();
+  for(const {id} of journalLayouts){
+    const next=await setJournalLayout(read(),id);
+    assert.equal(read().studio!.journalLayout,id);
+    assert.deepEqual(next.projectTripPlan,snapshot.projectTripPlan);
+    assert.equal(next.revision,first.revision);
+    const paper=exportStudio(next,'html',new Map());
+    assert.ok(paper.includes('data-layout="'+id+'"'));
+    assert.ok(paper.includes('href="#day2-item9">彩湾小院 3-10</a>'));
+    assert.match(paper,/重点，记得带画册/);
+    assert.match(paper,/今日重点/);
+    assert.doesNotMatch(paper,/旅行手记 · 草案|<script/);
+  }
+  await create('请按现有条件排好行程');
+  const full=read();
+  assert.equal(full.projectTripPlan!.days.flatMap(d=>d.items).length,144);
+  await undoFilledItinerary(full);
+  assert(!read().projectTripPlan);
+  assert(!pendingItinerary(read()));
+}
+
 async function run(){
+  await verifyJournal();
   // A city suggestion and an explicitly dated slice are both compact.
   // The wider calendar remains intact even after a complete receipt.
   const cityNote=trip();
@@ -82,6 +199,25 @@ async function run(){
   cityNote.studio!.userPlaces=[otherCity,savedTemple];
   cityNote.studio!.favorites=[otherCity.key,savedTemple.key];
   cityNote.studio!.trip!.destination='日本';
+  const direct=await begin(cityNote,'请给我安排大阪的日程');
+  const window=input.planBrief!.section!;
+  assert.equal(window.area,'大阪');
+  assert.equal(turn().fillItinerary,true);
+  const directDraft=receipt(window.days);
+  Object.assign(directDraft.planning!,{total:window.days,selected:1,area:'大阪',section:window});
+  directDraft.shape.start=sectionStart(window);
+  directDraft.shape.places=input.planBrief!.places;
+  directDraft.shape.days[0].events[0][7]='p1';
+  directDraft.shape.days[0].events[0][3]='海滨楼';
+  await direct.complete(directDraft);
+  const localPlan=read().projectTripPlan!;
+  assert.equal(localPlan.days.length,4);
+  assert.equal(localPlan.schedule?.startDate,start);
+  assert.equal(localPlan.schedule?.dayCount,4);
+  assert.equal(localPlan.days[window.first-1].items[0].title,'海滨楼');
+  assert.equal(localPlan.days.flatMap(d=>d.items).length,window.days);
+  await undoFilledItinerary(read());
+  assert(!read().projectTripPlan&&!pendingItinerary(read()));
   const local=await begin(cityNote,'先排京都两天');
   const part=input.planBrief!.section!;
   assert.equal(part.area,'京都');
@@ -100,6 +236,9 @@ async function run(){
   assert.equal(tripBrief(read().studio!).days,4);
   assert.equal(checkProposal(read().studio!,undefined,turn()),'');
   const proposalNote=read();
+  const draftDays=pendingItinerary(proposalNote)!.plan.days;
+  assert.equal(draftDays.length,4);
+  assert.equal(draftDays[part.first-1].items[0].title,'山间院');
   const whole=await begin(proposalNote,'再排整体行程');
   assert.equal(input.planBrief!.section,undefined);
   assert.equal(input.planBrief!.connect,undefined);

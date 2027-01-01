@@ -47,7 +47,8 @@ import {newTripDay,type TripPlan,type TripItem} from './tripPlan';
 import {checkProposal,checkedBrief,preserveStops,type TripBrief} from './tripBrief';
 import {onTripCalendar,retainedDays,retainedOrigins} from './tripRevisions';
 import {period,tripWindow,tripBrief} from './tripBrief';
-import {bindPlanScope,checkedDraft,itineraryBrief,resumablePlan} from './itineraryDraft';
+import {journalLayout,type JournalLayout} from './travelJournal';
+import {bindPlanScope,checkedDraft,itineraryBrief,itinerarySelection,resumablePlan} from './itineraryDraft';
 import {adoptedPhotoPass,appendIdeaPhotos,appendPlacePhotos,canFinishInBackground,placePreview,publicCover,withOpenedAlbums} from './placePreview';
 import {studioFlightInput} from './studioFlights';
 import {withFlightHistory} from './studioFlightHistory';
@@ -518,6 +519,24 @@ function checkVersion(current:KnowledgeNote,note:KnowledgeNote){
     current.studio?.activePlanId!==note.studio?.activePlanId||current.studio?.planning!==note.studio?.planning)
     throw Error('行程或正文已有修改，请核对后重试。');
 }
+// This is a publication preference. Do not reflow stops, trigger enrichment,
+// or bump the body/plan versions of an in-flight itinerary.
+export async function setJournalLayout(note:KnowledgeNote,layout:JournalLayout){
+  if(note.studio?.kind!=='travel'||journalLayout(layout).id!==layout)throw Error('请选择旅行手记版式。');
+  const source=note.studio;
+  const library=await mutateStudio(note.id,lib=>{
+    const current=lib.notes.find(n=>n.id===note.id&&!n.archivedAt);
+    if(!current||current.studio?.kind!=='travel'||tripOwner(current.studio)!==tripOwner(source))throw Error('旅行归属已变更，请重新打开手记。');
+    const s=current.studio;
+    if(s.journalLayout===layout)return;
+    if(s.journalLayout!==source.journalLayout)throw Error('手记版式已更改，请重新选择。');
+    s.journalLayout=layout;
+    current.updatedAt=now();
+  });
+  const saved=library.notes.find(n=>n.id===note.id&&!n.archivedAt);
+  if(saved?.studio?.journalLayout!==layout)throw Error('版式未保存，请重试。');
+  return saved;
+}
 // Manual adoption requires a complete proposal. Both paths write to the
 // editable plan, leaving publication as a separate action.
 export function acceptItinerary(note:KnowledgeNote,id:string){
@@ -526,12 +545,18 @@ export function acceptItinerary(note:KnowledgeNote,id:string){
     const t=s.turns.find(x=>x.id===id);
     if(!t||t.mode!=='plan'||t.applied||t.stopped||t.dismissed)throw Error('未找到可采用的行程建议。');
     const proposal=t.result??t.candidates;
-    if(!proposal)throw Error('还没有可采用的行程建议。');
-    if(proposal.planning){
-      const shown=note.studio?.turns.find(v=>v.id===id);
-      if(JSON.stringify((shown?.result??shown?.candidates)?.shape.days)!==JSON.stringify(proposal.shape.days))
-        throw Error('建议的时段刚刚更新，请核对后再采用。');
-    }
+    if(!proposal||proposal.mode!=='plan'||proposal.unstructured||t.error)throw Error('还没有可采用的行程建议。');
+    // An independently edited guide can coexist with a previously reviewed
+    // plan change. Empty plans must still match the originating note exactly.
+    const existing=current.projectTripPlan?.days.some(d=>d.items.length);
+    if(proposal.noteId!==current.id||proposal.requestId!==id||!proposal.sourceIds?.includes(current.id+'@'+proposal.revision)||
+        proposal.revision!==current.revision&&!(existing&&s.manual))
+      throw Error('建议来源或笔记版本已变，请核对后重新排。');
+    const shown=note.studio?.turns.find(v=>v.id===id);
+    const viewed=shown?.result??shown?.candidates;
+    if(!viewed||JSON.stringify(viewed.shape.days)!==JSON.stringify(proposal.shape.days)||
+      viewed.shape.start!==proposal.shape.start||JSON.stringify(viewed.planning?.section)!==JSON.stringify(proposal.planning?.section))
+      throw Error('建议的时段刚刚更新，请核对后再采用。');
     const issue=checkProposal(s,current.projectTripPlan,{...t,result:proposal});
     if(issue)throw Error(issue);
     installItinerary(current,s,t,proposal);
@@ -559,11 +584,11 @@ function installItinerary(current:KnowledgeNote,s:Studio,t:StudioTurn,proposal:S
       t.previousPlanning=s.planning;
     }
     if(fill&&proposal.planning){
-      const count=next.days.length,total=proposal.planning.total;
+      const count=next.days.length,total=projected.planning!.total;
       // Reserve the entire trip window once. Missing days have no activities,
       // and later receipts keep every existing day ID and accepted item.
       for(let i=count;i<total;i++)next.days.push(prior?.days[i]??newTripDay());
-      next.schedule={...next.schedule!,...prior?.schedule,startDate:proposal.shape.start||undefined,dayCount:total};
+      next.schedule={...next.schedule!,...prior?.schedule,startDate:projected.shape.start||undefined,dayCount:total};
       next.title=prior?.title||current.title||next.title;
       if(prior?.preface)next.preface=prior.preface;
       if(prior?.hiddenSourceIds)next.hiddenSourceIds=prior.hiddenSourceIds;
@@ -589,9 +614,9 @@ function fillEmptyItinerary(current:KnowledgeNote,s:Studio,t:StudioTurn,initial:
   const proposal=t.result??t.candidates;
   const plan=current.projectTripPlan,filled=t.filledDays??0;
   if(!t.fillItinerary||t.applied&&!filled||t.dismissed||t.stopped||t.error||s.turns.at(-1)?.id!==t.id||
-    t.planSection||!proposal?.planning||proposal.planning.section||proposal.unstructured||proposal.shape.days.length<=filled||
+    !proposal?.planning||proposal.unstructured||proposal.shape.days.length<=filled||
     proposal.mode!=='plan'||proposal.requestId!==t.id||proposal.noteId!==current.id||proposal.revision!==current.revision||
-    !proposal.sourceIds.includes(current.id+'@'+current.revision)||!filled&&proposal.planning.scheduled||proposal.planning.fixed||
+    !proposal.sourceIds?.includes(current.id+'@'+current.revision)||!filled&&proposal.planning.scheduled||proposal.planning.fixed||
     current.revision!==initial.revision||current.body!==initial.body||current.title!==initial.title||
     s.generated||s.localGuide||checkProposal(s,plan,{...t,result:proposal},'fill'))return;
   const project=s.work?.owner?.project;
@@ -599,19 +624,20 @@ function fillEmptyItinerary(current:KnowledgeNote,s:Studio,t:StudioTurn,initial:
     const owner=projectTripNote(library,project);
     if(owner?.projectTripPlan&&owner.projectTripPlan!==plan)return;
   }
-  const {total}=proposal.planning;
+  const {total}=proposal.planning,section=t.planSection;
+  const windowDays=section?.tripDays??total,windowStart=section?section.tripStart:proposal.shape.start;
   if(filled){
     if(!t.applied||!plan||s.activePlanId!==t.id||!s.planning||t.planRevision!==plan.revision||
        plan.days.length!==total||(plan.schedule?.startDate??'')!==proposal.shape.start)return;
   }else if(s.activePlanId||plan?.revision!==initial.projectTripPlan?.revision)return;
   if(plan?.days.slice(filled).some(d=>d.items.length||d.title||d.allowance||d.advice||d.routeCard)||
-     plan?.schedule?.startDate&&plan.schedule.startDate!==proposal.shape.start||
-     plan?.schedule?.dayCount&&plan.schedule.dayCount!==total)return;
+     plan?.schedule?.startDate&&plan.schedule.startDate!==windowStart||
+     plan?.schedule?.dayCount&&plan.schedule.dayCount!==windowDays)return;
+  const selected=section?itinerarySelection(s,tripBrief(s,plan).destination,section).length:new Set(t.selectedKeys).size;
   if(s.favorites.length){
-    const chosen=new Set(t.selectedKeys);
     const visits=new Set(proposal.shape.days.flatMap(d=>d.events.filter(e=>e[2]==='visit').map(e=>e[7])));
-    if(proposal.planning.selected!==chosen.size||
-        proposal.shape.days.length===total&&!proposal.shape.places.slice(0,chosen.size).some(p=>visits.has(p[0]))&&
+    if(proposal.planning.selected!==selected||!section&&!selected||
+        selected&&proposal.shape.days.length===total&&!proposal.shape.places.slice(0,selected).some(p=>visits.has(p[0]))&&
         !/(?:不用|不要|无需|别|不必|不需要)(?:再)?推荐|只按(?:我|这|以下)|不按收藏/.test(t.question))return;
   }
   installItinerary(current,s,t,proposal,true);

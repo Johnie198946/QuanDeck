@@ -1,8 +1,11 @@
-import {useMemo} from 'react';
+import {useContext,useId,useMemo,useRef,useState} from 'react';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {currentApproval,currentProduction,productionStep} from '../../../src/data/workProduction';
 import {workPublication} from '../../../src/data/workPublication';
-import {exportStudio} from '../../../src/data/studioExport';
+import {exportStudio,journalReadingCopy} from '../../../src/data/studioExport';
+import {journalArt,journalLayout,journalLayouts,type JournalLayout} from '../../../src/data/travelJournal';
+import {setJournalLayout} from '../../../src/data/studioStore';
+import {message,StudioContext} from './context';
 import {editionNames} from '../../../src/data/workEditions';
 import {Icon} from '../../../src/components/ui/Icon';
 import {publicationFrameHtml} from '../../../src/components/runtime/sanitizeHtmlDocument';
@@ -18,33 +21,70 @@ export function EditionStatus({note}:{note:KnowledgeNote}){
  return <span className="editionStatus">{status}</span>;
 }
 
-// Read the same adopted blocks and itinerary used by HTML export. Unaccepted
-// offers, unsubmitted comments and the surrounding workspace stay outside it.
+function JournalPicker({note}:{note:KnowledgeNote}){
+ const tools=useContext(StudioContext);
+ const [opened,show]=useState(false),[waiting,wait]=useState(false);
+ const id=useId(),trigger=useRef<HTMLButtonElement>(null);
+ const layout=journalLayout(note.studio?.journalLayout);
+ const thumbs=useMemo(()=>opened?journalLayouts.map(s=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(journalArt(s.id))):[],[opened]);
+ async function change(next:JournalLayout){
+   if(waiting||layout.id===next)return;
+   wait(true);
+   try{await setJournalLayout(note,next)}
+   catch(e){tools?.notify(message(e),true)}
+   finally{wait(false)}
+ }
+ return <>
+   <button type="button" ref={trigger} className="journal-switch" aria-controls={opened?id:undefined}
+     aria-expanded={opened} aria-label={'更换版式，当前为'+layout.name} onClick={()=>show(!opened)}>
+     <Icon name="picture" size={15}/>{layout.name}<Icon name="chevron-down" size={12}/>
+   </button>
+   {opened&&<div className="journal-choices" id={id} role="group" aria-label="选择手记版式" aria-busy={waiting}
+     onKeyDown={e=>{
+       if(e.key==='Escape'){e.preventDefault();e.stopPropagation();show(false);trigger.current?.focus();return}
+       if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+       const buttons=Array.from(e.currentTarget.querySelectorAll('button'));
+       const at=buttons.indexOf(document.activeElement as HTMLButtonElement);
+       e.preventDefault();buttons[e.key==='Home'?0:e.key==='End'?buttons.length-1:
+         (at+(e.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length]?.focus();
+     }}>
+     {journalLayouts.map((s,i)=><button type="button" aria-pressed={s.id===layout.id} key={s.id} aria-disabled={waiting}
+       title={s.detail} onClick={()=>void change(s.id)}><img src={thumbs[i]} alt=""/><b>{s.name}</b>
+       {s.id===layout.id&&<i><Icon name="check" size={13}/></i>}</button>)}
+   </div>}
+ </>;
+}
+
+// The travel reader can show an explicitly marked pending proposal. It is
+// never passed to the exporter or treated as a published document.
 export function EditionReader({note,project,onEdit,onExport}:Props){
  const studio=note.studio,travel=studio?.kind==='travel',work=studio?.work;
+ const tools=useContext(StudioContext);
+ const proposal=travel&&tools?.note.id===note.id?tools.proposal:undefined;
  const plan=currentProduction(work),approval=currentApproval(note);
  const state=productionStep(note);
  const kind=work?.edition?.kind||plan?.brief.edition;
  const name=travel?'旅行手记':kind?editionNames[kind]:'笔记';
- const available=travel?!!(studio?.generated||studio?.fromExisting||note.projectTripPlan?.days.some(d=>d.items.length)):
+ const available=travel||
    !!work?.edition||!!approval||state==='edit'||!plan&&!!note.body.trim();
  const html=useMemo(()=>{
    if(!available)return '';
-   return travel||!work?exportStudio(note,'html'):workPublication(approval?{...note,updatedAt:approval.at}:note,{project:approval?.project||project});
- },[note,travel,work,project,available,approval]);
+   if(travel)return journalReadingCopy(note,proposal);
+   return !work?exportStudio(note,'html'):workPublication(approval?{...note,updatedAt:approval.at}:note,{project:approval?.project||project});
+ },[note,travel,work,project,available,approval,proposal]);
  if(!available)return <section className="qd-edition-empty">
-   <Icon name={travel?'map':'document'} size={36}/>
+   <Icon name="document" size={36}/>
    <h2>{name}</h2>
-   <p>{travel?'安排行程或生成旅行文档后，即可在这里翻阅。':state==='outline'?'确认提纲并采用正文后，在这里阅读排版好的报告。':'采用正文后，成品会在这里展示。'}</p>
-   <button type="button" className="qr-primary-action" onClick={onEdit}>{travel?'查看行程':'返回正文'}</button>
+   <p>{state==='outline'?'确认提纲并采用正文后，在这里阅读排版好的报告。':'采用正文后，成品会在这里展示。'}</p>
+   <button type="button" className="qr-primary-action" onClick={onEdit}>返回正文</button>
  </section>;
- return <section className="qd-edition-reader" aria-label={name+'成品'}>
+ return <section className="qd-edition-reader" aria-label={travel?name:name+'成品'}>
    {onExport&&<div className="editionTools">
      <strong>{name}</strong>
-     {travel?<span>{studio?.planning?'行程预览':'图文版'}</span>:<EditionStatus note={note}/>}
+     {travel?<><span className="journal-sync">{proposal?'草案预览':studio.planning?'随行程更新':'图文版'}</span><JournalPicker note={note}/></>:<EditionStatus note={note}/>}
      <button type="button" onClick={onEdit}><Icon name="pencil" size={14}/>{travel&&!studio?.generated&&!studio?.fromExisting?'查看行程':'返回正文'}</button>
-     <button type="button" onClick={onExport}><Icon name="box" size={14}/>导出</button>
+     {!proposal&&<button type="button" onClick={onExport}><Icon name="box" size={14}/>导出</button>}
    </div>}
-   <iframe title={name+'阅读版'} sandbox="allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer" srcDoc={publicationFrameHtml(html)}/>
+   <iframe key={travel?journalLayout(studio.journalLayout).id:undefined} title={name+'阅读版'} sandbox="allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer" srcDoc={publicationFrameHtml(html)}/>
  </section>;
 }

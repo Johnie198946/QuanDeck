@@ -13,10 +13,15 @@ import {publicImageLink} from './outcomePictures';
 
 // A projection, never a second editable itinerary. Daily board and room charges
 // get one row each. A train quote is bound to its dated service, not its title.
-export function tripRows(note:KnowledgeNote){
-  const {projectTripPlan:plan,studio}=note,result=studio&&planResult(studio);
+export function tripRows(note:KnowledgeNote,result=note.studio&&planResult(note.studio)){
+  const {projectTripPlan:plan,studio}=note;
   const repairs=reviewCitations(result);
-  const ledger=budgetFor(plan,result),places=studio?currentVenues(plan,sharedPlaces(studio,plan)):[];
+  const ledger=budgetFor(plan,result);
+  const venues=studio?currentVenues(plan,sharedPlaces(studio,plan)):[];
+  // Before a trip exists, a list of suggestions is not the author's album.
+  // Keep the HTML, its cover and offline photo requests on the same selection.
+  const places=studio?.kind==='travel'&&!plan?.days.some(day=>day.items.length)
+    ?venues.filter(p=>studio.favorites.includes(p.key)):venues;
   const rows=(plan?.days||[]).flatMap((day,i)=>{
     const date=travelDay(plan?.schedule?.startDate,i),tip=currentReminder(day,i,result);
     const events=day.items.map((item,k)=>{

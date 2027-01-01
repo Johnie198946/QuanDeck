@@ -6,7 +6,15 @@ import {Icon} from '../Icon';
 import {useReducedEffects} from '../useReducedEffects';
 import {ElapsedTime} from './LatticeLoader';
 import {Shimmer} from './InlineAiStatus';
-import {webSources, type WebSource, type SourceRow} from './webSources';
+import {sourceBrand, webSources, type WebSource, type SourceRow} from './webSources';
+import wikipedia from '../../../assets/source-icons/wikipedia.ico';
+import openstreetmap from '../../../assets/source-icons/openstreetmap.png';
+import xiaohongshu from '../../../assets/source-icons/xiaohongshu.ico';
+import obsidian from '../../../assets/obsidian-logo-gradient.svg';
+import cursor from '../../../assets/agents/cursor.svg';
+import opencode from '../../../assets/agents/opencode.svg';
+import ffmpeg from '../../../assets/tools/ffmpeg.svg';
+import pandoc from '../../../assets/tools/pandoc.svg';
 import './web-search.css';
 
 const COLUMNS = 4;
@@ -61,7 +69,13 @@ const hash = (text: string) => {
 };
 
 const tints = ['clay','pine','slate','ochre'] as const;
+const brandIcons={wikipedia,openstreetmap,xiaohongshu,obsidian,cursor,opencode,ffmpeg,pandoc};
 export function SourceMark({source,size=18}:{source:WebSource;size?:number}) {
+  const brand=sourceBrand(source.host);
+  const [failed,reject]=useState<string>();
+  if(brand&&brand!==failed)return <span aria-hidden className="qd-web-mark" data-site={brand}
+    style={{width:size,height:size}}><img alt="" src={brandIcons[brand]} width={size} height={size}
+      referrerPolicy="no-referrer" onError={()=>reject(brand)}/></span>;
   return <span aria-hidden className="qd-web-mark" data-tint={tints[hash(source.host)%tints.length]}
     style={{width:size,height:size}}>{source.host[0]?.toUpperCase()}</span>;
 }
@@ -218,7 +232,7 @@ function SourceCard({source,index,reduced}:{source:WebSource;index:number;reduce
     onFocus={e=>{if(e.currentTarget.matches(':focus-visible'))set(true,0)}} onBlur={()=>set(false,0)}
     onKeyDown={e=>{if(e.key==='Escape')set(false,0)}}>
     <span className="qd-web-title">{source.title}</span>
-    <span className="qd-web-site"><SourceMark source={source} size={16}/>
+    <span className="qd-web-site"><SourceMark source={source} size={18}/>
       <span className="qd-web-host">
         <AnimatePresence initial={false}>
           <motion.span key={preview?'path':'host'} variants={swapVariants} initial="enter" animate="center" exit="exit"

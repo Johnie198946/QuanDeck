@@ -92,7 +92,8 @@ function ratingLine(detail?:{rating?:number;reviews?:number;priceTier?:number}){
   return [rating&&'★ '+rating.toFixed(1)+(reviews?' ('+reviews.toLocaleString()+')':''),priceTier!=null&&(priceTier?'¥'.repeat(priceTier):'免费')].filter(Boolean).join(' · ');
 }
 export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTarget?:MapRouteTarget;located?:StudioPlace;origin:Tab;single:boolean|'overview';keys?:string[];subset?:boolean}){
-  const {travelPrompt,plan,day,selectDay,places,note,go,arrange,open,studio,entries:byItem,collectText,busy,notify,capturePlace,locate,brief}=useStudio();
+  const {travelPrompt,plan:savedPlan,proposal,preview:reviewDraft,day,selectDay,places,note,go,arrange,open,studio,entries:byItem,collectText,busy,notify,capturePlace,locate,brief}=useStudio();
+  const plan=proposal?.plan??savedPlan;
   const suggestions=useMemo(()=>recommendedPlaces(studio,places).all,[studio,places]);
   const side=useSidebar();
   const draft=useMemo(()=>unappliedOutline(studio,plan),[studio,plan]);
@@ -402,7 +403,7 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
     看步行指引 <Icon name="chevron-right" size={13}/></button>:null;
   const allWalk=walkUrl&&<a className="qds-whole-walk" target="_blank" rel="noreferrer" href={walkUrl}>Google 地图 · 全程步行 <Icon name="external" size={13}/></a>;
   function pinButton(row:Stop,compact=false){
-    if(row.day===undefined||!mayPin(row.point))return null;
+    if(proposal||row.day===undefined||!mayPin(row.point))return null;
     const mode=pinMode(personalStops(plan?.days[row.day]?.items||[],row.point),row.point);
     if(!mode||mode==='rail'&&(!desktopHost()?.railStationPoint||!japanRail(studio)&&!row.point.label.endsWith('駅')))return null;
     const text=mode==='rail'?'查车站':row.point.personalPin?'我的坐标':'补坐标';
@@ -411,6 +412,7 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
   }
   function edit(){
     if(!target)return;
+    if(proposal&&target.item){reviewDraft(proposal.turn);return}
     if(multiple)pick(true);
     else if(target.item)arrange(target.item,target.day);
     else if(target.place)arrange(placeItem(target.place),day,undefined,undefined,target.place.added?target.place:undefined);
@@ -426,14 +428,16 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
         <button className="qds-action" type="button" onClick={()=>go('explore')}>去探索</button></div>}
     {rail&&<div className="qds-map-head">
       {back}
+      {proposal&&!layer&&(typeof scope==='number'||scope==='overview'||scope==='all')&&
+        <button type="button" className="qds-btn" onClick={()=>go('schedule')}>行程草案</button>}
       {buttons.length>1&&<div className="qds-map-tabs" role="group" aria-label="选择地图日期" data-segment-motion="off"><TravelDates active={scope}>{buttons.map(([key,text])=>
         <button key={key} type="button" aria-pressed={!layer&&scope===key} onClick={()=>choose(key)}>{text}</button>)}</TravelDates></div>}
       {!!studio.mapRoutes?.length&&<button type="button" className="qds-btn qds-ride-toggle" aria-expanded={shelf&&expanded}
         onClick={()=>{reset();if(!shelf||!expanded){showShelf(true);expand(true)}}}>已存路线 {studio.mapRoutes.length}</button>}
       {draft&&side&&<button type="button" className="qds-btn" onClick={()=>side.locate(draft.id)}>
         查看路线建议<Icon name="chevron-right" size={13}/></button>}
-      {typeof scope==='number'&&!!plan&&plan.days[scope]?.items.length>1&&<PlanRecheck day={scope}/>}
-      {scope!=='places'&&scope!=='picks'&&scope!=='where'&&<CheckStations/>}
+      {!proposal&&typeof scope==='number'&&!!plan&&plan.days[scope]?.items.length>1&&<PlanRecheck day={scope}/>}
+      {!proposal&&scope!=='places'&&scope!=='picks'&&scope!=='where'&&<CheckStations/>}
     </div>}
     <section className="qds-map-find" data-minimized={minimized||undefined} data-expanded={openResults||panel||undefined} aria-label="地图查找" onKeyDown={e=>{
       if(e.key==='Escape'&&!e.nativeEvent.isComposing){e.preventDefault();(input.current??searchButton.current)?.focus({preventScroll:true});if(openResults)expand(false);else collapseSearch()}
@@ -619,7 +623,7 @@ export function MapPage({located,origin,single,keys,subset,routeTarget}:{routeTa
         {selectedPoint&&<a className="qds-text qds-open-map" aria-label={'用 Google 地图导航到'+target.point.label} title="在 Google 地图中导航" target="_blank" rel="noreferrer" href={navigate(selectedPoint)}>
           <Icon name="external" size={14}/><span>导航</span></a>}
         {pinButton(target)}
-        <button type="button" className="qr-primary-action" aria-label={multiple?'选择要调整的安排':target.item?'调整当天安排':'安排到日程'} onClick={edit} aria-haspopup={multiple?'dialog':undefined}><Icon name="calendar" size={14}/><span>{target.item?'改排':'安排'}</span></button>
+        <button type="button" className="qr-primary-action" aria-label={proposal&&target.item?'核对行程草案':multiple?'选择要调整的安排':target.item?'调整当天安排':'安排到日程'} onClick={edit} aria-haspopup={multiple?'dialog':undefined}><Icon name="calendar" size={14}/><span>{target.item?proposal?'核对':'改排':'安排'}</span></button>
       </div>
     </div>}
     {pin&&<PersonalPin point={pin.point} day={pin.day} close={()=>setPin(undefined)}/>}

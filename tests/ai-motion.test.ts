@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { observePromptPress } from '../src/components/ui/ai/promptPress';
 import { dockLayout, dockProximity, dockTransform, stepDock, type DockSpring } from '../ui/workbench/dockMotion';
-import { flightSourceRows, webSources, type SourceRow } from '../src/components/ui/ai/webSources';
+import { flightSourceRows, sourceBrand, webSources, type SourceRow } from '../src/components/ui/ai/webSources';
 import { boundedReplyChunk, revealBudgetMs, nextReplyChunk, replyWordEnds, streamingMarkdownPreview } from '../src/components/ui/ai/streamPacing';
 import { rehypeStreamWords, tailStart, words } from '../src/components/ui/ai/streamWords';
 
@@ -94,6 +94,13 @@ const pages:SourceRow[]=[
   ['s7','本地','file:///sample.html'],
 ];
 const clean=webSources(pages);
+assert.equal(sourceBrand('ja.wikipedia.org'),'wikipedia');
+assert.equal(sourceBrand('ZH.m.wikipedia.org.'),'wikipedia');
+assert.equal(sourceBrand('openstreetmap.org'),'openstreetmap');
+assert.equal(sourceBrand('xhslink.com'),'xiaohongshu');
+assert.equal(sourceBrand('www.xiaohongshu.com'),'xiaohongshu');
+for(const host of ['notwikipedia.org','xhslink.com.example.org','openstreetmap.example','localhost'])
+  assert.equal(sourceBrand(host),undefined);
 assert.deepEqual(clean.map(p=>p.title),['网站一','example.org']);
 assert.deepEqual(clean.map(p=>p.host),['example.org','example.org']);
 assert.deepEqual(clean.map(p=>p.url),['https://www.example.org/','https://example.org/second']);

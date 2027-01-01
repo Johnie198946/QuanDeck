@@ -2,7 +2,7 @@ import {routeQuery} from '../../desktop/app/travel-query.mjs';
 import {durationRole} from '../../desktop/app/travel-timing.mjs';
 import {activeTripFields,activeTripSeed,sameTripOwner,tripTurns} from './tripContinuity';
 import {onTripCalendar,retainedDays} from './tripRevisions';
-import {dayNumber as numeric,localDuration,sectionStart} from './tripPlanScope';
+import {dayNumber as numeric,directCityPlan,localDuration,sectionStart} from './tripPlanScope';
 import type {TripPlan} from './tripPlan';
 import type {Studio,StudioTurn,StudioResult} from './travelStudio';
 import {clockMinutes,clockLabel,travelDay} from './travelTime';
@@ -186,7 +186,8 @@ export function checkProposal(studio:Studio,plan:TripPlan|undefined,turn:StudioT
   if(JSON.stringify(part)!==JSON.stringify(r?.planning?.section))return '排程范围已变化，请按当前日期重新排。';
   if(part){
     if(part.blocked)return part.blocked;
-    if(action==='fill'||part.days!==total||part.first<1||part.first+total-1>part.tripDays||
+    if(action==='fill'&&(!turn.fillItinerary||!directCityPlan(turn.question,part)||s.days.length!==total)||
+      part.days!==total||part.first<1||part.first+total-1>part.tripDays||
       part.tripDays>60||part.tripDays<1||sectionStart(part)!==s.start||
       plan&&(plan.days.length!==part.tripDays||(plan.schedule?.startDate||'')!==(part.tripStart||'')))
       return '这段安排超出原行程或日期已变，请核对后再采用。';

@@ -172,3 +172,13 @@ export function sectionLabel(section:TripSection){
 }
 
 export const sectionStart=(section:TripSection)=>travelDay(section.tripStart,section.first-1);
+
+// A direct city itinerary may use an inferred, free slot. A specified range,
+// partial request or a question still needs the traveller to choose the dates.
+export function directCityPlan(text:string,part:TripSection){
+  if(!part.suggested||part.blocked||part.requested)return false;
+  // Only the literal request is eligible. clean() also removes conditions
+  // such as “等我确认” when detecting the scope of a suggestion.
+  const city=text.normalize('NFKC').replace(/\s/g,'').match(/^(?:请你?|帮我|替我|给我|麻烦你|直接)*(?:安?排|编排|规划)(?:一?下|好)?([\p{L}]{2,12}?)(?:的)?(?:行程|日程)[吧啊!。]*$/u)?.[1];
+  return city===part.area;
+}

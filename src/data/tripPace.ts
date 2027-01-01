@@ -184,10 +184,18 @@ function nextSlot(plan:TripPlan,i:number,item:TripItem,places:StudioPlace[],byKe
   if(start)return {id:item.id,to,start};
 }
 
+const highlights=(visits:ReturnType<typeof ranked>)=>visits.slice(0,2)
+  .filter((v,j)=>!j||v.priority||!v.duration||v.duration>=45).map(v=>v.item.id);
+
+export function tripHighlights(plan:TripPlan,places:StudioPlace[],favorites:string[]){
+  const byKey=new Map(places.map(p=>[p.key,p])),selected=new Set(favorites),pinned=new Set(plan.schedule?.priorityIds);
+  return plan.days.map(day=>highlights(ranked(day,byKey,selected,pinned)));
+}
+
 function dayPace(plan:TripPlan,i:number,places:StudioPlace[],byKey:Map<string,StudioPlace>,favorites:Set<string>,before?:TripDay):DayPace{
   const day=plan.days[i],pinned=new Set(plan.schedule?.priorityIds);
   const visits=ranked(day,byKey,favorites,pinned);
-  const main=visits.slice(0,2).filter((v,j)=>!j||v.priority||!v.duration||v.duration>=45).map(v=>v.item.id);
+  const main=highlights(visits);
   const connection=connectionNotice(day);
   if(connection)return {main,notice:connection};
   const removed=before?.items.find(item=>!plan.days.some(d=>d.items.some(t=>t.id===item.id))&&

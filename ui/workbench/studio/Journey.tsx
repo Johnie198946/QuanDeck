@@ -48,7 +48,8 @@ export function RouteRibbon({items,pick,index}:{items:TripItem[];pick?:(i:number
   </span>)}</div>;
 }
 export function DayMap({day,index,embedded=false,active,onPick}:{day:TripDay;index:number;embedded?:boolean;active?:string;onPick?:(id:string)=>void}){
-  const {note,mapDay,places,plan,studio}=useStudio();
+  const {note,mapDay,places,plan:saved,studio,proposal}=useStudio();
+  const plan=proposal?.plan??saved;
   const [focused,set]=useState<number>();
   const route=useMemo(()=>dailyJourney(day.items,places),[day.items,places]);
   const drawing=useMemo(()=>dayMapRoute(day.items,index,routeOptions(plan,studio),route),[day.items,index,plan,studio,route]);

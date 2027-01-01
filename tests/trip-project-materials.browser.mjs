@@ -160,7 +160,7 @@ try{
   await panel.waitFor();
   assert.ok(await chatSwitch.evaluate(el=>document.activeElement===el));
   await views.getByRole('tab',{name:'探索'}).press('End');
-  await views.getByRole('tab',{name:'成品',selected:true}).press('ArrowLeft');
+  await views.getByRole('tab',{name:'旅行手记',selected:true}).press('ArrowLeft');
   await fileRow.waitFor();
   assert.ok(await views.getByRole('tab',{name:'素材',selected:true}).evaluate(el=>document.activeElement===el));
   for(const width of [360,540,360,390]){
@@ -185,9 +185,9 @@ try{
   assert.ok(await views.evaluate(el=>el.scrollWidth>el.clientWidth+1));
   await views.getByRole('tab',{name:'素材'}).press('Home');
   await views.getByRole('tab',{name:'想法',selected:true}).press('End');
-  await views.getByRole('tab',{name:'成品',selected:true}).waitFor();
+  await views.getByRole('tab',{name:'旅行手记',selected:true}).waitFor();
   assert.ok(await views.evaluate(el=>el.scrollLeft>0&&el.lastElementChild.getBoundingClientRect().right<=el.getBoundingClientRect().right+1));
-  await views.getByRole('tab',{name:'成品',selected:true}).press('ArrowLeft');
+  await views.getByRole('tab',{name:'旅行手记',selected:true}).press('ArrowLeft');
   await fileRow.waitFor();
   await page.setViewportSize({width:890,height:530});
   await fileRow.press('Enter');

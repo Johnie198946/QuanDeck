@@ -33970,6 +33970,21 @@
       "path": "public/travel/open-images/faedb417d0646271881d514543f9d0c376bf4c257d6e58e4237df8c6f3c3409b.jpg",
       "sha256": "faedb417d0646271881d514543f9d0c376bf4c257d6e58e4237df8c6f3c3409b",
       "category": "travel-photograph"
+    },
+    {
+      "path": "src/assets/source-icons/openstreetmap.png",
+      "sha256": "3b2dd8a8ca3c61e8a15b7170f1770ee1fec2895f82a582cb4fc0fa7335c7bb66",
+      "category": "product-brand"
+    },
+    {
+      "path": "src/assets/source-icons/wikipedia.ico",
+      "sha256": "3638de61226857e62cf5187d7d59cf902111ad4f792b5bdff1bfed3f5ed5e608",
+      "category": "product-brand"
+    },
+    {
+      "path": "src/assets/source-icons/xiaohongshu.ico",
+      "sha256": "a2dc2a235f74251f72d1692ac246098a98d8cb4f4a474e606617b5208a2c83bf",
+      "category": "product-brand"
     }
   ]
 }

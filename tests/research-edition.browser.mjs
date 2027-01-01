@@ -141,7 +141,7 @@ async function run(kind){
      },{key,name});
      await page.reload();await open(name);
      const before=await read();
-     await tab('成品').click();
+     await tab('旅行手记').click();
      const reader=page.frameLocator('iframe[title="旅行手记阅读版"]');
      await reader.getByRole('heading',{name}).waitFor();
      await reader.getByText('沿旧港散步，傍晚去灯塔看落日。').waitFor();
@@ -151,7 +151,7 @@ async function run(kind){
      await shot('reader');await navigate(reader,'day1');await shot('day');
      assert.equal(await reader.locator('#day1 section').count(),3);
      await tab('正文').click();
-     await tab('成品').click();
+     await tab('旅行手记').click();
      assert.equal((await read()).body,before.body);
      assert.deepEqual((await read()).projectTripPlan,before.projectTripPlan);
    }else if(kind==='briefing'||kind==='management'){

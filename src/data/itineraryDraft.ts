@@ -4,7 +4,7 @@ import {intentText} from './requestRouting';
 import {editContext} from './tripEdits';
 import {unscheduledIdeas} from './projections/tripInputs';
 import {activeTripSeed,sameTripRequest,tripMemory,tripTurns,tripUserInput} from './tripContinuity';
-import {connectTrip,inSection,tripSection,type TripSection} from './tripPlanScope';
+import {connectTrip,directCityPlan,inSection,tripSection,type TripSection} from './tripPlanScope';
 import {tripBrief} from './tripBrief';
 import {paceHint} from './tripPace';
 import {cityOrder} from './tripCityBlocks';
@@ -47,6 +47,10 @@ function chosen(studio:Studio){
   return studio.favorites.flatMap(key=>all.find(p=>p.key===key)??[]);
 }
 
+export function itinerarySelection(studio:Studio,destination:string,section?:TripSection){
+  return chosen(studio).filter(p=>!section||section.area===destination||inSection(p,section.area));
+}
+
 function tripHistory(studio:Studio,turn?:StudioTurn){
   const earlier=tripTurns(studio).filter(v=>v.id!==turn?.id&&sameTripRequest(studio,v)).map(v=>v.question);
   return [activeTripSeed(studio),...earlier];
@@ -55,7 +59,10 @@ export function bindPlanScope(note:KnowledgeNote,t:StudioTurn){
   const {studio,projectTripPlan:plan}=note;
   if(studio?.kind!=='travel'||t.mode!=='plan'||!tripUserInput(studio,t)||!sameTripRequest(studio,t))return;
   t.planSection=tripSection(t.question,tripBrief(studio,plan),chosen(studio),plan,tripHistory(studio,t));
-  if(t.planSection){t.fillItinerary=false;return}
+  if(t.planSection){
+    t.fillItinerary=!!t.fillItinerary&&directCityPlan(t.question,t.planSection);
+    return;
+  }
   // Keep approved days by identity through a subsequent whole-trip preview.
   // A fresh replan or explicit final routing request may propose a new order.
   if(!plan||connectTrip(t.question)||/重新(?:安排|规划|排)|重排|推倒重来|打乱|重新来/.test(t.question))return;
@@ -100,7 +107,7 @@ export function itineraryBrief(note:KnowledgeNote,reference?:string,resume?:stri
   const connect=current&&connectTrip(current.question);
   const sections=current&&!section?priorSections(note,current):[];
   const places:TravelPlaceRow[]=[],sources:TravelSource[]=[];
-  const selected=chosen(studio).filter(p=>!section||section.area===trip.destination||inSection(p,section.area));
+  const selected=itinerarySelection(studio,trip.destination,section);
   const blocks=!section&&!connect?cityOrder(trip,selected,plan,[...tripHistory(studio,current),current?.question||'']).blocks:undefined;
   const kept=plan?.days.flatMap((d,i)=>current?.keptDayIds?.includes(d.id)?[i+1]:[]);
   const profiles=selected.map((p,index)=>{

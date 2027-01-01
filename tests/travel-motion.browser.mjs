@@ -85,7 +85,7 @@ await withIsolatedPage({viewport:{width:1440,height:860},deviceScaleFactor:2,loc
   await workspace.getByRole('tab',{name:'批注',exact:true}).click();
   await workspace.getByRole('tab',{name:'对话',exact:true}).click();
   for(const [name,key] of [['探索','explore'],['行程','schedule'],['地图','map'],['日历','calendar'],
-    ['预订','bookings'],['素材','sources'],['成品','edition']]){
+    ['预订','bookings'],['素材','sources'],['旅行手记','edition']]){
     await tab(name,key);
     if(key!=='map')continue;
     const search=right.getByRole('searchbox',{name:'搜索地图地点'});

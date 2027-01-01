@@ -3,6 +3,20 @@ import {safeDiscussionUrl} from '../../../data/discussion';
 export type SourceRow = readonly [id: string, title: string, url: string];
 export interface WebSource {id:string; title:string; url:string; host:string}
 
+// Link previews must work offline, including private/local-only conversations.
+// Resolve the URL's hostname, never the page title, path or a redirect target.
+const brands = {
+  'wikipedia.org':'wikipedia', 'openstreetmap.org':'openstreetmap',
+  'xiaohongshu.com':'xiaohongshu', 'xhslink.com':'xiaohongshu',
+  'obsidian.md':'obsidian', 'cursor.com':'cursor', 'opencode.ai':'opencode',
+  'ffmpeg.org':'ffmpeg', 'pandoc.org':'pandoc',
+} as const;
+export function sourceBrand(host:string){
+  const domain=host.toLowerCase().replace(/\.$/,'');
+  const key=(Object.keys(brands) as (keyof typeof brands)[]).find(site=>domain===site||domain.endsWith('.'+site));
+  return key&&brands[key];
+}
+
 /** Only make a card for a supplied link. No third-party favicon requests or
  * invented summaries. Full paths stay in the link, not in the visible host. */
 export function webSources(rows: readonly SourceRow[]): WebSource[] {

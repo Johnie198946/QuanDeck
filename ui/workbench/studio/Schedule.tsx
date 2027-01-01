@@ -1,4 +1,5 @@
 import {routeQuery} from '../../../desktop/app/travel-query.mjs';
+import {ProposalActions,ScheduleRoute} from './ItineraryPreview';
 import {DayTime} from './TimeRail';
 import {DayNotice} from './TripPace';
 import {NightArea} from './PlanProgress';
@@ -55,19 +56,20 @@ function colorFor(item:TripItem){
   return item.category||'activity';
 }
 function useAgendaDays(){
-  const {plan,range,places,studio}=useStudio(),length=range.days||1;
+  const {plan,range,places,studio,proposal}=useStudio(),length=range.days||1;
   return useMemo<TripDay[]>(()=>{
+    if(proposal)return proposal.plan.days;
     if(!plan?.days.length)return Array.from({length:Math.min(length,60)},(_,i)=>({id:'empty-'+i,title:'',items:[]}));
     if(!plan.days.some(d=>d.items.length&&d.items.every(t=>!t.visitTime)))return plan.days;
     const outline=currentOutline(studio);
     if(!outline)return plan.days;
     const cards=new Map(places.map(p=>[p.key,p]));
     return plan.days.map((d,i)=>suggestedDay(d,i,cards,outline.days[i],range.start));
-  },[plan?.days,length,range.start,places,studio]);
+  },[plan?.days,length,range.start,places,studio,proposal]);
 }
 
 export function Calendar(){
-  const {plan,range,day,arrange,selectDay,go,places}=useStudio();
+  const {plan,range,day,arrange,selectDay,go,places,proposal,preview}=useStudio();
   const cards=new Map(places.map(p=>[p.key,p]));
   const days=useAgendaDays();
   const grid=useRef<HTMLDivElement>(null),initial=useRef(day);
@@ -87,9 +89,10 @@ export function Calendar(){
     return ()=>cancelAnimationFrame(id);
   },[!!plan]);
   const {start}=range;
-  if(!plan&&!range.days&&!range.start)return <PlanPrompt/>;
+  if(!plan&&!proposal&&!range.days&&!range.start)return <PlanPrompt/>;
   return <section className="qds-pad">
-    <div className="qds-heading"><h2>行程日历</h2><DateRange/></div>
+    <div className="qds-heading"><h2>行程日历</h2>{!proposal&&<DateRange/>}</div>
+    <ProposalActions/>
     <ChangedDates/>
     {days.length>3&&<div className="qds-pills qds-days-nav" role="group" aria-label="选择日历日期">
       <TravelDates active={day}>{days.map((d,i)=><button type="button" key={d.id} aria-pressed={day===i}
@@ -100,20 +103,21 @@ export function Calendar(){
       return <section key={d.id} className="qds-column" data-current={i===day||undefined} onClickCapture={()=>selectDay(i)}>
         <header><button type="button" aria-label={'查看 '+label+' 行程'} onClick={()=>{selectDay(i);go('schedule')}}>
           <small>{week(iso)}</small><b>{label}</b></button>
-          <button type="button" className="qds-icon" aria-label={'添加安排 · '+label} onClick={()=>arrange(newTripItem(),i)}><Icon name="plus" size={15}/></button></header>
-        {d.items.map(item=><button type="button" key={item.id} className="qds-block" onClick={()=>arrange(item,i)} data-color={colorFor(item)}>
+          {!proposal&&<button type="button" className="qds-icon" aria-label={'添加安排 · '+label} onClick={()=>arrange(newTripItem(),i)}><Icon name="plus" size={15}/></button>}</header>
+        {d.items.map(item=><button type="button" key={item.id} className="qds-block" onClick={()=>proposal?preview(proposal.turn):arrange(item,i)} data-color={colorFor(item)}>
           {item.journey?.mode==='visit'&&item.journey.placeKey&&item.map?.from&&
             <TripPlaceThumb place={cards.get(item.journey.placeKey)} point={item.map.from}/>}
           <span><Icon name={itemIcon(item)} size={13}/>{visitWindow(item)}</span>
           <strong>{item.title}</strong><small>{item.journey&&item.journey.mode!=='visit'?modeName[item.journey.mode]+' · ':''}{pendingArrival(item)?'抵达待核':item.visitTime?item.visitTime.minutes+' 分钟':'安排时间'}</small>{item.travelerNote&&<small className="qds-calendar-note">{item.travelerNote}</small>}
         </button>)}
-        {!d.items.length&&<button type="button" className="qds-text" onClick={()=>arrange(newTripItem(),i)}>添加安排</button>}
+        {!proposal&&!d.items.length&&<button type="button" className="qds-text" onClick={()=>arrange(newTripItem(),i)}>添加安排</button>}
       </section>;
     })}</div>
   </section>;
 }
 function AgendaItem({item,index,reading,previous,next,position,main}:{item:TripItem;index:number;reading:boolean;previous?:TripItem;next?:TripItem;position:number;main?:boolean}){
-  const {chooseLeg,places,arrange,open,entries,pace}=useStudio();
+  const {chooseLeg,places,arrange,open,entries,pace,preview:review,proposal}=useStudio();
+  const offer=!reading&&proposal;
   const trip=item.journey,move=trip&&trip.mode!=='visit';
   const place=places.find(p=>p.key===trip?.placeKey);
   const photos=tripPhotos(place,item);
@@ -123,8 +127,8 @@ function AgendaItem({item,index,reading,previous,next,position,main}:{item:TripI
   const dayNote=pace?.days[index]?.notice;
   const text=quote?.body??item.body;
   const url=reading&&directions(item);
-  const approach=betweenVisits(previous,item);
-  const gap=!reading&&gapBefore(previous,item);
+  const approach=!offer&&betweenVisits(previous,item);
+  const gap=!reading&&!offer&&gapBefore(previous,item);
   const [details,toggle]=useState(false);
   const leg=move&&trip.from&&trip.to?trip.from+' → '+trip.to:item.title;
   // An activity-specific photo, even an intentionally filtered one, owns
@@ -135,7 +139,7 @@ function AgendaItem({item,index,reading,previous,next,position,main}:{item:TripI
   const title=<><b>{leg}</b>
     {!reading&&<VisitLength item={item} main={main}/>}
     <small>{move?[item.title,trip.basis==='plan'?'建议时段':trip.basis==='dated'?'有日期来源':'参考时刻'].join(' · '):text||place?.summary||place?.profile.address}</small>
-    {reading&&quote?.fare&&<small className="qds-slot-cost">{quote.fare}</small>}</>;
+    {(reading||offer)&&quote?.fare&&<small className="qds-slot-cost">{quote.fare}</small>}</>;
   return <>
     {(approach||gap)&&<div className="qds-between">
       {approach&&!reading&&previous&&<BetweenStops before={previous} item={item}/>}
@@ -148,7 +152,7 @@ function AgendaItem({item,index,reading,previous,next,position,main}:{item:TripI
     {notice&&<div className={'qds-slot-gap '+(notice.risk?'qds-risk':'qds-meta')}>{notice.text}</div>}
     {detour&&(reading||dayNote?.issue!=='route'||dayNote.id!==item.id)&&<div className="qds-slot-gap qds-risk">{detour}</div>}
     <div className="qds-slot" data-main={main||undefined} data-transport={move||undefined} data-stop={item.id}>
-      <button type="button" className="qds-slot-info" onClick={()=>move?chooseLeg(item.id,index):place?open(place):arrange(item,index)}>
+      <button type="button" className="qds-slot-info" onClick={()=>offer?review(offer.turn):move?chooseLeg(item.id,index):place?open(place):arrange(item,index)}>
         {reading?<time>{when[0]}<small>{when[1]}</small></time>:<VisitClock item={item} position={position}/>}
         {preview?<PlaceCover place={place} compact="slot">{title}</PlaceCover>:<>
           {place&&photos.length?<span className="qds-visual"><Picture photos={photos} alt={move?place.name+' · 到达处':place.name}/></span>:
@@ -156,9 +160,9 @@ function AgendaItem({item,index,reading,previous,next,position,main}:{item:TripI
           <span className="qds-slot-title">{title}</span>
         </>}
       </button>
-      <StopNote item={item} compact/>
-      {!reading&&move&&<DepartureNote index={index} item={item} previous={previous}/>}
-      {reading?<button type="button" className="qds-icon" aria-expanded={details} title="安排详情与依据" aria-label={'展开或收起 '+item.title+' 详情'} onClick={()=>toggle(!details)}>
+      {!offer&&<StopNote item={item} compact/>}
+      {!reading&&!offer&&move&&<DepartureNote index={index} item={item} previous={previous}/>}
+      {offer?null:reading?<button type="button" className="qds-icon" aria-expanded={details} title="安排详情与依据" aria-label={'展开或收起 '+item.title+' 详情'} onClick={()=>toggle(!details)}>
         <Icon name="chevron-down" size={16}/></button>:
         <button type="button" className="qds-icon" title="修改时间、地点和备注" aria-label={'调整 '+item.title} onClick={()=>arrange(item,index)}><Icon name="pencil" size={15}/></button>}
     </div>
@@ -175,7 +179,7 @@ function AgendaItem({item,index,reading,previous,next,position,main}:{item:TripI
   </>;
 }
 function AgendaDay({d,i,reading,target}:{d:TripDay;i:number;reading:boolean;target?:DayTarget}){
-  const {range,arrange,go,selectDay,closedDays,foldDay,pace,studio,plan}=useStudio();
+  const {range,arrange,go,selectDay,closedDays,foldDay,pace,studio,plan,proposal}=useStudio();
   const iso=travelDay(range.start,i);
   const date=dateLabel(iso,i),label=reading?'guide':'schedule',key=label+'/'+d.id;
   const [map,toggle]=useState(false);
@@ -184,8 +188,8 @@ function AgendaDay({d,i,reading,target}:{d:TripDay;i:number;reading:boolean;targ
     main={!reading&&d.items.length>2&&pace?.days[i]?.main.includes(item.id)} reading={reading} previous={d.items[k-1]} next={d.items[k+1]}/>);
   const content=<>{(reading||d.items.some(item=>item.visitTime))&&<DayTime day={d} index={i} date={iso} reading={reading}/>}
     {reading?rows:!!rows.length&&<div className="qds-day-path">{rows}</div>}
-    {!d.items.length&&<button type="button" className={reading?'qds-action':'qds-empty-day'} onClick={()=>arrange(newTripItem(),i)}>
-      {!reading&&<Icon name="plus" size={14}/>}添加第一站{!reading&&!!studio.favorites.length&&'，或拖入想去的地点'}</button>}
+    {!d.items.length&&(proposal&&!reading?<p className="qds-meta">这天还没排</p>:<button type="button" className={reading?'qds-action':'qds-empty-day'} onClick={()=>arrange(newTripItem(),i)}>
+      {!reading&&<Icon name="plus" size={14}/>}添加第一站{!reading&&!!studio.favorites.length&&'，或拖入想去的地点'}</button>)}
   </>;
   return <section tabIndex={-1} className={'qds-agenda-day'+(reading?' qds-guide-day':'')} id={(reading?'qds-chapter-':'qds-agenda-')+d.id}
     data-empty={!reading&&!d.items.length||undefined}
@@ -193,10 +197,10 @@ function AgendaDay({d,i,reading,target}:{d:TripDay;i:number;reading:boolean;targ
     <div className="qds-section-head">
       <button type="button" aria-expanded={!closed} aria-label={(closed?'展开 ':'折叠 ')+date} onClick={()=>foldDay(key,!closed)}><b>{reading?date:'第 '+(i+1)+' 天'}</b><small>{!reading&&iso&&date+' '}{week(iso)}</small><Icon name="chevron-right" size={14}/></button>
       <span title={d.title}>{reading||d.items.map(t=>t.title).join(' → ')!==d.title?daySubject(d.title,iso):''}</span>
-      {reading?<button type="button" className="qds-icon" aria-label={'调整 '+date+' 行程'} onClick={()=>{selectDay(i);go('schedule')}}><Icon name="pencil" size={14}/></button>:
+      {reading?<button type="button" className="qds-icon" aria-label={'调整 '+date+' 行程'} onClick={()=>{selectDay(i);go('schedule')}}><Icon name="pencil" size={14}/></button>:proposal?null:
         <button type="button" className="qds-icon" aria-label={'添加安排 · 第 '+(i+1)+' 天'} onClick={()=>arrange(newTripItem(),i)}><Icon name="plus" size={15}/></button>}
     </div>
-    {!reading&&<NightArea base={d.advice?.base} previous={plan?.days[i-1]?.advice?.base}/>}
+    {!reading&&<NightArea base={d.advice?.base} previous={(proposal?.plan??plan)?.days[i-1]?.advice?.base}/>}
     {!reading&&!closed&&<DayNotice index={i}/>}
     {!closed&&(reading?<div className="qds-reader-columns">
       <div>{content}<DayAdvice day={d} index={i}/></div>
@@ -254,7 +258,7 @@ export function AgendaDays({reading=false,rows,target}:{reading?:boolean;rows?:T
   </>;
 }
 export function Schedule(){
-  const {note,range,plan,day,mapDay,mapOverview,legId,arrange,foldDay,brief,canFinish,pace,showDay}=useStudio();
+  const {note,range,plan,proposal,day,mapDay,mapOverview,legId,arrange,foldDay,brief,canFinish,pace,showDay,studio,result}=useStudio();
   const drop=useFavoriteDrops();
   // Opening the tab does not write an empty plan or invalidate a pending proposal.
   const days=useAgendaDays();
@@ -269,21 +273,27 @@ export function Schedule(){
     else if(i&&days[i])document.getElementById('qds-agenda-'+days[i].id)?.scrollIntoView({block:'start'});
   },[]);
   const count=days.reduce((n,d)=>n+d.items.length,0);
+  const title=proposal?.plan.title||plan?.title||note.title;
+  const area=studio.trip?.destination||proposal?.result.shape.area||result?.shape.area;
+  const heading=routeQuery(title)?.join(' → ')||(area&&title.length>24&&(title===note.title||title===studio.seed)?
+    area+' · '+days.length+' 天行程':title);
   return <section className="qds-pad qds-agenda" ref={root}>
-    <div className="qds-heading"><h2>{routeQuery(plan?.title||note.title)?.join(' → ')||plan?.title||note.title}</h2><div className="qds-actions">
-      {!!count&&<PlanRecheck/>}
+    <div className="qds-heading"><h2>{heading}</h2><div className="qds-actions">
+      {!!count&&!proposal&&<PlanRecheck/>}
       <button type="button" className="qds-icon" aria-label="看地图" onClick={count?mapOverview:()=>mapDay(day)}><Icon name="map" size={16}/></button>
-      <button type="button" className="qds-action" onClick={()=>arrange(newTripItem(),day)}><Icon name="plus" size={14}/>加一站</button>
+      {!proposal&&<button type="button" className="qds-action" onClick={()=>arrange(newTripItem(),day)}><Icon name="plus" size={14}/>加一站</button>}
       {!count&&<SuggestRoute/>}</div></div>
-    <div className="qds-actions qds-facts">
+    <ProposalActions/>
+    {!proposal&&<div className="qds-actions qds-facts">
       <DateRange soft/>
       <button type="button" className="qds-text" onClick={brief}>{plan||range.days?days.length+' 天':'天数待定'} · 已安排 {count} 项<Icon name="chevron-down" size={11}/></button>
       <BudgetButton/>
       {!!count&&<ContinueRoute/>}
       {pace&&pace.first>=0&&<button type="button" className="qds-text qds-pace-jump" title={pace.days[pace.first].notice?.reason}
         onClick={()=>showDay(pace.first)}><Icon name="clock" size={14}/>第 {pace.first+1} 天{pace.days[pace.first].notice?.issue==='connection'?'换乘偏紧':'有条建议'}<Icon name="chevron-right" size={11}/></button>}
-    </div>
-    <ChangedDates/>
+    </div>}
+    {!!count&&<ScheduleRoute/>}
+    {proposal?<AgendaDays rows={days}/>:<><ChangedDates/>
     <TripFinder/>
     <VenueReview/>
     <RouteReview/>
@@ -293,6 +303,6 @@ export function Schedule(){
         <AgendaDays rows={days} target={drop.target}/>
       </div>
     </div>
-    <AlbumReview suggest={canFinish}/>
+    <AlbumReview suggest={canFinish}/></>}
   </section>;
 }
