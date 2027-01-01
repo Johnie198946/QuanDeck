@@ -21,7 +21,7 @@
 .qds-post-row label{align-items:flex-start;min-width:0;cursor:pointer;gap:4px}
 .qds-post-row label>span{display:grid;min-width:0}
 .qds-post-row label strong{color:var(--qr-ink);font-weight:600;font-size:15px}
-.qds-post-row label:has(:disabled){cursor:default}
+.qds-post-row label[data-disabled]{cursor:default}
 .qds-post-row .qh-task-check{align-self:flex-start;margin:-5px 0 -5px -5px}
 .qds-post-entries>article[data-selected=false] :is(strong,p){color:var(--qr-muted)}
 .qds-post-album[inert],.qds-post-row .qds-pick-images:disabled{opacity:.45;cursor:default}

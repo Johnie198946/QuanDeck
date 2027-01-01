@@ -5,6 +5,7 @@ import {mkdir} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {installNoteBridge} from './note-dispatch-fixture.mjs';
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 
 export const project='播映复盘',goal='根据我写的笔记整理一份现场总结';
 export const title='放映记录',chosen='首场开放了八十个座位。',other='个人备忘不对外分享';
@@ -107,13 +108,12 @@ export async function firstTask(page,{out,read,restart=false,withOriginal=false}
 }
 
 async function run(){
-  const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
-  const browser=await chromium.launch({channel:'chrome',headless:true});
   const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
+  assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/);
   const out=process.env.QUANDECK_UI_OUTPUT||'output/project-task-materials';
   await mkdir(out,{recursive:true});
-  async function test(mode){
-    const page=await browser.newPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedMotion:mode==='old'?'reduce':'no-preference'});
+  async function test(mode,newPage){
+    const page=await newPage({viewport:{width:1440,height:900},locale:'zh-CN',reducedMotion:mode==='old'?'reduce':'no-preference'});
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     page.setDefaultTimeout(9300);
@@ -324,13 +324,32 @@ async function run(){
         await chapter();
         await hit('确认素材',picker);
         await hit('创建并执行',create);
-        await page.waitForFunction(()=>window.noteDispatchCalls.length>=2);
+        await page.waitForFunction(n=>window.noteDispatchCalls.length>=n,decisionPlan.assignments.length);
         const team=await calls();
-        assert(team.every(call=>call.parallelGroupId&&call.prompt.split(chosen).length===2&&!call.prompt.includes(other)));
-        const plan=await page.evaluate(()=>window.agentDecisionRequests);
+        const {plan,masters}=await page.evaluate(()=>({plan:window.agentDecisionRequests,masters:window.masterRuns}));
         assert.equal(plan.length,1);
-        assert(!JSON.stringify(plan).includes(other));
-        assert.equal(new Set(team.map(call=>call.taskId)).size,1);return;
+        for(const excluded of [other,todo,extra])assert(!JSON.stringify(plan).includes(excluded));
+        assert.equal(masters.length,1);
+        const [master]=masters;
+        assert.equal(plan[0].sourceSessionId,master.sessionId);
+        assert.equal(master.prompt.split(chosen).length,2,'only the selected passage goes to the coordinator, once');
+        for(const excluded of [other,todo,extra])assert(!master.prompt.includes(excluded));
+        // The coordinator supplied no evidence for these assignments. Each
+        // worker gets its own instruction without inheriting the private note.
+        assert.ok(master.parallelGroupId);
+        assert.equal(team.length,decisionPlan.assignments.length);
+        assert.equal(new Set(team.map(call=>call.sessionId)).size,team.length);
+        for(const call of team){
+          assert.equal(call.taskId,master.taskId);
+          assert.equal(call.parallelGroupId,master.parallelGroupId);
+          assert.notEqual(call.sessionId,master.sessionId);
+          assert.equal(decisionPlan.assignments.filter(a=>call.prompt.includes(a.instruction)).length,1);
+          for(const excluded of [chosen,other,todo,extra])assert(!call.prompt.includes(excluded));
+        }
+        for(const {instruction} of decisionPlan.assignments){
+          assert.equal(team.filter(call=>call.prompt.includes(instruction)).length,1);
+        }
+        return;
       }else{
         await shot('direct-create');await hit('创建并执行',create);
         await picker.waitFor();
@@ -375,13 +394,13 @@ async function run(){
       console.error(mode,errors,await page.locator('[role=alert]:visible').allTextContents().catch(()=>[]));throw e;
     }finally{await page.close();assert.deepEqual(errors,[])}
   }
-  try{
+  await withBrowser(async newPage=>{
     const failures=[];
     for(const mode of (process.env.QUANDECK_MATERIAL_SCENARIOS||'old new first stale skip plain parallel home project dock sub batch').split(' ')){
-      try{await test(mode);console.log('PASS',mode)}
+      try{await test(mode,newPage);console.log('PASS',mode)}
       catch(error){console.error('FAIL',mode,error);failures.push(mode)}
     }
     assert.deepEqual(failures,[]);
-  }finally{await browser.close()}
+  });
 }
 if(import.meta.url===pathToFileURL(resolve(process.argv[1])).href)await run();

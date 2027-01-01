@@ -85,6 +85,7 @@ export function PostBoard({entry,rows,album,selection,change,saving,busy,setBusy
       {rows.map(row=>{
         const {entry:{fields,subject},id:key,target,ambiguous}=row;
         const on=!ambiguous&&!selection.skip?.includes(key);
+        const disabled=saving||busy||ambiguous;
         const photos=photoSelection(selection,row,ids);
         const manual=!!manualPhotos(selection,row,ids),showAlbum=!ambiguous&&!!images.length;
         const expanded=showAlbum&&opened===key;
@@ -95,8 +96,8 @@ export function PostBoard({entry,rows,album,selection,change,saving,busy,setBusy
         return <article key={key} data-selected={on} data-matching={automatic&&busy||undefined}>
           {automatic&&<AgentHalo active={busy}/>}
           <div className="qds-post-row">
-            <label>
-              <TaskCheckButton checked={on} aria-label={'保存地点 · '+title} disabled={saving||busy||ambiguous}
+            <label data-disabled={disabled||undefined}>
+              <TaskCheckButton checked={on} aria-label={'保存地点 · '+title} disabled={disabled}
                 onClick={()=>change(old=>({...old,skip:on?[...old.skip??[],key]:old.skip?.filter(k=>k!==key)}))}/>
               <span><strong>{title}</strong>
                 <small>{[subject.area,ambiguous?'有同名地点，请从原卡补充':target?'补到「'+placeTitle(target)+'」':'新建卡片'].filter(Boolean).join(' · ')}</small>

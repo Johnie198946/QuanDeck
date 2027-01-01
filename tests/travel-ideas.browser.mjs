@@ -306,6 +306,10 @@ await withBrowser(async newPage=>{
     }else{
       const tile=page.locator('.qds-ideas .qds-tile').filter({hasText:'山顶花园'});
       const box=()=>tile.locator('.qds-visual').boundingBox();
+      // The preceding save moves the first tile into the wishlist after
+      // its heart animation. Measure the later photo update independently.
+      await page.locator('.qds-favorite-motion').waitFor({state:'detached'});
+      await tile.evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{}))));
       const beforePhoto=await box();
       await page.evaluate(()=>window.progress('attached',0));
       await page.locator('.qds-ideas .qds-tile img[data-ready]').waitFor();

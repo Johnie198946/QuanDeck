@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const output=process.env.QUANDECK_UI_OUTPUT||'output/project-memory';
 await mkdir(output,{recursive:true});
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4174';
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({viewport:{width:1440,height:876},timezoneId:'Asia/Shanghai'});
+assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/);
+await withIsolatedPage({viewport:{width:1440,height:876},timezoneId:'Asia/Shanghai'},async page=>{
 const errors=[];
 page.on('pageerror',error=>errors.push(error.message));
 page.setDefaultTimeout(7600);
@@ -279,4 +279,5 @@ try{
 }catch(error){
   console.error((await page.locator('body').innerText()).slice(-800),errors);
   await snap('memory-failure');throw error;
-}finally{await browser.close();}
+}
+});

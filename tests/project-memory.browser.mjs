@@ -2,12 +2,12 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-const { chromium } = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import { withIsolatedPage } from './fixtures/isolated-chromium.mjs';
 const url = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4297';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/memory-design/browser';
 await mkdir(output, { recursive: true });
-const browser = await chromium.launch({ headless: true, channel: 'chrome' });
-const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/);
+await withIsolatedPage({ viewport: { width: 1440, height: 1000 } }, async page => {
 const errors = [];
 page.on('pageerror', error => errors.push(error.message));
 await page.route('**/*', route => new URL(route.request().url()).origin === new URL(url).origin ? route.continue() : route.abort());
@@ -57,7 +57,7 @@ try {
   await memory.getByRole('button', { name: '任务台账', exact: true }).click();
   await memory.getByRole('searchbox').fill('核对手册规则');
   await memory.getByRole('button', { name: '核对手册规则 已验收', exact: true }).click();
-  assert.match(await memory.innerText(), /五条规则已经核对/);
+  await memory.getByText(/五条规则已经核对/).first().waitFor();
   await memory.getByRole('button', { name: '方向与规范', exact: true }).click();
   assert.match(await memory.innerText(), /手册必须能离线阅读/);
   await memory.getByRole('button', { name: '复盘经验', exact: true }).click();
@@ -155,4 +155,5 @@ try {
   assert.deepEqual(errors, []);
   await writeFile(path.join(output, 'checks.json'), JSON.stringify({ projectCreatedViaRepository: true, openedFromHome:true, scopedTaskPacket: true, taskSourceRead: true, reflectionCandidateConfirmed: true, observationPromoted:true, acceptedSourcePrefilled:true, pinnedFeedbackPersisted:true, reloadPersistence: true, sourceInvalidation: true, withdrawal: true, widths: [320, 768, 1024, 1440], focusRestored: true, errors }, null, 2));
   console.log('memory UI: isolated project, scoped packet, source lookup, reflection lifecycle, reload, 4 widths and focus passed');
-} catch (error) { await writeFile(path.join(output, 'failure.txt'), await page.locator('body').innerText()); await page.screenshot({ path: path.join(output, 'failure.png') }); throw error; } finally { await browser.close(); }
+} catch (error) { await writeFile(path.join(output, 'failure.txt'), await page.locator('body').innerText()); await page.screenshot({ path: path.join(output, 'failure.png') }); throw error; }
+});

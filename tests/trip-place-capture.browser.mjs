@@ -645,7 +645,11 @@ await withIsolatedPage({viewport:{width:1440,height:910},locale:'zh-CN',reducedM
     const frame=await canvas.evaluate(c=>c.toDataURL());
     assert.ok(frame.length>3000);
     await snap('post-matching');
-    assert.notEqual(await canvas.evaluate(c=>c.toDataURL()),frame);
+    // Capturing a screenshot is optional. Wait for a real paint either way.
+    await page.waitForFunction(([el,before])=>el.isConnected&&el.toDataURL()!==before,
+      [await canvas.elementHandle(),frame],{timeout:2000});
+    assert.equal(await snowChoice.isDisabled(),true);
+    assert.equal(await snowChoice.evaluate(el=>getComputedStyle(el.closest('label')).cursor),'default');
     await button('选图 · 南山小屋',form).click();
     await button('清空',form).click();
     assert.equal(await cardFor('南山小屋').locator('canvas').count(),0);

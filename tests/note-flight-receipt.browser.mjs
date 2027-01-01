@@ -73,10 +73,14 @@ await withIsolatedPage({viewport:{width:1440,height:940},timezoneId:'Asia/Shangh
   const ticket=answer.locator('.qfc-agent');
   await openComments();
   await ticket.waitFor();
-  const reference=page.locator('.qn-work-secondary');
-  await reference.locator('summary').first().click();
-  assert.match(await reference.locator('.qn-work-quote').first().innerText(),/深圳或者香港.*东京或者大阪/);
-  await reference.locator('summary').first().click();
+  const row=page.locator('.qn-work-row[data-comment-kind=task]').first();
+  await row.getByRole('button',{name:'收起结果',exact:true}).click();
+  await row.getByRole('button',{name:/^更多操作 · /}).click();
+  await row.getByRole('button',{name:/^定位原文 · /}).click();
+  await page.waitForFunction(text=>[...CSS.highlights.get('qd-recalled-passage')??[]]
+    .some(range=>range.toString()===text),request);
+  await row.locator('.qn-work-open').click();
+  await ticket.waitFor();
   const original=answer.locator('.qnr-original-reply > summary');
   assert.equal(await answer.locator('.qnr-original-reply[open]').count(),0);
   await page.getByRole('button',{name:'查看当天全部航班'}).click();
@@ -212,7 +216,7 @@ await withIsolatedPage({viewport:{width:1440,height:940},timezoneId:'Asia/Shangh
   assert.match(await plans.innerText(),/另一班晚班机/);
   await advice.press('Enter');
   const first=choices.first(),second=choices.nth(1);
-  const boxA=await first.boundingBox(),boxB=await second.boundingBox();
+  const [boxA,boxB]=await choices.evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
   assert.equal(boxA.y,boxB.y);
   assert.ok(boxA.x+boxA.width<boxB.x && boxB.x+boxB.width<=1440);
   const times=await choices.evaluateAll(nodes=>nodes.map(el=>Array.from(el.querySelectorAll('.qft-endpoint time'),time=>time.getBoundingClientRect().top)));

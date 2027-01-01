@@ -112,8 +112,10 @@ await withIsolatedPage({viewport:{width:1440,height:890},locale:'zh-CN',reducedM
     await page.setViewportSize({width:970,height:780});
     const fits=await composer.evaluate(el=>{
       const bar=el.closest('.composeTools');
-      const label=getComputedStyle(el.parentElement,'::after');
-      return bar.scrollWidth<=bar.clientWidth+1&&label.textOverflow==='ellipsis'&&
+      const caption=el.parentElement.querySelector('.qd-agent-caption');
+      const label=getComputedStyle(caption);
+      return caption.textContent===el.selectedOptions[0].textContent&&caption.getAttribute('aria-hidden')==='true'&&
+        bar.scrollWidth<=bar.clientWidth+1&&label.display!=='none'&&label.textOverflow==='ellipsis'&&
         label.fontWeight==='400'&&getComputedStyle(el,'::picker-icon').position==='absolute';
     });
     assert.ok(fits);

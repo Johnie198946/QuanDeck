@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({viewport:{width:1500,height:1050}});
-page.setDefaultTimeout(10000);
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const storage='quandeck.personal-knowledge.v1';
 const origin=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
-try {
+assert.match(origin,/^http:\/\/127\.0\.0\.1:\d+$/);
+await withIsolatedPage({viewport:{width:1500,height:1050}},async page=>{
+  page.setDefaultTimeout(10000);
+  await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
   await page.goto(origin);
   await page.getByRole('button',{name:'帮你记',exact:true}).waitFor();
   await page.evaluate(key=>{
@@ -25,7 +25,7 @@ try {
 
   const first=page.locator('.qd-note-edit [data-idea-card="origin"]');
   const second=page.locator('.qd-note-edit [data-idea-card="target"]');
-  const sidebar=page.getByRole('tabpanel',{name:'工作',exact:true});
+  const sidebar=page.getByRole('tabpanel',{name:'批注与任务',exact:true});
   await first.getByRole('button',{name:'想法',exact:true}).click();
   await sidebar.getByText('候选温泉旅馆，冬天走小牧港。',{exact:true}).waitFor();
   assert.equal(await sidebar.getByRole('button',{name:/^(插入到正文|展开为段落|设为结论)$/}).count(),0);
@@ -101,6 +101,4 @@ try {
   await page.getByRole('button',{name:'想法交互验收',exact:true}).click();
   await page.locator('.qn-idea-wires path').first().waitFor();
   console.log('PASS: editable card selection, answer toolbar and exact follow-up excerpt, comment sidebar and magnetic drag persisted.');
-} finally {
-  await browser.close();
-}
+});

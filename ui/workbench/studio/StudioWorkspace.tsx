@@ -417,7 +417,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
       flush={format?async()=>(await formatting.flush())||note:undefined}/>}
     <section ref={panel} className="qds-work" data-travel={travel||undefined} aria-label="一起梳理与笔记" data-focus={focus||undefined} data-folded={folded||undefined} data-compact={compact||undefined}
       onKeyDown={e=>{
-        if(e.key==='Escape'&&!document.querySelector('dialog[open],.qd-popover')){
+        if(e.key==='Escape'&&!e.defaultPrevented&&!e.nativeEvent.isComposing&&!document.querySelector('dialog[open],.qd-popover')){
           if(focus)expand(false);
           else if(compact&&!folded)toggleChat();
         }
@@ -444,6 +444,10 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
           job&&<span className="qds-state"><Icon name="check" size={13}/>已保存提问</span>}
         {travel&&<TripInbox anchors={tripReceipts} open={formatting.openReceipt}/>}
         <button className="qds-icon" type="button" onClick={()=>expand(!focus)} aria-pressed={focus}
+          onMouseDown={event=>{
+            const editor=document.activeElement;
+            if(editor instanceof HTMLElement&&editor.isContentEditable&&main.current?.contains(editor))event.preventDefault();
+          }}
           aria-label={focus?'退出专注':'专注'} title={focus?'退出专注':'专注'}><Icon name={focus?'contract':'expand'} size={17}/></button>
         <Choices name="更多" button="qds-icon" noteTools={!travel&&side.editing?side.options:undefined} trigger={<Mark name="more" size={17}/>} options={[
           ...travel?[{icon:'map-pin' as const,name:'调整旅行条件',run:()=>configure(note)}]:[],

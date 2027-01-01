@@ -19,6 +19,8 @@ export default defineConfig(({ mode }) => {
 
   return {
     cacheDir: path.resolve(projectDir, ".cache/vite"),
+    // Archived builds in output/ can contain another checkout and React runtime.
+    optimizeDeps: { entries: ["index.html", "tests/*.preview.html"] },
     base: process.env.FIGMA_PUBLIC_URL ? `${process.env.FIGMA_PUBLIC_URL}/` : "/",
     build: {
       sourcemap: emitSourcemaps ? "inline" : false,

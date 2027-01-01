@@ -141,11 +141,12 @@ html[data-workbench=desktop] .qd-task-agent select.qd-agent-select-control optio
 
 /* The native selected value can push the arrow out of a narrow composer.
    Keep the full option and accessible label, clipping only the closed caption. */
+.qd-agent-caption {display:none}
 @supports (appearance: base-select) and selector(::picker(select)) {
   html[data-workbench=desktop] .qd-task-agent.has-agent {
     max-width:min(100%,240px);
-    &::after {
-      content:attr(data-caption) / "";
+    & > .qd-agent-caption {
+      display:block;
       position:absolute;
       inset-inline:34px 23px;
       overflow:hidden;
@@ -156,7 +157,7 @@ html[data-workbench=desktop] .qd-task-agent select.qd-agent-select-control optio
       color:var(--qr-ink);
       text-align:start;
     }
-    &:has(select:disabled)::after {opacity:.6}
+    & select:disabled + .qd-agent-caption {opacity:.6}
     & select.qd-agent-select-control:not([multiple]):not([size]) {
       position:relative;
       padding-inline-end:29px;

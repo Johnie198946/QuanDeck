@@ -26,7 +26,7 @@ export function AgentSelect({ agents, label, value, placeholder, disabled, onCha
   const title = selected?.key === AUTO_AGENT ? '自动派发（默认） · ' + selected.agent.name : selected?.text ?? placeholder;
   const empty = <option value="" disabled hidden={task}>{placeholder}</option>;
 
-  return <span data-caption={task ? selected?.text : undefined} className={`qd-agent-select${selected ? ' has-agent' : ''}${task ? ' qd-task-agent' : ''}`}>
+  return <span className={`qd-agent-select${selected ? ' has-agent' : ''}${task ? ' qd-task-agent' : ''}`}>
     {selected && <span className="qd-agent-select-mark" key={task ? JSON.stringify([selected.key, selected.agent.id]) : undefined}><AgentLogo agent={selected.agent} size={task ? 18 : 20} /></span>}
     <select
       className={'qd-agent-select-control' + (className ? ' ' + className : '')}
@@ -60,5 +60,6 @@ export function AgentSelect({ agents, label, value, placeholder, disabled, onCha
       })}
       {task && !selected && empty}
     </select>
+    {task && selected && <span className="qd-agent-caption" aria-hidden="true">{selected.text}</span>}
   </span>;
 }
