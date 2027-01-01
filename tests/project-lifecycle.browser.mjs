@@ -7,14 +7,15 @@ import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const url = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4294';
 const output = process.env.QUANDECK_UI_OUTPUT || 'output/project-lifecycle-ui';
 await mkdir(output, { recursive: true });
-await withIsolatedPage({ viewport: { width: 1440, height: 1000 } },async page=>{
-  const errors = [];
-  page.on('pageerror', error => errors.push(error.message));
-  await page.route('**/*', route => new URL(route.request().url()).origin === new URL(url).origin ? route.continue() : route.abort());
-  const name = '生命周期 · 合成验收';
-  const btn=(name,root=page)=>root.getByRole('button',{name,exact:true});
-  page.setDefaultTimeout(11000);
-  page.setDefaultNavigationTimeout(45000);
+await withIsolatedPage({viewport:{width:1440,height:1000}},checkLifecycle);
+async function checkLifecycle(page) {
+const errors = [];
+page.on('pageerror', error => errors.push(error.message));
+await page.route('**/*', route => new URL(route.request().url()).origin === new URL(url).origin ? route.continue() : route.abort());
+const name = '生命周期 · 合成验收';
+const btn=(name,root=page)=>root.getByRole('button',{name,exact:true});
+page.setDefaultTimeout(11000);
+page.setDefaultNavigationTimeout(45000);
   await page.goto(url);
   await btn('帮你管').click();
   await page.getByRole('heading',{name:'创建你的第一个项目'}).waitFor();
@@ -50,7 +51,12 @@ await withIsolatedPage({ viewport: { width: 1440, height: 1000 } },async page=>{
   await btn('归档项目',settings).click();
   const confirmation = page.getByRole('dialog', { name: `归档“${name}”？` });
   await confirmation.waitFor();
-  assert.equal(await confirmation.evaluate(node=>getComputedStyle(node).getPropertyValue('--qd-brand').trim()),'#000000');
+  // Compare the actual colour even when production CSS shortens #000000.
+  assert.equal(await confirmation.evaluate(node=>{
+    const probe=document.createElement('span');
+    probe.style.color=getComputedStyle(node).getPropertyValue('--qd-brand').trim();
+    return probe.style.color;
+  }),'rgb(0, 0, 0)');
   await page.keyboard.press('Escape');
   await confirmation.waitFor({state:'detached'});
   assert.ok(await settings.isVisible());
@@ -84,4 +90,4 @@ await withIsolatedPage({ viewport: { width: 1440, height: 1000 } },async page=>{
   assert.deepEqual(errors, []);
   await writeFile(path.join(output, 'checks.json'), JSON.stringify({ emptyStartup: true, memory: true, widths: [320,768,1024,1440], focusRestored: true, archiveRestore: true, browserCannotSoftDelete: true, nativeDeletionTested: false, errors }, null, 2));
   console.log('project lifecycle UI: empty startup, memory, 4 widths, focus, archive/restore and native-only delete boundary passed');
-});
+}

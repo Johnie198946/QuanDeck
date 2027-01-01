@@ -96,7 +96,7 @@ export function NoteEditor({ lastPosition, backControl, embedded = false, note, 
   selection?: NoteSelection; receiptAnchors?: ReceiptAnchor[]; linkedTasks?: NoteTaskLink[]; onOpenReceipt: OpenNoteReceipt;
   note: KnowledgeNote; projects: Snapshot[]; isSaved: boolean; initialDraft?: NoteDraft; initialAnswerId?: string; answerPassage?: {answerId: string; selection: NoteSelection}; targetTodo?: string; targetLine?: number; quote?: string; onSaved?: (note: KnowledgeNote) => void;
 }) {
-  const session = useMemo(() => noteDraftSession(note, isSaved, initialDraft?.text), [note.id]);
+  const session = useMemo(() => noteDraftSession(note, isSaved), [note.id]);
   const prepareQuestion=useWorkspaceRequest();
   useLayoutEffect(()=>{
     session.prepareQuestion=prepareQuestion;
@@ -227,7 +227,7 @@ export function NoteEditor({ lastPosition, backControl, embedded = false, note, 
   const currentFiles = saved?.attachments ?? noAttachments;
   const readingFiles = useMemo(() => view.incoming.length
     ? [...new Map([...currentFiles,...view.incoming].map(file=>[file.id,file])).values()] : currentFiles, [currentFiles,view.incoming]);
-  const loadedImages = useNoteImageUrls(note.id,currentFiles,shell);
+  const loadedImages = useNoteImageUrls(note.id,currentFiles,shell,session.previews);
   const imageUrls = useMemo(() => session.previews.size ? new Map([...session.previews, ...loadedImages]) : loadedImages,
     [session, view, loadedImages]);
   useEffect(()=>{

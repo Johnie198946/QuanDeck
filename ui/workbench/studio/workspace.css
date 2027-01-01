@@ -11,7 +11,7 @@
 .qds-work .qds-header>svg{color:#a8a8a8}
 .qds-work .qds-header .qds-name{padding-inline:4px;color:#1d1d1d}
 .qds-header .qds-name{font-weight:590}
-.qds-header .qds-state{font-size:12px;color:#858583;margin-right:7px;gap:5px}
+.qds-header .qds-state{font-size:12px;color:var(--qr-note);margin-right:7px;gap:5px}
 .qds-menu{position:relative;flex:none}
 .qds-menu .qds-options{position:absolute;z-index:15;top:calc(100% + 6px);padding:6px;border:1px solid var(--qr-hairline);border-radius:15px;box-shadow:0 10px 32px #1919191a,0 1px 6px #19191908;width:max-content;background:var(--qr-surface);min-width:166px;animation:qds-appear .2s var(--qr-in)}
 .qds-menu .qds-options.align-right{right:0;left:auto}
@@ -74,7 +74,7 @@
    context tab would otherwise push the current view beyond the edge. */
 @container paper (max-width:480px){
  .qds-trip-nav .qds-tabs .qds-tab-total{display:none}
- .qds-work .qds-trip-nav .qds-toolbar .qds-tabs button{flex:1 1 0;min-width:30px;font-size:12px;padding-inline:1px;gap:0}
+ .qds-work .qds-trip-nav .qds-toolbar .qds-tabs button{flex:1 0 auto;min-width:30px;font-size:12px;padding-inline:2px;gap:0}
 }
 .qds-mobile{display:flex;gap:3px;padding:4px;flex:none;min-height:41px;margin:7px auto;width:min(312px,94%);border-radius:24px;background:var(--qr-hover)}
 .qds-mobile button{display:flex;align-items:center;justify-content:center;gap:6px;flex:1;font-size:13px;color:var(--qr-note);border-radius:22px;font-weight:550}
@@ -162,6 +162,8 @@
  .qds-doc>.qds-shelf button.qsentence-trigger>span{font-size:12px}
 }
 @container paper (max-width:480px){
+ .qds-work .qds-doc[data-travel]>.qds-shelf{gap:4px}
+ .qds-work .qds-doc[data-travel]>.qds-shelf>.qds-menu{margin-inline-start:0}
  .qds-doc>.qds-shelf .qsentence-trigger>span{display:none}
 }
 .qds-transit-summary{display:grid;gap:12px;margin:0 0 32px}
@@ -190,11 +192,18 @@
 .qds-work .qds-scroll[data-view=guide] .qds-transit-summary{width:min(702px,100%);margin:0}
 .qds-scroll[data-view=guide] .qds-transit-summary button>span{flex-direction:column;align-items:start;gap:2px}
 .qds-work .qds-doc .qds-jumps{max-width:100%;padding:3px 0 11px;margin:24px 0 0;border-bottom:1px solid var(--qds-line)}
+.qds-work .qds-scroll[data-view=body] .qds-jumps{
+  position:sticky;z-index:4;top:20px;padding-block:7px 9px;background:var(--qr-surface)
+}
+@container paper (max-width:365px){
+  .qds-work .qds-scroll[data-view=body] .qds-jumps{gap:4px}
+  .qds-work .qds-scroll[data-view=body] .qds-jumps .qds-day-track button{font-size:12px;padding-inline:5px;min-width:54px;min-height:32px}
+}
 .qds-work .qds-scroll[data-view=guide] .qds-jumps{max-width:min(702px,100%);margin:17px 0 0;padding:10px 0 12px;gap:6px;line-height:1.5}
 .qds-work .qds-scroll[data-view=guide] .qds-jumps button{border:0;padding:7px 15px;font-size:13px;line-height:1.45;font-weight:540}
 .qds-doc .qds-jumps button:not([aria-pressed=true]){background:#f5f5f4}
 .qds-doc .qds-jumps button{border-color:transparent}
-.qds-doc .qds-chapter{min-width:0;padding-top:23px}
+.qds-doc .qds-chapter{min-width:0;padding-top:23px;scroll-margin-top:var(--qds-chapter-offset,10px)}
 .qds-work .qds-doc .qds-chapter h2{font-size:clamp(18px,2.4cqw,23px)}
 .qds-doc .qds-chapter-grid>.qds-daily{scroll-margin-top:72px}
 .qds-work .qds-scroll[data-view=body] .qds-daily{top:28px}
@@ -237,6 +246,8 @@
 .qds-work .qds-doc .qds-paper-input{color:inherit;font:inherit;letter-spacing:inherit;cursor:text;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:3px;outline:none;box-decoration-break:clone}
 .qds-work .qds-doc :is(h1,p)>.qds-paper-input{display:block}
 .qds-work .qds-doc .qds-paper-input:empty::before{content:attr(data-placeholder);color:var(--qr-note)}
+.qds-work .qds-doc :is(.qds-lead,h2) .qds-paper-input:empty::before{font-size:14px;font-weight:450;letter-spacing:0}
+.qds-work .qds-doc .qds-paper-input:empty:focus::before{visibility:hidden}
 .qds-work .qds-doc .qds-paper-input:focus-visible{outline:none;box-shadow:0 1px 0 var(--qr-line)}
 .qds-work .qds-doc .qds-paper-input[data-conflict]{box-shadow:0 1px 0 var(--qr-sienna)}
 .qds-draft-progress{display:flex;align-items:center;gap:12px;position:relative;isolation:isolate;padding:13px 17px;border-radius:14px;background:var(--qr-canvas);overflow:hidden;font-size:14px}

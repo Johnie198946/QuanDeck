@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ClipboardEvent, type DragEvent } from 'react';
-import { applyDatasetSources, datasetLinkInfo, datasetSourceTitle, datasetUrl, MAX_DATASET_TEXT, structuredSample, type CanvasDataset,
+import { applyDatasetSources, datasetLinkInfo, datasetNoteTitle, datasetSourceTitle, datasetUrl, MAX_DATASET_TEXT, structuredSample, type CanvasDataset,
   type CanvasDatasetSource as Source, type DatasetSheet, type DatasetFormat } from '../../data/canvasDataset';
 import { type KnowledgeNote } from '../../data/knowledgeNotes';
 import { importDatasetFiles, pastedDatasetSource, tableFiles, type SaveDataset } from '../../data/importCanvasDataset';
@@ -79,7 +79,7 @@ export function CanvasDatasetEditor({ dataset, nodeId, notes, save }: {
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
   const lock = useRef(false), files = useRef<HTMLInputElement>(null);
-  const sourceNames = useMemo(()=>new Map(notes.map(note=>[note.id,note.title || '未命名笔记'])),[notes]);
+  const sourceNames = useMemo(()=>new Map(notes.map(note=>[note.id,datasetNoteTitle(note)])),[notes]);
   const labels = useMemo(()=>dataset.sources.map(source=>
     datasetSourceTitle(source,id=>sourceNames.get(id))),[dataset.sources,sourceNames]);
   function open(next:SourceKind | '', source?:Source) {

@@ -49,6 +49,39 @@ test('live results only, including a specific name or a previous successful hit'
   }
 });
 
+test('a disputed point cannot become a route or discard the public photograph',async()=>{
+  const row={...fixtureCatalog.search([key]).items[0],name:'海口假日海滩',kind:'海滩',region:'中国·海南·海口',
+    local:'Holiday Beach, Hainan',source:'https://zh.wikipedia.org/wiki/'+encodeURIComponent('假日海滩'),
+    point:[110.38916667,20.07916667]};
+  const read=async patch=>(await queryPlaces({search:keys=>({items:[{...row,key:keys[0],...patch}]})},
+    {kind:'catalog',question:'中国'})).rows;
+  const [item]=await read({});
+  assert.equal(item.name,row.name);
+  assert.equal(item.photo.url,row.photo.url);
+  assert.equal(item.point,undefined);
+  assert.equal(item.timing,undefined);
+  const point=[110.232,20.039];
+  assert.deepEqual((await read({point}))[0].point,point);
+  assert.deepEqual((await read({source:row.source+'2'}))[0].point,row.point);
+  assert.deepEqual(await read({unlocated:true,point:undefined}),[]);
+  assert.deepEqual(await read({photo:null}),[]);
+});
+
+test('the exact old Asuka record uses coordinates from its own article while other pins remain untouched',async()=>{
+  const row={...fixtureCatalog.search([key]).items[0],name:'明日香石舞台古坟',kind:'遗址',region:'日本·奈良',
+    local:'Ishibutai Kofun',source:'https://zh.wikipedia.org/wiki/'+encodeURIComponent('石舞台古墳'),
+    point:[135.82615,34.41678889]};
+  const read=async patch=>(await queryPlaces({search:keys=>({items:[{...row,key:keys[0],...patch}]})},
+    {kind:'catalog',question:'奈良'})).rows[0];
+  const item=await read({});
+  assert.deepEqual(item.point,[135.82615,34.46678889]);
+  assert.equal(item.source,row.source);
+  assert.equal(item.photo.url,row.photo.url);
+  for(const patch of [{local:'Ishibutai'},{name:'明日香古坟'},{source:row.source+'2'},{point:[135.82,34.4]}])
+    assert.deepEqual((await read(patch)).point,patch.point??row.point);
+  assert.deepEqual(row.point,[135.82615,34.41678889]);
+});
+
 test('only approved public tokens leave the client, including material mentions and nearby queries',async t=>{
   // The fixture stamps each response to the second. Compare the full and
   // paged reads against the same instant, including their recorded dates.

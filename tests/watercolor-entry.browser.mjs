@@ -76,6 +76,14 @@ await withIsolatedPage({viewport:size(1512), locale:'zh-CN', reducedMotion:'redu
       });
     }));
     assert(fits, 'shortcut clipped at '+width);
+    if (width <= 390) {
+      const fitsRow = await composer.locator('.qds-capture-action').evaluate(el => {
+        const row = el.parentElement.getBoundingClientRect();
+        const action = el.getBoundingClientRect();
+        return Math.abs(action.left - row.left) < 2 && Math.abs(action.right - row.right) < 2;
+      });
+      assert(fitsRow, 'split save button should fill the narrow row at '+width);
+    }
     const landscape = await composer.locator('[data-output=travel] .qds-option-art').evaluate(el => {
       const art = getComputedStyle(el,'::before');
       const height = parseFloat(art.height);
@@ -86,6 +94,28 @@ await withIsolatedPage({viewport:size(1512), locale:'zh-CN', reducedMotion:'redu
     assert(landscape.top <= 0 && landscape.top >= -landscape.frame * .1 && landscape.bottom >= landscape.frame - 1,
       'lighthouse cropped or illustration outside frame at '+width);
     await shot('notes-'+width);
+  }
+  const link=composer.locator('.qdw-setup .qd-link-name');
+  for(const [width,height] of [[320,640],[375,667],[600,526]]){
+    await page.setViewportSize({width,height});
+    assert(await link.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'unassigned project label fits at '+width);
+    await page.locator('#qd-page-content').focus();
+    await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
+    const seen=[];
+    for(let i=0;i<30;i++){
+      await page.keyboard.press('Tab');
+      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+      const item=await page.evaluate(()=>{
+        const el=document.activeElement;
+        const box=el.getBoundingClientRect();
+        return {name:el.textContent?.trim(),hint:!!el.closest('.qds-inspire-prompt'),
+          visible:el.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2))};
+      });
+      assert(item.visible,'keyboard target under the rail or offscreen at '+width+'px: '+item.name);
+      if(item.hint)seen.push(item.name);
+      if(item.name==='笔记库')break;
+    }
+    assert.deepEqual(seen,await composer.locator('.qds-inspire-prompt button').allTextContents());
   }
   await resize(1512);
   const initial = await prompt.getAttribute('placeholder');

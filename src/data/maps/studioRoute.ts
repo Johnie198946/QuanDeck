@@ -3,6 +3,7 @@ import type {TripDay,TripItem} from '../tripPlan';
 import {boardingMargin,isBoardingWait,ticketWaitCredit,platformChange} from '../studioSchedule';
 import {dayDrawing,overviewDrawing,type RouteOptions} from './itineraryMap';
 import {tripItemMap} from './tripMapData';
+import {publicationPosition} from '../../../desktop/app/travel-place-names.mjs';
 import {itineraryPoint} from './itineraryReference';
 import {usableOpenPoint,usableTripPoint} from './pointSources';
 import {sameMapPlace} from './replyMapLayers';
@@ -48,9 +49,23 @@ function shortWalk(a:GoogleNotePoint,b:GoogleNotePoint){
 function validLabel(p:GoogleNotePoint){
   return !!p.label && !/(?:待定|未定|待确认|候选[AB]|附近住宿|酒店附近|住宿待选|尚未确定|暂不确定|预留窗口)/.test(p.label) && !/^(?:未定|暂无|待定|未指定|无|[—-]|酒店|住宿|旅馆|住处|当地|目的地|起点|终点|餐厅|附近|原地|自理|返程|家|机场|车站|同上)$/.test(p.label.trim());
 }
+// Old scheduled visits carry a copy of the original catalog point, including
+// when the card was later removed. Read it without changing the saved plan.
+function visitPoint(item:TripItem,point:GoogleNotePoint):GoogleNotePoint{
+  const j=item.journey,ref=j?.sources?.[0];
+  if(j?.mode!=='visit'||!j.placeKey||j.customTitle||item.reviewAddress||ref?.[0]!=='atlas'||
+    item.title!==ref[1]||j.to!==point.label||point.personalPin||point.placeId||point.venueRecord||
+    !point.locality||point.address!==point.locality+' '+point.label||point.openSource!==ref[2])return point;
+  const position=publicationPosition({name:item.title,region:point.locality,local:point.label},ref[2],point.lon,point.lat);
+  if(position===null)return {label:point.label,locality:point.locality,address:point.address,kind:point.kind};
+  return position?{...point,lon:position[0],lat:position[1]}:point;
+}
 function legsFor(item:TripItem):{points:GoogleNotePoint[];legs:GoogleNoteLeg[]}{
   const route=item.map||tripItemMap(item);
-  if(route)return {points:routeStops(route),legs:routeLegs(route)};
+  if(route){
+    const points=routeStops(route);
+    return {points:points.length===1?[visitPoint(item,points[0])]:points,legs:routeLegs(route)};
+  }
   const j=item.journey;
   if(j?.mode==='visit'&&j.to)return {points:[{label:j.to}],legs:[]};
   const a=j?.from||item.flight?.from||item.flight?.fromCity;
@@ -225,7 +240,7 @@ export function transferDirections(item:TripItem){
 // Never bridge a missing stop or overwrite an explicit ride.
 export function visitRoute(before:TripItem|undefined,item:TripItem,selected?:GoogleNoteRoute['mode']):GoogleNoteRoute|undefined{
   if(before?.journey?.mode!=='visit'||item.journey?.mode!=='visit'||!before.map||!item.map)return;
-  const from=before.map.from,to=item.map.from;
+  const from=visitPoint(before,before.map.from),to=visitPoint(item,item.map.from);
   if(!validLabel(from)||!validLabel(to)||sameMapPlace(from,to))return;
   const mode=selected??(shortWalk(from,to)?'walking':'transit');
   return {from,to,stops:[from,to],showSequence:true,mode,legs:[{from:0,to:1,mode}]};
@@ -238,7 +253,7 @@ export function betweenVisits(before:TripItem|undefined,item:TripItem){
 export function directions(item:TripItem){
   const j=item.journey;
   if(!j)return;
-  if(j.mode==='visit')return item.map&&pointUrl(item.map.from);
+  if(j.mode==='visit')return item.map&&pointUrl(visitPoint(item,item.map.from));
   if(!j.from||!j.to)return;
   return transitUrl(j.mode,j.from,j.to)||travelMapsUrl(item.map?.from||{label:j.from},item.map?.to||{label:j.to},journeyMode(j.mode));
 }

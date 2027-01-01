@@ -64,6 +64,8 @@ export function ReviewNoteWhen({ note, at, prepare, compact }: { compact?:boolea
       </svg><span>{ctx.writing?'退出专注':'专注'}</span>
     </button>}
     {ctx?.taskReplies && <NoteReplyInbox inbox={ctx.taskReplies}/>}
+    {!!ctx?.updates && <NoteOption aria-label="查看修改记录" title="查看修改记录" aria-pressed={ctx.current?.kind==='updates'}
+      onSelectTool={source=>ctx.open({kind:'updates'},source)}><Icon name="list-bullets" size={16}/>{compact&&'修改记录'}</NoteOption>}
     {ctx&&<NoteOption className="qr-note-calendar" aria-label="查看日历" title="查看日历" aria-haspopup="dialog"
       onSelectTool={source=>ctx.open({kind:'calendar'},source)}><Icon name="calendar" size={16}/>{compact&&'查看日历'}</NoteOption>}
     {!!ctx?.files.length && <NoteOption aria-label="查看笔记附件" title="查看笔记附件" aria-pressed={ctx.current?.kind==='files'} onSelectTool={source=>ctx.open({kind:'files'},source)}><Icon name="attachment" size={14}/>{compact&&'笔记附件'}</NoteOption>}

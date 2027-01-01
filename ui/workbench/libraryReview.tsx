@@ -11,7 +11,8 @@ import './ink-library.css';
 import './project-inbox-review.css';
 import { useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { KnowledgeNote } from '../../src/data/knowledgeNotes';
-import {studioPlaces,subjectCover,travelStage} from '../../src/data/travelStudio';
+import {travelStage} from '../../src/data/travelStudio';
+import {directoryCover} from '../../src/data/tripPictureScope';
 import {setLibraryFavorite} from '../../src/data/knowledgeStore';
 import {travelDay} from '../../src/data/travelTime';
 import {Picture} from './studio/Pictures';
@@ -80,7 +81,7 @@ function LibraryCard({entry,eager,badge,onOpen,onDelete,onError}:{
   const {note,at,label}=entry;
   const description = useId();
   const photo=useMemo(()=>detailed&&!note.coverId&&note.studio?.kind==='travel'&&!note.body.includes('](attachment:')
-    ?subjectCover(studioPlaces(note.studio),note.studio.seed)?.photo:undefined,[detailed,note.coverId,note.studio,note.body]);
+    ?directoryCover(note.studio,note.projectTripPlan):undefined,[detailed,note.coverId,note.studio,note.projectTripPlan,note.body]);
   const summary=detailed?previewSummary(note):undefined;
   const title=note.title.trim()||'未命名';
   const ink=note.studio?.kind==='travel'?'trip':note.studio?.format==='工作汇报'?'office':note.studio?.format==='研究报告'?'study':'note';
@@ -97,7 +98,7 @@ function LibraryCard({entry,eager,badge,onOpen,onDelete,onError}:{
       aria-label={title} title={title} aria-describedby={detailed?description+' '+description+'-receipts':undefined}
       heading={detailed?<><Icon name={glyph} size={16}/><span className="qr-recent-title">{previewTitle(title)}</span></>:title}
       pictureClassName={detailed?'qr-card-media':'qr-card-media qr-still-life'} picture={detailed&&<>{photo?<span aria-hidden="true" className="qd-note-thumbnail has-picture">
-        <Picture photos={[photo]} alt=""/></span>:<NoteThumbnail note={note}/>}
+        <Picture photos={photo.photos} local={photo.local} alt=""/></span>:<NoteThumbnail note={note}/>}
         {travel&&<span className="qr-ink-pass"><Icon name={start?'calendar':'map'} size={13}/>{kind==='旅行手册'&&start?start.slice(5).replace('-','/')+' 出发':kind}</span>}</>}
       summaryId={description} summary={summary}
       metadata={detailed?<>{dates?<span className="qr-recent-dates" title={label}>{entry.draftAt && '草稿 · '}{dates}</span>:<time dateTime={at}>{kind} · {label}</time>}<span id={description+'-receipts'}>{badge(note)}</span></>:label}
@@ -170,7 +171,12 @@ export function LibraryReview({ openGuide,projects,notes,onDesk,entries, onCreat
         <button type="button" onClick={()=>onDesk('projects')}><Icon name="folder" size={17}/><strong>项目成果</strong><small>{projects.filter(p=>!p.project.deletedAt).length} 个项目</small><Icon name="chevron-right" size={14}/></button>
       </div>}
       <header><h2>{entries.length?'继续上次的想法':'从一篇笔记开始'}</h2>
-        <button type="button" onClick={()=>changeView(true)}>笔记库 <Icon name="chevron-right" size={15}/></button></header>
+        <div className="qr-ink-actions">
+          {!!entries.length&&<button type="button" onClick={onCreate} aria-label="新建笔记" title="新建空白笔记">
+            <Icon name="plus" size={16}/><span>新建<span>笔记</span></span>
+          </button>}
+          <button type="button" onClick={()=>changeView(true)}>笔记库 <Icon name="chevron-right" size={15}/></button>
+        </div></header>
       <ul className="qr-ink-cards qdir-cards">
         {tiles}
         {!entries.length&&<li><button type="button" className="qr-ink-add" {...prepareEditor} onClick={onCreate}><Icon name="plus" size={20}/>新建空白笔记</button></li>}

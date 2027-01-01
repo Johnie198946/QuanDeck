@@ -161,6 +161,7 @@ async function assertNoReviewForm(receipt) {
   assert.notEqual(automatic.board, 'review');
   const blockedReceipt = await openReceipt(blocked);
   assert.ok(await accept(blockedReceipt).isDisabled());
+  assert.equal(await accept(blockedReceipt).innerText(),'等待补交');
   assert.equal(await blockedReceipt.getByRole('button',{name:/让 Agent 补齐|退回补齐/}).count(),0);
   assert.equal(await blockedReceipt.getByText(/^v\d+ 已退回/).count(),0);
   await assertNoReviewForm(blockedReceipt);

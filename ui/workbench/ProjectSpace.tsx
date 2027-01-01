@@ -66,6 +66,7 @@ type Props={
   reminders:ProductAttention[];
   onHandleReminder:(id:string)=>void;
   onBack:()=>void;
+  onRecord:(view:'journal'|'results')=>void;
   onOpenNote:OpenCollectionNote;
   onOpenWorkflow:(taskId:string,itemId?:string,resultId?:string,attentionId?:string)=>void;
   onOpenSchedule:(key:string,at:number)=>void;
@@ -73,7 +74,7 @@ type Props={
   renderDiscussion?:()=>ReactNode;
 };
 
-export function ProjectSpace({knowledge,snapshot,now,onEdit,requested,initialSubproject,reminders,onHandleReminder,onBack,onOpenNote,onOpenWorkflow,onOpenSchedule,renderDiscussion,askedTask}:Props & LibraryProps) {
+export function ProjectSpace({knowledge,snapshot,now,onEdit,requested,initialSubproject,reminders,onHandleReminder,onBack,onRecord,onOpenNote,onOpenWorkflow,onOpenSchedule,renderDiscussion,askedTask}:Props & LibraryProps) {
   const {project}=snapshot;
   const [location,setLocation]=useState<ProjectLocation>(requested??{view:initialSubproject!==undefined?'overview':'summary'});
   const {itemId,tripDestination}=location;
@@ -344,7 +345,7 @@ export function ProjectSpace({knowledge,snapshot,now,onEdit,requested,initialSub
           </div>
       </header>
       <div ref={contents} className="qspace-inner">
-        {view==='summary'&&<ProjectSpaceSummary desk={desk} introduction={introduction} cover={chosenCover} snapshot={snapshot} results={results} showResult={showResult} documents={documents} attention={attention}
+        {view==='summary'&&<ProjectSpaceSummary desk={desk} record={onRecord} introduction={introduction} cover={chosenCover} snapshot={snapshot} results={results} showResult={showResult} documents={documents} attention={attention}
           agenda={<AgendaPreview rows={agenda} today={desk.today} open={onOpenSchedule} all={()=>{select(undefined);choose('agenda')}}/>}
           branches={branches} counts={resources.counts} groups={subprojects.groups} enterGroup={enterGroup} newGroup={()=>addGroup(true)}
           tools={<>{writing}<ProjectMemoryButton snapshot={snapshot}/></>} edit={onEdit} open={openStep} openTask={openTask} tasks={()=>choose('overview')} board={()=>choose('board')} timeline={()=>choose('timeline')} create={()=>setCreating(true)}

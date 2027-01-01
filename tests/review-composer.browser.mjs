@@ -115,7 +115,8 @@ await withIsolatedPage({viewport:{width:1380,height:900},timezoneId:'Asia/Shangh
   await returned.getByText('已退回修改',{exact:true}).first().waitFor();
   const history=await returned.getByRole('region',{name:'版本记录'}).innerText();
   assert.match(history,/这次只修改交通建议[\s\S]*核对来源[\s\S]*月度汇报\.html · 第二节[\s\S]*核对第二节的数据/);
-  assert.doesNotMatch(history,/startOffset|endOffset|偏移单位/);
+  assert.ok(history.includes('「相同的结论」'));
+  assert.doesNotMatch(history,/UTF-16|artifactId|startOffset|endOffset|偏移单位/);
   const latest=await page.evaluate(async()=>{
     const {localDataSource}=await import('/src/data/repository.ts');
     const snap=(await localDataSource.listProjects()).find(row=>row.project.name==='交付体验项目');

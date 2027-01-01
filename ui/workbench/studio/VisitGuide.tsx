@@ -1,29 +1,38 @@
 import {useEffect,useState,type ReactNode} from 'react';
-import {atlasGuideKey,guideForPlace,type AtlasGuide,type GuidePage} from '../../../src/data/atlasGuide';
+import {atlasGuideKey,atlasPreview,guideForPlace,type AtlasGuide,type GuidePage} from '../../../src/data/atlasGuide';
 import {useTripPlaces} from '../useTripPlaces';
-import {bundledCardPhotos,cardPhotoSubject,guideSourceMatches,photoSubjectPlace} from '../../../src/data/tripBundledPhotos';
+import {bundledCardPhotos,cardPhotoSubject,guideSourceMatches,photoSubjectPlace,reviewedAtlasPhoto} from '../../../src/data/tripBundledPhotos';
 import {protectedCover} from '../../../src/data/tripCardCovers';
-import {subjectPhoto} from '../map/placeSearchPhotos';
+import {packagedPhoto,subjectPhoto} from '../map/placeSearchPhotos';
+import {readBundledPhoto} from './readBundledPhoto';
 import {publicCover} from '../../../src/data/placePreview';
 import type {StudioPlace} from '../../../src/data/travelStudio';
 import {visitMapUrl} from '../../../src/data/maps/readingPlace';
+import {mapLabels,mapNotes,visitGuideRequest,type PackagedPortrait} from '../../../src/data/tripPublicationGuides';
 import {Icon} from '../../../src/components/ui/Icon';
 import './visit-guide.css';
 
 // Existing offline pages remain available if a supplement cannot be read.
 const pages=import.meta.glob<GuidePage>('../../../src/data/atlasGuides/*.json',{import:'default'});
 const opened=new Map<string,GuidePage>();
+export async function readGuidePage(bucket:string){
+  const cached=opened.get(bucket);
+  if(cached)return cached;
+  const read=pages['../../../src/data/atlasGuides/'+bucket+'.json'];
+  if(!read)return;
+  const page=await read();
+  opened.set(bucket,page);
+  return page;
+}
 function useGuidePage(bucket?:string){
   const [,show]=useState<GuidePage>();
   useEffect(()=>{
     if(!bucket)return;
     const cached=opened.get(bucket);
     if(cached){show(cached);return}
-    const read=pages['../../../src/data/atlasGuides/'+bucket+'.json'];
     let live=true;
-    if(read)void read().then(page=>{
-      opened.set(bucket,page);
-      if(live)show(page);
+    void readGuidePage(bucket).then(page=>{
+      if(live&&page)show(page);
     },()=>{/* The original place and its sources are still usable. */});
     return ()=>{live=false};
   },[bucket]);
@@ -43,26 +52,52 @@ export function useSubjectPhotos(original:StudioPlace,enabled:boolean){
   const subject=allowed&&!local.length?cardPhotoSubject(place):undefined;
   const page=useGuidePage(subject?.bucket);
   if(!subject)return local;
-  if(!subject.bucket){
-    const photo=subjectPhoto(subject.name,place.point);
-    return photo?[{url:photo.url,caption:photo.caption,credit:photo.credit,page:photo.source,license:photo.licenseUrl,lic:photo.license}]:[];
-  }
-  if(!page)return [];
-  const rows=Object.values(page).filter(g=>g.name===subject.name&&g.region===subject.region&&
-    guideSourceMatches(place,g.source));
-  const photo=rows.length===1&&rows[0].photos.find(p=>p.preview&&p.credit&&p.license&&publicCover(p));
-  return photo?[{...photo,packagedOnly:true}]:[];
+  const photo=subjectImage(place,subject,page);
+  return photo?[photo]:[];
 }
 
-const mapLabels={site:'地点位置',gate:'入口位置',area:'区域参考',access:'接驳参考',context:'周边地标'};
+function subjectImage(place:StudioPlace,subject:NonNullable<ReturnType<typeof cardPhotoSubject>>,page?:GuidePage){
+  if(!subject.bucket){
+    const photo=subjectPhoto(subject.name,place);
+    if(photo&&packagedPhoto(photo.url))return {url:photo.url,caption:photo.caption,credit:photo.credit,page:photo.source,license:photo.licenseUrl,lic:photo.license};
+    return;
+  }
+  if(!page)return;
+  const rows=Object.values(page).filter(g=>g.name===subject.name&&g.region===subject.region&&
+    guideSourceMatches(place,g.source));
+  const photo=rows.length===1&&rows[0].photos.find(p=>p.preview&&atlasPreview(p)&&p.credit&&p.license&&publicCover(p));
+  if(photo)return {...photo,packagedOnly:true};
+}
+
+// Resolve from the same static imports as the card. No arbitrary path,
+// user photo, temporary search preview or remote image may enter this path.
+export async function readSubjectPortrait(original:StudioPlace):Promise<PackagedPortrait|undefined>{
+  if(protectedCover(original))return;
+  const place=photoSubjectPlace(original);
+  let shot=reviewedAtlasPhoto(place);
+  if(!shot){
+    const subject=cardPhotoSubject(place);
+    if(!subject)return;
+    const page=subject.bucket?await readGuidePage(subject.bucket):undefined;
+    if(subject.bucket&&!place.point.openSource&&
+      !Object.values(page??{}).some(g=>g.name===subject.name&&g.region===subject.region&&g.source===place.sources[0]?.[2]))return;
+    shot=subjectImage(place,subject,page);
+  }
+  if(!shot)return;
+  const id=atlasPreview(shot);
+  const bundled=id?import.meta.env.BASE_URL+'travel/'+id+'.webp':packagedPhoto(shot.url)?shot.url:'';
+  if(!bundled)return;
+  // A Vite URL only works in this build. Keep the canonical credit page
+  // as its public identity, so a portable file never exposes an asset path.
+  const photo={...shot,url:id?shot.url:shot.page,localOnly:true as const};
+  return {photo,read:signal=>readBundledPhoto(bundled,signal)};
+}
 
 // No lookup for a personal pin, a manually changed address or an ordinary
 // note. The native reader requires a reviewed name/region/source digest.
 export function VisitSupplement({place}:{place:StudioPlace}){
-  const publicCard=place.profile.catalogAt&&!place.point.personalPin&&!place.capture?.pin&&
-    !place.capture?.fields.includes('address');
-  const source=publicCard?(place.point.openSource||place.sources[0]?.[2]):undefined;
-  const {guide}=useTripPlaces(source?place.name:'',source?place.region:'','guide',source);
+  const request=visitGuideRequest(place);
+  const {guide}=useTripPlaces(request?.question||'',request?.area,'guide',request?.center);
   if(!guide)return null;
   const {location,gallery}=guide;
   const osm=location?.source.startsWith('https://www.openstreetmap.org/');
@@ -73,9 +108,7 @@ export function VisitSupplement({place}:{place:StudioPlace}){
     <dl className="qds-atlas-guide-facts">
       <div><dt>怎么去</dt><dd>{guide.transit}</dd></div>
       {location&&<div><dt>{mapLabels[location.scope]}</dt><dd>{location.label}
-        {location.scope==='area'&&'，仅供辨认方位，请另查入口。'}
-        {location.scope==='context'&&'，营地位置需另向营方确认。'}
-        {location.scope==='access'&&'，到达后再确认入口。'}
+        {mapNotes[location.scope]}
       </dd></div>}
       <div><dt>住哪里</dt><dd>{guide.stay}</dd></div>
       <div><dt>注意事项</dt><dd>{guide.caution}</dd></div>

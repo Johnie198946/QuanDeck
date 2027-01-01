@@ -33,7 +33,7 @@
          styles only apply on entry, including when a mounted dialog reopens. */
       & dialog:modal:not(.qr-desk-drawer, .qr-search-panel, .qr-answer-panel, .qr-task-drawer,
           .qr-runtime-choice, .qr-place-picker, .qn-tool-modal.is-calendar,
-          .qsentence-maker, .qsentence-add, .qo-dialog, .qd-visual-lightbox, .qps-task-drawer, .qdw-root dialog) {
+          .qsentence-maker, .qsentence-add, .qo-dialog, .qd-visual-lightbox, .qps-task-drawer, .qd-opening-drawer, .qdw-root dialog) {
         transform-origin: var(--qd-dialog-origin, center);
         transition: opacity var(--qd-t-state) ease-out,
           scale var(--qd-t-expand) var(--qd-arrive), translate var(--qd-t-expand) var(--qd-arrive);

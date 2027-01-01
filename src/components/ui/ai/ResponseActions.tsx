@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { Icon } from '../Icon';
 import { useReducedEffects } from '../useReducedEffects';
+import {softSwap} from './softSwap';
 
 // The label and icon change in place. Do not move other actions under the
 // pointer or replay the entrance animation when viewing a saved conversation.
@@ -30,7 +31,7 @@ export function CopyAction({ value, label = '复制回复' }: { value: () => str
           initial={{scale:.5, opacity:0, filter:'blur(3px)'}}
           animate={{scale:1, opacity:1, filter:'blur(0px)'}}
           exit={{scale:.5, opacity:0, filter:'blur(3px)'}}
-          transition={reduced ? {duration:0} : {type:'spring', duration:.35, bounce:.2}}>
+          transition={reduced ? {duration:0} : softSwap(0.35, 0.2)}>
           <Icon name={result?.ok ? 'check' : 'copy'} size={14}/>
         </motion.span>
       </AnimatePresence>

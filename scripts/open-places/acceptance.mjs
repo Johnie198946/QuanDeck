@@ -48,7 +48,10 @@ async function exercise(scenario,question,command,body,seen,port){
   function call(method,args,signal){
     assert(sample.authorized!==undefined);
     assert.equal(args.area,area);
-    assert(Object.keys(args).every(k=>['name','topic','area','limit','offset'].includes(k)));
+    if(method==='lookup'){
+      assert.equal(area,'京都');
+      assert.deepEqual(args,{area,type:'node',id:5123266621});
+    }else assert(Object.keys(args).every(k=>['name','topic','area','limit','offset'].includes(k)));
     if(method==='find')assert.equal(args.name,'清水寺');
     sample.local++;
     return open[method](args,signal);
@@ -64,7 +67,7 @@ async function exercise(scenario,question,command,body,seen,port){
     discovery:{question,area,more:!!seen,...port?.discovery,catalog},current:()=>true,
     signal:AbortSignal.timeout(8000),recommendationCatalog:createRecommendationCatalog(()=>catalog),
     placeProviders:{googleEnabled:()=>false,open:{prepare:open.prepare,
-      search:(...args)=>call('search',...args),find:(...args)=>call('find',...args)}},
+      search:(...args)=>call('search',...args),find:(...args)=>call('find',...args),lookup:(...args)=>call('lookup',...args)}},
     progress:e=>{
       port?.progress(e);
       if(e.preview?.shape?.places?.length){

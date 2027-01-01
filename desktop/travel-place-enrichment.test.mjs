@@ -9,10 +9,11 @@ import {nameIdentity,nameNotice,nearSpelling,mappedStops,connectionNote,placeNam
 import {directLookup,resolveName,providerName,localLookups} from './app/travel-name-lookup.mjs';
 import {placeCommands} from './app/travel-place-command.mjs';
 import {queryPlaces} from './app/travel-search.mjs';
-import {readPlaceGroups,localNamedCatalog} from './app/travel-place-groups.mjs';
+import {readPlaceGroups,localNamedCatalog,desktopPlaceReader} from './app/travel-place-groups.mjs';
 import {placeAccumulator,samePlace} from './app/travel-fusion.mjs';
 import {alreadySeen} from './app/travel-catalog.mjs';
 import {openCards,osmCredit} from './app/travel-open-places.mjs';
+import coverIndex from '../scripts/open-places/covers.json' with {type:'json'};
 import {createPlacePhotos,createPhotoDelivery,photoPolicy} from './app/travel-place-photos.mjs';
 import {streetPhoto,streetPreview} from './app/travel-street-photos.mjs';
 
@@ -384,6 +385,223 @@ test('manual searches obey offline restrictions before matching an alias or subm
   assert.equal(names.length,2);
   const other=await localNamedCatalog({find:async()=>({status:'unconfigured'})},{question:'三年二坂，禁止联网',area});
   assert.equal(other.issue,'unavailable');
+});
+
+test('the independent field keeps precise map categories, source vetoes, page offsets and object IDs',async()=>{
+  const sent=[],remote=[];
+  const search=async q=>{
+    sent.push(q);
+    const {area:city,topic,offset}=q;
+    const items=Array.from({length:3},(_,i)=>street('試験店',41+i+offset+(topic==='mall'?100:0),
+      {...topic==='mall'?{shop:'mall'}:{amenity:topic},branch:'第'+(i+1)+'支店',opening_hours:'Mo 10:00-12:00'}));
+    return {...reply(items),city,timestamp:new Date().toISOString().slice(0,19)+'Z'};
+  };
+  const read=desktopPlaceReader(()=>({search:async keys=>{remote.push(keys);return {items:[]}}}),{search});
+  const find=(question,page=0,area='日本')=>read({kind:'catalog',question,page,area});
+  const first=await find('京都有哪些咖啡店？');
+  assert.deepEqual(sent,[{area,topic:'cafe',limit:3,offset:0}]);
+  assert.equal(first.nextPage,1);
+  assert.equal(first.rows.length,3);
+  assert(first.rows.every(r=>r.kind==='咖啡'&&r.tips.includes('ODbL')&&r.hours.includes('Mo ')&&!r.open));
+  assert.equal(new Set(first.rows.map(r=>r.source)).size,3);
+  assert.equal((await find('咖啡馆',1,'京都')).rows.length,3);
+  assert.deepEqual(sent.at(-1),{area,topic:'cafe',limit:3,offset:3});
+  const malls=await find('大阪购物中心，禁止联网');
+  assert(malls.rows.length&&malls.rows.every(r=>r.localPicturesOnly&&r.kind==='购物中心'));
+  assert.deepEqual(sent.at(-1),{area:'大阪',topic:'mall',limit:3,offset:0});
+  assert.equal((await find('京都的咖啡厅和购物中心')).rows.length,6);
+  assert.deepEqual(sent.slice(-2).map(q=>q.topic),['mall','cafe']);
+  const count=sent.length;
+  for(const q of ['京都的公园里的咖啡店','京都的咖啡馆，不要连锁','京都咖啡馆，只查云库','京都酒吧，只查 Google',
+    '东京和大阪的购物中心','京都小众咖啡店','京都商场附近','只记下京都礼品店，下次再找','上海咖啡厅','京都礼品店 订单1234567']){
+    assert.equal((await find(q)).rows.length,0,q);
+  }
+  assert.equal((await find('大阪商场',12)).rows.length,0);
+  assert.equal(sent.length,count);
+  assert.deepEqual(remote,[]);
+  const restaurants=await find('京都餐厅');
+  assert.match(restaurants.notice,/餐厅名录/);
+  assert.equal(remote.length,1);
+  assert(remote[0].every(key=>/^[a-f0-9]{64}$/.test(key)));
+  assert.equal(sent.length,count);
+});
+
+test('a full city and category beats an approximate landmark across local search and the Agent menu',async()=>{
+  const sent=[],names=[],cloud=[];
+  const open={search:async q=>{
+    sent.push(q);
+    return {...reply(Array.from({length:3},(_,i)=>street('公園'+(i+q.offset),81+i+q.offset,{leisure:'park'}))),city:q.area};
+  },find:async q=>{names.push(q);return reply([])}};
+  const lookup=desktopPlaceReader(()=>({search:async keys=>{cloud.push(keys);return {items:[]}}}),open);
+  for(const question of ['大阪公园','大阪公园，禁止联网','禁止联网，找大阪公园','只用本机查大阪公园','奈良的公园，禁止联网']){
+    const city=question.includes('奈良')?'奈良':'大阪';
+    assert.equal(directLookup(question,'日本'),undefined,question);
+    const menu=placeCommands({question,area:'日本'});
+    assert.equal(menu.compact?.example,'[[qd:places.v1|'+city+'|park]]',question);
+    assert(!menu.resolve({areas:city,terms:'named'}));
+    assert(!menu.resolve({areas:city,terms:'all'}));
+    for(const page of [0,1]){
+      const result=await lookup({kind:'catalog',question,area:'日本',page});
+      assert.deepEqual(sent.at(-1),{area:city,topic:'park',limit:3,offset:page*3},question);
+      assert.equal(result.rows.length,3);
+      assert.equal(result.nextPage,page+1);
+      assert(result.rows.every(r=>r.kind==='公园'&&(question==='大阪公园'||r.localPicturesOnly)));
+    }
+  }
+  assert.deepEqual([names,cloud],[[],[]]);
+  for(const name of ['大阪城公园','奈良公园','上野公园']){
+    const question=name+'，禁止联网';
+    assert.deepEqual(placeCommands({question,area:'日本'}).compact?.named,[name]);
+    assert.equal(directLookup(question,'日本').approximate,undefined);
+  }
+});
+
+test('an outdated café pin needs a distinct verified object from the same local snapshot. Do not move photos by name',async()=>{
+  const wrong={type:'node',id:5123253922,lat:34.9930405,lon:135.7676239,
+    source:'https://www.openstreetmap.org/node/5123253922',tags:{amenity:'cafe',name:'開化堂'}};
+  const cafe={type:'node',id:5123266621,lat:34.9898989,lon:135.7644162,
+    source:'https://www.openstreetmap.org/node/5123266621',tags:{amenity:'cafe',name:'開化堂カフェ','name:zh':'開化堂咖啡'}};
+  const first=street('一号店',10,{amenity:'cafe'});
+  const query={area,topic:'cafe',limit:3};
+  const search=()=>reply([first,wrong]);
+  const requests=[];
+  const local={search,find:search,lookup:q=>{requests.push(q);return reply([cafe])}};
+  const result=await openCards(local,query,signal());
+  assert.equal(coverIndex[wrong.source],undefined);
+  assert.deepEqual(requests,[{area,type:'node',id:cafe.id}]);
+  assert.deepEqual(result.rows.map(r=>r.source),[first.source,cafe.source]);
+  const photo=coverIndex[cafe.source].photo;
+  assert.equal(result.rows[1].photo.url,photo.url);
+  assert.equal(result.rows[1].photo.page,photo.page);
+  assert.deepEqual(result.rows[1].point,[cafe.lon,cafe.lat]);
+  const offline=await desktopPlaceReader(()=>({}),local)({kind:'catalog',question:'仅本机查京都咖啡店'});
+  assert.equal(offline.rows[1].source,cafe.source);
+  assert.equal(offline.rows[1].photo,undefined);
+  const count=requests.length;
+  const exact=await openCards(local,{area,name:'開化堂',limit:3},signal());
+  assert.equal(exact.withheld,1);
+  assert.equal(requests.length,count);
+  for(const lookup of [undefined,()=>{throw Error('unavailable')},()=>reply([]),()=>reply([wrong]),
+    ()=>reply([cafe,cafe]),()=>reply([{...cafe,lat:35.02}]),()=>reply([{...cafe,tags:{...cafe.tags,branch:'本店'}}]),
+    ()=>reply([{...cafe,tags:{...cafe.tags,'name:ja':'開化堂'}}]),
+    ()=>reply([{...cafe,tags:{...cafe.tags,'name:zh-Hans':'其他分店'}}]),
+    ()=>({...reply([cafe]),timestamp:'2026-01-01T00:00:01Z'}),()=>({...reply([cafe]),city:'大阪市'})]){
+    const found=await openCards({search,lookup},query,signal());
+    assert.equal(found.withheld,1);
+    assert.deepEqual(found.rows.map(r=>r.source),[first.source]);
+  }
+  const stop=new AbortController();
+  await assert.rejects(openCards({search,lookup:()=>{stop.abort();return reply([cafe])}},query,stop.signal),{name:'AbortError'});
+  const duplicate=await openCards({...local,search:()=>reply([wrong,cafe])},query,signal());
+  assert.deepEqual(duplicate.rows.map(row=>row.source),[cafe.source]);
+  assert.equal(requests.length,count);
+  const elsewhere=await openCards({search:()=>({...reply([cafe]),city:'大阪市'})},{...query,area:'大阪'},signal());
+  assert.equal(elsewhere.rows[0].photo,undefined);
+});
+
+test('the conflicting Hirano/Kurosaki mall record is withheld only until the name or position is corrected',async()=>{
+  const wrong={type:'way',id:525909273,lat:34.63224515,lon:135.55212935,
+    source:'https://www.openstreetmap.org/way/525909273',
+    tags:{shop:'mall',branch:'平野',name:'イオンタウン黒崎','name:ja':'イオン'}};
+  const renamed={...wrong,tags:{...wrong.tags,name:'別の施設'}},relocated={...wrong,lat:34.63};
+  const find=item=>openCards({search:()=>({...reply([item]),city:'大阪市'})},{area:'大阪',topic:'mall',limit:3},signal());
+  assert.deepEqual(await find(wrong),{rows:[],withheld:1});
+  for(const corrected of [renamed,relocated])assert.equal((await find(corrected)).rows[0].source,wrong.source);
+});
+
+test('a closed main building is omitted from discovery without losing the next page or suppressing street shops',async()=>{
+  const shop={...street('藤井大丸',205749231,{shop:'department_store',opening_hours:'Mo-Su 10:00-20:00'}),
+    lon:135.7666203,lat:35.0032669};
+  const next=street('藤井大丸',31,shop.tags);
+  const local={search:async q=>reply(q.offset?[street('次の店',33, {shop:'department_store'})]:
+    [shop,next,street('大丸京都店',32,{shop:'department_store'})])};
+  const lookup=desktopPlaceReader(()=>({}),local),question='京都百货店';
+  const page=await lookup({kind:'catalog',question,page:0});
+  assert.deepEqual(page.rows.map(r=>r.source),[next.source,'https://www.openstreetmap.org/way/32']);
+  assert.equal(page.nextPage,1);
+  assert.match(page.notice,/略过 1 处暂停营业/);
+  assert.doesNotMatch(page.notice,/分店名称/);
+  assert.equal((await lookup({kind:'catalog',question,page:1})).rows[0].name,'次の店');
+  const named=await openCards({find:()=>reply([shop])},{area,name:'藤井大丸',limit:3},signal());
+  assert.equal(named.rows[0].hours,'');
+  assert.match(named.rows[0].play,/重建暂停营业/);
+  for(const item of [next,{...shop,lat:35.009},{...shop,tags:{...shop.tags,branch:'路面店'}}]){
+    const result=await openCards({search:()=>reply([item])},{area,topic:'department',limit:3},signal());
+    assert.equal(result.rows.length,1);
+    assert(result.rows[0].hours);
+  }
+});
+
+test('a brand-only Japanese tag cannot erase the specific department store or revive the former Rakusai site',async()=>{
+  const name='高島屋洛西店';
+  const shop={type:'node',id:1969966006,lat:34.9620238,lon:135.6762952,
+    source:'https://www.openstreetmap.org/node/1969966006',
+    tags:{name,'name:ja':'高島屋','name:zh':'高岛屋',shop:'department_store',opening_hours:'Mo-Su 10:00-20:00'}};
+  const other=street('高島屋京都店',47,{...shop.tags,name:'高島屋京都店'});
+  const next=street('小路百貨店',48,{shop:'department_store'});
+  const local={search:async q=>reply(q.offset?[next]:[shop,other,street('別の店',49,{shop:'department_store'})]),
+    find:async()=>reply([shop])};
+  const lookup=desktopPlaceReader(()=>({}),local),question='京都百货店';
+  const page=await lookup({kind:'catalog',question,page:0});
+  assert.deepEqual(page.rows.map(r=>r.name),['高島屋京都店','別の店']);
+  assert.equal(page.rows[0].local,'高島屋京都店');
+  assert.match(page.rows[0].hours,/10:00/);
+  assert.equal(page.nextPage,1);
+  assert.match(page.notice,/已闭店/);
+  assert.equal((await lookup({kind:'catalog',question,page:1})).rows[0].source,next.source);
+  const named=await openCards(local,{area,name,limit:3},signal());
+  assert.equal(named.rows[0].name,name);
+  assert.equal(named.rows[0].hours,'');
+  assert.match(named.rows[0].play,/2026 年 8 月 3 日闭店/);
+  for(const item of [{...shop,lon:135.677},{...shop,tags:{...shop.tags,name:'高島屋'}},
+    {...shop,tags:{...shop.tags,name:'高島屋ローズショップ洛西','name:ja':'タカシマヤローズショップ洛西'}}]){
+    const result=await openCards({search:()=>reply([item])},{area,topic:'department',limit:3},signal());
+    assert.equal(result.rows.length,1);
+    assert(result.rows[0].hours);
+  }
+});
+
+test('a mismatched branch is withheld by identity without losing the next map page or changing another branch',async()=>{
+  const wrong={type:'node',id:2367019743,lat:35.0018713,lon:135.7594322,
+    source:'https://www.openstreetmap.org/node/2367019743',
+    tags:{amenity:'cafe',branch:'京橋駅前店',name:'スターバックス',opening_hours:'Mo-Su 07:00-22:30'}};
+  const corrected={...wrong,tags:{...wrong.tags,branch:'別の支店'}};
+  const nearby=street('スターバックス',31,wrong.tags);
+  const local={search:async q=>reply(q.offset?[street('次の店',33)]:[wrong,nearby,street('手前の店',32)])};
+  const lookup=desktopPlaceReader(()=>({}),local);
+  const question='京都咖啡店';
+  const page=await lookup({kind:'catalog',question,page:0});
+  assert.deepEqual(page.rows.map(r=>r.source),[nearby.source,'https://www.openstreetmap.org/way/32']);
+  assert.equal(page.nextPage,1);
+  assert.match(page.notice,/1 处分店名称与位置不符/);
+  assert.equal((await lookup({kind:'catalog',question,page:1})).rows[0].name,'次の店');
+  const request={area,name:'スターバックス',limit:3};
+  const find=item=>openCards({find:async()=>reply([item])},request,signal());
+  assert.deepEqual((await find(wrong)).rows,[]);
+  assert.equal((await find(corrected)).rows.length,1);
+  assert.equal((await find({...wrong,lat:35.03})).rows.length,1);
+  const slow=desktopPlaceReader(()=>({}),{search:async()=>{throw new DOMException('deadline','TimeoutError')}});
+  assert.equal((await slow({kind:'catalog',question})).issue,'timeout');
+});
+
+test('short machine-only place names cannot go to the cloud and one failed theme keeps the others',async()=>{
+  const seen=[];
+  const open={
+    find:async({name})=>{seen.push(name);return reply([street(name,21)])},
+    search:async({topic})=>{
+      if(topic==='bar')throw Object.assign(Error(),{status:403});
+      return reply([street('試験店',41,{amenity:'cafe'})]);
+    }
+  };
+  const read=desktopPlaceReader(()=>({search:async()=>assert.fail('no cloud')}),open);
+  const find=question=>read({kind:'catalog',question,area});
+  const result=await find('只查本机 京都三年坂');
+  assert(result.rows.length&&result.rows.every(r=>r.localPicturesOnly&&r.tips.includes('ODbL')));
+  assert.deepEqual(seen,['産寧坂']);
+  assert.equal((await find('京都酒吧')).issue,'denied');
+  const union=await find('京都酒吧和咖啡店');
+  assert.equal(union.rows.length,1);
+  assert.match(union.notice,/酒吧暂时不可用/);
 });
 
 test('an exact public article can supply a missing Q ID only with a unique label and corroborated point',async()=>{

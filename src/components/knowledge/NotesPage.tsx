@@ -94,6 +94,8 @@ export function NotesWorkspace({ backAction, tripSources,onDesk,destination, lib
     if (!initialDraft || seenDraft.current === initialDraft) return;
     seenDraft.current = initialDraft;
     const note = blankNote();
+    // Seeding a draft publishes to the directory. Do it before mounting the editor.
+    noteDraftSession(note, false, initialDraft.text);
     move({destination,view:'notes',selected:note.id});
     setStaged({ note, draft: initialDraft });
   }, [initialDraft,destination]);

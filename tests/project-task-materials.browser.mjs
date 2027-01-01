@@ -360,7 +360,19 @@ async function run(){
         await picker.locator('.qtm-originals summary').click();
         await hit(/budget\.csv/,picker);
         await picker.getByLabel('添加任务文件').setInputFiles({name:'lighting.txt',mimeType:'text/plain',buffer:Buffer.from('stage')});
+        await picker.evaluate(dialog=>{
+          const observer=new MutationObserver(()=>{
+            const input=dialog.querySelector('input[aria-label="搜索笔记"]');
+            if(!input)return;
+            observer.disconnect();
+            input.focus();
+          });
+          observer.observe(dialog,{subtree:true,childList:true});
+        });
         await hit('返回笔记列表',picker);
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+        assert.ok(await picker.getByLabel('搜索笔记',{exact:true}).evaluate(input=>input===document.activeElement),
+          'returning to the list must not interrupt typing in search');
         await picker.getByLabel('搜索笔记',{exact:true}).fill('');
         await hit('加入正文 · '+follow,picker);
         await hit('加入正文 · 汇报摘录',picker);

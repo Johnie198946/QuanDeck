@@ -16,9 +16,11 @@
 .qds-work .qds-tabs button[data-journal][aria-selected=true]{color:var(--qr-ink)}
 @container paper (max-width:480px){
   .qds-work .qds-trip-nav .qds-toolbar:has(.qds-tabs button[data-journal]){gap:2px;padding-inline:4px}
-  .qds-work .qds-trip-nav .qds-toolbar .qds-tabs:has(button[data-journal]) button{min-width:29px}
-  .qds-work .qds-trip-nav .qds-toolbar .qds-tabs button[data-journal],.qds-work .qds-toolbar .qds-tabs button[data-journal]{min-width:52px;flex-basis:auto}
+  .qds-work .qds-trip-nav .qds-toolbar .qds-tabs:has(button[data-journal]) button{min-width:28px}
   .qds-work .qds-trip-path{gap:8px}
+}
+@container paper (max-width:410px){
+  .qds-trip-nav .qds-tabs button[data-journal] .qds-journal-prefix{display:none}
 }
 @media(prefers-reduced-motion:no-preference){
   html:not([data-motion=reduced]) .qds-trip-path b{transition:transform .18s ease}

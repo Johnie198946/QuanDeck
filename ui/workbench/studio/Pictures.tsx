@@ -4,20 +4,21 @@ import {placeIcon,symbolGroup} from '../../../src/data/maps/placeSymbol';
 import {currentPlacePhoto} from '../../../src/integration/placeLookup';
 import {desktopHost} from '../../../src/integration/desktop';
 import {atlasPreview} from '../../../src/data/atlasGuide';
+import {atlasBadge} from '../../../src/data/atlasCredit';
 import {rememberDialogueCover} from '../../../src/data/studioStore';
 import {atlasCover,canFindCover,coverList,publicCover} from '../../../src/data/placePreview';
 import {ImageLoading,LoadingState} from '../../../src/components/ui/LoadingState';
 import {PlaceIllustration} from './PlaceIllustration';
 import {placeAlbum,usePlaceCover,viewPhotoId,type ViewPhoto} from './placeCovers';
 import {acquireNotePicture} from '../../../src/components/knowledge/NoteThumbnail';
-import {useStudio} from './context';
+import {StudioContext,useStudio} from './context';
 import {useOnline} from '../../../src/components/layout/useOnline';
 import {sameTripOwner,sameTripRequest} from '../../../src/data/tripContinuity';
 import {usePlannedPlace} from './PlannedPlace';
 import {useSubjectPhotos} from './VisitGuide';
-import {cardImageFile} from '../../../src/data/tripBundledPhotos';
+import {cardImageFile,catalogPhotoView} from '../../../src/data/tripBundledPhotos';
 import {sceneHint} from '../../../src/data/placeContinuity';
-import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
+import {useContext,useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import {useReducedEffects} from '../../../src/components/ui/useReducedEffects';
 import {Icon} from '../../../src/components/ui/Icon';
 import {RemoteImage,type ImageProps} from '../map/RemoteImage';
@@ -47,7 +48,7 @@ function useCoverScope(place:StudioPlace){
     (marker.placeId?marker.placeId===place.point.placeId:marker.lat!=null&&marker.lon!=null&&
       marker.lat===place.point.lat&&marker.lon===place.point.lon));
   const recovered=watch&&!place.profile.photos.length?cardCovers?.get(place):undefined;
-  return {note,turn,job,watch,matched,current,recovered};
+  return {note,turn,job,watch,matched,current,recovered,cardCovers};
 }
 
 export function useGuide(place:StudioPlace,enabled=true,first?:string){
@@ -84,7 +85,7 @@ export function useGuide(place:StudioPlace,enabled=true,first?:string){
   }
   const area=!photos.length&&!place.capture?.album?.photos.length&&areaImage(place);
   if(area)photos.push(area);
-  const album=placeAlbum(place,photos);
+  const album=placeAlbum(place,photos).map(p=>catalogPhotoView(place,p));
   return {guide,photos:album,loading:lookup&&online&&!!(cover?.searching||cover?.repairing||cover?.reading||enabled&&!result),
     issue:!lookup?undefined:online?result?.issue?.message||cover?.issue:'已离线，联网后自动重试。',
     retry:!available||!online?undefined:()=>{
@@ -107,7 +108,7 @@ function CategoryCover({place,loading}:{place:StudioPlace;loading:boolean}){
 // without an ID. Reuse that live image on screen without enabling background
 // lookups for a local stop or adding a URL to a note, album or export.
 function searchPhoto(place:StudioPlace,preview?:PlaceSearchResult['thumbnail']):ViewPhoto|undefined{
-  if(place.capture?.album||place.point.personalPin||place.point.openSource)return;
+  if(place.profile.localPicturesOnly||place.capture?.album||place.point.personalPin||place.point.openSource)return;
   if(!preview&&(place.profile.photos.length||place.profile.photoLinks?.length))return;
   const hit=preview||currentPlacePhoto(desktopHost(),place.point);
   if(hit&&publicImageLink(hit.url))return {url:hit.url,page:hit.source,credit:hit.credit,caption:place.name,google:true};
@@ -133,8 +134,9 @@ type CoverProps={
   place:StudioPlace;children?:ReactNode;count?:boolean;compact?:boolean|'slot';placeArt?:boolean;
   preview?:PlaceSearchResult['thumbnail'];fallback?:ReactNode;linkedThumb?:boolean;
 };
-export function PlaceCover({place,children,count,compact,preview,placeArt,fallback,linkedThumb}:CoverProps){
-  const {note,turn,job:lookup,watch,matched,current,recovered}=useCoverScope(place);
+export function PlaceCover({place:originalPlace,children,count,compact,preview,placeArt,fallback,linkedThumb}:CoverProps){
+  const place=useStudio().pictureScope?.view(originalPlace)??originalPlace;
+  const {note,turn,job:lookup,watch,matched,current,recovered,cardCovers}=useCoverScope(place);
   const node=useRef<HTMLSpanElement>(null);
   const [visible,show]=useState(!!fallback);
   useEffect(()=>{
@@ -151,12 +153,19 @@ export function PlaceCover({place,children,count,compact,preview,placeArt,fallba
   const enabled=watch&&!fallback&&(eligible||matched)&&(!place.added||place.added.lookup);
   const {key,cover,online,fail,repair}=usePlaceCover(note.id,place,enabled&&visible?'lookup':watch?'observe':false);
   const [broken,skip]=usePhotoFailures(place,key,cover?.full);
+  useEffect(()=>{
+    if(!watch||!visible||!online||!broken.length)return;
+    return cardCovers?.watchFailure(place,source=>{
+      skip(old=>old.includes(source)?old.filter(item=>item!==source):old);
+    });
+  },[cardCovers,place,watch,visible,online,broken.length]);
   const [ready,showMap]=useState('');
   const [displayed,showBackup]=useState('');
   const album=place.capture?.album;
   const hit=!fallback&&eligible&&(enabled||!place.capture)&&searchPhoto(place,enabled?preview:undefined);
   const recent=hit&&!broken.includes(hit.url)?hit:undefined;
-  const local=placeAlbum(place,place.profile.photos).filter(p=>!broken.includes(p.url));
+  const local=placeAlbum(place,place.profile.photos).map(p=>catalogPhotoView(place,p))
+    .filter(p=>!broken.includes(coverSource(p)));
   const linked=place.profile.photoLinks?.filter(p=>!broken.includes(p.url)&&!album?.hidden.includes(p.url)&&!!publicCover(p));
   const selected=album?.cover&&linked?.find(p=>p.url===album.cover);
   const attached=turn?.dialogue&&!turn.stopped&&!turn.dismissed&&linked?.[0];
@@ -184,6 +193,7 @@ export function PlaceCover({place,children,count,compact,preview,placeArt,fallba
     return ()=>clearTimeout(timer);
   },[note.id,place.turn,key,place.profile.id,missing,!!cover,cover?.recheck,delay]);
   const active=!!google&&ready===google.url;
+  const edition=!active&&backup&&displayed===backup.url&&atlasBadge(backup);
   // A text receipt and its photo pass may arrive separately. Only the job
   // for this turn can keep its tiles pending. A decoded fallback always wins.
   const awaitingCover=lookup&&!lookup.cancelled&&!lookup.progress.coversReady&&
@@ -203,7 +213,7 @@ export function PlaceCover({place,children,count,compact,preview,placeArt,fallba
       <SourceImage photo={p} alt={p.caption} cover={visible} onReady={()=>showBackup(subject.url)}
         fail={()=>skip(old=>old.includes(coverSource(p))?old:[...old,coverSource(p)])}/>
       <span>{p.caption.split(' · ')[0]}</span>
-    </span>)}</span>:!active&&backup&&<SourceImage key={coverSource(backup)} photo={backup} alt={place.name} cover={visible} shared={!!place.profile.catalogAt||atlasCover(backup.url)}
+    </span>)}</span>:!active&&backup&&<SourceImage key={coverSource(backup)} photo={backup} local={place.profile.localPicturesOnly} alt={place.name} cover={visible} shared={!!place.profile.catalogAt||atlasCover(backup.url)}
       dialogue={turn?.dialogue} onReady={()=>{
         showBackup(backup.url);
         if(turn?.dialogue&&!local.length&&backup===attached)rememberDialogueCover(note.id,place,backup);
@@ -216,6 +226,7 @@ export function PlaceCover({place,children,count,compact,preview,placeArt,fallba
     {google&&<SourceImage key={google.url} photo={google} alt={place.name} cover searchThumb={google===recent} onReady={()=>showMap(google.url)}
       fail={()=>{showMap('');if(google===recent||google===detail)skip(old=>[...old,google.url]);else fail(google.url)}}/>}
     {count&&local.length>1&&!active&&<small><Icon name="picture" size={12}/>{local.length}</small>}
+    {!compact&&edition&&<span className="qds-edition-label">{edition}</span>}
     {!compact&&credit}
     {!compact&&children}
   </span>;
@@ -223,10 +234,18 @@ export function PlaceCover({place,children,count,compact,preview,placeArt,fallba
   return compact?<>{visual}<span className={compact==='slot'?'qds-slot-title':undefined}>{children}{credit}</span></>:visual;
 }
 
-function SourceImage(props:ImageProps){
+// A saved card may predate the restriction. Resolve its original reference
+// locally, including on zoom and after a missing or damaged preview.
+function localImage(photo:ViewPhoto):ViewPhoto{
+  if(photo.fileId||photo.localOnly||photo.packagedOnly||cardImageFile(photo)||packagedPhoto(photo.url))return photo;
+  return atlasPreview(photo)?{...photo,packagedOnly:true}:{...photo,localOnly:true};
+}
+function SourceImage({local,...input}:ImageProps&{local?:boolean}){
+  const scope=useContext(StudioContext)?.pictureScope;
+  const props=local||scope?.onlyLocal(input.photo.url)?{...input,photo:localImage(input.photo)}:input;
   if(props.photo.fileId)return <SavedImage {...props}/>;
   if(props.photo.localOnly)return <RemoteImage {...props}/>;
-  return <PublishedImage {...props}/>;
+  return <PublishedImage key={props.photo.packagedOnly?'packaged':'published'} {...props}/>;
 }
 
 function SavedImage({photo,alt,full,fail,onReady}:ImageProps){
@@ -249,7 +268,7 @@ function PublishedImage(props:ImageProps){
   const bundled=cardImageFile(photo);
   // A live server cover is authoritative. Only supplementary guide photos
   // may use their packaged preview, never the cover of a search result.
-  const id=atlasCover(photo.url)?undefined:atlasPreview(photo);
+  const id=!photo.packagedOnly&&atlasCover(photo.url)?undefined:atlasPreview(photo);
   const [broken,skip]=useState(false);
   const [ready,show]=useState(false);
   const [expanded,expand]=useState('');
@@ -268,18 +287,18 @@ function PublishedImage(props:ImageProps){
   },[id,zoom,expanded,photo.url,photo.preview]);
   if(bundled||packagedPhoto(photo.url))return <img alt={alt} src={bundled?import.meta.env.BASE_URL+bundled:photo.url} decoding="async" data-ready={ready||undefined}
     onLoad={()=>{show(true);onReady?.()}} onError={props.fail}/>;
-  if(!id||broken)return <RemoteImage {...props}/>;
+  if(!id||broken)return <RemoteImage {...props} photo={photo.packagedOnly?{...photo,localOnly:true}:photo}/>;
   return <img loading={full||cover?'eager':'lazy'} decoding="async" alt={alt} referrerPolicy="no-referrer"
     crossOrigin={expanded?'anonymous':undefined} data-ready={ready||undefined}
     src={expanded||import.meta.env.BASE_URL+'travel/'+id+'.webp'}
     onLoad={()=>{show(true);onReady?.()}} onError={()=>photo.packagedOnly?props.fail():expanded?expand(''):skip(true)}/>;
 }
-export function Picture({photos,alt,full,zoom,onFail,wait}:{photos:ViewPhoto[];alt:string;full?:boolean;zoom?:boolean;onFail?:(url:string)=>void;wait?:boolean}){
+export function Picture({photos,alt,full,zoom,onFail,wait,local}:{photos:ViewPhoto[];alt:string;full?:boolean;zoom?:boolean;onFail?:(url:string)=>void;wait?:boolean;local?:boolean}){
   const [bad,skip]=useState<string[]>([]);
   const [ready,loaded]=useState('');
   const photo=photos.find(p=>!bad.includes(p.url));
   return photo?<>{wait&&photo.url!==ready&&<ImageLoading/>}
-    <SourceImage key={photo.url} photo={photo} alt={alt} full={full} zoom={zoom} onReady={wait?()=>loaded(photo.url):undefined}
+    <SourceImage key={photo.url} photo={photo} local={local} alt={alt} full={full} zoom={zoom} onReady={wait?()=>loaded(photo.url):undefined}
       shared={!full&&atlasCover(photo.url)} cover={!full&&atlasCover(photo.url)}
       fail={()=>{skip(old=>[...old,photo.url]);onFail?.(photo.url)}}/></>:
     <span className="qds-no-image" role="img" aria-label={photos.length?'照片加载失败':'还没有可用的实景'}>
@@ -304,16 +323,25 @@ function GalleryLayer({phase,photo,alt,zoom,fail,show,release}:ImageProps&{
   </span>;
 }
 
-export function Gallery({place,photos,loading,first,intent="",issue,retry}:{intent?:string;place:StudioPlace;photos:ViewPhoto[];loading:boolean;first?:string;issue?:string;retry?:()=>void}){
+export function Gallery({place,photos,loading,first,intent="",issue,retry,reason}:{intent?:string;place:StudioPlace;
+  photos:ViewPhoto[];loading:boolean;first?:string;issue?:string;retry?:()=>void;reason?:string}){
   const [selected,select]=useState({url:first,direction:0}),[failed,drop]=usePhotoFailures(place),[large,enlarge]=useState(!!first);
   const [frame,show]=useState<{url:string;previous?:string;direction:number}>();
   const reduced=useReducedEffects();
   const strip=useRef<HTMLDivElement>(null),shot=useRef<HTMLButtonElement>(null);
-  const recent=!photos.length&&place.added&&!place.capture&&searchPhoto(place);
-  const list=(recent?[recent]:photos).filter(p=>!failed.includes(p.url));
+  const recent=!photos.length&&place.added&&!place.capture&&!place.profile.localPicturesOnly&&searchPhoto(place);
+  const available=(recent?[recent]:photos).filter(p=>!failed.includes(p.url));
+  const list=place.profile.localPicturesOnly?available.map(localImage):available;
   const requested=selected.url&&failed.includes(selected.url)?frame?.url:selected.url;
   const n=Math.max(0,list.findIndex(p=>p.url===requested));
   const target=list[n],current=list.find(p=>p.url===frame?.url);
+  const {cardCovers}=useStudio();
+  // Only a decoded, visible publisher image can revive its own thumbnail.
+  // A detail retry alone does not mean that the photo is available.
+  useEffect(()=>{
+    if(current&&!current.google&&!current.fileId&&!current.localOnly&&publicCover(current))
+      cardCovers?.decoded(place,coverSource(current));
+  },[current?.url]);
   const active=current||target;
   const outgoing=!reduced&&current===target?list.find(p=>p.url===frame?.previous):undefined;
   const pick=(index:number,direction=Math.sign(index-n))=>select({url:list[index]?.url,direction});
@@ -345,10 +373,13 @@ export function Gallery({place,photos,loading,first,intent="",issue,retry}:{inte
     enlarge(true);
   }
   if(!active)return <div className="qds-empty-gallery">
-    <span className="qds-visual">{loading?<ImageLoading/>:<Picture photos={[]} alt={place.name}/>}</span>
-    {loading?<LoadingState size="inline">正在找现场照片</LoadingState>:photos.length||recent?'照片加载失败':issue||'暂未找到可核实的实景照片'}
-    {!loading&&(retry||photos.length>0||recent)&&<button type="button" className="qds-action" onClick={()=>{drop([]);show(undefined);pick(0);retry?.()}}>重试</button>}
-    {!loading&&place.sources[0]&&<a className="qds-action" rel="noreferrer" target="_blank" href={place.sources[0][2]}>查看来源<Icon name="external" size={12}/></a>}
+    <span className="qds-visual"><PlaceIllustration place={place}/></span>
+    <div>
+      {place.profile.catalogAt&&reason&&reason!==place.profile.play&&<p>{reason}</p>}
+      {loading?<LoadingState size="inline">正在找现场照片</LoadingState>:photos.length||recent?'照片加载失败':issue||'暂未找到可核实的实景照片'}
+      {!loading&&(retry||photos.length>0||recent)&&<button type="button" className="qds-action" onClick={()=>{drop([]);show(undefined);pick(0);retry?.()}}>重试</button>}
+      {!loading&&place.sources[0]&&<a className="qds-action" rel="noreferrer" target="_blank" href={place.sources[0][2]}>查看来源<Icon name="external" size={12}/></a>}
+    </div>
   </div>;
   const layers=[outgoing,current,target!==current?target:undefined];
   return <figure className="qds-gallery" data-large={large||undefined} onKeyDown={e=>{
@@ -378,6 +409,7 @@ export function Gallery({place,photos,loading,first,intent="",issue,retry}:{inte
     </div>
     {thumbs&&<div className="qds-strip" ref={strip} style={{'--qds-index':n} as React.CSSProperties}>{list.map((p,i)=><button type="button" key={p.url} aria-label={'第 '+(i+1)+' 张 · '+p.caption}
       aria-pressed={n===i} onClick={()=>pick(i)}><Picture photos={[p]} alt="" onFail={s=>drop(prev=>[...prev,s])}/></button>)}</div>}
+    {!current?<figcaption><span>正在加载照片</span></figcaption>:
     <figcaption><span key={active.url}>{[sceneHint(active,intent),mosaic||active.caption===place.name?'':active.caption].filter(Boolean).join(' · ')}</span>
       {loading&&list.length<8&&<LoadingState size="inline">正在加载更多照片</LoadingState>}
       {mosaic?<button type="button" onClick={zoomIn}>查看照片与出处 <Icon name="chevron-right" size={12}/></button>:null}
@@ -385,6 +417,6 @@ export function Gallery({place,photos,loading,first,intent="",issue,retry}:{inte
       {!active.fileId&&(active.page?<a target="_blank" rel="noreferrer" translate={active.google?'no':undefined} href={active.page}>{active.google?'Google Maps':active.credit||'图片来源'} <Icon name="external" size={11}/></a>:<span>{active.credit}</span>)}
       {!atlasCover(active.url)&&atlasPreview(active)&&<small>预览图经缩放</small>}
       {active.license&&<a href={active.license} target="_blank" rel="noreferrer">{active.lic||'许可'}</a>}
-    </figcaption>
+    </figcaption>}
   </figure>;
 }

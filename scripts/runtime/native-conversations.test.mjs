@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {mkdtemp,rm,stat,writeFile,unlink} from 'node:fs/promises';
+import {mkdtemp,readdir,rm,stat,writeFile,unlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {setTimeout as wait} from 'node:timers/promises';
@@ -228,14 +228,26 @@ test('credential maintenance does not reopen a live Hermes process, while remova
 
 test('an unclaimed input expires without a model call, settles outstanding shutdown and releases its scratch folder',async t=>{
   const {clients,config,calls}=await fixture(t);
+  // The deadline starts before the real filesystem checks. Exercise both
+  // orderings without relying on the host completing those reads in 60 ms.
+  t.mock.timers.enable({apis:['setTimeout']});
   const cache=createNativeConversations({...config,prepareMs:60});
   t.after(()=>cache.close());
+  const pending=cache.prepare('hermes');
+  t.mock.timers.tick(60);
+  await pending;
+  assert.equal(clients.length,0);
+  assert.deepEqual(calls,[]);
   await cache.prepare('hermes');
-  await wait(90);
-  await cache.close();
+  assert.equal(clients.length,1);
+  t.mock.timers.tick(59);
+  assert.equal(clients[0].closed,false);
+  t.mock.timers.tick(1);
   assert.equal(clients[0].closed,true);
+  await cache.close();
   assert.deepEqual(calls,['session/new']);
   await assert.rejects(stat(clients[0].dir),{code:'ENOENT'});
+  assert.deepEqual(await readdir(path.dirname(config.modelConfigDirectory)),[]);
 });
 
 test('abort during a claimed preparation never sends the draft and closes the owned process',async t=>{

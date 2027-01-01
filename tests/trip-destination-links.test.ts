@@ -186,6 +186,9 @@ const key=keepCapturedPlace(studio,[],{target:before,transient:true,fields:{name
 assert.equal(key,before.key);
 const first=studioPlaces(studio).find(p=>p.key===key)!;
 assert.ok(first.point.openSource);
+const existingCard=structuredClone(studio);
+assert.throws(()=>keepCapturedPlace(studio,[first],{manual:{region:''},fields:{name:first.name,tips:'另一家分店'}}),/同名/);
+assert.deepEqual(studio,existingCard,'manual creation must not edit a matching branch');
 assert.deepEqual(first.profile.photos[0],image);
 linkDestination(studio,first,before);
 assert.equal(where.stops[1].placeKey,key);

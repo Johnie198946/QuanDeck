@@ -43,6 +43,17 @@ assert.equal(places.length,1);
   assert.equal(placeService(p,scheduled),'food');
   assert.equal(placeService({...p,kind:'景点'},scheduled),undefined);
   assert.equal(placeService({...p,kind:'酒店'},scheduled),'stay');
+  for(const [kind,name] of [['礼品店','海辺ストア ホテル銀港店'],['纪念品店','海滨咖啡杯旗舰店'],
+    ['百货商店','银港饭店旁 Hotel Avenue'],['礼品店','北岸美食礼品店'],['建筑','京都迎宾馆']]){
+    const shop={...p,name,kind,local:name};
+    const stop=placeItem(shop);
+    assert.equal(placeService(shop),undefined,name);
+    assert.equal(stop.category,'activity',name);
+    assert.equal(bookingRow(stop,0,[shop]),undefined,name);
+  }
+  assert.equal(placeService({...p,name:'银港迎宾馆',kind:'宾馆'}),'stay');
+  assert.equal(placeService({...p,name:'カフェ ホテル銀港店',kind:'咖啡'}),'food');
+  assert.equal(placeService({...p,name:'银港酒店',kind:'地标'}),'stay');
   assert.equal(placeService({...p,name:'午餐'},scheduled),undefined);
   assert.equal(bookingRow(event,0,[p])?.place?.key,p.key);
   assert.equal(visitRequest(p,studio,scheduled,false),undefined);

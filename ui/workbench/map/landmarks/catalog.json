@@ -327,6 +327,15 @@
     "license": "CC BY-SA 3.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
     "image": "osaka-castle-park.jpg",
+    "mappedArea": {
+      "source": "https://www.openstreetmap.org/way/35457792",
+      "entity": "Q150118",
+      "authority": "https://osakacastlepark.jp/",
+      "label": "大阪城公園",
+      "kind": "公园",
+      "lon": 135.5272524,
+      "lat": 34.68657615
+    },
     "region": "大阪",
     "aliases": [
       "大阪城公園",

@@ -9,6 +9,15 @@ export type DeskActions={
   project:()=>void; note:()=>void; read:(id:string)=>void;
 };
 
+// Use the existing skip-link destination. Selecting a page from the
+// keyboard should not require tabbing through the entire rail again.
+export function openDeskPage(open:()=>void,keyboard:boolean){
+  const origin=document.activeElement;
+  open();
+  if(keyboard&&document.activeElement===origin&&!document.querySelector('dialog:modal'))
+    document.getElementById('qd-page-content')?.focus({preventScroll:true});
+}
+
 export function WorkspaceDrawer({page,createOnly,actions,navigate,settings,close,report,name,projects}:{
   page:MainPage|'report'; createOnly:boolean; actions:DeskActions; navigate:(page:MainPage)=>void;
   settings:()=>void;close:()=>void;report:()=>void;name:string;projects:number;
@@ -23,7 +32,7 @@ export function WorkspaceDrawer({page,createOnly,actions,navigate,settings,close
   },[]);
   // Keep the native dialog in the top layer through its return trip. Reversing
   // the CSS transition also handles closing before the opening reveal finishes.
-  function dismiss(next?:()=>void) {
+  function dismiss(next?:()=>void,keyboard=false) {
     const el=ref.current;
     if (!el?.open || el.dataset.closing) return;
     el.dataset.closing='true';
@@ -31,14 +40,15 @@ export function WorkspaceDrawer({page,createOnly,actions,navigate,settings,close
       if (!el.open || ref.current!==el) return;
       el.close();
       close();
-      next?.();
+      if(next)openDeskPage(next,keyboard);
     };
     const transition=el.getAnimations().find(a=>a instanceof CSSTransition && a.transitionProperty==='clip-path');
     if (transition) void transition.finished.then(finish,finish);
     else finish();
   }
   function action(label:string,icon:IconName,fn:()=>void,current?:boolean,aside?:string){
-    return <button type="button" key={label} aria-current={current?'page':undefined} onClick={()=>dismiss(fn)}>
+    return <button type="button" key={label} aria-current={current?'page':undefined}
+      onClick={event=>dismiss(fn,event.detail===0&&fn!==settings)}>
       <span className="qr-drawer-link"><Icon name={icon} size={16}/><span>{label}</span>{aside&&<small>{aside}</small>}</span>
     </button>;
   }
@@ -63,7 +73,7 @@ export function WorkspaceDrawer({page,createOnly,actions,navigate,settings,close
         {action('帮你想','bulb',()=>navigate('ideas'),page==='ideas')}
         {action('帮你盯','clock',()=>navigate('monitor'),page==='monitor')}
         {!!recent.length&&<h3>最近更新</h3>}
-        {recent.map(n=><button type="button" key={n.id} title={n.title} onClick={()=>dismiss(()=>actions.read(n.id))}>
+        {recent.map(n=><button type="button" key={n.id} title={n.title} onClick={event=>dismiss(()=>actions.read(n.id),event.detail===0)}>
           <span className="qr-drawer-link"><Icon name={n.studio?.kind==='travel'?'map':'pencil'} size={16}/><span>{n.title||'未命名笔记'}</span></span></button>)}
         <h3>创建</h3>
       </>}

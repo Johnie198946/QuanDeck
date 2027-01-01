@@ -87,6 +87,8 @@
 }
 .qd-link-flap svg { stroke-width: 2.4; }
 .qd-project-link[data-link=empty] .qd-link-flap svg { stroke-width: 3; }
+/* The standalone setup row can wrap without abbreviating its action. */
+.qds-start .qdw-setup button.qd-project-link { max-width: min(100%, 246px); }
 @container qds (max-width: 940px) {
   .qds-work header button.qd-project-link { max-width: 18cqw; }
 }

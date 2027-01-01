@@ -6,6 +6,22 @@ import {openPlaceCommand} from './travel-open-config.mjs';
 
 const version='2025-06-18';
 const failed=()=>Error('本机 OpenStreetMap 暂不可用。');
+// Connection setup is shared. A slow launch may outlive the first caller's
+// 1.85 or 2.2 second deadline. Let another in-budget caller use it without
+// extending either search or starting a query for a cancelled caller.
+export async function negotiateOpenPlaces(request,send){
+  const signal=AbortSignal.timeout(4000);
+  const result=await request('initialize',{protocolVersion:version,capabilities:{},
+    clientInfo:{name:'quandeck',version:'1'}},signal);
+  if(result.protocolVersion!==version||result.serverInfo?.name!=='quandeck-open-places'||!result.capabilities?.tools)throw failed();
+  send('notifications/initialized',{});
+  const listing=await request('tools/list',{},signal);
+  for(const [name,field] of [['search_open_places','topic'],['find_open_place','name'],['lookup_open_place','id']]){
+    if(!listing.tools?.some(t=>t.name===name&&t.annotations?.readOnlyHint&&
+      t.inputSchema?.properties?.[field]&&t.inputSchema.properties.area))throw failed();
+  }
+}
+
 function launch(config,disconnected){
   const {command,args}=config;
   const cwd=dirname(command);
@@ -62,19 +78,7 @@ function launch(config,disconnected){
       send(method,params,key);
     });
   }
-  const start=async()=>{
-    const signal=AbortSignal.timeout(1600);
-    const result=await request('initialize',{protocolVersion:version,capabilities:{},
-      clientInfo:{name:'quandeck',version:'1'}},signal);
-    if(result.protocolVersion!==version||result.serverInfo?.name!=='quandeck-open-places'||!result.capabilities?.tools)throw failed();
-    send('notifications/initialized',{});
-    const listing=await request('tools/list',{},signal);
-    for(const [name,field] of [['search_open_places','topic'],['find_open_place','name'],['lookup_open_place','id']]){
-      if(!listing.tools?.some(t=>t.name===name&&t.annotations?.readOnlyHint&&
-        t.inputSchema?.properties?.[field]&&t.inputSchema.properties.area))throw failed();
-    }
-  };
-  const ready=start().catch(e=>{close();throw e});
+  const ready=negotiateOpenPlaces(request,send).catch(e=>{close();throw e});
   return {close,ready,async call(name,args,signal){
     signal.throwIfAborted();
     // Cancelling one waiter must not kill another turn's handshake.

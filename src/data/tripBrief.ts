@@ -111,6 +111,10 @@ export function tripBrief(studio:Studio,plan?:TripPlan,pending?:StudioTurn){
   if(!activeTripFields(studio))studio={...studio,trip:undefined,dates:undefined};
   const seed=activeTripSeed(studio);
   const info=studio.trip?{...studio.trip}:suggestBrief(seed);
+  // Partially filled records can lack a date description or a companion.
+  // Repair the view only, without inferring new preferences from the seed.
+  for(const field of ['destination','when','companions'] as const)
+    if(typeof info[field]!=='string')info[field]='';
   if(!studio.trip){
     const area=studio.turns.find(t=>t.id===studio.activePlanId&&!t.planSection&&sameTripOwner(studio,t))?.result?.shape.area;
     const route=routeQuery(seed);

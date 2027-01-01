@@ -136,6 +136,11 @@
  .qd-product-shell .qr-library-rail :is(nav button>span:nth-child(2),.qd-rail-report>span,.qr-rail-new>span){display:inline;font:500 11px/1.45 var(--font-sans)}
  .qr-rail-line,.qd-product-shell .qr-library-rail .qd-rail-footer{display:none}
  .qd-product-shell .qr-library-rail .qd-product-brand{margin:0 6px 0 0;width:36px}
+ .qd-product-shell .qr-library-rail .qd-rail-report{min-width:46px}
+ @media(max-width:360px){
+   .qd-product-shell .qr-library-rail{gap:2px;padding-inline:4px}
+   .qd-product-shell .qr-library-rail .qd-product-brand{margin:0;width:32px}
+ }
  .qd-product-shell .qr-library-rail:has(.qr-project-origin-back) .qd-product-brand{display:none}
  .qd-product-shell .qr-library-rail button.qr-project-origin-back{
    display:inline-flex;align-items:center;justify-content:center;flex-direction:column;

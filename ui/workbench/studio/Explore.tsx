@@ -9,7 +9,7 @@ import {coverList} from '../../../src/data/placePreview';
 import {proposalPrompt} from './SuggestRoute';
 import {centerNewRow} from './IdeaBatch';
 import {routeLeaders} from '../../../src/data/tripRouteCards';
-import {searchRound} from '../../../src/data/tripCatalog';
+import {catalogView,placeFilter,searchRound} from '../../../src/data/tripCatalog';
 import {TripFeedback,TripRecheck} from './TripUpdate';
 import {venueChecks} from '../../../src/data/tripRecheck';
 import {materialLabel} from '../../../src/data/materialLabel';
@@ -19,13 +19,13 @@ import {TravelDates} from './TravelDates';
 import {AlbumReview} from './PlanReview';
 import {itineraryAlbums,findingAlbums} from '../../../src/data/inspirationRequest';
 import {sceneHint,relatedViewpoints} from '../../../src/data/placeContinuity';
-import {useEffect,useLayoutEffect,useRef,useState,useMemo} from 'react';
+import {useEffect,useId,useLayoutEffect,useRef,useState,useMemo} from 'react';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
 import {useSurfaceChange} from '../../../src/components/ui/surfaceMotion';
 import {effectsReduced} from '../../../src/components/ui/useReducedEffects';
 import {Icon} from '../../../src/components/ui/Icon';
 import {plannedVisits,routeArrival} from '../../../src/data/studioSchedule';
-import {publicHours,discoveryOrder,inspirationQuery,subjectCover,nearbyPlaces,placeItem,pointUrl,travelDay,type StudioPlace} from '../../../src/data/travelStudio';
+import {publicHours,mapCardFacts,catalogMapHint,discoveryOrder,inspirationQuery,subjectCover,nearbyPlaces,placeItem,pointUrl,travelDay,type StudioPlace} from '../../../src/data/travelStudio';
 import {desktopHost} from '../../../src/integration/desktop';
 import {mapOverview} from '../../../src/integration/placeLookup';
 import {StopNote} from './StopNote';
@@ -35,7 +35,7 @@ import {mapLink} from '../../../desktop/app/trip-map-link.mjs';
 import {MapRouteCards} from './MapRouteCards';
 import {placeDrop} from './PlaceCapture';
 import {placeTitle} from '../../../src/data/tripPlaceCapture';
-import {placeFit,placeService} from '../../../src/data/tripBookings';
+import {isRetailVenue,placeFit,placeService} from '../../../src/data/tripBookings';
 import {Mark} from './StudioTools';
 import {compactDate} from './Schedule';
 import {guideAlbum} from '../../../src/data/atlasGuide';
@@ -50,38 +50,44 @@ export function PlaceTile({place,choose}:{place:StudioPlace;choose?:{label:strin
   const visit=plannedVisits(plan,place.key)[0];
   const fit=placeFit(place,studio,plan);
   const info=place.profile;
+  const map=mapCardFacts(place,plan);
   const osm=place.sources.some(([,label,url])=>url.startsWith('https://www.openstreetmap.org/')&&label.includes('© OpenStreetMap'));
   const dialogue=place.fromAnswer||studio.turns.some(t=>t.id===place.turn&&t.dialogue);
-  const fee=info.fee?.trim(),hours=publicHours(info)?.trim();
+  const fee=info.fee?.trim(),hours=(map?.hours??publicHours(info))?.trim();
   const showVisit=place.suggested&&!placeService(place,plan)&&(fee||hours||!place.capture&&!dialogue&&info.ideaProof!==undefined);
   const title=placeTitle(place);
-  const summary=place.capture?.fields.includes('intro')?info.intro:place.summary||info.play||info.intro;
+  const summary=place.capture?.fields.includes('intro')?info.intro:map?.summary??(place.summary||info.play||info.intro);
+  const summaryId=useId();
+  const description=summary?summaryId:undefined;
   const pass=!visit?routeArrival(plan,place.key):undefined;
   const camera=!visit&&!pass&&studio.favorites.includes(place.key)?relatedViewpoints(plan,places,place)[0]:undefined;
   const day=visit?.day??pass?.day??camera?.day??-1;
   const date=day>=0?travelDay(plan?.schedule?.startDate,day):'';
   return <article className="qds-tile" data-idea-key={place.key} {...placeDrop(capturePlace,place)}>
-    <button type="button" className="qds-tile-open" aria-label={'查看'+title} onClick={()=>open(place)}>
+    <button type="button" className="qds-tile-open" aria-describedby={description} aria-label={'查看'+title} onClick={()=>open(place)}>
       <PlaceCover place={place} count>
         {day>=0&&<b>{date?compactDate(date,day):'第 '+(day+1)+' 天'} {pass?'途经':camera?.label||'已排'}</b>}
       </PlaceCover>
       <strong title={title}><Icon name={placeIcon(place.point.kind||place.kind,place.name)} size={15}/>{title}</strong>
       <span className="qds-meta">{[place.region,title!==place.name?place.name:place.kind].filter(Boolean).join(' · ')}</span>
       <PlaceTime place={place} date={date}/>
-      {fit&&<span className="qds-fit">{(fit.label||showVisit||info.catalogAt)&&<em>{fit.label||'推荐理由'}</em>}{fit.reason}</span>}
-      {summary&&<span className="qds-summary">{summary}</span>}
+      {fit&&(map?.reason!==''||fit.label)&&<span className="qds-fit">{(fit.label||showVisit||info.catalogAt)&&<em>{fit.label||'推荐理由'}</em>}{fit.reason}</span>}
+      {summary&&<span id={summaryId} className="qds-summary">{summary}</span>}
       {showVisit&&<span className="qds-visit">
         {(fee||!place.capture&&!osm)&&<span><span>门票</span><span>{fee||'待核实'}</span></span>}
         {(hours||!place.capture&&!osm)&&<span><span>开放时间</span><span>{hours||'待核实'}</span></span>}
       </span>}
     </button>
-    {osm&&<a className="qds-meta qds-map-credit" target="_blank" rel="noreferrer" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>}
-    <Favorite place={place}/>
+    {osm&&<a className="qds-meta qds-map-credit" target="_blank" rel="noreferrer" title={map?.snapshot||undefined}
+      href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>}
+    {osm&&map?.compactHours&&map.snapshot&&<time className="qds-snapshot"
+      dateTime={map.snapshot.slice(0,10)} title={map.snapshot} aria-label={map.snapshot}>{map.snapshot.slice(0,10)}</time>}
+    <Favorite place={place} description={description}/>
     {place.capture&&!choose&&<button type="button" className="qds-text qds-card-edit" aria-label={'编辑卡片 · '+title}
       onClick={()=>capturePlace({place})}><Icon name="pencil" size={13}/>编辑卡片</button>}
     {choose?<button type="button" className="qds-action qds-pick" aria-label={choose.label+' · '+place.name} onClick={choose.act}>
       {choose.label}<Icon name="chevron-right" size={13}/></button>:
-      <button type="button" className="qds-round qds-add" aria-label={(pass?'添加停留 · ':camera?'查看已排机位 · ':visit?'调整安排':'安排')+place.name}
+      <button type="button" className="qds-round qds-add" aria-describedby={description} aria-label={(pass?'添加停留 · ':camera?'查看已排机位 · ':visit?'调整安排':'安排')+place.name}
         onClick={()=>camera?arrange(camera.item,camera.day):arrange(placeItem(place),pass?.day??fit?.day,undefined,undefined,place.added&&!visit?place:undefined)}><Icon name={visit||camera?'calendar':'plus'} size={15}/></button>}
   </article>;
 }
@@ -102,8 +108,11 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
   const {submit}=useTripSearch(word.trim()||'根据我们刚才的想法，再找 6 个合适的真实地点，不要重复。');
   const [rows,layout]=useState(!!memory.rows),[filter,find]=useState(memory.filter||'');
   const [narrow,show]=useState(!!filter);
+  const filterButton=useRef<HTMLButtonElement>(null);
   const [round,pick]=useState(memory.round||'');
-  const catalog=useCatalogSearch(PlaceTile);
+  const catalog=useCatalogSearch(PlaceTile,saved);
+  const filterInput=useRef<HTMLInputElement>(null);
+  useLayoutEffect(()=>{if(narrow)filterInput.current?.focus()},[narrow]);
   const routes=new Set(places.flatMap(p=>p.routeRanks?.map(([id])=>id)??[]));
   const rounds=[...studio.turns].reverse().filter(t=>!t.dismissed&&!t.stopped&&
     (t.result?.shape.places.length||t.candidates?.catalog?.ready||routes.has(t.id)));
@@ -128,9 +137,8 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
   const active=leaders.length?[...leaders,...pool.filter(p=>!leaders.includes(p))]:pool;
   const regions=[...new Set(active.map(p=>p.region).filter(Boolean))];
   const groups=regions.length>4?[...new Set(active.map(p=>p.kind).filter(Boolean))]:regions;
-  const query=filter.trim().toLocaleLowerCase();
-  const visible=active.filter(p=>(!group||!groups.includes(group)||p.region===group||p.kind===group)&&
-    (!query||[p.name,p.local,p.region,p.kind,p.summary].join(' ').toLocaleLowerCase().includes(query)));
+  const query=filter.trim(),matches=placeFilter(query);
+  const visible=active.filter(p=>(!group||!groups.includes(group)||p.region===group||p.kind===group)&&matches(p));
   // A place saved on the map is outside the search turn. Keep it accessible
   // without changing the user's filters or counting it as a search result.
   const imported=current&&!saved&&!query&&!group?places.filter(p=>p.capture?.url&&studio.favorites.includes(p.key)&&
@@ -138,6 +146,22 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
   const shown=Math.max(limit,leaders.filter(p=>visible.includes(p)).length);
   const list=visible.slice(0,shown);
   const grid=useSurfaceChange<HTMLDivElement>((rows?'list/':'grid/')+group,'page');
+  // Removing a wish also removes the button that opened its detail sheet.
+  // Restore the reading position only after a successful removal and after
+  // the sheet closes. Space should open the next card, never remove it too.
+  const reading=useRef<{button:HTMLElement;key:string;index:number}|undefined>(undefined);
+  useLayoutEffect(()=>{
+    const prior=reading.current,root=grid.current;
+    const focus=document.activeElement;
+    if(!prior||!root||focus===prior.button||focus?.closest('dialog.qds-place-sheet'))return;
+    reading.current=undefined;
+    if(!saved||focus!==document.body||studio.favorites.includes(prior.key))return;
+    const tile=root.children[Math.min(prior.index,root.children.length-1)];
+    const next=tile?.querySelector<HTMLButtonElement>('.qds-tile-open')??
+      root.parentElement?.querySelector<HTMLButtonElement>(':scope > .qds-empty button');
+    next?.focus({preventScroll:true});
+    next?.scrollIntoView({block:'nearest',inline:'nearest'});
+  });
   const firstNew=useRef<number|undefined>(undefined);
   useLayoutEffect(()=>{
     if(firstNew.current===undefined)return;
@@ -147,8 +171,14 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
   useLayoutEffect(()=>{Object.assign(memory,{word,group,limit,round,rows,filter,keys:visible.map(p=>p.key)})},[memory,word,group,limit,round,rows,filter,visible]);
   function reset(){choose('');more(6);find('');show(false);pick('')}
   return <section className="qds-pad qds-explore">
-    <div className="qds-heading qds-catalog-head"><h2>{saved?'想去清单':'探索目的地'}</h2>
-      {saved?<button type="button" className="qds-btn" disabled={!visible.length} onClick={()=>go('map')}><Icon name="map" size={15}/>看地图</button>:catalog.field}
+    <div className="qds-heading qds-catalog-head" data-wishlist={saved||undefined}><h2>{saved?'想去清单':'探索目的地'}</h2>
+      {!saved&&<button type="button" className="qds-action qds-wishes" data-favorite-target=""
+        aria-label={'打开想去清单，已收藏 '+studio.favorites.length+' 处'} onClick={()=>go('saved')}>
+        <Mark name="saved" size={15}/><span>想去</span><span className="qds-total">{studio.favorites.length}</span>
+      </button>}
+      {saved&&!!active.length&&!catalog.expanded&&<button type="button" className="qds-btn qds-wish-map"
+        aria-label="看地图" title="看地图" onClick={()=>go('map')}><Icon name="map" size={15}/><span>看地图</span></button>}
+      {catalog.field}
     </div>
     {catalog.results??<>
     <VenueReview/>
@@ -177,13 +207,25 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
           aria-label={r||'全部'} title={r||[active.length+' 处',rounds[0]?.result?.stats?.[0]?.provider].filter(Boolean).join(' · ')}>
           {r&&groups!==regions&&<Icon name={placeIcon(r,r)} size={15}/>}{r||'全部'}{!r&&<span className="qds-total">{active.length}</span>}</button>)}
       </div>
-      {narrow&&<input type="search" aria-label="在结果中找" placeholder="在结果中找" value={filter} autoFocus onChange={e=>find(e.target.value)}/>}
-      <button type="button" className="qds-icon" aria-label="筛选已找到的地点" title="筛选已找到的地点" aria-pressed={narrow} onClick={()=>{show(!narrow);find('')}}><Icon name="sliders" size={15}/></button>
+      {narrow&&<input type="search" aria-label={saved?'在想去中找':'在结果中找'} placeholder={saved?'在想去中找':'在结果中找'}
+        value={filter} ref={filterInput} onChange={e=>{find(e.target.value);more(6)}}
+        onKeyDown={e=>{
+          if(e.key!=='Escape'||e.nativeEvent.isComposing)return;
+          e.preventDefault();e.stopPropagation();show(false);find('');filterButton.current?.focus();
+        }}/>}
+      <button type="button" ref={filterButton} className="qds-icon" aria-label={saved?'搜索想去清单':'筛选已找到的地点'}
+        title={saved?'筛选已收藏的地点':'筛选已找到的地点'} aria-expanded={narrow} aria-pressed={narrow}
+        onClick={()=>{show(!narrow);find('')}}><Icon name="sliders" size={15}/></button>
       <button type="button" className="qds-icon" aria-label={rows?'图片视图':'列表视图'} onClick={()=>layout(!rows)}><Icon name={rows?'picture':'list-bullets'} size={15}/></button>
       {saved&&<button type="button" className="qr-primary-action" disabled={busy} onClick={()=>ask('plan',proposalPrompt)}>排行程<Icon name="arrow-right" size={15}/></button>}
       </div>}
     </TripRecheck>
-    <div className="qds-grid" ref={grid} data-rows={rows||undefined}>{list.map(place=><PlaceTile key={place.key} place={place}/>)}
+    <div className="qds-grid" ref={grid} data-rows={rows||undefined} onClickCapture={saved?e=>{
+      const button=e.target instanceof Element?e.target.closest<HTMLButtonElement>('.qds-tile-open,.qds-fave'):null;
+      const tile=button?.closest<HTMLElement>('[data-idea-key]');
+      reading.current=button&&tile?.dataset.ideaKey&&(!e.detail||button.matches('.qds-tile-open'))?
+        {button,key:tile.dataset.ideaKey,index:Array.from(e.currentTarget.children).indexOf(tile)}:undefined;
+    }:undefined}>{list.map(place=><PlaceTile key={place.key} place={place}/>)}
     </div>
     {!saved&&!filter&&!group&&(!current||current.id===last?.id)&&<GooglePlaces request={last?.id}/>}
     {searching&&!saved&&!list.length&&<LoadingState>正在查找旅行地点</LoadingState>}
@@ -191,8 +233,8 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
     {!list.length&&(saved||!searching)&&<div className="qds-empty">
       {saved?<Mark name="saved" size={23}/>:<Icon name="map" size={26}/>}
       <h3>{active.length||!saved&&current?'没找到匹配的地点':saved?'把心动的地方先存起来':'先说说你期待的体验'}</h3>
-      {active.length?<button type="button" className="qds-action" onClick={reset}>清除筛选</button>:saved?<><p>在探索里点爱心，喜欢的地点就会出现在这里。</p>
-        <button type="button" className="qr-primary-action" onClick={()=>go('explore')}>去探索</button></>:current?<p>换个关键词，或返回全部探索查看之前的地点。</p>:<p>查到的地点会带上实景、玩法和路线。</p>}</div>}
+      {active.length?<button type="button" className="qds-action" onClick={()=>{reset();filterButton.current?.focus()}}>清除筛选</button>:saved?<><p>在地点库搜索，或去探索看看。点一下爱心，就能存到这里。</p>
+        <button type="button" className="qr-primary-action" onClick={()=>go('explore')}>去探索</button></>:current?<p>换个关键词，或返回全部探索查看之前的地点。</p>:<p>搜索目的地，查看玩法、实景和路线，点爱心加入想去清单。</p>}</div>}
     </>}
   </section>;
 }
@@ -202,15 +244,16 @@ const search=(p:StudioPlace,site:'social'|'web'|'image')=>{
   return site==='social'?'https://www.xiaohongshu.com/search_result?keyword='+key:'https://www.google.com/search?'+(site==='image'?'tbm=isch&':'')+'q='+key;
 };
 export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>void;photo?:string}){
-  const {note,places,arrange,locate,ask,busy,plan,studio,capturePlace}=useStudio();
+  const {note,places,arrange,locate,ask,busy,plan,studio,capturePlace,pictureScope}=useStudio();
   const [stack,set]=useState<{place:StudioPlace;top:number}[]>([{place:initial,top:0}]);
   const current=stack.at(-1)!;
-  const place=places.find(p=>p.key===current.place.key)||current.place;
+  const saved=catalogView(current.place,places.find(p=>p.key===current.place.key));
+  const place=pictureScope?.view(saved)??saved;
   const {profile:p}=place;
   const visits=plannedVisits(plan,place.key);
   const scheduled=visits.length>0;
   const pass=scheduled?undefined:routeArrival(plan,place.key);
-  const ideas=place.added?.lookup||!place.fromAnswer&&studio.turns.some(t=>t.id===place.turn&&!t.dialogue&&coverList(t.result??t.candidates));
+  const ideas=!p.localPicturesOnly&&(place.added?.lookup||!place.fromAnswer&&studio.turns.some(t=>t.id===place.turn&&!t.dialogue&&coverList(t.result??t.candidates)));
   const [fetching,setFetching]=useState(false);
   useEffect(()=>{
     const work=ideas&&openIdeaAlbum(note.id,place);
@@ -230,21 +273,21 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
     facts.current?.focus({preventScroll:true});
     facts.current?.scrollIntoView({block:'start'});
   };
-  const supplement=usePlannedPlace(place,scheduled);
+  const supplement=usePlannedPlace(place,scheduled&&!p.localPicturesOnly);
   const original=visit?guideAlbum(photos,visit.photos,first):photos;
   const album=!original.length&&supplement?.photo?[supplement.photo]:original;
   const [overview,showOverview]=useState<{key:string;text:string}>();
   const {lat,lon,placeId}=place.point;
   useEffect(()=>{
-    if(!place.added?.lookup||guide?.summary||p.intro||p.history)return;
+    if(p.localPicturesOnly||!place.added?.lookup||guide?.summary||p.intro||p.history)return;
     let active=true;
     void mapOverview(desktopHost(),place.point,place.region,!loading).then(text=>{
       if(active&&text)showOverview({key:place.key,text});
     }).catch(()=>{});
     return ()=>{active=false};
-  },[place.key,place.region,lat,lon,placeId,guide?.summary,p.intro,p.history,loading]);
+  },[place.key,place.region,lat,lon,placeId,guide?.summary,p.intro,p.history,p.localPicturesOnly,loading]);
   const excerpt=overview?.key===place.key?overview.text:undefined;
-  const more=nearbyPlaces(place,places,stack.map(s=>s.place.key));
+  const more=p.localPicturesOnly?[]:nearbyPlaces(place,places,stack.map(s=>s.place.key));
   const dialog=useRef<HTMLDialogElement>(null);
   const [leaving,leave]=useState(false);
   const dismiss=()=>effectsReduced()?close():leave(true);
@@ -272,14 +315,16 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
   const back=()=>stack.length>1?set(prev=>prev.slice(0,-1)):dismiss();
   const service=placeService(place,plan),restaurant=service==='food'||!!supplement?.dining,hotel=service==='stay',station=/车站|站点|駅/.test(place.kind);
   const fit=placeFit(place,studio,plan);
-  const address=p.address?.trim()||(!place.capture?.fields.includes('address')&&guide?.address);
+  const map=mapCardFacts(place,plan);
+  const address=(map?.address??(catalogMapHint(place)?'':p.address?.trim()))||(!place.capture?.fields.includes('address')&&guide?.address);
   const personal=visitPin(plan,place.point);
-  const feeTitle=restaurant?'人均参考':hotel?'住宿参考':station?'票价':'门票与费用';
-  const playTitle=restaurant?'点什么':hotel?'住在这里':station?'进站与换乘':'怎么玩';
+  const retail=isRetailVenue(place.kind);
+  const feeTitle=restaurant?'人均参考':hotel?'住宿参考':station?'票价':retail?'消费参考':'门票与费用';
+  const playTitle=map?'地图信息':restaurant?'点什么':hotel?'住在这里':station?'进站与换乘':'怎么玩';
   const proof=p.ideaProof;
-  const play=proof===null?place.summary:p.play||place.summary;
+  const play=map?.details??(proof===null?place.summary:p.play||place.summary);
   const article=proof&&place.sources.find(s=>s[0]===proof.source);
-  const personalized=fit&&(!visit?.reason||fit.label||proof||fit.day||p.fit?.start);
+  const personalized=fit&&(map?.reason!==''||fit.label)&&(!visit?.reason||fit.label||proof||fit.day||p.fit?.start);
   const recommendation=<>
     {personalized&&<><h3>{visit?.reason?'与行程的关系':'推荐理由'}{fit.label&&' · '+fit.label}</h3><p>{fit.reason}</p></>}
     {play&&(!visit?.stops?.length||proof)&&<><h3>{proof&&visit?.stops?.length?'灵感玩法':playTitle}</h3><p>{play}</p></>}
@@ -287,25 +332,27 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
   const fallback=(key:'fee'|'hours'|'transport'|'tips'|'address',value?:string)=>
     place.capture?.fields.includes(key)?undefined:value;
   const fee=p.fee?.trim()||fallback('fee',visit?.fee);
-  const hours=publicHours(p)?.trim()||fallback('hours',visit?.hours||guide?.hours?.join(' · '));
+  const hours=(map?.hours??publicHours(p))?.trim()||fallback('hours',visit?.hours||guide?.hours?.join(' · '));
   const missing=!place.capture&&!visit?'暂未核实':'';
-  const rows=[[feeTitle,fee||missing],['开放时间',hours||missing],
+  const rows=[['方位参考',map?.position?.text],[feeTitle,fee||(retail?'':missing)],['开放时间',hours||missing],
     ['交通',p.transport||fallback('transport',visit?.access||guide?.access)],['预约',p.booking],
-    ['提醒',p.tips||fallback('tips',visit?.tips)]].filter(([,value])=>value?.trim());
-  const confirmVisit=visit&&!place.capture&&(!fee||!hours);
+    ['提醒',map?.tips||p.tips||fallback('tips',visit?.tips)]].filter(([,value])=>value?.trim());
+  const checkFee=!retail&&!fee;
+  const confirmVisit=visit&&!place.capture&&(checkFee||!hours);
   const showAddress=!place.capture||personal||address||place.pinLabel||place.point.placeId||lat!=null&&lon!=null;
-  const searchByName=p.catalogAt&&!personal&&!place.point.placeId&&lat==null&&lon==null&&!place.capture;
+  const mapHint=!personal&&!address&&!place.pinLabel&&catalogMapHint(place);
   return <ModalDialog aria-label={placeTitle(place)+' · 地点详情'} dialogRef={dialog} open={!leaving}
     fallbackFocus={'#qds-article [data-idea-key="'+CSS.escape(initial.key)+'"] .qds-tile-open'}
     className={'qds-modal qds-place-sheet'+(leaving?' qds-place-leaving':'')} onDismiss={back} dismissOnBackdrop>
     <header>{stack.length>1&&<button type="button" className="qds-action qds-back" onClick={back}><Icon name="chevron-left" size={16}/>返回</button>}
       <strong key={place.key}>{placeTitle(place)}</strong><Favorite key={'favorite-'+place.key} place={place}/><DialogCloseButton label="关闭详情" onClick={dismiss}/></header>
     <div className="qds-dialog-scroll" ref={box} key={place.key}>
-      <Gallery intent={studio.seed} key={place.key} first={first} place={place} photos={album} loading={fetching||loading} issue={issue} retry={retry}/>
+      <Gallery intent={studio.seed} key={place.key} first={first} place={place} photos={album}
+        reason={map?.reason??p.fit?.reason} loading={fetching||loading} issue={issue} retry={retry}/>
       <div className="qds-desc">
         <div className="qds-section-head">
           <span className="qds-meta">{[place.region,place.kind,place.capture?.title?place.name:place.local!==place.name?place.local:''].filter(Boolean).join(' · ')}</span>
-          {places.some(item=>item.key===place.key)&&<button type="button" className="qds-text qds-edit-venue" onClick={()=>capturePlace({place})}>
+          {places.some(item=>item.key===place.key)&&<button type="button" className="qds-text qds-edit-venue" onClick={()=>capturePlace({place:saved})}>
             <Icon name="pencil" size={14}/>{place.capture?'编辑资料':'补资料'}</button>}
         </div>
         <PlaceTime place={place} date={scheduled?travelDay(plan?.schedule?.startDate,visits[0].day):''} full/>
@@ -313,7 +360,7 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
           <span><Icon name="check" size={14}/>我的补充 · 仅本次旅行</span>
           {place.capture.url&&<a target="_blank" rel="noreferrer" href={place.capture.url}>{new URL(place.capture.url).hostname} <Icon name="external" size={12}/></a>}
         </div>}
-        {showAddress&&<a href={pointUrl(personal||place.point)} target="_blank" rel="noreferrer" className="qds-address"><Icon name={placeIcon(place.point.kind||place.kind,place.name)} size={15}/>{searchByName?'按名称搜索地图，出发前请确认入口':[personal&&'我的坐标',address,place.pinLabel&&'定位点 · '+place.pinLabel].filter(Boolean).join('　')||'在 Google 地图查看位置'}<Icon name="external" size={12}/></a>}
+        {showAddress&&<a href={pointUrl(personal||place.point)} target="_blank" rel="noreferrer" className="qds-address"><Icon name={placeIcon(place.point.kind||place.kind,place.name)} size={15}/>{mapHint||[personal&&'我的坐标',address,place.pinLabel&&'定位点 · '+place.pinLabel].filter(Boolean).join('　')||'在 Google 地图查看位置'}<Icon name="external" size={12}/></a>}
         {visits.map(v=><div className="qds-place-memo" key={v.item.id}>
           <button type="button" className="qds-text" onClick={()=>arrange(v.item,v.day)}>
             <Icon name="calendar" size={14}/>第 {v.day+1} 天　{v.item.visitTime?.start}<Icon name="chevron-right" size={12}/>
@@ -324,7 +371,6 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
         </button>)}
         {visit?<VisitGuide guide={visit} onFacts={showFacts}>{recommendation}</VisitGuide>:recommendation}
         {p.streetScene&&!p.localPicturesOnly&&!personal&&!place.capture&&<StreetScene key={p.streetScene.page} scene={p.streetScene}/>}
-        <VisitSupplement place={place}/>
         {restaurant&&<DiningEvidence key={place.key} place={place} entry={supplement?.dining}/>}
         {proof&&article&&<details className="qds-sources">
           <summary>{proof.matched?'玩法依据 · 已对照原文':'玩法依据 · 原文待复核'}</summary>
@@ -339,7 +385,7 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
             {guide?.summary&&guide.summaryProvider||'Google 地图'} ↗</a>}</>}
         {(rows.length>0||confirmVisit)&&<dl ref={facts} className={visit?'qds-atlas-guide-facts':undefined} tabIndex={visit?-1:undefined}>
           {rows.map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
-          {confirmVisit&&<div><dt>行前确认</dt><dd>{!fee&&!hours?'票价和开放时间':!fee?'门票与费用':'开放时间'}待核实。可用下方“查开放时间与费用”核对出行当天的信息。</dd></div>}
+          {confirmVisit&&<div><dt>行前确认</dt><dd>{checkFee&&!hours?'票价和开放时间':checkFee?'门票与费用':'开放时间'}待核实。可用下方“查开放时间与费用”核对出行当天的信息。</dd></div>}
         </dl>}
         {visit&&<GuideReferences guide={visit}/>}
         <div className="qds-actions qds-links">
@@ -349,8 +395,9 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
           <button type="button" disabled={busy} onClick={()=>{close();ask('consult','请进一步核对 '+place.region+' '+(place.local||place.name)+' 的游玩和预约细节、官网开放时间与费用。沿用原地点的当地名称、地区、地址与机位，补充 5 至 8 张不同角度的实景照片，优先找对应季节的观光协会和运营方相册，注明出处和拍摄时间。',undefined,{operation:{kind:'photos',placeOnly:true}})}}>补查资料与实景</button>
           {p.links.map(([title,url])=><a key={url} href={url} target="_blank" rel="noreferrer">{title} ↗</a>)}
         </div>
-        {place.sources.length>0&&<details className="qds-sources"><summary>{place.sources.length} 个来源 · {p.catalogAt?'地点库收录于 ':''}{new Date(p.catalogAt||place.at).toLocaleDateString('zh-CN')}</summary>
+        {place.sources.length>0&&<details className="qds-sources"><summary>{place.sources.length+(map?.position?1:0)} 个来源 · {p.catalogAt?'地点库收录于 ':''}{new Date(p.catalogAt||place.at).toLocaleDateString('zh-CN')}</summary>
           {place.sources.map(([id,name,url])=><a key={url+id} target="_blank" rel="noreferrer" href={url}>{name||new URL(url).hostname} ↗</a>)}
+          {map?.position&&<a target="_blank" rel="noreferrer" href={map.position.url}>方位参考 · {map.position.name} ↗</a>}
         </details>}
         {more.length>0&&<><h3>可以顺路去</h3><div className="qds-near">
           {more.map(({place:q,km})=><button type="button" key={q.key} data-near={q.key} onClick={()=>{
@@ -359,10 +406,12 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
           }}><PlaceCover place={q}/>
             <b>{q.name}</b><small>直线约 {km>=1?km.toFixed(1)+' km':Math.round(km*1000)+' m'}</small></button>)}
         </div></>}
+        {/* 只在末尾追加迟到的攻略，避免推走已展开的来源或顺路地点。 */}
+        <VisitSupplement place={place}/>
       </div>
     </div>
     <footer><button type="button" className="qds-action" onClick={()=>{close();locate(place)}}><Icon name="map" size={16}/>地图定位</button>
-      <button type="button" className="qr-primary-action" onClick={()=>arrange(placeItem(place),pass?.day??fit?.day,undefined,undefined,place.added&&!scheduled?place:undefined)}><Icon name={scheduled?'pencil':'plus'} size={16}/>{scheduled?'调整安排':pass?'添加停留':cameras.length?'另排一次':'安排到哪天'}</button></footer>
+      <button type="button" className="qr-primary-action" onClick={()=>arrange(placeItem(saved),pass?.day??fit?.day,undefined,undefined,saved.added&&!scheduled?saved:undefined)}><Icon name={scheduled?'pencil':'plus'} size={16}/>{scheduled?'调整安排':pass?'添加停留':cameras.length?'另排一次':'安排到哪天'}</button></footer>
   </ModalDialog>;
 }
 

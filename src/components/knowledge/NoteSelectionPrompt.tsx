@@ -92,8 +92,14 @@ export function NoteSelectionPrompt({onAppend,onAnnotate,onDiscuss,onFollow,defa
       const zoom=element.currentCSSZoom||1;
       const available=(right-left)/zoom;
       element.style.maxWidth = Math.floor(available) + 'px';
-      // The full set of compact actions occupies 314 px including borders and separators.
-      if(onAnnotate)element.dataset.noteTools=available<(onFollow?320:290)?'icons':available<(onFollow?462:391)?'compact':'full';
+      if(onAnnotate){
+        const compact=available<(onFollow?462:391);
+        element.dataset.noteTools=compact?'compact':'full';
+        // A translated label or a larger system font can make the compact
+        // controls wider than the selection box. Measure the actual row.
+        const row=element.querySelector<HTMLElement>('.qd-passage-actions');
+        if(row&&row.getBoundingClientRect().width>available*zoom)element.dataset.noteTools='icons';
+      }
       else delete element.dataset.noteTools;
       const {width,height}=element.getBoundingClientRect();
       const fitsAfter = anchor.right + 6 + width <= right;

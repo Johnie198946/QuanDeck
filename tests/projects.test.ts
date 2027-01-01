@@ -12,6 +12,32 @@ Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
 } });
 const old = '{"old":"demo and user legacy record"}'; memory.set('quandeck.demo.v3', old);
 (async () => {
+  {
+    // The workbench can subscribe after a second window has already saved
+    // a project. A first load of its empty snapshot must never clear that save.
+    const earlyWindow=new LocalWorkdeckDataSource();
+    const writer=new LocalWorkdeckDataSource();
+    const savedId=(await writer.createProject({name:'交接清单'})).projectId!;
+    assert(savedId);
+    await writer.addBlock('task','复核编号');
+    const saved=memory.get(LOCAL_PROJECTS_KEY)!;
+    assert(saved.includes('复核编号'));
+    await earlyWindow.load();
+    assert.equal(memory.get(LOCAL_PROJECTS_KEY)===saved,true,'a late empty load must not erase saved work');
+    const conflict=await earlyWindow.createProject({name:'过期视图的新建'});
+    assert.equal(conflict.ok,false);
+    assert.match(conflict.message??'',/其他连接/);
+    assert.equal(memory.get(LOCAL_PROJECTS_KEY)===saved,true);
+    const staleView=readProjectLibrary();
+    await writer.addBlock('task','核对交接人');
+    const newer=memory.get(LOCAL_PROJECTS_KEY)!;
+    assert.throws(()=>persistProjectLibrary({...staleView,defaultAgent:'obsolete'},staleView),/其他连接/);
+    assert.equal(memory.get(LOCAL_PROJECTS_KEY)===newer,true);
+    const latest=await new LocalWorkdeckDataSource().load();
+    assert.equal(latest.project.id,savedId);
+    for(const task of ['复核编号','核对交接人'])assert(JSON.stringify(latest.tasks).includes(task));
+    memory.delete(LOCAL_PROJECTS_KEY);
+  }
   const delayed = new LocalWorkdeckDataSource();
   const source = new LocalWorkdeckDataSource();
   const clean = await source.load();
@@ -20,6 +46,7 @@ const old = '{"old":"demo and user legacy record"}'; memory.set('quandeck.demo.v
   assert.equal(clean.project.id, ''); assert.deepEqual(clean.tasks, {}); assert.deepEqual(clean.agents, []);
   assert.deepEqual(clean.sessions, {}); assert.deepEqual(clean.outputs, {}); assert.equal(clean.stats.tokens, 0); assert.equal(clean.journal.blocks.length, 0); assert.deepEqual(clean.plans, []); assert.deepEqual(await source.listProjects(), []);
   assert.equal(memory.get('quandeck.demo.v3'), old);
+  assert.equal(memory.has(LOCAL_PROJECTS_KEY),false,'reading an empty project list is read-only');
   await assert.rejects(source.addBlock('task', 'no project'), /新建项目/);
   const a = (await source.createProject({ name: '旅行', color: '#A94435' })).projectId!;
   const firstWrite = memory.get(LOCAL_PROJECTS_KEY);

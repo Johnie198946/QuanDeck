@@ -1,6 +1,5 @@
 import {placeIcon} from '../../../src/data/maps/placeSymbol';
 import {journalPlate} from '../../../src/data/editionPlates';
-import { effectsReduced } from '../../../src/components/ui/useReducedEffects';
 import {materialLabel} from '../../../src/data/materialLabel';
 import {tripChecks} from '../../../src/data/studioConnections';
 import {remainingReview} from '../../../src/data/tripReview';
@@ -9,7 +8,7 @@ import {savePastedDraft} from '../../../src/data/notePaste';
 import {useDocumentEdits} from './useDocumentEdits';
 import {StreamingResponse} from '../../../src/components/ui/ai/StreamingResponse';
 import {useEffect,useState,useRef,useMemo} from 'react';
-import {AgendaDays} from './Schedule';
+import {AgendaDays,DayNavigation} from './Schedule';
 import {budgetFor} from '../../../src/data/studioBudget';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
@@ -19,10 +18,13 @@ import {ChooseReference} from './AddMaterial';
 import {documentAppendix,planResult} from '../../../src/data/travelStudio';
 import {editStudio,writeStudioText,linkedGuide,saveGuideText,type studioJob} from '../../../src/data/studioStore';
 import {guideHeader,draftDayLabel,draftRailLabel,planFromResult,subjectCover,dayHeading,daySubject,travelDay,type StudioResult} from '../../../src/data/travelStudio';
-import {collectImages} from '../../../src/data/exportImages';
+import {loadTripImages,publicationResources} from '../../../src/data/tripPublicationPictures';
+import {prepareHandbookCovers} from './handbookCovers';
+import {readPublicationGuides,type PublicationGuides} from '../../../src/data/tripPublicationGuides';
+import {readGuidePage,readSubjectPortrait} from './VisitGuide';
 import {desktopHost} from '../../../src/integration/desktop';
 import {saveProjectDocument} from '../../../src/integration/projectDocuments';
-import {exportStudio,tripImageUrls,tripPhotoLimit} from '../../../src/data/studioExport';
+import {exportStudio,linkedHandbook} from '../../../src/data/studioExport';
 import {Picture} from './Pictures';
 import {useStudio,message} from './context';
 import {Choices,Mark} from './StudioTools';
@@ -97,7 +99,7 @@ export function Document({job,edit,quote,undo}:{job:Job;edit:(component?:string)
   const travel=studio.kind==='travel',guide=tab==='guide',ready=!!plan&&(guide||linkedGuide(note));
   const start=plan?.schedule?.startDate;
   const s=result?.shape,{lead,notice:changed,checks}=guideHeader(plan,result);
-  const cover=subjectCover(places,studio.seed);
+  const cover=subjectCover(places,studio.seed,plan);
   const [failed,skip]=useState(new Set<string>());
   const hero=cover?.place;
   const scene=cover&&[cover.photo,...cover.place.profile.photos].find(p=>!failed.has(p.url));
@@ -137,7 +139,9 @@ export function Document({job,edit,quote,undo}:{job:Job;edit:(component?:string)
     {!guide&&!firstPlan&&<div className="qds-actions qds-shelf" role="toolbar" aria-label="文档工具栏">
       {ready&&<button type="button" className="qds-text" aria-expanded={editing} onClick={()=>showTools(!editing)}>
         <Icon name="pencil" size={14}/>编辑工具<Icon name={editing?'chevron-down':'chevron-right'} size={12}/></button>}
-      {(!ready||editing)&&<>{tools.controls}
+      {(!ready||editing)&&tools.controls}
+      {(!ready||editing||tools.undo)&&<button type="button" className="qds-icon" title={tools.caption} aria-label={tools.caption} disabled={busy||!tools.undo} onClick={tools.undo}><Icon name="undo" size={16}/></button>}
+      {(!ready||editing)&&<>
       <Choices name="添加组件" trigger={<><Icon name="plus" size={14}/>添加组件</>} options={[
         ...(travel?[{name:'日程安排',icon:'calendar' as const,run:()=>arrange(newTripItem(),day)},{name:'探索地点',icon:'map-pin' as const,run:()=>go('explore')}]:[]),
         {name:'文本段落',icon:'pencil',run:()=>edit('\n\n')},
@@ -149,7 +153,6 @@ export function Document({job,edit,quote,undo}:{job:Job;edit:(component?:string)
       {plan&&<BudgetButton/>}
       {!travel&&<PageTools/>}
       {(!travel||!ready||editing)&&<button type="button" className={(travel?'qds-icon':'qds-text')+' qds-edit-text'} title="编辑正文" aria-label="编辑正文" onClick={()=>edit()}><Icon name="pencil" size={14}/>{!travel&&'编辑正文'}</button>}
-      {(!ready||editing||tools.undo)&&<button type="button" className="qds-icon" title={tools.caption} aria-label={tools.caption} disabled={busy||!tools.undo} onClick={tools.undo}><Icon name="undo" size={16}/></button>}
       {ready&&!editing&&<button type="button" className="qds-text qds-edit-text" onClick={()=>go('schedule')}><Icon name="list-bullets" size={14}/>调整行程</button>}
     </div>}
     {tools.dialogs}
@@ -161,16 +164,12 @@ export function Document({job,edit,quote,undo}:{job:Job;edit:(component?:string)
     </div>}
     {composing?<Outline job={job} trip={firstPlan}/>:
       ready&&plan?<>{changed?<div className="qds-advice"><p>{changed}</p><button type="button" className="qds-action" disabled={busy} onClick={()=>ask('plan','按已选的新日期逐日复核时刻、换乘和预约条件。保留我自己添加或调整过的安排。')}>按新日期复核</button></div>:!guide&&<TravelStrip/>}
-      {(lead||(!guide&&linked&&!changed))&&<p className="qds-lead">{!guide&&linked?<PaperText label="行程导语" field="preface" value={lead??''}/>:lead}</p>}
+      {(lead||(!guide&&linked&&!changed))&&<p className="qds-lead">{!guide&&linked?<PaperText label="行程导语" hint="写一段行程导语…" field="preface" value={lead??''}/>:lead}</p>}
       {guide&&!changed&&<TravelStrip/>}
       {guide?<AgendaDays reading/>:<>
-        <div className="qds-pills qds-jumps" aria-label="跳转到某一天">
-          {plan.days.map((d,i)=><button type="button" aria-pressed={day===i} key={d.id} onClick={()=>{
-            selectDay(i);document.getElementById('qds-chapter-'+d.id)?.scrollIntoView({block:'start',behavior:effectsReduced()?'auto':'smooth'});
-          }} title={d.title}>第 {i+1} 天</button>)}
-        </div>
+        <DayNavigation view="body" days={plan.days}/>
         {plan.days.map((d,i)=><section className="qds-chapter" key={d.id} id={'qds-chapter-'+d.id}>
-          <div className="qds-section-head"><h2>{linked?<>{dayHeading({...d,title:''},i,start)}　<PaperText field={{day:d.id}} source={d.title} value={daySubject(d.title,travelDay(start,i))} label={'第 '+(i+1)+' 天标题'}/></>:dayHeading(d,i,start)}</h2><button type="button" className="qds-text" aria-label={'在第 '+(i+1)+' 天加一站'} onClick={()=>{selectDay(i);arrange(newTripItem(),i)}}>
+          <div className="qds-section-head"><h2>{linked?<>{dayHeading({...d,title:''},i,start)}　<PaperText field={{day:d.id}} hint="添加小标题" source={d.title} value={daySubject(d.title,travelDay(start,i))} label={'第 '+(i+1)+' 天标题'}/></>:dayHeading(d,i,start)}</h2><button type="button" className="qds-text" aria-label={'在第 '+(i+1)+' 天加一站'} onClick={()=>{selectDay(i);arrange(newTripItem(),i)}}>
             <Icon name="plus" size={14}/>加一站</button></div>
           <div className="qds-chapter-grid"><DayMap day={d} index={i} embedded/><DayTimeline day={d} index={i}/></div>
         </section>)}
@@ -284,31 +283,60 @@ export function TextEditor({close,append}:{append?:string;close:()=>void}){
 }
 export function ExportDocument({close}:{close:()=>void}){
   const {note,plan,notify}=useStudio();
-  const load=desktopHost()?.travelPicture;
-  const urls=useMemo(()=>load?tripImageUrls(note):[],[note,load]);
+  const load=desktopHost()?.travelPicture,read=desktopHost()?.travelPlaces;
+  const resources=useMemo(()=>publicationResources(note),[note]);
   const task=useRef<AbortController|undefined>(undefined);
   const [status,update]=useState('');
-  const count=new Set(urls).size;
-  useEffect(()=>()=>task.current?.abort(),[]);
-  function stop(){task.current?.abort();task.current=undefined;update('')}
-  async function withPhotos(){
-    if(task.current||!load)return;
+  const [online,choose]=useState<typeof resources>();
+  const [personal,include]=useState<typeof resources>();
+  const canEmbed=!!(load&&resources.urls.length||resources.guides.subjects.size);
+  const requests=read?resources.guides.requests.size:0;
+  useEffect(()=>{
+    update('');
+    return ()=>{task.current?.abort();task.current=undefined};
+  },[note.id,note.revision]);
+  function stop(){
+    task.current?.abort();task.current=undefined;
+    include(undefined);choose(undefined);update('');
+  }
+  async function withPhotos(linked=false){
+    if(task.current)return;
     const token=new AbortController();
     task.current=token;
-    update('正在读取照片…');
+    const signal=token.signal;
+    const extra=!!requests&&online===resources;
+    update('正在准备手册…');
     try{
-      const images=await collectImages(urls,{count:200,limit:tripPhotoLimit,read:load,signal:token.signal,
-        progress:(done,total)=>update('正在准备实景 · '+done+' / '+total)});
-      if(token.signal.aborted)return;
-      const left=count-images.size;
-      await save('html',images,'网页已嵌入 '+images.size+' 张实景'+(left?'，另有 '+left+' 张需联网查看':'，导航与原文需联网'));
-    }catch(e){if(!token.signal.aborted){stop();notify(message(e),true)}}
+      const guides=await readPublicationGuides(resources.guides,{signal,readPage:readGuidePage,portrait:readSubjectPortrait,read:extra?read:undefined,
+        progress:(done,total)=>update('正在查询吃住行攻略 · '+done+' / '+total)});
+      if(signal.aborted)return;
+      const pictures=resources.withGuides(guides),count=new Set(pictures.urls).size;
+      const covers=personal===resources?await prepareHandbookCovers(note.id,resources.covers,signal):undefined;
+      if(signal.aborted)return;
+      const images=canEmbed&&(!linked||pictures.previews.size)
+        ?await loadTripImages(pictures,load??(async()=>''),signal,linked,(done,total)=>{
+          if(!signal.aborted)update('正在准备实景 · '+done+' / '+total);
+        },covers?.remaining):undefined;
+      if(signal.aborted)return;
+      const summary=[];
+      if(covers)summary.push('我的地点封面 '+covers.images.size+' / '+resources.covers.size+' 张'+
+        (covers.images.size<resources.covers.size?'，其余未能嵌入':''));
+      if(images&&!linked){
+        const left=count-images.size;
+        summary.push('已嵌入 '+images.size+' 张图片'+(left?'，另有 '+left+' 张保留原链接':''));
+      }
+      if(extra){
+        const added=[...guides.values()].filter(g=>g.visit).length;
+        summary.push('吃住行攻略已补充 '+added+' / '+requests+' 处'+(added<requests?'，其余保留原卡':''));
+      }
+      await save('html',images,summary.join(' · '),linked,guides,covers?.images);
+    }catch(e){if(!signal.aborted){stop();notify(message(e),true)}}
   }
-  async function save(format:'csv'|'html'|'md',images?:Map<string,string>,summary?:string){
+  async function save(format:'csv'|'html'|'md',images?:Map<string,string>,summary?:string,linked=false,guides?:PublicationGuides,covers?:Map<string,string>){
     try {
       update('正在保存…');
       const path=await saveProjectDocument({projectId:note.studio?.work?.owner?.project,title:note.title||'笔记',
-        format,text:exportStudio(note,format,images)});
+        format,text:linked&&images?linkedHandbook(note,images,guides,covers):exportStudio(note,format,images,guides,covers)});
       if(path||summary)notify([summary,path&&'已保存到 '+path].filter(Boolean).join(' · '));
       close();
     }catch(e){stop();notify(message(e),true);}
@@ -316,10 +344,21 @@ export function ExportDocument({close}:{close:()=>void}){
   return <ModalDialog className="qds-modal qds-export" aria-label="导出笔记" onDismiss={close} dismissOnBackdrop>
     <header><strong>导出笔记</strong><DialogCloseButton label="关闭" onClick={close}/></header>
     {status?<><div className="qds-embed" role="status">{status}</div>
-      <button type="button" onClick={stop}><Icon name="close" size={18}/>取消准备</button></>:<>
-    {count>0&&<button type="button" onClick={()=>void withPhotos()}><Icon name="picture" size={18}/>带配图的手册 · HTML <small>离线看图，缺图保留原链接</small></button>}
-    <button type="button" onClick={()=>save('html')}><Icon name="box" size={18}/>网页手册 · HTML <small>实景照片与地图链接需联网</small></button>
+      {status!=='正在保存…'&&<button type="button" onClick={stop}><Icon name="close" size={18}/>取消准备</button>}</>:<>
+    {resources.covers.size>0&&<label className="qds-export-guides">
+      <input type="checkbox" checked={personal===resources} onChange={e=>include(e.target.checked?resources:undefined)}/>
+      <span>附上我的地点封面<small>含 {resources.covers.size} 张照片，分享 HTML 时可见。</small></span>
+    </label>}
+    {requests>0&&<label className="qds-export-guides">
+      <input type="checkbox" checked={online===resources} onChange={e=>choose(e.target.checked?resources:undefined)}/>
+      <span>联网补充吃住行攻略<small>仅查询已选的 {requests} 个公开地点，结果只写入 HTML 手册</small></span>
+    </label>}
+    {canEmbed&&<button type="button" onClick={()=>void withPhotos()}><Icon name="picture" size={18}/>带配图的手册 · HTML <small>离线看图，缺图保留原链接</small></button>}
+    <button type="button" onClick={()=>void withPhotos(true)}><Icon name="box" size={18}/>网页手册 · HTML <small>
+      {!resources.urls.length&&note.studio?.kind==='travel'?'可离线阅读，打开地图链接需联网':'部分照片和地图需联网'}
+    </small></button>
     {plan&&<button type="button" onClick={()=>save('csv')}><Icon name="table" size={18}/>逐日行程表 · CSV <small>可用 Excel 编辑</small></button>}
-    <button type="button" onClick={()=>save('md')}><Icon name="pencil" size={18}/>正文 · Markdown</button></>}
+    <button type="button" onClick={()=>save('md')}><Icon name="pencil" size={18}/>正文 · Markdown
+      {!plan&&note.studio?.kind==='travel'&&!!note.studio.favorites.length&&<small>含想去清单</small>}</button></>}
   </ModalDialog>;
 }

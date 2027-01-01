@@ -40,7 +40,7 @@ import {directionReading,isLocalOnly,requiresLocalHandling,routesToWorkspace} fr
 import {Favorite} from './PlaceFavorite';
 import {placeDrop} from './PlaceCapture';
 import {NoteChatIntro} from '../worknote/NoteChatIntro';
-import {ChatOutline,RecentTripMaterial} from './TripOutline';
+import {ChatOutline,chatPlaceLayout,RecentTripMaterial} from './TripOutline';
 import {findVenue} from '../../../src/data/placeContinuity';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {checkProposal,preserveStops} from '../../../src/data/tripBrief';
@@ -253,8 +253,8 @@ function Responses({result,turn}:{result:StudioResult;turn:StudioTurn}){
   const matches=[...leaders,...options.map(place=>places.find(p=>p.capture?.parent&&p.key===place.key&&p.turn===place.turn)||findVenue(places,place)||place)]
     .filter((p,i,all)=>all.findIndex(x=>x.key===p.key)===i);
   return <>
-    {matches.length>0&&<div className="qds-suggestions" data-capsules={studio.kind==='travel'&&
-      (result.catalog?.search?'search':matches.length>=3)||undefined}>
+    {matches.length>0&&<div className="qds-suggestions" data-capsules={studio.kind==='travel'?
+      chatPlaceLayout(matches,result.catalog?.search):undefined}>
       <SavedSuggestions matches={matches} ideas={ideas} selectable={studio.kind==='travel'&&!!(turn.result||turn.candidates)}/>
       {latest&&<MoreIdeas/>}
     </div>}

@@ -67,7 +67,8 @@ export function placeSources(question=''){
     for(const name of providers(listValue))excluded.add(name);
   // "只用本地地图和云库" allows both named sources. An independent
   // offline veto still wins, as does a second, narrower restriction.
-  const localOnly=offline.test(q)||/仅本机(?!和|与|及|、|\+)|只在本机|仅在本地|只用本地(?:查|搜)/u.test(q);
+  const machine=/(?:只|仅)(?:查询|搜索|使用|查|搜|用)?本机(?!地图|地点库|数据库|库|数据|的?开源|mcp|osm|openstreetmap|和|与|及|或|还有|以及|、|\+)/iu;
+  const localOnly=offline.test(q)||machine.test(q)||/仅本机(?!和|与|及|、|\+)|只在本机|仅在本地|只用本地(?:查|搜)/u.test(q);
   const unknown=!only&&unrecognized.test(q);
   const allow=name=>!unknown&&!excluded.has(name)&&(!localOnly||name==='open')&&restrictions.every(s=>s.has(name));
   return {cloud:allow('cloud'),open:allow('open'),google:allow('google'),web:allow('web'),

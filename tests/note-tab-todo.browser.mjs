@@ -64,7 +64,7 @@ await withBrowser(async newPage=>{
   assert.deepEqual({...after,top:0},{...before,top:0});
   await page.keyboard.insertText('继续编辑');
   assert((await line.innerText()).includes('继续编辑'));
-  await page.getByRole('main').getByRole('button',{name:'帮你记',exact:true}).click();
+  await page.getByRole('main').getByRole('button',{name:'返回笔记库 · 帮你记',exact:true}).click();
   await page.locator('.qr-library-page').waitFor();
   await nav('首页').click();await nav('帮你记').click();
   await page.locator('.qr-library-page').waitFor();
@@ -99,7 +99,7 @@ await withBrowser(async newPage=>{
   const moved=await position();
   assert.equal(moved.text,'继续编辑');
   assert.ok(moved.top < 760);
-  await page.getByRole('main').getByRole('button',{name:'帮你记',exact:true}).click();
+  await page.getByRole('main').getByRole('button',{name:'返回笔记库 · 帮你记',exact:true}).click();
   await page.locator('.qr-library-page').waitFor();
   // Simulate another writer. Even identical text in a second note belongs to
   // its own editor, and a newer body in the first note has its own positions.
@@ -127,7 +127,7 @@ await withBrowser(async newPage=>{
     p.closest('[contenteditable=true]').focus({preventScroll:true});
     getSelection().setBaseAndExtent(p.firstChild,6,p.firstChild,2);
   });
-  await page.getByRole('main').getByRole('button',{name:'帮你记',exact:true}).click();
+  await page.getByRole('main').getByRole('button',{name:'返回笔记库 · 帮你记',exact:true}).click();
   await reopenAtStart('同文另一篇');
   assert.match(await line.innerText(),/继续编辑/);
   assert.deepEqual(errors,[]);

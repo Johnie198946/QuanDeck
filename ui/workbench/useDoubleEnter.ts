@@ -16,10 +16,11 @@ export function useDoubleEnter(enabled: boolean, insertRule: () => void) {
           event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
       const selection = window.getSelection();
       if (!selection?.anchorNode || !selection.isCollapsed || !event.currentTarget.contains(selection.anchorNode)) return;
-      // The second Enter on an empty list item exits the list. Inserting a
-      // divider here splits it and leaves an empty item in the saved note.
-      const anchor = selection.anchorNode;
-      if ((anchor instanceof Element ? anchor : anchor.parentElement)?.closest('li,ol,ul')) return;
+      // In a list, a second Enter exits the empty item. In a table or
+      // code block, the editor keeps both line breaks inside the block.
+      const anchor=selection.anchorNode;
+      const element=anchor instanceof Element?anchor:anchor.parentElement;
+      if(element?.closest('li,ol,ul,table,pre,code,[contenteditable="false"]'))return;
       const at = performance.now();
       if (previous && at - previous.at <= doubleEnterMs &&
           previous.node === selection.anchorNode && previous.offset === selection.anchorOffset) {

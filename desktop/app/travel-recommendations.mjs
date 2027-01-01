@@ -43,10 +43,10 @@ const lodging=/秘汤|秘湯|住宿|旅馆|旅館|旅店|酒店|民宿|住哪|�
 const live=/机票|航班|房价|空房|空室|余房|可订|订房|查价|比价|订票|订餐|预订|订座|订位|book(?:ing)?|flights?/iu;
 const interest=/拉面|寿司|乌冬|咖喱|咖哩|豆腐|大阪烧|玉子|沾面/gu;
 
+const cuisine=new Map([['寿司','寿司|根室花丸'],['乌冬','乌冬|麺蔵|おかる'],['豆腐','豆腐|豆水楼|奥丹'],['沾面','六厘舍'],['拉面','高山拉面|一双|六厘舍'],['咖喱','GARAKU|Suage|おかる'],['大阪烧','大阪烧'],['玉子','三木鸡卵']]);
 function select(q,index){
   const food=meal.test(q),hotel=stay.test(q);
   const general=/日本(?:全境|全国)?(?:的)?(?:秘汤|秘湯|温泉旅馆|餐厅|美食)|日本秘湯を守る会/iu.test(q);
-  const cuisine=new Map([['寿司','寿司|根室花丸'],['乌冬','乌冬|麺蔵|おかる'],['豆腐','豆腐|豆水楼|奥丹'],['沾面','六厘舍'],['拉面','高山拉面|一双|六厘舍'],['咖喱','GARAKU|Suage|おかる'],['大阪烧','大阪烧'],['玉子','三木鸡卵']]);
   const dishes=(q.match(interest)??[]).map(s=>s.replace('咖哩','咖喱'));
   const scored=[];
   for(const place of index){
@@ -100,7 +100,11 @@ export async function publicationCards(question,catalog,signal,onLookup,choice,s
     // A typed publication request never reinterprets the user's text.
     onLookup();
     const reply=await readTravelPage(signal,stop=>catalog.search(publications.keys,stop),850);
+    const dish=choice.dish&&cuisine.get(choice.dish);
+    if(choice.dish&&!dish)return [];
+    const serving=dish&&new RegExp(dish,'u');
     entries=verified(reply).filter(({card})=>card.kind===choice.publication&&matchesCity(choice.city,card.region)&&
+      (!serving||serving.test(card.name+card.local))&&
       (!seen||!alreadySeen(card,seen))).slice(0,4);
   }else{
     // A hot spring is also a destination. Legacy responses must not wait

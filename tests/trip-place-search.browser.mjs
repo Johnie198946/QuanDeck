@@ -71,6 +71,7 @@ await withBrowser(async newPage=>{
     const more=Promise.withResolvers();
     let held=false;
     let guideReads=0;
+    const firstGuide=Promise.withResolvers();
     await page.exposeFunction('searchTrip',async request=>{
       if(!live&&entry==='home-chat'&&request.nearPage===1){
         held=true;await more.promise;
@@ -79,6 +80,7 @@ await withBrowser(async newPage=>{
       if(!live&&request.kind==='guide'){
         guideReads++;
         if(guideReads>1)return {rows:[],unavailable:true};
+        if(entry==='home-chat')await firstGuide.promise;
         return queryPlaces({search:([key])=>({items:[{
           name:request.question,source:request.center,region:request.area,key,atlas:1,
           recorded:Math.floor(Date.now()/1000),
@@ -197,7 +199,23 @@ await withBrowser(async newPage=>{
         await open.press('Enter');
         const dialog=page.getByRole('dialog',{name:'福地温泉 · 地点详情'});
         const supplement=dialog.getByRole('region',{name:'吃住与出行攻略'});
+        const sources=dialog.locator('.qds-desc > details.qds-sources').last();
+        await sources.locator('summary').click();
+        const source=sources.locator('a').first();
+        await source.focus();
+        const readingPosition=()=>source.evaluate(a=>{
+          const b=a.getBoundingClientRect();
+          return {href:a.href,y:Math.round(b.y),focused:a===document.activeElement,
+            readable:a.contains(document.elementFromPoint(b.x+5,b.y+b.height/2))};
+        });
+        const before=await readingPosition();
+        assert(before.focused&&before.readable);
+        firstGuide.resolve();
         await supplement.getByText('示例山菜汤与焙茶。',{exact:true}).waitFor();
+        const after=await readingPosition();
+        assert.equal(after.href,before.href);
+        assert(after.focused&&after.readable&&Math.abs(before.y-after.y)<=2,
+          '补充攻略不应推走正在阅读的来源 '+JSON.stringify({before,after}));
         for(const label of ['怎么去','住哪里','注意事项'])await supplement.getByText(label,{exact:true}).waitFor();
         await supplement.getByText('测试区域，仅供辨认方位，请另查入口。',{exact:true}).waitFor();
         const marker=supplement.getByRole('link',{name:/在地图查看区域参考/});

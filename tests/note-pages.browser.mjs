@@ -192,11 +192,23 @@ for(const work of [true,false]){
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
       const manager=page.getByRole('dialog',{name:'管理页面'});
       await button('管理页面').click();
+      const enabled=manager.locator('[data-page][aria-disabled="false"]');
+      const active=manager.locator('[data-page]:focus');
       for(const title of ['来访者画像','材料与体验','讲师排班']){
         const item=manager.locator('[data-page]').filter({hasText:title});
-        await manager.locator('[data-page]:not([aria-disabled="true"])').filter({hasText:title}).waitFor();
+        await enabled.filter({hasText:title}).waitFor();
         await item.press('Delete');
         await item.waitFor({state:'detached'});
+        if(title==='讲师排班')continue;
+        const remaining=enabled.filter({hasText:'讲师排班'});
+        await remaining.waitFor();
+        assert.equal(await active.getAttribute('title'),'讲师排班','focus a surviving page, never Restore');
+        if(title==='来访者画像'){
+          const next=enabled.filter({hasText:'材料与体验'});
+          await next.focus();
+          await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)))));
+          assert.equal(await active.getAttribute('title'),'材料与体验','a late callback cannot redirect Delete');
+        }
       }
       await manager.waitFor({state:'hidden'});
       await rail.waitFor({state:'detached'});

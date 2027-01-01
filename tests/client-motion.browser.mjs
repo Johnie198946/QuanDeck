@@ -9,6 +9,9 @@ const context = page.context();
 await context.route('**/*', route => new URL(route.request().url()).origin === url ? route.continue() : route.abort());
 const errors = [];
 page.on('pageerror', e => errors.push(e.message));
+page.on('console', message => {
+  if (message.text().includes('Invalid keyframe value for property filter')) errors.push(message.text());
+});
 context.on('page', page => page.on('pageerror', e => errors.push(e.message)));
 await context.addInitScript(() => {
   // Observe rendered frames instead of calling the production motion helpers.

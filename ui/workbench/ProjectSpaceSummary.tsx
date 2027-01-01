@@ -25,11 +25,12 @@ type Props = {
   tools:ReactNode; attention:ReactNode; trip:boolean; materialCount:number;
   openTask:(taskId:string,itemId?:string)=>void;
   edit:()=>void; create:()=>void; open:(step:ProjectStep)=>void; tasks:()=>void;
+  record:(view:'journal'|'results')=>void;
   timeline:()=>void; board:()=>void;
   read:(id:string)=>void; materials:()=>void; guide:()=>void; resources:(filter?:ResourceFilter)=>void;
 };
 
-function SummaryFolder({project,cover,complete,documents,materials,resources,guide,read,trip,results,showResult}:Pick<Props,'results'|'showResult'|'cover'|'documents'|'materials'|'resources'|'guide'|'read'|'trip'>&{project:Snapshot['project'];complete:boolean}){
+function SummaryFolder({project,cover,complete,documents,materials,resources,guide,read,trip,results,showResult,record}:Pick<Props,'results'|'showResult'|'cover'|'documents'|'materials'|'resources'|'guide'|'read'|'trip'|'record'>&{project:Snapshot['project'];complete:boolean}){
   const featured=[...new Set([results.latest,results.pending[0],results.versions[0]])]
     .filter((row):row is ProjectResult=>!!row&&row.kind!=='draft');
   const id=useId(),popover=useRef<HTMLDivElement>(null);
@@ -65,6 +66,8 @@ function SummaryFolder({project,cover,complete,documents,materials,resources,gui
       </button>)}
       <button type="button" onClick={()=>go(guide)}><Icon name={trip?'map':'list-bullets'} size={16}/>{trip?'行程攻略':'成果笔记'}</button>
       <button type="button" onClick={()=>go(materials)}><Icon name="bookmark" size={16}/>资料收藏</button>
+      <button type="button" onClick={()=>go(()=>record('journal'))}><Icon name="clock" size={16}/>任务记录</button>
+      <button type="button" onClick={()=>go(()=>record('results'))}><Icon name="map" size={16}/>成果地图与项目规范</button>
       <button type="button" onClick={()=>go(()=>resources())}>全部资料与成果<Icon name="arrow-right" size={14}/></button>
     </div>
   </>;
@@ -108,7 +111,7 @@ function Step({step,desk,open,first,snapshot,revision}:{revision?:{version:numbe
   </li>;
 }
 
-export function ProjectSpaceSummary({snapshot,desk,branches,counts,groups,enterGroup,newGroup,agenda,introduction,cover,documents,results,showResult,attention,tools,edit,create,open,openTask,tasks,read,trip,materialCount,materials,guide,resources,timeline,board}:Props){
+export function ProjectSpaceSummary({snapshot,desk,branches,counts,groups,enterGroup,newGroup,agenda,introduction,cover,documents,results,showResult,attention,tools,edit,create,open,openTask,tasks,read,trip,materialCount,materials,guide,resources,timeline,board,record}:Props){
   const {today,project,total,done,steps,responses}=desk;
   const {goal,waiting}=introduction;
   const facts=useMemo(()=>projectFacts(snapshot,desk,!!results.latest),[snapshot,desk,results.latest]);
@@ -120,7 +123,7 @@ export function ProjectSpaceSummary({snapshot,desk,branches,counts,groups,enterG
   return <div className="qdesk-overview" data-project-id={project.id}>
     <header className="qdesk-heading">
       <div>
-        <SummaryFolder {...{project,cover,documents,materials,resources,guide,read,trip,results,showResult}} complete={allDone}/>
+        <SummaryFolder {...{project,cover,documents,materials,resources,guide,read,trip,results,showResult,record}} complete={allDone}/>
         <h1>{project.name}</h1>
         <button type="button" className="qdesk-icon" aria-label="编辑项目" title="编辑项目" onClick={edit}><Icon name="pencil" size={16}/></button>
       </div>

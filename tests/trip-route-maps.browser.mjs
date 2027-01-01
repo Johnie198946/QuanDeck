@@ -246,18 +246,25 @@ async function checkMotion(page,region){
     const pane=el.querySelector('.leaflet-map-pane');
     const markers=[...el.querySelectorAll('.qr-map-marker')];
     const frames=[];
-    let released=false;
+    let released=false,gap;
+    const moves=[];
+    const track=e=>{if(e.buttons)moves.push(Date.now())};
+    document.addEventListener('mousemove',track,true);
     const sample=()=>{
       const x=markers.map(pin=>new DOMMatrixReadOnly(pin.hidden?pin.style.transform:getComputedStyle(pin).transform).m41);
-      frames.push({released,span:Math.round(Math.max(...x)-Math.min(...x)),x:Math.round(pane.getBoundingClientRect().x)});
+      frames.push({released,gap,span:Math.round(Math.max(...x)-Math.min(...x)),x:Math.round(pane.getBoundingClientRect().x)});
     };
     let id;
     function step(){sample();id=requestAnimationFrame(step)}
     step();
-    const up=()=>{sample();released=true;sample()};
+    const up=()=>{
+      gap=Date.now()-(moves.at(-2)??0);
+      sample();released=true;sample();
+    };
     document.addEventListener('mouseup',up,true);
     window.finishMotion=()=>{
       document.removeEventListener('mouseup',up,true);
+      document.removeEventListener('mousemove',track,true);
       cancelAnimationFrame(id);sample();return frames;
     };
   });
@@ -282,21 +289,38 @@ async function checkMotion(page,region){
   await move();
   await change('wheel',()=>page.mouse.wheel(0,-110),1);
   await change('fit',()=>btn('查看全部站点').click(),-1);
-  for(const direction of [-1,1]){
+  async function drag(direction,hold=false){
     await move();
     await record();
     await page.mouse.down();
     for(let i=1;i<=8;i++)await move(direction*12*i);
     // Release immediately. A round trip to the test runner in between
     // would turn a flick into a stationary hold on a busy machine.
+    if(hold)await page.waitForTimeout(115);
     await page.mouse.up();
     await page.waitForTimeout(600);
     const frames=await finish();
     const dragged=measure(frames.filter(f=>!f.released),'x','drag');
     assert.ok(dragged.count>=3&&direction*(dragged.last-dragged.first)>60);
     const glide=measure(frames.filter(f=>f.released),'x','release');
+    const gap=frames.find(frame=>frame.released).gap;
+    console.log('map release interval',gap,'ms');
+    if(hold){
+      assert.ok(gap>50&&glide.count===1,'a stationary hold must not coast');
+      return;
+    }
+    // Leaflet samples only the last 50 ms. If the runner paused, repeat
+    // the gesture, never a failed animation from a valid flick.
+    if(gap>=50)return false;
     assert.ok(glide.count>1&&direction*(glide.last-glide.first)>1);
+    return true;
   }
+  for(const direction of [-1,1]){
+    let flick=false;
+    for(let attempt=0;attempt<4&&!flick;attempt++)flick=await drag(direction);
+    assert.ok(flick,'need two real mouse movements in the 50 ms before release');
+  }
+  await drag(1,true);
   await page.emulateMedia({reducedMotion:'reduce'});
   await record();
   await btn('放大地图').click();

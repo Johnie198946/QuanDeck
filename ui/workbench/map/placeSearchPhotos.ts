@@ -5,6 +5,7 @@ import {areaKind,areaReference,isAreaPoint} from '../../../src/data/maps/areaRef
 import {catalogPhoto} from '../../../src/data/maps/placeMedia';
 import mosqueUrl from './abu-dhabi-mosque.webp';
 import type { ReadingPlace } from '../../../src/data/maps/readingPlace';
+import type {StudioPlace} from '../../../src/data/travelStudio';
 
 export type PlacePhoto = { url:string; caption:string; credit:string; source:string; license?:string; licenseUrl?:string };
 const mosque:PlacePhoto = {
@@ -24,10 +25,22 @@ export const packagedPhoto=(url:string)=>bundledPhotos.has(url);
 const names=new Map(photos.flatMap(p=>[p.label,...p.aliases].map(name=>[normal(name),p] as const)));
 // Name and municipality have already been matched to a unique subject.
 // Coordinates, when present, must still agree with that landmark.
-export function subjectPhoto(name:string,point:{lat?:number;lon?:number}){
+export function subjectPhoto(name:string,place:StudioPlace){
   const photo=names.get(normal(name));
   if(!photo)return;
+  const {point}=place;
   const pinned=point.lat!=null||point.lon!=null;
+  // A park boundary and its guide point need not share a centre. Authorize
+  // that view only for the reviewed polygon, name and snapshot geometry.
+  const area=photo.mappedArea;
+  if(area&&point.openSource?.startsWith('https://www.openstreetmap.org/')){
+    if(!place.profile.catalogAt||point.openSource!==area.source||place.kind!==area.kind||
+      place.name!==photo.label||place.local!==area.label||place.region!=='日本·'+photo.region||
+      !Number.isFinite(point.lat)||!Number.isFinite(point.lon)||distance(point,area.lat,area.lon)*111320>8)return;
+    return landmarkPhoto(photo);
+  }
+  if(pinned&&(!Number.isFinite(point.lat)||!Number.isFinite(point.lon)||
+    distance(point,photo.lat,photo.lon)*111320>130))return;
   return landmarkPhoto(pinned?{label:name,lat:point.lat,lon:point.lon}:photo);
 }
 export function landmarkPhoto(place:ReadingPlace):PlacePhoto|undefined {

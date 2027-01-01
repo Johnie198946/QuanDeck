@@ -137,6 +137,12 @@ await fresh(async page=>{
   await page.setViewportSize({width:320,height:568});
   await capture.fill(longDraft);
   await notify(page,3);
+  await notify(page);
+  await notify(page);
+  const messages=page.locator('.qd-toast:not([aria-hidden=true])').filter({hasText:'检查提示'});
+  assert.equal(await messages.filter({hasText:'检查提示 1'}).count(),1);
+  assert.equal(await messages.filter({hasText:'检查提示 2'}).count(),1,'a repeat must not evict a different receipt');
+  assert.equal(await messages.filter({hasText:'检查提示 3'}).count(),1);
   const library=await assertClear(page,capture,'06-library');
   if(library.scrollable){
     const stack=page.locator('.qd-toasts');

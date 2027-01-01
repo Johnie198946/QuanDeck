@@ -1,6 +1,7 @@
 import {timingOn,durationText,referenceTrip,type ReferenceTrip} from '../../desktop/app/travel-timing.mjs';
 import type {StudioPlace,StudioResult,TravelPhotoRef,TravelProfile} from './travelStudio';
 import {hasSecret,isLocalOnly} from './chat/privacy';
+import {placeSources} from '../../desktop/app/travel-sources.mjs';
 
 // The desktop bridge supplies validated rows from a live public response.
 // No catalogue, venue fallback, or search result cache in the renderer.
@@ -24,7 +25,7 @@ export type VisitNotes={
   gallery?:[string,string];
 };
 export type AtlasRow={
-  tips?:string;localPicturesOnly?:true;
+  tips?:string;address?:string;hours?:string;localPicturesOnly?:true;
   timing?:VenueTiming;
   name:string;local:string;kind:string;region:string;reason:string;play:string;source:string;
   point?:[number,number];photo?:TravelPhotoRef|null;recorded:number;
@@ -39,7 +40,7 @@ export type VisitCard={
 export type AtlasSearch={food?:boolean;anchor?:[number,number];question:string;area?:string;kind:'chat'|'material'|'suggest'|'near'|'guide'|'visit'|'receipt'|'catalog'|'photos';revision?:number;page?:number;center?:string;nearPage?:number;noteId?:string;requestId?:string};
 export type AtlasIssue='denied'|'limited'|'timeout'|'unavailable';
 export type PlacePhotoAddition={source:string;name:string;region:string;photo?:TravelPhotoRef;photoSource?:string;scene?:TravelProfile['streetScene']};
-export type AtlasReply={rows:AtlasRow[];notice?:string;additions?:PlacePhotoAddition[];issue?:AtlasIssue;supplement?:VisitCard;guide?:VisitNotes;city?:string;around?:string;nextPage?:number;named?:boolean;unrecognized?:boolean;nextNearPage?:number;route?:string[];missing?:string[];unavailable?:boolean;secluded?:boolean;labels?:string[];
+export type AtlasReply={rows:AtlasRow[];notice?:string;fromMap?:boolean;additions?:PlacePhotoAddition[];issue?:AtlasIssue;supplement?:VisitCard;guide?:VisitNotes;city?:string;around?:string;nextPage?:number;named?:boolean;unrecognized?:boolean;nextNearPage?:number;route?:string[];missing?:string[];unavailable?:boolean;secluded?:boolean;labels?:string[];
   receipt?:Pick<StudioResult,'noteId'|'requestId'|'revision'|'shape'|'ground'|'catalog'>};
 export type AtlasReader=(input:AtlasSearch)=>Promise<AtlasReply>;
 
@@ -50,9 +51,17 @@ export function permittedLookup({kind,question,center,area,page}:AtlasSearch){
     !/https?:|[\r\n@]/i.test(question+area);
   if(kind==='near')return !!center;
   if(kind==='guide')return !!center&&center.startsWith('https://')&&center.length<=1200&&
-    question.length>=2&&question.length<=78&&!hasSecret(question)&&!isLocalOnly(question);
-  return question.length>=2&&question.length<=(kind==='material'?50000:110)&&
-    !hasSecret(question)&&!isLocalOnly(question)&&(kind==='material'||!(/https?:|[\r\n]/i.test(question)));
+    !!area&&area.length<=64&&!hasSecret(area)&&!isLocalOnly(area)&&
+    question.length>=2&&question.length<=78&&!hasSecret(question)&&!isLocalOnly(question)&&
+    !/https?:|[\r\n@]/i.test(question+area);
+  if(question.length<2||question.length>(kind==='material'?50000:110)||hasSecret(question)||
+    kind!=='material'&&/https?:|[\r\n]/i.test(question))return false;
+  if(!isLocalOnly(question))return true;
+  // Only a typed, public map search may use this short source prefix.
+  // Notes, context and every other lookup retain the local-only boundary.
+  if(kind!=='catalog'||!/^(?:仅|只)查本机(?:地图)?[\s，,]/u.test(question.trim()))return false;
+  const access=placeSources(question);
+  return access.open&&!access.cloud;
 }
 
 export async function lookupTripPlaces(input:AtlasSearch,read?:AtlasReader):Promise<AtlasReply>{

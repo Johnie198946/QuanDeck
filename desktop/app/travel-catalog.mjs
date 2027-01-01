@@ -1,6 +1,6 @@
 // A public venue is never a saved StudioTurn. Build a new local response,
 // with the recipient's revision and new IDs, on each read.
-import {nameIdentity,connectionNote} from './travel-place-names.mjs';
+import {nameIdentity,connectionNote,publicationPosition} from './travel-place-names.mjs';
 import {guidePaused,guideRoute,publicKey,venueIdentity} from './travel-place-keys.mjs';
 import {readTiming,timeRefs} from './travel-timing.mjs';
 import {publicLink,readTravelReceipt} from './travel-receipt.mjs';
@@ -287,9 +287,15 @@ export function selection(items,topics,limit,seen){
       const sourcePoint=reviewed&&(/^https:\/\/(?:ja|en|th|zh)\.wikipedia\.org\/wiki\//.test(clean.source)||
         /^https:\/\/www\.openstreetmap\.org\/way\/[1-9]\d{0,12}$/.test(clean.source)&&clean.photo&&
         visitNotes(row.guide)?.references.some(([,ref])=>ref===clean.source));
-      const point=sourcePoint&&
+      const original=sourcePoint&&
         Array.isArray(row.point)&&row.point.length===2&&row.point.every((x,i)=>Number.isFinite(x)&&Math.abs(x)<=(i?90:180))&&
         row.point.some(x=>x!==0)?row.point:undefined;
+      const position=original&&publicationPosition(clean,clean.source,...original);
+      if(position===null){
+        group.push({...clean,recorded:row.recorded,atlas:1,unlocated:true});
+        continue;
+      }
+      const point=position??original;
       const timing=reviewed&&point&&readTiming(row.timing,url,plain);
       group.push({...clean,...timing&&{timing},recorded:row.recorded,...reviewed&&{atlas:1},...point&&{point}});
     }

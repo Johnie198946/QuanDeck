@@ -118,6 +118,38 @@ test('More requests the next public page only after excluding the seen venues on
   assert.deepEqual(out.shape.places.map(r=>r[1]),Array.from({length:6},(_,i)=>card(i+6).name));
 });
 
+test('a large catalogue stays inside the shared media budget without delaying the first row',async()=>{
+  const {mediaReadDelay}=await import('./app/card-pictures.mjs');
+  let now=0;
+  const reserve=mediaReadDelay(()=>now);
+  const releases=Array.from({length:134},()=>reserve());
+  assert.deepEqual(releases.slice(0,6),[0,0,0,0,0,0]);
+  for(const start of releases){
+    assert(releases.filter(t=>t>=start&&t<start+1000).length<=25);
+  }
+  now=releases.at(-1)+1000;
+  assert.equal(reserve(),0);
+});
+
+test('the native catalogue loader respects refusals and matches the exact media file',async t=>{
+  const {loadReferencePicture}=await import('./app/card-pictures.mjs');
+  const {createHash}=await import('node:crypto');
+  const bytes=Buffer.from([0xff,0xd8,0xff,0xd9]);
+  const url='https://www.t-react.com/quandeck/v1/travel/media/'+createHash('sha256').update(bytes).digest('hex')+'.jpg';
+  let status=200;
+  const calls=t.mock.method(globalThis,'fetch',async(src,init)=>{
+    assert.equal(src,url);
+    assert.equal(init.credentials,'omit');
+    assert.equal(init.redirect,'error');
+    return new Response(bytes,{status,headers:{'content-type':'image/jpeg'}});
+  });
+  assert.equal(await loadReferencePicture(url),'data:image/jpeg;base64,'+bytes.toString('base64'));
+  bytes[3]=1;
+  await assert.rejects(loadReferencePicture(url),/QD_ATLAS_MEDIA_BLOCKED digest/);
+  for(status of [403,429])await assert.rejects(loadReferencePicture(url),new RegExp('QD_ATLAS_MEDIA_BLOCKED '+status));
+  assert.equal(calls.mock.callCount(),4);
+});
+
 test('only exact content-addressed atlas photos use the fixed image loader',async()=>{
   const {fixedPicture}=await import('./app/card-pictures.mjs');
   const url='https://www.t-react.com/quandeck/v1/travel/media/'+'a'.repeat(64)+'.jpg';

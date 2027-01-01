@@ -1,5 +1,6 @@
 import {venueCategory} from '../../../src/data/tripBookings';
 import type {StudioPlace} from '../../../src/data/travelStudio';
+import {TravelSketch,sketchKind} from './TravelSketch';
 
 // Local vector art only. It is deliberately outside the photo, album and
 // export data models and does not make a claim about a particular venue.
@@ -9,8 +10,9 @@ const palettes=[
   ['var(--qd-blue-soft)','white','var(--qd-violet)','var(--qd-violet-mist)','var(--qd-blue-light)','var(--qd-blue-ink)'],
 ];
 
-export function PlaceIllustration({place,id}:{place:Pick<StudioPlace,'name'|'kind'|'key'> & {profile?:{id:string}};id?:string}){
-  const seed=Array.from(place.key).reduce((n,c)=>(n*31+c.codePointAt(0)!)>>>0,0);
+export function PlaceIllustration({place,id}:{place:Pick<StudioPlace,'name'|'kind'|'key'> & {profile?:{id:string};sources?:StudioPlace['sources']};id?:string}){
+  const seed=Array.from(place.name||place.key).reduce((n,c)=>(n*31+c.codePointAt(0)!)>>>0,0);
+  const sketch=sketchKind(place.kind,place.name);
   const slot=(id||place.profile?.id)?.match(/^p(\d{1,3})$/);
   const variant=(slot?Number(slot[1])+2:seed)%palettes.length;
   const [sky,light,accent,haze,ridge,ink]=palettes[variant];
@@ -18,6 +20,7 @@ export function PlaceIllustration({place,id}:{place:Pick<StudioPlace,'name'|'kin
     (/车站|铁路|交通|机场|码头|地铁|駅|station|airport|transit|terminal/i.test(place.kind||place.name)?'transit':'sight');
   return <span className="qds-illustration" role="img" aria-label={place.name+' · 示意图'}>
     <svg viewBox="0 0 320 210" preserveAspectRatio="xMidYMid slice" aria-hidden="true" data-scene={category}>
+      {sketch?<TravelSketch scene={sketch} name={place.name} source={place.sources?.[0]?.[2]}/>:<>
       <rect width="320" height="210" fill={sky}/>
       <g transform={seed%2?'translate(320 0) scale(-1 1)':undefined}>
         <circle cx="221" cy="65" r="31" fill={light}/>
@@ -81,7 +84,7 @@ export function PlaceIllustration({place,id}:{place:Pick<StudioPlace,'name'|'kin
         </>}
         <path fill={ink} d="M0 210V96q33 12 33 63q12-18 37-19q-3 27-25 35q49-4 79 35Zm320 0V81q-31 10-29 61q-13-26-40-29q1 34 29 48q-45-3-70 49Z"/>
         <path fill={ridge} d="M5 210q3-36 40-49q-4 24-25 36q34-12 52 13Zm315 0v-55q-27 7-28 41q-12-23-42-18q10 21 29 32Z"/>
-      </g>
+      </g></>}
     </svg>
     <span aria-hidden="true">示意图</span>
   </span>;

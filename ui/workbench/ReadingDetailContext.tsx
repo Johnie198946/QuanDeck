@@ -1,5 +1,6 @@
 import type {ReceiptPlace} from '../../src/data/maps/receiptPlaces';
-import { createContext, useContext } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { OutputAttachment } from '../../src/data/types';
 import type { GoogleNoteRoute, RuntimeAttachmentPreview } from '../../src/integration/desktop';
 import type { DocumentMapRoute } from '../../src/data/maps/documentMapRoutes';
@@ -9,6 +10,7 @@ export type WorkTarget={id:string;closeReader?:()=>void;message?:import('../../s
 export type ReadingView = ({kind:'work'} & WorkTarget) | {kind:'updates';line?:number;updateIds?:string[];pin?:string} | {kind:'messages';receiptIds?:string[]} | ({kind:'place'; stayList?:ReceiptPlace[];staySection?:'map'|'rooms'; presentation?:'guide'|'map'; readOnly?:boolean; routeOnly?:boolean; mapRoute?:GoogleNoteRoute} & ReadingLocation) |
   {kind:'calendar'} | {kind:'image';id?:string} | {kind:'files';id?:string;preview?:RuntimeAttachmentPreview};
 interface ReadingContext {
+  dialogHost?:HTMLElement|null;
   selectedStay?:string;
   filterStays?:(route:GoogleNoteRoute,places:ReceiptPlace[])=>void;
   contents?:import('react').ReactNode;
@@ -34,6 +36,14 @@ interface ReadingContext {
 }
 export const ReadingDetailContext=createContext<ReadingContext|undefined>(undefined);
 export const useReadingDetail=()=>useContext(ReadingDetailContext);
+
+// Narrow workspaces hide either the paper or the conversation. A modal in a
+// hidden panel would make the visible panel inert, including its close button.
+export function ReadingDialogLayer({children}:{children:ReactNode}){
+  const host=useReadingDetail()?.dialogHost;
+  if(host===undefined)return <>{children}</>;
+  return host&&createPortal(children,host);
+}
 
 export function ReadingCover() {
   const ctx=useReadingDetail();

@@ -248,7 +248,7 @@ const NoteSource = memo(function NoteSource({ text, legacyRoutes, answerStarts }
           const id = inlineId(href);
           if (id || (href && title === '预览卡片')) return <span contentEditable={false} data-note-line={(node?.position?.start.line ?? 1) - 1}
             data-note-file={id} data-note-link={id ? undefined : href}>{children}</span>;
-          return <a href={href} title={title || (href && !href.startsWith('#') ? '按住 ⌘ 或 Ctrl 点击打开网页' : undefined)}>{children}</a>;
+          return <a href={href} title={title || (href && !href.startsWith('#') ? '按住 ⌘ 或 Ctrl 点击，或在链接内按 ⌘ / Ctrl + Enter 打开原文' : undefined)}>{children}</a>;
         }, img: ({ src, alt, node }) => {
           const source = typeof src === 'string' ? src : '';
           const id = inlineId(source);

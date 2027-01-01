@@ -483,7 +483,9 @@ export function StudioStart({homeDraft,open,openGuide,dispatch,onNotes,notes,onA
         <b>{options[i].label}</b><small>{options[i].hint}</small><Icon name="diagonal-arrow" size={16}/>
       </button>)}
     </nav>
-    <div className="qds-inspire-prompt">试试看{prompts.map(s=><button type="button" key={s} onClick={()=>{edit({text:s,intent:-1});field.current?.focus()}}>{s}<Icon name="diagonal-arrow" size={13}/></button>)}</div></>}
+    <div className="qds-inspire-prompt" onFocus={event=>{
+      if(event.target.matches(':focus-visible'))event.target.scrollIntoView({inline:'nearest',block:'nearest'});
+    }}>试试看{prompts.map(s=><button type="button" key={s} onClick={()=>{edit({text:s,intent:-1});field.current?.focus()}}>{s}<Icon name="diagonal-arrow" size={13}/></button>)}</div></>}
     {output&&<Organize kind={output} autoCreate={!!options[intent]?.output} scope={draft.work} clips={clips} text={value} close={()=>chooseOutput(undefined)} openNote={open} sent={reset}/>}
     {setup&&<TripSetup initial={setup} seed={value} membership={draft.work} close={()=>configure(undefined)} save={(trip,scope,idea)=>start('ideas',2,trip,scope,idea)}/>}
     {card&&<SentenceMaker initial={value} autoStart={!!value} example={travel?'day':'measure'}

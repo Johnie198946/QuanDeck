@@ -23,7 +23,7 @@ import {desktopHost} from '../../../src/integration/desktop';
 import {message,useStudio} from './context';
 import './place-capture.css';
 
-export type PlaceEditor={place?:StudioPlace;text?:string;files?:File[];saved?:(place:StudioPlace)=>void;routeSaved?:()=>void};
+export type PlaceEditor={manual?:boolean;place?:StudioPlace;text?:string;files?:File[];saved?:(place:StudioPlace)=>void;routeSaved?:()=>void};
 type Props=PlaceEditor&{mapReading?:MapReading;batch?:string[];onMapPaste?:(text:string)=>void;onMapPick?:(url:string)=>void;inline?:boolean;full?:boolean;formRef?:RefObject<HTMLFormElement|null>;done:(place:StudioPlace)=>void;
   dialogTitle?:(title?:string)=>void;replaceBatch?:(urls:string[])=>void;close?:()=>void};
 const editable=[...detailFields,'coordinates'] as const;
@@ -80,11 +80,11 @@ function usePage(url?:string){
     retry:()=>setAttempt(n=>n+1),read:()=>read()?.complete};
 }
 
-export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapReading,batch,onMapPaste,onMapPick,dialogTitle,replaceBatch,routeSaved,close}:Props){
+export function PlaceCapture({manual,place,files,text='',inline,full,formRef,done,mapReading,batch,onMapPaste,onMapPick,dialogTitle,replaceBatch,routeSaved,close}:Props){
   const {studio,note,places,notify,jobs}=useStudio();
   const [scope]=useState(()=>({brief:studio.briefRevision,membership:studio.membershipRevision,
     transient:!!place?.added&&!places.some(p=>p.key===place.key)}));
-  const [draft]=useState(()=>!inline&&!scope.transient&&!readDiscovery(note.id)?
+  const [draft]=useState(()=>!manual&&!inline&&!scope.transient&&!readDiscovery(note.id)?
     openPlaceDraft(placeDraftKey(note.id,tripOwner(studio),scope.brief??0,place)):undefined);
   const [restored,setRestored]=useState(()=>{
     const data=draft?.draft;
@@ -97,6 +97,7 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
   const [edits,edit]=useState<PlaceDetails>(restored?.edits??{});
   const [postSelection,setPostSelection]=useState<PostSelection>(restored?.selection??{});
   const [location,setLocation]=useState<PhotoSelection>();
+  const [region,setRegion]=useState('');
   const [selected,select]=useState('');
   const [pastes,resetPicker]=useState(0);
   const [confirmSource,confirm]=useState(false);
@@ -133,7 +134,7 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
   const post=page.current?.subject?page.current:undefined;
   const replaced=!!((link||post)&&edits.name!==undefined&&candidate.name&&!samePlaceName(edits.name,candidate.name));
   const match=replaced?matchingPlace({name},places):post?postPlace(post,places):matchingPlace({...candidate,...edits,name},places);
-  const chosen=place||places.find(p=>p.key===selected)||match;
+  const chosen=manual?undefined:place||places.find(p=>p.key===selected)||match;
   const target=(chosen&&places.find(p=>p.key===chosen.key))??chosen;
   const different=!!(target&&candidate.name&&!(post?postPlace(post,places,target):samePlaceName(candidate.name,target.name,target.local))||
     !verified&&fromWeb?.name&&input.name&&!samePlaceName(fromWeb.name,input.name,target?.local));
@@ -217,7 +218,7 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
         pending=false;
         return hasSourcePhotos?{...result,images:[]}:result;
       });
-      const saved=await saveTripPlace(note.id,{...scope,fields:values,target:place||target,
+      const saved=await saveTripPlace(note.id,{...scope,manual:manual?{region}:undefined,fields:values,target:place||target,
         ...!held&&post&&{subject:post.subject}},supplement,album.edit);
       draft?.write();
       notify(placeTitle(saved)+(already?' 的资料已更新':' 已存到想去')+(pending?'，正在后台继续解析':''));
@@ -259,6 +260,7 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
     onPaste={e=>{
       const items=droppedPictures(e.clipboardData.files);
       if(items.length){e.preventDefault();e.stopPropagation();album.add(items);return}
+      if(manual){e.stopPropagation();return}
       const text=shareTextLinks(e.clipboardData.getData('text/plain').trim());
       const onPicker=e.target instanceof HTMLInputElement&&e.target.role==='combobox';
       const source=e.target instanceof HTMLTextAreaElement&&e.target.closest('.qds-capture-paste');
@@ -282,7 +284,7 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
       }
     }}>
     <div className="qds-capture-body">
-      {(expanded||!inline&&(!place||!!text||!!extra)||full&&!text)&&<label className="qds-capture-paste">
+      {!manual&&(expanded||!inline&&(!place||!!text||!!extra)||full&&!text)&&<label className="qds-capture-paste">
         <Icon name="link" size={16}/>
         <textarea aria-label="粘贴地点资料" placeholder="粘贴地点、路线链接或分享文字" rows={1} maxLength={8192}
           value={extra} onChange={e=>changeText(e.target.value)}
@@ -306,7 +308,16 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
           {available.filter(p=>p.key!==match?.key).map(p=><option key={p.key} value={p.key}>补到「{p.name}」{p.region&&' · '+p.region}</option>)}
         </select>
       </label>}
-      {!quick&&<CaptureLocation key={selected+pastes} fixed={!!(place||selected)} name={picked.name||''} kind={target?.point.kind||target?.kind||picked.category||candidate.category} local={target?.local}
+      {manual?<>
+        <label className="qds-capture-line">
+          <span>地点名称</span><input aria-label="地点名称" maxLength={130} autoComplete="off" required
+            placeholder="具体地名或分店名" value={name} onChange={e=>update({name:e.target.value})}/>
+        </label>
+        <label className="qds-capture-line">
+          <span>所在地区</span><input aria-label="所在地区" maxLength={64} autoComplete="off" placeholder="城市或地区，选填"
+            value={region} onChange={e=>{setRegion(e.target.value);fail('')}}/>
+        </label>
+      </>:!quick&&<CaptureLocation key={selected+pastes} fixed={!!(place||selected)} name={picked.name||''} kind={target?.point.kind||target?.kind||picked.category||candidate.category} local={target?.local}
         region={target?.region||studio.trip?.destination} address={field('address')} cover={album.items[0]}
         reading={reading?reading+(picked.name?.trim()&&!already?'，可先保存':''):undefined}
         linkPin={!!(notice&&input.coordinates&&picked.coordinates===input.coordinates&&edits.coordinates===undefined)}
@@ -330,8 +341,8 @@ export function PlaceCapture({place,files,text='',inline,full,formRef,done,mapRe
           '链接指向「'+(link.place.parentLabel||'场所')+'」内的子地点，请核对具体名称后保存。'}</small>}
       {held&&!replaced&&candidate.name&&<small className="qds-meta">识别为「{candidate.name}」{conflict&&' · '+candidate.address}</small>}
       {!quick&&(card||expanded||target?.capture?.title||field('intro'))&&<div className="qds-card-copy">
-        <input aria-label="卡片标题" placeholder={picked.name||'卡片标题，默认使用地点名称'} maxLength={130}
-          value={edits.title??target?.capture?.title??picked.name??''} onChange={e=>update({title:e.target.value})}/>
+        {(!manual||expanded||edits.title!==undefined)&&<input aria-label="卡片标题" placeholder={picked.name||'卡片标题，默认使用地点名称'} maxLength={130}
+          value={edits.title??target?.capture?.title??picked.name??''} onChange={e=>update({title:e.target.value})}/>}
         <textarea aria-label="地点简介" placeholder="写下想去的理由、看点或玩法…" rows={2} maxLength={500}
           value={field('intro')} onChange={e=>update({intro:e.target.value})}/>
       </div>}
@@ -376,8 +387,8 @@ export function PlaceCaptureDialog({editor,close}:{editor:PlaceEditor;close:()=>
     else close();
     editor.saved?.(place);
   }
-  const title=heading||(editor.place?'补充「'+placeTitle(editor.place)+'」':'创建地点');
-  return <ModalDialog className="qds-modal qds-capture-dialog" aria-label={title} onDismiss={close} initialFocus=".qds-route-back, textarea, .qds-where-main, [role=combobox]" dismissOnBackdrop>
+  const title=heading||(editor.manual?'手动添加地点':editor.place?'补充「'+placeTitle(editor.place)+'」':'创建地点');
+  return <ModalDialog className="qds-modal qds-capture-dialog" aria-label={title} onDismiss={close} initialFocus={editor.manual?'input[aria-label="地点名称"]':'.qds-route-back, textarea, .qds-where-main, [role=combobox]'} dismissOnBackdrop>
     <header><strong>{title}</strong><DialogCloseButton label="取消填写" onClick={close}/></header>
     <MapBatchTabs batch={batch} part={part} choose={choose}/>
     <PlaceCapture {...editor} key={batch[part]||'draft'} text={batch[part]??(initial.length?'':editor.text)}

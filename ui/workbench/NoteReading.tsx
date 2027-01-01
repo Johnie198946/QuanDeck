@@ -34,7 +34,7 @@ import type { RuntimeAttachmentPreview } from '../../src/integration/desktop';
 import type { PictureInfo } from '../../src/data/notePictureGallery';
 import { ReadingPictures } from './ReadingPictures';
 import {NoteTripGuides,useNoteTrips} from './NoteTripGuides';
-import { ReadingDetailContext, type ReadingView } from './ReadingDetailContext';
+import { ReadingDetailContext, ReadingDialogLayer, type ReadingView } from './ReadingDetailContext';
 import { ExperienceHint } from './ExperienceHint';
 import { ReadingUpdateMarks } from './ReadingUpdateMarks';
 import { ReadingAnswerMessage, ReadingUpdateEntry } from './ReadingUpdateEntry';
@@ -110,6 +110,10 @@ export function NoteReading({embedded=false,work,workRequest,discussionProjectId
   const returnToWork=useRef<HTMLElement|null>(null);
   const [shownReceipt,setShownReceipt]=useState<string>();
   const main=useRef<HTMLDivElement>(null),root=useRef<HTMLDivElement>(null);
+  const [dialogHost,setDialogHost]=useState<HTMLElement|null>(null);
+  useLayoutEffect(()=>{
+    if(embedded)setDialogHost(root.current?.closest<HTMLElement>('.qds-work')??root.current);
+  },[embedded]);
   const workVisible=!embedded||!!side?.visible;
   const focusMode=useWritingMode(main);
   const trigger=useRef<HTMLElement|null>(null);
@@ -452,7 +456,7 @@ export function NoteReading({embedded=false,work,workRequest,discussionProjectId
           {stays && <StaySelectionPanel {...stays}/>}
           {tab==='map' && showingGuide && mapView && <ReadingPlacePanel {...mapView}/>}
         </div>;
-  return <ReadingDetailContext.Provider value={{open,writing:focusMode.writing,
+  return <ReadingDetailContext.Provider value={{open,dialogHost:embedded?dialogHost:undefined,writing:focusMode.writing,
     contents:<DocumentContents key={note.id} reader={main} indexed={indexed} writer={focusMode.writing?'focus':'split'}/>,toggleWriting:()=>{
       if(isOpen)showTool(false);
       setMapExpanded(false);stopScrollRestore.current?.();focusMode.toggle();
@@ -592,6 +596,7 @@ export function NoteReading({embedded=false,work,workRequest,discussionProjectId
       </>}
       </div>
       </div>
+      <ReadingDialogLayer>
       {embedded&&tab==='map'&&<NoteToolDialog caption="地点详情" calendar={false} trigger={contextTrigger.current}
         close={()=>{setTab('work');setMapView(undefined);setMapExpanded(false)}}>
         <div className="qr-note-context qds-place-detail" data-context="map" data-guide={showingGuide||undefined}
@@ -631,6 +636,7 @@ export function NoteReading({embedded=false,work,workRequest,discussionProjectId
           </tr>)}</tbody></table></div> : <p className="qr-reading-empty">尚未添加附件。</p>}
           {file && <FileView key={file.id} id={note.id} file={file} ready={view.preview}/>}</>}
       </NoteToolDialog>}
+      </ReadingDialogLayer>
     </div>
     {placeEdit && <ReadingPlacePicker value={placeEdit.location.itinerary ?? (placeEdit.location.place ? {stops:[placeEdit.location.place],roadTrip:false} : undefined)}
       initialStop={placeEdit.location.stopIndex ?? 0}

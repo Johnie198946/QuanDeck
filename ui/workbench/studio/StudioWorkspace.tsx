@@ -1,9 +1,11 @@
 import {ProjectLinkButton} from '../../../src/components/ui/ProjectLinkButton';
 import {LivePlaces} from './GooglePlaces';
+import {tripPictureScope} from '../../../src/data/tripPictureScope';
 import {placeIcon} from '../../../src/data/maps/placeSymbol';
 import {ChatAgentScope,useStudioRecipient} from '../../../src/components/chat/ChatAgent';
 import {useConversationEntry} from '../../../src/components/chat/ConversationAccess';
 import {useSurfaceChange} from '../../../src/components/ui/surfaceMotion';
+import {useWritingMode} from '../useWritingMode';
 import {currentVenues} from '../../../src/data/venueUpdate';
 import {DocumentImpact} from '../DocumentImpact';
 import {detachedTime} from '../../../src/data/guideRecovery';
@@ -158,6 +160,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   const filters=useRef<{explore:ExploreState;saved:ExploreState}>({explore:{},saved:{}});
   const ideaFilter=useRef<{key?:string;term?:string}>({});
   const savedPositions=useRef<Partial<Record<Tab,number>>>({});
+  const keyboardDestination=useRef<Tab|undefined>(undefined);
   const previousDay=useRef<Partial<Record<Tab,number>>>({});
   const [legId,setLeg]=useState<string>();
   const [closedDays,setClosedDays]=useState<Set<string>>(()=>new Set());
@@ -175,8 +178,10 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   },[]);
   const range=useMemo(()=>tripWindow(studio,visiblePlan),[studio,visiblePlan]);
   const day=Math.max(0,Math.min(current,(range.days??1)-1));
-  const [collapsed,hide]=useState(false),[focus,expand]=useState(false);
+  const [collapsed,hide]=useState(false);
   const panel=useRef<HTMLElement>(null);
+  const {writing:focus,toggle:toggleFocus,exit:exitFocus}=useWritingMode(panel,'.qr-reading-main');
+  const nav=useRef<HTMLElement>(null);
   const [compact,setCompact]=useState(false);
   const [width,resize]=useState(37);
   const [past,history]=useState(false),[viewing,viewDraft]=useState<StudioTurn>();
@@ -185,28 +190,45 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   const manualCollapse=useRef(false);
   const narrowRef=useRef(false);
   useLayoutEffect(()=>{
-    if(!panel.current)return;
+    const root=panel.current;
+    if(!root)return;
+    // Resizing an open sheet must not hide its opener behind the chat.
+    // Remember the pane before the dialog takes focus, including nested sheets.
+    let paper=false;
+    const rememberPane=(event:Event)=>{
+      const target=event.target;
+      if(target instanceof Element&&!target.closest('dialog'))paper=!!target.closest('.qds-paper');
+    };
+    root.addEventListener('focusin',rememberPane,true);
+    root.addEventListener('pointerdown',rememberPane,true);
     const measure=(width:number)=>{
       if(width<=0)return;
       const narrow=width<=840;
+      if(narrow&&nav.current&&nav.current.scrollWidth>nav.current.clientWidth){
+        nav.current.querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest',inline:'center'});
+      }
       if(narrow===narrowRef.current)return;
       narrowRef.current=narrow;setCompact(narrow);
       // A modal in a hidden column still blocks the page. Keep its owner
       // visible, and keep an active answer in view when the columns collapse.
-      const modal=panel.current?.querySelector('dialog[open]');
+      const modal=root.querySelector('dialog[open]');
       if(modal){
-        if(modal.closest('.qds-paper'))hide(narrow || manualCollapse.current);
+        if(modal.closest('.qds-paper')||paper)hide(narrow || manualCollapse.current);
         return;
       }
       if(!narrow){hide(manualCollapse.current);return;}
-      const reading=panel.current?.querySelector('.qn-work [data-work-current]');
-      const editing=panel.current?.querySelector('.qds-paper:focus-within');
+      const reading=root.querySelector('.qn-work [data-work-current]');
+      const editing=root.querySelector('.qds-paper:focus-within');
       hide(!studioJob(note.id) && (!!editing || !reading?.getClientRects().length));
     };
-    measure(panel.current.clientWidth);
+    measure(root.clientWidth);
     const watcher=new ResizeObserver(([entry])=>measure(entry.contentRect.width));
-    watcher.observe(panel.current);
-    return ()=>watcher.disconnect();
+    watcher.observe(root);
+    return ()=>{
+      watcher.disconnect();
+      root.removeEventListener('focusin',rememberPane,true);
+      root.removeEventListener('pointerdown',rememberPane,true);
+    };
   },[note.id]);
   const [edit,editing]=useState<boolean|string>(false),[download,saveAs]=useState(false);
   const openEdit=()=>{if(!travel){go('body');formattingOpen(true)}else editing(true)};
@@ -222,7 +244,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   const [jump,requestJump]=useState<{index:number}>();
   const [dayPreview,previewDay]=useState<{id:string;index:number}>();
   const [quote,setQuote]=useState('');
-  const main=useRef<HTMLDivElement>(null),nav=useRef<HTMLElement>(null);
+  const main=useRef<HTMLDivElement>(null);
   const pending=useRef(job?.id);
   const folded=collapsed||focus;
   const compactTrip=travel&&compact,chatting=compactTrip&&!folded;
@@ -242,11 +264,15 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   },[tab,day]);
   const go=useCallback((next:Tab)=>{
     savePosition();
+    // The keyboard shortcut in the panel (e.g. 探索 → 想去) unmounts
+    // together with that panel. Do not leave the next Tab on the page body.
+    const active=document.activeElement;
+    keyboardDestination.current=next!==tab&&active?.matches('button:focus-visible')&&main.current?.contains(active)?next:undefined;
     if(next!=='map'){showRoute(undefined);locate(undefined);mapScope(false);setMapKeys(undefined)}else if(tab!=='map')remember(tab);
     show(next);
     hide(compact||manualCollapse.current);
   },[tab,compact,savePosition]);
-  const openChat=()=>{if(compactTrip)savePosition();manualCollapse.current=false;expand(false);hide(false)};
+  const openChat=()=>{if(compactTrip)savePosition();manualCollapse.current=false;exitFocus();hide(false)};
   const wasTravel=useRef(travel);
   useLayoutEffect(()=>{
     // A new capture can become a trip when its first cards arrive. Leave
@@ -311,7 +337,22 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
     }
   },[tab,format]);
   useLayoutEffect(()=>{
-    nav.current?.querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+    const selected=nav.current?.querySelector<HTMLButtonElement>('[aria-selected=true]');
+    if(keyboardDestination.current===tab&&document.activeElement===document.body)selected?.focus({preventScroll:true});
+    keyboardDestination.current=undefined;
+    selected?.scrollIntoView({block:'nearest',inline:'center'});
+    const strip=nav.current;
+    if(!selected||!strip||!compactTrip)return;
+    // A count can grow while the same tab stays selected. Reveal only
+    // the clipped edge inside the tab strip, without scrolling the page.
+    const resize=new ResizeObserver(()=>{
+      const button=selected.getBoundingClientRect(),box=strip.getBoundingClientRect();
+      if(button.right>box.right)strip.scrollLeft+=Math.ceil(button.right-box.right);
+      else if(button.left<box.left)strip.scrollLeft-=Math.ceil(box.left-button.left);
+    });
+    resize.observe(selected);
+    resize.observe(strip);
+    return ()=>resize.disconnect();
   },[tab,compactTrip,chatting]);
   useLayoutEffect(()=>{
     if(job){pending.current=job.id;return}
@@ -396,7 +437,8 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
   const agenda=useMemo(()=>proposal&&(tab==='calendar'||tab==='schedule')?
     tripRows({...note,projectTripPlan:proposal.plan},proposal.result):table,[table,proposal,note,tab]);
   const entries=useMemo(()=>byItem(agenda),[agenda]);
-  const tools={proposal,toggleProposal:availableDraft?(show:boolean)=>hideDraft(show?undefined:availableDraft.turn.id):undefined,
+  const pictureScope=useMemo(()=>tripPictureScope(studio,note.projectTripPlan,places),[studio.seed,studio.turns,note.projectTripPlan,places]);
+  const tools={proposal,pictureScope,toggleProposal:availableDraft?(show:boolean)=>hideDraft(show?undefined:availableDraft.turn.id):undefined,
     cardCovers,scheduleBinding:calendar?.binding,travelPrompt:travel&&!folded&&!side.selected,note,studio,library,range,closedDays,foldDay,plan,result,places,pace,services,entries,ledger:table.ledger,go,tab,day,selectDay,legId,chooseLeg,busy:!!job,job,jobs,ask,
     showMapRoute:(target:MapRouteTarget)=>{
       showRoute(target);setMapKeys(undefined);locate(undefined);mapScope(false);go('map');
@@ -424,10 +466,10 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
         e.preventDefault();activate(items[i]);nav.current?.querySelectorAll('button')[i]?.focus();
       }}>
         {items.map(t=><button type="button" key={t} role="tab" aria-selected={!chatting&&tab===t}
-          data-journal={travel&&t==='edition'||undefined} data-review={t==='schedule'&&pace&&pace.first>=0||undefined}
+          aria-label={travel&&t==='edition'?'旅行手记':undefined} data-journal={travel&&t==='edition'||undefined} data-review={t==='schedule'&&pace&&pace.first>=0||undefined}
           title={t==='schedule'&&pace&&pace.first>=0?'第 '+(pace.first+1)+' 天 · '+pace.days[pace.first].notice?.reason:undefined}
           id={'qds-tab-'+t} aria-controls="qds-article" tabIndex={t===tab?0:-1}
-          onClick={()=>activate(t)}>{travel&&t==='edition'?<Mark name="guide" size={15}/>:t==='body'||t==='guide'||t==='saved'||t==='inspire'?<Mark name={t==='inspire'?'guide':t} size={14}/>:<Icon name={glyph[t]} size={14}/>}{travel&&t==='edition'?'旅行手记':travel&&t==='sources'?'素材':tabs[t]}{t==='saved'&&studio.favorites.length>0&&' '+studio.favorites.length}
+          onClick={()=>activate(t)}>{travel&&t==='edition'?<Mark name="guide" size={15}/>:t==='body'||t==='guide'||t==='saved'||t==='inspire'?<Mark name={t==='inspire'?'guide':t} size={14}/>:<Icon name={glyph[t]} size={14}/>}{travel&&t==='edition'?<span><span className="qds-journal-prefix">旅行</span>手记</span>:travel&&t==='sources'?'素材':tabs[t]}{t==='saved'&&studio.favorites.length>0&&' '+studio.favorites.length}
           {travel&&!!totals[t]&&<small aria-hidden="true" className="qds-tab-total">{totals[t]}</small>}</button>)}
       </nav>
       {!chatting&&(tab==='body'||tab==='guide')&&<DocumentContents key={note.id+'-'+tab} reader={main} plan={plan}
@@ -443,13 +485,13 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
       flush={format?async()=>(await formatting.flush())||note:undefined}/>}
     <section ref={panel} className="qds-work" data-travel={travel||undefined} aria-label="一起梳理与笔记" data-focus={focus||undefined} data-folded={folded||undefined} data-compact={compact||undefined}
       onKeyDown={e=>{
-        if(e.key==='Escape'&&!e.defaultPrevented&&!e.nativeEvent.isComposing&&!document.querySelector('dialog[open],.qd-popover')){
-          if(focus)expand(false);
+        if(e.key==='Escape'&&!e.defaultPrevented&&!e.nativeEvent.isComposing&&e.keyCode!==229&&!document.querySelector('dialog[open],.qd-popover')){
+          if(focus)toggleFocus();
           else if(compact&&!folded)toggleChat();
         }
       }}>
       <header className="qds-header">
-        {backLabel?<BackButton label={backLabel} onClick={back}/>:<><button className="qds-text qds-note-back" type="button" aria-label="帮你记" onClick={back}>
+        {backLabel?<BackButton label={backLabel} onClick={back}/>:<><button className="qds-text qds-note-back" type="button" aria-label="返回笔记库 · 帮你记" title="返回笔记库" onClick={back}>
           <Icon name="chevron-left" size={16}/><span>帮你记</span></button>
           <Icon name="chevron-right" size={12}/></>}
         <button className="qds-name" type="button" onClick={()=>travel&&!completed?configure(note):openEdit()} title={name}>{name}<Icon name="chevron-down" size={12}/></button>
@@ -469,7 +511,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
           travel&&!job?<MapSyncState key={note.id} id={note.id}/>:
           job&&<span className="qds-state"><Icon name="check" size={13}/>已保存提问</span>}
         {travel&&<TripInbox anchors={tripReceipts} open={formatting.openReceipt}/>}
-        <button className="qds-icon" type="button" onClick={()=>expand(!focus)} aria-pressed={focus}
+        <button className="qds-icon" type="button" onClick={toggleFocus} aria-pressed={focus}
           onMouseDown={event=>{
             const editor=document.activeElement;
             if(editor instanceof HTMLElement&&editor.isContentEditable&&main.current?.contains(editor))event.preventDefault();

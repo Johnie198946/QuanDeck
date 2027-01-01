@@ -169,7 +169,7 @@ try{
   await views.getByRole('tab',{name:'旅行手记',selected:true}).press('ArrowLeft');
   await fileRow.waitFor();
   assert.ok(await views.getByRole('tab',{name:'素材',selected:true}).evaluate(el=>document.activeElement===el));
-  for(const width of [360,540,360,390]){
+  for(const width of [360,540,320,360,390]){
     await page.setViewportSize({width,height:636});
     assert.ok(await views.evaluate(async el=>{
       // A moving selection must not push an otherwise fitted tab row beyond the viewport.
@@ -186,7 +186,9 @@ try{
   await fileRow.waitFor();
   assert.ok(await page.locator('.qds-trip-nav').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await shot('compact');
-  await page.setViewportSize({width:320,height:636});
+  // Eight primary tabs now fit at 320px. Keep exercising the scrollable
+  // rail and arrow-key navigation below its intrinsic minimum.
+  await page.setViewportSize({width:300,height:636});
   await page.locator('.qds-trip-nav [role=tablist]:not([data-qd-segment-drag])').waitFor();
   assert.ok(await views.evaluate(el=>el.scrollWidth>el.clientWidth+1));
   await views.getByRole('tab',{name:'素材'}).press('Home');

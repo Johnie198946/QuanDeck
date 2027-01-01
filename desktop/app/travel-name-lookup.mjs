@@ -61,6 +61,36 @@ export function catalogSpelling(value,region,allow){
     ...(match.approximate||named?.approximate)&&{suggested:match.items[0].name}};
 }
 
+// Exact aliases are confined to manual lookup. No nickname or free text
+// leaves the device. Resolve every public token under this request's limits.
+export function manualName(question,area,gate,allow){
+  const request=question.normalize('NFKC').trim()
+    .replace(/(?:只|仅)(?:查询|搜索|使用|查|搜|用|在)?(?:本机(?:地图)?|openstreetmap|osm|云库)|(?:禁止|不要|不)联网|断网|离线(?:查|模式)?/giu,'')
+    .replace(/[\s,!?。]/gu,'').replace(/^(?:请|帮我)?(?:查询|查一下|查|搜索|搜|找一下|找)/u,'')
+    .replace(/環球/gu,'环球');
+  const scope=areaOf(area);
+  if(/^(?:日本(?:大阪)?的?环球影城|大阪的?(?:日本)?环球影城|(?:大阪的?)?USJ|ユニバーサル・スタジオ・ジャパン|UniversalStudiosJapan)$/iu.test(request)||
+    scope==='大阪'&&request==='环球影城'){
+    return {manual:{city:'大阪',exact:{name:'日本环球影城',local:'ユニバーサル・スタジオ・ジャパン',
+      source:'https://www.openstreetmap.org/relation/5695002'}}};
+  }
+  if(!allow.cloud)return;
+  const station=request.match(/^(?:日本)?(京都|东京|東京)的?火[车車]站$/u);
+  if(station)return catalogSpelling(station[1]+'站',area,gate);
+  if(/^(?:日本)?京都的?伏[见見][稻稲]荷$/u.test(request)||
+    scope==='京都'&&/^伏[见見][稻稲]荷$/u.test(request))return catalogSpelling('伏见稻荷大社','京都',gate);
+  const park=request.match(/^(?:日本|中国)?(?:(东京|東京|上海|香港)的?)?迪[士斯]尼(?:度假区)?$/u);
+  if(!park)return;
+  const city=park[1]?.replace('東京','东京')||scope;
+  if(!['东京','上海','香港'].includes(city)||request.startsWith('中国')&&city==='东京'||
+    request.startsWith('日本')&&city!=='东京')return;
+  const names=city==='东京'?['东京迪士尼乐园','东京迪士尼海洋']:[city+'迪士尼乐园'];
+  const keys=names.map(name=>gate.approved('name',stopName(name))).filter(Boolean);
+  // The two Tokyo parks are indexed under Chiba. The marketing name
+  // identifies the parks but does not override the published location.
+  return {keys,city:city==='东京'?'千叶':city,named:true};
+}
+
 // Only a bounded, public full name from a structured pick reaches the MCP.
 // A geographic alias can choose an administrative scope, never a URL or ID.
 export function localLookups(place){

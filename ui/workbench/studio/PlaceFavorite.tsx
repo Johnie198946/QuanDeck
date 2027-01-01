@@ -3,11 +3,11 @@ import {setFavorite} from '../../../src/data/studioStore';
 import type {StudioPlace} from '../../../src/data/travelStudio';
 import {message,useStudio} from './context';
 
-export function Favorite({place,chat=false,search=false}:{place:StudioPlace;chat?:boolean;search?:boolean}){
+export function Favorite({place,chat=false,search=false,description}:{place:StudioPlace;chat?:boolean;search?:boolean;description?:string}){
   const {note,studio,notify}=useStudio();
   const checked=studio.favorites.includes(place.key);
   const label=checked?'取消想去':'加入想去';
-  return <button type="button" className="qds-fave" aria-pressed={checked} title={label+' · '+place.name}
+  return <button type="button" className="qds-fave" aria-pressed={checked} aria-describedby={description} title={label+' · '+place.name}
     aria-label={search?label:(chat?'聊天中':'')+(checked?'取消想去 · ':'想去 · ')+place.name}
     onClick={event=>{
       const saved=setFavorite(note.id,place.key,!checked,{place,brief:studio.briefRevision});

@@ -311,8 +311,8 @@ async function main() {
       }
     } else assert(next.entry.completedAt);
   }
-  // The pre-restart instance has a stale directory. Continue with the writer
-  // that actually recorded the plan and the accepted deliverable.
+  // After a restart the original connection must not undo the schedule edits.
+  await assert.rejects(api.switchProject(projectId), /其他连接/);
   api = restarted;
   }
   await api.switchProject(projectId);

@@ -1,4 +1,5 @@
 import {createHash,randomUUID} from 'node:crypto';
+import {setTimeout as delay} from 'node:timers/promises';
 import {mkdir,readFile,readdir,rename,stat,unlink,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {readPhotoPage} from './knowledge-source.mjs';
@@ -186,9 +187,24 @@ export function pexelsPhoto(page,provided){
   return 'https://images.pexels.com/photos/'+id+'/pexels-photo-'+id+'.jpeg?auto=compress&cs=tinysrgb&w=1080';
 }
 
+const atlasMedia=/^https:\/\/www\.t-react\.com\/quandeck\/v1\/travel\/media\/([a-f0-9]{64})\.(jpg|webp|png)$/;
+// One host serves the gallery, map and export. Four concurrent requests
+// can still exceed the public reader's 25 requests/s on a fast connection.
+// Admit a short first row immediately, then leave headroom for other reads.
+export function mediaReadDelay(now=()=>performance.now()){
+  const step=55,burst=6;
+  let next=0;
+  return ()=>{
+    const start=now();
+    next=Math.max(start,next)+step;
+    return Math.ceil(Math.max(0,next-start-burst*step));
+  };
+}
+const reserveMedia=mediaReadDelay();
+
 export function fixedPicture(src){
  if(!web(src))return;
- if(/^https:\/\/www\.t-react\.com\/quandeck\/v1\/travel\/media\/[a-f0-9]{64}\.(?:jpg|webp|png)$/.test(src))return src;
+ if(atlasMedia.test(src))return src;
  const u=new URL(src);
  const id=u.pathname.match(/^\/photos\/([1-9]\d{3,10})\/pexels-photo-\1\.jpeg$/)?.[1];
  if(u.origin==='https://images.pexels.com'&&id)return pexelsPhoto('https://www.pexels.com/photo/'+id+'/');
@@ -196,10 +212,18 @@ export function fixedPicture(src){
    return u.origin+u.pathname+'?w=1080&fit=max&fm=jpg&q=82';
 }
 async function readFixed(src,signal,html=false){
+  const atlas=atlasMedia.exec(src);
+  if(atlas){
+    signal?.throwIfAborted();
+    const wait=reserveMedia();
+    if(wait)await delay(wait,undefined,{signal});
+  }
   const res=await fetch(src,{redirect:'error',credentials:'omit',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(11000)]):AbortSignal.timeout(11000)});
   const type=res.headers.get('content-type')?.split(';')[0]?.toLowerCase();
   if(!res.ok||!(html?type==='text/html':/^image\/(png|jpeg|webp)$/.test(type))){
-    await res.body?.cancel();throw Error('公开图片暂不可用。');
+    await res.body?.cancel();
+    if(atlas&&[401,403,404,410,429].includes(res.status))throw Error('QD_ATLAS_MEDIA_BLOCKED '+res.status);
+    throw Error('公开图片暂不可用。');
   }
   const data=[];let size=0;
   for await(const chunk of res.body){
@@ -209,6 +233,7 @@ async function readFixed(src,signal,html=false){
   }
   const bytes=Buffer.concat(data);
   if(html)return bytes.toString('utf-8');
+  if(atlas&&createHash('sha256').update(bytes).digest('hex')!==atlas[1])throw Error('QD_ATLAS_MEDIA_BLOCKED digest');
   if(imageType(bytes)!==type)throw Error('照片格式无法识别。');
   return 'data:'+type+';base64,'+bytes.toString('base64');
 }

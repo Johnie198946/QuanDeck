@@ -5,18 +5,70 @@ import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const key='quandeck.personal-knowledge.v1';
 const names=['海湾公园','山顶花园','白塔古城','沿海步道','中央美术馆','十里街','日出码头','旧城广场'];
-const batch=indices=>readTravelReceipt({answer:'去海湾公园看落日。',area:'海湾',
-  sources:indices.map(i=>['s'+i,names[i]+'介绍','https://example.org/park'+i]),
-  places:indices.map((i,k)=>['p'+k,names[i],'海湾','景点','傍晚沿岸散步','s'+i,names[i]])});
+const batch=(indices,labels=names)=>readTravelReceipt({answer:'去海湾公园看落日。',area:'海湾',
+  sources:indices.map(i=>['s'+i,labels[i]+'介绍','https://example.org/park'+i]),
+  places:indices.map((i,k)=>['p'+k,labels[i],'海湾','景点','傍晚沿岸散步','s'+i,labels[i]])});
 const batches=[batch([0,1,2]),batch([0,3,4]),batch([5,6,7])];
 const errors=[];
+async function checkChatCards(newPage,width,labels,stack){
+  const page=await newPage({viewport:{width,height:900},locale:'zh-CN',reducedMotion:'reduce'});
+  try{
+    page.on('pageerror',error=>errors.push(error.message));
+    await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
+    await page.goto(origin);
+    const field=page.getByLabel('写下想法',{exact:true});
+    await field.waitFor();
+    await page.evaluate(({shape,key})=>{
+      window.quandeckDesktop={
+        readKnowledge:async()=>localStorage.getItem(key),
+        compareKnowledge:async(a,b)=>{
+          if(localStorage.getItem(key)!==a)return false;
+          localStorage.setItem(key,b);
+          return true;
+        },
+        onNoteAnswerProgress:()=>()=>{},
+        composeStudio:async({requestId,noteId,revision,mode})=>({requestId,noteId,revision,mode,shape,coverOnly:true,
+          at:new Date().toISOString(),sourceIds:[noteId+'@'+revision],raw:'reply',stats:[{provider:'codex'}]})
+      };
+    },{shape:batch([0,1,2],labels),key});
+    await field.fill('我想去海湾玩');
+    await field.press('Enter');
+    const group=page.locator('.qds-chat .qds-suggestions').first();
+    const rows=group.locator('.qds-suggestion');
+    await rows.nth(2).waitFor();
+    await rows.first().locator('button:first-child').hover();
+    const shown=await rows.evaluateAll(cards=>cards.map(card=>{
+      const name=card.querySelector('button:first-child>span:last-child');
+      const box=name.getBoundingClientRect(),range=document.createRange();
+      range.selectNodeContents(name.firstChild);
+      const fits=Array.from(range.getClientRects()).every(r=>r.left>=box.left-1&&r.right<=box.right+1);
+      const heart=card.querySelector('.qds-fave').getBoundingClientRect();
+      return {title:name.firstChild.textContent,fits,hit:Math.round(heart.width),y:Math.round(heart.y)};
+    }));
+    assert.deepEqual(shown.map(r=>r.title),labels);
+    assert.ok(shown.every(r=>r.fits&&r.hit>=28),JSON.stringify({width,shown}));
+    assert.equal(new Set(shown.map(r=>r.y)).size,stack?1:3);
+    await rows.first().locator('button:first-child').focus();
+    await page.keyboard.press('Tab');
+    const heart=rows.first().locator('.qds-fave');
+    assert(await heart.evaluate(el=>el===document.activeElement));
+    await page.keyboard.press('Enter');
+    await page.getByRole('button',{name:'聊天中取消想去 · '+labels[0],exact:true}).waitFor();
+    await rows.nth(1).locator('.qds-fave').click();
+    await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].studio.favorites.length===2,key);
+  }finally{await page.context().close()}
+}
 await withBrowser(async newPage=>{
+  await checkChatCards(newPage,1024,names.slice(0,3),false);
+  await checkChatCards(newPage,1440,['海湾中央公园西门店','海湾中央公园东门店','海湾老街店'],false);
+  await checkChatCards(newPage,1440,names.slice(0,3),true);
   for(const home of [true,false]){
     const page=await newPage({viewport:{width:1512,height:945},locale:'zh-CN'});
     page.setDefaultTimeout(12000);
     page.on('pageerror',error=>{errors.push(error.message);console.error(error.message)});
     page.on('console',msg=>{
       if(msg.type()==='error'&&msg.text().includes('two children with the same key'))errors.push(msg.text());
+      if(msg.text().includes('Invalid keyframe value for property filter'))errors.push(msg.text());
     });
     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
     await page.route('https://example.org/*.jpg',route=>route.fulfill({contentType:'image/svg+xml',

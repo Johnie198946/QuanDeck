@@ -38,6 +38,10 @@
 .qw-node-placeholder,.qw-node-result .qd-canvas-result-preview{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:7px;text-align:center;background:#f6f6f4;color:#70756e;padding:12px;border-radius:5px;font-size:12px}
 .qw-node-result .qd-canvas-result-excerpt{overflow:hidden;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical}
 .qw-node-footer{display:flex;justify-content:flex-end;border-top:1px solid #e9e9e7;padding:7px 10px;flex:none}
+.qw-node-footer small{margin-inline-end:auto;align-self:center;color:var(--qr-muted);font-size:11px}
+.qw-node-sources small{flex:none;color:var(--qr-note);font-size:11px}
+.qw-node-dataset .qw-node-picture{flex:1 1 50%;min-height:35px}
+.qw-node-dataset .qw-node-sources{flex:none}
 .qw-node-footer button{background:#171916;color:#fff;border:0;border-radius:5px;padding:4px 9px;font:500 11px/1.5 var(--font-sans,sans-serif);cursor:pointer}
 .qw-node-footer button:hover{background:#383c38}
 .qi-workflow-page .qd-flow-stage [data-workflow-node][data-editing=true] :is(.qw-node-content,.qw-node-footer){display:none}

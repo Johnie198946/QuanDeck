@@ -10,6 +10,14 @@ export const journalStyle=`
 .journal .wishlist b{color:var(--accent);font-size:15px}
 .journal #overview{display:block}
 .journal #overview h2{font:700 23px/1.4 var(--serif)}
+.journal .visit-key li{padding:0}
+.journal .visit-key li+li{border-top:1px solid var(--rule,#dce2df)}
+.journal .visit-key a{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}
+.journal .visit-key b{font-size:15px;font-weight:600}
+.journal .visit-key small{flex:none;font-size:12px;color:#52635e}
+.journal .locator{container-type:inline-size}
+@container (max-width:445px){.journal .locator .tap-pin{transform:scale(1.65)}}
+.journal .locator svg a:focus-visible rect{stroke:#172d2c;stroke-width:3px}
 .journal .day-lead{display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap;background:var(--paper);color:var(--accent);margin:0 0 22px;padding:14px 18px;border-radius:8px;break-inside:avoid}
 .journal .day-lead a{text-decoration:none;color:inherit;font-weight:620}
 .journal .day-lead a:hover{text-decoration:underline}
@@ -17,6 +25,8 @@ export const journalStyle=`
 .journal .landmark>div>b{color:var(--accent);box-shadow:inset 0 -.43em var(--paper)}
 .journal section>*{min-width:0}
 .journal article .daily-advice{background:var(--paper)}
+.journal article .daily-advice p{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:baseline}
+.journal article .daily-advice strong{color:var(--accent);font-size:.85em;letter-spacing:.06em}
 .journal .cover :is(.silk,.reel,.print){position:relative;width:100%;max-width:none;overflow:hidden;isolation:isolate}
 .journal .cover :is(.silk,.reel,.print)>small{font-size:11px;position:absolute;bottom:8px;right:10px;padding:2px 8px;color:#fff;background:#102630a8;border-radius:5px;max-width:92%}
 .journal .cover .mast{max-width:100%}
@@ -136,6 +146,11 @@ export const journalStyle=`
  .journal .cover a.keepsake{display:block}
  .journal .stop-links summary{display:none}
  .journal .stop-links::details-content{content-visibility:visible}
- .journal article h2,.journal .chapter-title{break-after:avoid}
+ .journal article h2,.journal .chapter-title,.journal .site-guide h3{break-after:avoid}
+ .journal .site-guide{padding-block:10px}
+ .journal .links{break-before:avoid;break-inside:avoid}
+ /* Start the directory with the first destination. Keep the unscheduled list on the cover. */
+ .journal>nav:not(.wishlist):has(+article[id^=site]){break-before:page;break-after:avoid;margin-top:0}
+ .journal>nav:not(.wishlist)+article[id^=site]{break-before:auto}
 }
 `;

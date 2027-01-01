@@ -58,9 +58,8 @@ html[data-workbench="desktop"] .qd-product-shell :is(.qd-product-home, .qd-knowl
   width: 100%; max-width: none; min-width: 0;
   margin: 0;
 }
-/* The home panels fill the space remaining above the fixed navigation bar. */
 html[data-workbench="desktop"] .qd-product-shell .qd-knowledge-page:has(> .qr-library-page) {
-  min-height: 100dvh;
+  min-height: calc(100dvh - var(--qr-bar-height, 0px));
 }
 html[data-workbench="desktop"] .qd-product-shell .qd-product-home {
   --qr-panel-inset: var(--qr-workspace-inset);

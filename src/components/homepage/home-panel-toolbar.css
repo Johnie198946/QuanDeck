@@ -1,4 +1,4 @@
-/* A panel's controls stay on the same line across both views and both tile sizes. */
+/* Keep the same toolbar layout when switching between panel views. */
 .qh-home-toolbar {
   container: home-toolbar / inline-size;
   flex: none;
@@ -82,11 +82,14 @@ html[data-workbench=desktop] .qh-home-toolbar .qh-home-controls > :is(.qr-schedu
   html[data-workbench=desktop] .qh-home-toolbar .qh-home-view-switch button { padding-inline: 5px; }
 }
 
-/* The schedule tile has two tabs; its available width fits them between the title and actions. */
-.qh-schedule .qh-home-heading-row { grid-template-columns: auto minmax(0,1fr) auto; }
+/* Keep both schedule labels readable even when the results count grows.
+   At narrow widths reuse the shared second row for the view switch. */
 .qh-schedule .qh-home-heading-row > .qd-header-start { display: flex; align-items: center; }
-.qh-schedule .qh-home-heading-row > .qd-header-center { grid-column: 2; grid-row: 1; justify-self: center; }
-.qh-schedule .qh-home-controls { grid-column: 3; grid-row: 1; }
+@container home-toolbar (min-width: 480px) {
+  .qh-schedule .qh-home-heading-row { grid-template-columns: auto minmax(0,1fr) auto; }
+  .qh-schedule .qh-home-heading-row > .qd-header-center { grid-column: 2; grid-row: 1; justify-self: center; }
+  .qh-schedule .qh-home-controls { grid-column: 3; grid-row: 1; }
+}
 @container home-toolbar (max-width: 365px) {
   .qh-schedule .qh-home-heading-row { gap: 4px; }
   .qh-schedule .qh-home-heading-row :is(h1,h2) { font-size: 16px; gap: 4px; }
@@ -95,7 +98,6 @@ html[data-workbench=desktop] .qh-home-toolbar .qh-home-controls > :is(.qr-schedu
 }
 
 @container home-toolbar (max-width: 255px) {
-  .qh-schedule .qh-home-heading-row { grid-template-columns: minmax(0,1fr) auto auto; }
   .qh-schedule .qh-home-heading-row :is(h1,h2) { min-width: 0; }
   .qh-schedule .qh-home-heading-row :is(h1,h2) span { overflow: hidden; text-overflow: ellipsis; }
 }

@@ -75,7 +75,7 @@ await withIsolatedPage({viewport:{width:1440,height:900},timezoneId:'Asia/Shangh
   await page.reload({timeout:60000});
   const appointment = agenda.getByRole('button',{name:'查看日程 '+longTitle,exact:true});
   const task = tasks.getByRole('button',{name:'查看任务 '+taskTitle,exact:true});
-  const dialog = page.locator('dialog:modal').last();
+  const dialog = page.locator('dialog:modal:not([aria-label^="正在打开"])').last();
   await appointment.waitFor();
   const edgeCount=await page.evaluate(async () => {
     const {readKnowledge}=await import('/src/data/knowledgeStore.ts');
@@ -106,18 +106,48 @@ await withIsolatedPage({viewport:{width:1440,height:900},timezoneId:'Asia/Shangh
     });
   }
 
-  async function centered() {
-    // Call after the requested content has replaced the loading dialog.
-    await dialog.evaluate(el=>Promise.allSettled(el.getAnimations().map(a=>a.finished)));
-    const b=await dialog.boundingBox(), v=page.viewportSize();
-    assert(b,'the open dialog has a visible layout box');
-    if(await dialog.evaluate(el=>el.classList.contains('qps-task-drawer'))){
+  async function checkPosition(target=dialog,side=false) {
+    await target.waitFor();
+    const b=await target.evaluate(async el=>{
+      await Promise.allSettled(el.getAnimations().map(a=>a.finished));
+      return el.getBoundingClientRect().toJSON();
+    }), v=page.viewportSize();
+    assert(b.width>0&&b.height>0,'dialog is visible');
+    if(side){
       assert(Math.abs(b.x+b.width-v.width)<2 && b.width<=v.width+1 && b.height<=v.height+1,'task drawer stays on screen');
-      return;
+      return b;
     }
     assert(Math.abs(b.x+b.width/2-v.width/2)<6 && Math.abs(b.y+b.height/2-v.height/2)<6,'dialog is centered in the viewport');
     assert(b.x>=0 && b.y>=0 && b.width<=v.width && b.height<=v.height);
   }
+
+  // The lazy loader is a separate, cancellable dialog. Hold the chunk until
+  // Escape, then check that a late response never reopens the closed panel.
+  const chunk=/\/src\/components\/homepage\/HomeBoardDetail\.tsx(?:\?|$)/;
+  let release;
+  const held=new Promise(resolve=>{release=resolve});
+  await page.route(chunk,async route=>{await held;await route.continue()});
+  const loaded=page.waitForResponse(chunk).then(r=>r.finished()).catch(e=>e);
+  await task.press('Enter');
+  const openingTask=page.getByRole('dialog',{name:'正在打开任务详情'});
+  let loadingWidth;
+  try{
+    loadingWidth=(await checkPosition(openingTask,true)).width;
+    await openingTask.getByRole('button',{name:'取消'}).waitFor();
+    if(output)await page.screenshot({path:path.join(output,'task-opening-1440.png')});
+    await page.setViewportSize({width:390,height:844});
+    assert.equal((await checkPosition(openingTask,true)).width,390);
+    if(output)await page.screenshot({path:path.join(output,'task-opening-390.png')});
+    await page.setViewportSize({width:1440,height:900});
+    assert.equal((await checkPosition(openingTask,true)).width,loadingWidth);
+    await page.keyboard.press('Escape');
+    await openingTask.waitFor({state:'detached'});
+    await task.and(page.locator(':focus')).waitFor();
+  }finally{release()}
+  assert.equal(await loaded,null);
+  await page.unroute(chunk);
+  await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  assert.equal(await page.locator('dialog:modal').count(),0);
 
   for (const [width,height] of [[1440,900],[390,844]]) {
     await page.setViewportSize({width,height});
@@ -137,9 +167,9 @@ await withIsolatedPage({viewport:{width:1440,height:900},timezoneId:'Asia/Shangh
 
     await appointment.focus();
     await appointment.press('Enter');
+    await checkPosition();
     await dialog.getByRole('heading',{name:longTitle,exact:true}).waitFor();
     await dialog.getByRole('button',{name:'写进展',exact:true}).waitFor();
-    await centered();
     if (output) await page.screenshot({path:path.join(output,'agenda-modal-'+width+'.png')});
     await page.keyboard.press('Escape');
     await dialog.waitFor({state:'hidden'});
@@ -148,8 +178,10 @@ await withIsolatedPage({viewport:{width:1440,height:900},timezoneId:'Asia/Shangh
     // Click the far edge of the record to exercise its whole hit area.
     const box=await task.boundingBox();
     await task.click({position:{x:box.width-5,y:box.height/2}});
+    const drawer=page.locator('dialog.qps-task-drawer:modal');
+    const shown=await checkPosition(drawer,true);
+    assert.equal(shown.width,Math.min(width,loadingWidth));
     await dialog.getByText(taskTitle,{exact:true}).first().waitFor();
-    await centered();
     if (output) await page.screenshot({path:path.join(output,'task-modal-'+width+'.png')});
     await page.keyboard.press('Escape');
     await dialog.waitFor({state:'hidden'});
@@ -184,8 +216,8 @@ await withIsolatedPage({viewport:{width:1440,height:900},timezoneId:'Asia/Shangh
   await checkRows(pending);
   const personal = pending.getByRole('button',{name:'查看任务 讨论雪天备选路线',exact:true});
   await personal.click();
+  await checkPosition();
   await dialog.getByRole('button',{name:'完成待办',exact:true}).waitFor();
-  await centered();
   await page.mouse.click(3,3);
   await dialog.waitFor({state:'hidden'});
   await personal.and(page.locator(':focus')).waitFor();

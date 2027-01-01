@@ -1,4 +1,4 @@
-import {useMemo,useRef,useState} from 'react';
+import {useLayoutEffect,useMemo,useRef,useState} from 'react';
 import type {KnowledgeLibrary,KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import type {Snapshot,OutputAttachment} from '../../../src/data/types';
 import {fileSize} from '../../../src/data/outputFiles';
@@ -81,12 +81,14 @@ function LibrarySources({project,library,value,change,kind,noteFiles,onNoteFile}
     picked.set(row.note.id,(picked.get(row.note.id)??0)+1);
     if(row.source==='正文')bodies.add(row.note.id);
   }
-  function focus(selector:string){
-    requestAnimationFrame(()=>list.current?.querySelector<HTMLElement>(selector)?.focus());
-  }
+  useLayoutEffect(()=>{
+    if(!last.current)return;
+    // Focus the newly mounted view once, before a user can type in search.
+    list.current?.querySelector<HTMLElement>(noteId?'.qtm-current button':'[data-last]')?.focus();
+  },[noteId]);
   return <div ref={list} className="qtm-library">
     {note?<NoteQuotes key={note.id} note={note} value={value} noteFiles={noteFiles} onNoteFile={onNoteFile} kind={kind} change={change} back={()=>{
-      open('');focus('[data-last]');
+      open('');
     }}/>:<>
       <label className="find"><I n="search" size={15}/><input type="search" aria-label="搜索笔记" placeholder="搜索笔记标题或正文"
         value={query} onChange={e=>{search(e.target.value);show(30)}}/></label>
@@ -96,7 +98,7 @@ function LibrarySources({project,library,value,change,kind,noteFiles,onNoteFile}
           const owner=n.studio?.work?.owner?.project;
           const where=owner&&(owner===project?.project.id?'本项目':'其他项目');
           const name=n.title||'未命名笔记';
-          const inspect=()=>{last.current=n.id;open(n.id);focus('.qtm-current button')};
+          const inspect=()=>{last.current=n.id;open(n.id)};
           return <div className="qtm-note-entry" key={n.id}>
             <button type="button" aria-label={'从笔记取材 · '+name} data-last={last.current===n.id||undefined}
               onClick={inspect}>

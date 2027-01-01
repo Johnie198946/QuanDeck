@@ -2,9 +2,18 @@ import { createOverviewForestSelector } from '../src/data/overviewTree';
 import assert from 'node:assert/strict';
 import { overviewForest, overviewProject, overviewNodeKey, filterOverview, flattenOverview } from '../src/data/overviewTree';
 import { createOverviewFixtures } from './overview-tree.fixture';
+import {homeBoardCards,matchingBoardSteps} from '../src/data/projections/homeBoardData';
 
 const snapshots = createOverviewFixtures();
 const before = structuredClone(snapshots);
+const cards=homeBoardCards(snapshots,[],new Map(),Date.now());
+const root=cards.find(card=>card.projectId==='overview-travel' && card.taskId==='shared-root')!;
+assert.deepEqual(matchingBoardSteps(root,['泰国','transfer']).map(step=>step.id),['transfer']);
+assert.deepEqual(matchingBoardSteps(root,['泰国']),[],'the parent name alone does not unfold every child');
+assert.deepEqual(matchingBoardSteps(root,['酒店','住宿']),[],'different children cannot satisfy one match');
+assert.deepEqual(matchingBoardSteps(cards.find(card=>card.projectId==='overview-product')!,['transfer']),[]);
+const repeated={...root,steps:[{...root.steps[0],title:'酒店确认',id:'first'},{...root.steps[0],title:'酒店确认',id:'next'}]};
+assert.deepEqual(matchingBoardSteps(repeated,['酒店确认']).map(step=>step.id),['first','next']);
 const forest = overviewForest(snapshots);
 assert.equal(forest.length, 3);
 assert.equal(forest[0].progress?.total, 2, 'project totals count roots, never descendants');

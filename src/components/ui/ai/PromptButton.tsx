@@ -4,12 +4,13 @@ import {AnimatePresence, motion, type Transition, type Variants} from 'motion/re
 import {useEffect, useRef, useState, type ComponentProps} from 'react';
 import {Icon, type IconName} from '../Icon';
 import {useReducedEffects} from '../useReducedEffects';
+import {softSwap} from './softSwap';
 import {observePromptPress} from './promptPress';
 import './prompt-box.css';
 
 const HOLD_DELAY = 180
 const LEVEL_MS = 650
-const SWAP: Transition = { type: 'spring', duration: 0.45, bounce: 0.15 }
+const SWAP: Transition = softSwap(0.45, 0.15)
 const INSTANT: Transition = { duration: 0 }
 const iconVariants: Variants = {
     enter: { scale: 0.4, opacity: 0, filter: 'blur(4px)' },

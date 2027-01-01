@@ -1,8 +1,13 @@
 // Exercise the real draft, progress, CAS and recovery logic without a live Agent.
 import assert from 'node:assert/strict';
 import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+
 await withIsolatedPage({},async page=>{
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4394');
+  // Let the browser repository finish mounting before injecting the narrow knowledge port.
+  await page.getByRole('navigation',{name:'主导航'}).waitFor();
   const result=await page.evaluate(async()=>{
     const {blankNote,noteDraftSession,discardNoteDraft,askNoteQuestion,askLiveExcerpt,activeNoteQuestion,noteQuestionState,
       KNOWLEDGE_STORAGE_KEY:key,makeSelection,readKnowledge,liveAgendaQuestions,moveNoteAnswer}=await import('/tests/note-parallel.fixture.ts');
@@ -143,5 +148,7 @@ await withIsolatedPage({},async page=>{
   await controls.locator('summary').waitFor({state:'detached',timeout:4000});
   await controls.locator('article').getByText('旧问题',{exact:true}).waitFor();
   assert.equal(await controls.locator('summary').count(),0);
+  assert.deepEqual(errors,[]);
   console.log('parallel note questions, retries, independent stop, project switch, trash, confirm, restore and CAS passed');
+
 });

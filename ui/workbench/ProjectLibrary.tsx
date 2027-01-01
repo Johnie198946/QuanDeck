@@ -3,7 +3,7 @@ import {DiscussionContext} from './projectDiscussion';
 import type {KnowledgeNote} from '../../src/data/knowledgeNotes';
 import type {projectWriting} from '../../src/data/projections/projectWriting';
 import {publicationArt} from '../../src/data/publicationArt';
-import {studioPlaces,subjectCover} from '../../src/data/travelStudio';
+import {directoryCover} from '../../src/data/tripPictureScope';
 import {Icon} from '../../src/components/ui/Icon';
 import {Picture} from './studio/Pictures';
 import './project-library.css';
@@ -12,8 +12,8 @@ type Documents=ReturnType<typeof projectWriting>;
 
 function Cover({note,kind}:{note:KnowledgeNote;kind:Documents[number]['kind']}){
   if(kind==='travel'&&note.studio){
-    const choice=subjectCover(studioPlaces(note.studio),note.studio.seed);
-    if(choice)return <Picture photos={[choice.photo,...choice.place.profile.photos.filter(p=>p.url!==choice.photo.url)]} alt={choice.place.name}/>;
+    const choice=directoryCover(note.studio,note.projectTripPlan);
+    if(choice)return <Picture photos={choice.photos} local={choice.local} alt={choice.name}/>;
     return <Icon name="map" size={36}/>;
   }
   if(kind==='note'||kind==='travel')return <Icon name="pencil" size={32}/>;

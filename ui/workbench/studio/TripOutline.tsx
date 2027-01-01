@@ -30,9 +30,17 @@ export function ChatOutline({turnId}:{turnId:string}){
   </>;
 }
 
+// A compact card can show just three characters before the ellipsis.
+// Use the prefix only for presentation. Each branch keeps its own identity.
+export function chatPlaceLayout(places:StudioPlace[],search=false){
+  if(places.length<3)return search?'rows':undefined;
+  const starts=places.slice(0,3).map(p=>Array.from(p.name.trim().normalize('NFKC').toLowerCase()).slice(0,3).join(''));
+  return new Set(starts).size<starts.length?'rows':search?'search':'stack';
+}
+
 function ChatPlaces({rows,draft=false}:{rows:{p:StudioPlace;i:number}[];draft?:boolean}){
   const {studio,plan,showDay,open}=useStudio();
-  return <div className="qds-suggestions qds-route-cards" data-capsules={rows.length===3||undefined}
+  return <div className="qds-suggestions qds-route-cards" data-capsules={chatPlaceLayout(rows.map(r=>r.p))}
     role="group" aria-label="沿途地点">
       {rows.map(({p,i})=>{
         const index=draft?i:plannedVisits(plan,p.key)[0]?.day??-1;

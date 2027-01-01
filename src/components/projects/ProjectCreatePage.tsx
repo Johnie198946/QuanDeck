@@ -1,7 +1,7 @@
 import {TaskMaterialPicker,TaskMaterialRow,type MaterialView} from '../../../ui/workbench/worknote/TaskMaterialPicker';
 import {checkedDraft,hasSelection,taskMaterialDraft} from '../../data/taskMaterialDraft';
 import {PlanIllustration} from './PlanIllustration';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ProjectEmptyArt } from '../../../ui/workbench/ProjectSignals';
 import { useWorkdeck } from '../../state/WorkdeckContext';
 import {
@@ -33,6 +33,7 @@ export function ProjectCreatePage({onCancel,onCreated,collectionNoteId}: {
   const [creationConflict,setCreationConflict] = useState<{id:string;name:string}>();
   const pendingDraft = useRef<SavedProjectDraft | undefined>(undefined);
   const lastStored = useRef<SavedProjectDraft | undefined>(undefined);
+  const writing = useRef<SavedProjectDraft | undefined>(undefined);
   const created = useRef(false);
   const lock = useRef(false);
 
@@ -56,19 +57,40 @@ export function ProjectCreatePage({onCancel,onCreated,collectionNoteId}: {
     if (!ready) return;
     const filled = draft.name || draft.firstTask || draft.firstTaskMaterials || draft.goal || draft.deadline || draft.owner || draft.files.length ||
       draft.tasks.length || draft.context || draft.supplement || draft.template;
-    pendingDraft.current = filled || lastStored.current ? draft : undefined;
+    pendingDraft.current = filled || lastStored.current || writing.current ? draft : undefined;
   },[ready,draft]);
+  const saveDraft = useCallback(async (value:SavedProjectDraft)=>{
+    writing.current=value;
+    try{
+      await storeProjectDraft(draftKey,value);
+      lastStored.current=value;
+    }finally{
+      if(writing.current===value)writing.current=undefined;
+    }
+  },[draftKey]);
+  const persist = useCallback(()=>{
+    const value=pendingDraft.current;
+    if(!value||value===lastStored.current||value===writing.current||created.current)return;
+    void saveDraft(value).catch(()=>toast('项目草稿未能保存，请检查本机存储','error'));
+  },[saveDraft,toast]);
+  // Starting an IndexedDB open on pagehide alone loses drafts on reload.
+  // Save file selections immediately and coalesce ordinary typing.
+  useEffect(()=>{if(ready)persist()},[ready,draft.files,draft.firstTaskMaterials,persist]);
   useEffect(()=>{
-    const persist = () => {
-      const value = pendingDraft.current;
-      if (!value || value === lastStored.current || created.current) return;
-      void storeProjectDraft(draftKey,value).then(()=>{
-        lastStored.current = value;
-      }).catch(()=>toast('项目草稿未能保存，请检查本机存储','error'));
-    };
+    if(!ready)return;
+    const timer=window.setTimeout(persist,320);
+    return ()=>window.clearTimeout(timer);
+  },[ready,draft,persist]);
+  useEffect(()=>{
+    const hidden=()=>{if(document.hidden)persist()};
+    document.addEventListener('visibilitychange',hidden);
     window.addEventListener('pagehide',persist);
-    return () => {window.removeEventListener('pagehide',persist);persist();};
-  },[toast,draftKey]);
+    return () => {
+      document.removeEventListener('visibilitychange',hidden);
+      window.removeEventListener('pagehide',persist);
+      persist();
+    };
+  },[persist]);
 
   const update = <K extends keyof CreationDraft>(field: K,value: CreationDraft[K])=>{
     setDraft(prev=>({
@@ -102,7 +124,13 @@ export function ProjectCreatePage({onCancel,onCreated,collectionNoteId}: {
       const input = keepPlan ? draft : {...draft,tasks:[],analysis:undefined};
       const receipt = await api.createProject(await projectDraftInput(input,undefined,'quick'));
       if (receipt.conflictingProject) setCreationConflict(receipt.conflictingProject);
-      if (!receipt.ok || !receipt.projectId) throw Error(receipt.message || '项目未能创建');
+      if (!receipt.ok || !receipt.projectId) {
+        // Another window can clear the shared draft when its own project
+        // succeeds. Confirm this form is durable before suggesting a reload.
+        try{await saveDraft(draft)}
+        catch{throw Error('项目未创建，草稿也未能保存。请保留当前页面，检查本机存储后重试。')}
+        throw Error(receipt.message || '项目未能创建');
+      }
       created.current = true;
       await clearProjectDraft(draftKey).catch(()=>{});
       if (collectionNoteId) {
@@ -140,7 +168,7 @@ export function ProjectCreatePage({onCancel,onCreated,collectionNoteId}: {
   }}>
     <button className="qp-quick-back" data-qd-dismiss type="button" onClick={onCancel} disabled={isBusy} aria-label={backLabel}>
       <Icon name="chevron-left" size={16}/>{collectionNoteId?'返回收藏':'项目管理'}</button>
-    <form onSubmit={event=>{event.preventDefault();void create()}}>
+    <form onBlur={persist} onSubmit={event=>{event.preventDefault();void create()}}>
       <header>
         <h1>新建项目</h1>
         <span className="qp-journey" aria-hidden="true" data-named={named || undefined}

@@ -32,7 +32,7 @@ function draw(el:HTMLElement,line:InlineLine){
      const parent=document.createElement(wrap.kind);
      if(parent instanceof HTMLAnchorElement&&wrap.href){
        parent.href=wrap.href;parent.rel='noopener noreferrer';parent.target='_blank';
-       parent.title='按住 ⌘ 或 Ctrl 点击打开链接';parent.draggable=false;
+       parent.title='按住 ⌘ 或 Ctrl 点击，或在链接内按 ⌘ / Ctrl + Enter 打开原文';parent.draggable=false;
      }
      parent.append(node);node=parent;
    }

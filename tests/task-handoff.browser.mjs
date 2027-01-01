@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
-const base = process.env.PREVIEW_URL ?? 'http://127.0.0.1:4327';
+const base = process.env.QUANDECK_UI_URL ?? process.env.PREVIEW_URL ?? 'http://127.0.0.1:4327';
 await withIsolatedPage({ viewport: { width: 1440, height: 1000 } },async page=>{
   const errors = [], checks = [];
   page.on('pageerror', error => errors.push(error.message));

@@ -1,10 +1,10 @@
 import {alreadySeen,recalled} from './travel-catalog.mjs';
-import {lookupStops,queryPlaces} from './travel-search.mjs';
+import {lookupStops,placeReader,queryPlaces} from './travel-search.mjs';
 import {publicationCards} from './travel-recommendations.mjs';
 import {hasGuideInns} from './travel-guide-routing.mjs';
 import {placeReadIssue,readTravelPage} from './online-client.mjs';
 import {placeAccumulator} from './travel-fusion.mjs';
-import {placeSources} from './travel-sources.mjs';
+import {additionalTopics,placeSources} from './travel-sources.mjs';
 import {openCards,openQuery} from './travel-open-places.mjs';
 import {linkedSubject,localLookups,providerName} from './travel-name-lookup.mjs';
 import {nameNotice} from './travel-place-names.mjs';
@@ -12,7 +12,7 @@ import {placeCommands} from './travel-place-command.mjs';
 import {areaOf} from './travel-query.mjs';
 import {googleQuery,googleView} from './travel-google.mjs';
 
-const issueOf=error=>placeReadIssue(error)||'unavailable';
+const issueOf=error=>placeReadIssue(error)??(error?.name==='TimeoutError'?'timeout':'unavailable');
 
 // Two aliases can point at different branches. Intersect the non-empty
 // matches by OSM identity. A truncated set cannot prove a unique match.
@@ -82,6 +82,84 @@ export function localPictures(shape){
   }
 }
 
+// Only the main process supplies the catalogue providers. An independent
+// search can't request a paid lookup, pass an Agent command or start a turn.
+export function desktopPlaceReader(getCatalog,open){
+  return placeReader(()=>{
+    const cloud=getCatalog();
+    return {...cloud,manual:(spec,request,signal)=>spec.named?
+      localNamedCatalog(open,{...request,area:request.area??''}):venueCatalog(cloud,open,spec,request,signal)};
+  });
+}
+
+function mapCatalogRow(card,offline){
+  const {name,local,region,kind,reason,play,recorded,source,point,tips,photo,address,hours}=card;
+  const cover=!offline?photo:photo?.license&&/^https:\/\/(?:thumb|upload)\.wikimedia\.org\/wikipedia\/commons\//.test(photo.url)?
+    {...photo,localOnly:true}:undefined;
+  return {name,local,region,kind,reason,play,recorded,source,point,tips,address,hours,
+    ...offline&&{localPicturesOnly:true},...cover&&{photo:cover}};
+}
+
+async function venueCatalog(cloud,open,{city,types,dish,exact},{question,page=0},signal){
+  const allow=placeSources(question);
+  const miss={rows:[],unrecognized:true};
+  if(exact){
+    if(!allow.open||page!==0)return miss;
+    if(!open?.find)return {...miss,notice:'本机地图未安装，暂时无法按这个名称查找。'};
+    try{
+      const matched=await readTravelPage(signal,stop=>openCards(open,{area:city,name:exact.name,limit:6},stop));
+      if(matched.unconfigured)return {...miss,notice:'本机地图未安装，暂时无法按这个名称查找。'};
+      const rows=matched.rows.filter(row=>row.source===exact.source&&row.name===exact.name&&row.local===exact.local)
+        .map(row=>mapCatalogRow(row,allow.localOnly));
+      return {city,rows,named:true,fromMap:true,notice:'本机 OpenStreetMap · '+exact.name};
+    }catch(error){
+      signal?.throwIfAborted();
+      return {rows:[],unavailable:true,issue:issueOf(error)};
+    }
+  }
+  if(!types)return {...miss,notice:'暂时无法按这些条件精确查找。试试一个城市和一种类别，如「京都咖啡店」。'};
+  const dining=types[0]==='dining';
+  try{
+    if(dining&&allow.cloud){
+      if(page!==0)return miss;
+      const rows=await publicationCards('',cloud,signal,()=>{},{city,publication:'餐厅',dish});
+      if(dish&&!rows.length)return {rows,city,labels:types,notice:'餐厅名录 · '+dish};
+      return {rows,city,labels:types,notice:'餐厅名录 · '+(dish?dish+' · ':'')+'营业与订位请向店家确认'};
+    }
+    if(dish||!allow.open)return {...miss,notice:'指定的来源不支持这项分类，请更换条件。'};
+    if(!open?.search)return {...miss,notice:'本机地图未安装，暂时无法按这个类别查找。'};
+    const queries=types.map(topic=>openQuery(dining?{city,publication:'餐厅'}:{city,subject:topic}));
+    if(queries.some(q=>!q)||page>=12)return miss;
+    const groups=await Promise.allSettled(queries.map(q=>readTravelPage(signal,
+      stop=>openCards(open,{...q,offset:page*q.limit},stop))));
+    signal?.throwIfAborted();
+    const items=new Map(),missing=[];
+    let issue,more=false,withheld=0,paused=0;
+    groups.forEach((group,i)=>{
+      if(group.status==='rejected'||group.value.unconfigured){
+        if(group.status==='rejected')issue??=issueOf(group.reason);
+        missing.push(additionalTopics[types[i]]||'餐厅');
+        return;
+      }
+      const {rows,withheld:conflicts=0,paused:closed=0}=group.value;
+      withheld+=conflicts;
+      paused+=closed;
+      if(rows.length+conflicts+closed===queries[i].limit)more=true;
+      for(const row of rows)if(!items.has(row.source))items.set(row.source,mapCatalogRow(row,allow.localOnly));
+    });
+    if(!items.size&&issue)return {rows:[],unavailable:true,issue};
+    if(missing.length===types.length)return {...miss,notice:'本机地图未安装，暂时无法按这个类别查找。'};
+    return {rows:[...items.values()],city,labels:types,fromMap:true,
+      ...more&&!missing.length&&page<11&&{nextPage:page+1},notice:'本机 OpenStreetMap · '+types.map(t=>additionalTopics[t]||'餐厅').join('、')+
+        (missing.length?' · '+missing.join('、')+'暂时不可用':'')+
+        (withheld?' · '+withheld+' 处分店名称与位置不符，已略过':'')+
+        (paused?' · 已略过 '+paused+' 处暂停营业或已闭店的地点':'')};
+  }catch(error){
+    signal?.throwIfAborted();
+    return {rows:[],unavailable:true,issue:issueOf(error)};
+  }
+}
+
 // A manually submitted name in the catalogue has its own read-only scope.
 // Offline and source-only requests may use reviewed local aliases, never a
 // raw search string or the remote catalogue as a fallback.
@@ -99,12 +177,7 @@ export async function localNamedCatalog(open,{question,area,page}){
     const candidates=await lookupPickSources(null,places,AbortSignal.timeout(2100),()=>{},kind=>{issue=kind},
       {only:true,open,reportMissing:true,allow:a=>a===city});
     if(!candidates.length&&issue)return {rows:[],unavailable:true,issue};
-    const rows=candidates.filter(c=>verifiedName(group,c)).map(c=>{
-      const {name,local,region,kind,reason,play,recorded,source,point,tips,photo}=c;
-      const cover=photo?.license&&/^https:\/\/(?:thumb|upload)\.wikimedia\.org\/wikipedia\/commons\//.test(photo.url)?
-        {...photo,localOnly:true}:undefined;
-      return {name,local,region,kind,reason,play,recorded,source,point,tips,localPicturesOnly:true,...cover&&{photo:cover}};
-    });
+    const rows=candidates.filter(c=>verifiedName(group,c)).map(c=>mapCatalogRow(c,true));
     return {rows,city,named:true,notice:nameNotice(group,rows)};
   }catch(error){return {rows:[],unavailable:true,issue:issueOf(error)}}
 }
@@ -159,7 +232,7 @@ export async function readPlaceGroups(input,scope,choice,directory,signal,onLook
         const page=await openCards(providers.open,{...args,limit:12,offset},stop);
         if(page.unconfigured)return page;
         for(const row of page.rows)if(!alreadySeen(row,seen))found.set(row.source,row);
-        if(found.size>=args.limit||page.rows.length<12)break;
+        if(found.size>=args.limit||page.rows.length+(page.withheld??0)+(page.paused??0)<12)break;
       }
       return {rows:[...found.values()].slice(0,args.limit)};
     },1850);

@@ -1,14 +1,15 @@
-import { HomeTaskRecord } from '../../src/components/homepage/HomeTaskRecord';
+import { HomeTaskRecord, type StepSearch } from '../../src/components/homepage/HomeTaskRecord';
 import { useState } from 'react';
 import { boardLanes, type BoardCard } from '../../src/data/projections/homeBoardData';
 import { Icon } from '../../src/components/ui/Icon';
 
 interface Props {
+  stepSearch?: StepSearch;
   cards: BoardCard[];
   openCard: (card: BoardCard) => void;
 }
 
-export function TaskStatusList({ cards, openCard }: Props) {
+export function TaskStatusList({ cards, openCard, stepSearch }: Props) {
   const [closed, setClosed] = useState<BoardCard['state'][]>([]);
   return <div className="qr-work-list" aria-label="全部工作">
     {boardLanes.map(([state,label]) => {
@@ -21,7 +22,7 @@ export function TaskStatusList({ cards, openCard }: Props) {
           <span className={'qhb-dot '+state}/><strong>{label}</strong><small>{rows.length}</small>
           <Icon name={expanded ? 'chevron-down' : 'chevron-right'} size={13}/>
         </button>
-        {expanded && rows.map(card => <HomeTaskRecord grouping={label} key={card.key} card={card} open={openCard}/>)}
+        {expanded && rows.map(card => <HomeTaskRecord grouping={label} key={card.key} card={card} open={openCard} stepSearch={stepSearch}/>)}
       </section>;
     })}
   </div>;

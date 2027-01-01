@@ -168,7 +168,7 @@ await withIsolatedPage({viewport:{width:1280,height:760}},async page=>{
   await last.click();
   await page.getByRole('textbox',{name:'笔记正文'}).waitFor();
   assert.deepEqual(editors.sort(),['NoteEditor','UnifiedNote'],'first open loads the note and its editor once');
-  await page.getByRole('region',{name:'一起梳理与笔记'}).getByRole('button',{name:'帮你记',exact:true}).click();
+  await page.getByRole('region',{name:'一起梳理与笔记'}).getByRole('button',{name:'返回笔记库 · 帮你记',exact:true}).click();
   await page.waitForFunction(id=>document.activeElement?.getAttribute('data-library-id')===id,'item-'+(count-1));
   assert.ok(await last.evaluate(el=>el.getBoundingClientRect().top<innerHeight&&el.getBoundingClientRect().bottom>0));
   assert.deepEqual(errors,[]);

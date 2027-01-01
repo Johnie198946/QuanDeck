@@ -1,7 +1,7 @@
 import {selectedConnection,selectionTime} from './tripAtlas';
 import {timeHints} from '../../desktop/app/travel-timing.mjs';
 import {asksForPlaces,publicAreas} from '../../desktop/app/travel-query.mjs';
-import {createNameIndex} from '../../desktop/app/travel-place-names.mjs';
+import {branchAddressWarning,cafePhoto,createNameIndex,publicationPosition,mapClosure,misplacedCafe} from '../../desktop/app/travel-place-names.mjs';
 import publicSubjects from './atlasSubjects.json';
 import {additionalPlaceTopics} from '../../desktop/app/travel-sources.mjs';
 import {outlineExcerpt,sameMethodScope} from './requestMethods';
@@ -14,7 +14,7 @@ import {sameNotebook} from './chat/handoff';
 import {conversationExcerpt,priorRequirements} from './projections/conversationMemory';
 import {failedNoteTurn} from './noteContinuation';
 import {whereSummary} from './maps/tripWhere';
-import {diningActivity,venueCategory} from './tripBookings';
+import {diningActivity,isRetailVenue,venueCategory} from './tripBookings';
 import {activeTripFields,activeTripSeed,priorEditorChange,requirementSummary,tripMemory,tripStatements,sameTripOwner,ideaItinerary,tripUserInput} from './tripContinuity';
 import {currentReminder} from './tripReminders';
 import {suspectWalkSources} from './maps/walkEvidence';
@@ -35,6 +35,8 @@ export {clockLabel,clockMinutes,travelDay} from './travelTime';
 import {budgetFor,expenseMatches,money,priceBasis,expenseType} from './studioBudget';
 import {travelMapsUrl} from './travelRoute';
 import {usableOpenPoint,usableTripPoint,railSource} from './maps/pointSources';
+import {stationReference} from './maps/stationReference';
+import {visitPin} from './maps/personalPin';
 
 export type StudioMode='note'|'write'|'ideas'|'consult'|'plan'|'explore'|'pictures'|'flights';
 type AnswerRoute=Exclude<ChatChannel,'travel'>|Exclude<StudioMode,'write'|'pictures'>;
@@ -163,6 +165,71 @@ export function publicHours(p:TravelProfile){
     '日归入浴参考 '+h.start+'–'+h.end+(h.last<h.end?'，最晚 '+h.last+' 入场':'')+
     (h.closed.length?'，周'+h.closed.map(w=>'一二三四五六日'[w-1]).join('、周')+'休息':'')+'。';
   return period+(p.hours.includes(h.start)&&p.hours.includes(h.end)&&!/[。；]|清[掃扫]|不同|有异|休[館馆]|维护|最[晚后]/.test(p.hours)?'':p.hours);
+}
+
+// Display only. Exceptions, overnight spans and compound schedules must keep
+// the complete map notation. Never infer a closed day or promise admission.
+function mapHours(raw:string){
+  const holidays=/^地图记录 Mo-Su,PH ((?:[01]\d|2[0-3]):[0-5]\d)-((?:[01]\d|2[0-3]):[0-5]\d)，出发前请复核$/u.exec(raw);
+  if(holidays&&holidays[1]<holidays[2])return '地图记录 每天（含公共假日）'+holidays[1]+'–'+holidays[2]+'，出发前请复核';
+  const range=/^地图记录 (Mo|Tu|We|Th|Fr|Sa|Su)(?:-(Mo|Tu|We|Th|Fr|Sa|Su))? ((?:[01]\d|2[0-3]):[0-5]\d)-((?:[01]\d|2[0-3]):[0-5]\d)，出发前请复核$/u.exec(raw);
+  if(!range||range[3]>=range[4])return raw;
+  const weekdays=['Mo','Tu','We','Th','Fr','Sa','Su'];
+  const start=weekdays.indexOf(range[1]),end=weekdays.indexOf(range[2]);
+  if(end===start)return raw;
+  const day=(n:number)=>'周'+'一二三四五六日'[n];
+  const days=end<0?day(start):start===0&&end===6?'每天':day(start)+(start>end?'至次周':'至周')+'一二三四五六日'[end];
+  return '地图记录 '+days+' '+range[3]+'–'+range[4]+'，出发前请复核';
+}
+
+// The atlas uses a region and local name as a map query. A query string
+// should not be published or repeated in the detail view as a street address.
+export function catalogMapHint(place:StudioPlace){
+  const {profile,point}=place;
+  if(!profile.catalogAt||place.capture||point.personalPin||profile.mapMarker||
+      profile.address&&profile.address!==place.region+' '+(place.local||place.name))return;
+  return !point.placeId&&point.lat==null&&point.lon==null?
+    '按名称搜索地图，出发前请确认入口':'在地图查看位置';
+}
+
+// The raw map card repeats its area/category in the fit field, and its
+// amenities and address in play. Keep those values intact for search, edits
+// and handoff. Present each fact once in the card, detail and handbook.
+export function mapCardFacts(place:StudioPlace,plan?:TripPlan){
+  const v=place.profile,ref=place.sources[0];
+  if(!v.catalogAt||place.capture||v.mapMarker||v.ideaProof!==undefined||ref?.[0]!=='atlas'||
+    !/^https:\/\/www\.openstreetmap\.org\/(?:node|way|relation)\/[1-9]\d*$/.test(ref[2]))return;
+  const area=place.region.split('·').at(-1)+' · '+place.kind;
+  // A region and a name help the maps app search. They are not an address.
+  const locator=place.region+' '+(place.local||place.name);
+  const address=v.address===locator?'':v.address?.trim(),raw=v.play||place.summary||'';
+  const parts=raw.split(' · ');
+  const reminder=['地图地址与门店信息有冲突，请按店名核对入口。','地图标记可供定位，出发前请核对入口。'].includes(parts.at(-1)!)?parts.pop():'';
+  if(address&&parts.at(-1)===address)parts.pop();
+  const facts=parts.join(' · ');
+  const reason=v.fit?.reason;
+  const generic=(!v.fit?.day&&!v.fit?.start)&&(reason===area||reason===area+' · '+facts);
+  const details=[place.name,place.local,locator].includes(facts)?'':facts;
+  const credit=place.sources.find(([id,name,url])=>id==='odbl'&&name==='© OpenStreetMap contributors · ODbL 1.0'&&
+    url==='https://www.openstreetmap.org/copyright');
+  const snapshot=v.catalogAt.slice(0,10)+' 快照';
+  const prefix=credit&&credit[1]+' · '+snapshot+'。';
+  const credited=prefix&&v.tips?.startsWith(prefix);
+  const hint=credited?v.tips.slice(prefix.length).trim():v.tips;
+  const conflict=reminder?.includes('冲突');
+  const position=!conflict&&!visitPin(plan,place.point)?stationReference(place.point,ref[2],place.region):undefined;
+  const hours=mapHours(publicHours(v));
+  const check=!reminder&&!hint&&!details&&!address&&!hours&&!v.transport&&!v.intro&&!v.booking&&!v.fee?
+    '请按地图标记核对入口，出发前确认当天开放时间。':'';
+  const guidance=[reminder,hint,check].filter(Boolean).join(' ');
+  const tips=[reminder,v.tips,check].filter(Boolean).join(' ');
+  const compactHours=!place.suggested&&!address&&!conflict&&
+    /^地图记录 ((?:每天|周[一二三四五六日](?:至(?:次)?周[一二三四五六日])?) \d\d:\d\d–\d\d:\d\d)，出发前请复核$/.exec(hours)?.[1];
+  const addressOnly=address&&raw===address&&place.point.address===address&&place.point.label===(place.local||place.name);
+  const summary=conflict?reminder:address?[addressOnly?position?.text:details,address].filter(Boolean).join(' · '):
+    [position?.text,details,compactHours&&'地图记录 '+compactHours].filter(Boolean).join(' · ')||reminder||'请打开地图核对位置和入口';
+  return {area,address,details,tips,reason:generic?'':reason,summary,position,
+    hours,compactHours,guidance,snapshot:credited?snapshot:''};
 }
 export interface TravelProfile {
   /** Exact Google Maps result from the public lookup, never an open coordinate. */
@@ -607,6 +674,39 @@ export function studioPlaces(studio:Studio):StudioPlace[] {
   for(const p of studio.userPlaces??[])if(!p.added?.hidden)unique.set(p.key,withPlaceDetails(unique.get(p.key),p));
   return Array.from(unique.values(),raw=>{
     const place={...raw,...tripMonth&&{tripMonth}};
+    // Keep an older publication readable without navigating to a withdrawn
+    // point. A manual edit, personal pin or new source always takes priority.
+    const {openSource,lon,lat,personalPin,placeId}=place.point;
+    if(place.profile.catalogAt&&!place.capture&&!placeId&&!personalPin&&!place.profile.mapMarker){
+      const position=publicationPosition(place,openSource,lon,lat);
+      if(position===null){
+        place.point={label:place.point.label,address:place.point.address,kind:place.point.kind};
+      }else if(position&&place.sources[0]?.[0]==='atlas'&&place.sources[0][2]===openSource&&
+        place.sources[0][1]===place.name&&place.point.label===place.local&&place.point.address===place.region+' '+place.local){
+        place.point={...place.point,lon:position[0],lat:position[1]};
+      }
+      const closure=mapClosure(place,openSource,lon,lat);
+      if(closure&&place.sources[0]?.[0]==='atlas'&&place.sources[0][2]===openSource&&place.profile.ideaProof===undefined){
+        const {play,hours}=place.profile;
+        place.summary=closure;
+        place.profile={...place.profile,hours:hours?.startsWith('地图记录 ')?'':hours,
+          play:play?.includes(closure)?play:play&&play!==place.name&&play!=='地图标记可供定位，出发前请核对入口。'
+            ?closure+' · '+play:closure};
+      }
+      if(misplacedCafe(place,openSource,lon,lat)){
+        const warning='本店与咖啡馆地址不同，请确认入口。';
+        place.point={label:place.point.label,address:place.point.address,kind:place.point.kind};
+        place.profile={...place.profile,photos:place.profile.photos.filter(p=>p.url!==cafePhoto.url),
+          hours:'',tips:[warning,place.profile.tips].filter(Boolean).join(' ')};
+      }
+      const old=place.profile.address;
+      const warning=branchAddressWarning(place.local||place.name,openSource,lon,lat,old);
+      if(warning&&place.point.address===old){
+        place.point={...place.point,address:place.region+' '+(place.local||place.name)};
+        place.profile={...place.profile,address:'',play:place.profile.play===old?warning:place.profile.play};
+        if(place.summary===old)place.summary=warning;
+      }
+    }
     const line=streetLine(place.profile.address||'');
     if(line&&line!==place.profile.address)place.point={...place.point,address:line};
     const ordered=venueOrder(place);
@@ -629,6 +729,7 @@ export function nearbyPlaces(place:StudioPlace,places:StudioPlace[],history:stri
   }).sort((a,b)=>a.km-b.km).slice(0,3);
 }
 function activityType(kind:string,title:string):TripItem['category']{
+  if(isRetailVenue(kind))return 'activity';
   if(/早餐|晚餐|午餐|用餐|吃饭|午饭|晚饭|美食|小吃|料理/.test(title))return 'food';
   if(/取景|拍摄|摄影|购物|观景|打卡|逛街/.test(title))return 'activity';
   if(!kind&&diningActivity(title))return 'food';
@@ -640,6 +741,27 @@ export function placeItem(p:StudioPlace):TripItem{
   return {id:crypto.randomUUID(),title:p.name,body:p.summary||p.profile.play||'',images:visiblePlacePhotos(p).map(t=>({url:t.url,name:t.caption})),
     category:activityType(p.kind,p.name),map:{from:point,stops:[point],mode:'walking'},
     journey:{mode:'visit',from:'',to:p.local,turn:p.turn,placeKey:p.key,basis:'plan',end:'',fare:p.profile.fee,backup:'',sources:p.sources}};
+}
+
+// Map-only copy can be as short as a district, alias or amenity. The saved
+// body remains unchanged. Require the original label and matching address
+// before adding a station cue to any nonempty text.
+export function itineraryRemark(item:TripItem){
+  const j=item.journey,ref=j?.sources?.[0];
+  if(j?.mode!=='visit'||!j.placeKey||j.customTitle||j.customDetail||ref?.[0]!=='atlas'||
+    item.title!==ref[1]||!/^https:\/\/www\.openstreetmap\.org\/(?:node|way|relation)\/[1-9]\d*$/.test(ref[2]))
+    return travelRemark(item);
+  const point=item.map?.from,detail=item.title===item.body?'':travelRemark(item);
+  if(!point?.locality||item.reviewAddress)return detail;
+  if(detail){
+    const amenity=detail.split(' · ').every(s=>['轮椅可通行','有户外座位','可外带','需预约'].includes(s));
+    const alias=/^\p{Script=Latin}[\p{Script=Latin}\p{M} '’&.-]{0,59}$/u.test(detail);
+    const locator=point.locality+' '+point.label;
+    const original=point.address===locator?amenity||alias:point.address===detail;
+    if(!original||point.label!==(j.to||item.title))return detail;
+  }
+  const cue=stationReference(point,ref[2],point.locality);
+  return [cue?.text,detail].filter(Boolean).join(' · ');
 }
 const placeFor=(name:string,places:StudioPlace[])=>places.find(p=>[p.local,p.name].some(label=>fold(label)===fold(name)));
 const stationKey=(v:string)=>fold(v).replace(/(?:車站|车站|駅|站)$/,'')
@@ -749,7 +871,7 @@ export function dayDetails(day:TripDay,i:number,ledger?:ReturnType<typeof budget
     const quote=ledger?.prices.find(expenseMatches(r,i,result));
     const warning=ledger?.missing.find(expenseMatches(r,i,result))?.lead;
     const fare=quote?money(quote)+' / '+priceBasis[quote.unit]:warning?.includes('超过原票')?warning:j?.fare;
-    const notes=[transit,r.confirmedBooking?'已确认预订':r.timeLocked?'时间已锁定':'',r.reviewTime?'原备注及报价需按新时间核实':'',ledger?.remarks.get(r.id)??travelRemark(r),fare,j?.backup&&'备选 · '+j.backup,r.travelerNote&&'我的备注 · '+r.travelerNote.replace(/\s+/g,' ')].filter((s):s is string=>!!s);
+    const notes=[transit,r.confirmedBooking?'已确认预订':r.timeLocked?'时间已锁定':'',r.reviewTime?'原备注及报价需按新时间核实':'',ledger?.remarks.get(r.id)??itineraryRemark(r),fare,j?.backup&&'备选 · '+j.backup,r.travelerNote&&'我的备注 · '+r.travelerNote.replace(/\s+/g,' ')].filter((s):s is string=>!!s);
     return {time:range,title:r.title,notes};
   });
   const extra=[...ledger?.prices.filter(x=>x.i===i&&dailyExpense(x)).map(x=>
@@ -780,6 +902,13 @@ export function documentAppendix(studio?:Studio){
   const g=studio?.generated;
   const n=g?.appendixSize;
   return g&&n&&Number.isSafeInteger(n)&&n>0&&n<=g.body.length?g.body.slice(-n):'';
+}
+// Hand-built and agent-assisted itineraries both have a generated text
+// projection. An independently edited body must still be printed verbatim.
+export function generatedHandbook(note:KnowledgeNote){
+  const {studio,projectTripPlan:plan,body,title}=note;
+  return !!plan&&!!studio?.generated&&!studio.manual&&!studio.planning&&
+    studio.generated.body===body&&studio.generated.title===title&&!!(studio.localGuide||planResult(studio));
 }
 export function guideHeader(plan?:TripPlan,result?:StudioResult){
   const clean=result&&completeAnswer(result);
@@ -977,7 +1106,14 @@ export function studioContext(note:KnowledgeNote,mode?:StudioMode,channel?:ChatC
 }
 
 // Prefer the traveller's subject over a transfer or a stop with many photos.
-export function subjectCover(places:StudioPlace[],seed:string){
+export function subjectCover(places:StudioPlace[],seed:string,plan?:TripPlan){
+  // A saved alternative can still illustrate its own chapter. Give the
+  // scheduled stops first choice of the cover when they have a photograph.
+  if(plan){
+    const stops=new Set(plan.days.flatMap(day=>day.items.map(item=>item.journey?.placeKey)));
+    const visited=places.filter(p=>stops.has(p.key));
+    if(visited.some(p=>p.profile.photos.length))places=visited;
+  }
   const intent=seed.slice(0,700);
   const labels=[[/拍|摄影|火车|列车/,/摄影|機位|撮影|桥|橋|列车|火车/],
     [/雪|滑雪/,/雪|滑雪/],[/温泉|泡汤/,/温泉|露天/],[/寺|神社/,/寺|神社/],

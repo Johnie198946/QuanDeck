@@ -1,7 +1,7 @@
 import {publicImageLink} from './publicImageLink';
 
-// Only the desktop public-photo reader may supply bytes. Preserve the
-// original credit/link in the document even when an image is available.
+// Only the desktop public-photo reader may supply external bytes. A
+// packaged asset retains its original credit/link in the document too.
 export const isRaster=(s?:string):s is string=>!!s&&s.length<=4_500_000&&
   /^data:image\/(?:jpeg|png|webp);base64,[a-z0-9+/]+={0,2}$/i.test(s);
 

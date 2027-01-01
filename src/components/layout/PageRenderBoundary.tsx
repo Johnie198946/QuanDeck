@@ -14,6 +14,7 @@ interface Props {
 export function deferredView<P extends object>(
   label: string, load: () => Promise<ComponentType<P>>, size: 'page' | 'panel' | 'inline' = 'page',
   dismiss?: (props: P) => (() => void) | undefined,
+  drawer?: (props: P) => 'fixed' | 'resizable' | undefined,
 ) {
   let loaded: ComponentType<P> | undefined;
   let pending: Promise<ComponentType<P>> | undefined;
@@ -39,7 +40,9 @@ export function deferredView<P extends object>(
     if (result) return <result.View {...props}/>;
     const onClose = dismiss?.(props);
     const loading = <LoadingState size={size}>{'正在打开' + label}</LoadingState>;
-    return onClose ? <ModalDialog className="qd-discussion-dialog qd-confirm-dialog"
+    const placement = drawer?.(props);
+    return onClose ? <ModalDialog className={placement ? 'qd-opening-drawer' : 'qd-discussion-dialog qd-confirm-dialog'}
+      data-resizable={placement === 'resizable' || undefined}
       aria-label={'正在打开' + label} onDismiss={onClose} dismissOnBackdrop>
       {loading}
       <footer><button type="button" className="qd-btn ghost" onClick={onClose}>取消</button></footer>
@@ -69,8 +72,10 @@ export function prepareOnPress({preload}: {preload: () => void}) {
   };
 }
 
-export function deferredDialog<P extends {onClose: () => void} | {close: () => void}>(label: string, load: () => Promise<ComponentType<P>>) {
-  return deferredView(label, load, 'panel', props => 'onClose' in props ? props.onClose : props.close);
+export function deferredDialog<P extends {onClose: () => void} | {close: () => void}>(
+  label: string, load: () => Promise<ComponentType<P>>, drawer?: (props: P) => 'fixed' | 'resizable' | undefined,
+) {
+  return deferredView(label, load, 'panel', props => 'onClose' in props ? props.onClose : props.close, drawer);
 }
 
 export class PageRenderBoundary extends Component<Props, { failed: boolean }> {

@@ -60,6 +60,7 @@ export function gapBefore(before:TripItem|undefined,item:TripItem){
 
 export function samePoint(point:GoogleNotePoint,other:GoogleNotePoint){
   if(point.placeId||other.placeId)return !!point.placeId&&point.placeId===other.placeId;
+  if(point.openSource&&other.openSource&&point.openSource!==other.openSource)return false;
   if(point.openSource&&point.openSource===other.openSource&&publicSource(point.openSource)&&
     point.lat!=null&&point.lon!=null&&point.lat===other.lat&&point.lon===other.lon)return true;
   return normalize(point.label)===normalize(other.label)&&point.lat===other.lat&&point.lon===other.lon&&
@@ -208,7 +209,7 @@ function writeDetails(place:StudioPlace,input:PlaceDetails,mode:'edit'|'suppleme
   }
 }
 
-export type PlaceDraft={fields:PlaceDetails;target?:StudioPlace;brief?:number;membership?:number;transient?:boolean;
+export type PlaceDraft={fields:PlaceDetails;manual?:{region:string};target?:StudioPlace;brief?:number;membership?:number;transient?:boolean;
   subject?:PostPlace['subject'];supplementOnly?:boolean;materialOnly?:boolean};
 export function draftPlace(draft:PlaceDraft,places:StudioPlace[]){
   if(draft.target)return places.find(p=>p.key===draft.target!.key);
@@ -221,6 +222,7 @@ export function keepCapturedPlace(studio:Studio,places:StudioPlace[],draft:Place
   const name=validatePlace(fields);
   const error='地点资料已变更，请重新打开再保存。';
   let found=draftPlace(draft,places);
+  if(draft.manual&&found)throw Error('已有同名地点，请核对原卡或补充分店名和地址。');
   if(!found&&draft.transient&&target?.added&&!target.added.hidden&&!target.capture&&target.name===name&&
      !studio.userPlaces?.some(p=>p.key===target.key)&&!places.some(p=>samePoint(target.point,p.point))){
     keepPlace(studio,target);
@@ -236,7 +238,11 @@ export function keepCapturedPlace(studio:Studio,places:StudioPlace[],draft:Place
   const known=studio.userPlaces??=[];
   const existing=found&&known.find(p=>p.key===found.key);
   if(existing?.added?.hidden)throw Error(error);
-  const place=existing??selectedPlace({label:found?.local||name},found?.region||draft.subject?.area||studio.trip?.destination||'',[],'local');
+  // A manual entry can be outside the last destination. Never attribute
+  // it to a city the traveller did not choose.
+  const region=draft.manual?draft.manual.region.trim():found?.region||draft.subject?.area||studio.trip?.destination||'';
+  if(draft.manual&&(region.length>64||region&&!safe(region)))throw Error('请只填写地区名称。');
+  const place=existing??selectedPlace({label:found?.local||name},region,[],'local');
   if(!existing&&found){
     Object.assign(place,{key:found.key,name:found.name,kind:found.kind,turn:found.turn,at:found.at});
     place.profile.id=found.profile.id;

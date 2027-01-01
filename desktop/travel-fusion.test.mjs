@@ -9,6 +9,7 @@ import {placeSources} from './app/travel-sources.mjs';
 import {placeAccumulator,samePlace} from './app/travel-fusion.mjs';
 import {readPlaceGroups} from './app/travel-place-groups.mjs';
 import {openQuery,openCards,osmCredit} from './app/travel-open-places.mjs';
+import {negotiateOpenPlaces} from './app/travel-open-mcp.mjs';
 import {googleQuery,googleView} from './app/travel-google.mjs';
 import {publicationCards} from './app/travel-recommendations.mjs';
 import {fixtureCatalog} from '../tests/fixtures/atlas/catalog.mjs';
@@ -438,6 +439,72 @@ test('distinct branches, conflicting evidence, ambiguity, different cities and d
   assert(store.add([b]));
   assert(!store.add([b]));
   assert.equal(store.cards.length,3);
+});
+
+test('the shared OSM handshake can serve a second turn after the first times out and never issues a query',async t=>{
+  const timers=[],sent=[];
+  let now=0;
+  t.mock.method(AbortSignal,'timeout',ms=>{
+    const stop=new AbortController();
+    timers.push({at:now+ms,stop});
+    return stop.signal;
+  });
+  function tickTo(ms){
+    now=ms;
+    for(const timer of timers)if(timer.at<=ms)timer.stop.abort();
+  }
+  const first=AbortSignal.timeout(1850);
+  let next;
+  await negotiateOpenPlaces(async(method,params,signal)=>{
+    sent.push(method);
+    if(method==='initialize'){
+      tickTo(900);
+      next=AbortSignal.timeout(2200);
+      tickTo(1740);
+      signal.throwIfAborted();
+      return {protocolVersion:params.protocolVersion,serverInfo:{name:'quandeck-open-places'},capabilities:{tools:{}}};
+    }
+    tickTo(2230);
+    signal.throwIfAborted();
+    return {tools:['search','find','lookup'].map((verb,i)=>({
+      name:verb+'_open_place'+(i?'':'s'),annotations:{readOnlyHint:true},
+      inputSchema:{properties:{area:{},[['topic','name','id'][i]]:{}}}
+    }))};
+  },method=>sent.push(method));
+  assert.equal(first.aborted,true);
+  assert.equal(next.aborted,false);
+  assert.deepEqual(sent,['initialize','notifications/initialized','tools/list']);
+  tickTo(5000);
+  assert.ok(timers.every(t=>t.stop.signal.aborted));
+});
+
+test('split street numbers remain legible, and only the conflicting Osaka branch drops its old address',async()=>{
+  const cafe=osm(7012998620,'ポケモンカフェ',{amenity:'cafe',branch:'オーサカDX',
+    'addr:city':'大阪市','addr:suburb':'北区','addr:neighbourhood':'梅田3','addr:housenumber':'1'},
+    {lat:34.6731251,lon:135.5007617});
+  const changed={...cafe,tags:{...cafe.tags,'addr:full':'修正済みの住所'}};
+  const next=osm(952,'テスト',{...cafe.tags,name:'テスト'});
+  const {rows}=await openCards({search:()=>({...local([cafe,changed,next]),city:'大阪市'})},
+    {area:'大阪',topic:'cafe',limit:3},signal());
+  assert.equal(rows[0].address,'');
+  assert.match(rows[0].play,/核对入口/);
+  assert.doesNotMatch(JSON.stringify(rows[0]),/梅田/);
+  assert.deepEqual(rows[0].point,[cafe.lon,cafe.lat]);
+  assert.equal(rows[1].address,'修正済みの住所');
+  assert.equal(rows[2].address,'大阪市北区梅田3 1');
+});
+
+test('romanised street and number fields remain separate without rewriting a full or local address',async()=>{
+  const items=[
+    {'addr:city':'左京区 (Sakyo Ward)','addr:street':'Shogoin Sangno-cho','addr:housenumber':'34'},
+    {'addr:street':'Takabatake-cho, Higashiyama-ku','addr:housenumber':'602'},
+    {'addr:city':'京都市','addr:quarter':'高畑町','addr:housenumber':'602'},
+    {'addr:quarter':'梅田','addr:neighbourhood':'Umeda, Kita-ku'},
+    {'addr:full':'京都市東山区高畑町602','addr:street':'Higashiyama-ku','addr:housenumber':'602'}
+  ].map((tags,i)=>osm(905+i,'喫茶店'+i,{...tags,amenity:'cafe'}));
+  const {rows}=await openCards({search:()=>local(items)},{area:'京都',topic:'cafe',limit:5},signal());
+  assert.deepEqual(rows.map(r=>r.address),['左京区 (Sakyo Ward) Shogoin Sangno-cho 34',
+    'Takabatake-cho, Higashiyama-ku 602','京都市高畑町602','梅田 Umeda, Kita-ku','京都市東山区高畑町602']);
 });
 
 test('assembled OSM areas keep their original type and ID, centre warning and source',async()=>{

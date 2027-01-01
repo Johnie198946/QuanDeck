@@ -2,6 +2,16 @@
    to the grid on both sides of the compact layout breakpoint. */
 .qds-work .qds-heading.qds-catalog-head{align-items:center;gap:10px;flex-wrap:nowrap}
 .qds-work .qds-catalog-head>.qds-idea-actions{margin-left:auto;flex:none}
+.qds-work .qds-catalog-head>.qds-wishes{margin-inline-start:auto;flex:none;gap:5px;min-height:38px;padding-inline:13px;color:var(--qd-violet-deep)}
+.qds-wishes .qds-total{font-variant-numeric:tabular-nums}
+.qds-wishes+.qds-catalog-search[data-expanded]{margin-left:0;flex-shrink:1;min-width:0}
+.qds-work .qds-catalog-head>.qds-wish-map{margin-inline-start:auto;flex:none}
+.qds-catalog-head[data-wishlist]>.qds-catalog-search:not([data-expanded]),
+.qds-work .qds-catalog-head[data-wishlist]>.qds-catalog-search:not([data-expanded])>.qds-action{width:94px}
+@container(max-width:390px){
+  .qds-work .qds-catalog-head>.qds-wish-map{width:38px;padding:0}
+  .qds-wish-map>span{display:none}
+}
 .qds-catalog-head>div:first-child{min-width:0}
 .qds-catalog-head:has([data-expanded].qds-catalog-search)>.qds-idea-actions{display:none}
 .qds-catalog-search{
@@ -30,6 +40,16 @@
   .qds-work .qds-catalog-head>.qds-idea-actions{order:1;flex:1 0 100%}
   .qds-trip-start.qds-catalog-head>div:first-child{max-width:calc(100% - 96px)}
 }
+@container(max-width:610px){
+  .qds-explore .qds-catalog-head>h2:has(~.qds-catalog-search[data-expanded]){display:none}
+  .qds-wishes+.qds-catalog-search[data-expanded]{width:100%}
+}
+@container(max-width:390px){
+  .qds-work .qds-catalog-head>.qds-wishes{padding-inline:9px;gap:4px}
+}
+@container(max-width:355px){
+  .qds-work .qds-catalog-head>.qds-wishes>svg{display:none}
+}
 @container(max-width:470px){
   /* Keep :has() on its target. A universal descendant after :has() also
      invalidates the whole writing surface on the first keystroke. */
@@ -39,3 +59,4 @@
 @media(prefers-reduced-motion:no-preference){
   html:not([data-motion="reduced"]) .qds-catalog-search{transition:width .28s var(--qds-ease),box-shadow .18s}
 }
+.qds-empty-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}

@@ -92,7 +92,7 @@ await withBrowser(async newPage=>{
         assert.deepEqual(await read(),deleted);
         assert.equal(await page.evaluate(()=>window.writes),0);
         if(scenario==='leave'){
-          await button('帮你记',page.locator('.qds-header')).click();
+          await button('返回笔记库 · 帮你记',page.locator('.qds-header')).click();
           await page.waitForFunction(()=>window.stops.length===1);
           await finish();
           await page.evaluate(async id=>{

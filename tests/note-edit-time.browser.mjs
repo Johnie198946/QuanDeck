@@ -61,7 +61,7 @@ await withBrowser(async newPage=>{
   await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].body.includes('尚未保存的草稿'),key);
   await page.reload();await open();
   await body.getByText('尚未保存的草稿',{exact:true}).waitFor();
-  await page.getByRole('main').getByRole('button',{name:'帮你记',exact:true}).click();
+  await page.getByRole('main').getByRole('button',{name:'返回笔记库 · 帮你记',exact:true}).click();
   assert.equal(await row.locator('time').getAttribute('datetime'),(await persisted()).updatedAt);
   console.log('Note timestamps: todo update, bounded continuous editing, formatting, archived note, clock display, conflict recovery and reload passed.');
 });

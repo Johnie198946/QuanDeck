@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useId, useMemo, useState } from 'react';
 import { useWorkdeck } from '../../state/WorkdeckContext';
 import { annotationHistory, filterAnnotationHistory } from '../../data/annotationHistory';
+import { readableHtmlFeedback } from '../../data/htmlAnnotationFeedback';
 import { AnnotationEvolution } from './AnnotationEvolution';
 import { TaskAnnotationEditor } from './TaskAnnotationEditor';
 import { Icon } from '../ui/Icon';
@@ -85,7 +86,7 @@ function HistoryContents({entries, taskId, itemId, personal}: {entries: Annotati
     {entries.length > 0 && !filtered.length && <p>没有符合筛选的批注。</p>}
     {filtered.slice(0, limit).map(entry => <article id={`${anchor}-${entry.id}`} tabIndex={-1} key={entry.id}>
       <header><strong>{kinds[entry.kind]} · {entry.action ?? states[entry.state]}</strong><time dateTime={entry.at} title={entry.at}>{Number.isNaN(Date.parse(entry.at)) ? entry.at : new Date(entry.at).toLocaleString()}</time></header>
-      <blockquote>{entry.text || '（未填写文字）'}</blockquote>
+      <blockquote>{(entry.kind==='review'?readableHtmlFeedback(entry.text):entry.text)||'（未填写文字）'}</blockquote>
       <p>对象：{entry.object}<br />版本：{entry.version}</p>
       <div className="qd-annotation-actions">
         {entry.previousId && <button type="button" className="qd-link" onClick={() => relation(entry.previousId)}>查看修改前原文</button>}

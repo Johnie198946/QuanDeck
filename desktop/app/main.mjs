@@ -9,8 +9,7 @@ import {createMarkdownVault} from './markdown-vault.mjs';
 import {createPlacePhotos,createPhotoDelivery} from './travel-place-photos.mjs';
 import {streetPreview} from './travel-street-photos.mjs';
 import {createOpenPlaces} from './travel-open-mcp.mjs';
-import {placeSources} from './travel-sources.mjs';
-import {localNamedCatalog} from './travel-place-groups.mjs';
+import {desktopPlaceReader} from './travel-place-groups.mjs';
 import { registerMapService } from './map-service.mjs';
 import {createTripMapSync} from './trip-map-sync.mjs';
 import {createCoverSearch,createVenueSearch} from './travel-cover-browser.mjs';
@@ -75,7 +74,7 @@ import { protectDraft } from './secure-envelope.mjs';
 import { createOnlineClient } from './online-client.mjs';
 import { createRecommendationCatalog } from './travel-recommendations.mjs';
 import { travelRequest } from './travel-topics.mjs';
-import { placeReader,queryPlaces } from './travel-search.mjs';
+import { queryPlaces } from './travel-search.mjs';
 import { createDeviceKeys } from './device-keys.mjs';
 import { openProtectedStore } from './workspace-protection.mjs';
 import { decodeApplePhoto, previewOwnedAttachment, knowledgeAttachment, watchNotePictures, previewKnowledgeAttachment, createAttachmentPreview, previewTaskAttachment, previewOutputAttachment, previewDiscussionAttachment, PREVIEW_EXTENSIONS } from './attachment-preview.mjs';
@@ -1701,7 +1700,8 @@ if (ownsInstance) app.whenReady().then(async () => {
     catch{throw Error('本机未识别到文字，请粘贴摘录或先保存原件。')}
     finally{readingTravelUpload=false}
   });
-  const readPlaces=placeReader(()=>online.travelCatalog());
+  const openPlaces=createOpenPlaces();
+  const readPlaces=desktopPlaceReader(()=>online.travelCatalog(),openPlaces);
   ipcMain.handle('knowledge-travel-places', async (event,input)=>{
     requireTrusted(event);
     if(maintenanceActive||!input)return {rows:[]};
@@ -1726,8 +1726,6 @@ if (ownsInstance) app.whenReady().then(async () => {
     }
     if(input.kind==='catalog'){
       const {kind,question,area,page}=input;
-      if(typeof question==='string'&&question.length<=110&&!placeSources(question).cloud)
-        return localNamedCatalog(openPlaces,{question,area:area??'',page});
       return readPlaces({kind,question,area,page});
     }
     if(!['suggest','material','near','guide'].includes(input.kind))return {rows:[]};
@@ -1826,7 +1824,6 @@ if (ownsInstance) app.whenReady().then(async () => {
     });
   });
   const searchCovers=createCoverSearch({BrowserWindow,session:electron.session});
-  const openPlaces=createOpenPlaces();
   const placePhotos=createPhotoDelivery(createPlacePhotos({token:streetToken,fetcher:fetchPlaceMedia}));
   app.once('will-quit',()=>openPlaces.close());
   const recommendationCatalog=createRecommendationCatalog(()=>online.travelCatalog());

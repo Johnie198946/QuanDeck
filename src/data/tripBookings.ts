@@ -12,9 +12,15 @@ const dining=/餐|食堂|美食|小吃|料理|咖啡|甜品|甜点|面馆|面包
 const lodging=/酒店|住宿|宾馆|旅馆|旅店|旅舍|客栈|旅館|民宿|度假村|飯店|飯宿|ホテル|hotel|hostel|lodging|ryokan|resort|guest\s*house/i;
 const generic=/^(?:当地|附近|自由|自行|安排|享用|简单|解决|前往|预留|办理|回到|返回|到达|入住|酒店内|酒店|饭店|旅馆|周边|在|可选|待定|午间|晚间|含|第[一二三四五六七八九十\d]+天|[\s·:：])*(?:早午餐|早餐|早饭|午餐|午饭|用餐|餐饮|吃饭|晚餐|晚饭|下午茶|夜宵|午休|简餐|餐厅|餐馆|酒店|住宿|入住|旅馆|住宿区|住处|hotel|breakfast|lunch|dinner)(?:及休息|和休息|时间|自理|待选|待定|待确认|安排|附近|休息|区|[（(].*[)）])?$/i;
 
+export const isRetailVenue=(kind:string)=>/^(?:礼品店|纪念品店|伴手礼|百货商店|购物中心|商场|购物|gift|souvenir|mall)$/i.test(kind.trim());
+
 export function venueCategory(kind:string,title:string):'food'|'stay'|undefined{
   if(dining.test(kind))return 'food';
   if(lodging.test(kind))return 'stay';
+  // A shop can be named after its hotel or a product, and a public building
+  // can be called a guest house. Neither implies a room or a meal.
+  if(isRetailVenue(kind)||
+    /^(?:建筑|历史建筑|古建筑)$/.test(kind)&&/迎[宾賓][馆館]/.test(title))return;
   if(/车站|巴士|地铁|商场|景区|购物|景点|寺庙|机场/.test(kind))return;
   if(dining.test(title))return 'food';
   if(lodging.test(title))return 'stay';

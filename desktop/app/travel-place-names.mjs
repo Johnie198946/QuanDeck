@@ -1,12 +1,67 @@
 // The graph has two different edges: verified spellings can identify one
 // place. A walking route or boarding point can only suggest another stop.
-import {areaOf,publicAreas,stopName,destinationArea,normalizeScope} from './travel-query.mjs';
+import {areaOf,publicAreas,stopName,destinationArea,normalizeScope,catalogVenues} from './travel-query.mjs';
 import guideLinks from './travel-guide-links.json' with {type:'json'};
 
+// The main building closed after May 6, 2026 for reconstruction.
+// The street shops continue to trade. Recheck https://fujiidaimaru.co.jp/
+// before lifting this notice. A new snapshot alone cannot prove reopening.
+export function mapClosure(card,source,lon,lat){
+  // The old department store, not Kyoto's main branch or the satellite
+  // shop. Only the known 2026-12-29 snapshot is evidence for an old
+  // receipt that retained the abbreviated brand instead of the full name.
+  // https://www.nikkei.com/article/DGXZQOUF31BCF0R30C26A7000000/
+  if(source==='https://www.openstreetmap.org/node/1969966006'&&lon===135.6762952&&lat===34.9620238&&
+    card.kind==='百货商店'&&/^日本·京都市?$/u.test(card.region)&&
+    (card.name==='高島屋洛西店'&&card.local===card.name||
+      card.name==='高島屋'&&card.local===card.name&&card.profile?.catalogAt==='2026-12-29T21:22:51.000Z'))
+    return '高岛屋洛西店已于 2026 年 8 月 3 日闭店。';
+  return source==='https://www.openstreetmap.org/way/205749231'&&card.name==='藤井大丸'&&
+    card.local==='藤井大丸'&&card.kind==='百货商店'&&/^日本·京都市?$/u.test(card.region)&&
+    lon===135.7666203&&lat===35.0032669
+    ?'本馆自 2026 年 5 月起因重建暂停营业，请先核对复业公告。':'';
+}
+
+// Only the exact old publication can be affected. Undefined keeps the input.
+// Null withholds an offshore pin. Never infer a route from a photo or silently
+// substitute a different provider's location (e.g. OSM node 11465792412).
+export function publicationPosition(card,source,lon,lat){
+  if(lon===110.38916667&&lat===20.07916667&&card.name==='海口假日海滩'&&card.region==='中国·海南·海口'&&
+    source==='https://zh.wikipedia.org/wiki/'+encodeURIComponent('假日海滩'))return null;
+  // The cited article itself specifies 34°28′0.44″N 135°49′34.14″E
+  // (verified 2027-01-01). The old decimal latitude was 3 minutes south.
+  if(lon===135.82615&&lat===34.41678889&&card.name==='明日香石舞台古坟'&&card.region==='日本·奈良'&&
+    card.local==='Ishibutai Kofun'&&(card.kind===undefined||card.kind==='遗址')&&
+    source==='https://zh.wikipedia.org/wiki/'+encodeURIComponent('石舞台古墳'))return [lon,34.46678889];
+}
+
+// OSM's pin and the Osaka branch page agree on Shinsaibashi. The old
+// address fields identify Umeda. Do not substitute another source's address
+// or hide a corrected snapshot. https://shop.pokemon.co.jp/ja/shop/pokemoncafe-osaka/
+export function branchAddressWarning(name,source,lon,lat,address){
+  return name==='ポケモンカフェ オーサカDX'&&source==='https://www.openstreetmap.org/node/7012998620'&&
+    lon===135.5007617&&lat===34.6731251&&/^大阪市北区梅田3 ?1$/u.test(address)
+    ?'地图地址与门店信息有冲突，请按店名核对入口。':'';
+}
+
+// The tea caddy shop and the café have separate addresses. Never move a
+// saved pin between them. https://www.kaikado.jp/information/
+export function misplacedCafe(card,source,lon,lat){
+  return card.name==='開化堂'&&card.kind==='咖啡'&&/^日本·京都市?$/u.test(card.region)&&source==='https://www.openstreetmap.org/node/5123253922'&&
+    lon===135.7676239&&lat===34.9930405;
+}
+export const cafePhoto={
+  page:'https://www.kaikado-cafe.jp/',url:'https://www.kaikado-cafe.jp/images/header_img01.jpg',
+  credit:'Kaikado Café',caption:'開化堂カフェ'
+};
+
 const forms=new Map(('閣阁 禪禅 瀨濑 瀬濑 釋释 賀贺 歴历 歷历 滿满 満满 邊边 辺边 萬万 參参 営营 貓猫 岡冈 兒儿 児儿 飯饭 場场 溫温 寧宁 産产 鐵铁 鉄铁 館馆 園园 樂乐 櫻樱 桜樱 島岛 觀观 観观 來来 東东 龍龙 竜龙 會会 見见 區区 門门 關关 関关 內内 驛駅 廣广 広广 廳厅 舗铺 舖铺 濱滨 浜滨 灣湾 橋桥 穂穗 巖岩 澤泽 沢泽 遊游 覧览 覽览 嵐岚 藝艺 國国 畫画 臺台 雲云 湯汤 長长 貴贵 壽寿 階阶 豐丰 豊丰 藍蓝 發发 稲稻 遺遗 積积 縣县 県县 術术 鎮镇 廟庙 燈灯 條条 銀银').split(' ').map(pair=>[...pair]));
+// Display filters can share glyph variants without applying stop aliases
+// or treating the resulting text as proof that two places are identical.
+export const placeCharacters=value=>value.replace(/\p{Script=Han}/gu,v=>forms.get(v)||v);
 export function foldedName(value){
-  return typeof value==='string'?stopName(value).normalize('NFKC').replace(/[・·\s._'’\-‐‑–]/gu,'')
-    .replace(/[ōūāīē]/gu,v=>v.normalize('NFD')[0]).replace(/\p{Script=Han}/gu,v=>forms.get(v)||v):'';
+  return typeof value==='string'?placeCharacters(stopName(value).normalize('NFKC').replace(/[・·\s._'’\-‐‑–]/gu,'')
+    .replace(/[ōūāīē]/gu,v=>v.normalize('NFD')[0])):'';
 }
 
 const slope3={area:'京都',name:'三年坂',native:'産寧坂',forms:['三宁坂','三寧坂','三年阪','产宁坂','産寧坂','三年坂','Sannei-zaka','Sannen-zaka','Three-year Slope','さんねいざか','さんねんざか']};
@@ -105,8 +160,8 @@ export function requestedSpelling(q,allowRouteTitle=false){
   if(typeof q!=='string'||q.length>100||!allowRouteTitle&&q.includes('路线')||
     /[\r\n@]|https?:|不要(?!联网)|不想|排除|不去|避开|除了|只记|记录|下次|附近|周边|以外|行程|[0-9]{7}/u.test(q))return;
   return q.normalize('NFKC').trim()
-    .replace(/^(?:只查本机地图|只查\s*OpenStreetMap|只查云库|禁止联网|断网|离线(?:查|模式)?)[,，\s]*/iu,'')
-    .replace(/[,，]\s*(?:只查本机地图|只查\s*OpenStreetMap|只查云库|禁止联网|离线(?:使用|模式)?|断网|仅本机|不要联网)[。!！]?$/iu,'')
+    .replace(/^(?:(?:只|仅)(?:查询|搜索|使用|查|搜|用|在)?本机(?:地图)?|只查\s*OpenStreetMap|只查云库|禁止联网|断网|离线(?:查|模式)?)[,，\s]*/iu,'')
+    .replace(/[,，]\s*(?:(?:只|仅)(?:查询|搜索|使用|查|搜|用|在)?本机(?:地图)?|只查\s*OpenStreetMap|只查云库|禁止联网|离线(?:使用|模式)?|断网|不要联网)[。!！]?$/iu,'')
     .replace(/^(?:请|我想|帮我|想)?(?:推荐一下|推荐|介绍一下|介绍|查一下|搜一下|找一下|看看|查查|查询|搜索|想去|了解|游览|去|查|搜|找)/u,'')
     .replace(/[?？。!！,，]+$/u,'').replace(/(?:的照片|的实景|的景点|怎么样|值得去吗|好玩吗)$/u,'').trim();
 }
@@ -185,7 +240,10 @@ export function createNameIndex(load){
     for(const n of [term.length-1,term.length,term.length+1])
       for(const row of nearIndex.get(term[0]+'|'+n)??[])nearby.add(row);
     const close=[...nearby].filter(row=>matches(row)&&row.keys.some(key=>nearSpelling(term,key)));
-    if(close.length===1)return {items:close,approximate:true};
+    // A complete city + category is not a misspelling of one landmark.
+    // Exact names such as 奈良公园 were resolved above. Keep 大阪公园
+    // available for the park menu even when the user prohibits networking.
+    if(close.length===1&&!catalogVenues(value,region)?.types)return {items:close,approximate:true};
   }
 
   // The reviewed subject/alias index is shared by both providers. Do not use

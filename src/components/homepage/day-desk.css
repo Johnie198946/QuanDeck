@@ -48,6 +48,7 @@ html[data-workbench=desktop] .qd-product-shell.qd-home-shell .qd-product-home[da
   .qr-agenda .qh-home-toolbar{margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--qr-hairline)}
   .qr-agenda .qh-home-heading-row .qh-home-view-switch,.qr-schedule-add span{display:none}
   .qh-home-heading-row .qd-header-start{flex:none}
+  .qh-home-heading-row .qd-ink-label{margin-inline-end:.32em}
   .qh-home-heading-row :is(h2,h2 button){
     font-size:20px;line-height:1.38;letter-spacing:-.45px;font-weight:710;color:var(--heading-ink)
   }
@@ -102,7 +103,7 @@ html[data-workbench=desktop] .qd-product-shell.qd-home-shell .qd-product-home[da
     .qh-toolbar-modes:has(.qh-respond,.qf-center){order:2;flex-basis:100%}
     .qh-toolbar-modes:has(.qf-center) .qh-quick-state button{padding-inline:4px;gap:3px}
   }
-  .qh-quick-state small{color:inherit;opacity:.83;font-size:12px}
+  .qh-quick-state small{color:inherit;font-size:12px}
   .qh-quick-state button:hover{background:var(--qr-subtle)}
   .qh-quick-state button[aria-pressed=true]{background:var(--qr-copy);color:white}
   .qr-agenda .qh-filter-band{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:15px 0 10px;border-bottom:1px solid #f1efed}

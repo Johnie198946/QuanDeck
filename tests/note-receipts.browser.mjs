@@ -60,7 +60,7 @@ await withIsolatedPage({viewport:{width:1440,height:900},timezoneId:'Asia/Shangh
   const notes=async()=>{await nav.getByRole('button',{name:'帮你记',exact:true}).click();};
   const card=id=>page.locator('.qr-library-link[data-library-id="'+id+'"]');
   const trip=card('trip'), badge=trip.locator('.qnr-badge');
-  const back=()=>page.getByRole('main').getByRole('button',{name:'帮你记',exact:true}).click();
+  const back=notes;
   const result=page.getByRole('region',{name:'任务结果'});
   const tasks=page.getByRole('region',{name:'本篇项目任务'});
   const history=result.getByLabel('选择历史回复');

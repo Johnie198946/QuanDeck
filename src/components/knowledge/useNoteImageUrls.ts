@@ -5,7 +5,8 @@ import { acquireNotePicture, isPreviewableNotePicture } from './NoteThumbnail';
 const selector = 'img[data-note-image],img[data-block-image]';
 type Picture = { file: OutputAttachment; handle: ReturnType<typeof acquireNotePicture> };
 
-export function useNoteImageUrls(noteId: string, files: OutputAttachment[], sheet: RefObject<HTMLElement | null>) {
+export function useNoteImageUrls(noteId: string, files: OutputAttachment[], sheet: RefObject<HTMLElement | null>,
+  previews: ReadonlyMap<string, string>) {
   const [urls, setUrls] = useState<ReadonlyMap<string, string>>(() => new Map());
   // A new attachment list must not cancel reads or revoke images still in the editor.
   const active = useMemo(() => new Map<string, Picture>(), [noteId]);
@@ -37,6 +38,8 @@ export function useNoteImageUrls(noteId: string, files: OutputAttachment[], shee
         if (!file || active.has(file.id)) continue;
         // Large JPEGs use a bounded preview. Downloads and clipboard still use the original.
         const size = file.size > 2 * 1024 * 1024 && file.type === 'image/jpeg' ? 'enlarged' : undefined;
+        // A small inserted image already has the original bytes in this draft.
+        if (!size && previews.has(file.id)) continue;
         const handle = acquireNotePicture(noteId, file, size);
         active.set(file.id, {file, handle});
         void handle.url.then(url => {
@@ -65,6 +68,6 @@ export function useNoteImageUrls(noteId: string, files: OutputAttachment[], shee
       observer.disconnect();
       observer.takeRecords();
     };
-  }, [noteId, files, sheet, active]);
+  }, [noteId, files, sheet, active, previews]);
   return urls;
 }

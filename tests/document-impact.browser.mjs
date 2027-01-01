@@ -361,7 +361,7 @@ try{
   assert.ok(jobs.every(c=>!c.extra));
   await settled();
   assert.equal((await calls()).length,1);
-  await page.locator('.qds-header').getByRole('button',{name:'帮你记',exact:true}).click();
+  await page.locator('.qds-header').getByRole('button',{name:'返回笔记库 · 帮你记',exact:true}).click();
   await button(title).first().waitFor();
   await idleHidden(1);
   assert.equal(await page.evaluate(()=>window.subscriptions()),0);

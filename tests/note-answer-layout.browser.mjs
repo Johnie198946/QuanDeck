@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
-import {withBrowser} from './fixtures/isolated-chromium.mjs';
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const base=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4479';
 const out=process.env.QUANDECK_UI_OUTPUT||'output/note-answers';
-await withBrowser(async newPage=>{
-  const page=await newPage({viewport:{width:1320,height:840}});
-  const errors=[];
-  page.on('pageerror',e=>errors.push(e.message));
+
+await withIsolatedPage({viewport:{width:1320,height:840}},async page=>{
+const errors=[];
+page.on('pageerror',e=>errors.push(e.message));
  await mkdir(out,{recursive:true});await page.goto(base);
  const phrase='雷雨预报出来时怎么调整？';
  await page.evaluate(phrase=>{
@@ -45,7 +45,7 @@ await withBrowser(async newPage=>{
  await card.getByRole('table').waitFor();
  await live.waitFor({state:'detached'});
  for(const width of [1320,390,320]){
-   await page.setViewportSize({width,height:840});await card.scrollIntoViewIfNeeded();
+   await page.setViewportSize({width,height:840});if(width<800){const toggle=page.getByRole('button',{name:'批注与对话',exact:true});await toggle.waitFor(); if(!await card.isVisible())await toggle.click();} await card.scrollIntoViewIfNeeded();
    assert.ok(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
    const box=await card.boundingBox(),table=await card.getByRole('region',{name:'回答表格'}).boundingBox();
    assert.ok(await page.locator('.qd-writer-content').evaluate((el,phrase)=>el.textContent.includes(phrase),phrase));
@@ -54,9 +54,13 @@ await withBrowser(async newPage=>{
    await page.screenshot({path:path.join(out,'answer-'+width+'.png')});
  }
  await card.getByRole('textbox',{name:'追问'}).press('Escape');
- await editor.waitFor();
  await card.waitFor({state:'hidden'});
+ // Closing a selection answer on a compact screen returns to the original editor.
+ await editor.waitFor();
+ assert.ok(await editor.evaluate(node=>node===document.activeElement),'Escape must restore focus to the quoted editor');
+ assert.ok(!await work.isVisible(),'the compact panel must yield to the editor');
  const entry=await page.evaluate(()=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0].expansions.at(-1));
  assert.equal(entry.selection.quote,phrase);
  assert.deepEqual(errors,[]);console.log('Passed: streaming and final answers stay with the quote, formatted Markdown and table containment on wide and narrow screens.');
+
 });

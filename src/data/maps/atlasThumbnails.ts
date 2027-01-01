@@ -1,6 +1,6 @@
 import {atlasCover,createAtlasPreviews} from '../placePreview';
 
-type Reader={start:()=>void;receive:(data:string)=>void};
+type Reader={start:()=>void;receive:(data:string)=>void;reject:()=>void};
 type Job={active:boolean;readers:Set<Reader>};
 
 // Only immutable, public catalogue covers share this window's queue.
@@ -17,15 +17,18 @@ export function createAtlasThumbnails(read:(url:string)=>Promise<string>,slots=4
     // A closed IPC channel need not settle its promise. Release the slot
     // at the native transport deadline and ignore any obsolete completion.
     const deadline=setTimeout(()=>finish(''),11000);
-    function finish(data:string){
+    function finish(data:string,blocked=false){
       if(jobs.get(url)!==job)return;
       clearTimeout(deadline);
       jobs.delete(url);
       active--;
-      for(const reader of job.readers)reader.receive(data);
+      for(const reader of job.readers)if(blocked)reader.reject();else reader.receive(data);
       drain();
     }
-    try{void read(url).then(finish,()=>finish(''))}catch{finish('')}
+    // A refused, throttled or mismatched file must not be requested again
+    // through a different transport. Electron preserves the error message.
+    const failed=(error:unknown)=>finish('',error instanceof Error&&error.message.includes('QD_ATLAS_MEDIA_BLOCKED'));
+    try{void read(url).then(finish,failed)}catch(error){failed(error)}
   }
   function drain(){
     for(const [url,job] of jobs){
@@ -41,7 +44,7 @@ export function createAtlasThumbnails(read:(url:string)=>Promise<string>,slots=4
     const cached=previews.get(url);
     let current:string|undefined,closed=false,remoteFailed=false,pending=!cached;
     let fallback:ReturnType<typeof setTimeout>,deadline:ReturnType<typeof setTimeout>;
-    const reader:Reader={
+    const reader:Reader={reject,
       start(){
         // Queued covers do not race the entire queue against the origin.
         fallback=setTimeout(()=>use(''),1800);

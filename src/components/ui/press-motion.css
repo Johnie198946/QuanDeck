@@ -1,3 +1,13 @@
+/* Imported at startup in every window, including the selection toolbar. */
+html[data-motion="reduced"] *,
+html[data-motion="reduced"] *::before,
+html[data-motion="reduced"] *::after,
+html[data-motion="reduced"] *::backdrop {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+
 /* SVG task actions have drawing-space coordinates. Keep the response centred on the clicked graphic. */
 svg [data-qd-press-svg] {
   transform-box: fill-box;

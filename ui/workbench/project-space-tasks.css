@@ -1,26 +1,5 @@
 .qps-task-empty {padding:18px 0; color:var(--qs-muted,#626770); font-size:13px; line-height:1.65; margin:0;}
-.qps-task-drawer {
-  box-sizing:border-box;
-  position:fixed;
-  inset:0 0 0 auto;
-  width:min(680px,100vw);
-  max-width:100%;
-  height:100dvh;
-  max-height:100%;
-  margin:0;
-  padding:0;
-  border:0;
-  border-left:1px solid var(--qr-line);
-  border-radius:18px 0 0 18px;
-  box-shadow:-12px 0 48px #1f262016;
-  background:var(--qr-surface,#fff);
-  color:var(--qr-copy);
-  overscroll-behavior:contain;
-  overflow:hidden;
-}
-.qps-task-drawer[open] {display:flex; flex-direction:column;}
 .qps-task-drawer > .qd-activity-reply {padding-inline:clamp(18px,4vw,30px);}
-.qps-task-drawer::backdrop {background:rgba(25,32,30,.16);}
 .qps-task-drawer[data-wide]{width:min(1080px,100vw)}
 .qps-task-drawer-body {flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; padding:20px clamp(18px,4vw,30px); font-size:14px; line-height:1.65; overflow-wrap:anywhere;}
 .qps-task-files {display:flex; flex-wrap:wrap; gap:6px;}
@@ -170,7 +149,6 @@
 .qps-criteria-report .qbc-card .qbg-actions .qbg-save { border-color:#171717; background:#171717; color:white; }
 .qps-criteria-report .qbg-actions { padding:12px 0 0; background:transparent; }
 .qps-criteria-report .qbc-criteria-editor { padding:0; }
-@media(max-width:680px) { .qps-task-drawer {width:100vw;border:0;border-radius:0} }
 
 
 .qps-result-route { margin-block: 12px; min-width: 0; }

@@ -198,7 +198,11 @@ export function WorkdeckProvider({
     const id = ++nextToastId.current;
     const item: ToastItem = typeof options === "string"
       ? { id, message, tone: options } : { id, message, tone: "info", noteId: options.noteId };
-    setToasts((list) => [...list.slice(-2), item]);
+    // Refresh the lifetime of a repeated notice without covering up a
+    // different receipt. Identical wording on another note stays separate.
+    setToasts((list) => [...list.filter(t =>
+      t.noteId !== item.noteId || t.tone !== item.tone || t.message !== item.message
+    ).slice(-2), item]);
     setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), ms);
   }, []);
 

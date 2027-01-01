@@ -63,6 +63,41 @@ assert.deepEqual(combined.pins.map(p=>[p.label,p.visits]),[['D1–D3 · 京都',
 assert.equal(new Set(routeStops(multi).map(p=>p.lon)).size,3);
 assert.equal(combined.paths.length,0);
 assert.equal(combined.requests.length,0);
+// The interactive map groups cities. A standalone book of walking stops in
+// just one city must not collapse every day's visits into one opaque number.
+const cityBefore=JSON.stringify(repeated);
+const book=(projectTripPlan:typeof repeated)=>exportStudio({...blankNote('x'),projectTripPlan},'html');
+const indexOfTour=(html:string)=>html.match(/<section id="overview">([\s\S]*?)<\/section>/)?.[1]||'';
+const cityIndex=indexOfTour(book(repeated));
+assert.match(cityIndex,/全程地点图/);
+for(const [day,label] of ['清水寺','三年坂','金阁寺'].entries()){
+  assert.ok(cityIndex.includes(label));
+  assert.equal(cityIndex.split('href="#day'+day+'-item0"').length-1,2);
+}
+assert.doesNotMatch(cityIndex,/段暂无轨迹|<title>第 1、2、3 站/);
+assert.equal(JSON.stringify(repeated),cityBefore);
+const oneDay=planFromResult(result([[visit('清水寺','京都'),visit('三年坂','京都')]]));
+assert.doesNotMatch(book(oneDay),/href="#overview"|id="overview"/);
+assert.match(book(oneDay),/当日路线位置示意/);
+const twoDistricts=planFromResult(result([[visit('东街食堂','日本·东京·东京站'),visit('书铺','日本·东京·日本桥')]]));
+assert.doesNotMatch(book(twoDistricts),/href="#overview"|id="overview"/);
+assert.match(book(twoDistricts),/当日停靠顺序图/);
+const edgePins=[{label:'西南口',lat:35.6,lon:139.72},{label:'东北口',lat:35.605,lon:139.74}]
+  .map((p,i)=>({...p,openSource:'https://www.openstreetmap.org/node/'+(1230+i)}));
+const edgeMap=printTrip({from:edgePins[0],mode:'walking',legs:[],stops:edgePins,showSequence:true},{day:2,rows:[1,4]});
+assert.equal(edgeMap.match(/class="tap-pin"/g)?.length,2);
+assert.match(edgeMap,/href="#day2-item4"/);
+const loop=planFromResult(result([[visit('清水寺','京都'),visit('三年坂','京都')],[],[visit('清水寺','京都')]]));
+const loopIndex=indexOfTour(book(loop));
+assert.match(loopIndex,/<title>第 1、3 站/);
+assert.match(loopIndex,/href="#day0-item1"/);
+assert.match(loopIndex,/href="#day2-item0"/);
+assert.doesNotMatch(loopIndex,/#day1-/);
+const waiting=planFromResult(result([[visit('清水寺','京都')],[visit('柳桥小馆','京都'),visit('金阁寺','京都')]]));
+const mixed=indexOfTour(book(waiting));
+assert.match(mixed,/柳桥小馆/);
+assert.match(mixed,/1 站仅列于清单/);
+assert.doesNotMatch(mixed,/stroke-dasharray|驾车|步行\d/);
 assert.equal(publicTripLayers({...multi,stops:routeStops(multi).map((p,i)=>i===1?{...p,lon:140}:p)}).pins.length,2);
 assert.equal(publicTripLayers(located).paths.length,0);
 assert.equal(publicTripLayers(dayMapRoute(parks.days[0].items,0,{localOnly:true})!).requests.length,0);

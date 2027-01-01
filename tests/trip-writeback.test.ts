@@ -154,7 +154,8 @@ async function verifyJournal(){
   const [wish]=studioPlaces(ideas.studio!);
   ideas.studio!.favorites=[wish.key];
   const beforePlanning=journalReadingCopy(ideas);
-  assert.match(beforePlanning,/还想去/);
+  assert.match(beforePlanning,/<nav class="wishlist"><b>想去清单<\/b>/);
+  assert.doesNotMatch(beforePlanning,/<nav><b>地点指南<\/b>/);
   assert.match(beforePlanning,/海湾步道/);
   assert.doesNotMatch(beforePlanning,/未选择的沙滩|彩湾小院/);
   assert.doesNotMatch(exportStudio(ideas,'html'),/未选择的沙滩|彩湾小院/);

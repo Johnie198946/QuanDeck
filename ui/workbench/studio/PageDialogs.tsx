@@ -139,6 +139,7 @@ function ManagePages({book}:{book:PageControls}){
   const {busy,alert,perform}=useSave();
   const [query,search]=useState('');
   const list=useRef<HTMLDivElement>(null),field=useRef<HTMLInputElement>(null);
+  const afterSave=useRef<{before:Element|null;target?:string;term:string;reorder?:true}|undefined>(undefined);
   const close=()=>book.open(undefined);
   const deleted=book.note.pageBook?.items.filter(p=>p.hidden)??[];
   const term=query.normalize('NFKC').trim().toLowerCase();
@@ -154,19 +155,33 @@ function ManagePages({book}:{book:PageControls}){
     current?.scrollIntoView({block:'nearest',behavior:'instant'});
   },[term,book.page?.id]);
   function items(){return Array.from(list.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')??[])}
+  // Restore focus as the enabled rows commit. A callback on a later frame
+  // could redirect the next Delete to a different page.
+  useLayoutEffect(()=>{
+    const pending=afterSave.current;
+    if(busy||!pending)return;
+    afterSave.current=undefined;
+    const active=document.activeElement;
+    if(term!==pending.term||active!==pending.before&&active!==document.body&&active!==list.current?.closest('dialog'))return;
+    const next=pending.target&&items().find(el=>el.dataset.page===pending.target);
+    (next||field.current)?.focus({preventScroll:!!pending.reorder});
+  });
   function move(id:string,by:number){
+    const before=document.activeElement;
     return perform(async()=>{
       await book.apply({kind:'move',id,by});
-      requestAnimationFrame(()=>items().find(el=>el.dataset.page===id)?.focus({preventScroll:true}));
+      afterSave.current={before,target:id,term,reorder:true};
     });
   }
   function update(id:string,restore=false){
-    const index=items().findIndex(el=>el.dataset.page===id);
+    const before=document.activeElement;
+    const live=items().filter(el=>el.dataset.page),index=live.findIndex(el=>el.dataset.page===id);
+    const target=(live[index+1]??live[index-1])?.dataset.page;
     void perform(async()=>{
       const result=await book.apply({kind:restore?'restore':'hide',id});
       if(restore)book.display(id);
       else if(!notePages(result).length)book.display();
-      else requestAnimationFrame(()=>{const next=items();(next[index]??next[index-1]??field.current)?.focus()});
+      else afterSave.current={before,target,term};
     });
   }
   return <ModalDialog aria-label="管理页面" className="qnp-dialog qnp-manage" initialFocus={field}

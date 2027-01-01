@@ -1,3 +1,17 @@
+/* The end of a place name often identifies the branch. Keep it readable
+   beside the actions, even on narrow screens or with a back button. */
+.qds-modal.qds-place-sheet>header strong {
+  font-size:clamp(16px,4.6vw,19px);
+  line-height:1.4;
+  white-space:normal;
+  text-wrap:balance;
+  overflow-wrap:anywhere;
+  text-overflow:clip;
+  max-block-size:clamp(2.8em,20dvh,8.4em);
+  overflow-y:auto;
+  scrollbar-width:thin;
+}
+
 /* The photo and its source change together. Pending images are never painted
    over a usable photo, and the two layers share the shot's clipping bounds. */
 .qds-slide { position:absolute; inset:0; overflow:hidden; pointer-events:none }

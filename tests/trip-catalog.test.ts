@@ -37,6 +37,10 @@ assert(matchTripPlaces('温泉',[],false,springs).length>1);
 const incomplete=openBrief({destination:'日本',when:'过年 · 11 天',companions:'',days:11});
 assert.equal(incomplete.companions,'稍后决定');
 assert.equal(incomplete.start,undefined);
+const partial={destination:'海湾',days:12} as typeof incomplete;
+const readBack=tripBrief({...s,trip:partial,turns:[]});
+assert.deepEqual([readBack.destination,readBack.days,readBack.when,readBack.companions],['海湾',12,'','']);
+assert.deepEqual(partial,{destination:'海湾',days:12});
 assert.throws(()=>openBrief({...incomplete,days:66}));
 const follow={...t,id:'q2',mode:'consult' as const,question:'京都短停，2027 年春节前后（2 月）',
   result:{requestId:'q2',mode:'consult'} as StudioTurn['result']};

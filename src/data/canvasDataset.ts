@@ -16,6 +16,12 @@ export const emptyCanvasDataset = (): CanvasDataset => ({ sources: [] });
 export const MAX_DATASET_TEXT = 100_000;
 export const MAX_DATASET_SOURCES = 100;
 
+export function datasetNoteTitle(note?:{title:string;archivedAt?:string}){
+  if(!note)return '来源笔记已移除';
+  if(note.archivedAt)return '来源笔记已归档';
+  return note.title.trim()||'未命名笔记';
+}
+
 const object = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const MAX_DATASET_URL = 8192;

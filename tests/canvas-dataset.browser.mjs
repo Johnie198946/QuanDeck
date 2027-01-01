@@ -126,3 +126,27 @@ await withIsolatedPage({viewport:{width:1440,height:960}},async page=>{
   assert.deepEqual(errors,[]);
   console.log('PASS: inline dataset creation, TSV/XLSX import, all sheets and sparse cells, direct Maps paste, notes, URL, text edits, attachments, image preview, removal and persistence.');
 });
+
+await withIsolatedPage({viewport:{width:1280,height:860}},async page=>{
+  page.setDefaultTimeout(10000);
+  await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4944');
+  const at='2031-03-01T08:00:00Z';
+  const source={id:'reading',kind:'note',noteId:'article'};
+  const original={id:source.noteId,title:'雨天备选',body:'不把原笔记正文复制到缩略图。',createdAt:at,updatedAt:at,
+    attachments:[],revision:1,history:[],expansions:[]};
+  const board={nodes:[{noteId:'data',displayTitle:'已选资料',x:40,y:50,dataset:{sources:[source]}}],links:[]};
+  for(const [notes,title] of [
+    [[original],'雨天备选'],[[{...original,title:'晴天路线',revision:2}],'晴天路线'],
+    [[{...original,archivedAt:at}],'来源笔记已归档'],[[],'来源笔记已移除'],[[original],'雨天备选'],
+  ]){
+    await page.evaluate(({key,notes,board})=>localStorage.setItem(key,JSON.stringify({schema:1,notes,decisions:[],inspirationCanvas:board})),{key,notes,board});
+    await page.reload();
+    await openIdeaCanvas(page);
+    const list=page.getByRole('list',{name:'最近加入的资料',exact:true});
+    await list.getByText(title,{exact:true}).waitFor();
+    assert.doesNotMatch(await list.innerText(),/原笔记正文/);
+    await page.getByRole('button',{name:'编辑资料',exact:true}).click();
+    await page.getByLabel('数据集来源',{exact:true}).getByText(title,{exact:true}).first().waitFor();
+    assert.deepEqual(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).inspirationCanvas.nodes[0].dataset.sources,key),[source]);
+  }
+});

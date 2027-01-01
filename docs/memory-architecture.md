@@ -135,6 +135,8 @@ flowchart TD
 | 日程待办笔记的项目、选段和追问 | 按日程和任务的原始编号回读。独立预约在首条进展前就能查到。仅在所有日程明确指向同一范围时为本篇问答读取项目记忆。整篇归档须另行确认，改绑和撤回后拒收旧回执 | `scheduleNoteProjects`、`schedule-project-memory.test.ts`、`schedule-project-memory.browser.mjs`、`desktop/travel-studio.test.mjs` |
 | 派工、子项、并行、接手、评审、重新打开 | 输入先存到任务。旧流程在业务完成后仍会连回原生会话。现在完成后封存执行，重开时保留进展、旧交付和验收链，再派发使用新执行。等待核对与未完成的返工保持原身份 | 回放 · `sessionHistory`、`runtimeDataSource`、`runtime-data.test.ts`、`task-handoff-transfer.test.ts` |
 | 地点、玩法、酒店、餐厅、营业时间和路线 | 以前日期表单、同行人和手工想去可以保存在本篇，却不在接手资料中。现在明确条件、想去和人工固定的安排按当前计划和版本读取。选择题补充只取用户实际回答 | 回放 · `tripInputs`、`projectPlanContext`、`tripContinuity`、`memory-architecture.test.ts` |
+| 旅行手记的个人封面 | 当前笔记内核对选中地点、卡片版本和本地封面归属。阅读和导出分开，导出需当次明确选择。取消、换笔记、换图和修订后不能沿用旧选择。排除来源导入图、隐藏图、地图临时图和其他笔记 | 对照实存附件、预览和输出文件，检查异步取消、移除、重开、缩放与授权。见 `tests/fixtures/manual-place-book.mjs`、`tests/trip-guide-pictures.test.ts` |
+| 搜索无匹配后手动加地点 | 「海湾散步」查不到时，搜索原文仍只在输入框。用户另选手动添加「海湾公园」，只保存亲自填写的地区、简介和选择的照片。取消不新增卡片，不读链接草稿或补查。按已有旅行归属和条件版本校验，重名不覆盖 | 在「想去」按保存键回读，重开核对简介、地区、照片和收藏。见 `tests/trip-cover-boundaries.browser.mjs` 和 `tests/trip-destination-links.test.ts` |
 | 一篇多地点、编辑重开、逐卡选图 | 地点链接草稿按笔记、旅行归属、条件和卡片版本保存，临时探索不落盘。只在显式保存时写入本篇卡片和附件。已选地点、其他卡片和行程不能被原文标题、旧识别或同名分店替换 | 回放 · `trip-place-capture.test.ts`、`trip-place-capture.browser.mjs`、`trip-guide.browser.mjs` |
 | 智能配图 | 用户点击后登记 `photoMatching` 的入口、归属、版本、原图组摘要、待配地点和图片标识、待答状态。手选、清空、跳过及无可配对象不发起读取。读图连接只看剩余图片和候选公开名称、地区。执行中手选排除迟到结果，回执区分部分、成功、停止和失败。临时预览随窗口清理。配图记录、缩图和推断不作为聊天、永久偏好、台账事实或保存凭据 | 回放 · `memory-architecture.test.ts`、`place-photo-match.test.mjs`、`trip-place-capture.test.ts`、`trip-place-capture.browser.mjs`、`trip-guide.browser.mjs` |
 | 局部排程、补全、确认串联 | 分天请求先记范围，全程总天数保留。按归属和版本重读已生效日期、手排、想去地点与未采纳参考。旧建议不代表确认，临时问问、只讨论、停止、改条件与已撤回内容均不得自动写回 | 回放 · `request-routing.test.ts`、`trip-pace.test.ts`、`trip-writeback.test.ts`、`travel-draft.browser.mjs` |
@@ -156,6 +158,8 @@ flowchart TD
 ### 旅行地点回执与补图
 
 合成例「推荐三年二坂」从首页进入当前旅行。保留用户原话、当前地区、来源限制、版本、原始标记对应的回执与两个地图对象的独立身份。排除其他旅行、签名图片地址和访问令牌。别名只帮助查找，不能改写记忆。补图按窗口、归属、请求、版本和公开来源核对，只填空位。临时预览没有主动保存时不写正式库。旧窗口关闭、归属切换、更正或取消后不接纳旧照片。后续交接从有效回执和已选择的卡重建，不重放旧查询。对应 `tests/trip-photo-delivery.test.ts` 和 `tests/travel-place-enrichment.browser.mjs`。
+
+复核「想去」和行程手册时，按地点键检查原始回执、收藏、重新打开的笔记与每次出版。导出选项只在本次导出有效。断网插画、由公开坐标推算的直线方位、临时查阅的吃住行资料均不会覆盖原始地点资料。新版本到达后，正在阅读的旧回复仍指向原记录。重新交付或验收只读当前有效版本及对应依据。回归见 `tests/trip-cover-boundaries.browser.mjs`、`tests/trip-guide-pictures.test.ts`、`tests/criterion-evidence.browser.mjs` 和 `tests/note-fullscreen.browser.mjs`。
 
 ## 5. 记忆注入协议
 

@@ -349,6 +349,13 @@ function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,selectedArtifa
   if (reply) return <TaskReplyActions project={snapshot} taskId={branch.taskId} itemId={branch.itemId}
     reply={reply} surface="task" confirmOnly={!branch.task.parallel||confirmOnly} onError={onError}/>;
   if (!view) return null;
+  // Keep a status in the same place while the original session revises
+  // the submission. A reply or an interrupted dispatch still takes priority.
+  if(!branch.task.manualClosure&&view.current&&!view.reviewable&&!view.accepted&&view.submission?.automaticRepair?.state==='sent'){
+    return <button type="button" className="qps-task-accept" disabled title="已请求原会话补交，收到新版后可验收">
+      <Icon name="clock" size={15}/>等待补交
+    </button>;
+  }
   const disabled=busy || !!branch.task.manualClosure || !view?.reviewable;
   async function accept() {
     if (disabled || lock.current || !artifactId) return;
@@ -529,9 +536,9 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,ask:askP
   const compactTeam=!!teamResult && !moreTaskControls;
   const showAcceptance=started && !pendingTeam && !readOnlyReply && !(decision && active===2) &&
     (!compactTeam || !!readingReply) && !(active===0 && merged?.reply.current);
-  const acceptance=showAcceptance && <TaskAcceptanceButton snapshot={snapshot} branch={branch} replyOnly={!!readingReply}
+  const acceptance=showAcceptance && !(active===3&&managementArtifact===null) && <TaskAcceptanceButton snapshot={snapshot} branch={branch} replyOnly={!!readingReply}
     confirmOnly={compactTeam} reportTab={active===1 && !readingReply} reportId={reportId}
-    selectedArtifact={active===3?managementArtifact:undefined} onError={setSetupMessage}/>;
+    selectedArtifact={active===3?managementArtifact??undefined:undefined} onError={setSetupMessage}/>;
   const renderActivity=(rows:TaskActivity[],summaryId?:string)=><ActivityList stream={stream}
     recipient={available.has(selectedAgent) ? snapshot.agents.find(a=>a.id===selectedAgent) : undefined}
     key={branch.key} snapshot={snapshot} branch={branch} events={rows} prefix={prefix} onMark={setMarkedEvent}

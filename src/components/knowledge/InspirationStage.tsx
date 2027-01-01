@@ -4,7 +4,7 @@ import {useMemo} from 'react';
 import {WorkflowNodeActions,WorkflowNodeFace,workflowKind} from '../../../ui/workbench/WorkflowNodeFace';
 import {workflowFrames,workflowPortOffset} from '../../../ui/workbench/workflowNodeGeometry';
 import "./inspiration-stage.css";
-import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import {
   NODE_HEIGHT,
   NODE_WIDTH,
@@ -224,12 +224,15 @@ export function InspirationStage({
     editing ? (editY + editHeight + 72) / scale : 0);
   const panel = useRef<HTMLElement>(null);
   const ownerId = owner?.noteId ?? edge?.id;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!ownerId || !frame.current || !panel.current) return;
     const container = frame.current;
     const card = panel.current;
     if(reviewMethod)return revealMethodEditor(container,card);
+    // A paste or Tab action may already target the canvas by the next frame.
+    if (!card.contains(document.activeElement)) card.focus({preventScroll:true});
     const adjust = requestAnimationFrame(() => {
+      if (!card.contains(document.activeElement)) return;
       const view = container.getBoundingClientRect();
       const rect = card.getBoundingClientRect();
       const left = view.left + leftInset(container);
@@ -237,7 +240,6 @@ export function InspirationStage({
       const dy = rect.top < view.top + 12 || rect.top + Math.min(rect.height, editHeight) > view.bottom - 44
         ? rect.top - view.top - Math.min(76, container.clientHeight - editHeight - 14) : 0;
       if (dx || dy) container.scrollBy(dx,dy);
-      if (!card.contains(document.activeElement)) card.focus({preventScroll:true});
     });
     return () => cancelAnimationFrame(adjust);
   }, [ownerId,reviewMethod ? editWidth : 0,reviewMethod ? editHeight : 0]);

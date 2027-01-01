@@ -30,7 +30,8 @@
 .qd-answer-reading .qd-answer-content > * + * {
   margin-block-start: 0.7em;
 }
-.qd-answer-reading .qd-answer-content p {
+/* Writer paragraphs keep source line breaks so each passage stays addressable. */
+.qd-answer-reading .qd-answer-content:not(.qd-writer-content) p {
   white-space: normal;
 }
 .qd-answer-reading .qd-answer-content :is(h1, h2, h3, h4) {

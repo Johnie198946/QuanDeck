@@ -12,14 +12,14 @@ export const sourceLink=(s:string,url?:string)=>{
  const target=publicImageLink(url);
  return target?'<a href="'+escapeText(target)+'" rel="noreferrer noopener" target="_blank">'+escapeText(s)+'</a>':escapeText(s);
 };
-export type PublicationOptions={project?:string;images?:ReadonlyMap<string,string>;offline?:boolean};
+export type PublicationOptions={project?:string;images?:ReadonlyMap<string,string>;offline?:boolean;localImages?:ReadonlySet<string>};
 
 // HTML files also open in a sandbox without the app, scripts or stylesheets.
 // Only the validated projection, never the serialized note or a model's HTML,
 // supplies content. Keep the image policy identical to the rest of the paper.
 export function publishedPhoto(p:CardPicture,o:PublicationOptions){
  const url=publicImageLink(p.url),cached=url&&o.images?.get(url);
- return isRaster(cached)?cached:o.offline?undefined:url;
+ return isRaster(cached)?cached:o.offline||url&&o.localImages?.has(url)?undefined:url;
 }
 export function photoCredit(p:CardPicture){
  return sourceLink([p.subject||p.caption,p.credit].filter(Boolean).join(' · '),p.page||p.url)+

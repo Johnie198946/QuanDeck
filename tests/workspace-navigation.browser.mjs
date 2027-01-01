@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 const origin=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
+assert.match(origin,/^http:\/\/127\.0\.0\.1:\d+$/);
 await withIsolatedPage({viewport:{width:1440,height:880},reducedMotion:'no-preference'},async page=>{
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
@@ -40,17 +41,48 @@ await withIsolatedPage({viewport:{width:1440,height:880},reducedMotion:'no-prefe
   await page.keyboard.press('Enter');
   await page.getByRole('main',{name:'项目管理'}).waitFor();
   assert.equal(await project.getAttribute('aria-current'),'page');
+  const content=page.locator('#qd-page-content');
+  assert(await content.evaluate(el=>el===document.activeElement),'Enter should skip the remaining rail controls');
+  await page.keyboard.press('Tab');
+  assert(await content.evaluate(el=>el.contains(document.activeElement)));
   await button('首页').click();
   await button('展开导航').press('Enter');
   await drawer.waitFor();
   assert.deepEqual(await drawer.locator('.qr-drawer-primary button').allTextContents(),labels.slice(0,4));
-  await drawer.getByRole('button',{name:/^我的项目/}).click();
+  await drawer.getByRole('button',{name:/^我的项目/}).press('Enter');
   await page.getByRole('main',{name:'项目管理'}).waitFor();
+  assert(await content.evaluate(el=>el===document.activeElement),'keyboard selection must not return to the menu opener');
+  await page.keyboard.press('Tab');
+  assert(await content.evaluate(el=>el.contains(document.activeElement)));
+  await button('展开导航').press('Enter');
+  await button('帮你找',drawer).press('Enter');
+  await page.getByLabel('搜索项目、笔记、任务或成果',{exact:true}).and(page.locator(':focus')).waitFor();
   await button('首页').click();
   await button('新建').press('Enter');
   await button('新建项目',drawer).waitFor();
   await page.keyboard.press('Escape');
   await drawer.waitFor({state:'hidden'});
+  await button('新建').and(page.locator(':focus')).waitFor();
+  await button('展开导航').press('Enter');
+  await button('日程待办',drawer).press('Enter');
+  const panel=page.getByRole('region',{name:'日程',exact:true});
+  const views=panel.getByRole('group',{name:'日程视图'});
+  await views.waitFor();
+  for(const width of [680,560,490,430,390,375,320]){
+    await page.setViewportSize({width,height:700});
+    for(const label of ['成果库','日程']){
+      const target=views.getByRole('button',{name:label,exact:true});
+      const readable=await target.evaluate(el=>{
+        const rect=el.getBoundingClientRect();
+        return el.scrollWidth<=el.clientWidth+1&&[.2,.5,.8].every(f=>
+          el.contains(document.elementFromPoint(rect.x+rect.width*f,rect.y+rect.height/2)));
+      });
+      assert(readable,label+' is legible and unobstructed at '+width+' px');
+      await target.click();
+      assert.equal(await target.getAttribute('aria-pressed'),'true');
+    }
+  }
+  await page.setViewportSize({width:1440,height:880});
   await page.reload();
   await button('首页').waitFor();
   await page.emulateMedia({reducedMotion:'reduce'});

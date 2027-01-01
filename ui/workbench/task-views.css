@@ -51,6 +51,7 @@ html[data-workbench="desktop"] .qh-panel-projects {
   }
   .qhb-search { flex: 0 1 260px; padding-inline: 9px; }
   .qhb-search input { min-height: 30px; font-size: 12px; }
+  .qhb-search input::placeholder { color: var(--qr-muted); opacity: 1; }
   .qhb-search:focus-within { outline: 2px solid #565a54; outline-offset: 1px; }
   .qhb-filters select { min-height: 32px; }
 

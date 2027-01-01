@@ -131,13 +131,14 @@ export function WorkflowNodeFace({node,views,fields,running,open}:{
     <div className={'qw-node-content qw-node-'+kind}>
       {picture && <figure className="qw-node-picture"><DeferredNoteImage noteId={note?.id || node.noteId} file={picture} alt={picture.name}/></figure>}
       {node.resultCard ? <CanvasResultPreview card={node.resultCard} running={running}/> :
-        node.dataset ? view?.sources?.length ? <ul className="qw-node-sources">{view.sources.map(({source,title:name})=>{
+        node.dataset ? view?.sources?.length ? <ul className="qw-node-sources" aria-label="最近加入的资料">{view.sources.map(({source,title:name})=>{
           const icon=source.kind==='file' && isNotePicture(source.file)?'picture':sourceIcons[source.kind];
           return <li key={source.id}><Icon name={icon} size={14}/><span title={name}>{name}</span></li>;
         })}</ul> : <span className="qw-node-placeholder"><Icon name="folder" size={24}/>尚未添加资料</span> :
         kind==='method' && fields.length ? <dl className="qw-node-fields">{fields.map(([label,value])=><div key={label}><dt>{label}</dt><dd title={value}>{value}</dd></div>)}</dl> :
         picture && !body ? null : <p className="qw-node-prose">{body ? plainNoteBody(body) : reference && 'url' in reference ? reference.url : reference && 'file' in reference ? reference.file.name : '点击卡片编辑'}</p>}
     </div>
-    {action && <div className="qw-node-footer"><button data-card-action type="button" onClick={open}>{action}</button></div>}
+    {action && <div className="qw-node-footer">{!!node.dataset?.sources.length&&<small>共 {node.dataset.sources.length} 项资料</small>}
+      <button data-card-action type="button" onClick={open}>{action}</button></div>}
   </>;
 }

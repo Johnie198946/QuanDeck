@@ -1,6 +1,6 @@
 import { ProjectInboxIndex } from '../../../ui/workbench/DeferredProjects';
 import { prepareDirectory } from '../knowledge/DeferredNoteViews';
-import {WorkspaceDrawer,type DeskActions} from '../../../ui/workbench/WorkspaceDrawer';
+import {openDeskPage,WorkspaceDrawer,type DeskActions} from '../../../ui/workbench/WorkspaceDrawer';
 import {useOpenConversation,useOpenTemporary} from '../chat/ConversationAccess';
 import {ObsidianLogo} from '../ui/ObsidianLogo';
 import { useState } from 'react';
@@ -49,7 +49,8 @@ export function ProductNavigation({ actions, page, onOpenTask, onNavigate, onSet
     <button {...dock} aria-expanded={drawer==="nav"} className="qd-product-brand" type="button" onClick={() => show('nav')} aria-label="展开导航"><QuanDeckLogo compact/></button>
     <nav aria-label="主导航">
       {navigation.filter(item => (['home','notes','projects'].includes(item.page)||item.page===page)).map(item => <button {...dock} {...preparePage[item.page]} type="button" key={item.page} data-activity-control={'nav.'+item.page} aria-label={item.label} aria-current={page === item.page && !reportOpen ? 'page' : undefined}
-        aria-description={item.page==='projects' && projectAttentionCount>0 ? projectAttentionCount+' 项提醒' : undefined} onClick={() => onNavigate(item.page)}>
+        aria-description={item.page==='projects' && projectAttentionCount>0 ? projectAttentionCount+' 项提醒' : undefined}
+        onClick={event=>openDeskPage(()=>onNavigate(item.page),event.detail===0)}>
         <span className="qd-nav-glyph">
           <NavigationGlyph name={item.icon} current={false}/>
         </span><span>{item.label}</span>

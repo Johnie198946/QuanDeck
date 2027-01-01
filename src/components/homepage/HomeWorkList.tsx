@@ -1,10 +1,12 @@
 import { TaskStatusList } from '../../../ui/workbench/TaskStatusList';
+import type { StepSearch } from './HomeTaskRecord';
 import { useState } from 'react';
 import type { Snapshot } from '../../data/types';
 import { Icon } from '../ui/Icon';
 import type { BoardCard } from '../../data/projections/homeBoardData';
 
 interface Props {
+  stepSearch?: StepSearch;
   cards: BoardCard[];
   projects: Snapshot[];
   openCard: (card: BoardCard) => void;
@@ -12,9 +14,9 @@ interface Props {
   openProject: (projectId: string) => void;
 }
 
-export function HomeWorkList({cards,projects,openCard,openProject,createProject}:Props) {
+export function HomeWorkList({cards,projects,openCard,openProject,createProject,stepSearch}:Props) {
   const [closed,setClosed] = useState<string[]>([]);
-  if (cards.length) return <TaskStatusList cards={cards} openCard={openCard}/>;
+  if (cards.length) return <TaskStatusList cards={cards} openCard={openCard} stepSearch={stepSearch}/>;
   const groups = projects.map(snapshot => snapshot.project).filter(group => group.id && !group.deletedAt);
   if (!groups.length) return <div className="qhb-empty"><span>暂无任务</span>
     {createProject && <button type="button" onClick={createProject}>新建项目</button>}

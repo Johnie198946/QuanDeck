@@ -87,6 +87,24 @@ test('visible copies share a bounded queue, withdrawn cards cannot trigger fallb
   assert(received.every(v=>v===image));
 });
 
+test('a refused or mismatched native file releases its slot without trying the same URL again',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  let failures=0;
+  const read=createAtlasThumbnails(async src=>{
+    if(src===url(2))return image;
+    throw Error('Error invoking remote method: QD_ATLAS_MEDIA_BLOCKED 429');
+  },1);
+  const sources:string[]=[];
+  const open=(n:number)=>read(url(n),v=>sources.push(v),()=>failures++);
+  open(1);open(1);
+  const good=open(2);
+  await tick();
+  assert(good.decoded(image));
+  t.mock.timers.tick(13000);
+  assert.deepEqual(sources,[image]);
+  assert.equal(failures,2);
+});
+
 test('disconnected native reads release their slot, corrupt images are not cached and failures fire once',async t=>{
   t.mock.timers.enable({apis:['setTimeout']});
   let calls=0,failures=0;

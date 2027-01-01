@@ -41,6 +41,15 @@ await withIsolatedPage({viewport:{width:1280,height:900},locale:'zh-CN'},async p
   await button('移除 '+file,setup).waitFor();
   await page.setViewportSize({width:360,height:720});
   assert.ok(await setup.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'long file names wrap');
+  // Reading through the same IndexedDB queue waits for the file write.
+  // Reload while the form is still open, without an in-app back action.
+  assert.deepEqual(await read(),{count:0,name:'夏季展览',files:[file]});
+  await page.reload();
+  await button('帮你管').click();
+  await open();
+  assert.equal(await name.inputValue(),'夏季展览');
+  assert.equal(await title.inputValue(),'预约展厅');
+  await button('移除 '+file,setup).waitFor();
   await close();
   assert.deepEqual(await read(),{count:0,name:'夏季展览',files:[file]});
   await page.reload();

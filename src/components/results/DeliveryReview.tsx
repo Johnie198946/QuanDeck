@@ -48,18 +48,30 @@ export function DeliveryReview({ artifactId, newLessonOnly, snapshot }: { artifa
     : <ReviewNotice view={view} repair={automaticReceiptRepair(snap, view.artifact.id)}/>}</>;
 }
 
+// The compact task reader delegates the decision to the drawer. Reading
+// evidence here must not add another submission button or pre-check a row.
+export function ReceiptReviewDetails({snapshot,artifactId,taskPanel,headingTitle,sharedDocument}:{
+  snapshot:Snapshot;artifactId?:string;taskPanel:boolean;headingTitle?:string;sharedDocument?:boolean;
+}){
+  const view = deliveryReview(snapshot, artifactId);
+  if (!view) return null;
+  const ledger=snapshot.collaboration!;
+  const accepted=artifactReviews(snapshot,view).reverse().find(review=>review.verdict==='accepted');
+  const submission=accepted
+    ? ledger.submissions.find(row=>row.id===accepted.submissionId && row.key===view.task.key && row.artifactId===view.artifact.id)
+    : view.submission?.artifactId===view.artifact.id ? view.submission : undefined;
+  const spec=submission && ledger.specs.find(row=>row.key===view.task.key && row.revision===submission.specRevision);
+  if(!spec||!accepted&&(!view.reviewable||snapshot.tasks[view.task.taskId]?.manualClosure||
+    !(view.artifact.criterionReviewHash||view.artifact.criterionEvidence?.length||view.artifact.criterionVisualReview)))return null;
+  return <ReviewEvidenceDetails key={view.artifact.id} artifact={view.artifact} snapshot={snapshot} criteria={spec.criteria}
+    history={!!accepted} taskPanel={taskPanel} headingTitle={headingTitle} sharedDocument={sharedDocument}/>;
+}
+
 export function ReceiptAcceptance({ snapshot, artifactId, actionHost, headingTitle, sharedDocument }: { snapshot: Snapshot; artifactId?: string; actionHost?: HTMLElement | null; headingTitle?: string; sharedDocument?: boolean }) {
   const view = deliveryReview(snapshot, artifactId);
   if (!view) return null;
-  if (!view.reviewable || snapshot.tasks[view.task.taskId]?.manualClosure) {
-    const ledger=snapshot.collaboration!;
-    const accepted=artifactReviews(snapshot,view).reverse().find(review=>review.verdict==='accepted');
-    const submission=accepted && ledger.submissions.find(row=>row.id===accepted.submissionId && row.key===view.task.key && row.artifactId===view.artifact.id);
-    const spec=submission && ledger.specs.find(row=>row.key===view.task.key && row.revision===submission.specRevision);
-    if (!spec) return null;
-    return <ReviewEvidenceDetails key={view.artifact.id} artifact={view.artifact} snapshot={snapshot} criteria={spec.criteria}
-      history taskPanel={actionHost!==undefined} headingTitle={headingTitle} sharedDocument={sharedDocument}/>;
-  }
+  if (!view.reviewable || snapshot.tasks[view.task.taskId]?.manualClosure) return <ReceiptReviewDetails key={artifactId}
+    snapshot={snapshot} artifactId={artifactId} taskPanel={actionHost!==undefined} headingTitle={headingTitle} sharedDocument={sharedDocument}/>;
   const button=<ResultReviewEntry snapshot={snapshot} taskId={view.task.taskId} itemId={view.task.workItemId}
       artifactId={view.artifact.id}>去验收</ResultReviewEntry>;
   return actionHost ? createPortal(button,actionHost) : button;

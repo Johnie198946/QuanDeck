@@ -6,7 +6,7 @@ import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const key='quandeck.personal-knowledge.v1';
 const output=process.env.QUANDECK_UI_OUTPUT;
-const places=['青岚山谷','北坡展望台','溪畔步道','港口公园'];
+const places=['青岚山谷','北坡展望台','溪畔步道','港口公园纪念品商店 海上博物馆北码头三号楼分店'];
 const images=['arashiyama','kiyomizu','fushimi','kyoto-station','osaka-castle','kyoto-tower','kansai-airport','tokyo-station'];
 const shape=readTravelReceipt({area:'山城',answer:'沿河走过竹林，再到山顶看日落。',
   places:places.map((name,i)=>['p'+i,name,'山城','景点','沿着小路走到山谷深处，穿过林间的小桥。','',name]),
@@ -160,6 +160,17 @@ await withBrowser(async newPage=>{
       for(const i of [2,3]){
         await open(i).click();await dialog.locator('.qds-empty-gallery').waitFor();
         assert.equal(await dialog.locator('.qds-stage').count(),0);
+        if(i===3){
+          await page.setViewportSize({width:320,height:680});
+          await settled();
+          const title=dialog.locator('header > strong');
+          assert.equal(await title.innerText(),places[i]);
+          assert.ok(await title.evaluate(t=>t.scrollWidth<=t.clientWidth+1&&t.scrollHeight<=t.clientHeight+1),
+            'full branch name must remain readable in the place sheet');
+          await button(dialog,'关闭详情').click({trial:true});
+          await button(dialog,'安排到哪天').click({trial:true});
+          await page.setViewportSize({width:1440,height:840});
+        }
         await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
       }
       assert.ok((await events()).some(([name,t])=>name==='opacity'&&t.includes('qds-place-leaving')));

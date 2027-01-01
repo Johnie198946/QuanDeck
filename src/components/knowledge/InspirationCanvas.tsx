@@ -1,5 +1,5 @@
 import {IdeaWorkflowDirectory} from '../../../ui/workbench/IdeaWorkflowDirectory';
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   canRefreshInspiration,
   createNodeConfiguration,
@@ -27,7 +27,7 @@ import { saveOutputFile, removeOutputFile } from "../../data/outputFiles";
 import type { OutputAttachment } from "../../data/types";
 import { plainNoteBody } from "../../data/documentText";
 import { createJapanTravelWorkflow } from "../../data/japanTravelWorkflow";
-import { applyDatasetSources, datasetSourceTitle, type CanvasDataset } from "../../data/canvasDataset";
+import { applyDatasetSources, datasetNoteTitle, datasetSourceTitle, type CanvasDataset } from "../../data/canvasDataset";
 import { type CanvasMethod } from "../../data/canvasMethod";
 import { desktopHost } from "../../integration/desktop";
 import { createWorkflowCard, renameCanvasCard } from "../../data/canvasCards";
@@ -197,12 +197,12 @@ function CanvasEditor({directory,setDirectory,initialSelection, initialTemplateI
   const originals = useMemo(()=>new Map(library.notes.map(note => [note.id,note])),[library.notes]);
   const notes = useMemo(
     () => {
-      const sourceTitle=(id:string)=>{const note=originals.get(id);return note && (note.title || '未命名笔记');};
+      const sourceTitle=(id:string)=>datasetNoteTitle(originals.get(id));
       return new Map(board.nodes.map(node => {
         const note = originals.get(node.idea?.source?.noteId ?? node.idea?.method?.sourceNote?.id ?? node.noteId);
         const title = node.displayTitle || node.idea?.title || note?.title || "原笔记已移除";
         const typeLabel = node.idea?.method?.component || (node.idea?.origin === "manual" ? "我的灵感" : node.idea?.origin === "reference" ? "参考资料" : node.idea ? "笔记中的灵感" : "原有笔记");
-        const sources=node.dataset?.sources.slice(-4).map(source=>({source,title:datasetSourceTitle(source,sourceTitle)}));
+        const sources=node.dataset?.sources.slice(-4).reverse().map(source=>({source,title:datasetSourceTitle(source,sourceTitle)}));
         return [node.noteId,{title, note, typeLabel,sources}];
       }));
     },
@@ -423,17 +423,21 @@ function CanvasEditor({directory,setDirectory,initialSelection, initialTemplateI
     return <button type="button" aria-label={label} title={label} onClick={run}><Icon name={icon} size={18}/><span>{label}</span></button>;
   }
   function clear() {selectItem(null);setWireFrom(null);}
+  const returnTo = useRef<CanvasSelection>(null);
   function closeEditor() {
-    const target = selection;
+    returnTo.current = selection;
     clear();
-    if (!target) return;
-    const control = target.kind === "note" ? "data-drag-note" : "data-edge-label";
-    requestAnimationFrame(() => {
-      const trigger = Array.from(wrap.current?.querySelectorAll<HTMLButtonElement>("button["+control+"]") ?? [])
-        .find(el => el.getAttribute(control) === target.id);
-      trigger?.focus({ preventScroll: true });
-    });
   }
+  // Restore in the closing commit. The next frame can already belong to another port.
+  useLayoutEffect(() => {
+    const target = returnTo.current;
+    returnTo.current = null;
+    if (!target || selection) return;
+    const control = target.kind === "note" ? "data-drag-note" : "data-edge-label";
+    const trigger = Array.from(wrap.current?.querySelectorAll<HTMLButtonElement>("button["+control+"]") ?? [])
+      .find(el => el.getAttribute(control) === target.id);
+    trigger?.focus({ preventScroll: true });
+  }, [selection]);
   async function createTravelBoard() {
     const workflow = createJapanTravelWorkflow();
     const result = await write(fresh => {
@@ -556,7 +560,7 @@ function CanvasEditor({directory,setDirectory,initialSelection, initialTemplateI
         <button data-qd-dismiss type="button" title="收起卡片" aria-label={selectedNode.methodCall ? '收起方法编辑器' : '关闭说明'}
         onClick={closeEditor}><Icon name="close" size={15}/></button>
       </header>
-      {selectedNode.dataset && <CanvasDatasetEditor key={selectedNode.noteId} nodeId={selectedNode.noteId} dataset={selectedNode.dataset} notes={library.notes} save={writeDataset}/>}
+      {selectedNode.dataset && <CanvasDatasetEditor key={"dataset:"+selectedNode.noteId} nodeId={selectedNode.noteId} dataset={selectedNode.dataset} notes={library.notes} save={writeDataset}/>}
       {selectedNode.methodCall && <CanvasMethodEditor key={"method:"+selectedNode.noteId} nodeId={selectedNode.noteId} method={selectedNode.methodCall} board={board} notes={library.notes} save={writeMethod}
         saveGroupStay={selectedNode.methodCall.hotelCheck ? async stay=>!!await edit(draft=>updateHotelGroupStay(draft, selectedNode.noteId,stay)) : undefined}/>}
       {selectedNode.resultCard && <CanvasResultEditor key={"result:"+selectedNode.noteId} value={selectedNode.resultCard} cardTitle={id=>notes.get(id)?.title}
@@ -574,7 +578,7 @@ function CanvasEditor({directory,setDirectory,initialSelection, initialTemplateI
         <summary>内容与来源</summary>
         <EvidenceNote node={selectedNode} library={library} step={notes.get(selectedNode.noteId)!.typeLabel} open={onOpenNote} />
       </details>}
-      {selectedNode.idea && <IdeaCardEditor key={selectedNode.noteId} node={selectedNode} save={async (original,next)=>{
+      {selectedNode.idea && <IdeaCardEditor key={"idea:"+selectedNode.noteId} node={selectedNode} save={async (original,next)=>{
         const saved=await edit(draft=>{
           const target=draft.nodes.find(n=>n.noteId===selectedNode.noteId);
           if(!target?.idea || JSON.stringify(target.idea)!==JSON.stringify(original)) throw Error("卡片刚有变化，请关闭编辑后再试。");

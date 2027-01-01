@@ -21,7 +21,7 @@ await withBrowser(async newPage=>{
   const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1') || '{}').notes || []);
   const noteButton = title => page.getByRole('button',{name:title,exact:true});
   async function showLibrary(target=page){
-    const back=target.getByRole('main').getByRole('button',{name:'帮你记',exact:true}).first();
+    const back=target.getByRole('main').getByRole('button',{name:'返回笔记库 · 帮你记',exact:true}).first();
     if(await back.isVisible())await back.click();
     const all=target.locator('.qr-ink-main').getByRole('button',{name:'笔记库',exact:true});
     const list=target.getByRole('searchbox',{name:'搜索笔记'});

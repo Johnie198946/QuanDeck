@@ -17,15 +17,22 @@ async function checkSeparatePastes(page) {
   await page.getByRole('button',{name:'帮你记',exact:true}).click();
   await newLibraryNote(page);
   const editor = page.getByRole('textbox',{name:'笔记正文'});
-  await page.evaluate(async () => {
-    const canvas = Object.assign(document.createElement('canvas'),{width:160,height:48});
-    window.sample = await new Promise(resolve => canvas.toBlob(resolve));
+  const title='连续粘贴六幅插图';
+  await page.getByRole('textbox',{name:'笔记标题'}).fill(title);
+  const recordReads = () => {
     window.reads = [];
     const get = IDBObjectStore.prototype.get;
     IDBObjectStore.prototype.get = function(key) {
-      if (this.name === 'files' && String(key).startsWith('personal-knowledge:')) window.reads.push(key);
+      if (this.name === 'files' && String(key).startsWith('personal-knowledge:')) {
+        window.reads.push({key,editor:!!document.querySelector('.qd-writer-content')});
+      }
       return get.call(this,key);
     };
+  };
+  await page.evaluate(recordReads);
+  await page.evaluate(async () => {
+    const canvas = Object.assign(document.createElement('canvas'),{width:160,height:48});
+    window.sample = await new Promise(resolve => canvas.toBlob(resolve));
   });
   for (let count=1; count<=6; count++) {
     await editor.evaluate((el,count) => {
@@ -41,11 +48,27 @@ async function checkSeparatePastes(page) {
     },count);
     await page.waitForFunction(count => {
       const images = [...document.querySelectorAll('.qd-writer-content img[data-note-image]')];
-      return images.length === count && new Set(window.reads).size === count &&
+      return images.length === count &&
         images.every(img => img.naturalWidth === 160 && !img.dataset.noteImage.startsWith('pending-'));
     },count);
   }
-  assert.equal(await page.evaluate(() => window.reads.length),6,'appending an image must not reload earlier attachments');
+  await page.waitForFunction(title=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')||'{}')
+    .notes?.some(note=>note.title===title&&note.attachments.length===6),title);
+  assert.equal(await page.evaluate(()=>window.reads.length),0,'fresh local previews should not need disk reads');
+  await page.addInitScript(recordReads);
+  await page.reload();
+  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你记',exact:true}).click();
+  await page.getByRole('button',{name:title,exact:true}).click();
+  await page.waitForFunction(()=>{
+    const images = [...document.querySelectorAll('.qd-writer-content img[data-note-image]')];
+    return images.length === 6 && images.every(img=>img.naturalWidth===160);
+  });
+  const reads=await page.evaluate(()=>window.reads);
+  const body=reads.filter(read=>read.editor).map(read=>read.key);
+  const covers=reads.filter(read=>!read.editor);
+  assert.equal(new Set(body).size,6,'all six images must load from storage on reopen');
+  assert.equal(body.length,6,'the editor should read each image only once');
+  assert.ok(covers.length<=1&&covers.every(({key})=>body.includes(key)),'the directory may read one cover before opening the editor');
 }
 
 await withBrowser(async newPage => {

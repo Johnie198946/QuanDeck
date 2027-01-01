@@ -46,14 +46,18 @@ export function MoreIdeas({inHeader=false,gridMoving=false}:{inHeader?:boolean;g
       before.current=latest?.expansion?new Set(previous.current.places.map(p=>p.key)):undefined;
     }
     previous.current={id:latest?.id,places};
-    // A saved tile stays in its old cell for the heart pulse. The wishlist
-    // can add a full row above this batch when that cell is released.
     if(!before.current||gridMoving)return;
     const targets=Array.from(section.querySelectorAll<HTMLElement>('[data-idea-key]'));
     const first=targets.find(el=>!before.current!.has(el.dataset.ideaKey!));
     if(!first)return;
-    before.current=undefined;
-    centerNewRow(first);
+    // A rapid save followed by “more” can finish the query before the
+    // heart pulse. Let both grids restore their slots in this commit first.
+    const frame=requestAnimationFrame(()=>{
+      if(!section.contains(first))return;
+      before.current=undefined;
+      centerNewRow(first);
+    });
+    return ()=>cancelAnimationFrame(frame);
   },[places,latest?.id,latest?.expansion,gridMoving]);
   return <button ref={button} type="button" className={inHeader?'qds-action qds-more-ideas':'qds-more qds-action qds-more-ideas'}
     disabled={!!job}

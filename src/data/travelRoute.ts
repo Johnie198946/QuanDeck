@@ -90,18 +90,23 @@ export function routeAddress(address?:string){
 export function travelMapsUrl(origin:MapUrlPoint, destination?:MapUrlPoint,mode:TravelMode='transit', waypoints:MapUrlPoint[]=[]) {
   const location=(stop:MapUrlPoint)=>{
     const address=routeAddress(stop.address);
-    if(isAreaPoint(stop))return [stop.label,address].filter(Boolean).join(' ');
+    // Catalog entries without street numbers can carry a region and the
+    // same full label as their address. Keep both exactly once.
+    const label=stop.label.trim();
+    const query=address===label||address.endsWith(' '+label)||address.startsWith(label+' ')
+      ? address : [label,address].filter(Boolean).join(' ');
+    if(isAreaPoint(stop))return query;
     // A coordinate inside a station may snap to a shop or restaurant on a
     // different floor. Keep the pin, but open directions to the station itself.
     // A stop-area pin does not distinguish directions or platforms.
     if(stop.openSource&&!stop.placeId&&/バス停$/u.test(stop.label.trim()))
-      return [stop.label.trim(),address].filter(Boolean).join(' ');
+      return query;
     if(stop.openSource&&!stop.placeId&&/駅$/u.test(stop.label.trim())){
       const state=stop.address?.replace(/^(?:日本(?:国)?|〒[0-9０-９－ー-]+|[\s,，])+/u,'')
         .match(/^(?:東京都|北海道|京都府|大阪府|[\p{Script=Han}]{2,3}県)/u)?.[0];
       return [stop.label.trim(),state].filter(Boolean).join(' ');
     }
-    return Number.isFinite(stop.lat)&&Number.isFinite(stop.lon)?`${stop.lat},${stop.lon}`:[stop.label,address].filter(Boolean).join(' ');
+    return Number.isFinite(stop.lat)&&Number.isFinite(stop.lon)?`${stop.lat},${stop.lon}`:query;
   };
   const url=new URL(destination?'https://www.google.com/maps/dir/':'https://www.google.com/maps/search/');
   url.searchParams.set('api','1');

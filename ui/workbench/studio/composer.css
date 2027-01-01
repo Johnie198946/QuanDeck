@@ -41,7 +41,6 @@
 @media(forced-colors:active){
   .qd-product-shell :is(.qds-prompt,.qds-compose):has(textarea:focus-visible){outline:2px solid Highlight;outline-offset:2px}
 }
-.qds-start .qds-prompt textarea::placeholder{color:#919291}
 .qds-start .qds-prompt .qds-actions{gap:7px;min-height:35px;margin-top:11px;flex-wrap:nowrap}
 .qds-start .qds-prompt button.qds-action{
   height:36px;padding:0 11px;min-height:0;background:none;color:#545453;gap:7px;font-size:14px;
@@ -109,7 +108,7 @@
   .qds-start-options button{outline-color:ButtonText}
   .qds-start-options button[aria-pressed=true],.qds-start-options button:focus-visible{outline-color:Highlight}
 }
-.qds-inspire-prompt,.qds-attached{display:flex;align-items:center;gap:7px;margin-top:14px;min-height:32px;color:#858482;font-size:13px;line-height:1.5;flex-wrap:wrap}
+.qds-inspire-prompt,.qds-attached{display:flex;align-items:center;gap:7px;margin-top:14px;min-height:32px;color:var(--qr-note);font-size:13px;line-height:1.5;flex-wrap:wrap}
 .qds-inspire-prompt button,.qds-attached button{display:flex;align-items:center;gap:7px;border-radius:23px;color:#656463;padding:7px 10px;background:#f7f7f6;font-size:13px;line-height:1.35}
 .qds-inspire-prompt button:hover,.qds-attached button:hover{background:#f1f1ee;color:#21211e}
 .qds-start:not(.compact) :is(.qds-actions,.qds-start-options,.qds-inspire-prompt) svg[stroke-width="1.65"]{stroke-width:1.8}
@@ -207,6 +206,12 @@ dialog.qds-add-source[open]{width:min(430px,93vw);padding:22px}
 .qds-capture-switch select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 .qds-capture-switch:focus-within{outline:2px solid var(--qd-blue);outline-offset:2px}
 .qds-capture-switch:hover,.qds-start .qds-prompt .qds-capture-action .qr-primary-action:hover:enabled{background:color-mix(in srgb,var(--qr-copy) 88%,white)}
+@container (max-width:388px){
+ .qds-start:not(.compact) .qds-prompt .qds-actions{row-gap:8px}
+ .qds-start:not(.compact) .qds-actions .qds-capture-action{flex-basis:100%}
+ .qds-start:not(.compact) .qds-actions .qds-capture-action>.qr-primary-action{flex:1;justify-content:center}
+ .qds-start:not(.compact) .qds-actions .qds-capture-switch{width:44px}
+}
 .qds-start.compact .qds-prompt textarea{min-width:140px}
 @container (max-width:1040px){
  .qds-start.compact .qds-prompt{flex-wrap:wrap;row-gap:10px}

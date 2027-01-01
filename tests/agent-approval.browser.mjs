@@ -24,6 +24,8 @@ page.setDefaultTimeout(15000);
     };
   });
   await page.goto((process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173')+'/?run=ui');
+  await page.getByRole('heading',{name:'工作笔记',exact:true}).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.replies),[]);
   await page.waitForFunction(()=>typeof window.request==='function');
   const command="cat > '示例.html' <<'END'\n"+'<script>window.injected=true</script>'.repeat(5000)+'\nEND';
   const permission={summary:'将排练稿保存到所选文件夹？\n'+command,choices:[

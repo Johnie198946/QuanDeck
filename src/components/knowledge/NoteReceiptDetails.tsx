@@ -28,7 +28,7 @@ import { OutputAssets } from '../outputs/OutputAssets';
 import { isVisualDocument, OutputPreview } from '../results/OutputPreview';
 import { ResultContent } from '../results/ResultDocument';
 import { ResultReply, lastResultReply } from '../results/ResultReply';
-import { ReceiptAcceptance } from '../results/DeliveryReview';
+import { ReceiptAcceptance, ReceiptReviewDetails } from '../results/DeliveryReview';
 import { Icon } from '../ui/Icon';
 import type { OpenNoteReceipt } from './NoteReceiptMarks';
 
@@ -110,9 +110,12 @@ export function NoteDelivery({ project, entry, taskId, workingBody, receipt, sho
     const fullReview = selection && <ResultReviewEntry snapshot={project} taskId={taskId} itemId={record.itemId} result={entry}>
       <Icon name="expand" size={14}/>查看完整成果
     </ResultReviewEntry>;
-    return <CompactDelivery key={record.id} project={project} entry={entry} taskId={taskId} body={body} hasEvidence={!!evidence}
+    return <><CompactDelivery key={record.id} project={project} entry={entry} taskId={taskId} body={body} hasEvidence={!!evidence}
       actions={<>{compactAction}{!selection && accept}{reply}</>} fullReview={fullReview}
-      showReply={showReply && !closure}>{document}</CompactDelivery>;
+      showReply={showReply && !closure}>{document}</CompactDelivery>
+      {selection&&!!artifact&&<ReceiptReviewDetails key={artifact.id} snapshot={project} artifactId={artifact.id}
+        taskPanel headingTitle={headingTitle} sharedDocument={sharedDocument}/>}
+    </>;
   }
   const previous = lastResultReply(project, entry);
   const view = deliveryReview(project, entry.artifactId);

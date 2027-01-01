@@ -4,6 +4,7 @@ import {useEffect, useId, useMemo, useRef, useState, type ReactNode, type Pointe
 import {AnimatePresence, animate, motion, useMotionValue, type AnimationPlaybackControls, type Transition, type Variants} from 'motion/react';
 import {Icon} from '../Icon';
 import {useReducedEffects} from '../useReducedEffects';
+import {softSwap} from './softSwap';
 import {ElapsedTime} from './LatticeLoader';
 import {Shimmer} from './InlineAiStatus';
 import {sourceBrand, webSources, type WebSource, type SourceRow} from './webSources';
@@ -30,11 +31,10 @@ const SPREAD_DELAY = 150;
 const PREVIEW_DELAY = 300;
 const LEAVE_DELAY = 150;
 
-const SWAP: Transition = { type: "spring", duration: 0.55, bounce: 0.1 };
+const SWAP: Transition = softSwap(0.55, 0.1);
 const POP: Transition = { type: "spring", duration: 0.5, bounce: 0.4 };
 const SPREAD: Transition = { type: "spring", duration: 0.35, bounce: 0 };
 const OPEN: Transition = { type: "spring", duration: 0.5, bounce: 0.08 };
-const CARD: Transition = { type: "spring", duration: 0.5, bounce: 0.1 };
 const STAGGER = 0.045;
 const RING: Transition = { type: "spring", duration: 0.6, bounce: 0 };
 const INSTANT: Transition = { duration: 0 };
@@ -265,9 +265,8 @@ export function WebSearch({startedAt,rows=empty,searching=false,label,defaultOpe
   const shown = overflow ? sources.slice(0, COLUMNS - 1) : sources;
   const skeletons = searching && !overflow && !activity ? Math.max(0, COLUMNS - count) : 0;
   const icons=marks?.length?marks:siteMarks(sources,17);
-  const stagger = (index:number):Transition => reduced ? INSTANT : {
-    ...CARD, delay: Math.min(5, Math.max(0,index - (expanded ? COLUMNS - 1 : 0))) * STAGGER,
-  };
+  const stagger = (index:number):Transition => reduced ? INSTANT :
+    softSwap(0.5, 0.1, Math.min(5, Math.max(0,index - (expanded ? COLUMNS - 1 : 0))) * STAGGER);
   return <div data-slot="web-search" data-status={searching?'searching':'done'} className="qd-web">
     <button type="button" ref={trigger} data-slot="web-search-trigger" className="qd-web-summary" aria-controls={open?list:undefined} aria-expanded={open}
       onClick={()=>{toggle(!open);if(open)expand(false)}}>

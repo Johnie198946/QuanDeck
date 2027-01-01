@@ -1,11 +1,11 @@
-import {catalogSpelling,directLookup,placeLookup} from './travel-name-lookup.mjs';
+import {catalogSpelling,directLookup,manualName,placeLookup} from './travel-name-lookup.mjs';
 import {guideAreaRequest,nameIdentity,nameNotice} from './travel-place-names.mjs';
 import {placeSources} from './travel-sources.mjs';
 import {readFileSync} from 'node:fs';
 import {placeReadIssue,readTravelPage,TravelPageTimeout} from './online-client.mjs';
 import {publicVenuePage,selection,visitNotes} from './travel-catalog.mjs';
 import {catalogPageSize,catalogWindowKey,catalogWindowPages,filterKey,permitSearch,venueIdentity} from './travel-place-keys.mjs';
-import {freshPlace,travelRecordOnly,areaOf,atlasLabel,browseQuery,catalogQuery,catalogTraits,destinationArea,stopName,textKey,routeQuery} from './travel-query.mjs';
+import {freshPlace,travelRecordOnly,areaOf,atlasLabel,browseQuery,catalogQuery,manualVenues,catalogTraits,destinationArea,stopName,textKey,routeQuery} from './travel-query.mjs';
 import {stopLabels,visitCard} from './travel-visit.mjs';
 import {travelTopics,venueTopic,wantsPlaces} from './travel-topics.mjs';
 import {guideCard,guideKeys,guideLookup,guidePage,lodgingPlan,mainSubject,pausedTarget} from './travel-guide-routing.mjs';
@@ -26,7 +26,7 @@ function catalogPlan(question,area){
     if(!exclude)return;
     question=question.replace(part[0],'');
   }
-  const query=catalogQuery(question,area);
+  const query=catalogQuery(question,area,true);
   const term=stopName(question);
   const literal=gate.approved('name',term);
   const regional=guideAreaRequest(question);
@@ -52,20 +52,25 @@ function catalogPlan(question,area){
     const lodging=lodgingPlan(question,area,gate);
     if(lodging)return lodging;
   }
+  if(!literal&&!label){
+    const venues=manualVenues(question,area);
+    if(venues)return {manual:exclude?{unsupported:true}:venues};
+  }
   const mentions=[];
   const names=literal?[literal]:gate.mentions(question,name=>mentions.push(name)).slice(0,4);
   if(names.length&&!label&&!regional&&(literal||!browseQuery(question,area))){
     // A complete published name can contain a different destination (日光岩)
     // or resemble a city plus a theme (北海公园). Only apply a separate
     // geographic qualifier to prose or to aliases such as 京都岚山.
-    const rest=literal&&term===textKey(question)?'':mentions.length===1?
-      textKey(question).replace(mentions[0],' '):question;
-    const scope=rest===question?query:catalogQuery(rest,area);
+    const rest=literal?'':mentions.reduce((line,part)=>line.replace(part,' '),textKey(question));
+    const scope=catalogQuery(rest,area,true);
+    if(scope?.unsupported||names.length<new Set(mentions).size)return {manual:{unsupported:true}};
     const city=scope?.explicit&&scope.cities.length===1?scope.cities[0]:undefined;
     const nearby=names.length===1&&rest.match(/(?:附近|周边|周围|一带|旁边)(.*)/u);
     return {keys:names,city,named:true,preferred:areaOf(area),nearby,exclude};
   }
-  if(!query)return;
+  if(!query?.cities.length)return;
+  if(query.unsupported)return {manual:{unsupported:true}};
   const spec=areaPlan(query);
   if(!exclude&&query.cities.length===1&&!query.secluded){
     spec.extra=guideKeys({...spec,extra:true,nearby:/周边|附近|一带/u.test(question)},gate);
@@ -107,11 +112,20 @@ function plan({question,area='',kind='chat',center}){
   if(kind==='material')return {keys:gate.mentions(question),limit:16};
   const q=question.trim();
   if(q.length<2)return;
-  if(['catalog','suggest','chat'].includes(kind)&&(!placeSources(q).cloud||travelRecordOnly(q)))return;
+  if(['catalog','suggest','chat'].includes(kind)&&travelRecordOnly(q))return;
   if(kind==='catalog'){
-    if(/[\r\n@]|https?:|本机|个人资料|密码|验证码|密钥|电话|住址|我家|[0-9]{7}|不要去|不想去|不去|别去|排除|避开|不要推荐/iu.test(question))return;
+    if(/[\r\n@]|https?:|个人资料|密码|验证码|密钥|电话|住址|我家|[0-9]{7}|不要去|不想去|不去|别去|排除|避开|不要推荐/iu.test(question))return;
+    const allow=placeSources(q);
+    const match=manualName(q,area,gate,allow);
+    if(match)return match;
+    if(!allow.cloud){
+      const venues=directLookup(q,area)?undefined:manualVenues(q,area);
+      return {manual:venues??{named:true}};
+    }
+    if(/本机/u.test(question))return;
     return catalogPlan(q,area);
   }
+  if((kind==='suggest'||kind==='chat')&&!placeSources(q).cloud)return;
   const route=routeQuery(q);
   if(route){
     const topics=[...new Set(route)].map(city=>travelTopics(city+'旅行攻略')?.[0]);
@@ -163,7 +177,7 @@ function reviewed(items,keys,city,seen,named=false,labels){
       const country=city||item.region.split('·')[0];
       if(!country||country.length>64)continue;
       const [card]=selection([item],[{city:country,key,named,labels}],1,seen);
-      if(card?.point&&card.photo)rows.push(card);
+      if(card?.photo&&(card.point||card.unlocated))rows.push(card);
       // Some parks have no single arrival point, and a published campsite
       // list supplies neither coordinates nor a reusable photograph.
       else if(card&&item.point==null&&gate.approved('area',venueIdentity(card))&&visitNotes(item.guide))rows.push(card);
@@ -183,12 +197,12 @@ async function catalogPage(catalog,spec,stop,page){
   const key=center?.point&&gate.approved('near',center.source);
   if(!key)return {...found,rows:[],nextPage:undefined};
   stop.throwIfAborted();
-  const nearby=await catalogRows(catalog,{keys:[key],exclude:spec.exclude},stop,page);
   const city=areaOf(center.region);
-  const filters=catalogQuery(spec.nearby[1],city);
+  const filters=catalogQuery('附近'+spec.nearby[1],city,true);
+  if(!filters||filters.unsupported)return {rows:[],unrecognized:true,notice:'地点库暂时不支持这个附近条件。试试「'+center.name+'附近的博物馆」。'};
+  const nearby=await catalogRows(catalog,{keys:[key],exclude:spec.exclude},stop,page);
   const rows=nearby.rows.filter(row=>{
     if(!row.point||row.source===center.source)return false;
-    if(!filters)return true;
     const traits=catalogTraits(row);
     return (!filters.secluded||traits.secluded)&&filters.labels.every(t=>traits.labels.includes(t));
   });
@@ -260,6 +274,7 @@ export async function queryPlaces(catalog,request,signal,seen,onLookup,choice){
   const spec=choice?.publication==='温泉'?
     {keys:guideKeys({city:choice.city,labels:['onsen'],stay:true},gate,seen).slice(0,4),city:choice.city}:
     choice?areaPlan(choice):approved?{keys:[approved]}:request&&plan(labels?{...request,kind:'suggest'}:request);
+  if(spec?.manual)return catalog?.manual?.(spec.manual,request,signal)??{rows:[],unrecognized:true};
   if(!spec?.keys.length)return request?.kind==='catalog'?{rows:[],unrecognized:true}:{rows:[]};
   if(choice?.cities?.length===1&&!choice.secluded){
     const extra=guideKeys({...spec,extra:true},gate,seen);

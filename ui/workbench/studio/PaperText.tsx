@@ -3,7 +3,7 @@ import {writePaperField,type PaperField} from '../../../src/data/studioStore';
 import {message,useStudio} from './context';
 
 // Keep the DOM node stable while the caret, an IME or a quotation owns it.
-export function PaperText({field,value,source=value,label}:{field:PaperField;value:string;source?:string;label:string}){
+export function PaperText({field,value,source=value,label,hint}:{field:PaperField;value:string;source?:string;label:string;hint?:string}){
   const {note,notify}=useStudio();
   const node=useRef<HTMLSpanElement>(null),base=useRef({note,value,source});
   const multiline=field==='preface';
@@ -14,7 +14,7 @@ export function PaperText({field,value,source=value,label}:{field:PaperField;val
     base.current={note,value,source};
   },[note,value,source]);
   return <span ref={node} className="qds-paper-input" role="textbox" contentEditable="plaintext-only"
-    aria-label={label} spellCheck={false} data-placeholder={label} aria-multiline={multiline}
+    aria-label={label} spellCheck={false} data-placeholder={hint||label} aria-placeholder={hint} aria-multiline={multiline}
     onKeyDown={e=>{
       if(e.nativeEvent.isComposing||e.keyCode===229)return;
       if(e.key==='Escape'){

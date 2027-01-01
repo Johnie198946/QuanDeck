@@ -6,9 +6,9 @@ import {TaskOwnerMark} from '../projects/TaskOwnerMark';
 import { motion } from 'motion/react';
 import { useHomeCompletion } from './HomeCompletion';
 import { HomeTaskCheck, useCompletionOrder } from './HomeTaskCheck';
-import { BoardSearchActive, boardRecords } from './HomeTaskRecord';
+import { BoardSearchActive, boardRecords, stepHits } from './HomeTaskRecord';
 import { findTaskOrigin } from '../../../ui/workbench/homeTaskMotion';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KnowledgeNote } from '../../data/knowledgeNotes';
 import type { NoteSourceRef } from '../../data/noteTaskSource';
 import type { Snapshot } from '../../data/types';
@@ -22,7 +22,8 @@ import { HomeWorkList } from './HomeWorkList';
 import './home-board.css';
 
 export interface HomeTaskFocus { projectId:string; taskId:string; itemId?:string; resultId?:string; nonce:number }
-const HomeBoardDetail = deferredDialog('任务详情', () => import('./HomeBoardDetail').then(m => m.HomeBoardDetail));
+const HomeBoardDetail = deferredDialog('任务详情', () => import('./HomeBoardDetail').then(m => m.HomeBoardDetail),
+  props => props.card.taskId && props.recordModal ? 'fixed' : undefined);
 const NoteTaskDialog = deferredDialog('笔记任务', () => import('../knowledge/NoteTaskDialog').then(m => m.NoteTaskDialog));
 
 export interface BoardProps extends BoardNavigation {
@@ -95,6 +96,7 @@ export function HomeBoard({projects,notes,cards,digest,mode,project,setProject,o
   const projectFilter=project==='personal' || projects.some(s=>s.project.id===project) ? project : '';
   const words=(digest?'':query).toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
   const searching = words.length > 0;
+  const stepSearch=searching?{words,open:actions.onOpenBoardTask}:undefined;
   const filterProject = !digest && projectFilter;
   const scoped = useMemo(() => filterProject
     ? cards.filter(card => (card.projectId ?? 'personal') === filterProject) : cards, [cards, filterProject]);
@@ -144,13 +146,13 @@ export function HomeBoard({projects,notes,cards,digest,mode,project,setProject,o
         onClick={()=>onlyResponses(!respond)}>等我回应 <small>{requests.length}</small></button>}
     </div>}
     {digest?<ProjectBriefs cards={cards} digest={digest} openCard={openCard}/>:noMatches ? <div className="qhb-empty"><span>没有找到符合条件的任务</span><button type="button" onClick={reset}>清除筛选</button></div> :
-    mode==='list' ? <HomeWorkList cards={visible} projects={projects} openCard={openCard} openProject={actions.onOpenProject} createProject={onCreateProject}/> :
+    mode==='list' ? <HomeWorkList cards={visible} projects={projects} openCard={openCard} openProject={actions.onOpenProject} createProject={onCreateProject} stepSearch={stepSearch}/> :
     <BoardSearchActive value={searching}>
       <p className="qhb-scroll-hint">横向滚动查看完整看板</p>
       <div className="qhb-lanes" tabIndex={0} role="region" aria-label="任务看板列">
         {lanes.map(({state,label,rows})=><section className={'qhb-lane '+state} key={state} aria-label={label}>
           <h3><span className={'qhb-dot '+state}/>{label}<small aria-label={rows.length+' 项'}>{rows.length}</small></h3>
-          {rows.map(card=>records?.get(card))}
+          {rows.map(card=><Fragment key={card.key}>{records?.get(card)}{stepSearch&&stepHits(card,stepSearch)}</Fragment>)}
           {!rows.length && !emptyBoard && <p className="qhb-lane-empty">暂无任务</p>}
         </section>)}
       </div>

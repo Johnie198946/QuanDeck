@@ -5,6 +5,11 @@ import {join,dirname} from 'node:path';
 import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {lstatSync,readFileSync} from 'node:fs';
+import guideImages from './travel-guide-photos.json' with {type:'json'};
+
+// Only a reviewed image URL can select an offline file. Guide identities
+// are separate from the map entries consumed by reviewedPreview.
+const guidePreviews=new Map(guideImages.map(row=>[row.photo.url,row]));
 
 function owned(path,directory=false){
   const s=lstatSync(path);
@@ -51,12 +56,30 @@ export function reviewedPreview(source,name,xy,entity){
   return entry.photo;
 }
 
-// Only the licensed, reviewed version of the exact Commons URL may satisfy
-// a preview. No renderer-supplied filenames, paths, MIME types or bytes.
+// Atlas previews are transcoded WebPs indexed by the digest of the original
+// publication. Use the same local edition as the renderer, never an online
+// fallback or a renderer-supplied path. Packaged files have a release digest.
+async function atlasPreview(id,signal){
+  const {root}=bundled();
+  if(!root)return;
+  try{
+    const file=new URL('../'+id+'.webp',root),info=lstatSync(file);
+    if(!info.isFile()||info.size>1024*1024||info.size<16)return;
+    const bytes=await readFile(file,{signal});
+    if(bytes.subarray(0,4).toString('ascii')==='RIFF'&&bytes.subarray(8,12).toString('ascii')==='WEBP')
+      return 'data:image/webp;base64,'+bytes.toString('base64');
+  }catch{signal?.throwIfAborted()}
+}
+
+// Only the licensed, reviewed version of an exact source may satisfy a
+// preview. Never resolve a public image by a nearby name or a partial URL.
 export async function openPlacePreview(url,signal){
-  if(typeof url!=='string'||!/^https:\/\/(?:thumb|upload)\.wikimedia\.org\/wikipedia\/commons\//.test(url))return;
+  if(typeof url!=='string')return;
+  const atlas=/^https:\/\/www\.t-react\.com\/quandeck\/v1\/travel\/media\/([a-f0-9]{64})\.(?:jpg|webp|png)$/.exec(url);
+  if(atlas)return atlasPreview(atlas[1],signal);
+  if(!/^https:\/\/(?:thumb|upload)\.wikimedia\.org\/wikipedia\/commons\//.test(url))return;
   const local=bundled();
-  const cover=Object.values(local.covers).find(row=>row.photo?.url===url);
+  const cover=guidePreviews.get(url)??Object.values(local.covers).find(row=>row.photo?.url===url);
   if(cover?.photo.credit&&cover.photo.license?.startsWith('https://creativecommons.org/')&&/^[a-f0-9]{64}$/.test(cover.preview)){
     try{
       const file=new URL(cover.preview+'.jpg',local.root);

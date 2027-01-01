@@ -50,11 +50,16 @@ function PublishedPreview({photo,alt,full,fail,cover,onReady,dialogue,shared,sea
   failure.current=fail;
   const url=publicImageLink(photo.url);
   const atlas=!!(shared&&!full&&!photo.cached&&!photo.google&&url&&url===photo.url&&atlasCover(url)&&desktopHost()?.travelPicture);
-  const local=!!(shared&&!full&&!photo.google&&photo.license&&url&&
+  const local=!!((shared||full)&&!photo.google&&photo.license&&url&&
     /^https:\/\/(?:thumb|upload)\.wikimedia\.org\/wikipedia\/commons\//.test(url));
   const [rescue,load]=useState<string|undefined>(()=>(photo.cached&&!full||atlas||local)?undefined:'');
   const [ready,show]=useState(false);
   const attempt=useRef<ReturnType<typeof readAtlas>|undefined>(undefined);
+  const mounted=useRef(true);
+  useEffect(()=>{
+    mounted.current=true;
+    return ()=>{mounted.current=false};
+  },[]);
   useEffect(()=>{
     if(!atlas||!cover||!url)return;
     // Starting HTTPS changes the source, not the lifetime of the read.
@@ -64,16 +69,18 @@ function PublishedPreview({photo,alt,full,fail,cover,onReady,dialogue,shared,sea
   },[atlas,cover,url]);
   useEffect(()=>{
     if(!url){fail();return}
-    if(atlas||rescue!==undefined||local&&!cover)return;
+    if(atlas||rescue!==undefined||local&&!cover&&!full)return;
     let live=true;
-    // Visible open-data covers can use a verified on-device copy. A missing
-    // install must never hold up the publisher's original in the renderer.
+    // A licensed Commons photo may already be installed at gallery size.
+    // Use its exact, verified file before contacting the publisher. Do not
+    // promote a thumbnail or wait indefinitely for a missing local store.
     const timer=local?setTimeout(()=>{if(live)load('')},160):undefined;
-    const task=thumbnail(url);
+    const task=full&&local?desktopHost()?.travelPicture?.(url,'local')
+      .then(data=>/^data:image\/(?:jpeg|webp);base64,/.test(data)?data:'',()=>''):thumbnail(url);
     if(task)void task.then(data=>{if(live)load(data||'')});
     else load('');
     return ()=>{live=false;clearTimeout(timer)};
-  },[url,rescue,atlas,local,cover]);
+  },[url,rescue,atlas,local,cover,full]);
   // Keep fast originals. If the publisher stalls, Chat and Ideas share
   // one native thumbnail request. Never replace a photo already displayed.
   useEffect(()=>{
@@ -85,10 +92,12 @@ function PublishedPreview({photo,alt,full,fail,cover,onReady,dialogue,shared,sea
     return ()=>{live=false;clearTimeout(timer)};
   },[url,cover,shared,atlas,full,ready,rescue]);
   useEffect(()=>{
-    if(!cover||ready||atlas)return;
-    const timer=setTimeout(()=>failure.current(),dialogue?45000:6000);
+    if((!cover&&!full)||ready||atlas)return;
+    // A stalled gallery layer must return to the last decoded photo or
+    // offer Retry. Allow the public transport its full read window.
+    const timer=setTimeout(()=>failure.current(),dialogue?45000:shared||full?13500:6000);
     return ()=>clearTimeout(timer);
-  },[url,ready,cover,dialogue,atlas]);
+  },[url,ready,cover,dialogue,atlas,shared,full]);
   if(!url||rescue===undefined)return null;
   // The public Commons CDN may set its own cookies. Never send those back
   // from the reader, even when the user cycles through the whole album.
@@ -115,6 +124,9 @@ function PublishedPreview({photo,alt,full,fail,cover,onReady,dialogue,shared,sea
       if(rescue||photo.google||photo.cached&&!full||!host?.travelPicture){fail();return}
       const retry=full?host.travelPicture(url,true):thumbnail(url);
       if(!retry){fail();return}
-      void retry.then(data=>data?load(data):fail(),fail);
+      // The sheet may have closed or retried the same URL in a new layer.
+      void retry.catch(()=>'').then(data=>{
+        if(mounted.current)data?load(data):fail();
+      });
     }}/>;
 }

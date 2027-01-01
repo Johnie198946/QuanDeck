@@ -49,7 +49,8 @@ const ProjectCreatePage = deferredView('新建项目', () => import('./component
 const ProjectDialog = deferredDialog('编辑项目', () => import('./components/projects/ProjectDialog').then(m => m.ProjectDialog));
 const TemporaryConversation = deferredDialog('临时问问', () => import('../ui/workbench/studio/TemporaryConversation').then(m => m.TemporaryConversation));
 const ProjectJournal = deferredView('项目任务', () => import('./components/journal/Journal').then(m => m.Journal));
-const LinkedTaskDialog = deferredDialog('任务详情', () => import('./components/projects/LinkedTaskDialog').then(m => m.LinkedTaskDialog));
+const LinkedTaskDialog = deferredDialog('任务详情', () => import('./components/projects/LinkedTaskDialog').then(m => m.LinkedTaskDialog),
+  () => 'resizable');
 const SettingsDialog = deferredDialog('我的设置', () => import('./components/settings/SettingsDialog').then(m => m.SettingsDialog));
 const ResultsGallery = deferredView('项目成果', () => import('./components/results/ResultsGallery').then(m => m.ResultsGallery));
 const Workspace = deferredView('任务详情', () => import('./components/workspace/Workspace').then(m => m.Workspace));
@@ -266,8 +267,12 @@ function Workbench({ offerAgentWelcome }: { offerAgentWelcome: boolean }) {
   // Keep the originating page mounted when opening a task or a document from search.
   const mapSource = useRef<typeof workspace>(null);
   const recordSource = useRef<ProjectView>('hub');
-  const openRecord = useCallback((view:'journal'|'results')=>{
-    if(projectView!==view)recordSource.current=projectView;
+  const folderSource = useRef<string|undefined>(undefined);
+  const openRecord = useCallback((view:'journal'|'results',folderProject?:string)=>{
+    if(projectView!==view){
+      recordSource.current=projectView;
+      folderSource.current=folderProject;
+    }
     mapSource.current=view==='results'?workspace:null;
     if(page==='projects')closeWorkspace();
     else drillInto('projects');
@@ -445,11 +450,20 @@ function Workbench({ offerAgentWelcome }: { offerAgentWelcome: boolean }) {
 
   const pageNames:Record<MainPage,string>={home:'首页',notes:'笔记',monitor:'提醒',ideas:'帮你想',projects:'项目管理',search:'搜索结果'};
   const previous=trail.at(-1);
-  const backLabel=projectView==='results' && mapSource.current?'返回任务成果':previous?'返回'+pageNames[previous.page]:'返回项目';
+  const fromFolder=recordSource.current==='space' && folderSource.current===snap.project.id;
+  const backLabel=projectView==='results' && mapSource.current?'返回任务成果':fromFolder?'返回项目概览':previous?'返回'+pageNames[previous.page]:'返回项目';
   function backFromRecord() {
     const source=projectView==='results'?mapSource.current:null;
     mapSource.current=null;
-    if(previous)goBack();
+    if(fromFolder){
+      setInitialSubproject(undefined);
+      setSpaceRequest({view:'summary'});
+      const id=snap.project.id;
+      requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>(
+        '.qdesk-overview[data-project-id="'+CSS.escape(id)+'"] .qpf-trigger'
+      )?.focus({preventScroll:true}));
+    }else if(previous)goBack();
+    folderSource.current=undefined;
     setProjectView(recordSource.current);
     recordSource.current='hub';
     if(source && (!source.projectId || source.projectId===snap.project.id))openWorkspace(source.taskId,source);
@@ -562,7 +576,7 @@ function Workbench({ offerAgentWelcome }: { offerAgentWelcome: boolean }) {
           {keep('projects') && <Activity mode={mode('projects')}>{projectView === 'create'
             ? <ProjectCreatePage onCancel={() => setProjectView('hub')} onCreated={id => void openProject(id)} />
             : projectView === 'space' && snap.project.id ? <ProjectSpace askedTask={askedTask} requested={spaceRequest} renderDiscussion={renderDiscussion} initialSubproject={initialSubproject} key={snap.project.id} snapshot={snap}
-                onBack={returnFromProject} now={attentionClock} onEdit={()=>setEditingProject(snap.project.id)} reminders={projectReminders.filter(row=>row.projectId===snap.project.id)} onHandleReminder={inspectReminder}
+                onBack={returnFromProject} onRecord={view=>openRecord(view,snap.project.id)} now={attentionClock} onEdit={()=>setEditingProject(snap.project.id)} reminders={projectReminders.filter(row=>row.projectId===snap.project.id)} onHandleReminder={inspectReminder}
                 onOpenSchedule={openProjectSchedule} onOpenNote={openSourceNote} onOpenWorkflow={(taskId,itemId,resultId,attentionId)=>void openBoard(snap.project.id,taskId,itemId,resultId,attentionId)}/>
               : projectView === 'results' && snap.project.id
               ? <ResultsGallery key={snap.project.id} back={backFromRecord} backLabel={backLabel}/>

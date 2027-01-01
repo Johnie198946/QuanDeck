@@ -14,6 +14,7 @@ import type {StudioPlace} from '../../../src/data/travelStudio';
 import {message} from './context';
 import {Picture} from './Pictures';
 import {guidePhotos,placeAlbum,viewPhotoId,type ViewPhoto} from './placeCovers';
+import {catalogPhotoView} from '../../../src/data/tripBundledPhotos';
 
 type Item={key:string;added?:PhotoInput;original?:ViewPhoto};
 const supported=(file:File)=>/^image\/(?:png|jpe?g|webp|gif|heic|heif)$/iu.test(file.type);
@@ -76,7 +77,9 @@ export function useCapturePhotos(place:StudioPlace|undefined,source:string|undef
   const available=local.filter(keep);
   // The attachment limit applies only to local files. A full row of link
   // photos must not push the selected venue's live photos out of the editor.
-  const live=[...originals.filter(p=>!p.fileId),...google.photos].map(original=>({key:viewPhotoId(original),original}));
+  const live=[...originals.filter(p=>!p.fileId),...google.photos].map(original=>({
+    key:viewPhotoId(original),original:place&&!relocating&&!original.google?catalogPhotoView(place,original):original,
+  }));
   const items:Item[]=[...available.slice(0,albumLimit),...live.filter(keep)];
   const active=items.findIndex(p=>p.key===(picked||place?.capture?.album?.cover));
   if(active>0)items.unshift(...items.splice(active,1));

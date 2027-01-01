@@ -22,7 +22,7 @@ await withIsolatedPage({viewport:{width:1480,height:920}},async page=>{
     await page.locator('.qr-note-options').getByRole('button',{name:title,exact:true}).click();
   };
   const panel=page.getByRole('dialog',{name:'地点详情',exact:true});
-  const back=()=>page.locator('.qds-header').getByRole('button',{name:'帮你记',exact:true}).click();
+  const back=()=>page.locator('.qds-header').getByRole('button',{name:'返回笔记库 · 帮你记',exact:true}).click();
   const picker=page.locator('dialog.qr-place-picker[open]');
   await open('路线手记');
   const editor=page.getByRole('textbox',{name:'笔记正文'});

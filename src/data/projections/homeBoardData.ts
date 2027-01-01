@@ -362,6 +362,18 @@ export function agendaDisplayAt(entry: AgendaEntry, today: string, zone: string)
   return entry.at;
 }
 
+/** Keep the parent in its lane. A named child is a separate, explicitly scoped destination. */
+export function matchingBoardSteps(card: BoardCard, words: readonly string[]) {
+  if(!words.length || !card.taskId || !card.projectId || !card.steps.length)return [];
+  const parent=[card.project,card.subproject,card.title].join('\n').toLocaleLowerCase();
+  const terms=words.filter(word=>!parent.includes(word));
+  if(!terms.length)return [];
+  return card.steps.filter(step=>{
+    const title=step.title.toLocaleLowerCase();
+    return terms.every(term=>title.includes(term));
+  });
+}
+
 export function boardSearchIndex(card: BoardCard) {
   return [card.project,card.subproject,card.title,card.noteResult?.text,cardSource(card).label,...(card.schedule ?? []).map(entry => entry.title),card.ownerName,boardCardStatus(card),card.reason,
     ...card.sources.flatMap(source => [source.title,source.text]), ...card.progress.map(log => log.text),

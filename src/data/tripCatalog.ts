@@ -1,13 +1,40 @@
-import {pinnedAlias} from '../../desktop/app/travel-place-names.mjs';
-import {catalogCardCover} from './tripCardCovers';
+import {pinnedAlias,placeCharacters} from '../../desktop/app/travel-place-names.mjs';
+import {catalogCardCover,protectedCover} from './tripCardCovers';
 import {timeRefs} from '../../desktop/app/travel-timing.mjs';
-import {areaOf,articleAlias as article,freshPlace as fresh,textKey as clean} from '../../desktop/app/travel-query.mjs';
+import {areaOf,articleAlias as article,atlasLabels,destinationArea,freshPlace as fresh,textKey as clean} from '../../desktop/app/travel-query.mjs';
 import {lookupTripPlaces,type AtlasReader,type AtlasReply,type AtlasRow} from './tripAtlas';
 import {pastedShare,shareSite} from './notePaste';
 import {publicImageLink} from './publicImageLink';
 import {hasSecret} from './chat/privacy';
 import {selectedPlace} from './tripEdits';
 import type {StudioPlace,StudioResult,TravelPhotoRef} from './travelStudio';
+
+// Only filter what the reader can already see on the card and its detail
+// sheet. Never turn a saved-list filter into a provider query or a join.
+const filterText=(text:string)=>placeCharacters(text.normalize('NFKC').toLowerCase()).replace(/開/gu,'开');
+export function placeFilter(query:string){
+  const terms=[...new Set(filterText(query).split(/\s+/u).filter(Boolean))];
+  return (p:StudioPlace)=>{
+    if(!terms.length)return true;
+    const fields=filterText([p.name,p.local,p.region,p.kind,p.summary,p.profile.address,p.profile.fit?.reason].join('\n'));
+    return terms.every(term=>fields.includes(term));
+  };
+}
+
+// Only offer a name to the person who typed it. It cannot establish an
+// area, a match between cards, or a second query without their selection.
+export function catalogNameHint(question:string){
+  if(!/^\p{Script=Han}{2,6}$/u.test(question)||destinationArea(question))return;
+  let hint:ReturnType<typeof destinationArea>;
+  for(const label of atlasLabels){
+    if(!label.startsWith(question)&&!label.endsWith(question))continue;
+    const area=destinationArea(label);
+    if(!area||area.city===area.country)continue;
+    if(hint&&(area.city!==hint.city||area.country!==hint.country))return;
+    hint=area;
+  }
+  return hint;
+}
 
 export function catalogSource(c:NonNullable<StudioResult['catalog']>){
   if(c.providers?.includes('open'))return c.providers.includes('cloud')?'共享地点库与本机地图':'本机 OpenStreetMap';
@@ -44,8 +71,11 @@ function fromRow(row:AtlasRow){
     place.profile.fit={reason:row.reason};
     place.profile.catalogAt=new Date(row.recorded*1000).toISOString();
     place.sources=[['atlas',row.name,row.source]];
-    if(row.localPicturesOnly){
-      place.profile.localPicturesOnly=true;
+    if(row.localPicturesOnly)place.profile.localPicturesOnly=true;
+    if(/^https:\/\/www\.openstreetmap\.org\/(?:node|way|relation)\/[1-9]\d*$/.test(row.source)){
+      if(place.point.lat!=null&&place.point.lon!=null)place.point.openSource=row.source;
+      if(row.address)place.point.address=place.profile.address=row.address;
+      place.profile.hours=row.hours||'';
       place.profile.tips=row.tips||'';
       place.sources.push(['odbl','© OpenStreetMap contributors · ODbL 1.0','https://www.openstreetmap.org/copyright']);
     }
@@ -58,7 +88,7 @@ function fromRow(row:AtlasRow){
     return place;
 }
 function existingRow(row:AtlasRow,current:StudioPlace[]){
-  const old=current.find(p=>row.point&&p.point.openSource===row.source||p.name===row.name&&p.region===row.region);
+  const old=catalogMatch(row,current);
   if(!old||!row.timing||old.point.openSource!==row.source||old.capture?.pin||
     old.capture?.fields.some(f=>f==='hours'||f==='address')||
     (old.profile.timing?.checked??0)>=row.timing.checked)return old;
@@ -84,12 +114,19 @@ function catalogMatch(row:AtlasRow,places:StudioPlace[]){
   const matches=places.filter(p=>{
     const {openSource,lat,lon,personalPin}=p.point;
     if(personalPin||p.capture?.pin||p.point.placeId)return false;
-    if(openSource&&openSource!==row.source)return !!p.profile.catalogAt&&!p.capture&&
-      pinnedAlias({...p,source:openSource,x:lon??undefined,y:lat??undefined},{...row,x:row.point?.[0],y:row.point?.[1]});
-    if(row.point&&lat!=null&&lon!=null&&Math.hypot(lat-row.point[1],lon-row.point[0])>.0005)return false;
-    if(row.point&&openSource===row.source)return true;
-    return [p.name,p.local].some(name=>name&&labels.includes(local(name)))&&
-      (p.region===row.region||region&&areaOf(p.region)===region);
+    // A row without a pin still has an article. Keep distinct article and
+    // OSM identities separate, including two stores with the same label.
+    const ref=openSource||p.sources.find(s=>s[0]==='atlas')?.[2];
+    if(ref&&ref!==row.source)return !!p.profile.catalogAt&&!p.capture&&
+      pinnedAlias({...p,source:ref,x:lon??undefined,y:lat??undefined},{...row,x:row.point?.[0],y:row.point?.[1]});
+    if(p.region!==row.region&&(!region||areaOf(p.region)!==region))return false;
+    if(![p.name,p.local].some(name=>name&&labels.includes(local(name))))return false;
+    if(row.point&&lat!=null&&lon!=null){
+      if(Math.hypot(lat-row.point[1],lon-row.point[0])>.0005)return false;
+      if(lat===row.point[1]&&lon===row.point[0])return true;
+    }
+    return ref===row.source||p.sources.some(s=>s[2]===row.source)||
+      !!row.address&&!!p.profile.address&&clean(row.address)===clean(p.profile.address);
   });
   if(matches.length===1)return matches[0];
 }
@@ -99,6 +136,15 @@ export type CatalogBatch={
   knownCovers?:ReadonlyMap<string,TravelPhotoRef>;
   city?:string;around?:string;notice?:string;filtered?:boolean;unavailable?:boolean;issue?:AtlasReply['issue'];unrecognized?:boolean;
 };
+
+// A saved online card can match the same map object in an offline search.
+// The search and its detail sheet get a restricted view of that card. Never
+// mutate the original, re-enable lookup or use its remote photo references.
+export function catalogView(result:StudioPlace,current?:StudioPlace):StudioPlace{
+  if(!current||!result.profile.localPicturesOnly||current.profile.localPicturesOnly)return current??result;
+  return {...current,profile:{...current.profile,localPicturesOnly:true,
+    photos:protectedCover(current)?[]:result.profile.photos.filter(p=>p.localOnly),photoLinks:undefined,streetScene:undefined}};
+}
 
 export async function searchCatalog(question:string,area:string,places:StudioPlace[],read:AtlasReader|undefined,
   active:()=>boolean,prior?:CatalogBatch):Promise<CatalogBatch>{
@@ -119,20 +165,22 @@ export async function searchCatalog(question:string,area:string,places:StudioPla
     if(reply.unavailable||nextPage!==undefined&&(!Number.isSafeInteger(nextPage)||nextPage!==page+1)){
       return {...batch,nextPage:page,unavailable:true,issue:reply.issue,resumeTarget:target};
     }
-    if(reply.unrecognized)return {...batch,unrecognized:true};
+    if(reply.unrecognized)return {...batch,unrecognized:true,notice:reply.notice};
     for(const row of reply.rows){
       if(!fresh(row)||catalogMatch(row,freshPlaces)||catalogMatch(row,known))continue;
       const old=catalogMatch(row,places);
       if(old){
-        known.push(old);
+        known.push(row.localPicturesOnly?catalogView(fromRow(row),old):old);
         const entry=catalogCardCover(old,row);
         if(entry)covers.set(...entry);
       }
       else freshPlaces.push(fromRow(row));
     }
     batch={fresh:freshPlaces,known,nextPage,...covers.size&&{knownCovers:covers},city:reply.city,around:reply.around,...reply.notice&&{notice:reply.notice},
-      filtered:!!(reply.labels?.length||reply.secluded||reply.named)};
-    if(nextPage===undefined||freshPlaces.length>=target)break;
+      filtered:!reply.fromMap&&!reply.rows.some(r=>r.localPicturesOnly)&&!!(reply.labels?.length||reply.secluded||reply.named)};
+    // A map page holds three per category. Return them immediately and
+    // fetch the next offset only on an explicit request for more.
+    if(nextPage===undefined||freshPlaces.length>=target||reply.fromMap&&freshPlaces.length>(prior?.fresh.length??0))break;
     page=nextPage;
   }
   return batch;
@@ -152,31 +200,31 @@ export function matchTripPlaces(text:string,current:StudioPlace[],exact=false,ro
     }catch{return ' '}
   }));
   if(q.length<2)return [];
-  const matched:{place:()=>StudioPlace;rank:number;name:string}[]=[];
-  const names=new Set<string>();
-  function add(item:Pick<StudioPlace,'name'|'region'>,labels:string[],match:string,place:()=>StudioPlace){
+  const matched:{place:StudioPlace;rank:number;name:string}[]=[];
+  const keys=new Set<string>();
+  function add(labels:string[],match:string,resolve:()=>StudioPlace){
     const label=labels.filter(v=>v.length>1&&q.includes(v)).sort((a,b)=>b.length-a.length)[0];
     if(!label&&(exact||!match.includes(q)))return;
     if(label&&/(?:不要去|别去|不去|排除|避开)$/.test(q.slice(0,q.indexOf(label))))return;
-    const key=clean(item.name)+'|'+clean(item.region);
-    if(names.has(key))return;
-    names.add(key);
+    const place=resolve();
+    if(keys.has(place.key))return;
+    keys.add(place.key);
     matched.push({place,rank:label?q.indexOf(label):q.length,name:label||''});
   }
   for(const p of current){
     let alias='';
     if(p.point.openSource)try{alias=article(new URL(p.point.openSource))}catch{/* Keep manual pins. */}
-    add(p,[p.name,p.local,alias].map(clean),clean([p.name,p.local,p.region,p.kind,p.summary].join('·')),()=>p);
+    add([p.name,p.local,alias].map(clean),clean([p.name,p.local,p.region,p.kind,p.summary].join('·')),()=>p);
   }
   for(const row of rows){
     if(!fresh(row))continue;
     const labels=[row.name,row.local,article(new URL(row.source))].map(name=>clean(name));
-    add(row,labels,'',()=>existingRow(row,current)??fromRow(row));
+    add(labels,'',()=>existingRow(row,current)??fromRow(row));
   }
   return matched.sort((a,b)=>a.rank-b.rank||b.name.length-a.name.length)
     .filter((r,i,all)=>!exact||!all.some((other,j)=>j!==i&&other.name&&
        (other.name===r.name||other.name.includes(r.name)&&other.rank<=r.rank&&other.rank+other.name.length>=r.rank+r.name.length)))
-    .slice(0,exact?16:6).map(r=>r.place());
+    .slice(0,exact?16:6).map(r=>r.place);
 }
 
 export function distanceKm(a:StudioPlace,b:StudioPlace){

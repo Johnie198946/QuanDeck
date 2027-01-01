@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+import {assertLegible} from './fixtures/legibility.mjs';
 import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
 import {queryPlaces} from '../desktop/app/travel-search.mjs';
 import {fixtureCatalog} from './fixtures/atlas/catalog.mjs';
@@ -110,6 +111,8 @@ await withIsolatedPage({viewport:{width:1440,height:872},locale:'zh-CN'},async p
     console.log('pill widths',small.width,wide.width,'trailing delta',wide.x+wide.width-small.x-small.width);
     assert(wide.width>small.width*3&&Math.abs(wide.x+wide.width-small.x-small.width)<2);
     assert(await field.evaluate(el=>el===document.activeElement));
+    await assertLegible(field,true);
+    await assertLegible(page.locator('.qds-header .qds-state:visible').first());
     assert.equal(reads.length,0);
     assert.match(await field.getAttribute('placeholder'),/京都/);
     await field.dispatchEvent('compositionstart');
@@ -253,6 +256,8 @@ await withIsolatedPage({viewport:{width:1440,height:872},locale:'zh-CN'},async p
       await button('搜索地点库').click();
       await field.fill('火星还有什么好玩的？');await field.press('Enter');
       await hits.getByText(/没认出地点/).waitFor();
+      await hits.getByRole('button',{name:'修改搜索词'}).press('Enter');
+      assert(await field.evaluate(e=>document.activeElement===e && e.selectionStart===0 && e.selectionEnd===e.value.length));
       await field.fill('清水寺周边有哪些博物馆');await field.press('Enter');
       await hits.getByText(/清水寺附近/).waitFor();
       assert((await hits.innerText()).includes('京都国立博物馆'));

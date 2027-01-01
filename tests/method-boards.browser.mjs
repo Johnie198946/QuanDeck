@@ -36,8 +36,23 @@ await withIsolatedPage({viewport:{width:1350,height:888}},async page=>{
  assert.equal(await page.locator('aside.qd-logic-inspector').count(),0);
  await b('折叠工具栏').click();
  await add('核对换乘路线');
+ // A keyboard user may move to another port as soon as the previous card closes.
+ const outbound=b('从「查目的地攻略」连出');
+ await outbound.evaluate(port=>{
+   const closing=document.querySelector('.qd-node-expanded');
+   if(!closing)throw new Error('Expected an expanded card');
+   const observer=new MutationObserver(()=>{
+     if(closing.isConnected)return;
+     observer.disconnect();
+     port.focus({preventScroll:true});
+   });
+   observer.observe(document.body,{subtree:true,childList:true});
+ });
  await b('关闭说明').click();
- await b('从「查目的地攻略」连出').focus();await page.keyboard.press('Enter');
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+ assert.ok(await outbound.evaluate(port=>document.activeElement===port),'closing a card must not steal focus from the next connection');
+ await page.keyboard.press('Enter');
+ await b('取消连线').waitFor();
  await b('连入「核对换乘路线」').focus();await page.keyboard.press('Enter');
  await page.getByLabel('连线名称').fill('确定游览顺序后');
  await page.getByLabel('补充说明').fill('按第一站与末站查当天车次。');

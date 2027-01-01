@@ -1,3 +1,4 @@
+import {readableHtmlFeedback} from './htmlAnnotationFeedback';
 import { currentChangeRequest } from './deliveryReview';
 import { deriveLedger, taskKey, isCollaborationArtifactFresh } from './collaboration';
 import { deriveProjectActivity } from './projectActivity';
@@ -93,7 +94,7 @@ export function taskProgressTrail(snapshot: Snapshot, scope: ProgressScope = {})
     detail: short(priority.state === 'running' ? (checkpointCurrent && checkpoint.note || priority.step?.label || '') : priority.detail || ''),
   } : failed[0] ? { label: '遇到问题', title: failed[0].title, detail: short(failed[0].run?.error || failed[0].blockReason || '执行中断，等待处理') }
     : blocks[0] ? { label: '等待条件', title: blocks[0].title, detail: short(blocks[0].blockReason || '前置任务尚未满足') }
-    : returns.length ? { label: '待修改', title: '按验收意见修改交付', detail: short(returns[0].review.note) }
+    : returns.length ? { label: '待修改', title: '按验收意见修改交付', detail: short(readableHtmlFeedback(returns[0].review.note)) }
     : changesRequested || stale ? { label: changesRequested ? '需要修改' : '需要更新', title: `${changesRequested + stale} 个交付位置需要补齐`, detail: short(delivery.slots.find(slot => slot.state === 'changes_requested' || slot.state === 'stale')?.missingReason || '') }
     : candidates && (unfinished.length || missing) ? { label: '仍需推进', title: unfinished.length ? `${unfinished.length} 项任务尚未交付完整候选` : `${missing} 个交付位置待补齐`, detail: `已有 ${candidates} 份候选可分别核对；当前范围尚未全部交付，不能整体验收。` }
     : candidates ? { label: '等待验收', title: standaloneCandidates ? `${candidates} 份候选成果已提交` : `${candidates} 个交付位置已有候选`, detail: '候选已保存，尚未等同于认可。' }
@@ -108,7 +109,7 @@ export function taskProgressTrail(snapshot: Snapshot, scope: ProgressScope = {})
     ...runs.filter(run => run.status === 'failed' || run.status === 'lost').map(run => ({ id: `failure:${run.id}`, at: run.lastHeartbeatAt, label: run.status === 'lost' ? '执行连接中断' : '执行失败', detail: short(run.error || rows.find(row => row.key === run.key)?.title || '') })),
     ...relevantCheckpoints.map(cp => ({ id: `checkpoint:${cp.id}`, at: cp.at, label: currentRuns.has(cp.runId) ? '进展回执' : '历史进展', detail: short(cp.note || cp.completed.join('；')) })),
     ...(c?.submissions ?? []).filter(s => keys.has(s.key)).map(s => ({ id: `submission:${s.id}`, at: s.at, label: s.unresolved.length ? '保存部分候选' : '提交候选', detail: rows.find(row => row.key === s.key)?.title })),
-    ...(c?.reviews ?? []).filter(r => keys.has(r.key)).map(r => ({ id: `review:${r.id}`, at: r.at, label: r.verdict === 'accepted' ? '验收通过' : '要求修改', detail: short(r.note) })),
+    ...(c?.reviews ?? []).filter(r => keys.has(r.key)).map(r => ({ id: `review:${r.id}`, at: r.at, label: r.verdict === 'accepted' ? '验收通过' : '要求修改', detail: short(readableHtmlFeedback(r.note)) })),
   ].filter(e => validTime(e.at)).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 8);
   // A late receipt from a replaced run must not make the current execution look fresh.
   const currentTimes = [...sessions.filter(s => !s.runtime || currentRuns.has(s.runtime.collaboration?.runId ?? s.runtime.runId)).map(s => s.lastActivity), ...checkpoints.map(cp => cp.at), ...runs.filter(run => currentRuns.has(run.id)).map(run => run.startedAt)];

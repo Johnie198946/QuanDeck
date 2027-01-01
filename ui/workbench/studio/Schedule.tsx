@@ -21,6 +21,7 @@ import {itemIcon} from '../../../src/data/maps/transportShapes';
 import {Icon} from '../../../src/components/ui/Icon';
 import {newTripItem,type TripDay,type TripItem} from '../../../src/data/tripPlan';
 import {tripPhotos,modeName,travelDay,daySubject} from '../../../src/data/travelStudio';
+import {withCatalogPhotos} from '../../../src/data/tripBundledPhotos';
 import {betweenVisits,directions,legNotice,visitWindow} from '../../../src/data/maps/studioRoute';
 import {Picture,PlaceCover} from './Pictures';
 import {linkedVisitCover} from '../../../src/data/activityPictures';
@@ -120,7 +121,7 @@ function AgendaItem({item,index,reading,previous,next,position,main}:{item:TripI
   const offer=!reading&&proposal;
   const trip=item.journey,move=trip&&trip.mode!=='visit';
   const place=places.find(p=>p.key===trip?.placeKey);
-  const photos=tripPhotos(place,item);
+  const photos=tripPhotos(place&&trip?.mode==='visit'?withCatalogPhotos(place):place,item);
   const when=visitWindow(item).split('–');
   const quote=entries.get(item),notice=reading&&legNotice(item,previous);
   const detour=visitDetour(previous,item,next);
@@ -212,18 +213,31 @@ function AgendaDay({d,i,reading,target}:{d:TripDay;i:number;reading:boolean;targ
     </>)}
   </section>;
 }
-export function AgendaDays({reading=false,rows,target}:{reading?:boolean;rows?:TripDay[];target?:DayTarget}){
-  const {plan,day,selectDay,foldDay,pace}=useStudio();
+export function DayNavigation({view,days,target}:{
+  view:'body'|'guide'|'schedule';days:TripDay[];target?:DayTarget
+}){
+  const {day,selectDay,foldDay,pace}=useStudio();
+  const reading=view!=='schedule';
   const strip=useRef<HTMLDivElement>(null);
-  const [active,mark]=useState(day);
+  const [active,mark]=useState(view==='body'?0:day);
   const requested=useRef<string|undefined>(undefined);
-  const days=rows??plan?.days,count=days?.length;
   useLayoutEffect(()=>{
     const el=strip.current,box=el?.closest('.qds-scroll');
     if(!el||!box)return;
-    const list=Array.from(el.parentElement!.querySelectorAll<HTMLElement>('.qds-agenda-day'));
+    const root=el.parentElement!;
+    const list=Array.from(root.querySelectorAll<HTMLElement>(view==='body'?'.qds-chapter':'.qds-agenda-day'));
+    // The editable paper has a separate toolbar which can wrap on narrow screens.
+    const shelf=view==='body'?root.querySelector<HTMLElement>('.qds-shelf'):null;
+    const measure=()=>{
+      if(!shelf)return;
+      el.style.top=(shelf.offsetHeight+(parseFloat(getComputedStyle(shelf).top)||0))+'px';
+      const padding=parseFloat(getComputedStyle(box).scrollPaddingTop)||0;
+      root.style.setProperty('--qds-chapter-offset',Math.max(10,shelf.offsetHeight+el.offsetHeight+8-padding)+'px');
+    };
+    const resize=shelf?new ResizeObserver(measure):undefined;
+    if(shelf){measure();resize?.observe(shelf);resize?.observe(el)}
     const update=()=>{
-      const edge=box.getBoundingClientRect().top+(parseFloat(getComputedStyle(el).top)||0)+el.offsetHeight+36;
+      const edge=view==='body'?el.getBoundingClientRect().bottom+36:box.getBoundingClientRect().top+(parseFloat(getComputedStyle(el).top)||0)+el.offsetHeight+36;
       let index=0;
       for(const [i,node] of list.entries())if(node.getBoundingClientRect().top<=edge)index=i;else break;
       // Short days may fit together. Reaching the bottom after removing
@@ -239,21 +253,32 @@ export function AgendaDays({reading=false,rows,target}:{reading?:boolean;rows?:T
     box.addEventListener('wheel',clear,{passive:true});
     box.addEventListener('touchstart',clear,{passive:true});
     return ()=>{
+      resize?.disconnect();
+      if(shelf)root.style.removeProperty('--qds-chapter-offset');
       cancelAnimationFrame(first);box.removeEventListener('scroll',update);
       box.removeEventListener('wheel',clear);box.removeEventListener('touchstart',clear);
     };
-  },[count,days,reading,selectDay]);
-  if(!days)return null;
-  return <>
-    <div className={'qds-pills '+(reading?'qds-jumps':'qds-days-nav')} ref={strip} role="group" aria-label={reading?'跳转到某一天':'选择行程日期'}>
+  },[days,view,selectDay]);
+  return <div className={'qds-pills '+(reading?'qds-jumps':'qds-days-nav')} ref={strip} role="group" aria-label={reading?'跳转到某一天':'选择行程日期'}>
       <TravelDates active={active}>{days.map((d,i)=>
       <button type="button" {...target?.(i)} aria-pressed={i===active} key={d.id} title={!reading&&pace?.days[i]?.notice?.reason||d.title}
         data-review={!reading&&!!pace?.days[i]?.notice||undefined} onClick={()=>{
         requested.current=(reading?'qds-chapter-':'qds-agenda-')+d.id;
-        foldDay((reading?'guide/':'schedule/')+d.id,false);selectDay(i);mark(i);
-        requestAnimationFrame(()=>document.getElementById((reading?'qds-chapter-':'qds-agenda-')+d.id)?.scrollIntoView({block:'start',
-          behavior:!effectsReduced()?'smooth':'instant'}));
-      }}>第 {i+1} 天</button>)}</TravelDates></div>
+        if(view!=='body')foldDay(view+'/'+d.id,false);
+        selectDay(i);mark(i);
+        const id=requested.current;
+        requestAnimationFrame(()=>{
+          if(strip.current&&requested.current===id)document.getElementById(id)?.scrollIntoView({block:'start',
+            behavior:!effectsReduced()?'smooth':'instant'});
+        });
+      }}>第 {i+1} 天</button>)}</TravelDates></div>;
+}
+export function AgendaDays({reading=false,rows,target}:{reading?:boolean;rows?:TripDay[];target?:DayTarget}){
+  const {plan}=useStudio();
+  const days=rows??plan?.days;
+  if(!days)return null;
+  return <>
+    <DayNavigation view={reading?'guide':'schedule'} days={days} target={target}/>
     {days.map((d,i)=><AgendaDay key={d.id} d={d} i={i} reading={reading} target={target}/>)}
   </>;
 }

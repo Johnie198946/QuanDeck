@@ -742,6 +742,47 @@ export function queryAreas(line){
   return cities;
 }
 
+// These shortcuts are for the two independent search boxes only. The
+// Agent menu continues to use its original, exact category vocabulary.
+export function manualVenues(question,scope){
+  const line=normalizeScope(question)
+    .replace(/伴手[礼禮]店?|[纪紀]念品店?/gu,'礼品店')
+    .replace(/咖啡(?![厅館馆店])/gu,'咖啡店').replace(/咖啡館/gu,'咖啡馆');
+  const dishes=line.match(/拉面|寿司|乌冬面?|咖喱|咖哩|豆腐|大阪烧|玉子|沾面/gu);
+  if(!dishes)return catalogVenues(line,scope);
+  if(dishes.length!==1||/(?:和|与|及|、|还有|分别|[+])(?:拉面|寿司|乌冬|咖喱|咖哩|豆腐|大阪烧|玉子|沾面|餐厅|餐馆)/u.test(line))return {unsupported:true};
+  const dish=dishes[0].replace('乌冬面','乌冬').replace('咖哩','咖喱');
+  // Keep every qualifier except the dish and its restaurant suffix.
+  // In particular 「东京站拉面」 must not become all ramen in Tokyo.
+  const request=line.replace(new RegExp(dishes[0]+'(?:店|馆|餐厅|餐馆|料理)?','u'),'餐厅');
+  const plan=catalogVenues(request,scope);
+  return plan?.types?.length===1&&plan.types[0]==='dining'?{...plan,dish}:{unsupported:true};
+}
+
+// The independent search box has no Agent to resolve qualifiers. Recognise
+// only a complete category request. Unknown text, intersections and missing
+// providers must not turn "mall" into all sightseeing in the selected city.
+export function catalogVenues(question,scope){
+  const line=normalizeScope(question);
+  const types=additionalPlaceTopics(line);
+  if(/餐厅|餐馆/u.test(line))types.push('dining');
+  if(!types.length)return;
+  const cities=queryAreas(line);
+  const city=cities.length?cities[0]:areaOf(scope);
+  const japan=city&&city!=='日本'&&publicAreas(city).some(a=>a.country==='日本');
+  // Existing non-Japanese park searches use the public garden filter.
+  if(!japan&&types.length===1&&types[0]==='park')return;
+  const rest=line.replace(placePattern,' ').replace(/\s+/gu,'')
+    .replace(/(?:只|仅)(?:查询|搜索|使用|查|搜|用|在)?(?:本机(?:地图)?|openstreetmap|osm|云库)|(?:禁止|不要|不)联网|断网|离线(?:查|模式)?/giu,' ')
+    .replace(/夜生活|酒吧|百货(?:商店|公司|店|商场)|购物中心|商场|礼品店|购物|逛街|游乐园|游乐场|主题乐园|主题公园|娱乐(?:项目|场所|活动)?|咖啡[厅馆店]|公园|餐厅|餐馆/gu,' ')
+    .replace(/还?有哪些|有什么|哪里有|哪几家|有啥|请问|帮我|推荐|给我|找一?下|查一?下|看看|搜索|查询|当地|的|都|还有|以及|分别|我想|一些|几家|几个|找|查|搜|请/gu,'')
+    .replace(separators,'');
+  if(rest||!japan||cities.length>1||types.length>4||
+    types.length>1&&(!/和|与|及|、|还有|分别|[+]/u.test(line)||types.includes('dining')))
+    return {unsupported:true};
+  return {city,types};
+}
+
 // The public index has activity tags, not a calendar of blossom dates.
 // In the search box a season describes when to go. Keep a separately
 // stated activity ("樱花季去京都赏樱") as a real filter.
@@ -749,7 +790,7 @@ const travelSeason=/(?:赏樱花?|樱花|櫻花|赏枫|红叶|紅葉|枫叶|楓�
 
 // Only the explicit catalogue search accepts conversational filler around
 // a known area. Do not relax the classifiers for chat or contribution.
-export function catalogQuery(value,scope=''){
+export function catalogQuery(value,scope='',manual=false){
   const line=normalizeScope(value).replace(/^[^,。!?]{2,24}(?:往返|来回|进出)[,。]\s*/u,
     (leg,_,whole)=>publicAreas(whole.slice(leg.length)).length?'':leg);
   const cities=queryAreas(line);
@@ -772,14 +813,23 @@ export function catalogQuery(value,scope=''){
     rest=next;
   }
   if(labels.length>3)return;
-  if(!cities.length){
+  if(!explicit||manual){
     // A bare “当地还有什么？” can inherit a trip. Never substitute
     // the trip for an unknown destination such as “火星还有什么？”.
-    const residual=rest.replace(preference,'')
+    // An explicit city must not swallow an unresolved subject in the search
+    // box. Chat keeps its own intent and source checks.
+    const remaining=manual?rest.replace(/(?:只|仅)(?:查询|搜索|使用|查|搜|用|在)?云库/gu,'')
+      .replace(/知道|攻略|玩法|观光|都(?=有|还)|旁边|必(?=[去看玩逛])|只(?=想|看|找)|の|全域|多给我点|\battractions?\b/gu,'')
+      .replace(/(^|\s)市(?=\s|的|附近|周边|有|还|[,.!?。]|$)/gu,'$1')
+      .replace(/秘境/gu,word=>secluded?'':word)
+      .replace(/日式(?=\s|的|$)/gu,word=>labels.includes('garden')?'':word):rest;
+    const residual=remaining.replace(preference,'')
       .replace(/(?:我觉得|感觉)?(?:ai|你|之前|刚才)?推荐的?(?:地点|景点|地方)?(?:还?不够多?|太少了?|都看过了?)/giu,'')
       .replace(/(?:还)?(?:没有|没|已经|已)?(?:被)?推荐过的?|(?:你|之前|刚才|上次)?(?:推荐|提到)的|(?:这|那)(?:里|边|附近|一带)|当地|本地|附近|周边|周围|一带/gu,'')
       .replace(/还有没有|有没有|还有|其他|其它|别的|更多|再多|再来|再给|多一[点些]|能不能|有啥|啥|好玩的?|可玩|可去|能|还|再|多|搜搜|搜|查|逛|啊|有(?=什|哪|啥|的|好|更|吗|呢|[?。]|$)/gu,'')
       .replace(filler,'').replace(separators,'');
+    if(manual&&residual)return {cities,labels,secluded,explicit,unsupported:true};
+    if(explicit)return {cities,labels,secluded,explicit};
     if(residual||!labels.length&&!secluded&&!/当地|这里|这边|本地|附近|周边|周围|地方|玩|景点|去哪|去处|更多|别的|再多|推荐/.test(line))return;
     const city=areaOf(scope);
     if(!city)return;

@@ -230,7 +230,6 @@ dialog.qds-modal.qds-trip-setup[open] {width:min(508px,calc(100vw - 28px));borde
 .qds-no-image>span{display:none}
 .qds-tile-open .qds-visual .qds-no-image{align-content:center;gap:7px}
 .qds-tile-open .qds-visual .qds-no-image>span{display:inline;font-size:12px;line-height:1.4}
-.qds-modal .qds-empty-gallery{flex-wrap:wrap;padding:18px}
 
 .qds-plan-draft {margin-block:16px;min-width:0;overflow-wrap:anywhere;color:var(--qr-copy)}
 .qds-plan-draft .qds-gather {margin:0 0 6px;color:var(--qr-sienna);flex-wrap:wrap}

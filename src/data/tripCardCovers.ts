@@ -38,7 +38,26 @@ export function catalogCardCover(place:StudioPlace,row:AtlasRow){
 }
 export function createCardCovers(){
   const known=new Map<string,TravelPhotoRef>();
+  const failures=new Map<string,Set<(source:string)=>void>>();
   return {
+    // A detail sheet can succeed after a thumbnail timed out. Notify only
+    // failed views of this exact place in the mounted trip. No photo, URL
+    // or permission to look up another source survives the notification.
+    watchFailure(place:StudioPlace,receive:(source:string)=>void){
+      if(place.profile.localPicturesOnly||place.point.personalPin)return;
+      const key=coverKey(place);
+      const listeners=failures.get(key)??new Set<(source:string)=>void>();
+      failures.set(key,listeners);
+      listeners.add(receive);
+      return ()=>{
+        listeners.delete(receive);
+        if(!listeners.size)failures.delete(key);
+      };
+    },
+    decoded(place:StudioPlace,source:string){
+      if(place.profile.localPicturesOnly||place.point.personalPin)return;
+      failures.get(coverKey(place))?.forEach(receive=>receive(source));
+    },
     include(entries?:ReadonlyMap<string,TravelPhotoRef>){
       if(!entries)return;
       for(const [key,photo] of entries)known.set(key,photo);

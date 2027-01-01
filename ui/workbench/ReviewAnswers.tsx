@@ -6,7 +6,7 @@ import { locateSelection, type NoteExpansion, type NoteSelection } from '../../s
 import { DialogCloseButton, ModalDialog } from '../../src/components/ui/ModalDialog';
 import { Icon } from '../../src/components/ui/Icon';
 import { previewAnswerSelection } from '../../src/data/answerAnchor';
-import { ReadingDetailContext, useReadingDetail } from './ReadingDetailContext';
+import { ReadingDetailContext, ReadingDialogLayer, useReadingDetail } from './ReadingDetailContext';
 
 function AnswerPanel({ navigation, label, title, quote, composer, tools, children, onClose, turnId }: {
   navigation?:ReactNode; label: string; title: string; quote: ReactNode; composer?: ReactNode; tools?: ReactNode;
@@ -101,7 +101,10 @@ export function ReviewAnswers({ navigation,parallelComposer,noteId,renderQuote, 
     onDismissComposer();
     setHistoryId(undefined);
     setError('');
-    requestAnimationFrame(() => writer?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => {
+      if(document.activeElement===document.body&&!document.querySelector('dialog[open]'))
+        writer?.focus({preventScroll:true});
+    });
   }
   function openWorkAnswer(id:string) {
     closeDrawer();
@@ -112,7 +115,7 @@ export function ReviewAnswers({ navigation,parallelComposer,noteId,renderQuote, 
   const excerpt=readableBlocks(turns[0]?.selection.quote ?? request?.quote ?? '');
   const question=turns[0]?.question ?? request?.question;
   return <ChatAgentScope value={target?recipient:undefined}><div ref={region} className="qr-answers">
-    <AnswerPanel navigation={!composing && navigation} label={composing ? composerTitle : '选段回答'}
+    <ReadingDialogLayer><AnswerPanel navigation={!composing && navigation} label={composing ? composerTitle : '选段回答'}
       title={composing ? composerTitle : chosen?.sourceIdeaId ? '想法回答' : '选段问答'} turnId={chosen?.id ?? request?.answerId}
       quote={composing ? composerQuote : excerpt.trim() !== question?.trim() && renderQuote(excerpt)}
       composer={composer ?? parallelComposer ?? (!followInWork && chatTarget && renderFollowUp(chatTarget))} onClose={closeDrawer}
@@ -139,6 +142,6 @@ export function ReviewAnswers({ navigation,parallelComposer,noteId,renderQuote, 
       {chosen && !eligible && !placed && <p className="qr-answer-notice" role="status">原选段位置已变化，加入正文会将回答追加到笔记末尾。</p>}
       {followInWork && <button type="button" className="qd-link qn-continue-in-comment" onClick={()=>openWorkAnswer(chosen.id)}>继续追问</button>}
       {error && <p className="qr-answer-notice" role="alert">{error}</p>}
-    </AnswerPanel>
+    </AnswerPanel></ReadingDialogLayer>
   </div></ChatAgentScope>;
 }

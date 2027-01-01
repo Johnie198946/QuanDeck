@@ -1,4 +1,9 @@
-import {useContext,useId,useMemo,useRef,useState} from 'react';
+import {useContext,useEffect,useId,useMemo,useRef,useState} from 'react';
+import {desktopHost} from '../../../src/integration/desktop';
+import {loadTripImages,publicationResources} from '../../../src/data/tripPublicationPictures';
+import {prepareHandbookCovers} from './handbookCovers';
+import {readPublicationGuides,type PublicationGuides} from '../../../src/data/tripPublicationGuides';
+import {readGuidePage,readSubjectPortrait} from './VisitGuide';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {currentApproval,currentProduction,productionStep} from '../../../src/data/workProduction';
 import {workPublication} from '../../../src/data/workPublication';
@@ -61,6 +66,23 @@ export function EditionReader({note,project,onEdit,onExport}:Props){
  const studio=note.studio,travel=studio?.kind==='travel',work=studio?.work;
  const tools=useContext(StudioContext);
  const proposal=travel&&tools?.note.id===note.id?tools.proposal:undefined;
+ const resources=useMemo(()=>travel?publicationResources(note,proposal):undefined,[travel,note,proposal]);
+ const [embedded,embed]=useState<{plan:typeof resources;images?:Map<string,string>;guides:PublicationGuides;covers:Map<string,string>}>();
+ useEffect(()=>{
+   const read=desktopHost()?.travelPicture;
+   if(!resources||!resources.covers.size&&!resources.guides.pages.size&&!resources.guides.subjects.size&&(!resources.previews.size||!read))return;
+   const token=new AbortController();
+   void readPublicationGuides(resources.guides,{signal:token.signal,readPage:readGuidePage,portrait:readSubjectPortrait}).then(async guides=>{
+     if(token.signal.aborted)return;
+     const pictures=resources.withGuides(guides);
+     const covers=await prepareHandbookCovers(note.id,resources.covers,token.signal);
+     if(token.signal.aborted)return;
+     const images=pictures.previews.size?await loadTripImages(pictures,read??(async()=>''),token.signal,true,undefined,covers.remaining):undefined;
+     if((images?.size||guides.size||covers.images.size)&&!token.signal.aborted)embed({plan:resources,images,guides,covers:covers.images});
+   });
+   return ()=>token.abort();
+ },[resources,note.id]);
+ const local=embedded?.plan===resources?embedded:undefined;
  const plan=currentProduction(work),approval=currentApproval(note);
  const state=productionStep(note);
  const kind=work?.edition?.kind||plan?.brief.edition;
@@ -69,15 +91,19 @@ export function EditionReader({note,project,onEdit,onExport}:Props){
    !!work?.edition||!!approval||state==='edit'||!plan&&!!note.body.trim();
  const html=useMemo(()=>{
    if(!available)return '';
-   if(travel)return journalReadingCopy(note,proposal);
+   if(travel)return journalReadingCopy(note,proposal,local?.images,local?.guides,local?.covers);
    return !work?exportStudio(note,'html'):workPublication(approval?{...note,updatedAt:approval.at}:note,{project:approval?.project||project});
- },[note,travel,work,project,available,approval,proposal]);
+ },[note,travel,work,project,available,approval,proposal,local]);
  if(!available)return <section className="qd-edition-empty">
    <Icon name="document" size={36}/>
    <h2>{name}</h2>
    <p>{state==='outline'?'确认提纲并采用正文后，在这里阅读排版好的报告。':'采用正文后，成品会在这里展示。'}</p>
    <button type="button" className="qr-primary-action" onClick={onEdit}>返回正文</button>
  </section>;
+ // A fast local read can finish before the first srcdoc navigation commits.
+ // Give the illustrated copy its own frame so the earlier navigation cannot
+ // leave the placeholder page on screen with the new HTML in the attribute.
+ const frameKey=travel?JSON.stringify([note.id,journalLayout(studio.journalLayout).id,!!local]):undefined;
  return <section className="qd-edition-reader" aria-label={travel?name:name+'成品'}>
    {onExport&&<div className="editionTools">
      <strong>{name}</strong>
@@ -85,6 +111,6 @@ export function EditionReader({note,project,onEdit,onExport}:Props){
      <button type="button" onClick={onEdit}><Icon name="pencil" size={14}/>{travel&&!studio?.generated&&!studio?.fromExisting?'查看行程':'返回正文'}</button>
      {!proposal&&<button type="button" onClick={onExport}><Icon name="box" size={14}/>导出</button>}
    </div>}
-   <iframe key={travel?journalLayout(studio.journalLayout).id:undefined} title={name+'阅读版'} sandbox="allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer" srcDoc={publicationFrameHtml(html)}/>
+   <iframe key={frameKey} title={name+'阅读版'} sandbox="allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer" srcDoc={publicationFrameHtml(html)}/>
  </section>;
 }

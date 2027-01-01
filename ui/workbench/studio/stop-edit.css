@@ -74,7 +74,7 @@ dialog.qds-visit-route[open]{width:min(705px,94vw)}
 .qds-place-memo{margin:10px 0;display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap}
 .qds-place-memo .qds-inline-note{flex:1 0 100%}
 .qds-place-memo .qds-stop-note.has-note{padding-block:4px}
-.qds-work .qds-doc>.qds-shelf{flex-wrap:wrap;top:0}
+.qds-work .qds-doc>.qds-shelf{flex-wrap:wrap}
 .qds-work .qds-doc .qds-row-copy .qds-actions .qds-stop-route{margin:0}
 @media(max-width:560px){.qds-between{margin-inline-start:0;gap:4px 9px}}
 .qds-map-approach{flex:none}

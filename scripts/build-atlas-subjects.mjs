@@ -4,9 +4,12 @@ import {readFileSync,readdirSync,writeFileSync,existsSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import {articleAlias,destinationArea} from '../desktop/app/travel-query.mjs';
-import {reviewedCardPhotos} from './reviewed-card-photos.mjs';
+import {checkAtlasEditions,checkGuidePhotos,reviewedCardPhotos} from './reviewed-card-photos.mjs';
 
 const read=path=>JSON.parse(readFileSync(new URL('../'+path,import.meta.url),'utf8'));
+const approved=read('scripts/release-assets.json').assets;
+checkGuidePhotos(read('desktop/app/travel-guide-photos.json'),approved);
+checkAtlasEditions(read('public/travel/atlas-credits.json'),approved);
 const subjects=[];
 const registry=read('desktop/app/travel-place-links.json');
 const links=registry.places;

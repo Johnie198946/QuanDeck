@@ -3,6 +3,7 @@
 import {AnimatePresence, motion, type Transition, type Variants} from 'motion/react';
 import type {ReactNode} from 'react';
 import {useReducedEffects} from '../useReducedEffects';
+import {softSwap} from './softSwap';
 import {LatticeLoader, ElapsedTime} from './LatticeLoader';
 import './ai-motion.css';
 
@@ -21,8 +22,8 @@ const SCRIBBLE: Transition = {
 }
 const TWINKLE_PATH = 'M18 2Q18.4 4.6 21 5Q18.4 5.4 18 8Q17.6 5.4 15 5Q17.6 4.6 18 2Z'
 
-const SWAP: Transition = { type: 'spring', duration: 0.5, bounce: 0.15 }
-const ICON: Transition = { type: 'spring', duration: 0.55, bounce: 0.35 }
+const SWAP: Transition = softSwap(0.5, 0.15)
+const ICON: Transition = softSwap(0.55, 0.35)
 const INSTANT: Transition = { duration: 0 }
 
 const swapVariants: Variants = {
