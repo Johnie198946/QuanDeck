@@ -13,7 +13,7 @@ dialog.qn-paper-dialog {
   display:flex;align-items:center;gap:12px;min-width:0;flex:none;padding:18px var(--paper-edge);
 }
 .qn-paper-dialog>header {border-bottom:1px solid var(--qr-hairline)}
-:is(.qn-work-content .qn-paper-dialog,dialog.qn-reply-dialog)>header>h2 {
+.qn-work-content .qn-paper-dialog:not(.qn-reply-dialog)>header>h2 {
   flex:1;min-width:0;margin:0;color:var(--qr-ink);font-size:19px;font-weight:650;
   line-height:1.5;letter-spacing:-.025em;overflow-wrap:anywhere;
 }
@@ -45,7 +45,7 @@ dialog.qn-paper-dialog {
 }
 dialog.qn-excerpts {width:min(808px,calc(100vw - 48px));height:min(82dvh,752px)}
 dialog.qn-excerpts:has(.qn-excerpt-body) {width:min(1080px,calc(100vw - 48px))}
-.qn-work-content .qn-excerpts>header>h2,.qn-merge-info>span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qn-work-content .qn-paper-dialog:not(.qn-reply-dialog)>header>h2,.qn-merge-info>span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .qn-merge-info {display:flex;flex:none;gap:10px;align-items:center;padding:10px var(--paper-edge);color:var(--qr-muted);font-size:13px}
 .qn-merge-info small {font-size:12px;white-space:nowrap}
 .qn-merge-info button {margin-left:auto;color:var(--qd-blue-deep);white-space:nowrap;font-weight:540}
@@ -119,11 +119,6 @@ input:focus-visible+.qn-part-check {outline:2px solid var(--qd-focus);outline-of
 .qn-excerpt-append:disabled {background:var(--qr-hover);color:var(--qr-muted)}
 .qn-excerpt-append:enabled:hover {background:var(--qr-ink)}
 
-dialog.qn-reply-dialog {width:min(690px,calc(100vw - 32px))}
-.qn-reply-dialog>header h2 {display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.qn-reply-body {padding:18px var(--paper-edge) 22px}
-.qn-reply-body .qn-work-result {padding:0}
-.qn-reply-body .qn-work-text {font-size:16px}
 @media(max-width:740px) {
   dialog.qn-excerpts,dialog.qn-excerpts:has(.qn-excerpt-body) {width:calc(100vw - 20px);height:calc(100dvh - 28px);max-height:calc(100dvh - 28px)}
   .qn-merge-body {grid-template-columns:minmax(0,1fr);grid-template-rows:44% minmax(0,1fr)}
@@ -134,13 +129,12 @@ dialog.qn-reply-dialog {width:min(690px,calc(100vw - 32px))}
 @media(max-width:500px) {
   dialog.qn-paper-dialog {width:calc(100vw - 20px);max-height:calc(100dvh - 28px);border-radius:15px}
   .qn-paper-dialog>header {padding-block:14px;gap:7px}
-  :is(.qn-work-content .qn-paper-dialog,dialog.qn-reply-dialog)>header>h2 {font-size:17px}
+  .qn-work-content .qn-paper-dialog:not(.qn-reply-dialog)>header>h2 {font-size:17px}
   .qn-excerpt-source {gap:4px;padding-inline:4px;font-size:12px;max-width:36%}
   .qn-excerpt-part {gap:10px;font-size:14px}
   .qn-excerpts>footer {gap:4px;padding-block:12px}
   .qn-excerpts>footer button {padding-inline:8px;font-size:13px}
   .qn-excerpts>footer .qn-excerpt-append {padding-inline:12px}
-  .qn-reply-body .qn-work-text {font-size:15px}
 }
 @media(max-width:360px) {
   .qn-excerpts>footer button {padding-inline:6px}
@@ -156,7 +150,7 @@ dialog.qn-reply-dialog {width:min(690px,calc(100vw - 32px))}
   html:not([data-motion=reduced]) .qn-excerpt-append {transition:background-color .18s,color .18s,transform .12s}
   html:not([data-motion=reduced]) .qn-excerpt-append:active:enabled {transform:scale(.97)}
 }
-@keyframes qn-sheet-enter {from{opacity:0;transform:translateY(10px) scale(.985)}}
+@keyframes qn-sheet-enter {from{opacity:0;transform:translateY(var(--paper-rise,10px)) scale(var(--paper-scale,.985))}}
 @keyframes qn-sheet-backdrop {from{opacity:0}}
 @keyframes qn-checked {0%{transform:scale(.4);opacity:0}65%{transform:scale(1.14)}}
 @keyframes qn-count-in {from{opacity:.45;transform:translateY(3px)}}

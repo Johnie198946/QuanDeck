@@ -1,6 +1,6 @@
 
 import {useLayoutEffect,useMemo,type ReactNode} from 'react';
-import {Icon} from '../../../src/components/ui/Icon';
+import {Icon,type IconName} from '../../../src/components/ui/Icon';
 import type {StudioTurn} from '../../../src/data/travelStudio';
 import {notePages,outlinePages,pageLabel,pageTarget,type PageOrigin} from '../../../src/data/notePages';
 import {numberedPages} from '../../../src/data/presentationOutline';
@@ -81,7 +81,16 @@ export function OutlineAnswer({turn,children}:{turn:StudioTurn;children:ReactNod
   </div>;
 }
 
-export function PageReply({text,from,original}:{text:string;from:PageOrigin;original?:boolean}){
+type PageReplyProps={text:string;from:PageOrigin;original?:boolean};
+type PageAction={name:string;icon:IconName;run:()=>void};
+
+export function PageReply(props:PageReplyProps){
+  return usePageReplyActions(props).map(action=><button className="qnp-action" type="button"
+    key={action.name} onClick={action.run}><Icon name={action.icon} size={14}/>{action.name}</button>);
+}
+
+// The full reader and inline replies share the same destinations and checks.
+export function usePageReplyActions({text,from,original}:PageReplyProps):PageAction[]{
   const book=usePageBook(),side=useSidebar(),verify=useSource();
   const compact='turnId' in from&&!!book?.pages.length&&sameOrigin(outlineOwner(book.note.pageBook),from);
   const inIndex=compact&&!original;
@@ -92,7 +101,7 @@ export function PageReply({text,from,original}:{text:string;from:PageOrigin;orig
     return {graphic,count,outline:count>1||!count&&/大纲|纲要|提纲/.test(text)&&outlinePages(text).length>1,
       paragraphs:resultParts(text).some(p=>!graphic||!p.text.includes(graphic.source))};
   },[text,book?.enabled,inIndex]);
-  if(!details||!book?.enabled||!side)return null;
+  if(!details||!book?.enabled||!side)return [];
   const turn='turnId' in from?book.note.studio?.turns.find(t=>t.id===from.turnId):undefined;
   const source=turn?.page;
   const proposal=turn&&source&&book.page?.id===source.id?proposedPage(book.note,turn):undefined;
@@ -131,13 +140,16 @@ export function PageReply({text,from,original}:{text:string;from:PageOrigin;orig
     if(!target&&!side!.editing&&!side!.insert.current)side!.edit();
     book!.open({kind:'use',text,from,target,base:saved});
   }
-  return <>
-    {details.outline&&!compact&&<button className="qnp-action" type="button" onClick={()=>void act('outline').catch(book.fail)}>
-      <Icon name={related?'document':updating?'list-numbers':'add-square'} size={14}/>
-      {related?linked.length?'查看 '+linked.length+' 页':'恢复页面':updating?'用这版更新大纲':details.count>1?'按大纲建 '+details.count+' 页':'按大纲建页'}</button>}
-    {details.graphic&&<button className="qnp-action" type="button"
-      onClick={()=>book.open({kind:'graphics',initial:details.graphic})}><Icon name="picture" size={14}/>选用图形</button>}
-    {details.paragraphs&&(book.page||'turnId' in from)&&<button className="qnp-action" type="button"
-      onClick={()=>void act('use').catch(book.fail)}><Icon name={proposal?'check':'plus'} size={14}/>{label}</button>}
-  </>;
+  const actions:PageAction[]=[];
+  if(details.outline&&!compact)actions.push({
+    icon:related?'document':updating?'list-numbers':'add-square',
+    name:related?linked.length?'查看 '+linked.length+' 页':'恢复页面':updating?'用这版更新大纲':details.count>1?'按大纲建 '+details.count+' 页':'按大纲建页',
+    run:()=>void act('outline').catch(book.fail),
+  });
+  const graphic=details.graphic;
+  if(graphic)actions.push({icon:'picture',name:'选用图形',run:()=>book.open({kind:'graphics',initial:graphic})});
+  if(details.paragraphs&&(book.page||'turnId' in from)){
+    actions.push({icon:proposal?'check':'plus',name:label,run:()=>void act('use').catch(book.fail)});
+  }
+  return actions;
 }

@@ -3,7 +3,9 @@ import {AttachmentActions} from '../runtime/AttachmentActions';
 import {ReplyFiles,ResultActions} from '../../../ui/workbench/studio/ResultActions';
 import type {TaskDraftFocus} from '../../../ui/workbench/ProjectSpaceTaskComposer';
 import {ChatAgentScope,useChatRecipient} from '../chat/ChatAgent';
-import {useEffect,useRef,useState,type ReactNode} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
+import {useSurfaceChange} from '../ui/surfaceMotion';
+import {effectsReduced} from '../ui/useReducedEffects';
 import {createPortal} from 'react-dom';
 import {confirmableNoteReply,isUnreadReceipt} from '../../data/noteReceipts';
 import {useWorkdeck} from '../../state/WorkdeckContext';
@@ -33,54 +35,120 @@ import {AnswerBookmark} from './AnswerBookmark';
 import {NoteRevisionActions} from './NoteRevisionActions';
 import {AnswerSources} from './AnswerSources';
 import './note-work-result.css';
+import './note-reply-reader.css';
 
-// One reader at a time. The larger view shares the turn and the note-local
-// draft with the inline reader. Only an explicit append returns to the note.
+// Both entrances use the same selected receipt, draft and read state.
 export function WorkReplyDialog({row,title,onClose}:{row:NoteWorkRow;title:string;onClose:()=>void}){
   const {work}=useReadingDetail()!;
-  const [host,attach]=useState<HTMLSpanElement|null>(null);
+  const [editHost,attach]=useState<HTMLSpanElement|null>(null);
+  const [tools,place]=useState<HTMLDivElement|null>(null);
   const initial=useRef(work.revisionEdit.added);
+  const dialog=useRef<HTMLDialogElement>(null);
+  const header=useRef<HTMLElement>(null);
+  const turn=work.turn;
+  const body=useSurfaceChange<HTMLDivElement>(turn&&work.thread?work.thread.turns.indexOf(turn):0,'step');
+  const positions=useRef(new Map<string,number>());
+  const height=useRef(0);
+  // Keep each round's place while comparing. A new reply in the background
+  // must neither move the current text nor replay the page transition.
+  useLayoutEffect(()=>{
+    const paper=dialog.current,page=body.current,id=turn?.id;
+    if(!paper||!page||!id)return;
+    // Ease the paper edges between rounds without scaling the type or controls.
+    const from=height.current,to=paper.offsetHeight;
+    const morph=from&&Math.abs(from-to)>2&&!effectsReduced()&&!document.hidden
+      ?paper.animate([{height:from+'px'},{height:to+'px'}],
+        {duration:255,easing:'cubic-bezier(.18,.8,.27,1)',id:'qn-round-size'})
+      :undefined;
+    page.scrollTop=positions.current.get(id)??0;
+    const mark=()=>{
+      height.current=paper.offsetHeight;
+      const distance=page.scrollHeight-page.clientHeight;
+      const progress=distance>0?Math.max(0,Math.min(1,page.scrollTop/distance)):0;
+      header.current?.style.setProperty('--read',String(progress));
+      page.toggleAttribute('data-above',progress>0);
+      page.toggleAttribute('data-below',distance>0&&progress<1);
+    };
+    const remember=()=>{positions.current.set(id,page.scrollTop);mark()};
+    const size=new ResizeObserver(mark);
+    size.observe(paper);
+    size.observe(page);
+    if(page.firstElementChild)size.observe(page.firstElementChild);
+    page.addEventListener('scroll',remember,{passive:true});
+    mark();
+    return ()=>{size.disconnect();page.removeEventListener('scroll',remember);morph?.cancel()};
+  },[turn?.id,body]);
+  function dismiss(){
+    const node=dialog.current;
+    if(!node||document.hidden||effectsReduced()){onClose();return}
+    if(node.dataset.closing)return;
+    node.dataset.closing='true';
+    const exit=node.getAnimations().find(a=>a instanceof CSSAnimation&&a.animationName==='qn-paper-close');
+    const finish=()=>{if(dialog.current===node)onClose()};
+    if(exit)void exit.finished.then(finish,finish);
+    else finish();
+  }
   useEffect(()=>{
     if(work.revisionEdit.active&&work.revisionEdit.added&&work.revisionEdit.added!==initial.current)onClose();
   },[work.revisionEdit.active,work.revisionEdit.added,onClose]);
   return <ModalDialog className="qn-paper-dialog qn-reply-dialog" aria-label="阅读任务回复"
-    initialFocus="[data-qd-dismiss]" onDismiss={onClose} dismissOnBackdrop>
-    <header>
-      <h2>{title}</h2>
-      <span ref={attach} className="qn-work-edit"/>
-      <DialogCloseButton label="关闭阅读" onClick={onClose}/>
+    dialogRef={dialog} initialFocus="[data-qd-dismiss]" onDismiss={dismiss} dismissOnBackdrop>
+    <header ref={header}>
+      <h2 title={title}>{title}</h2>
+      <ReplyVersions row={row} compact/>
+      <DialogCloseButton label="关闭阅读" onClick={dismiss}/>
     </header>
-    <div className="qn-reply-body"><NoteWorkResult row={row} editHost={host}/></div>
+    <div className="qn-reply-body" ref={body}>
+      <NoteWorkResult row={row} editHost={editHost} readerTools={tools}/>
+    </div>
+    <footer className="qn-reply-tools">
+      <span ref={attach} className="qn-work-edit"/>
+      <div ref={place}/>
+    </footer>
   </ModalDialog>;
 }
 
-export function NoteWorkResult({row,editHost}:{row?:NoteWorkRow;editHost?:HTMLElement|null}){
+function ReplyVersions({row,compact}:{row?:NoteWorkRow;compact?:boolean}){
   const reading=useReadingDetail()!;
-  const {work}=reading;
-  const {note,turn,thread}=work;
+  const {note,turn,thread}=reading.work;
   if(!turn||!thread)return null;
   const latest=thread.latest===turn;
   const running=row&&reading.runningTasks?.some(r=>r.taskId===row.taskId&&r.project.project.id===turn.receipt?.projectId);
+  if(thread.turns.length<2)return running?<small className="qn-work-last">上次回复</small>:null;
   const unreadHistory=thread.turns.some(t=>t!==thread.latest&&t.receipt&&isUnreadReceipt(t.receipt,note.readReceiptIds));
   const latestLabel=running?'上次回复':'最新回复';
+  const round='第 '+(thread.turns.indexOf(turn)+1)+' 轮';
+  const label=compact?(running?latestLabel:round):latestLabel+' · '+thread.turns.length+' 轮';
+  return <div className="qn-work-versions">
+    <label title={latest?latestLabel+' · '+round:round}>
+      {latest?label:round}
+      {latest&&unreadHistory&&<i aria-label="历史回复有未读" title="历史回复有未读"/>}
+      <Icon name="chevron-down" size={13}/>
+      <select aria-label="选择历史回复" value={turn.id} onChange={e=>{
+        const id=e.target.value;
+        reading.open({kind:'work',id,exact:id!==thread.latest.id},e.currentTarget);
+      }}>
+        {[...thread.turns].reverse().map((t,i)=><option key={t.id} value={t.id}>
+          {i===0?latestLabel:'第 '+(thread.turns.length-i)+' 轮'}{t.receipt&&isUnreadReceipt(t.receipt,note.readReceiptIds)?' · 未读':''}　{when(t.at)}
+        </option>)}
+      </select>
+    </label>
+    {!latest&&<button type="button" onClick={e=>{
+      const source=e.currentTarget;
+      if(compact)source.parentElement?.querySelector('select')?.focus({preventScroll:true});
+      reading.open({kind:'work',id:thread.latest.id},source);
+    }}>回到最新</button>}
+  </div>;
+}
+
+type ResultProps={row?:NoteWorkRow;editHost?:HTMLElement|null;readerTools?:HTMLElement|null};
+
+export function NoteWorkResult({row,editHost,readerTools}:ResultProps){
+  const {turn,thread}=useReadingDetail()!.work;
+  if(!turn||!thread)return null;
   return <section className="qn-work-result" data-project-reply={row?true:undefined} aria-label={turn.answer?'笔记回答':'任务结果'}>
-    {running&&thread.turns.length===1&&<small className="qn-work-last">上次回复</small>}
-    {thread.turns.length>1&&<div className="qn-work-versions">
-      <label>{latest?latestLabel+' · '+thread.turns.length+' 轮':'第 '+(thread.turns.indexOf(turn)+1)+' 轮'}
-        {latest&&unreadHistory&&<i aria-label="历史回复有未读" title="历史回复有未读"/>}
-        <Icon name="chevron-down" size={13}/>
-        <select aria-label="选择历史回复" value={turn.id} onChange={e=>{
-          const id=e.target.value;
-          reading.open({kind:'work',id,exact:id!==thread.latest.id},e.currentTarget);
-        }}>
-          {[...thread.turns].reverse().map((t,i)=><option key={t.id} value={t.id}>
-            {i===0?latestLabel:'第 '+(thread.turns.length-i)+' 轮'}{t.receipt&&isUnreadReceipt(t.receipt,note.readReceiptIds)?' · 未读':''}　{when(t.at)}
-          </option>)}
-        </select>
-      </label>
-      {!latest&&<button type="button" onClick={e=>reading.open({kind:'work',id:thread.latest.id},e.currentTarget)}>回到最新</button>}
-    </div>}
-    <WorkBody key={turn.id} row={row} editHost={editHost}/>
+    {readerTools===undefined&&<ReplyVersions row={row}/>}
+    <WorkBody key={turn.id} row={row} editHost={editHost} readerTools={readerTools}/>
   </section>;
 }
 
@@ -88,7 +156,7 @@ function when(at:string){
   return new Date(at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
 }
 
-function WorkBody({row,editHost}:{row?:NoteWorkRow;editHost?:HTMLElement|null}){
+function WorkBody({row,editHost,readerTools}:ResultProps){
   const {api}=useWorkdeck();
   const reading=useReadingDetail()!;
   const {work}=reading;
@@ -98,11 +166,16 @@ function WorkBody({row,editHost}:{row?:NoteWorkRow;editHost?:HTMLElement|null}){
   const recipient=useChatRecipient(JSON.stringify([noteId,answer?.id]),answer?.agentConnectionId,undefined,!!answer?.discussionProjectId);
   const latest=thread.latest===turn;
   const focusDraft=useRef<TaskDraftFocus>(null);
+  const askButton=useRef<HTMLButtonElement>(null);
   const [tail,setTail]=useState<HTMLDivElement|null>(null);
   const [error,fail]=useState('');
   const [visited,visit]=useState(false);
   const content=useRef<HTMLDivElement>(null);
   const project=receipt&&work.projects.find(p=>p.project.id===receipt.projectId);
+  const inReader=readerTools!==undefined;
+  const current=row&&project&&receipt&&latest&&row.latest?.id===receipt.id;
+  const history=row&&project&&receipt&&!latest?{...row,files:noteResultFiles(project,receipt)}:undefined;
+  const fileRow=current?row:history;
   const previous=thread.turns[thread.turns.indexOf(turn)-1];
   const query=answer?answer.question: previous&&receipt&&project?
     projectSpaceTaskActivity(project,receipt.taskId,receipt.itemId)
@@ -155,6 +228,7 @@ function WorkBody({row,editHost}:{row?:NoteWorkRow;editHost?:HTMLElement|null}){
       data-clip-project={clip?.projectId} data-clip-task={clip?.taskId}>
       <CaptureReceiptSections.Provider value={!!clip}>{document}</CaptureReceiptSections.Provider>
     </div>
+    {inReader&&fileRow&&<ReplyFiles row={fileRow} compact/>}
     {!!answer?.sources?.length&&<AnswerSources sources={answer.sources}/>}
     {turn.edited&&<details className="qnr-origin"><summary>查看 Agent 原文</summary><pre>{original}</pre></details>}
     {row?editHost&&edit&&createPortal(edit,editHost):<div className="qn-work-utilities">
@@ -190,7 +264,9 @@ function WorkBody({row,editHost}:{row?:NoteWorkRow;editHost?:HTMLElement|null}){
     {canUndo&&<div className="qn-work-revision"><button type="button" onClick={()=>void revisionEdit.toggle()}>{revisionEdit.undone?'重做替换':'撤销替换'}</button>
       {revisionEdit.issue&&<span role="alert">{revisionEdit.issue}</span>}</div>}
   </>;
-  const result=<ChatAgentScope value={answer&&latest?recipient:undefined}><HtmlAnnotationScope scope={scope} source={receipt?.replyTurn??(receipt?.entry?.sessionId?{sessionId:receipt.entry.sessionId,runId:receipt.entry.runId}:undefined)}>
+  const result=<>
+    {!inReader&&fileRow&&<ReplyFiles row={fileRow}/>}
+    <ChatAgentScope value={answer&&latest?recipient:undefined}><HtmlAnnotationScope scope={scope} source={receipt?.replyTurn??(receipt?.entry?.sessionId?{sessionId:receipt.entry.sessionId,runId:receipt.entry.runId}:undefined)}>
     {receipt&&latest?<ReceiptTextEdit noteId={noteId} receiptId={receipt.id} original={original}
       working={turn.edited?body:undefined}>{rendered}</ReceiptTextEdit>:rendered()}
     {latest&&pending?.map(p=><div key={p.answerId} className="qn-work-wait">
@@ -207,15 +283,12 @@ function WorkBody({row,editHost}:{row?:NoteWorkRow;editHost?:HTMLElement|null}){
           !receipt.itemId&&<TaskDispositionButton action="complete" snapshot={project} taskId={receipt.taskId}/>)}
       </div>}
       {answer?<div className="qn-comment-chat">{conversation.compose(answer)}</div>:
-        receipt&&project&&annotate&&<TaskFollowUp closed={closed}><TaskCommentConversation focusDraft={focusDraft} row={receipt} project={project} tail={tail} revision={turn.edited?body:undefined}/></TaskFollowUp>}
+        receipt&&project&&annotate&&<TaskFollowUp closed={closed}><TaskCommentConversation askButton={inReader&&current&&!closed?askButton:undefined} focusDraft={focusDraft} row={receipt} project={project} tail={tail} revision={turn.edited?body:undefined}/></TaskFollowUp>}
     </div>}
-  </HtmlAnnotationScope></ChatAgentScope>;
-  if(row&&project&&receipt&&!latest){
-    const files=noteResultFiles(project,receipt);
-    return <AttachmentActions.Provider value={{files}}><ReplyFiles row={{...row,files}}/>{result}</AttachmentActions.Provider>;
-  }
-  return row&&project&&latest&&receipt&&row.latest?.id===receipt.id?
-    <ResultActions key={receipt.id} project={project} row={row} closed={closed} focusDraft={focusDraft}>{result}</ResultActions>:result;
+  </HtmlAnnotationScope></ChatAgentScope></>;
+  if(history)return <AttachmentActions.Provider value={{files:history.files}}>{result}</AttachmentActions.Provider>;
+  return current?<ResultActions key={receipt.id} project={project} row={row} closed={closed} focusDraft={focusDraft}
+    readerTools={readerTools} askButton={askButton}>{result}</ResultActions>:result;
 }
 
 // A confirmed reply stays compact. Marking its HTML is an explicit request

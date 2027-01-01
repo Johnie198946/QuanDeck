@@ -10,7 +10,7 @@ import {ChatRevisionQuote} from './ChatMessages';
 import {ChatComposer,ChatSendButton} from './ChatComposer';
 import {ExperienceHint} from './ExperienceHint';
 import {ExperienceSavedNotice} from './ExperienceSavedNotice';
-import { useEffect, useRef, useState, useImperativeHandle, type Ref } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useImperativeHandle, type Ref, type RefObject } from 'react';
 import { useWorkdeck } from '../../src/state/WorkdeckContext';
 import { Icon } from '../../src/components/ui/Icon';
 import { clearTaskInputDraft, hasTaskInput, newTaskInputDraft, readTaskInputDraft, storeTaskInputDraft, type TaskInputDraft } from '../../src/data/taskInput';
@@ -26,9 +26,9 @@ import { submissionInputId } from '../../src/data/projections/projectSpaceTaskAc
 export const taskDraftKey=({projectId,taskId,itemId}:ProjectBranch)=>'quandeck.task-activity.'+JSON.stringify([projectId,taskId,itemId??null]);
 
 export type TaskDraftFocus=(prefix?:string)=>void;
-export function ProjectSpaceTaskComposer({branch,focusDraft,onSetup,pendingAgentChange,selectedAgent,automaticAgent,comment=false,suggestion,ask,follow,planAgents,hasReply,running}:{
+export function ProjectSpaceTaskComposer({branch,focusDraft,askButton,onSetup,pendingAgentChange,selectedAgent,automaticAgent,comment=false,suggestion,ask,follow,planAgents,hasReply,running}:{
   follow?:(draft:TaskInputDraft)=>void;planAgents?:ReadonlyMap<string,string>;hasReply?:boolean;running?:boolean;
-  branch:ProjectBranch;focusDraft?:Ref<TaskDraftFocus>;ask?:TaskQuestion;suggestion?:{label:string;text:string;quote?:string;icon:import('../../src/components/ui/Icon').IconName};comment?:boolean;pendingAgentChange?:boolean;selectedAgent?:string;automaticAgent?:string;onSetup?:(message:string)=>void}) {
+  branch:ProjectBranch;askButton?:RefObject<HTMLButtonElement|null>;focusDraft?:Ref<TaskDraftFocus>;ask?:TaskQuestion;suggestion?:{label:string;text:string;quote?:string;icon:import('../../src/components/ui/Icon').IconName};comment?:boolean;pendingAgentChange?:boolean;selectedAgent?:string;automaticAgent?:string;onSetup?:(message:string)=>void}) {
   const annotations=useHtmlAnnotations();
   const annotationText=htmlAnnotationFeedback(annotations?.marks);
   const {api,refreshProjects}=useWorkdeck(), {taskId,itemId,projectId}=branch;
@@ -38,8 +38,17 @@ export function ProjectSpaceTaskComposer({branch,focusDraft,onSetup,pendingAgent
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const fileInput=useRef<HTMLInputElement>(null),locked=useRef(false),alive=useRef(true);
   const latest=useRef(draft),field=useRef<HTMLTextAreaElement>(null);
-  useConversationEntry('task',field,undefined,field,()=>projectEntry(branch.row.snapshot,undefined,branch.task.subprojectId));
+
   const [experience,setExperience]=useState<{id:string;label:string}>();
+  const [expanded,expand]=useState(()=>hasTaskInput(draft));
+  const canFold=askButton&&!annotationText&&!busy&&!error&&!notice&&!experience;
+  const folded=!!canFold&&!expanded;
+  // Keep the conversation shortcut scoped to this task even when its input
+  // is folded. The same field, draft and recipient remain mounted.
+  const entry=useRef<HTMLElement>(null);
+  useLayoutEffect(()=>{if(askButton)entry.current=folded?askButton.current:field.current});
+  useConversationEntry('task',askButton?entry:field,askButton?()=>expand(true):undefined,field,
+    ()=>projectEntry(branch.row.snapshot,undefined,branch.task.subprojectId));
   async function rememberInput(id:string,text:string) {
     try {
       const result=await captureSpokenExperience({text,mode:'instruction',source:{
@@ -56,6 +65,7 @@ export function ProjectSpaceTaskComposer({branch,focusDraft,onSetup,pendingAgent
     catch{if(alive.current)setError('草稿暂时只保留在当前窗口。');}
   }
   useImperativeHandle(focusDraft,()=>prefix=>{
+    if(askButton)expand(true);
     const current=latest.current;
     if(prefix&&!locked.current&&!current.text.includes(prefix)){
       const text=current.text?[current.text.trimEnd(),prefix].join('\n'):prefix;
@@ -156,11 +166,15 @@ export function ProjectSpaceTaskComposer({branch,focusDraft,onSetup,pendingAgent
   const following=draft.text.slice(quoted.length);
   const recipient=selectedAgent || automaticAgent || branch.row.session?.agentId || branch.node.agentId;
   const recipientName=planAgents?.get(recipient??'') || branch.row.snapshot.agents.find(a=>a.id===recipient)?.name || recipient;
-  if(comment) return <div className="qpc-chat qr-note-chat-composer">
-    <div className="qnr-reply-to">
-      <Icon name="reply" size={14}/><span>{isLocalOnly(draft.text)?'仅在本机查询':busy?'正在提交…':
-        '追问'+(branch.task.parallel?'汇总人 ':' ')+(recipientName||'任务执行者')}</span>
-    </div>
+  const prompt=<><Icon name="reply" size={14}/><span>{isLocalOnly(draft.text)?'仅在本机查询':busy?'正在提交…':
+    '追问'+(branch.task.parallel?'汇总人 ':' ')+(recipientName||'任务执行者')}</span></>;
+  if(comment) return <div className="qpc-chat qr-note-chat-composer" hidden={folded}>
+    {canFold?
+      <button type="button" className="qnr-reply-to" aria-label="收起追问" title="收起追问，保留草稿" onClick={()=>{
+        expand(false);
+        requestAnimationFrame(()=>askButton.current?.focus({preventScroll:true}));
+      }}>{prompt}<Icon name="chevron-down" size={14}/></button>:
+      <div className="qnr-reply-to">{prompt}</div>}
     {suggestion && !busy && !hasTaskInput(draft) && !annotationText &&
       (prefix.length>5000?<small>修改版超过单次追问限额，请摘录要改的部分。</small>:
       <button className="qfc-light" type="button" title="填入追问框，确认后再发送" onClick={()=>{

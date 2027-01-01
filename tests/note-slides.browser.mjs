@@ -55,7 +55,8 @@ try{
           if(closed)current.manualClosure={manual:'complete',at:at(3)};
           p.sessions[sid]={id:sid,taskId,agentId:'codex',origin:'dispatch',title:task,tokens:null,step:null,subAgents:[],
             status:'cancelled',startedAt:at(40),lastActivity:at(8),dispatchPhase:'acknowledged',
-            rounds:[{id:'v2',reply:'先从材料说起，讲师示范放在第二页。\n\n[讲解稿](./'+target+') · [工艺示意](./工艺.svg)',at:at(8)}],
+            rounds:[{id:'v2',reply:(closed?'## P01 选择材料\n\n先介绍两种木料。\n\n## P02 讲师示范\n\n现场演示制作。':'先从材料说起，讲师示范放在第二页。')+
+              '\n\n[讲解稿](./'+target+') · [工艺示意](./工艺.svg)',at:at(8)}],
             runtime:{runId:'run-deck',relay:true,purpose:'execution',projectId,taskId,publicReplyIds:['v2'],
               stoppedConfirmed:true,taskInputIds:[current.inputs[0].id]}};
         });
@@ -88,9 +89,31 @@ try{
       const files=page.locator('.qn-work-files:visible').first();
       const file=button('预览附件：讲解稿',files);
       const follow=page.getByRole('textbox',{name:/^追问$|记录进展或补充任务要求/});
-      if(!closed){
+      if(closed){
+        const use=button('使用回复');
+        await use.click();
+        const options=page.getByRole('dialog',{name:'使用回复'});
+        await button('选段写入',options).waitFor();
+        await button(/按大纲建 2 页/,options).waitFor();
+        assert.ok(await options.evaluate(el=>{
+          const menu=el.getBoundingClientRect(),dialog=el.closest('dialog').getBoundingClientRect();
+          return menu.top>=dialog.top&&menu.right<=dialog.right&&menu.bottom<=dialog.bottom;
+        }));
+        await shot('reader-actions');
+        await page.keyboard.press('Escape');
+        await options.waitFor({state:'hidden'});
+        assert.ok(await use.evaluate(el=>document.activeElement===el));
+      }else{
+        assert.ok(!await follow.isVisible(),'the empty task composer should be folded');
         await button('继续追问').click();
         await follow.fill('保留原先的开头。');
+        await button('收起追问').click();
+        await page.waitForFunction(()=>document.activeElement?.textContent==='继续追问');
+        assert.ok(!await follow.isVisible());
+        await page.keyboard.press('Control+j');
+        await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='追问');
+        assert.equal(await follow.inputValue(),'保留原先的开头。');
+        await button('收起追问').click();
       }
       assert.equal(await page.getByText(/\[讲解稿\]\(/).count(),0);
       assert.equal(await button('预览附件：工艺示意').count(),1);

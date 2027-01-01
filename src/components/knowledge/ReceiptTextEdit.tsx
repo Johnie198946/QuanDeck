@@ -60,7 +60,7 @@ export function ReceiptTextEdit({noteId,receiptId,original,working,children}:{
     const restored=pending();
     const button=<button type="button" ref={trigger} className="qd-link qnr-edit-link" aria-label="编辑回执"
       title={restored!==undefined?'继续上次未保存的修改':'修改笔记中的副本，保留原文'} onClick={()=>{setDraft({base:working,text:restored??working??original});setError('');}}>
-      {children?<><Icon name="pencil" size={15}/>{restored!==undefined?'继续修改':'修改'}</>:'编辑回执'}
+      {children?<><Icon name="pencil" size={15}/>{restored!==undefined?'继续修改':<span className="qn-edit-label">修改</span>}</>:'编辑回执'}
     </button>;
     return children?children(button):button;
   }

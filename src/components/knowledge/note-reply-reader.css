@@ -1,0 +1,251 @@
+/* A quiet running title leaves the first line of the actual reply in focus. */
+dialog.qn-paper-dialog.qn-reply-dialog {
+  --paper-edge:clamp(20px,5.4vw,42px);
+  --paper-scale:.935;
+  --paper-rise:-14px;
+  width:min(728px,calc(100vw - 36px));
+  max-height:min(86dvh,910px);
+  border:0;
+  border-radius:23px;
+  box-shadow:0 28px 88px color-mix(in srgb,var(--qd-blue-ink) 18%,transparent),0 4px 16px #0000000a;
+}
+.qn-reply-dialog::backdrop {
+  background:color-mix(in srgb,var(--qd-blue-ink) 18%,transparent);
+  backdrop-filter:blur(5px);
+}
+dialog.qn-reply-dialog>header {
+  position:relative;
+  gap:10px;
+  padding:22px var(--paper-edge) 12px;
+  border:0;
+}
+dialog.qn-reply-dialog>header::after {
+  content:'';
+  position:absolute;
+  inset:auto var(--paper-edge) 0;
+  height:2px;
+  border-radius:2px;
+  background:var(--qd-blue-mist);
+  transform:scaleX(var(--read,0));
+  transform-origin:left;
+}
+dialog.qn-reply-dialog>header h2 {
+  min-width:0;
+  margin:0;
+  display:-webkit-box;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:2;
+  overflow:hidden;
+  overflow-wrap:anywhere;
+  font-size:15px;
+  font-weight:560;
+  color:var(--qr-muted);
+  line-height:1.5;
+}
+.qn-reply-dialog>header [data-qd-dismiss] {
+  margin-inline:auto -10px;
+  border-radius:50%;
+}
+.qn-reply-dialog>header :is(.qn-work-versions,.qn-work-last) {
+  flex:none;
+  margin:0;
+  gap:8px;
+  font-size:13px;
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+}
+.qn-reply-dialog .qn-work-versions label {
+  min-height:30px;
+  padding:0 7px;
+  border-radius:8px;
+}
+.qn-reply-dialog .qn-work-versions label:focus-within:not(:has(:focus-visible)) {outline:0}
+.qn-reply-dialog .qn-work-versions label:is(:hover,:has(:focus-visible)) {
+  color:var(--qd-blue-deep);
+  background:var(--qr-selected);
+}
+.qn-reply-body {
+  padding:12px var(--paper-edge) 24px;
+  overflow-anchor:none;
+}
+.qn-reply-body:is([data-above],[data-below]) {
+  mask-image:linear-gradient(transparent,black var(--fade-top,0px),black calc(100% - var(--fade-end,0px)),transparent);
+}
+.qn-reply-body[data-above] {--fade-top:14px}
+.qn-reply-body[data-below] {--fade-end:18px}
+.qn-reply-body .qn-work-result {padding:0}
+.qn-reply-body .qn-work-next {position:static;border:0;padding:16px 0 0}
+.qn-reply-body .qn-work-next:not(:has(.qn-work-decision :is(button,[role=alert]),.qr-note-chat-composer:not([hidden]))),
+.qn-reply-body .qr-note-chat-composer[hidden],
+.qn-reply-dialog:has(.qr-note-chat-composer:not([hidden])>button.qnr-reply-to) .qn-reply-tools {display:none}
+.qn-reply-body button.qnr-reply-to {min-height:30px;padding:0;color:var(--qr-info);font-size:13px}
+.qn-reply-body button.qnr-reply-to:hover {color:var(--qr-ink)}
+
+.qn-reply-body .qn-work-text .qnr-content .qd-result-prose {
+  font-size:17px;
+  line-height:1.85;
+  color:var(--qr-copy);
+}
+.qn-reply-body .qn-work-text .qd-message-markdown {
+  font-size:inherit;
+  line-height:inherit;
+  color:inherit;
+}
+.qn-reply-body .qn-work-text .qd-message-markdown> :is(h1,h2,h3,h4) {
+  line-height:1.45;
+  margin:1.35em 0 .4em;
+  padding:0;
+  border:0;
+  color:var(--qr-ink);
+  font-size:1.13em;
+  font-weight:660;
+  letter-spacing:-.02em;
+}
+.qn-reply-body .qn-work-text .qd-message-markdown>h1 {font-size:1.5em}
+.qn-reply-body .qn-work-text .qd-message-markdown>h2 {font-size:1.27em}
+.qn-reply-body .qn-work-text .qd-message-markdown>.qd-markdown-paragraph {text-wrap:pretty}
+.qn-reply-body .qn-work-text .qd-message-markdown>:first-child {margin-top:0}
+.qn-reply-body .qn-work-text .qd-message-markdown>:last-child {margin-bottom:0}
+.qn-reply-body .qn-work-text .qd-message-markdown>:is(.qd-markdown-paragraph,p):first-child {
+  font-size:1.06em;
+  color:var(--qr-ink);
+}
+/* A single stroke follows the real heading, outside the selectable text. */
+.qn-reply-body .qn-work-text .qd-message-markdown>:is(h1,h2,h3):first-child {
+  width:fit-content;
+  max-width:100%;
+  position:relative;
+  isolation:isolate;
+  font-size:1.46em;
+  margin-bottom:.5em;
+  text-wrap:pretty;
+}
+.qn-reply-body .qd-message-markdown>:is(h1,h2,h3):first-child::before {
+  content:'';
+  position:absolute;
+  z-index:-1;
+  inset:auto -.13em .09em;
+  height:.42em;
+  background:var(--qd-blue-line);
+  clip-path:polygon(1% 21%,35% 5%,86% 0,100% 12%,99% 86%,65% 80%,10% 98%,0 88%);
+  transform-origin:left;
+  pointer-events:none;
+}
+
+.qn-reply-body .qn-work-result :is(.qn-work-files,.qn-reply-files) {
+  margin:20px 0 0;
+  padding:0;
+  border:0;
+}
+.qn-reply-body .qn-work-files {display:flex;align-items:center;flex-wrap:wrap;gap:7px 14px}
+.qn-reply-body .qn-work-result .qn-work-files>span {
+  display:flex;
+  gap:8px;
+  align-items:center;
+  padding:3px 9px 3px 5px;
+  min-height:34px;
+  border-radius:9px;
+  background:var(--qr-subtle);
+  max-width:100%;
+}
+.qn-reply-body .qn-work-files .qnr-filetype {background:var(--qr-surface)}
+.qn-reply-body .qn-reply-files .qn-work-files {margin-top:10px}
+.qn-reply-body .qn-reply-files summary {display:inline-flex;align-items:center;gap:6px;min-height:30px}
+.qn-reply-files[open]>summary svg:last-child {rotate:180deg}
+
+.qn-reply-tools {
+  display:flex;
+  flex:none;
+  gap:8px;
+  align-items:center;
+  justify-content:space-between;
+  padding:12px var(--paper-edge) 26px;
+}
+.qn-reply-tools:not(:has(button)),.qn-reply-dialog:has(.qnr-text-edit) .qn-reply-tools {display:none}
+.qn-reply-tools>div {margin-left:auto;min-width:0}
+.qn-reply-tools .qnr-actions {margin:0;gap:6px;justify-content:flex-end}
+.qn-reply-tools :is(.qn-work-edit,.qnr-actions) button {
+  gap:6px;
+  min-height:36px;
+  padding-inline:11px;
+  font-size:14px;
+  font-weight:550;
+  border-radius:999px;
+  color:var(--qr-muted);
+  background:none;
+}
+.qn-reply-tools .qn-work-edit button {margin-inline-start:-10px}
+.qn-reply-tools .qn-work-edit svg {width:17px;height:17px}
+.qn-reply-tools .qnr-actions button:not(.qr-primary-action) {color:var(--qr-copy)}
+.qn-reply-tools :is(.qnr-actions,.qn-work-edit) button:not(.qr-primary-action):hover {background:var(--qr-hover);color:var(--qr-ink)}
+.qn-reply-tools .qnr-actions button.qr-primary-action {
+  padding-inline:16px;
+  color:var(--qr-surface);
+  background:var(--qr-ink);
+}
+.qn-reply-tools .qnr-actions button.qr-primary-action:hover {background:var(--qd-blue-ink)}
+.qn-reply-tools .qds-menu .qds-options-up.align-left {
+  left:auto;
+  right:0;
+  max-height:min(40dvh,170px);
+  overflow:auto;
+}
+.qn-reply-tools .qds-options button {
+  display:flex;
+  width:100%;
+  gap:9px;
+  border-radius:9px;
+  text-align:start;
+  font-size:13px;
+}
+@media(prefers-reduced-motion:reduce) {
+  .qn-reply-tools .qds-menu .qds-options {animation:none}
+}
+html[data-motion=reduced] .qn-reply-tools .qds-menu .qds-options {animation:none}
+@media(max-width:560px) {
+  dialog.qn-paper-dialog.qn-reply-dialog {
+    --paper-edge:clamp(14px,5vw,24px);
+    width:calc(100vw - 20px);
+    max-height:calc(100dvh - 28px);
+    border-radius:18px;
+  }
+  dialog.qn-reply-dialog>header {padding-block:14px 7px;gap:3px}
+  dialog.qn-reply-dialog>header h2 {font-size:14px}
+  .qn-reply-dialog>header .qn-work-versions {gap:3px;font-size:12px}
+  .qn-reply-body {padding-block:8px 20px}
+  .qn-reply-body .qn-work-text .qnr-content .qd-result-prose {font-size:16px}
+  .qn-reply-tools {padding-block:4px 16px;gap:3px}
+  .qn-reply-tools .qnr-actions {gap:2px}
+  .qn-reply-tools :is(.qn-work-edit,.qnr-actions) button {font-size:13px;gap:4px;padding-inline:7px}
+  .qn-reply-tools .qnr-actions button.qr-primary-action {padding-inline:11px}
+  .qn-reply-tools .qn-work-edit button {margin-inline-start:-5px}
+}
+
+@media(hover:hover) and (pointer:fine) and (min-width:561px) {
+  .qn-reply-tools .qn-work-edit button:has(.qn-edit-label) {gap:0}
+  .qn-reply-tools .qn-edit-label {max-width:0;opacity:0;overflow:hidden}
+  .qn-reply-tools button:is(:hover,:focus-visible) .qn-edit-label {max-width:3em;padding-left:6px;opacity:1}
+}
+@media(prefers-reduced-motion:no-preference) {
+  html:not([data-motion=reduced]) dialog.qn-reply-dialog[open] {
+    animation-duration:.32s;
+    animation-timing-function:var(--qd-arrive);
+    &>.qn-reply-body {animation:qn-paper-read .31s 45ms var(--qd-arrive) backwards}
+    &>.qn-reply-tools {animation:qn-paper-read .26s 105ms var(--qd-arrive) backwards}
+    & .qn-work-text .qd-message-markdown>:is(h1,h2,h3):first-child::before {
+      animation:qn-ink-in .43s 130ms var(--qd-arrive) backwards;
+    }
+    & .qn-edit-label {transition:max-width .22s var(--qd-arrive),opacity .15s,padding .2s var(--qd-arrive)}
+    & .qn-reply-tools button svg {transition:transform .2s var(--qd-settle)}
+    & .qn-reply-tools button:hover svg {transform:translateY(-1px) rotate(-9deg)}
+    & .qn-reply-tools button:active svg {transform:scale(.91)}
+    & .qn-reply-files summary svg {transition:rotate .18s var(--qd-arrive)}
+    & :is(.qnr-text-edit,.qr-note-chat-composer:not([hidden])) {animation:qn-paper-read .2s var(--qd-arrive)}
+    &>header::after {transition:transform .12s ease-out}
+    &[data-closing] {animation:qn-paper-close .15s ease-in forwards;pointer-events:none}
+    &[data-closing]::backdrop {animation:qn-sheet-backdrop .15s ease-in reverse forwards}
+  }
+}
+@keyframes qn-paper-close {to{transform:translateY(-8px) scale(.967);opacity:0}}
+@keyframes qn-paper-read {from{opacity:0;transform:translateY(8px)}}
+@keyframes qn-ink-in {from{transform:scaleX(0)}to{transform:scaleX(1)}}

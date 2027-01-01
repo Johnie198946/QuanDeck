@@ -132,8 +132,9 @@ try{
   assert.equal(await calls(),1);
   console.log('PASS dispatch, header status, keyboard navigation, scoped create, edit in place and explicit second occurrence.');
   await page.evaluate(async answer=>{
+    // Leave a gap between the transport timestamp and the submission record.
     window.noteDispatchEmit({id:'finished',sequence:2,sessionId:'isolated-session',runId:'isolated-run',
-      at:new Date().toISOString(),status:'done',turnCompleted:true,reply:{id:'result',text:answer}});
+      at:new Date(Date.now()-250).toISOString(),status:'done',turnCompleted:true,reply:{id:'result',text:answer}});
     await window.noteDispatchRuntime.flushRuntime();
   },answer);
   const review=button('去验收',card);
@@ -170,6 +171,9 @@ try{
   await chip(first).click();
   const zoom=dialog('阅读任务回复');
   await zoom.getByText(answer,{exact:true}).waitFor();
+  await button('审阅成果',zoom).waitFor();
+  assert.equal(await zoom.getByText(answer,{exact:true}).count(),1,'a delayed submission must not repeat the visible receipt');
+  await shot('05-reader');
   await page.keyboard.press('Escape');
   await zoom.waitFor({state:'detached'});
   await page.waitForFunction(()=>document.activeElement?.classList.contains('qd-task-trigger'));

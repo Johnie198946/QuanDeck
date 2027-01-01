@@ -14,19 +14,41 @@ import type {NoteWorkRow} from '../../../src/data/projections/noteWork';
 import type {Snapshot} from '../../../src/data/types';
 import type {TaskDraftFocus} from '../ProjectSpaceTaskComposer';
 import {WorkExcerptDialog} from '../WorkExcerptDialog';
-import {PageReply} from './PageReply';
+import {PageReply,usePageReplyActions} from './PageReply';
+import type {PageOrigin} from '../../../src/data/notePages';
+import {Choices} from './StudioTools';
 import {usePageBook} from './useNotePages';
 
-export function ReplyFiles({row}:{row:NoteWorkRow}){
-  return row.files?.length?<div className="qn-work-files" aria-label="任务附件">{row.files.map(file=>
+export function ReplyFiles({row,compact}:{row:NoteWorkRow;compact?:boolean}){
+  if(!row.files?.length)return null;
+  const files=<div className="qn-work-files" aria-label="任务附件">{row.files.map(file=>
     <span key={file.runId+':'+file.path} title={file.name}>
       <small className="qnr-filetype" aria-hidden="true">{file.path.split('.').at(-1)?.toUpperCase()}</small>
       <InlineAttachmentPreview runId={file.runId} attachment={file}/>
       {file.member&&<small>{file.member}</small>}
-    </span>)}</div>:null;
+    </span>)}</div>;
+  return compact&&row.files.length>2?<details className="qn-reply-files">
+    <summary><Icon name="attachment" size={15}/>{row.files.length} 个附件<Icon name="chevron-down" size={14}/></summary>
+    {files}
+  </details>:files;
 }
 
-export function ResultActions({project,row,closed,children,focusDraft}:{
+function ReaderUse({text,from,pick}:{text:string;from:PageOrigin;pick?:()=>void}){
+  const options=usePageReplyActions({text,from});
+  if(pick)options.unshift({name:'选段写入',icon:'plus',run:pick});
+  if(!options.length)return null;
+  if(options.length===1){
+    const action=options[0];
+    return <button className="qr-primary-action" type="button" onClick={action.run}>
+      <Icon name={action.icon} size={15}/>{action.name}
+    </button>;
+  }
+  return <Choices up name="使用回复" button="qr-primary-action" options={options}
+    trigger={<>使用回复<Icon name="chevron-down" size={14}/></>}/>;
+}
+
+export function ResultActions({project,row,closed,children,focusDraft,readerTools,askButton}:{
+  readerTools?:HTMLElement|null;askButton:React.RefObject<HTMLButtonElement|null>;
   project:Snapshot;row:NoteWorkRow;closed:boolean;children:ReactNode;focusDraft:React.RefObject<TaskDraftFocus|null>;
 }){
   const {refreshProjects,toast}=useWorkdeck();
@@ -56,15 +78,17 @@ export function ResultActions({project,row,closed,children,focusDraft}:{
       if(g)book.open({kind:'graphics',initial:g});
     }:undefined,
   };
+  const tools=<div className="qnr-actions" role="group" aria-label="使用这条结果">
+      <button type="button" ref={askButton} onClick={()=>continueTask()}><Icon name="reply" size={14}/>{closed?'接着做':'继续追问'}</button>
+      {row.material&&(readerTools?
+        <ReaderUse text={row.material.text} from={from} pick={!book?.page?()=>pick(true):undefined}/>:
+        <>
+          {!book?.page&&<button type="button" onClick={()=>pick(true)}><Icon name="plus" size={14}/>选段写入</button>}
+          <PageReply text={row.material.text} from={from}/>
+        </>)}
+    </div>;
   return <AttachmentActions.Provider value={actions}>
-    <div className="qnr-actions" role="group" aria-label="使用这条结果">
-      <button type="button" onClick={()=>continueTask()}><Icon name="reply" size={14}/>{closed?'接着做':'继续追问'}</button>
-      {row.material&&<>
-        {!book?.page&&<button type="button" onClick={()=>pick(true)}><Icon name="plus" size={14}/>选段写入</button>}
-        <PageReply text={row.material.text} from={from}/>
-      </>}
-    </div>
-    <ReplyFiles row={row}/>
+    {readerTools===undefined?tools:readerTools&&createPortal(tools,readerTools)}
     {children}
     {picking&&<WorkExcerptDialog snapshot={project} rows={[row]} pickOnly onClose={()=>pick(false)}/>}
     {follow&&createPortal(<HomeTaskDialog projects={[project]} initialProject={project.project.id} projectLocked followUp={follow}

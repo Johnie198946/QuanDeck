@@ -55,7 +55,7 @@ function Resend({project,row,id}:{project:Snapshot;row:NoteReceipt;id:string}){
     {error&&<small role="alert">{error}</small>}</>;
 }
 
-export function TaskCommentConversation({project,row,revision,tail,focusDraft}:{focusDraft?:React.Ref<TaskDraftFocus>;project:Snapshot;row:NoteReceipt;revision?:string;tail:HTMLElement|null}) {
+export function TaskCommentConversation({project,row,revision,tail,focusDraft,askButton}:{askButton?:React.RefObject<HTMLButtonElement|null>;focusDraft?:React.Ref<TaskDraftFocus>;project:Snapshot;row:NoteReceipt;revision?:string;tail:HTMLElement|null}) {
   const branch=useMemo(()=>buildProjectBranches(project).find(item=>item.taskId===row.taskId && item.itemId===row.itemId),
     [project,row.taskId,row.itemId]);
   const {available}=useTaskAgents(project);
@@ -65,10 +65,11 @@ export function TaskCommentConversation({project,row,revision,tail,focusDraft}:{
   const recipient=branch&&session&&!session.runtime?.parallelGroupId&&taskHandoffAction(project,branch)
     ? taskRecipient(project,available,session.agentId,selected,id=>choose({id,session:session.id})):undefined;
   const activity=useMemo(()=>projectSpaceTaskActivity(project,row.taskId,row.itemId).filter(event=>
-    // Non-final relay messages are live execution updates. Public rounds
-    // already have their own annotated turn; only append independent results.
-    event.at>row.at && (event.kind==='submission' || event.kind==='delivery' || event.kind==='reply' && !event.relay)),
-    [project,row.taskId,row.itemId,row.at]);
+    // The ledger can register the same artifact after its reply arrived.
+    // Match its version, never the wording of a genuinely separate follow-up.
+    event.at>row.at && !(row.entry?.artifactId&&event.delivery?.artifact?.id===row.entry.artifactId) &&
+    (event.kind==='submission' || event.kind==='delivery' || event.kind==='reply' && !event.relay)),
+    [project,row.taskId,row.itemId,row.at,row.entry?.artifactId]);
   const {events:turns,ask}=useTaskQuestions(JSON.stringify([row.projectId,row.taskId,row.itemId,row.at]),activity);
   const suggestion=useMemo(()=>{
     if(revision)return {icon:'pencil' as const,label:'带上我的修改',quote:revision,
@@ -108,6 +109,6 @@ export function TaskCommentConversation({project,row,revision,tail,focusDraft}:{
           </ChatAssistantMessage>}
       </div>;
     }),tail)}
-    {branch && !branch.task.manualClosure && !project.collaboration?.tasks[row.taskId]?.archived && <ProjectSpaceTaskComposer key={branch.key} focusDraft={focusDraft} branch={branch} ask={ask} comment selectedAgent={selected||undefined} pendingAgentChange={!!selected&&(!recipient||!available.has(selected))} suggestion={suggestion}/>}
+    {branch && !branch.task.manualClosure && !project.collaboration?.tasks[row.taskId]?.archived && <ProjectSpaceTaskComposer key={branch.key} askButton={askButton} focusDraft={focusDraft} branch={branch} ask={ask} comment selectedAgent={selected||undefined} pendingAgentChange={!!selected&&(!recipient||!available.has(selected))} suggestion={suggestion}/>}
   </section></ChatAgentScope>;
 }

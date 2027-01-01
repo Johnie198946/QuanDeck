@@ -13,7 +13,8 @@ const jobs=[
   ['核对展厅动线','南厅的进出口分开，适合分组入场。北侧留出一条通道，供中途离场的观众通行。'],
   ['整理讲解提纲','开场先带大家看两件成品，再到工作台演示制作。每组体验约 20 分钟，最后留 5 分钟提问。'],
   ['制作来宾指引','把签到处和寄存处标在同一张图上。\n\n[会场平面图](./map.svg)'],
-  ['确认志愿者排班','入口和展厅各安排两人，下午两点换班。'],
+  ['确认志愿者排班','## 入口和展厅各留两人\n\n下午两点换班。\n\n'+
+    Array.from({length:18},(_,i)=>'### 第 '+(i+1)+' 组\n\n带队员在入口点名，再把名单交给展厅负责人。').join('\n\n')],
   ['核对展厅动线','西区的无障碍入口在一楼，沿廊道可直接到达休息区。'],
   ['整理现场反馈表','记录参观时长、最喜欢的展品和需要改进的环节。'],
 ];
@@ -22,6 +23,13 @@ await withIsolatedPage({viewport:{width:1440,height:920},locale:'zh-CN',reducedM
   await page.route('**/*',r=>new URL(r.request().url()).origin===url?r.continue():r.abort());
   page.setDefaultTimeout(14000);
   const errors=[];
+  // After a Vite refresh, simulate the late receipt through the same module
+  // instance that published the task list, including its cache-busting query.
+  let repository;
+  page.on('request',request=>{
+    const target=new URL(request.url());
+    if(target.origin===url&&target.pathname==='/src/data/repository.ts')repository=target.href;
+  });
   page.on('pageerror',error=>errors.push(error.message));
   const button=(name,root=page)=>root.getByRole('button',{name,exact:typeof name==='string'});
   const trigger=button('本篇任务 · '+jobs.length);
@@ -38,8 +46,8 @@ await withIsolatedPage({viewport:{width:1440,height:920},locale:'zh-CN',reducedM
   try{
     await page.goto(url);
     await button('帮你记').first().waitFor({timeout:60000});
-    await page.evaluate(async({title,key,jobs})=>{
-      const {localDataSource:api}=await import('/src/data/repository.ts');
+    await page.evaluate(async({title,key,jobs,repository})=>{
+      const {localDataSource:api}=await import(repository);
       const {noteSelectionTaskKey}=await import('/src/data/noteTaskSource.ts');
       const {makeSelection}=await import('/src/data/knowledgeNotes.ts');
       const at=m=>new Date(Date.now()-60000*m).toISOString();
@@ -65,13 +73,14 @@ await withIsolatedPage({viewport:{width:1440,height:920},locale:'zh-CN',reducedM
           current.manualClosure={manual:'complete',at:at(3+i)};
           const rounds=[{id,reply,at:at(10+i)}];
           if(i===1)rounds.unshift({id:'early',reply:'初稿安排在入口集合，讲解五分钟。',at:at(30)});
+          if(i===3)rounds.unshift({id:'plan',reply:'原排班仅覆盖上午。\n\n[排班表](./shift.md) · [名单](./team.md) · [动线](./route.svg)',at:at(32)});
           p.sessions[sid]={id:sid,taskId,agentId:'codex',origin:'dispatch',title:task,tokens:null,step:null,subAgents:[],
             status:'cancelled',startedAt:at(40+i),lastActivity:at(10+i),dispatchPhase:'acknowledged',
             rounds,runtime:{runId:'run-'+i,relay:true,purpose:'execution',projectId:project,taskId,
               publicReplyIds:rounds.map(r=>r.id),stoppedConfirmed:true,taskInputIds:[current.inputs[0].id]}};
         });
       }
-    },{key,title,jobs});
+    },{key,title,jobs,repository});
     await page.reload();
     await button('帮你记').first().click();
     await button(title).first().click();
@@ -219,14 +228,14 @@ await withIsolatedPage({viewport:{width:1440,height:920},locale:'zh-CN',reducedM
     await trigger.click();
     await chosen.click();
     await reader.getByText(jobs[1][1],{exact:true}).waitFor();
-    await page.evaluate(async()=>{
-      const {localDataSource:api}=await import('/src/data/repository.ts');
+    await page.evaluate(async repository=>{
+      const {localDataSource:api}=await import(repository);
       api.mutateRuntimeProject(sessionStorage.getItem('fixtureProject'),p=>{
         const session=p.sessions['session-1'];
         session.rounds.push({id:'late',reply:'加一段疏散说明。',at:new Date().toISOString()});
         session.runtime.publicReplyIds.push('late');
       });
-    });
+    },repository);
     await reader.getByRole('button',{name:'回到最新'}).waitFor();
     assert.ok(await reader.getByText(jobs[1][1],{exact:true}).isVisible());
     assert.equal((await read()).readReceiptIds.length,unread.length+2);
@@ -235,6 +244,95 @@ await withIsolatedPage({viewport:{width:1440,height:920},locale:'zh-CN',reducedM
     await page.keyboard.press('Escape');
     await reader.waitFor({state:'detached'});
     await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].readReceiptIds?.length===3,key);
+    const long=choices.filter({hasText:'确认志愿者排班'});
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.evaluate(()=>{
+      window.readerMotion=[];
+      document.addEventListener('animationstart',event=>{
+        if(event.target.closest('.qn-reply-dialog'))window.readerMotion.push(event.animationName);
+      });
+    });
+    await trigger.click();
+    await long.click();
+    const body=reader.locator('.qn-reply-body');
+    await reader.getByRole('heading',{name:'入口和展厅各留两人'}).waitFor();
+    await page.waitForFunction(()=>window.readerMotion.includes('qn-ink-in'));
+    await reader.evaluate(el=>Promise.all(el.getAnimations({subtree:true}).map(a=>a.finished.catch(()=>{}))));
+    const layout=await reader.evaluate(el=>{
+      const first=el.querySelector('.qn-work-text h2'),text=el.querySelector('.qd-markdown-paragraph');
+      return {
+        title:parseFloat(getComputedStyle(first).fontSize),text:parseFloat(getComputedStyle(text).fontSize),
+        start:first.getBoundingClientRect().top-el.getBoundingClientRect().top,
+        lines:getComputedStyle(first).borderBottomWidth,
+        above:el.querySelectorAll('header .qnr-actions,.qn-reply-body .qn-work-versions').length,
+        below:!!el.querySelector('.qn-reply-tools .qnr-actions'),
+      };
+    });
+    assert.ok(layout.start<100&&layout.title>layout.text&&layout.text>=16,JSON.stringify(layout));
+    assert.ok(!layout.above&&layout.below&&layout.lines==='0px');
+    await shot('06-long');
+    const destination=await body.evaluate(el=>el.scrollTop=Math.round((el.scrollHeight-el.clientHeight)*.6));
+    assert.ok(destination>200);
+    await page.waitForFunction(()=>Number(document.querySelector('.qn-reply-dialog>header').style.getPropertyValue('--read'))>.5);
+    await shot('07-progress');
+    await versions.selectOption({index:1});
+    await reader.getByText('原排班仅覆盖上午。',{exact:true}).waitFor();
+    const motions=await reader.evaluate(el=>el.getAnimations({subtree:true}).map(a=>a.id));
+    assert.ok(motions.includes('qn-round-size')&&motions.includes('qd-change-step'),JSON.stringify(motions));
+    assert.equal(await body.evaluate(el=>el.scrollTop),0);
+    assert.ok(!await reader.locator('.qn-reply-tools').isVisible(),'history retains no latest-only actions');
+    const files=reader.locator('details.qn-reply-files');
+    await files.getByText('3 个附件').click();
+    assert.equal(await files.getByRole('button').count(),3);
+    await files.evaluate(el=>Promise.all(el.getAnimations({subtree:true}).map(a=>a.finished.catch(()=>{}))));
+    await shot('08-files');
+    await button('回到最新',reader).click();
+    await page.waitForFunction(n=>document.querySelector('.qn-reply-body').scrollTop===n,destination);
+    assert.equal(await files.count(),0);
+    assert.ok(await versions.evaluate(el=>el===document.activeElement));
+    await button('编辑回执',reader).click();
+    const editor=reader.getByRole('textbox',{name:'编辑这篇笔记中的回执'});
+    assert.ok(await editor.isVisible());
+    assert.ok(!await reader.locator('.qn-reply-tools').isVisible());
+    await editor.fill('未提交的排班说明');
+    await button('关闭阅读',reader).click();
+    await reader.waitFor({state:'detached'});
+    assert.ok(await page.evaluate(()=>window.readerMotion.includes('qn-paper-close')));
+    await trigger.click();
+    await long.click();
+    await reader.getByText('继续修改',{exact:true}).waitFor();
+    await button('编辑回执',reader).click();
+    assert.equal(await editor.inputValue(),'未提交的排班说明');
+    await button('取消',reader).click();
+    await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='编辑回执');
+    for(const width of [390,320]){
+      await page.setViewportSize({width,height:610});
+      await frames();
+      assert.ok(await reader.evaluate(el=>[el,el.querySelector('header'),el.querySelector('.qn-reply-body'),el.querySelector('footer')].every(node=>node.scrollWidth<=node.clientWidth+1)));
+      if(width===390)await shot('09-reader-mobile');
+    }
+    await page.keyboard.press('Escape');
+    await reader.waitFor({state:'detached'});
+    await page.setViewportSize({width:1440,height:920});
+    for(const reduced of ['system','app']){
+      if(reduced==='system')await page.emulateMedia({reducedMotion:'reduce'});
+      else {
+        await page.emulateMedia({reducedMotion:'no-preference'});
+        await page.evaluate(()=>{document.documentElement.dataset.motion='reduced'});
+      }
+      await trigger.click();
+      await long.click();
+      await reader.waitFor();
+      await frames();
+      assert.ok(await reader.evaluate(el=>!el.getAnimations({subtree:true}).some(a=>a.animationName?.startsWith('qn-'))));
+      await versions.selectOption({index:1});
+      assert.ok(await reader.evaluate(el=>!el.getAnimations({subtree:true}).some(a=>['qd-change-step','qn-round-size'].includes(a.id))));
+      await page.keyboard.press('Escape');
+      await reader.waitFor({state:'detached'});
+      assert.ok(await trigger.evaluate(el=>el===document.activeElement));
+    }
+    assert.equal(await field.inputValue(),draft);
+    console.log('PASS reading hierarchy, mark and exit motion, per-round position, historical files, draft, narrow layout and both motion settings.');
     assert.equal(await page.evaluate(()=>window.calls),1);
     assert.deepEqual(errors,[]);
     console.log('PASS one task menu, duplicate titles, hover, attachment, stream follow, paused chat and paper, draft, keyboard, per-receipt read, late arrival and 320–1440px layouts.');
