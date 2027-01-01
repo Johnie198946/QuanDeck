@@ -1,8 +1,8 @@
-import {cutLine,inlineLine} from './workInline';
+import {cutLine,inlineLine,insertInline} from './workInline';
 import {replaceField} from './workFields';
 import {chartNames,readWorkChart} from './workChart';
 import {makeSelection,type KnowledgeNote} from './knowledgeNotes';
-import {documentSpans} from './documentText';
+import {documentSpans,insertBlockText} from './documentText';
 import {sentenceBlock,cardMarkdown,composedFields,readSentence,readableCard,type SentenceFields} from './sentenceCards';
 import type {CardPart,CardDesign} from './agentCard';
 import {reviseBlocks,unchangedQuote as unchanged} from './workEditions';
@@ -154,6 +154,9 @@ export function workQuoteSelection(blocks:WorkBlock[],quote:WorkQuote,body=paper
 export function readPaper(note:KnowledgeNote):Paper{
  const {body}=note,info=note.studio?.work;
  const ids=info&&info.bodyRevision===note.revision?info.ids:undefined;
+ return {title:note.title,edition:info?.edition,blocks:readBlocks(body,note,ids),adopted:info?.adopted||{}};
+}
+function readBlocks(body:string,note?:KnowledgeNote,ids?:string[]){
  const blocks:WorkBlock[]=[];
  let gap='';
  const unique=new Set<string>();
@@ -161,7 +164,7 @@ export function readPaper(note:KnowledgeNote):Paper{
    const stored=ids?.[blocks.length];
    if(b.turn&&b.sources?.length){
      // Rehydrate the citation from this turn, without duplicating its description in Markdown.
-     const links=note.studio?.turns.find(t=>t.id===b.turn)?.result?.work?.links;
+     const links=note?.studio?.turns.find(t=>t.id===b.turn)?.result?.work?.links;
      if(links)b.sources=b.sources.map(s=>({...links.find(l=>l.url===s.url),...s}));
    }
    if(!b.card&&!b.turn&&stored&&/^[\w-]{1,128}$/.test(stored))b.id=stored;
@@ -185,7 +188,7 @@ export function readPaper(note:KnowledgeNote):Paper{
    }
  }
  if(gap||!blocks.length)append(newBlock('p',''));
- return {title:note.title,edition:info?.edition,blocks,adopted:info?.adopted||{}};
+ return blocks;
 }
 export function stampPaper(info:WorkInfo,p:Paper,revision:number){
  info.ids=p.blocks.map(b=>b.id);
@@ -281,4 +284,61 @@ export function adopt(p:Paper,o:WorkOffer):Paper{
  }else if(o.fromBody)ids.push(o.fromBody.id);
  paperText(blocks);
  return {...p,blocks,adopted:{...p.adopted,[o.id]:ids}};
+}
+
+// Import only the new fragment. Re-parsing the whole page would give existing
+// paragraphs new IDs and detach their comments, citations and follow-ups.
+function importedBlocks(text:string){
+ if(!text.trim())throw Error('没有可以写入的文字。');
+ const spans=documentSpans(text);
+ if(spans.some(span=>span.card||span.unclosed)||/^ {0,3}(?:\x60{3,}|~{3,})quandeck\b/im.test(text))
+   throw Error('请在代码块闭合后粘贴，笔记组件请用「插入」。');
+ return readBlocks(text);
+}
+export function appendPaperText(paper:Paper,text:string){
+ const body=paperText(paper.blocks);
+ const after=insertBlockText(body,{start:body.length,end:body.length},text.trim()).body.trimEnd();
+ const added=importedBlocks(text.trim());
+ const blocks=paper.blocks.slice();
+ const blank=blocks.at(-1);
+ if(blank?.type==='p'&&!blank.text)blocks.pop();
+ const gap=after.slice(paperText(blocks).length,after.length-text.trim().length);
+ added[0].gap=gap||undefined;
+ const next={...paper,blocks:blocks.concat(added)};
+ if(paperText(next.blocks)!==after)throw Error('请先保存正文，再重新选段。');
+ return {next,focus:added[0].id};
+}
+
+export function pastePaperText(paper:Paper,at:PaperInsertion,value:string,standalone:boolean){
+ const index=paper.blocks.findIndex(b=>b.id===at.id);
+ const old=paper.blocks[index],blocks=paper.blocks.slice();
+ if(!old||old.text!==at.before||old.code||old.type!=='p'&&old.type!=='h'||at.start<0||at.start>at.end)
+   throw Error('粘贴位置已变化，请重新选择。');
+ const line=formattedBlock(old)?inlineLine(old.text):undefined;
+ if(at.end>(line?.visible.length??old.text.length))throw Error('请重新选择粘贴位置。');
+ let focus:string,caret:number|undefined,tail:string|undefined;
+ if(!standalone&&!value.includes('\n')){
+   const text=line?insertInline(line,value,at.start,at.end):old.text.slice(0,at.start)+value+old.text.slice(at.end);
+   blocks[index]={...old,text};
+   focus=old.id;
+   caret=at.start+(inlineLine(value)?.visible.length??value.length);
+ }else{
+   const {left,right}=splitParagraph(old,at.start,at.end,true);
+   const added=importedBlocks(value.replace(/^\n+|\n+$/g,''));
+   const first=added[0],last=added.at(-1)!;
+   if(left)added.unshift({...old,text:left});
+   else{
+     first.gap=old.gap;
+     if(!right)first.id=old.id;
+   }
+   if(right){
+     const rest=left?newBlock('p',right):{...old,text:right,gap:undefined};
+     added.push(rest);
+     tail=rest.id;
+   }
+   focus=last.id;
+   blocks.splice(index,1,...added);
+ }
+ paperText(blocks);
+ return {next:{...paper,blocks},focus,caret,tail};
 }

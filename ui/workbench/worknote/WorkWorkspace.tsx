@@ -447,6 +447,14 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
    revealEditor:compact?()=>onChat(false):undefined,
    reveal:returnChat,edit:()=>leave(()=>formattingOpen(true)),empty:!formatting.hasWork,
    startInChat:!formatting.hasWork||!!job||!!info.pending||!!progressId||!!initial.remarks?.length||!!initial.quote||!!initial.action||!!initial.text.trim()});
+ // Keep the paper mounted while choosing passages. The advanced editor
+ // registers its own writer only when it is actually in use.
+ useLayoutEffect(()=>{
+   if(format)return;
+   const insert=side.insert;
+   insert.current=(body,text,verify)=>w.appendReply(body,text,verify,id=>{point(id);revealBlock(id)});
+   return ()=>{insert.current=undefined};
+ },[format,side.insert,w.appendReply]);
  const book=useNotePages(note,{enabled:true,flushMain:format?formatting.flush:w.flush,
    showBody:page=>{if(page&&side.selected)side.chat();chooseView('body');if(compact)onChat(false)}});
  useConversationEntry('note',ref,side.chat,side.field,()=>noteEntry(note,recipient.connection));
@@ -512,7 +520,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
      omit={key=>void saveProject({owner:info.owner,refs:info.refs.filter(a=>a.key!==key)}).catch(alert)}/></ChatAgentScope>
     {!focus&&!solo&&<div className="resizer" role="separator" aria-label="调整对话宽度" aria-orientation="vertical" tabIndex={0} aria-valuemin={280} aria-valuemax={620} aria-valuenow={width||382} onKeyDown={e=>{if(e.key.startsWith('Arrow')){e.preventDefault();resize(Math.max(280,Math.min(620,(width||382)+(e.key==='ArrowLeft'?-25:25))))}}} onDoubleClick={()=>resize(0)}
      onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))resize(Math.max(280,Math.min(innerWidth*.48,620,e.clientX-e.currentTarget.parentElement!.getBoundingClientRect().x)))}}/>}
-    <PageSurface>{format?<FormatPane source={formatting} at={formatAt} done={()=>{formattingOpen(false);locateFormat(undefined)}}/>:<Paper writing={!!job} dispatch={quote=>prepare.current?.(undefined,{quote,blocks:paper.blocks})} view={view} revision={note.revision} dirty={w.hasEdits()} reviewed={reviewed} undoField={roll} chooseView={next=>{
+    <PageSurface>{format?<FormatPane source={formatting} at={formatAt} done={()=>{formattingOpen(false);locateFormat(undefined)}}/>:<Paper changePaper={w.changePaper} writing={!!job} dispatch={quote=>prepare.current?.(undefined,{quote,blocks:paper.blocks})} view={view} revision={note.revision} dirty={w.hasEdits()} reviewed={reviewed} undoField={roll} chooseView={next=>{
       if(next==='edition')leave(()=>chooseView(next));else chooseView(next);
     }} outline={reviewOutline&&<ResearchOutline key={reviewOutline.id} note={note} review={reviewOutline} changed={saved=>{w.source.current=saved}}
       busy={locked||!!job||!!pending||!!info.pending} request={requestResearch}/>}

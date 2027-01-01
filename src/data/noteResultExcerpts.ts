@@ -1,4 +1,5 @@
 import {intentText} from './requestRouting';
+import {formatNoteText,excerptSeparator,type NoteFormat} from './noteFormatting';
 import {hashText} from './contentHash';
 import {documentSpans,insertBlockText,lineAt,protectRange} from './documentText';
 import {makeSelection,type KnowledgeNote} from './knowledgeNotes';
@@ -12,6 +13,7 @@ export interface ResultPart {offset:number;text:string;position?:Position}
 export interface ResultExcerpt {
   item:WorkText;
   parts:ResultPart[];
+  format?:NoteFormat;
   // A drag selection belongs to the particular visible turn, including history.
   fromSelection?:boolean;
 }
@@ -54,6 +56,19 @@ export function resultParts(text:string):ResultPart[] {
     finish(raw.length);
   }
   return parts;
+}
+
+export const excerptHeading=(part:ResultPart)=>part.text.match(/^(#{1,6})\s+(.+)/);
+export function excerptSection(parts:ResultPart[],index:number){
+  const level=excerptHeading(parts[index])?.[1].length;
+  if(!level)return [];
+  let end=index+1;
+  while(end<parts.length&&(excerptHeading(parts[end])?.[1].length??7)>level)end++;
+  return parts.slice(index,end);
+}
+export function excerptRange(parts:ResultPart[],index:number,anchor?:number){
+  const from=anchor===undefined?-1:parts.findIndex(p=>p.offset===anchor);
+  return from===-1?[parts[index]]:parts.slice(Math.min(from,index),Math.max(from,index)+1);
 }
 
 const stale='任务结果已更新，请重新选段。';
@@ -156,7 +171,7 @@ export function resultProposal(body:string,title:string,parts:ResultPart[],posit
 export function planResultAppend(note:KnowledgeNote,projectId:string,cuts:ResultExcerpt[],anchors?:ReadonlyMap<string,ReceiptAnchor>){
   const known=new Set(note.projectWritebacks),keys=new Set<string>();
   const edits=new Map<number,Position & {text:string}>();
-  for(const {item,parts} of cuts){
+  for(const {item,parts,format='source'} of cuts){
     const version=hashText(JSON.stringify([item.id,item.document?hashText(item.text):undefined]));
     const positions=resultPositions(note,item.taskId?anchors?.get(item.taskId):undefined);
     for(const [i,{offset,text,position=positions[0]}] of parts.entries()){
@@ -165,15 +180,21 @@ export function planResultAppend(note:KnowledgeNote,projectId:string,cuts:Result
       if(!positions.some(p=>p.at===at&&p.quote===quote&&p.label===label))throw Error('写入位置已变化，请核对后重新选段。');
       const key=JSON.stringify(['excerpt',projectId,item.taskId,item.sourceId,version,offset,hashText(text)]);
       if(keys.has(key))continue;
-      if(known.has(key)&&note.body.includes(text))throw Error('所选内容已在笔记中，请取消勾选已合并的段落。');
+      const written=formatNoteText(text,format);
+      if(!written.trim())throw Error('所选段落没有可写入的文字。');
+      if(known.has(key)&&(['source','body','text'] as const).some(mode=>{
+        const value=formatNoteText(text,mode);
+        return value.trim()&&note.body.includes(value);
+      }))throw Error('所选内容已在笔记中，请取消勾选已合并的段落。');
       keys.add(key);
       const block=edits.get(at);
-      if(!block)edits.set(at,{at,quote,label,text});
+      if(!block)edits.set(at,{at,quote,label,text:written});
       else if(block.quote!==quote)throw Error('写入位置重叠，请换一个位置。');
       else{
         const previous=parts[i-1];
-        const adjacent=previous&&block.text.endsWith(previous.text)&&item.text.slice(previous.offset,offset)===previous.text+'\n';
-        block.text+=(adjacent&&/^(?:[-*+]|\d+[.)、])\s/.test(text)?'\n':'\n\n')+text;
+        const adjacent=previous&&(previous.position??positions[0]).at===at&&
+          item.text.slice(previous.offset,offset).replace(/\r\n?/g,'\n')===previous.text+'\n';
+        block.text+=excerptSeparator(previous?.text,text,adjacent)+written;
       }
     }
   }

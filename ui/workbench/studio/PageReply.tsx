@@ -128,8 +128,8 @@ export function PageReply({text,from,original}:{text:string;from:PageOrigin;orig
     const id=source?.id??book!.page?.id;
     const target=id?pageTarget(saved,id):undefined;
     if(target&&target.id!==book!.page?.id)book!.display(target.id);
-    if(!target&&!side!.editing)side!.edit();
-    book!.open({kind:'use',text,from,target});
+    if(!target&&!side!.editing&&!side!.insert.current)side!.edit();
+    book!.open({kind:'use',text,from,target,base:saved});
   }
   return <>
     {details.outline&&!compact&&<button className="qnp-action" type="button" onClick={()=>void act('outline').catch(book.fail)}>

@@ -2,7 +2,10 @@ import {useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {NoteExcerpt} from '../../src/components/knowledge/NoteExcerpt';
 import {DialogCloseButton,ModalDialog} from '../../src/components/ui/ModalDialog';
 import {Icon} from '../../src/components/ui/Icon';
-import {planResultAppend,resultParts,resultPositions,resultProposal} from '../../src/data/noteResultExcerpts';
+import {NoteFormatChoice} from '../../src/components/knowledge/NoteFormatChoice';
+import type {NoteFormat} from '../../src/data/noteFormatting';
+import {effectsReduced} from '../../src/components/ui/useReducedEffects';
+import {planResultAppend,resultParts,resultPositions,resultProposal,excerptSection,excerptRange,type ResultPart} from '../../src/data/noteResultExcerpts';
 import {workDocuments,type NoteWorkRow,type WorkText} from '../../src/data/projections/noteWork';
 import {readWorkDocument} from '../../src/data/workDocument';
 import {useReadingDetail} from './ReadingDetailContext';
@@ -39,6 +42,8 @@ export function WorkExcerptDialog({snapshot,rows,onClose,pickOnly}:{snapshot:Sna
     }
     return selected;
   });
+  const [format,setFormat]=useState<NoteFormat>(pickOnly?'body':'source');
+  const anchor=useRef<{id:string;offset:number}>(undefined);
   const [adjusting,adjust]=useState(!picked.size);
   const projectId=snapshot.project.id;
   const [preview,issue]=useMemo(()=>{
@@ -48,19 +53,22 @@ export function WorkExcerptDialog({snapshot,rows,onClose,pickOnly}:{snapshot:Sna
         const at=picked.get(item.id+':'+part.offset);
         return at===undefined?[]:[{...part,position:positions[at]}];
       });
-      return selected.length?[{item,parts:selected}]:[];
+      return selected.length?[{item,parts:selected,format}]:[];
     });
     try{
       const plan=planResultAppend(note,projectId,cuts,new Map(rows.map(row=>[row.taskId,row.anchor])));
       return [{...plan,cuts}] as const;
     }catch(reason){return [undefined,reason instanceof Error?reason.message:'请重新选段。'] as const;}
-  },[groups,picked,rows,note,projectId]);
+  },[groups,picked,rows,note,projectId,format]);
   const changes=preview?.changes??[],busy=!!pending;
   const filter=query.trim().toLowerCase();
   const paper=useRef<HTMLElement>(null);
   useLayoutEffect(()=>{
     const latest=paper.current?.querySelectorAll('ins');
-    if(latest?.length)latest[latest.length-1].scrollIntoView({block:'nearest'});
+    const last=latest?.[latest.length-1];
+    if(!last)return;
+    last.scrollIntoView({block:'nearest'});
+    if(!effectsReduced())last.animate([{opacity:.48,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:180,easing:'ease-out'});
   },[preview,adjusting]);
 
   function select(key:string,value?:number){
@@ -68,10 +76,18 @@ export function WorkExcerptDialog({snapshot,rows,onClose,pickOnly}:{snapshot:Sna
     if(value===undefined)next.delete(key);else next.set(key,value);
     setPicked(next);fail('');
   }
+  function batch(id:string,parts:ResultPart[],checked:boolean){
+    const next=new Map(picked);
+    for(const part of parts){
+      const key=id+':'+part.offset;
+      if(checked)next.set(key,next.get(key)??0);else next.delete(key);
+    }
+    setPicked(next);fail('');
+  }
   async function changeSource(index:number,id:string){
     const next=groups[index].choices.find(item=>item.id===id);
     if(!next||busy)return;
-    fail('');setPending(id);
+    anchor.current=undefined;fail('');setPending(id);
     try{
       const item=next.document?{...next,text:await readWorkDocument(next.document)}:next;
       setPicked(before=>new Map([...before].filter(([key])=>!key.startsWith(sources[index].id+':'))));
@@ -92,9 +108,14 @@ export function WorkExcerptDialog({snapshot,rows,onClose,pickOnly}:{snapshot:Sna
 
   const multiple=(preview?.cuts.length??0)>1;
   const {summary,title}=groups.find(g=>g.item.id===preview?.cuts[0]?.item.id)??groups[0];
-  return <ModalDialog className="qn-paper-dialog qn-excerpts" aria-label="合并到笔记" onDismiss={onClose}
+  return <ModalDialog className="qn-paper-dialog qn-excerpts" data-picker={pickOnly||undefined} aria-label="合并到笔记"
+    onKeyDown={e=>{
+      if(busy||e.repeat||e.nativeEvent.isComposing)return;
+      if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();void save()}
+    }} onDismiss={onClose}
     busy={busy} initialFocus={adjusting?'input[type=checkbox]':'.qn-merge-adjust'} dismissOnBackdrop>
     <header><h2 title={note.title}>{note.title}</h2>
+      <NoteFormatChoice value={format} change={setFormat} disabled={busy}/>
       <DialogCloseButton label="关闭合并预览" onClick={onClose} disabled={busy}/></header>
     <div className="qn-merge-info">
       <span title={title}>{multiple?'已选择 '+preview?.cuts.length+' 项任务':title}</span>
@@ -105,7 +126,7 @@ export function WorkExcerptDialog({snapshot,rows,onClose,pickOnly}:{snapshot:Sna
     <div className="qn-merge-body">
       {adjusting&&<div className="qn-excerpt-body">
         {groups.reduce((n,g)=>n+g.parts.length,0)>8&&<label className="qn-excerpt-search"><Icon name="search" size={16}/>
-          <input type="search" aria-label="搜索结果段落" value={query} onChange={e=>search(e.target.value)} placeholder="搜索段落" disabled={busy}/></label>}
+          <input type="search" aria-label="搜索结果段落" value={query} onChange={e=>{anchor.current=undefined;search(e.target.value)}} placeholder="搜索段落" disabled={busy}/></label>}
         {groups.map(({item,title,choices,parts,positions,parent,summary},i)=>{
           const hits=filter?parts.filter(p=>p.text.toLowerCase().includes(filter)):parts;
           const limit=limits[item.id]??pageSize;
@@ -120,14 +141,29 @@ export function WorkExcerptDialog({snapshot,rows,onClose,pickOnly}:{snapshot:Sna
                 {choices.map(option=><option key={option.id} value={option.id}>{option.document?'原件 · '+option.document.name:'任务回复'}</option>)}
               </select>
             </label>}
-            {hits.slice(0,limit).map(part=>{
+            {pickOnly&&hits.length>1&&<div className="qn-task-range">
+              <span>按住 Shift 连选多段</span>
+              <button type="button" disabled={busy||full} onClick={()=>{
+                anchor.current=undefined;batch(item.id,hits,!hits.every(p=>picked.has(item.id+':'+p.offset)));
+              }}>{hits.every(p=>picked.has(item.id+':'+p.offset))?'取消全选':filter?'全选匹配项':'全选'}</button>
+            </div>}
+            {hits.slice(0,limit).map((part,index)=>{
               const key=item.id+':'+part.offset,at=picked.get(key);
+              const section=pickOnly&&!filter?excerptSection(hits,index):[];
+              const selected=section.every(p=>picked.has(item.id+':'+p.offset));
               return <div className="qn-excerpt-row" key={key}>
-                <label className="qn-excerpt-part">
-                  <input type="checkbox" disabled={busy||full} checked={at!==undefined} onChange={e=>select(key,e.target.checked?0:undefined)}/>
+                <label className="qn-excerpt-part" onMouseDown={e=>{if(e.shiftKey)e.preventDefault()}}>
+                  <input type="checkbox" disabled={busy||full} checked={at!==undefined} onChange={e=>{
+                    const from=(e.nativeEvent as MouseEvent).shiftKey&&anchor.current?.id===item.id?anchor.current.offset:undefined;
+                    const range=excerptRange(hits,index,from);
+                    if(range.length===1)anchor.current={id:item.id,offset:part.offset};
+                    batch(item.id,range,e.target.checked);
+                  }}/>
                   <span className="qn-part-check" aria-hidden="true"><Icon name="check" size={13}/></span>
                   <NoteExcerpt text={part.text} inertLinks/>
                 </label>
+                {section.length>1&&<button className="qn-task-section" type="button" disabled={busy||full}
+                  onClick={()=>{anchor.current=undefined;batch(item.id,section,!selected)}}>{selected?'取消整节':'选整节'}</button>}
                 {at!==undefined&&positions.length>1&&<label className="qn-excerpt-source" title={positions[at].label}>
                   <span>{positions[at].quote?'替换':'新增'}</span><Icon name="chevron-down" size={13}/>
                   <select aria-label="写入位置" value={at} disabled={busy} onChange={e=>select(key,Number(e.target.value))}>

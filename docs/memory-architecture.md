@@ -143,6 +143,7 @@ flowchart TD
 | 行程出图和逐日代填 | 旅行会话和项目聊天先登记原话、归属、尝试与源版本。对空行程才允许本轮明确排程，展示已有路线只读。验证日序、时段、地点与受保护项后写回同一份 TripPlan。地图按当下安排生成，不授予预订、上传或覆盖权限 | 回放 · `trip-route-maps`、`project-route-receipt`、`trip-writeback`、`trip-route-maps.browser.mjs` |
 | 手排、代填、锁定、已订、撤销、重复保存 | 在原对象中区分预览、写入、撤销、确认。写入时校验笔记和计划版本，投影保留受保护项的 ID、时间与状态。旧表单不能覆盖新修改，撤回后下一次读取不能复活 | 回放 · `chatActions.saveNoteAction`、`setStudioPlan`、`trip-operations.test.ts`、`trip-bookings.test.ts` |
 | 选段、图片、文件、链接、资料库、私人地图点、卡片和勾选批注 | 保存引用、版本、可用性及用户动作。原件、工具输出和引用不是指令。只取明确获选且可读的材料，私有路径、凭据、未共享原件和已移除引用排除 | 既有 · `workRequest`、`noteContinuation`、`tripMaterials`、`workspace-chat.test.ts` |
+| 手工粘贴、清格式和摘录回复 | 选段和预览只留在当前编辑器。保留原始回合、目标版本和选段顺序，复核归属与撤回状态。格式切换不发起 Agent 请求，不修改任务。保存、撤销、重做和重开回读正文及原始回复 | 回放 · `tests/note-formatting.test.ts`、`tests/note-formatting.browser.mjs`、`tests/note-pages.browser.mjs` |
 | 项目任务选段加入本篇 | 同范围后续任务可沿已核实的前置关系找到唯一来源。只传用户勾选的资料，不继承发送回执或排期。成员草稿不进正文。只在本机预览当前回复。确认合并时复核来源、回合、正文位置与预览结果。混合新增和替换一次提交、一次撤销，重试去重 | 回放 · `noteResultExcerpts`、`note-result-excerpts.browser.mjs`、`note-work.test.ts`、`dispatch-calendar.test.ts`、`parallel-task.test.ts`、`note-result-excerpts.browser.mjs` |
 | 搜索、监控、看板、汇报、设置、经验与个人偏好 | 纯查看不改业务状态。已保存设置只影响相应能力。用户明示的经验与候选、已确认规则分层。单项目预算、一次搜索或一次收藏不能自动写入长期个人偏好 | 既有 · `chat/catalog`、`assistantThread`、`experienceEvidence`、`memory-consumption.test.ts` |
 | 多篇同行程、多个项目、解绑再绑、撤销权限、旧版本迁移 | 同名和最近打开不能决定归属。项目已有正式行程优先，否则只采信唯一有效的关联行程。切换后重新校验，旧范围聊天与新范围隔离。用户明确移动的业务对象按当前归属读取 | 回放与限定 · `projectSpaceCollection.linkedTripNote`、`conversationInputs`、`studioStore.changeMembership` |

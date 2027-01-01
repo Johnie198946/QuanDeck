@@ -186,3 +186,34 @@ export function styledBlock(b:WorkBlock,line:InlineLine,key:PaperStyle,start:num
  if(!next||next.visible!==line.visible||styleOn(b,next,key,start,end)===enabled)return;
  return {...b,text};
 }
+
+// Inline paste must keep the paragraph prefix only once. When pasting
+// inside one link or code run, insert its label as text in that run.
+export function insertInline(line:InlineLine,value:string,start:number,end:number){
+ const left=portion(line,0,start),right=portion(line,end,line.visible.length);
+ const pasted=inlineLine(value)??plainLine(value);
+ const leaf=left.at(-1)?.wraps.find(w=>isLeaf(w)&&w.kind!=='escape'&&right[0]?.wraps.includes(w));
+ const visible=line.visible.slice(0,start)+pasted.visible+line.visible.slice(end);
+ if(leaf)return rewriteLine(line,visible,{start,end});
+ const source=line.prefix+serialize([...left,...pasted.runs,...right]);
+ return inlineLine(source)?.visible===visible?source:rewriteLine(line,visible,{start,end});
+}
+
+// Split only the decoration around the selected glyphs. Link targets, escapes
+// and inline code are semantic, and both sides of the edit remain balanced.
+export function clearLineStyle(line:InlineLine,start=0,end=line.visible.length){
+ const middle=portion(line,start,end).map(run=>({...run,wraps:run.wraps.filter(isLeaf)}));
+ return serialize([...portion(line,0,start),...middle,...portion(line,end,line.visible.length)]);
+}
+
+export function clearBlockStyle(b:WorkBlock,line:InlineLine,start:number,end:number):WorkBlock|undefined{
+ if(start<0||end<start||end>line.visible.length||b.code||b.type!=='p'&&b.type!=='h')return;
+ const whole=start===0&&end===line.visible.length;
+ const prefix=whole&&line.prefix==='> '?'':line.prefix;
+ const text=prefix+clearLineStyle(line,start,end);
+ const heading=whole&&b.type==='h';
+ if(!heading&&text===b.text)return;
+ // Removing part of a mark cannot change the visible sentence.
+ if(inlineLine(text)?.visible!==line.visible)return;
+ return {...b,text,...heading&&{type:'p',prefix:undefined,level:undefined}};
+}

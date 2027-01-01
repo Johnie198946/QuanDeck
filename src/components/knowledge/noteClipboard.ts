@@ -39,7 +39,7 @@ function htmlRows(table: HTMLTableElement) {
 }
 
 // Rebuild a plain editable table. Pasted event handlers, embedded objects and external images never enter the note.
-export function clipboardTables(data: DataTransfer): string | undefined {
+export function clipboardTables(data: DataTransfer, includeProse = false): string | undefined {
   let html = data.getData("text/html");
   // Copying a selection of cells may omit the containing table and row.
   if (html && !/<table\b/i.test(html) && /<(?:tr|th|td)\b/i.test(html)) {
@@ -48,7 +48,7 @@ export function clipboardTables(data: DataTransfer): string | undefined {
   let tables: string[][][] = [];
   let template: HTMLTemplateElement | undefined;
   let originals: HTMLTableElement[] = [];
-  if (/<table\b/i.test(html)) {
+  if (/<table\b/i.test(html) || (includeProse && /<(?:a|b|strong|i|em|del|s|code|li|blockquote|pre|h[1-6]|span|p|div|br)\b/i.test(html))) {
     template = document.createElement("template");
     template.innerHTML = html;
     template.content
@@ -62,8 +62,8 @@ export function clipboardTables(data: DataTransfer): string | undefined {
   if (!tables.length) {
     const plain = data.getData("text/plain");
     const rows = tsvRows(plain) ?? markdownRows(data.getData("text/markdown") || plain);
-    if (!rows) return;
-    tables = [rows];
+    if (rows) tables = [rows];
+    else if (!includeProse || !template) return;
   }
   let total = 0;
   const parts: string[] = [];
@@ -89,8 +89,8 @@ export function clipboardTables(data: DataTransfer): string | undefined {
     });
     parts.push(table.outerHTML);
   }
-  if (!parts.some(Boolean)) return;
-  if (template && originals.length) {
+  if (!parts.some(Boolean) && !(includeProse && template)) return;
+  if (template && (originals.length || !tables.length)) {
     const rebuilt = new Map(originals.map((el, index) => [el, parts[index]]));
     function safeContent(node: Node): string {
       if (node.nodeType === Node.TEXT_NODE) {
@@ -114,6 +114,12 @@ export function clipboardTables(data: DataTransfer): string | undefined {
         return '<ol start="' + node.start + '">' + body + "</ol>";
       if (node instanceof HTMLElement) {
         const tag = node.tagName.toLowerCase();
+        if (includeProse && ["div", "section", "article", "header", "footer"].includes(tag)) return "<div>" + body + "</div>";
+        if (includeProse && tag === "span") {
+          const weight = node.style.fontWeight;
+          const value = node.style.fontStyle === "italic" ? "<em>" + body + "</em>" : body;
+          return weight === "bold" || Number(weight) >= 600 ? "<strong>" + value + "</strong>" : value;
+        }
         // Rebuild only the text and block structure the note editor understands.
         if (["p","li","ul","h1","h2","h3","h4","h5","h6","pre","code","b","strong","i","em","s","del","blockquote"].includes(tag))
           return "<" + tag + ">" + body + "</" + tag + ">";

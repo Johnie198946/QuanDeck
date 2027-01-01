@@ -97,12 +97,13 @@ export const changeWork=(id:string,mutate:(w:WorkInfo)=>void)=>editStudio(id,(_,
  if(!s.work)throw Error('这篇笔记已切换模式，请重新打开。');
  mutate(s.work);
 });
-export function saveWriting(note:KnowledgeNote,p:Paper,visit:string,offer?:WorkOffer,files?:OutputAttachment[]){
+export function saveWriting(note:KnowledgeNote,p:Paper,visit:string,offer?:WorkOffer,files?:OutputAttachment[],verify?:(current:KnowledgeNote)=>void){
  const body=paperText(p.blocks);
  return editStudio(note.id,(current,s)=>{
    if(s.kind!==note.studio?.kind||s.kind==='travel'&&(offer?.to.field||offer?.to.original))
      throw Error('笔记类型已变化，请重新打开。旅行行程未修改。');
    if(current.revision!==note.revision||!s.work)throw Error('另一处已经修改了正文。本页保留了你的草稿，请复制后再重新打开。');
+   verify?.(current);
    const info=s.work;
    if(offer){
      const field=offer.to.field;

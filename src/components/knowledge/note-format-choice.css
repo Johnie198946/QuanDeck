@@ -1,0 +1,17 @@
+.qn-format-choice[role=group]{
+  display:inline-flex;flex:none;align-items:center;min-width:0;max-width:100%;gap:2px;
+  padding:3px;border-radius:11px;background:var(--qr-subtle);color:var(--qr-note);
+}
+.qn-format-choice[role=group]>button{
+  display:inline-flex;align-items:center;justify-content:center;flex:1 0 auto;
+  padding:5px 11px;min-height:29px;min-width:0;border:0;border-radius:8px;
+  font:550 13px/1.45 var(--font-sans);white-space:nowrap;cursor:pointer;
+  color:var(--qr-note);background:none;
+}
+.qn-format-choice[role=group]>button:hover:enabled{color:var(--qr-ink)}
+.qn-format-choice[role=group]>button[aria-pressed=true]{
+  color:var(--qr-ink);background:var(--qr-surface);
+  box-shadow:0 1px 4px #1c27361a,0 0 0 1px #1c273606;
+}
+.qn-format-choice[role=group]>button:focus-visible{outline:2px solid var(--qd-focus);outline-offset:1px}
+@media(max-width:410px){.qn-format-choice[role=group]>button{padding-inline:8px;font-size:12px}}

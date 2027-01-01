@@ -105,6 +105,39 @@ await withIsolatedPage({viewport:{width:1440,height:874},locale:'zh-CN',reducedM
       });
     },{key,title,task,body,line,reply});
     await reopen();
+    {
+      await button('查看回复 · '+task,group).click();
+      await button('选段写入',card).click();
+      await picker.waitFor();
+      assert.equal(await button('匹配正文',picker).getAttribute('aria-pressed'),'true');
+      await button('选整节',picker).click();
+      assert.equal(await picker.locator('input:checked').count(),4);
+      const live=picker.getByRole('article',{name:'合并预览'});
+      assert.equal(await live.locator('ins table').count(),1);
+      assert.equal(await live.locator('ins strong').count(),0);
+      await button('保留格式',picker).click();
+      assert.equal(await live.locator('ins strong').count(),1);
+      await button('纯文本',picker).click();
+      assert.equal(await live.locator('ins table').count(),0);
+      await button('匹配正文',picker).click();
+      assert.equal((await note()).body,body);
+      await shot('task-picker',picker);
+      await page.setViewportSize({width:390,height:810});await checkWidth(picker);
+      await shot('task-picker-phone',picker);await page.setViewportSize({width:1440,height:874});
+      await button('取消整节',picker).click();
+      const items=picker.locator('input[type=checkbox]');
+      await items.nth(1).check();await items.nth(2).click({modifiers:['Shift']});
+      assert.equal(await picker.locator('input:checked').count(),2);
+      await button('合并 1 处',picker).click();
+      await button('撤销插入').waitFor();
+      const pickedNote=await note();
+      assert.ok(pickedNote.body.startsWith(body));
+      assert.match(pickedNote.body,/讲师安排 提前一天/);assert.doesNotMatch(pickedNote.body,/\*\*讲师安排\*\*|体验活动建议|\| 场次/);
+      await button('撤销插入').click();await button('重做插入').waitFor();
+      assert.equal((await note()).body,body);
+      console.log('PASS direct task picker, formatting preview, selected content only and undo');
+      await reopen();
+    }
     const splitter=page.getByRole('separator',{name:'调整对话宽度'});
     for(let i=0;i<3;i++)await splitter.press('ArrowLeft');
     assert.equal(await splitter.getAttribute('aria-valuenow'),'31');
@@ -574,6 +607,11 @@ await withIsolatedPage({viewport:{width:1440,height:874},locale:'zh-CN',reducedM
     await page.reload();
     await button(/^待处理/,board).click();
     await button('查看任务 '+request,board).click();
+    // A historical merge may have an index without the memory lists.
+    await drawer.getByRole('tab',{name:'进展记录'}).click();
+    await drawer.locator('.qd-team-references .qd-parallel-context summary').click();
+    await drawer.getByText('汇总 · 记忆范围待核对',{exact:true}).waitFor();
+    await drawer.getByRole('tab',{name:'任务成果'}).click();
     await button('回到笔记《'+title+'》',drawer).click();
     await group.getByText(intro,{exact:true}).first().waitFor();
     await choose.click();await picker.waitFor();

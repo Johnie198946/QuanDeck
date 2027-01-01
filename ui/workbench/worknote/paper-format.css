@@ -36,6 +36,16 @@
    [data-style=heading] b{font:650 16px Arial,sans-serif}
    [data-style=mark]{margin-inline-end:8px;position:relative}
    [data-style=mark]:after{content:"";position:absolute;right:-5px;height:17px;border-right:1px solid var(--qr-hairline,var(--qd-blue-line))}
+   .clearStyle{color:var(--qr-sienna);font-weight:580;background:var(--qd-violet-soft)}
+   &:has(.clearStyle) [data-style] span{display:none}
+   &:not([data-pinned]):has(.clearStyle) .paperSelection button:not(.polish){display:none}
+   &[data-clean]:not([data-pinned])[data-more]{
+     flex-wrap:wrap;justify-content:space-between;max-width:min(360px,100%);
+     &>.formatHandle{display:none}
+     .compactSelection{display:flex;justify-content:space-between;flex:0 0 100%;border-bottom:1px solid var(--qr-hairline)}
+     .compactSelection button{font-size:12px;padding-inline:4px}
+     .compactSelection button.polish{display:none}
+   }
    .compactSelection{display:none}
    .paperSelection{display:flex;align-items:center;gap:1px;margin-inline-start:4px;padding-inline-start:4px;border-inline-start:1px solid var(--qr-hairline,var(--qd-blue-line))}
    .paperSelection button{font-size:12px;padding-inline:6px}
@@ -80,10 +90,27 @@
  .paperSpecial{display:flex;align-items:flex-start;gap:6px}
  .paperSpecial>.qdw-rich{flex:1}
  .paperSpecial>button{padding:5px;flex:none;color:var(--muted,#68645f)}
+ .paperSpecial .qdw-rich .qd-result-prose ul{list-style:disc}
+ .paperSpecial .qdw-rich .qd-result-prose ol{list-style:decimal}
+ .paperSpecial .qdw-rich .qd-result-prose li::marker{color:var(--qr-note)}
+ .paperCleanup{
+   .noteMenuPanel{width:248px}
+   .noteMenuPanel>small{padding:11px 10px 4px;font-size:12px;color:var(--qr-note);border-top:1px solid var(--qr-hairline)}
+   .noteMenuPanel>button{font-size:13px}
+   .noteMenuPanel>button>:is(kbd,span){margin-inline-start:auto;font:500 12px var(--font-sans);color:var(--qr-note)}
+   .noteMenuPanel>button:disabled{opacity:.48}
+ }
+ @container(max-width:780px){
+   .tools .paperCleanup>button>span{display:none}
+   .tools .paperCleanup>button>svg:first-child{display:block}
+ }
+ @container(max-width:710px){
+   .selectionActions.paperFormat .clearStyle span{display:none}
+ }
  @container(max-width:670px){
    .selectionActions.paperFormat:has(.paperSelection) [data-style] span{display:none}
  }
- @container(max-width:600px){
+ @container(max-width:640px){
    .selectionActions.paperFormat{
      & .paperSelection button:not(.polish){display:none}
      &[data-more]{flex-wrap:wrap;justify-content:space-between}
@@ -96,7 +123,15 @@
    .paperDock[data-more][data-fixed]{height:83px;flex-basis:83px}
  }
  @container(max-width:550px){.paperUndo{display:none}}
+ @container(max-width:505px){
+   .bar .pageTabs button{padding-inline:6px}
+   .bar .pageTabs button svg,.tools .noteMenu>button>svg:last-child,.tools [data-format-paper]>b{display:none}
+   .bar .tools .paperCleanup>button{padding-inline:6px}
+ }
  @container(max-width:440px){
+   .selectionActions.paperFormat:has(.clearStyle) [data-style=mark]{margin-inline-end:0}
+   .selectionActions.paperFormat:has(.clearStyle) [data-style=mark]:after{display:none}
+   .selectionActions.paperFormat:has(.clearStyle) .paperSelection button.polish{font-size:0;gap:0}
    .selectionActions.paperFormat [data-style] span{display:none}
    .selectionActions.paperFormat button{padding-inline:5px}
  }
@@ -104,7 +139,9 @@
    .selectionActions.paperFormat button{min-width:28px}
    .selectionActions.paperFormat .paperSelection button.polish{padding-inline:5px}
  }
- @container(max-width:349px){
+ @container(max-width:368px){
+   .bar .tools .paperCleanup>button{padding-inline:3px}
+   .bar .pageTabs button{padding-inline:3px}
    .selectionActions.paperFormat .paperSelection button.polish{font-size:0;gap:0}
  }
 }

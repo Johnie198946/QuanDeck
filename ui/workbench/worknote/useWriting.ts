@@ -3,7 +3,7 @@ import {registerBlockEditor} from '../../../src/components/knowledge/noteDraft';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {pastedMarkdown,withPastedImages,type ClipboardPaste} from '../../../src/data/notePaste';
-import {adopt,insertPaperMedia,readPaper,type Paper} from '../../../src/data/workPaper';
+import {adopt,appendPaperText,insertPaperMedia,paperText,readPaper,type Paper} from '../../../src/data/workPaper';
 import {whenLabel,slotLabel} from '../../../src/data/projections/progressTargets';
 import {taskKey,scopeKey} from '../../../src/data/workNote';
 import {checkDelivery,deliverWriting,saveWriting,syncItems,withdrawWriting} from '../../../src/data/workStore';
@@ -93,6 +93,26 @@ export function useWriting(note:KnowledgeNote){
    }catch(e){toast('进展已留在笔记，同步未完成。'+message(e),'error')}
    finally{await refreshProjects()}
  }
+ // A format change immediately after a paste belongs to the same undo step.
+ // A later key stroke or remote refresh invalidates the transient choice.
+ function changePaper(expected:Paper,next:Paper,title:string,amend=false){
+   if(busy.current||current.current!==expected)throw Error('正文已变化，请重新操作。');
+   if(amend)mark(next);
+   else modify('',()=>next,title);
+ }
+ async function appendReply(body:string,text:string,verify:(note:KnowledgeNote)=>void,done:(id:string)=>void){
+   if(busy.current)throw Error('正在保存上一次修改。');
+   await exclusive(async()=>{
+     const saved=await flush(),before=current.current;
+     if(saved.body!==body||paperText(before.blocks)!==body)throw Error('正文已变化，请重新选段。');
+     const {next,focus}=appendPaperText(before,text);
+     const result=await saveWriting(saved,next,crypto.randomUUID(),undefined,undefined,verify);
+     source.current=result;current.current=next;display(next);warn('');
+     typing.current.field='';future([]);
+     remember(old=>[snapshot(before,'摘录回复',''),...old.slice(0,23)]);
+     done(focus);
+   },error=>{throw error});
+ }
  function paste(at:Parameters<typeof insertPaperMedia>[1],input:ClipboardPaste,done:(id:string)=>void){
    if(busy.current){toast('正在保存，请稍后再粘贴。');return}
    return exclusive(async()=>{
@@ -147,5 +167,5 @@ export function useWriting(note:KnowledgeNote){
      toast((forward?'已重做 · ':'已撤销 · ')+entry.title+(withProgress?'，已撤回进展':''),{noteId:note.id});
    });
  }
- return {paper,readingPreview,undo,redo,current,source,fault,locked,hasEdits:()=>edited.current,modifiedAt:typing,modify,flush,paste,apply,roll,exclusive,sync};
+ return {paper,readingPreview,undo,redo,current,source,fault,locked,hasEdits:()=>edited.current,modifiedAt:typing,modify,changePaper,appendReply,flush,paste,apply,roll,exclusive,sync};
 }

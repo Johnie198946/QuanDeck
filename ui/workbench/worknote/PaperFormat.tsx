@@ -2,11 +2,18 @@ import React,{useEffect,useLayoutEffect,useRef,useState,type RefObject} from 're
 import {createPortal} from 'react-dom';
 import type {WorkBlock as Block,WorkQuote as Quote} from '../../../src/data/workNote';
 import {blockLine,formattedBlock} from '../../../src/data/workPaper';
-import {inlineLine,plainLine,portion,sourceSpan,styledBlock,styleOn,type PaperStyle,type InlineLine} from '../../../src/data/workInline';
+import {clearBlockStyle,inlineLine,plainLine,portion,sourceSpan,styledBlock,styleOn,type PaperStyle,type InlineLine} from '../../../src/data/workInline';
 import {selectText,textRange} from './PaperText';
 import {rangeOffset} from './Remarks';
 import {I} from './common';
+import {effectsReduced} from '../../../src/components/ui/useReducedEffects';
+import {ClearFormatGlyph} from '../../../src/components/knowledge/NoteFormatChoice';
 import './paper-format.css';
+
+export function flashFormat(id:string){
+ const row=document.getElementById('b'+id);
+ if(!effectsReduced()&&row)row.animate([{backgroundColor:'var(--qd-violet-soft)'},{backgroundColor:'transparent'}],{duration:620,easing:'ease-out'});
+}
 
 const names={strong:'加粗',em:'斜体',mark:'高亮',heading:'小标题',quote:'引用',todo:'待办'};
 const glyphs={
@@ -101,7 +108,7 @@ export function usePaperFormat({blocks,cursor,scroller,locked,edit,advanced,mess
  useEffect(()=>{
    if(!active&&!pinned)return;
    const close=(event:PointerEvent)=>{
-     if(!grip.current&&!(event.target as Element).closest('.paperArea .selectionActions,.paperArea [data-format-paper],.paperArea .insertMenu'))clear();
+     if(!grip.current&&!(event.target as Element).closest('.paperArea .selectionActions,.paperArea [data-format-paper],.paperArea .insertMenu,.paperArea .paperCleanup'))clear();
    };
    const escape=(event:KeyboardEvent)=>{
      if(event.key!=='Escape'||event.defaultPrevented||event.isComposing||document.querySelector('dialog[open]'))return;
@@ -129,7 +136,7 @@ export function usePaperFormat({blocks,cursor,scroller,locked,edit,advanced,mess
    const view=scroller.current!.getBoundingClientRect();
    const top=Math.max(view.top+3,Math.min(view.bottom-50,pos.top>view.top+56?pos.top-54:pos.bottom+7));
    const center=pos.left+Math.min(pos.width,170)/2-rect.left;
-   return {top:top-rect.top,left:Math.max(0,Math.min(center-175,rect.width-(r?601:398)))};
+   return {top:top-rect.top,left:Math.max(0,Math.min(center-175,rect.width-(r?638:468)))};
  }
  function selection(){
    const s=getSelection();
@@ -179,18 +186,32 @@ export function usePaperFormat({blocks,cursor,scroller,locked,edit,advanced,mess
  function apply(b:Block,key:PaperStyle,span=active){
    const next=candidate(b,key,span);
    if(!next||!span){message('请在同一段内选择完整文字。复杂格式可在更多排版中调整。');return}
+   commit(b,next,span,'调整'+names[key]);
+ }
+ function commit(b:Block,next:Block,span:Picked,label:string){
    const caret=element(b.id),range=caret&&textRange(caret);
-   clear();edit(next,'调整'+names[key]);
+   clear();edit(next,label);
    if(pinned&&range&&range.start!==range.end)pick({...span,before:next.text,quote:undefined});
    requestAnimationFrame(()=>{
      const el=element(b.id);
      if(el){el.focus({preventScroll:true});selectText(el,range?.start??span.end,range?.end??span.end)}
+     if(label==='清除格式')flashFormat(b.id);
    });
  }
  function keyboard(e:React.KeyboardEvent<HTMLElement>,b:Block){
    if(e.altKey&&e.key==='F10'){e.preventDefault();open(b,true);return}
    if(!(e.ctrlKey||e.metaKey)||e.shiftKey||e.altKey)return;
    const key=e.key.toLowerCase();
+   if(key==='\\'||e.code==='Backslash'){
+     e.preventDefault();
+     const line=paperLine(b),range=textRange(e.currentTarget);
+     if(locked||!line||!range||line.visible!==e.currentTarget.textContent)return;
+     const {start,end}=range.start===range.end?{start:0,end:line.visible.length}:range;
+     const next=clearBlockStyle(b,line,start,end);
+     if(next)commit(b,next,{id:b.id,before:b.text,start,end,top:0,left:0},'清除格式');
+     else message('这段文字没有可清除的格式。');
+     return;
+   }
    if(key!=='b'&&key!=='i')return;
    e.preventDefault();
    const span=selection();
@@ -207,17 +228,22 @@ export function usePaperFormat({blocks,cursor,scroller,locked,edit,advanced,mess
  function toolbar(b:Block,extra?:React.ReactNode,more?:React.ReactNode){
    if(!active||active.id!==b.id)return;
    const {start,end,top,left}=active,line=paperLine(b);
+   const reset=line&&clearBlockStyle(b,line,start,end);
    const advancedButton=<button type="button" aria-label="更多排版" title="更多排版、链接与附件" onClick={()=>{
      dismiss();advanced(blockLine(blocks,blocks.indexOf(b)));
    }}>{more?'更多排版':'•••'}</button>;
    const content=<div className="selectionActions paperFormat" role="toolbar" aria-label="正文排版与选段操作"
-      data-pinned={pinned||undefined} data-more={extras||undefined} data-dragging={!!drag||undefined}
+      data-clean={!!reset||undefined} data-pinned={pinned||undefined} data-more={extras||undefined} data-dragging={!!drag||undefined}
       style={pinned?undefined:{top,left,transform:drag?'translate('+drag.x+'px,'+drag.y+'px)':undefined}}
       onMouseDown={e=>e.preventDefault()} onPointerLeave={()=>tryStyle(undefined)}>
      <button type="button" className="formatHandle" title={pinned?'收起排版栏 · Esc':'向上拖动或点击，固定到正文顶部'}
        aria-label={pinned?'收起固定排版栏':'固定排版栏'} onPointerDown={begin} onPointerMove={dragTo} onPointerUp={finishDrag} onPointerCancel={finishDrag}
        onClick={e=>{if(!e.detail||pinned)togglePin()}}
        aria-pressed={pinned}><I n={pinned?'close':'grip'} size={15}/></button>
+     {!extras&&reset&&<button type="button" disabled={locked} className="clearStyle" aria-label="清除格式"
+       title={'清除格式 · ⌘ / Ctrl + \\'} onClick={()=>commit(b,reset,active,'清除格式')}>
+       <ClearFormatGlyph/><span>清格式</span>
+     </button>}
      {!extras&&line&&(Object.keys(names) as PaperStyle[]).map(key=>{
        const label=names[key],on=styleOn(b,line,key,start,end);
        const structural=key==='heading'||key==='quote'||key==='todo';
@@ -228,7 +254,7 @@ export function usePaperFormat({blocks,cursor,scroller,locked,edit,advanced,mess
      })}
      {!extras&&extra&&<div className="paperSelection">{extra}</div>}
      {more&&extras&&<><div className="compactSelection">{extra}</div>{more}{advancedButton}</>}
-     {more?<button type="button" aria-label={extras?'返回排版':'更多选段操作'} title={extras?'返回排版':'精简、变清单、记进展与更多排版'}
+     {more?<button type="button" aria-label={extras?'返回排版':'更多选段操作'} title={extras?'返回排版':'批注、对话、派发与更多排版'}
         onClick={()=>expand(!extras)}>{extras?'返回':'•••'}</button>:advancedButton}
    </div>;
    return pinned&&dock.current?createPortal(content,dock.current):content;

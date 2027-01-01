@@ -1,6 +1,9 @@
 import {taskInputClipboardFiles} from '../../data/taskInput';
 import {linkPassage} from './sharedLinks';
 import {clipboardShare} from './notePaste';
+import {ClearFormatGlyph} from './NoteFormatChoice';
+import {formatNoteText} from '../../data/noteFormatting';
+import {effectsReduced} from '../ui/useReducedEffects';
 import { observeSelectionGesture } from '../ui/selectionGesture';
 import { receiptPassage } from './receiptPassage';
 import { answerEmphasis, noteBlankLines } from './answerEmphasis';
@@ -803,6 +806,28 @@ export function NoteWriter({ unifiedToolbar, onCardSaved,onSendCard,revisionHist
     capture();
   }
 
+  function clearTextStyle() {
+    const node=content.current;
+    if(!node||disabled)return;
+    const selection=getSelection();
+    if(!selection?.rangeCount||!node.contains(selection.anchorNode))setRange(lastRange.current);
+    const picked=getSelection();
+    const range=picked?.rangeCount?picked.getRangeAt(0):undefined;
+    if(!range||!node.contains(range.commonAncestorContainer)||range.collapsed||!range.toString().trim()){
+      setClipboardMessage('请先选中要清除格式的文字。');return;
+    }
+    const target=range.startContainer instanceof HTMLElement?range.startContainer:range.startContainer.parentElement;
+    if(target?.closest('pre,code,[contenteditable=false]')||range.cloneContents().querySelector('pre,code,img,[contenteditable=false]')){
+      setClipboardMessage('请选择代码和组件以外的文字。');return;
+    }
+    setBrush(undefined);
+    const paragraph=target?.closest('p,h1,h2,h3,h4,h5,h6,blockquote');
+    if(paintFormat(node,{paragraph:'p',inline:{bold:false,italic:false,strikeThrough:false}})){
+      capture();
+      if(!effectsReduced())paragraph?.animate([{backgroundColor:'var(--qd-violet-soft)'},{backgroundColor:'transparent'}],{duration:620});
+    }
+  }
+
   function toggleBrush() {
     if (brush || disabled) { setBrush(undefined); return; }
     const node = content.current;
@@ -932,7 +957,14 @@ export function NoteWriter({ unifiedToolbar, onCardSaved,onSendCard,revisionHist
     }
     const uri = allowLink(plain.trim());
     if (uri && !/\s/u.test(plain.trim())) insertLinkCard(uri, getSelection()?.rangeCount ? getSelection()!.getRangeAt(0).cloneRange() : undefined);
-    else if (plain) { document.execCommand('insertText', false, plain); capture(); }
+    else if (plain) {
+      const anchor=getSelection()?.anchorNode;
+      const target=anchor instanceof Element?anchor:anchor?.parentElement;
+      const raw=event.clipboardData.getData('text/markdown')||plain;
+      const prose=!target?.closest('pre,code')&&/(?:^|\n)#{1,6}[ \t]+|\*\*[^*\n]+\*\*|~~[^~\n]+~~/u.test(raw);
+      document.execCommand('insertText', false, prose?formatNoteText(raw,'body'):plain);
+      capture();
+    }
   }
 
   const componentButton=<button type="button" className="qdh-add-component" disabled={disabled} title="添加组件" aria-label="添加组件"
@@ -944,6 +976,8 @@ export function NoteWriter({ unifiedToolbar, onCardSaved,onSendCard,revisionHist
         <div className="qd-writer-tools">
           <button type="button" aria-label="撤销" title="撤销" onMouseDown={event => event.preventDefault()} onClick={() => format('undo')}><Icon name="undo" size={17} /></button>
           <button type="button" aria-label="重做" title="重做" onMouseDown={event => event.preventDefault()} onClick={() => format('redo')}><Icon name="undo" size={17} className="qd-writer-redo" /></button>
+          <button type="button" aria-label="清除格式" title={'清除格式 · ⌘ / Ctrl + \\'} disabled={disabled}
+            onMouseDown={e=>e.preventDefault()} onClick={clearTextStyle}><ClearFormatGlyph/></button>
           <button type="button" aria-label="格式刷" title="格式刷 · 复制文字格式" aria-pressed={!!brush} disabled={disabled} onMouseDown={event => event.preventDefault()} onClick={toggleBrush}><Icon name="paintbrush" size={17} /></button>
         </div>
         <div className="qd-writer-tools">
@@ -1045,6 +1079,10 @@ export function NoteWriter({ unifiedToolbar, onCardSaved,onSendCard,revisionHist
         }
       }}
       onKeyDownCapture={event => {
+        if((event.metaKey||event.ctrlKey)&&!event.shiftKey&&!event.altKey&&event.code==='Backslash'&&
+            !event.nativeEvent.isComposing&&event.target===event.currentTarget){
+          event.preventDefault();event.stopPropagation();clearTextStyle();return;
+        }
         if (event.key==='Enter' && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey &&
             !event.repeat && !event.nativeEvent.isComposing && event.target===event.currentTarget) {
           const selection=window.getSelection();

@@ -12,7 +12,7 @@ export type PageDialog=
   |{kind:'add'|'manage'}
   |{kind:'outline';text:string;from?:PageOrigin;deck?:{file:import('../../../src/data/projections/noteWork').WorkDocument;slides:string[][];version?:string}}
   |{kind:'graphics';initial?:PageGraphic}
-  |{kind:'use';text:string;from:PageOrigin;target?:PageTarget};
+  |{kind:'use';text:string;from:PageOrigin;target?:PageTarget;base:KnowledgeNote};
 type Command=Parameters<typeof changeNotePages>[1];
 type Options={flushMain:()=>Promise<KnowledgeNote|undefined>;showBody:(page?:string)=>void;enabled:boolean};
 

@@ -267,7 +267,11 @@ function Milestones({events}:{events:ReturnType<typeof parallelMilestones>}) {
 function MemoryReceipt({snapshot,task,name,sessionId}:Scope & {name:string;sessionId?:string}){
   const session=sessionId && snapshot.sessions[sessionId];
   const pin=session && session.runtime?.projectInputPin;
-  if(!pin || pin.projectId!==snapshot.project.id || pin.taskKey!==task.id) return <p>{name} · 记忆范围待核对</p>;
+  // Older task receipts can carry only an index. Missing lists cannot
+  // establish the sent scope, but the public reply must still be readable.
+  if(!pin || pin.projectId!==snapshot.project.id || pin.taskKey!==task.id ||
+     !Array.isArray(pin.rules) || !Array.isArray(pin.inputIds) || !Array.isArray(pin.fileIds))
+    return <p>{name} · 记忆范围待核对</p>;
   const scope=[pin.hasGoal && '项目目标',pin.rules.length && pin.rules.length+' 条规则',
     pin.inputIds.length && pin.inputIds.length+' 条输入',pin.fileIds.length && pin.fileIds.length+' 个文件',
     pin.handoffs?.length && pin.handoffs.length+' 项前置成果',pin.annotationIds?.length && pin.annotationIds.length+' 条批注',

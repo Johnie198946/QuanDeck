@@ -1,0 +1,25 @@
+.qd-writing.qd-writing .paperArea .paperPaste{
+ position:absolute;inset:auto 0 20px;margin-inline:auto;z-index:12;
+ display:flex;align-items:center;gap:3px;width:max-content;max-width:calc(100% - 16px);
+ padding:6px 7px;border:1px solid var(--qr-hairline);border-radius:16px;
+ background:var(--qr-surface);box-shadow:0 12px 32px #1724391c,0 2px 5px #1724390c;
+ color:var(--qr-note);font-size:13px;white-space:nowrap;
+ &[data-edge=top]{inset-block:14px auto}
+ &>span{display:flex;align-items:center;gap:4px;padding:0 9px 0 5px;color:var(--qr-sienna);font-weight:550}
+ &>button{width:30px;height:30px;flex:none;padding:0;justify-content:center;border-radius:8px}
+ &>button:hover{background:var(--qr-subtle);color:var(--qr-ink)}
+ .qn-format-choice button{padding-inline:11px;font-size:13px;height:30px}
+ @container(max-width:445px){
+   &>span{display:none}
+   .qn-format-choice button{padding-inline:7px;font-size:12px}
+ }
+ @container(max-width:335px){
+   &>button{width:25px}
+   .qn-format-choice button{padding-inline:4px}
+ }
+}
+@keyframes qnPasteIn{from{opacity:0;transform:translateY(7px) scale(.98)}}
+@media (prefers-reduced-motion:no-preference){
+ html:not([data-motion=reduced]) .paperPaste{animation:qnPasteIn .2s cubic-bezier(.2,.75,.25,1)}
+}
+@media print{.qd-writing.qd-writing .paperArea .paperPaste{display:none}}

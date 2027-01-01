@@ -2,7 +2,9 @@ import {ProjectLinkButton} from '../../../src/components/ui/ProjectLinkButton';
 import {paragraphThreads,ParagraphThread,PaperRevision,revisionPosition} from './PaperRevision';
 import {paperLine,usePaperFormat} from './PaperFormat';
 import {textRange} from './PaperText';
+import {usePaperPaste,type ChangePaper} from './PaperPaste';
 import {PaperContents} from './PaperContents';
+import {PaperCleanup} from './PaperCleanup';
 import {PaperPictures} from '../../../src/components/knowledge/PaperPictures';
 import {PaperRow,type RowActions} from './PaperRow';
 import {replaceField} from '../../../src/data/workFields';
@@ -50,7 +52,7 @@ function savedTarget(n:Note,id?:string){
 }
 export type WorkView='body'|'sources'|'outline'|'edition';
 const views={outline:['提纲','toc'],body:['正文','document'],sources:['来源','link'],edition:['成品','box']} as const;
-type Props={writing:boolean;dispatch:(q:Quote)=>void;revision:number;dirty:boolean;reviewed?:Offer;undoField:(forward?:boolean)=>void;owner?:Project;assignments:WorkTarget[];paste:(at:PaperInsertion,input:ClipboardPaste)=>void;sourceNote?:()=>void;annotate:(q:Quote)=>void;marks?:WorkRemark[];format:(at?:number)=>void;n:Note;cursor:string;setCursor:(s:string)=>void;open:(v:DialogType,seed?:string)=>void;peek:(ids:WorkLink[])=>void;pending:(o?:Offer)=>void;apply:()=>void;edit:(b:Block,label?:string)=>void;title:(t:string)=>void;add:(b:Block,split?:number,end?:number)=>void;remove:(b:Block)=>void;quote:(q?:Quote)=>void;toggle:()=>void;solo:boolean;go:(id:string)=>void;suggest:(s:string,k?:string,q?:Quote)=>void;message:(s:string)=>void;view:WorkView;chooseView:(s:WorkView)=>void;outline?:React.ReactNode;edition?:React.ReactNode;selectRef:(p:WorkReference)=>void};
+type Props={changePaper:ChangePaper;writing:boolean;dispatch:(q:Quote)=>void;revision:number;dirty:boolean;reviewed?:Offer;undoField:(forward?:boolean)=>void;owner?:Project;assignments:WorkTarget[];paste:(at:PaperInsertion,input:ClipboardPaste)=>void;sourceNote?:()=>void;annotate:(q:Quote)=>void;marks?:WorkRemark[];format:(at?:number)=>void;n:Note;cursor:string;setCursor:(s:string)=>void;open:(v:DialogType,seed?:string)=>void;peek:(ids:WorkLink[])=>void;pending:(o?:Offer)=>void;apply:()=>void;edit:(b:Block,label?:string)=>void;title:(t:string)=>void;add:(b:Block,split?:number,end?:number)=>void;remove:(b:Block)=>void;quote:(q?:Quote)=>void;toggle:()=>void;solo:boolean;go:(id:string)=>void;suggest:(s:string,k?:string,q?:Quote)=>void;message:(s:string)=>void;view:WorkView;chooseView:(s:WorkView)=>void;outline?:React.ReactNode;edition?:React.ReactNode;selectRef:(p:WorkReference)=>void};
 export function focusBlock(id:string,start=true){
  const node=document.querySelector<HTMLElement>('[data-focus="'+id+'"]');
  if(!node)return;
@@ -141,6 +143,7 @@ export function Paper(props:Props){
  const scroller=useRef<HTMLDivElement>(null);
  const layout=usePaperFormat({blocks,cursor,locked:n.locked,scroller,edit,advanced:props.format,message:props.message});
  const {sel,selection,clear}=layout;
+ const pasted=usePaperPaste(n.paper,activeView==='body'&&!n.locked,props.changePaper,props.undoField,clear,props.message);
  useCloseOutside(()=>setMenu(''),!!menu);
  const active=blocks.find(b=>b.id===cursor);
  const headers=React.useMemo(()=>blocks.filter(b=>b.type==='h'),[blocks]);
@@ -161,6 +164,8 @@ export function Paper(props:Props){
      if(line.visible.slice(start,end)!==selected)throw Error('粘贴位置已变化，请重试。');
      clear();props.paste({id:b.id,start,end,before:b.text,visible:true},input);
    },props.message);
+   if(!event.defaultPrevented&&line.visible===field.textContent)
+     pasted.paste(event,{id:b.id,start,end,before:b.text,visible:true});
  }
  function carry(q=sel){
    if(!q)return;
@@ -191,6 +196,8 @@ export function Paper(props:Props){
     </span>
     <button type="button" aria-label="排版与插入" data-format-paper="" aria-expanded={!!layout.active||layout.pinned}
       title="给选中文字或当前段落排版" onMouseDown={e=>e.preventDefault()} onClick={e=>layout.open(active,e.detail===0)}><b>Aa</b>排版</button>
+    <PaperCleanup paper={n.paper} cursor={cursor} locked={n.locked} change={props.changePaper}
+      message={props.message} clear={clear} selection={layout.active}/>
     <NoteMenu name="插入 · 添加组件" className="insertMenu" anchor={insert} shortcut={format} hint="插入组件或调整标题，空行按 / 打开"
       label={<><I n="plus" size={15}/>插入</>}>
       {choose=><>
@@ -312,6 +319,7 @@ export function Paper(props:Props){
  </div>}</header>
  <div className="workView" id="work-view" role="tabpanel" aria-labelledby={'work-tab-'+activeView} key={activeView}>
  {!panel&&!sourceTab&&layout.rail}
+ {pasted.panel}
  {panel||<div className="pageScroll scroll" ref={scroller}>
  {sourceTab?<article className="paper sources"><h1>来源与参考</h1>
  {n.info.sourceNote&&<><h3>从这篇笔记整理</h3><button className="hintAct" disabled={!props.sourceNote} onClick={props.sourceNote}>

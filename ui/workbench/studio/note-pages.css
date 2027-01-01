@@ -136,16 +136,15 @@ dialog.qnp-dialog[open]{display:flex;flex-direction:column}
 .qnp-caption{justify-content:space-between;margin-bottom:8px}
 .qnp-dialog .qnp-caption button,.qnp-dialog button.qnp-link{color:var(--qr-info)}
 .qnp-dialog .qnp-link{margin-top:10px}
-.qnp-outline>div:not(.qnp-caption),.qnp-cut{display:flex;align-items:flex-start;padding:10px 0;gap:10px;border-top:1px solid var(--qr-hairline)}
+.qnp-outline>div:not(.qnp-caption){display:flex;align-items:flex-start;padding:10px 0;gap:10px;border-top:1px solid var(--qr-hairline)}
 .qnp-dialog input[type=checkbox]{flex:none;accent-color:var(--qr-info);margin-top:5px;width:15px;height:15px}
-.qnp-outline>div:not(.qnp-caption)>div,.qnp-cut>span{flex:1;min-width:0}
+.qnp-outline>div:not(.qnp-caption)>div{flex:1;min-width:0}
 .qnp-dialog .qnp-outline input[type=text]{font-weight:600;padding:1px 6px;border-color:transparent}
 .qnp-dialog .qnp-outline input[type=text]:hover{border-color:var(--qr-line)}
 .qnp-outline [data-off]>div{opacity:.52}
 .qnp-outline summary{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;font-size:13px;color:var(--qr-note);padding:3px 6px}
 .qnp-outline summary::before{content:'›';display:inline-block;margin-right:6px}
 .qnp-outline [open] summary::before{transform:rotate(90deg)}
-.qnp-cut{cursor:pointer;overflow-wrap:anywhere;white-space:pre-wrap;font-size:14px}
 .qnp-dialog .qnp-issue{margin-inline:22px}
 .qnp-manage header>div{display:flex;align-items:baseline;gap:10px}
 .qnp-manage header{padding:16px 18px 12px 22px}

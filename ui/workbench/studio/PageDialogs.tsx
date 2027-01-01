@@ -8,7 +8,7 @@ import {usePageDrag} from './usePageDrag';
 import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDialog';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {notePages,outlinePages,pageLabel,pageTarget,type PageOrigin,type PageSeed} from '../../../src/data/notePages';
-import {resultParts,excerptMarkdown} from '../../../src/data/noteResultExcerpts';
+import {excerptMarkdown} from '../../../src/data/noteResultExcerpts';
 import {insertBlockText} from '../../../src/data/documentText';
 import {sameNotebook} from '../../../src/data/chat/handoff';
 import {documentKey} from '../../../src/data/projections/noteResultFiles';
@@ -18,6 +18,8 @@ import {planOutline,sameOrigin} from '../../../src/data/outlineRevision';
 import {pendingSlideDraft} from '../../../src/data/projections/noteSlideDraft';
 import {sessionValues} from '../../../src/integration/protectedStorage';
 import {projectNoteReceipts} from '../../../src/data/noteReceipts';
+import {ReplyPicker} from './ReplyPicker';
+import {scopeKey} from '../../../src/data/workNote';
 import {useSidebar} from './StudioInspector';
 import {usePageBook,type PageControls,type PageDialog} from './useNotePages';
 import {GraphicDrawer} from './PageGraphics';
@@ -225,19 +227,21 @@ function UseReply({book,popup}:{book:PageControls;popup:Extract<PageDialog,{kind
   const {toast}=useWorkdeck();
   const {busy,alert,perform}=useSave();
   const side=useSidebar(),verify=useSource();
-  const [base]=useState(book.note);
-  const {text,from,target}=popup;
-  const parts=useMemo(()=>resultParts(text),[text]);
-  const [replace,overwrite]=useState(false);
-  const [picked,select]=useState(()=>new Set(parts.length===1?[parts[0].offset]:[]));
-  const chosen=parts.filter(p=>picked.has(p.offset)).map(p=>p.text).join('\n\n');
+  const {text,from,target,base}=popup;
   const close=()=>book.open(undefined);
   const page=target&&notePages(base).find(p=>p.id===target.id);
   const title=page&&target?pageLabel(target.number)+' · '+page.title:'主笔记';
   const turn='turnId' in from?base.studio?.turns.find(t=>t.id===from.turnId):undefined;
   const stale=turn?.page&&(turn.page.id!==target?.id||turn.page.version!==target.version||turn.page.number!==target.number);
-  async function save(){
-    const check=await verify(base,from,text);
+  async function save(chosen:string,replace:boolean){
+    const source=await verify(base,from,text);
+    const check=(note:KnowledgeNote)=>{
+      if(note.id!==base.id||note.revision!==base.revision||note.body!==base.body||
+        scopeKey(note.studio?.work?.owner)!==scopeKey(base.studio?.work?.owner)||
+        (note.studio?.membershipRevision??0)!==(base.studio?.membershipRevision??0))
+        throw Error('笔记或所属项目已变化，请重新选段。');
+      source(note);
+    };
     if(!chosen)throw Error('请先选择要写入的段落。');
     if(target&&page){
       const body=replace?chosen:insertBlockText(page.body,{start:page.body.length,end:page.body.length},chosen).body.trimEnd();
@@ -249,32 +253,16 @@ function UseReply({book,popup}:{book:PageControls;popup:Extract<PageDialog,{kind
       if(target||!side?.insert.current)throw Error('正文编辑器尚未就绪，请重新打开。');
       if(('\n\n'+base.body+'\n\n').includes('\n\n'+chosen+'\n\n'))throw Error('正文已有这段文字。');
       await side.insert.current(base.body,chosen,check);close();
-      requestAnimationFrame(()=>{
+      if(side.editing)requestAnimationFrame(()=>{
         const editor=document.querySelector<HTMLElement>('.qds-format-pane .qd-writer-content');
         editor?.lastElementChild?.scrollIntoView({block:'center'});
       });
     }
     toast('已写入'+title);
   }
-  return <ModalDialog aria-label="摘录回复" className="qnp-dialog" onDismiss={close} busy={busy}>
-    <header><div><h2>摘录到{title}</h2><small>{stale?'原回复针对另一页或旧版。请核对后再追加。':'只写入选中的段落，保留原对话。'}</small></div>
-      <DialogCloseButton label="关闭摘录" onClick={close} disabled={busy}/></header>
-    <div className="qnp-body">
-      <div className="qnp-caption">已选 {picked.size} 段
-        <button type="button" disabled={busy} onClick={()=>select(new Set(picked.size===parts.length?[]:parts.map(p=>p.offset)))}>
-          {picked.size===parts.length?'取消全选':'全选'}</button></div>
-      {parts.map(p=><label className="qnp-cut" key={p.offset}>
-        <input type="checkbox" checked={picked.has(p.offset)} disabled={busy} onChange={()=>{
-          const next=new Set(picked);if(!next.delete(p.offset))next.add(p.offset);select(next);
-        }}/><span>{p.text}</span></label>)}
-    </div>
-    {alert}
-    <footer>
-      {page?.body&&!stale&&<label><input type="checkbox" checked={replace} onChange={e=>overwrite(e.target.checked)} disabled={busy}/> 替换本页正文</label>}
-      <button type="button" className="qr-primary-action" disabled={busy||!picked.size} onClick={()=>void perform(save)}>
-        {replace?'确认替换':'追加到'+(page?'本页':'主笔记')}</button>
-    </footer>
-  </ModalDialog>;
+  return <ReplyPicker title={page?.title??base.title} destination={title} source={text} body={page?.body??base.body}
+    stale={!!stale} allowReplace={!!page?.body&&!stale} busy={busy} alert={alert} close={close}
+    save={(chosen,replace)=>void perform(()=>save(chosen,replace))}/>;
 }
 
 // This projection lives outside the chat list. A task may finish with the
