@@ -234,3 +234,69 @@ for (const scenario of ['slow','cancel','interrupt']) {
     page => checkConversationFocus(page,scenario));
 }
 console.log('Conversation focus survives slow loading and yields to new navigation or input.');
+
+// The store has accepted the switch. Only its reply (or the following read)
+// is late. A newer page or tray request must win without undoing that switch.
+async function checkTrayNavigation(page, delay, next) {
+  const {errors} = await serveWorkspace(page, 'tray');
+  await page.goto(origin);
+  const notes = page.locator('nav[aria-label="主导航"]').getByRole('button',{name:'帮你记',exact:true});
+  const workspace = page.locator('section.qd-ws');
+  await notes.waitFor();
+  await page.waitForFunction(() => !!window.fromTray);
+  await page.evaluate(({delay, next}) => {
+    const host = window.quandeckDesktop;
+    const command = host.command;
+    const gate = new Promise(resolve => { window.resumeSelection = resolve; });
+    window.trayCalls = [];
+    window.addEventListener('quandeck:show-journal', () => window.trayCalls.push('journal'));
+    host.command = async (name, args) => {
+      window.trayCalls.push(name);
+      const result = await command(name, args);
+      if (name === delay && !window.selectionHeld) {
+        window.selectionHeld = true;
+        await gate;
+      }
+      return result;
+    };
+    const target = window.trayTargets[1];
+    window.fromTray(next === 'plan' ? {...target, view:'plan'} : target);
+  }, {delay, next});
+  await page.waitForFunction(() => window.selectionHeld);
+  if (next === 'other') {
+    await page.evaluate(() => window.fromTray(window.trayTargets[0]));
+    await workspace.getByText('检查一号馆传单',{exact:true}).first().waitFor();
+  } else {
+    await notes.click();
+    await page.locator('.qr-record-page').waitFor();
+  }
+  // Read through the same store after releasing the pending callback.
+  const {calls, active, expected} = await page.evaluate(async next => {
+    window.resumeSelection();
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const active = await window.quandeckDesktop.command('load', []);
+    return {calls:window.trayCalls, active:active.project.id, expected:window.trayTargets[next === 'other' ? 0 : 1].projectId};
+  }, next);
+  assert.equal(active, expected);
+  assert.equal(calls.filter(name => name === 'switchProject').length, next === 'other' ? 2 : 1);
+  assert.equal(calls.filter(name => name === 'journal').length, next === 'other' ? 1 : 0);
+  assert.ok(!calls.includes('ensureTaskPlan'));
+  if (next === 'other') {
+    assert.match(await workspace.getAttribute('aria-label'), /检查一号馆传单/);
+  } else {
+    assert.equal(await notes.getAttribute('aria-current'), 'page');
+    assert.equal(await workspace.count(), 0);
+    // A fresh request for the same task still opens it and Back works.
+    await page.evaluate(() => window.fromTray(window.trayTargets[1]));
+    await workspace.waitFor();
+    assert.match(await workspace.getAttribute('aria-label'), /清点二号馆桌椅/);
+  }
+  await workspace.getByRole('button',{name:'返回上一页',exact:true}).click();
+  await workspace.waitFor({state:'detached'});
+  assert.deepEqual(errors, []);
+}
+for (const [delay,next] of [['switchProject','notes'], ['load','notes'], ['switchProject','plan'], ['load','other']]) {
+  await withIsolatedPage({viewport:{width:1280,height:800},serviceWorkers:'block',reducedMotion:'reduce'},
+    page => checkTrayNavigation(page,delay,next));
+}
+console.log('Late tray navigation respects the new page, the current project and the latest task.');

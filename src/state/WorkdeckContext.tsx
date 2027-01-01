@@ -147,8 +147,10 @@ export function WorkdeckProvider({
 }) {
   const [activeSnapshot, setSnap] = useState<Snapshot | null>(null);
   const snap = activeSnapshot && visibleWork(activeSnapshot);
+  const navigationEpoch = useRef(0);
   const [permissionSettingsTarget, setPermissionSettingsTarget] = useState<{ runId?: string; revision: number }>();
   const openPermissionSettings = useCallback((runId?: string) => {
+    navigationEpoch.current++;
     setPermissionSettingsTarget(previous => ({ runId, revision: (previous?.revision ?? 0) + 1 }));
   }, []);
   const [rawProjects, setProjectSnapshots] = useState<Snapshot[]>([]);
@@ -182,10 +184,10 @@ export function WorkdeckProvider({
   const [mergeFx, setMergeFx] = useState<MergeFx | null>(null);
   const [scope, setScope] = useState<WorkScope | null>(null);
   const [workspace, setWorkspace] = useState<WorkspaceState | null>(null);
+  const workspaceRequested = useRef(false);
   const [subtasksOpen, setSubtasksOpenState] = useState<Record<string, boolean>>({});
   const [rebind, setRebind] = useState<{ sessionId: string; taskId: string; fromTaskId: string } | null>(null);
   const sourceBusy = useRef(false);
-  const navigationEpoch = useRef(0);
   const linkingRef = useRef(new Set<string>());
   const snapRef = useRef<Snapshot | null>(null);
   snapRef.current = snap;
@@ -251,16 +253,22 @@ export function WorkdeckProvider({
     setScope(current => current && (!snap.tasks[current.taskId] || current.itemId && !snap.orchestrations?.[current.taskId]?.items[current.itemId]) ? null : current);
   }, [snap?.tasks, snap?.orchestrations, snap?.ideaPlans]);
   const switchProject = useCallback(async (id: string) => {
-    navigationEpoch.current++;
+    // The subscription reflects accepted writes. A late reply must not
+    // restore an old snapshot or continue a superseded navigation.
+    const epoch = ++navigationEpoch.current;
     try {
       const result = await source.switchProject(id);
+      if (epoch !== navigationEpoch.current) return false;
       if (!result.ok) { toast(result.message ?? "切换项目失败", "error"); return false; }
       const current = await source.load();
-      if (current.project.id !== id) return false;
+      if (epoch !== navigationEpoch.current || current.project.id !== id) return false;
       snapRef.current = visibleWork(current);
       setSnap(current);
       return true;
-    } catch (error) { toast(error instanceof Error ? error.message : "切换项目失败", "error"); return false; }
+    } catch (error) {
+      if (epoch === navigationEpoch.current) toast(error instanceof Error ? error.message : "切换项目失败", "error");
+      return false;
+    }
   }, [source, toast]);
 
   const registerTaskNode = useCallback((taskId: string, node: HTMLElement | null) => {
@@ -287,8 +295,17 @@ export function WorkdeckProvider({
     } finally { sourceBusy.current = false; }
   }, [source, toast]);
 
-  const locateTask = useCallback((taskId: string) => {
+  const closeWorkspace = useCallback(() => {
+    navigationEpoch.current++;
+    // Include opens queued in this same event, but don't enqueue null on
+    // every page change when there is no workspace to close.
+    if (!workspaceRequested.current) return;
+    workspaceRequested.current = false;
     setWorkspace(null);
+  }, []);
+
+  const locateTask = useCallback((taskId: string) => {
+    closeWorkspace();
     window.dispatchEvent(new CustomEvent("quandeck:show-journal"));
     requestAnimationFrame(() => {
       const node = nodes.current.get(taskId);
@@ -301,7 +318,7 @@ export function WorkdeckProvider({
     setLocatedTask(taskId);
     clearTimeout(locateTimer.current);
     locateTimer.current = setTimeout(() => setLocatedTask(null), 1400);
-  }, []);
+  }, [closeWorkspace]);
 
   useEffect(() => {
     const report = (event: Event) => toast(String((event as CustomEvent).detail), 'error');
@@ -372,6 +389,7 @@ export function WorkdeckProvider({
     const snapshot = snapRef.current;
     const planId = patch?.planId ?? (patch?.itemId ? localPlanId(taskId, patch.itemId) : undefined);
     const plan = snapshot && (planId ? snapshot.ideaPlans?.[planId] : rootPlanOf(snapshot, taskId));
+    workspaceRequested.current = true;
     setWorkspace((w) => ({
       taskId,
       view: "plan",
@@ -396,6 +414,7 @@ export function WorkdeckProvider({
     const epoch = ++navigationEpoch.current;
     try {
       const planId = await source.ensureProjectPlan(id);
+      if (epoch !== navigationEpoch.current) return;
       const current = await source.load();
       if (epoch !== navigationEpoch.current || current.project.id !== id) return;
       setSnap(current);
@@ -407,6 +426,7 @@ export function WorkdeckProvider({
     const epoch = ++navigationEpoch.current;
     try {
       const planId = itemId ? await source.openLocalPlan(taskId, itemId) : await source.ensureTaskPlan(taskId);
+      if (epoch !== navigationEpoch.current) return;
       const current = await source.load();
       if (epoch !== navigationEpoch.current || current.project.id !== projectId) return;
       setSnap(current);
@@ -428,7 +448,6 @@ export function WorkdeckProvider({
     (patch: Partial<WorkspaceState>) => setWorkspace((w) => (w ? { ...w, ...patch } : w)),
     [],
   );
-  const closeWorkspace = useCallback(() => { navigationEpoch.current++; setWorkspace(null); }, []);
   const setSubtasksOpen = useCallback(
     (taskId: string, open: boolean) => setSubtasksOpenState((m) => ({ ...m, [taskId]: open })),
     [],

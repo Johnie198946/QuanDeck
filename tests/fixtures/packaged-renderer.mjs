@@ -39,9 +39,20 @@ export async function serveWorkspace(page, scenario) {
       platform:'darwin',
       bootstrap:async () => {
         store = (await import(module)).localDataSource;
-        if (scenario === 'projects') {
+        if (scenario === 'projects' || scenario === 'tray') {
           const a = await store.createProject({name:'一号展馆'});
           const b = await store.createProject({name:'二号展馆'});
+          if (scenario === 'tray') {
+            const target = async (projectId, text) => {
+              const {taskId} = await store.createTaskWithAttachments(text, [], projectId);
+              if (!taskId) throw Error('Missing fixture task');
+              return {projectId, taskId, view:'tasks'};
+            };
+            window.trayTargets = [
+              await target(a.projectId, '检查一号馆传单'),
+              await target(b.projectId, '清点二号馆桌椅'),
+            ];
+          }
           await store.switchProject(a.projectId);
           window.nextProject = b.projectId;
           window.switches = [];
@@ -49,7 +60,11 @@ export async function serveWorkspace(page, scenario) {
         return {};
       },
       getConnection:async () => ({baseUrl:'http://127.0.0.1:1',token:''}),
-      onStorageError:() => () => {}, onNavigate:() => () => {}, onRunEvent:() => () => {},
+      onStorageError:() => () => {}, onRunEvent:() => () => {},
+      onNavigate:listener => {
+        window.fromTray = listener;
+        return () => { delete window.fromTray; };
+      },
       onSnapshot:fn => store.subscribe(fn),
       command:async (name, args) => {
         if (scenario === 'projects' && name === 'switchProject') window.switches.push(args[0]);
