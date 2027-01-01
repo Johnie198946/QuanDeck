@@ -19,7 +19,7 @@ import {primaryAssignment} from '../../../src/data/noteTaskIdentity';
 import {initialWork} from '../../../src/data/workBrief';
 import {scopeKey,type NotePoint} from '../../../src/data/workNote';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
-import {NoteResults} from '../studio/NoteResults';
+import {ChatTasks} from '../studio/ChatTasks';
 import {usePageBook} from '../studio/useNotePages';
 import {pageExcerpt} from '../../../src/data/taskExcerpts';
 import {pageLabel,checkPage,pageTarget} from '../../../src/data/notePages';
@@ -344,7 +344,7 @@ export function PrepareTask({flush,disabled,prepare,...context}:Context&{
       title={hasDraft?'继续任务草稿':'用这篇笔记安排工作'} disabled={disabled||busy} onClick={()=>void begin()}>
       <I n="plane" size={15}/>安排工作{hasDraft&&<small>草稿</small>}
     </button>
-    <NoteResults/>
+    <ChatTasks key={side.note.id}/>
     {source&&<NoteTaskDialog notes={context.notes} source={source} onClose={()=>review(undefined)}
       onOpenTask={target=>{review(undefined);side.openReceipt({...target,originNoteId:side.note.id})}}
       onDispatched={receipt=>{review(undefined);side.dispatched(receipt)}}/>}

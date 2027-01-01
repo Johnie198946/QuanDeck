@@ -320,7 +320,18 @@ export function NoteReading({embedded=false,work,workRequest,discussionProjectId
   function open(next:ReadingView,source?:HTMLElement) {
     if(next.kind==='work'){
       const item=index.byId.get(next.id);
-      const picked=next.exact?item?.turns.find(t=>t.id===next.id):item?.latest;
+      const reader=next.closeReader||
+        (target?.closeReader&&item===thread&&source?.closest('.qn-reply-dialog')?target.closeReader:undefined);
+      const picked=reader||next.exact?item?.turns.find(t=>t.id===next.id):item?.latest;
+      if(reader){
+        // Keep the document selection and the underlying sidebar in place.
+        // Switching versions within the dialog retains the original return target.
+        if(!picked?.receipt){reader();return}
+        if(isUnreadReceipt(picked.receipt,note.readReceiptIds))markReceiptRead(picked.receipt.id);
+        // An arriving reply must not replace the version being read.
+        selectWork({...next,exact:true,closeReader:next.closeReader?()=>{selectWork(target);reader()}:reader});
+        return;
+      }
       if(!source?.closest('[data-work-current]')){
         workTrigger.current=source?{node:source,top:source.getBoundingClientRect().top}:null;
       }
@@ -441,7 +452,7 @@ export function NoteReading({embedded=false,work,workRequest,discussionProjectId
       if(isOpen)showTool(false);
       setMapExpanded(false);stopScrollRestore.current?.();focusMode.toggle();
     },filterStays,selectedStay:stays && stays.index!==undefined?stays.list[stays.index]?.name:undefined,routeReader,routeCards:note.routeCards,stageRouteCard,runningTasks,
-    work:{...work,projects,groups,index,note,body,target,thread,turn,embedded,active:workVisible&&tab==='work',collapse,panelId:id+'-work-panel'},
+    work:{...work,projects,groups,index,note,body,target,thread,turn,embedded,active:workVisible&&tab==='work'&&!target?.closeReader,collapse,panelId:id+'-work-panel'},
     insertCommentAnswer:onInsertAnswer,setCommentRoutes,cover,title,setTitle,configurePlace,commitPlace,updates:edits.length,taskReplies:{rows:inboxRows,locate:locateReceipt,open:openTaskReplies},readReceipt:(row,trigger,mode)=>{
       if(mode==='work')locateReceipt(row.id,trigger);
       else {

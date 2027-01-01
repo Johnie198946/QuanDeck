@@ -14,7 +14,7 @@ export function useReplyScroll(turn:string|undefined,hidden?:boolean){
     if(!box?.clientHeight)return;
     if(!paused.current){
       const body=box.firstElementChild;
-      // A project choice or task summary may follow the latest reply.
+      // A project choice may follow the latest reply.
       // Follow the open question even when it isn't in the last child.
       const result=body?.querySelector('.qd-studio-question-slot:not(:empty)') ??
         body?.lastElementChild?.querySelector('.qfc-travel-list')?.closest('.qds-progress,.qds-answer');

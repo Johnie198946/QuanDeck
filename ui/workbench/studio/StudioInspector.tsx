@@ -20,9 +20,9 @@ type SidebarOptions={
   impact?:ImpactOptions;
   formatting:FormatSource;
   note:KnowledgeNote; editing:boolean; folded:boolean; empty:boolean; startInChat:boolean;
-  reveal:()=>void; edit:()=>void; revealEditor?:()=>void;
+  reveal:()=>void; edit:(onReady?:()=>void)=>void; restoreView:()=>void; revealEditor?:()=>void;
 };
-export function useNoteSidebar({impact,formatting,note,editing,folded,reveal,edit,empty,startInChat,revealEditor}:SidebarOptions){
+export function useNoteSidebar({impact,formatting,note,editing,folded,reveal,edit,restoreView,empty,startInChat,revealEditor}:SidebarOptions){
   const id=useId();
   const travel=note.studio?.kind==='travel';
   const [host,mount]=useState<HTMLDivElement|null>(null);
@@ -37,7 +37,7 @@ export function useNoteSidebar({impact,formatting,note,editing,folded,reveal,edi
   // independently of this timer, including after leaving the editor.
   useEffect(()=>{
     if(!sent)return;
-    const timer=window.setTimeout(()=>announce(undefined),12000);
+    const timer=window.setTimeout(()=>announce(undefined),5000);
     return ()=>window.clearTimeout(timer);
   },[sent]);
   function dispatched(receipt:NoteSendReceipt){
@@ -48,6 +48,13 @@ export function useNoteSidebar({impact,formatting,note,editing,folded,reveal,edi
   const [reference,attach]=useState<NoteReference>();
   const field=useRef<HTMLTextAreaElement>(null);
   const insert=useRef<((body:string,text:string,check:(note:KnowledgeNote)=>void)=>Promise<void>)>(undefined);
+  // Reading a reply does not switch sidebar tabs or unfold the conversation.
+  // A writing view without the note editor only needs it for the duration of the reader.
+  function readResult(id:string){
+    const open=()=>requestWork({id,closeReader:()=>{if(!editing)restoreView()}});
+    if(editing)open();
+    else edit(open);
+  }
   function work(target?:WorkTarget){
     if(!travel&&!editing&&(!empty||target))edit();
     requestWork(target);
@@ -76,8 +83,8 @@ export function useNoteSidebar({impact,formatting,note,editing,folded,reveal,edi
   const selected=(travel||editing||empty)&&(list??(startOnList&&(!activity?.rows.length||!!formatting.focusTodo)));
   const check=useDocumentImpact(note,impact,chat,locate);
   return {check,activity,insert,edit,openReceipt:formatting.openReceipt,prepare:editing?formatting.flush:undefined,
-    hasTasks:!!(sent||activity?.rows.length),sent,dispatched,announce,id,travel,note,host,mount,actions,mountActions,options,field,request,requestWork,reference,attach,
-    selected,editing,visible:selected&&!folded,work,chat,cite,locate,revealEditor,textDrop,showTextDrop};
+    sent,dispatched,announce,id,travel,note,host,mount,actions,mountActions,options,field,request,requestWork,reference,attach,
+    selected,editing,visible:selected&&!folded,work,readResult,chat,cite,locate,revealEditor,textDrop,showTextDrop};
 }
 
 export const NoteSidebar=createContext<ReturnType<typeof useNoteSidebar>|null>(null);
@@ -163,8 +170,7 @@ export function NoteSidebarHead({extra,close,busy}:{extra:ReactNode;close:ReactN
           <Icon name={side.travel?"pencil":"check-square"} size={16}/>{side.travel?'批注'+(side.note.annotations?.length?' · '+side.note.annotations.length:''):'批注与任务'}</button>
         <button type="button" role="tab" id={id+'-tab-chat'} aria-controls={id+'-chat'}
           tabIndex={selected?-1:0} aria-selected={!selected} onClick={side.chat}>
-          <Icon name="message" size={16}/>对话{busy?<i title="正在回答" aria-label="正在回答"/>:
-            selected&&side.activity?.rows.some(row=>row.attention||row.unread)&&<i title="任务有更新" aria-hidden="true"/>}</button>
+          <Icon name="message" size={16}/>对话{busy&&<i title="正在回答" aria-label="正在回答"/>}</button>
       </div>
       <div className="qds-side-action" ref={side.mountActions} hidden={!selected}>
         {selected&&!side.editing&&<button type="button" className="qn-work-add-note" aria-label="添加批注"

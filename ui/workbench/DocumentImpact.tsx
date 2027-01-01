@@ -92,9 +92,7 @@ export function useDocumentImpact(note:KnowledgeNote,options:ImpactOptions|undef
       if(running.current===controller){running.current=null;mark(false)}
     }
   }
-  const prior=current?.stamp&&completedImpact(note,current.stamp);
-  const view=prior&&!dirty?()=>jump(prior.id):undefined;
-  return {busy,loading,dirty,setDrafting,run,view,latest:latest?.id,current,options,note,dir,opened};
+  return {busy,loading,dirty,setDrafting,run,latest:latest?.id,current,options,note,dir,opened};
 }
 type Check=ReturnType<typeof useDocumentImpact>;
 
@@ -140,15 +138,14 @@ export function DocumentImpact({check,editing}:{check:Check;editing:boolean}){
       document.removeEventListener('visibilitychange',schedule);
     };
   },[editing,note,dir,opened,current,setDrafting,loading]);
-  const reviewed=!loading&&entry==='reviewed'&&!!check.view;
-  const quiet=!loading&&(entry==='quiet'||entry==='reviewed');
-  const label=check.loading?'检查中…':reviewed?'上次检查':'检查影响';
-  const hint=reviewed?'查看上次检查结果':(quiet?'':'有内容可能需要同步。')+'保存修改，让 Agent 在对话中指出还需同步的地方';
-  const visible=entry!=='hidden'||check.loading;
+  if(!loading&&(entry==='hidden'||entry==='reviewed'))return null;
+  const quiet=!loading&&entry==='quiet';
+  const label=loading?'检查中…':'检查影响';
+  const hint=(quiet?'':'有内容可能需要同步。')+'保存修改，让 Agent 在对话中指出还需同步的地方';
   return <div className="qd-impact-slot">
-    <button type="button" className={visible?'qd-impact-trigger':undefined} style={visible?undefined:{display:'none'}} title={label+' · '+hint}
-      data-quiet={quiet||undefined} disabled={check.busy} aria-busy={check.loading}
-      aria-description={hint} onClick={reviewed?check.view:()=>void check.run()}>
+    <button type="button" className="qd-impact-trigger" title={label+' · '+hint}
+      data-quiet={quiet||undefined} disabled={check.busy} aria-busy={loading}
+      aria-description={hint} onClick={()=>void check.run()}>
       {label}
     </button>
   </div>;

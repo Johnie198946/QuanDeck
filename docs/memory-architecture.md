@@ -120,6 +120,7 @@ flowchart TD
 | 入口与遗漏风险 | 当前处理及验证点 | 证据 |
 | --- | --- | --- |
 | 演示文稿逐页草稿和图形 | 合成输入“为工坊做三页 PPT”。在本篇登记原话和版本，工作台无目标时仅显示答复。核对多轮协作的实际发送、公开结果、跨项目排除、旧稿修复、手改、插删恢复、拖动与重开。新版沿用本稿，覆盖缩页、重复回执、手改与配图保护、单页及整稿撤销、素材按需保存 | 回放 · `tests/slide-draft.test.ts`、`tests/request-routing.test.ts`、`tests/master-dispatch.test.ts`、`tests/slide-draft.browser.mjs`、`tests/page-editor.browser.mjs` |
+| 本篇任务预览与阅读 | “比较两个展厅，先给建议”仅查看本篇有权读取的公开回复。悬停不写已读或派发。显式打开后只标记对应回执，切换历史保留原附件版本。回答请求须携带原任务、会话和请求身份，返回后保留未发送的正文草稿 | 回放 · `tests/chat-tasks.browser.mjs`、`tests/note-task-stream.browser.mjs`、`tests/note-task-progress.browser.mjs`、`tests/note-slides.browser.mjs` |
 | 普通笔记与工作笔记的子页、选段和文件 | 一篇一条主线。先按页 ID、版次、页序登记原话，发送前重读。核对子页与共享对话、同一台账、手改、迟到回复、失效附件、仅本机与明确引用 | 回放 · `tests/note-pages.test.ts`、`tests/parallel-task.test.ts`、`tests/note-pages.browser.mjs`、`tests/note-slides.browser.mjs` |
 | 正式任务多 Agent 调度 | 一个主会话管理原话、计划、分派、评估和合并。节点只在启动时接收项目记忆与本份指令，核对各自的原文依据，结束后释放。核对同一主会话中规划字段纠错、无效计划停派、每份含首轮最多三轮、采用片段、故障接管、重启、重开、迟到回调与结果只读回查 | 回放 · `tests/master-dispatch.test.ts`、`tests/master-lifecycle.test.ts`、`tests/master-recovery.test.ts`、`tests/master-takeover.test.ts`、`tests/master-native.test.ts`、`tests/automatic-routing.browser.mjs`、`tests/parallel-result-reader.browser.mjs` |
 | 四类业务的临时问答、停止、追问、主动保留 | 用户先选保留方式，再选本轮目标。可选已保存正文、本期项目记录或限定项目的台账与黑板。按窗口隔离，回读核实后结束 | 回放 · `tests/temporary-conversation.test.ts`、`tests/temporary-conversation.browser.mjs`、`tests/conversation-access.browser.mjs` |

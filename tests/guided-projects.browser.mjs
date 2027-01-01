@@ -236,6 +236,7 @@ try{
   });
   await button('回到笔记',current).click();
   await editor.getByText(paragraph,{exact:true}).waitFor();
+  await button(/^本篇任务 · /).click();
   const summary=page.getByRole('region',{name:'本篇任务'});
   await summary.getByText(/三分钟演示的首稿已完成/).waitFor();
   await button('去验收',summary).waitFor();

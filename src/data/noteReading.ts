@@ -12,6 +12,7 @@ export const noteActions:Record<NoteAction,string>={organize:'梳理本篇',ques
 
 const clean=(s:string)=>s.replace(/(?:attachment|file|blob|data):\S+/g,'').trim();
 export const bodyLimit=8000;
+export const noteQuoteLimit=3500;
 const visible=(b:WorkBlock)=>b.type==='p'||b.type==='h'?!!b.text.trim():true;
 export function readingBlocks(p:Paper){return p.blocks.filter(visible)}
 // Keep only an identity in the saved turn. Reopening an unsaved plain-text note
@@ -44,7 +45,7 @@ export function readForTurn(paper:Paper,body:string,room:number,quote?:WorkQuote
  const full=clean(readableDocument(body));
  const limit=Math.min(bodyLimit,Math.max(0,room));
  const partial=full.length>limit;
- const reading={total:rows.length,partial,quoteCut:!!quote&&quote.range.length>3500,stamp:readingStamp(paper)};
+ const reading={total:rows.length,partial,quoteCut:!!quote&&quote.range.length>noteQuoteLimit,stamp:readingStamp(paper)};
  if(!partial)return {reading,text:full};
  const focus=quote?rows.findIndex(b=>b.id===quote.id):-1;
  const last=rows.length-1;
@@ -98,7 +99,7 @@ export function verifiedPoints(points:NotePoint[]|undefined,paper:Paper,excerpt:
    if(typeof row?.quote!=='string'||typeof row.question!=='string')continue;
    const quote=row.quote.trim(),question=row.question.trim();
    if(quote.length<2||quote.length>180||!question||question.length>300||seen.has(quote))continue;
-   if(!(excerpt.includes(quote)||selected?.range.slice(0,3500).includes(quote))||!locateNotePoint(paper,quote))continue;
+   if(!(excerpt.includes(quote)||selected?.range.slice(0,noteQuoteLimit).includes(quote))||!locateNotePoint(paper,quote))continue;
    seen.add(quote);items.push({quote,question});
  }
  return items;

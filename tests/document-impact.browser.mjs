@@ -3,9 +3,8 @@ import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {composeStudio} from '../desktop/app/travel-studio.mjs';
 import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
-const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({locale:'zh-CN',viewport:{width:1440,height:875},reducedMotion:'reduce'});
+import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+await withIsolatedPage({locale:'zh-CN',viewport:{width:1440,height:875},reducedMotion:'reduce'},async page=>{
 page.setDefaultTimeout(12000);
 page.setDefaultNavigationTimeout(45000);
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
@@ -46,25 +45,25 @@ const details=page.locator('.qd-impact-findings');
 const editor=page.getByRole('textbox',{name:'笔记正文'});
 const block=page.locator('.bodyContent .plain .editable').first();
 async function expectEntry(state){
-  if(state==='hidden'){
+  if(state==='hidden'||state==='reviewed'){
     await check.waitFor({state:'detached'});
+    assert.equal(await button('上次检查').count(),0);
     return;
   }
   await page.waitForFunction(expected=>{
     const el=document.querySelector('.qd-impact-trigger');
     if(!el||el.disabled||el.getAttribute('aria-busy')==='true')return false;
-    const label=expected==='reviewed'?'上次检查':'检查影响';
-    return el.textContent.trim()===label&&parseFloat(getComputedStyle(el).fontSize)>=12&&
+    return el.textContent.trim()==='检查影响'&&parseFloat(getComputedStyle(el).fontSize)>=12&&
       !el.querySelector('svg')&&el.scrollWidth<=el.clientWidth+1&&
-      el.hasAttribute('data-quiet')===(expected!=='full')&&el.title.includes('查看上次检查结果')===(expected==='reviewed');
+      el.hasAttribute('data-quiet')===(expected!=='full');
   },state);
   assert.equal(await check.isVisible(),true);
-  assert.match(await check.getAttribute('aria-description'),state==='reviewed'?/上次检查/:/Agent/);
+  assert.match(await check.getAttribute('aria-description'),/Agent/);
 }
 async function compactHeights(){
   const original=page.viewportSize();
   const heights=[];
-  for(const width of [320,720,760]){
+  for(const width of [320,360,390,420,720,760]){
     await page.setViewportSize({width,height:730});
     const size=await page.locator('.qds-header').evaluate(async header=>{
       await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
@@ -214,13 +213,12 @@ try{
   await expectEntry('reviewed');
   assert.equal((await tools.boundingBox()).x,before.x);
   await shot('work-answered');
-  await check.focus();await check.press('Enter');
-  await page.waitForFunction(()=>document.activeElement?.classList.contains('answer'));
+  await details.waitFor();
   assert.equal((await calls()).length,1);
   if(!await details.evaluate(el=>el.open))await details.locator('summary').click();
   await details.getByRole('button',{name:/执行摘要/}).click();
   await shot('work-located');
-  await open();await expectEntry('reviewed');await check.click();await settled();
+  await open();await expectEntry('reviewed');await settled();
   assert.equal((await calls()).length,0);
   assert.equal((await read()).studio.turns.length,1);
   console.log('PASS autosave, double click, one read-only reply, draft, keyboard, jump and reopen');
@@ -241,7 +239,7 @@ try{
   assert.match((await calls())[0].context,/物料按 8 万元排期。 → 物料按 8 万元排期，周一复核。/);
   assert.doesNotMatch((await calls())[0].context,/已有的开场草稿/);
   await page.locator('#pending').waitFor();await shot('preview-preserved');
-  await open();await check.click();await settled();
+  await open();await expectEntry('reviewed');await settled();
   assert.equal((await calls()).length,0);assert.equal((await read()).studio.work.pending,pending);
   console.log('PASS consecutive paragraphs, previous writing preview and reopened result');
 
@@ -361,7 +359,7 @@ try{
   const jobs=await page.evaluate(()=>window.comparisons);
   for(const purpose of ['preview','request','findings'])assert.ok(jobs.some(c=>c.purpose===purpose&&c.entry&&c.terminated),JSON.stringify(jobs));
   assert.ok(jobs.every(c=>!c.extra));
-  await check.click();
+  await settled();
   assert.equal((await calls()).length,1);
   await page.locator('.qds-header').getByRole('button',{name:'帮你记',exact:true}).click();
   await button(title).first().waitFor();
@@ -424,7 +422,7 @@ try{
   assert.equal((await calls()).length,0);
   await shot('owner-change');
   await check.click();await settled(ownerAnswer);await noDialog();
-  await expectEntry('reviewed');await check.click();
+  await expectEntry('reviewed');
   assert.equal((await calls()).length,1);
   assert.match((await calls())[0].context,/负责人有变.*王敏.*周强/);
   assert.match((await calls())[0].context,/仍提及 王敏/);
@@ -443,4 +441,5 @@ try{
 }catch(error){
   console.error((await page.locator('body').innerText()).slice(-980));
   await shot('failure');throw error;
-}finally{await browser.close()}
+}
+});

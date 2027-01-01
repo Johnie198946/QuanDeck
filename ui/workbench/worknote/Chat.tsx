@@ -1,14 +1,13 @@
 import {OutlineAnswer,PageReply,PagePrompt,usePageComposer} from '../studio/PageReply';
 import {ChatAgent,useChatConnection} from '../../../src/components/chat/ChatAgent';
 import {useFollowing} from './FollowContext';
-import {useCallback,useLayoutEffect,useMemo,useRef,useSyncExternalStore} from 'react';
+import {createPortal} from 'react-dom';
+import {useLayoutEffect,useMemo,useRef,useSyncExternalStore} from 'react';
 import {studioRoute} from '../../../src/data/studioIntents';
 import type {useChatDraft} from './useChatDraft';
 import {studioWaitLabel} from '../../../src/data/studioProgress';
 import {prepareConversation} from '../../../src/integration/assistantQuestions';
 import {isLocalOnly} from '../../../src/data/chat/privacy';
-import {WorkDuringReply} from './WorkTracking';
-import type {WorkTarget} from '../../../src/data/projections/workWriting';
 import {ImpactFindings} from '../DocumentImpact';
 import {NoteMessageMedia,questionCaption,useNotePaste} from '../../../src/components/knowledge/NoteMedia';
 import {PhotoBriefSources} from '../../../src/components/knowledge/PhotoBriefSources';
@@ -21,11 +20,10 @@ import type {ChatChannel} from '../../../src/data/chat/channels';
 import {Comments} from './Remarks';
 import {editionNames} from '../../../src/data/workEditions';
 import type {WorkAction,WorkRemark,StudyLens,NotePoint,NoteAction} from '../../../src/data/workNote';
-import {noteActions,notePrompts} from '../../../src/data/noteReading';
+import {noteActions,notePrompts,noteQuoteLimit} from '../../../src/data/noteReading';
 import {requiresLocalHandling} from '../../../src/data/chat/commands';
 import {NoteChatIntro} from './NoteChatIntro';
-import {NoteReading,ReadingResult} from './NoteReading';
-import type {WorkInput} from '../../../src/data/workRequest';
+import {ReadingResult} from './NoteReading';
 import type {StudioTurn} from '../../../src/data/travelStudio';
 import {stopStudio,type studioJob} from '../../../src/data/studioStore';
 import {turnOffer} from '../../../src/data/workRequest';
@@ -39,7 +37,6 @@ import {WebSearch} from '../../../src/components/ui/ai/WebSearch';
 import {ResultMarkdown,slideReply} from '../../../src/components/results/ResultDocument';
 import {Author,InterruptedContent,TurnQuestion} from '../studio/StudioChat';
 import {MessageText} from '../studio/MessageSelection';
-import {ChatTasks} from '../studio/ChatTasks';
 import {NoteSidebarHead,ReferencePreview,SaveReply,useSidebar} from '../studio/StudioInspector';
 import type {NoteReference} from '../../../src/data/noteDiscussion';
 import {BrandDots,Btn,I,type DialogType} from './common';
@@ -48,8 +45,8 @@ import {Visual} from './Media';
 
 export type ChatDraft={text:string;research?:import('../../../src/data/researchOutline').ResearchCommand;noteAction?:NoteAction;retryOf?:string;media?:TurnMedia;guided?:boolean;feedback?:string;direct?:boolean;retry?:string;channel?:ChatChannel;remarks?:WorkRemark[];lens?:StudyLens;action?:WorkAction;quote?:Quote;decision?:{reuse:boolean}};
 type Inputs={
- outlineId?:string;showOutline:()=>void;project?:string;format:boolean;plan:(draft:ChatDraft)=>WorkInput;prepare:(p:NotePoint)=>void;refresh:(m:StudioTurn)=>void;
- assignments:WorkTarget[];track:()=>void;changed:boolean;record:(task:WorkTarget)=>void;
+ outlineId?:string;showOutline:()=>void;prepare:(p:NotePoint)=>void;refresh:(m:StudioTurn)=>void;
+ track:()=>void;changed:boolean;
  n:Note;go:(id:string)=>void;drafts:ReturnType<typeof useChatDraft>;hide:()=>void;pin:(id?:string)=>void;
  link:(l:WorkLink[])=>void;open:(m:DialogType)=>void;omit:(key:string)=>void;
  hidden:boolean;preview:(o:Offer)=>void;locate:(o:Offer)=>void;send:(draft:ChatDraft,reference?:NoteReference,paste?:NotePaste,clear?:()=>void)=>void;
@@ -108,8 +105,8 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
    <ImpactFindings check={side.check} turn={m}/>
    {live?<div className="workLive">
     {search&&!live.cancelled?<WebSearch searching startedAt={m.at} defaultOpen label={progress?.photoCount?label+' · 已载入 '+progress.photoCount+' 张':label} rows={progress?.preview?.shape.sources}/>:<InlineAiStatus state={action==='talk'?'thinking':'writing'} label={live.cancelled?'正在停止':label} latticeAt={m.at}/>}
-    {!live.cancelled&&!m.direct&&!m.impact&&!!p.assignments.length&&
-      <WorkDuringReply rows={p.assignments} track={p.track} changed={p.changed} locked={n.locked} record={p.record}/>}
+    {!live.cancelled&&!m.direct&&!m.impact&&p.changed&&<button type="button" className="workParallel" onClick={p.track} aria-haspopup="dialog">
+      <I n="alert" size={15}/>分工或材料有更新 · 查看变化<I n="chevron-right" size={13}/></button>}
     {!live.cancelled&&progress&&(progress.text||progress.excerpt||!!progress.outline?.length)&&
       <div className="say qd-live-message">
         {progress.text}
@@ -165,7 +162,7 @@ function ChatPanel({p,children}:{p:Inputs;children:React.ReactNode}){
  const agentConnectionId=useChatConnection();
  const side=useSidebar()!;
  const {n,job,drafts,open}=p,scope=n.info.refs;
- const {draft,preview}=useSyncExternalStore(drafts.subscribe,drafts.view);
+ const draft=useSyncExternalStore(drafts.subscribe,drafts.read);
  const {action,text,quote}=draft,{update}=drafts;
  const book=usePageComposer(prompt=>{
    if(drafts.read().text.trim()||drafts.read().action||drafts.read().quote||drafts.read().remarks?.length||side.reference)
@@ -173,7 +170,6 @@ function ChatPanel({p,children}:{p:Inputs;children:React.ReactNode}){
    else update({text:prompt});
    side.field.current?.focus();
  });
- const plan=useCallback(()=>p.plan(preview),[p.plan,preview]);
  const {thread,latest,jump}=useReplyScroll(n.chat.at(-1)?.id,p.hidden||side.selected);
  const {toast}=useWorkdeck();
  const pasted=useNotePaste(side.field,s=>toast(s,'error'),n.locked);
@@ -182,11 +178,12 @@ function ChatPanel({p,children}:{p:Inputs;children:React.ReactNode}){
  const direct=draft.direct&&!action&&!hasMarks&&!quote&&!side.reference;
  const local=requiresLocalHandling(text);
  const command=/^\/(?:chat|工作台)\s/iu.test(text.trim());
- const canChoose=!hasMarks&&!direct&&!local&&!command&&(!action||!!draft.noteAction)&&!pasted.has;
+ const menu=side.options.outlet;
+ const canChoose=!book?.page&&!hasMarks&&!direct&&!local&&!command&&(!action||!!draft.noteAction)&&!pasted.has;
  function choose(noteAction:NoteAction){
    const custom=text.trim()&&(!draft.noteAction||text!==notePrompts[draft.noteAction]);
    update({text:custom?text:notePrompts[noteAction],quote,noteAction,action:noteAction==='organize'?'table':'talk'});
-   side.chat();requestAnimationFrame(()=>side.field.current?.focus());
+   menu?.close();side.chat();requestAnimationFrame(()=>side.field.current?.focus());
  }
  const ready=hasMarks?draft.remarks!.every(r=>r.comment.trim()):!!text.trim()||pasted.has;
  const submit=()=>{if(!job&&ready&&!n.locked){drafts.flush();latest();p.send(drafts.read(),side.reference,pasted.draft,pasted.clear)}};
@@ -194,22 +191,24 @@ function ChatPanel({p,children}:{p:Inputs;children:React.ReactNode}){
   <NoteSidebarHead busy={!!job} close={<Btn i="panel" label="收起侧栏" run={p.hide} cls="fold-chat"/>}
    extra={<button className="slim" onClick={()=>open('references')}><I n="attachment" size={15}/>参考项目{!!scope.length&&<b className="num">{scope.length}</b>}</button>}/>
   <div ref={thread} className="chatHistory scroll" role="tabpanel" id={side.id+'-chat'} aria-labelledby={side.id+'-tab-chat'} hidden={side.selected} tabIndex={-1}><div>
-   {!n.chat.length&&!side.hasTasks&&!job&&!p.hidden&&!side.selected&&<NoteChatIntro>
+   {!n.chat.length&&!job&&!p.hidden&&!side.selected&&<NoteChatIntro>
     {needs&&<><strong>{needs.goal||'先准备材料，再一起改文案'}</strong>
       <p>{[needs.audience&&'面向'+needs.audience,needs.format==='html'?'HTML 网页':'Markdown 文档'].filter(Boolean).join(' · ')}</p>
-      <p>{n.info.intake?'从上方任务逐项补进展或起草小节。':''}也可以在这里补充事实，等材料齐了再起草整篇。</p>
+      <p>{n.info.intake?'可在分工里补进展或起草小节。':''}也可以在这里补充事实，等材料齐了再起草整篇。</p>
     </>}
    </NoteChatIntro>}
    {children}
-   {side.hasTasks&&<ChatTasks latest={latest}/>}
   </div></div>
+  {menu&&canChoose&&createPortal(<div className="line">
+   <button type="button" onClick={()=>choose('organize')}><I n="table" size={15}/>{noteActions.organize}</button>
+   <button type="button" onClick={()=>choose('questions')}><I n="message" size={15}/>{noteActions.questions}</button>
+  </div>,menu.host)}
   <div className="promptArea">
    {jump&&<div className="qds-work-tools">{jump}</div>}
    <div className="composer" data-slot="prompt-box" {...pasted.drop}>
     {local?<small className="readingLocal">本机处理 · 不附加正文</small>:direct?<small className="readingLocal">{pasted.has?'直接对话 · 包含所选附件':'直接对话 · 只发原话'}</small>:command?<small className="readingLocal">工作台查询</small>:
      book?.page&&!action&&!hasMarks&&!quote&&!side.reference&&draft.channel!=='travel'?<PagePrompt/>:
-     !hasMarks&&!side.selected&&<NoteReading plan={plan} project={p.project} choose={choose} active={draft.noteAction}
-       refs={scope.length} quote={quote?.range} format={p.format} canChoose={canChoose} automatic={!action&&!quote&&!side.reference}/>}
+     quote&&quote.range.length>noteQuoteLimit&&<small className="readingLocal" role="status">选段仅带入前 {noteQuoteLimit.toLocaleString('zh-CN')} 字</small>}
     {side.reference&&<ReferencePreview value={side.reference} remove={()=>side.attach(undefined)}/>}
     {!direct&&(!!scope.length&&!book?.page||quote||action)&&<div className="included">
       {action&&<button title="清除工具" aria-label={'清除工具 '+(draft.noteAction?noteActions[draft.noteAction]:brief[action])} onClick={()=>update({...draft,action:undefined,noteAction:undefined})}><span>{draft.noteAction?noteActions[draft.noteAction]:brief[action]}</span><I n="close" size={12}/></button>}
@@ -232,7 +231,7 @@ function ChatPanel({p,children}:{p:Inputs;children:React.ReactNode}){
      <span className="grow"/><PromptButton className="send" stopping={!!job} aria-label={job?'停止生成':'发送'} disabled={job?job.cancelled:!ready||n.locked}
       onClick={()=>job?void stopStudio(n.id):submit()}/></div>
    </div>
-   {(n.pending||job)&&<small className="demoNote">{n.pending?'确认前不会改动正文':'整理中，仍可继续写作'}</small>}
+   {n.pending&&<small className="demoNote">确认前不会改动正文</small>}
   </div>
  </aside>
 }

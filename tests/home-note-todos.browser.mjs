@@ -112,6 +112,7 @@ try {
   await send.click();
   await modal.getByRole('button', { name: '仅保存任务', exact: true }).click();
   await modal.waitFor({state:'hidden'});
+  await page.getByRole('button',{name:'本篇任务 · 1'}).click();
   const sent=page.getByRole('region',{name:'本篇任务'}).getByRole('article');
   await sent.getByRole('button',{name:'打开任务继续反馈 · '+lines[1],exact:true}).click();
   await page.getByRole('dialog').first().waitFor();

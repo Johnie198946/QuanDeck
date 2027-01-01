@@ -124,7 +124,7 @@ export function WorkDialogs({dialog,organize,track,receipt,openTask,n,close,open
    <button onClick={format}><I n="pencil"/>正文排版与附件</button>
    <button onClick={async()=>{try{await navigator.clipboard.writeText(n.paper.title+'\n\n'+readableDocument(paperText(n.paper.blocks)));toast('已复制正文');close()}catch{toast('复制失败，请重新选择需要复制的内容。','error')}}}><I n="copy"/>复制正文</button>
    {saved.studio?.clips.map(c=><button key={c.id} onClick={()=>void editStudio(n.id,(_,s)=>{s.clips=s.clips.filter(v=>v.id!==c.id)}).catch(e=>toast(e.message,'error'))}><I n="close"/>移除素材 · {c.title}</button>)}
-   {side?.editing&&<NoteOptionsSlot options={side.options} close={close}/>}
+   {side&&<NoteOptionsSlot options={side.options} close={close}/>}
   </div>
  </Modal>;
  return null;

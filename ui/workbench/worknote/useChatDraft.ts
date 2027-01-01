@@ -13,18 +13,18 @@ function restore(key:string):ChatDraft{
 
 // One store per mounted note. The composer observes each edit. The paper only
 // observes marks. Commands always take their snapshot from read(), never from
-// the delayed reading preview or the last encrypted session write.
+// the last encrypted session write.
 function createDraft(key:string){
   const initial=restore(key);
-  let snapshot={draft:initial,preview:initial};
+  let snapshot=initial;
   const listeners=new Set<()=>void>();
   let timer:number|undefined,deadline=0;
   function subscribe(listener:()=>void){
     listeners.add(listener);
     return ()=>{listeners.delete(listener)};
   }
-  function publish(draft:ChatDraft,preview:ChatDraft){
-    snapshot={draft,preview};
+  function publish(draft:ChatDraft){
+    snapshot=draft;
     listeners.forEach(listener=>listener());
   }
   function update(d:ChatDraft){
@@ -35,21 +35,21 @@ function createDraft(key:string){
         sessionValues.setItem(key,JSON.stringify(d));
       else sessionStorage.removeItem(key);
     }catch{/* Keep editing in memory. */}
-    publish(d,d);
+    publish(d);
   }
   function flush(){
-    if(timer!==undefined)update(snapshot.draft);
+    if(timer!==undefined)update(snapshot);
   }
   function type(text:string){
-    const d={...snapshot.draft,text};
+    const d={...snapshot,text};
     if(!text)return update(d);
     const now=performance.now();
     if(timer===undefined)deadline=now+1500;
     clearTimeout(timer);
     timer=window.setTimeout(flush,Math.min(240,Math.max(0,deadline-now)));
-    publish(d,snapshot.preview);
+    publish(d);
   }
-  return {initial,subscribe,read:()=>snapshot.draft,view:()=>snapshot,marks:()=>snapshot.draft.remarks,update,type,flush};
+  return {initial,subscribe,read:()=>snapshot,marks:()=>snapshot.remarks,update,type,flush};
 }
 
 export function useChatDraft(noteId:string){

@@ -29,12 +29,12 @@ import {DocumentImpact} from '../DocumentImpact';
 import {FormatPane,type FormatSource} from '../studio/FormatPane';
 import {NoteSidebar,useNoteSidebar} from '../studio/StudioInspector';
 import {checkReference,referenceContext,type NoteReference} from '../../../src/data/noteDiscussion';
-import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore,type CSSProperties} from 'react';
+import {useEffect,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore,type CSSProperties} from 'react';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {editStudio,linkStudioProject,studioJob,submitStudio,watchStudio} from '../../../src/data/studioStore';
 import {readingStamp,readingChange} from '../../../src/data/noteReading';
-import {blockAtLine,markAt,paperText,readWorkBlock,splitParagraph} from '../../../src/data/workPaper';
+import {blockAtLine,markAt,readWorkBlock,splitParagraph} from '../../../src/data/workPaper';
 import {appendSelectedProgress,changeWork,manualProgress,type ProgressEntry} from '../../../src/data/workStore';
 import {progressCommand,progressText} from '../../../src/data/studioCapture';
 import {generalReview,validateRemarks} from '../../../src/data/workEditions';
@@ -73,7 +73,7 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
  const plan=currentProduction(info);
  const reviewOutline=useMemo(()=>outlineReview(note),[note]);
  const job=useSyncExternalStore(watchStudio,()=>studioJob(note.id));
- const w=useWriting(note),{paper,readingPreview,undo,redo,modify,locked}=w;
+ const w=useWriting(note),{paper,undo,redo,modify,locked}=w;
  const drafts=useChatDraft(note.id);
  const {read:readDraft,update,initial}=drafts;
  const marks=useSyncExternalStore(drafts.subscribe,drafts.marks);
@@ -437,6 +437,16 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
    }finally{guard.current=false}
  }
  const leave=(fn:()=>void)=>void w.exclusive(async()=>{if(format)await formatting.flush();await w.flush();if(pending)await storePreview(pending,true);fn()});
+ // The reply reader uses the formatted note's existing receipt controls. When
+ // launched from a paper, return to the same paragraph after it closes.
+ const returnScroll=useRef<number>(undefined);
+ const scrollArea=()=>ref.current?.querySelector<HTMLElement>('.paperArea .pageScroll');
+ useLayoutEffect(()=>{
+   if(format||returnScroll.current===undefined)return;
+   const area=scrollArea();
+   if(area)area.scrollTop=returnScroll.current;
+   returnScroll.current=undefined;
+ },[format]);
  const side=useNoteSidebar({formatting,note,editing:format,folded:focus||solo||compact&&!showChat,
    impact:{busy:!!job||locked,dir,hasEdits:format?undefined:w.hasEdits,flush:format?formatting.flush:w.flush,refresh:refs=>saveProject({owner:info.owner,refs}),
      locate:line=>{
@@ -445,7 +455,11 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
        if(block)go(block.id);
      }},
    revealEditor:compact?()=>onChat(false):undefined,
-   reveal:returnChat,edit:()=>leave(()=>formattingOpen(true)),empty:!formatting.hasWork,
+   reveal:returnChat,edit:onReady=>leave(()=>{
+     if(onReady)returnScroll.current=scrollArea()?.scrollTop;
+     formattingOpen(true);
+     onReady?.();
+   }),restoreView:()=>formattingOpen(false),empty:!formatting.hasWork,
    startInChat:!formatting.hasWork||!!job||!!info.pending||!!progressId||!!initial.remarks?.length||!!initial.quote||!!initial.action||!!initial.text.trim()});
  // Keep the paper mounted while choosing passages. The advanced editor
  // registers its own writer only when it is actually in use.
@@ -458,11 +472,6 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
  const book=useNotePages(note,{enabled:true,flushMain:format?formatting.flush:w.flush,
    showBody:page=>{if(page&&side.selected)side.chat();chooseView('body');if(compact)onChat(false)}});
  useConversationEntry('note',ref,side.chat,side.field,()=>noteEntry(note,recipient.connection));
- const planReading=useCallback((draft:ChatDraft)=>requestWork(
-   {...note,title:readingPreview.title,body:paperText(readingPreview.blocks)},{...dir,tasks},
-   draft.text.trim(),draft.action,cursor,draft.quote,readingPreview,pending?.data.type==='matrix'?pending.data:undefined,
-   {noteAction:draft.noteAction,channel:draft.channel,preview:pending,referenceChars:side.reference?referenceContext('',side.reference).length:0}
- ),[note,readingPreview,dir,tasks,cursor,pending,side.reference]);
  const related=useMemo(()=>arrangedTasks(info,note.id,tasks),[info,note.id,tasks]);
  const hasAssignments=!!info.intake&&!info.intake.pending&&info.intake.project===info.owner?.project;
  const recordTask=(task:typeof tasks[number])=>record({text:'',task});
@@ -504,14 +513,14 @@ export function WorkWorkspace({note,notes,openNote,back,backLabel,formatting,pro
    {!focus&&(format||book.page||showChat&&!solo)&&<div className="mobileTabs"><button aria-pressed={showChat&&!solo} onClick={returnChat}>批注与对话</button><button aria-pressed={!showChat||solo} onClick={()=>onChat(false)}>正文{n.pending&&' · 待插入'}</button></div>}
    <div className="workspace">
     {focus&&pinTurn&&<Pinned m={pinTurn} exit={returnChat} unpin={()=>void patch({pin:undefined}).catch(alert)} link={source}/>}
-    <ChatAgentScope value={recipient}><Chat outlineId={reviewOutline?.id} showOutline={showOutline} format={format} project={owner?ownerName:undefined} plan={planReading} prepare={p=>prepare.current?.(p)}
+    <ChatAgentScope value={recipient}><Chat outlineId={reviewOutline?.id} showOutline={showOutline} prepare={p=>prepare.current?.(p)}
      refresh={m=>{
        const draft=readDraft();
        if(draft.text.trim()||draft.action||draft.quote||draft.remarks?.length){toast('请先处理输入框中的草稿。');return}
        const action=m.work?.noteAction;
        update({text:m.question,noteAction:action,action:action?m.work?.action:undefined});
        side.chat();askFocus();
-     }} hidden={focus||solo} n={n} assignments={related} record={recordTask} track={()=>track(true)} changed={changed} go={go} drafts={drafts} hide={()=>collapse(true)} open={open} link={source} preview={preview} locate={locate} job={job} send={send}
+     }} hidden={focus||solo} n={n} track={()=>track(true)} changed={changed} go={go} drafts={drafts} hide={()=>collapse(true)} open={open} link={source} preview={preview} locate={locate} job={job} send={send}
      pin={pin=>{void patch({pin}).catch(alert);fullscreen(true);onChat(false);sourceTab(false)}}
      pick={action=>{
        if(readDraft().remarks?.length){toast('请先发送或移除标记');return}

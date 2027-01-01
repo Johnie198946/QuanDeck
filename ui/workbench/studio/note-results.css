@@ -1,13 +1,3 @@
-
-.qds-work .qnr-results{display:flex;align-items:center;flex:none;gap:0;position:relative;border-radius:99px;background:var(--qr-subtle);color:var(--qr-copy)}
-.qds-work .qnr-results button.qds-text{display:flex;align-items:center;gap:5px;font-size:13px;min-height:32px;padding:5px 11px;border-radius:99px;color:inherit}
-.qds-work .qnr-results:has(label) button.qds-text{padding-right:3px}
-.qnr-results[data-unread]{color:var(--qr-info);background:var(--qr-selected)}
-.qnr-results[data-unread] button:after{content:'';width:6px;height:6px;border-radius:50%;background:var(--qr-info)}
-.qnr-results label{position:relative;cursor:pointer;display:grid;place-items:center;padding:6px 7px 6px 2px}
-.qnr-results label:focus-within{outline:2px solid var(--qr-info);border-radius:8px}
-.qnr-results select{position:absolute;inset:0;width:100%;height:100%;max-width:100%;opacity:0;cursor:pointer}
-.qnr-results:hover{background:var(--qr-selected)}
 .qnr-actions,.qnr-reply-to,.qnr-preview-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .qnr-actions{margin:0 0 12px}
 .qnr-actions button,.qnr-actions .qnp-action,.qnr-retry,.qnr-preview-actions button{
@@ -27,11 +17,6 @@
 /* There is only one destination while an active result is open. */
 .qds-work .qds-chat:has(.qds-inspector:not([hidden]) .qn-work-result[data-project-reply] .qn-comment-chat textarea) :is(.qds-compose,.qds-quick-tools),
 .qds-work .assistant:has(.qds-inspector:not([hidden]) .qn-work-result[data-project-reply] .qn-comment-chat textarea) .promptArea{display:none}
-@media(max-width:800px){
-  .qds-work .qnr-results{order:2}
-  .qds-work .qnr-results button.qds-text{padding-inline:7px;gap:3px}
-  .qds-work .qnr-results button svg{display:none}
-}
 .qn-work-files .qnr-filetype{min-width:37px;max-width:none;text-align:center;font:650 10px/22px var(--font-sans);background:var(--qr-hover);border-radius:5px}
 .qn-work-result>.qn-work-files{padding:4px 0 7px;border-bottom:1px solid var(--qr-line)}
 .qn-work-result>.qn-work-files>span{display:flex;align-items:center;gap:9px;min-height:36px}

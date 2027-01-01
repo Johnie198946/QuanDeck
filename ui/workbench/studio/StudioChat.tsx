@@ -82,7 +82,6 @@ import {useStudio,useTripSearch,message} from './context';
 import {useMemo} from 'react';
 import {budgetFor} from '../../../src/data/studioBudget';
 import {ComposeAs,Mark} from './StudioTools';
-import {ChatTasks} from './ChatTasks';
 import {usePageBook} from './useNotePages';
 import {OutlineAnswer,PagePrompt,PageReply,TurnPage,usePageComposer} from './PageReply';
 import {NoteSidebarHead,ReferencePreview,SaveReply,useSidebar} from './StudioInspector';
@@ -780,8 +779,7 @@ export function StudioChat({notes,hidden,job,close,quote,clear,manage,flush,open
       {studio.kind==='travel'&&<RecentTripMaterial/>}
       {studio.turns.at(-1)?.projectProposal&&<ProjectChoice key={studio.turns.at(-1)?.id} ref={decision}
         note={note} busy={busy} composing={!!(text.trim()||reference||quote||pasted.has)} flush={flush} openNote={openNote} focus={()=>field.current?.focus()}/>}
-      {side?.hasTasks&&<ChatTasks latest={latest}/>}
-      {!studio.turns.length&&!side?.hasTasks&&!hidden&&!side?.selected&&!busy&&
+      {!studio.turns.length&&!hidden&&!side?.selected&&!busy&&
         <NoteChatIntro travel={studio.kind==='travel'}/>}
     </div></div>
     <div className="qds-quick-tools" data-idle={studio.kind==='travel'&&!text&&!channel&&!direct&&!reference&&!quote&&!side?.selected||undefined}>

@@ -125,6 +125,7 @@ try{
   await btn('查看当天项目进展',agenda).click();
   await btn('帮你记').click();
   await btn('升级进展手记').click();
+  await btn(/^本篇任务 · /).click();
   const todayTask=page.getByRole('region',{name:'本篇任务'}).getByRole('article',{name:'任务 · 内部洞察'});
   await todayTask.getByText('下一步 · 汇总两位售前的访谈要点',{exact:true}).waitFor();
   await btn('写进展 · 内部洞察',todayTask).click();

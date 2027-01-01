@@ -20,14 +20,6 @@ export function useWriting(note:KnowledgeNote){
  const busy=useRef(false),source=useRef(note),current=useRef(paper),visit=useRef(crypto.randomUUID());
  const typing=useRef({field:'',time:0}),edited=useRef(false),timer=useRef<number>(undefined);
  const chain=useRef(Promise.resolve()),saving=useRef(false);
- // Only the sidebar's reading estimate may lag. Edits, undo and commands
- // always use the current paper, including during an outstanding save.
- const [readingPreview,preview]=useState(paper);
- useEffect(()=>{
-   if(!edited.current||!typing.current.field){preview(paper);return}
-   const wait=window.setTimeout(()=>preview(paper),200);
-   return ()=>clearTimeout(wait);
- },[paper]);
  useEffect(()=>{
    if(saving.current||busy.current||note.revision<source.current.revision)return;
    if(note.revision>source.current.revision){
@@ -167,5 +159,5 @@ export function useWriting(note:KnowledgeNote){
      toast((forward?'已重做 · ':'已撤销 · ')+entry.title+(withProgress?'，已撤回进展':''),{noteId:note.id});
    });
  }
- return {paper,readingPreview,undo,redo,current,source,fault,locked,hasEdits:()=>edited.current,modifiedAt:typing,modify,changePaper,appendReply,flush,paste,apply,roll,exclusive,sync};
+ return {paper,undo,redo,current,source,fault,locked,hasEdits:()=>edited.current,modifiedAt:typing,modify,changePaper,appendReply,flush,paste,apply,roll,exclusive,sync};
 }

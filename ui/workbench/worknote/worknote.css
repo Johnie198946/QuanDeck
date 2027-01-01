@@ -150,18 +150,8 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--ink)}
 .usedScope{display:block;margin:5px 0 7px}
 .offQuote{border-left:2px solid #bbb7b1;padding-left:8px;max-height:68px;overflow:auto;font-size:12.5px;color:#645e58;margin-bottom:7px}
 .chatHistory>div:has(.noteChatIntro){margin:auto;width:100%}
-.noteReading{min-width:0}
-.readingButton,.readingLocal{color:var(--muted);font-size:12px;min-height:24px;padding:3px 5px;max-width:100%;gap:5px}
-.readingButton span:first-of-type,.readingButton svg{flex-shrink:0}
-.readingButton .readingProject{overflow:hidden;text-overflow:ellipsis}
-.readingButton[data-short],.noteReading small,.readingWarning{color:var(--brand)}
-.readingDetails{max-height:min(33vh,260px);overflow:auto;border-left:2px solid var(--line);margin:4px 5px;padding:4px 10px;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
-.readingDetails p,.readingDetails details{margin-top:4px}
-.readingDetails summary{color:var(--ink);cursor:pointer}
-.readingDetails details div{white-space:pre-wrap;margin-top:5px}
-.readingDetails .noteActions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 3px}
-.noteActions button{border:1px solid var(--line);padding:7px 10px;min-height:36px;font-size:13px;font-weight:600;background:var(--sheet)}
-.noteActions button svg{color:var(--brand)}
+.readingLocal{color:var(--muted);font-size:12px;min-height:24px;padding:3px 5px;max-width:100%}
+.readingWarning{color:var(--brand)}
 .readingResult{display:flex;align-items:flex-start;flex-direction:column;gap:7px;margin:10px 0;font-size:13px;min-width:0;max-width:100%}
 .readingResult small{color:var(--muted);font-size:12px}
 .readingWarning,.readingPoints{padding:9px 12px;background:var(--soft);border-radius:10px;max-width:100%;overflow-wrap:anywhere}
@@ -169,10 +159,6 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--ink)}
 .readingWarning button,.readingLink{font-size:12px;color:var(--brand);padding:3px 0;min-height:24px}
 .readingPoints select{display:block;width:100%;max-width:100%;margin-bottom:5px;cursor:pointer;text-overflow:ellipsis}
 .readingTask{border:1px solid var(--line);font-size:13px}
-@container side (width < 286px){
- .readingDetails .noteActions{gap:5px}
- .noteActions button{gap:4px;padding-inline:6px}
-}
 .running{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px}
 .lattice{display:grid;grid-template-columns:repeat(3,4px);gap:2px}
 .lattice i{width:4px;height:4px;border-radius:3px;background:var(--brand);animation:qdw-pulse 1.12s 3}
@@ -725,15 +711,10 @@ dialog>footer button{font-size:12px;padding-inline:7px}
 .workActions .qds-save-reply{flex:none;width:max-content}
 .workLive{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;padding:5px 0;font-size:13px;color:var(--muted)}
 .answer button.workParallel{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--brand);justify-self:start;white-space:normal;text-align:left;min-height:32px;max-width:100%}
-.workDuringReply{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
-.workDuringReply>span{line-height:1.6}
-.answer button.workMissing{display:flex;align-items:center;gap:10px;max-width:100%;min-height:32px;justify-self:start;text-align:left;font-size:13px}
-.workMissing span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.workMissing b{flex:none;font-weight:500;color:var(--brand)}
 .workLive .workExcerpt{margin:10px 0 4px;padding-left:12px;border-left:2px solid var(--line);overflow-wrap:anywhere}
 .workLive .workExcerpt p{margin:4px 0;white-space:pre-wrap}
 .workIssue{font-size:14px;color:var(--qd-violet)}
-.say{white-space:normal;margin-top:6px}
+.say:not(.qd-live-message){white-space:normal;margin-top:6px}
 .say p,.say li{font-size:var(--text);line-height:1.72;color:var(--ink)}
 .say ul,.say ol{padding-left:1.4em}
 .say h2,.say h3,.say h4{font-size:16px;line-height:1.6}

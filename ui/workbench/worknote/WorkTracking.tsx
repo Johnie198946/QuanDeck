@@ -1,27 +1,9 @@
-import {I,Modal} from './common';
+import {Modal} from './common';
 import {TaskEntry} from '../../../src/components/projects/TaskEntry';
-import {workPreparation,type WorkTarget} from '../../../src/data/projections/workWriting';
+import type {WorkTarget} from '../../../src/data/projections/workWriting';
 import {currentProduction,productionStep} from '../../../src/data/workProduction';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import type {ChatDraft} from './Chat';
-
-export function WorkDuringReply({rows,changed,track,locked,record}:{
-  rows:WorkTarget[];changed:boolean;track:()=>void;locked:boolean;record:(task:WorkTarget)=>void;
-}){
-  const {open,dated,recorded,replies,running,missing}=workPreparation(rows);
-  if(!open&&!changed)return null;
-  const summary=[recorded&&recorded+' 项已记进展',replies&&replies+' 条建议待确认',running&&running+' 项执行中'].filter(Boolean).join(' · ');
-  return <div className="workDuringReply">
-    <button type="button" className="workParallel" aria-haspopup="dialog" onClick={track}>
-      <I n="check-square" size={15}/><span>{changed?'分工或材料有更新 · 查看变化':open+' 项待跟进'+(dated?' · '+dated+' 项有排期':'')+' · 查看分工'}</span><I n="chevron-right" size={13}/>
-    </button>
-    {summary&&<span>{summary}</span>}
-    {missing&&<button type="button" className="workMissing" disabled={locked} onClick={()=>record(missing)}
-      aria-haspopup="dialog" title={missing.title} aria-label={'补进展 · '+missing.title}>
-      <span>未记进展 · {missing.title}</span><b>补进展</b>
-    </button>}
-  </div>;
-}
 
 export function WorkTracking({note,rows,updates,disabled,locked,show,view,arrange,openTask,ask,record,organize}:{
   locked:boolean;show:boolean;view:(show:boolean)=>void;

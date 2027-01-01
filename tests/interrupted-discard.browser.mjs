@@ -3,19 +3,21 @@ import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {seedNoteAgentSession} from './fixtures/note-agent-session.mjs';
 
-const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+import {withBrowser} from './fixtures/isolated-chromium.mjs';
 const url=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
 const output=process.env.QUANDECK_UI_OUTPUT;
 if (output) await mkdir(output,{recursive:true});
-const browser=await chromium.launch({channel:'chrome',headless:true});
+await withBrowser(async newPage=>{
 const errors=[];
+let latestPage;
 const title='安排周末的参观时间';
 const quote='周六的安排：**\n\n**\n**\n\n**上午参观博物馆。** 下午去公园。\n\n- 核对开馆时间\n- 预留 30 分钟';
 const button=(root,name)=>root.getByRole('button',{name,exact:true});
 const drawerSelector='dialog.qps-task-drawer[open]';
 
 async function open(text=quote) {
-  const page=await browser.newPage({viewport:{width:1440,height:900},locale:'zh-CN'});
+  const page=await newPage({viewport:{width:1440,height:900},locale:'zh-CN'});
+  latestPage=page;
   page.setDefaultTimeout(9000);
   page.on('pageerror',error=>errors.push(error.message));
   await seedNoteAgentSession(page,{received:true,relayTasks:true,failedQuote:text,taskTitle:title});
@@ -23,6 +25,7 @@ async function open(text=quote) {
   await page.waitForFunction(()=>!!window.inboxTest?.taskId);
   await button(page.getByRole('navigation',{name:'主导航'}),'帮你记').click();
   await button(page,'旅行准备').click();
+  await page.getByRole('button',{name:/^本篇任务 · /}).click();
   await button(page,'打开任务继续反馈 · '+title).first().click();
   const drawer=page.locator(drawerSelector);
   await drawer.getByRole('tab',{name:'任务处理',selected:true}).waitFor();
@@ -106,9 +109,10 @@ try {
   assert.deepEqual(errors,[]);
   console.log('PASS: 中断任务、原文格式、核对停止记录、键盘、失败重试、保存重开');
 } catch(error) {
-  const page=browser.contexts().at(-1)?.pages().at(-1);
+  const page=latestPage;
   if(page && output) await page.screenshot({path:join(output,'diagnostic.png')}).catch(()=>{});
   if(page) console.log((await page.locator('body').innerText().catch(()=>'')).slice(-540));
   console.log(errors.slice(0,3));
   throw error;
-} finally {await browser.close();}
+}
+});

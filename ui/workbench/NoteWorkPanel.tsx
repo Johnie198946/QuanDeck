@@ -1,3 +1,4 @@
+import {createPortal} from 'react-dom';
 import {noteTaskStatus} from '../../src/data/projections/noteTaskProgress';
 import {parallelAssignee} from '../../src/data/projections/subprojects';
 import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
@@ -329,8 +330,9 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onRecall
         {current&&!!liveRows.length&&<NoteTaskProgress tasks={liveRows} onOpen={onOpen}/>}
         {card&&(expanded||current&&fromIdea(key))&&work.renderIdeaSidebar(work.target?.id,
           id=>reading.open({kind:'work',id}),new Set(),card,true)}
-        {hasResult&&(reader===taskId?
-          <WorkReplyDialog row={row} title={title} onClose={()=>read('')}/>:
+        {hasResult&&(work.target?.closeReader?
+          createPortal(<WorkReplyDialog row={row} title={title} onClose={work.target.closeReader}/>,document.body):
+          reader===taskId?<WorkReplyDialog row={row} title={title} onClose={()=>read('')}/>:
           <NoteWorkResult row={row} editHost={editHost}/>)}
         {(!current||!live)&&(live||alert)&&<button type="button" className="qn-work-running" onClick={e=>openLive(e.currentTarget)}>
           {live?.pending?'处理请求':live?(!team&&live.progress.amount)||'查看执行进度':alert?.blockedSessionId?'查看待补充内容':'处理请求'}

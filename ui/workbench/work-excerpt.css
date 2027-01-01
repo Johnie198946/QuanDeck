@@ -13,7 +13,7 @@ dialog.qn-paper-dialog {
   display:flex;align-items:center;gap:12px;min-width:0;flex:none;padding:18px var(--paper-edge);
 }
 .qn-paper-dialog>header {border-bottom:1px solid var(--qr-hairline)}
-.qn-work-content .qn-paper-dialog>header>h2 {
+:is(.qn-work-content .qn-paper-dialog,dialog.qn-reply-dialog)>header>h2 {
   flex:1;min-width:0;margin:0;color:var(--qr-ink);font-size:19px;font-weight:650;
   line-height:1.5;letter-spacing:-.025em;overflow-wrap:anywhere;
 }
@@ -134,7 +134,7 @@ dialog.qn-reply-dialog {width:min(690px,calc(100vw - 32px))}
 @media(max-width:500px) {
   dialog.qn-paper-dialog {width:calc(100vw - 20px);max-height:calc(100dvh - 28px);border-radius:15px}
   .qn-paper-dialog>header {padding-block:14px;gap:7px}
-  .qn-work-content .qn-paper-dialog>header>h2 {font-size:17px}
+  :is(.qn-work-content .qn-paper-dialog,dialog.qn-reply-dialog)>header>h2 {font-size:17px}
   .qn-excerpt-source {gap:4px;padding-inline:4px;font-size:12px;max-width:36%}
   .qn-excerpt-part {gap:10px;font-size:14px}
   .qn-excerpts>footer {gap:4px;padding-block:12px}

@@ -1,53 +1,9 @@
-import {useMemo,useRef,useState} from 'react';
-import {locateNotePoint,noteActions,readingChange} from '../../../src/data/noteReading';
-import type {NoteAction,NotePoint} from '../../../src/data/workNote';
+import {useState} from 'react';
+import {locateNotePoint,readingChange} from '../../../src/data/noteReading';
+import type {NotePoint} from '../../../src/data/workNote';
 import type {StudioTurn} from '../../../src/data/travelStudio';
-import type {WorkInput} from '../../../src/data/workRequest';
 import {I} from './common';
 import type {Note} from './model';
-
-export function NoteReading({plan,project,choose,active,refs,quote,format,canChoose,automatic}:{
- plan:()=>WorkInput;project?:string;choose:(action:NoteAction)=>void;active?:NoteAction;refs:number;quote?:string;format:boolean;
- canChoose:boolean;automatic:boolean;
-}){
- const [expanded,toggle]=useState(false);
- const trigger=useRef<HTMLButtonElement>(null);
- // Cache errors too. An oversized selection should not make each key retry
- // the entire reading plan before the next preview or document edit.
- const {reading,issue}=useMemo(()=>{
-   try{return {reading:plan()}}
-   catch(e){return {issue:e instanceof Error?e.message:'请核对正文和引用。'}}
- },[plan]);
- const range=reading?.selection.reading;
- if(!range?.total&&!quote&&!active&&!issue&&!format)return null;
- const label=format?'排版正文 · 发送前保存':issue?'核对本篇材料':!range?'本轮参考材料':
-   (quote?'聚焦选段 · ':'')+(range.partial?'正文节选 · 共':'本篇')+' '+range.total+' 段';
- const detail=[project&&project+' 项目背景',refs&&refs+' 份摘录'].filter(Boolean).join(' · ');
- return <div className="noteReading" onKeyDown={e=>{if(expanded&&e.key==='Escape'){
-   e.stopPropagation();toggle(false);trigger.current?.focus();
- }}}>
-   <button type="button" ref={trigger} className="readingButton" data-short={!!issue||range?.partial||range?.quoteCut||undefined}
-     aria-expanded={expanded} onClick={()=>toggle(!expanded)} title="查看本轮笔记范围">
-    <I n="document" size={14}/><span>{label}</span>{detail&&<span className="readingProject">· {detail}</span>}
-    <I n="chevron-down" size={12}/>
-   </button>
-   {range?.quoteCut&&<small>选段超过 3,500 字，本次选段仅带入前 3,500 字。</small>}
-   {expanded&&<div className="readingDetails scroll">
-    {issue?<p role="alert">{issue}</p>:<>
-     <b>{active?noteActions[active]:automatic?'自动识别 · 笔记问答预计范围':'本轮笔记材料'}</b>
-     <p>{format?'排版修改将在发送前保存。':range?.partial?'正文较长或所选材料较多，以下仅为节选。可选中遗漏的原句，点「对话」重点提问。':range?'发送时会先保存最新正文。':'可按照选定材料提问。'}
-       {automatic&&'工作台查询和意图判断使用各自的材料范围。'}</p>
-     {detail&&<p>可参考{detail}。{project&&'项目背景由桌面端按归属补充。'}</p>}
-     {quote&&<p>选段是讨论重点，仍会参考正文背景。</p>}
-     {reading?.excerpt&&!format&&<details><summary>查看预计带入的正文</summary><div>{reading.excerpt}</div></details>}
-    </>}
-    {canChoose&&<div className="noteActions">
-      <button type="button" onClick={()=>{toggle(false);choose('organize')}}><I n="table" size={15}/>{noteActions.organize}</button>
-      <button type="button" onClick={()=>{toggle(false);choose('questions')}}><I n="message" size={15}/>{noteActions.questions}</button>
-    </div>}
-   </div>}
- </div>;
-}
 
 export function ReadingResult({turn,n,go,prepare,refresh,busy}:{turn:StudioTurn;n:Note;go:(id:string)=>void;
  prepare:(p:NotePoint)=>void;refresh:()=>void;busy:boolean}){

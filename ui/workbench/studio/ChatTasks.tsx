@@ -1,129 +1,194 @@
-import {useId,useLayoutEffect,useRef,useState} from 'react';
+import {useLayoutEffect,useRef,useState,type CSSProperties,type KeyboardEvent} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
-import {ActivityReply} from '../../../src/components/deck/ActivityReply';
+import {Popover} from '../../../src/components/ui/Popover';
 import {TaskOwnerMark} from '../../../src/components/projects/TaskOwnerMark';
 import type {ChatTask} from '../../../src/data/projections/chatTasks';
+import {workTaskKey} from '../../../src/data/projections/noteWorkThreads';
 import {taskKey} from '../../../src/data/workNote';
 import {ProjectScheduleButton} from '../ScheduleTodoComposer';
 import {ProgressButton} from '../ProjectProgress';
 import {useSidebar} from './StudioInspector';
 import './chat-tasks.css';
 
-function TaskUpdate({row,hold,fold}:{row:ChatTask;hold:()=>void;fold:()=>void}){
-  const {note,activity,openReceipt,prepare,sent,announce,work}=useSidebar()!;
-  const {snapshot,task,scope,title,latest,request,personal,attention,unread,live,done,preview}=row;
+function state(row:ChatTask){
+  return row.attention?'attention':row.done?'done':row.live?'active':'saved';
+}
+
+// A preview is read-only. Only opening a result hands its identity to the
+// existing reader, which owns versions, files, drafts and read receipts.
+function TaskPreview({row,close,open,single}:{row:ChatTask;close:()=>void;open:(read?:boolean)=>void;single:boolean}){
+  const {note,activity,openReceipt,prepare}=useSidebar()!;
+  const {snapshot,task,scope,title,latest,request,personal,attention,live,done,preview}=row;
   const target={projectId:scope.project,taskId:task.id,originNoteId:note.id};
-  const open=()=>openReceipt(target);
-  const message=!live&&!request&&!row.review&&latest;
-  const next=request?'处理请求':live?'查看进度':row.review?'去验收':message?'查看'+message.kind:attention?'去处理':'查看任务';
-  function act(){
-    if(message){work({id:'receipt:'+message.id});return;}
-    openReceipt({...target,...(request??(!live?latest:undefined)),reviewArtifact:!request&&!live?row.review:undefined});
-  }
   const agent=!!(live||task.noteWork?.agentId||task.plannedAgentId||task.scheduleDispatch||task.owner==='agent');
-  const fresh=sent&&!sent.linked&&!done&&!attention&&!latest;
-  const notice=sent?.linked||fresh&&!live?sent.message:row.dispatchNote;
-  const slots=activity?.appointments?.get(row.key);
-  const progress=personal&&!done&&!attention&&!live&&!message;
-  return <article onClickCapture={hold} className={'qd-chat-task'+(sent?' qd-note-send-receipt':'')} aria-label={'任务 · '+title}
-    data-state={attention?'attention':done?'done':live?'active':'saved'}>
-    <div className="qd-chat-task-meta">
-      <span className="qd-chat-task-who">
-        {personal||agent?<TaskOwnerMark snapshot={snapshot} task={task} id={live?.session.agentId} withName agent={agent} size={16}/>:<><Icon name="check-square" size={16}/>任务</>}
-      </span>
-      <span role="status" aria-atomic="true" className="qd-chat-task-state">
-        {unread&&<i aria-label="有新回复"/>}{row.status}
-      </span>
-      <button type="button" aria-label={sent?'关闭发送回执':'收起任务摘要'} title={sent?'关闭发送回执':'收起任务摘要'} className="qd-chat-dismiss"
-        onClick={e=>{
-          if(!sent)return fold();
-          e.currentTarget.closest('article')?.querySelector<HTMLButtonElement>('.qd-chat-task-title')?.focus({preventScroll:true});
-          announce(undefined);
-        }}>
-        <Icon name={sent?'close':'chevron-down'} className={sent?undefined:'qd-chat-fold'} size={14}/></button>
-    </div>
-    <button type="button" className="qd-chat-task-title" onClick={open} title={title}
-      aria-label={'打开任务继续反馈 · '+title} aria-haspopup="dialog">{title}</button>
-    <button type="button" className="qd-chat-path" title={row.path} aria-label={(scope.subproject?'查看子项目 · ':'查看项目 · ')+row.path}
-      onClick={()=>openReceipt({...target,openGroup:true})}>
-      <Icon name="folder" size={14}/><span>{row.path}</span><Icon name="chevron-right" size={12}/>
+  const progress=personal&&!done&&!attention&&!live&&!latest;
+  const review=!live&&!request&&row.review;
+  const next=request||live?.pending?'处理请求':live?'查看进度':review?'去验收':
+    latest?'查看'+latest.kind:attention?'去处理':'查看任务';
+  const detail=()=>{close();openReceipt(target)};
+  return <article className="qd-chat-task" aria-label={'任务 · '+title} data-state={state(row)}>
+    <button type="button" className="qd-chat-task-title" onClick={detail} aria-haspopup="dialog"
+      aria-label={'打开任务继续反馈 · '+title}>
+      <span>{title}</span>
+      {single&&<TaskIndicators row={row}/>}
     </button>
-    {notice&&<span className="qd-chat-linked" role="status">{notice}</span>}
-    {live?.pending?<ActivityReply key={live.key} session={live.session} snapshot={snapshot} projectDialog requestsOnly onOpen={open}/>:
-      preview&&<p className="qd-chat-task-preview">{preview}</p>}
+    <div className="qd-chat-task-meta">
+      {(personal||agent)&&<span className="qd-task-owner"><TaskOwnerMark snapshot={snapshot} task={task} id={live?.session.agentId} withName agent={agent} size={16}/></span>}
+      <button type="button" className="qd-chat-path" aria-label={(scope.subproject?'查看子项目 · ':'查看项目 · ')+row.path}
+        onClick={()=>{close();openReceipt({...target,openGroup:true})}}>
+        <Icon name="folder" size={14}/><span>{row.path}</span>
+      </button>
+      <span className="qd-chat-task-state">{row.status}</span>
+    </div>
+    {row.dispatchNote&&<span className="qd-chat-linked">{row.dispatchNote}</span>}
+    {preview&&(latest&&!request&&!live?
+      <button type="button" className="qd-chat-task-preview" aria-haspopup="dialog"
+        aria-label={'放大阅读 · '+title} onClick={()=>open(true)}>{preview}</button>:
+      <p className="qd-chat-task-preview">{preview}</p>)}
     {row.taskNext&&<p className="qd-chat-task-preview">下一步 · {row.taskNext}</p>}
     <div className="qd-chat-task-actions">
-      {!done&&<ProjectScheduleButton project={snapshot} taskId={task.id} sourceNoteId={note.id} appointments={slots}/>}
-      {!done&&row.deadline&&<span className="qd-chat-deadline">{row.deadline} 截止</span>}
+      {!done&&<ProjectScheduleButton project={snapshot} taskId={task.id} sourceNoteId={note.id}
+        appointments={activity?.appointments?.get(row.key)}/>}
+      {!done&&row.deadline&&<span>{row.deadline} 截止</span>}
       {progress?<ProgressButton projects={[snapshot]} initial={target} origin={{kind:'note',noteId:note.id}} prepare={prepare}/>:
-        !live?.pending&&<button type="button" className="qd-chat-next" data-primary={attention||undefined} onClick={act}>
-          {next}<Icon name="arrow-right" size={14}/></button>}
+        <button type="button" className="qd-chat-next" onClick={()=>{
+          if(!review)return open();
+          close();openReceipt({...target,...latest,reviewArtifact:review});
+        }}>{next}<Icon name="arrow-right" size={14}/></button>}
     </div>
   </article>;
 }
 
-/** One compact group at the end of the existing conversation. Extra tasks
- * are disclosed in place, without navigating or consuming their unread state. */
-export function ChatTasks({latest}:{latest:()=>void}){
-  const side=useSidebar();
-  const sent=side?.sent;
-  const rows=side?.activity?.rows??[];
-  const [all,expand]=useState(false);
-  const [held,hold]=useState<string>();
-  const [folded,fold]=useState<{key:string;at:string;status:string;value:boolean}>();
-  const more=useId();
-  const toggle=useRef<HTMLButtonElement>(null);
-  const summary=useRef<HTMLElement>(null);
-  const key=sent&&taskKey(sent.projectId,sent.taskId);
-  const selected=key?rows.find(row=>row.key===key):rows.find(row=>row.key===held)??rows[0];
-  // Keep a dispatch selected after the short acknowledgement expires. In
-  // particular, an open schedule/progress form must not switch its target.
+function TaskIndicators({row}:{row:ChatTask}){
+  return <>
+    {!!row.files&&<small><Icon name="attachment" size={13}/>{row.files}</small>}
+    {row.unread&&<i aria-label="有新回复"/>}
+  </>;
+}
+
+function TaskList({rows,close}:{rows:ChatTask[];close:()=>void}){
+  const side=useSidebar()!;
+  // Keep the order under the pointer stable during incoming progress. Refresh
+  // all values by key, omit removed tasks and append newly linked ones.
+  const [order,setOrder]=useState(()=>new Map(rows.map((row,i)=>[row.key,i])));
   useLayoutEffect(()=>{
-    if(sent){hold(key);expand(false);fold(undefined);latest()}
-  },[sent,key,latest]);
-  if(!side?.hasTasks)return null;
-  // A successful command can precede the projects subscription. Keep its
-  // precise acknowledgement and direct task link until the snapshot arrives.
-  if(!selected)return sent?<div className="qd-chat-task qd-note-send-receipt qd-chat-ack">
-    <span role="status">{sent.message}</span>
-    <button type="button" onClick={()=>side.openReceipt({...sent,openGroup:false,originNoteId:side.note.id})}>打开任务继续反馈</button>
-    <button type="button" aria-label="关闭发送回执" onClick={()=>side.announce(undefined)}><Icon name="close" size={14}/></button>
-  </div>:null;
-  const others=rows.filter(row=>row.key!==selected.key);
-  const pending=others.filter(row=>row.attention).length;
-  const laterTurn=(side.note.studio?.turns.at(-1)?.at??'')>selected.at;
-  const {key:selectedKey,at,status}=selected;
-  const compact=!sent&&(folded?.key===selected.key&&folded.at===at&&folded.status===status?
-    folded.value:laterTurn&&!selected.attention&&!selected.unread&&!selected.live);
-  function setCompact(value:boolean){
-    fold({key:selectedKey,at,status,value});
-    requestAnimationFrame(()=>summary.current?.querySelector<HTMLButtonElement>(value?'.qd-chat-compact':'.qd-chat-task-title')?.focus({preventScroll:true}));
+    if(rows.every(row=>order.has(row.key)))return;
+    const next=new Map(order);
+    for(const row of rows)if(!next.has(row.key))next.set(row.key,next.size);
+    setOrder(next);
+  },[rows,order]);
+  const items=rows.slice().sort((a,b)=>(order.get(a.key)??order.size)-(order.get(b.key)??order.size));
+  const counts=new Map<string,number>();
+  for(const row of items)counts.set(row.title,(counts.get(row.title)??0)+1);
+  const [key,select]=useState(items[0]?.key);
+  const selected=items.find(r=>r.key===key)??items[0];
+  const timer=useRef<number>(undefined);
+  const cancel=()=>window.clearTimeout(timer.current);
+  useLayoutEffect(()=>cancel,[]);
+  function focus(row:ChatTask){
+    cancel();select(row.key);
   }
-  return <section ref={summary} className="qd-chat-tasks" aria-label="本篇任务" onKeyDown={event=>{
-    if(event.key==='Escape'&&all&&!event.defaultPrevented&&event.target instanceof Element&&!event.target.closest('dialog')){
-      event.stopPropagation();expand(false);toggle.current?.focus({preventScroll:true});
+  function open(row:ChatTask,read=false){
+    close();
+    const {scope,task,latest,request,live,review}=row;
+    if(latest&&(read||(!request&&!live))){
+      side.readResult('receipt:'+latest.id);
+      return;
     }
-  }}>
-    {!!others.length&&<>
-      <button ref={toggle} type="button" className="qd-chat-more" aria-expanded={all} aria-controls={more}
-        onClick={()=>expand(value=>!value)}>
-        <Icon name="check-square" size={15}/>{all?'收起其他任务':'全部任务'} · {rows.length}
-        {!!pending&&!all&&<span>另有 {pending} 项待处理</span>}<Icon name="chevron-down" size={13}/>
-      </button>
-      <div id={more} className="qd-chat-other" hidden={!all}>
-        {all&&others.map(row=><button type="button" key={row.key} title={row.path+' / '+row.title}
-          onClick={()=>{
-            side.announce(undefined);hold(row.key);expand(false);
-            fold({key:row.key,at:row.at,status:row.status,value:false});
-            toggle.current?.focus({preventScroll:true});
-          }}>
-          <span>{row.title}<small>{row.path}</small></span><span data-attention={row.attention||undefined}>{row.status}</span>
-        </button>)}
-      </div>
-    </>}
-    {compact?<button type="button" className="qd-chat-more qd-chat-compact" onClick={()=>setCompact(false)}
-      aria-label={'展开任务摘要 · '+selected.title+' · '+status}>
-      <Icon name="check-square" size={15}/><b>{selected.title}</b>{status}<Icon name="chevron-down" size={13}/>
-    </button>:<TaskUpdate key={selected.key} row={selected} hold={()=>hold(selected.key)} fold={()=>setCompact(true)}/>}
+    const target={projectId:scope.project,taskId:task.id,originNoteId:side.note.id};
+    if(live?.pending){side.work({id:workTaskKey(scope.project,task.id)});return}
+    if(request){side.openReceipt({...target,...request});return}
+    side.openReceipt({...target,reviewArtifact:live?undefined:review});
+  }
+  function navigate(e:KeyboardEvent<HTMLElement>){
+    if(e.altKey||e.ctrlKey||e.metaKey||e.nativeEvent.isComposing)return;
+    const buttons=Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('.qd-task-chip'));
+    const at=buttons.indexOf(e.target as HTMLButtonElement);
+    if(at<0)return;
+    const next=e.key==='Home'?0:e.key==='End'?buttons.length-1:
+      e.key==='ArrowDown'?(at+1)%buttons.length:e.key==='ArrowUp'?(at+buttons.length-1)%buttons.length:-1;
+    if(next!==-1){e.preventDefault();buttons[next].focus()}
+  }
+  if(!selected)return null;
+  const single=items.length===1;
+  return <section className="qd-chat-tasks" aria-label="本篇任务" data-single={single||undefined} onKeyDown={navigate}>
+    {!single&&<div className="qd-task-choices">
+      {items.map((row,index)=><button type="button" key={row.key} className="qd-task-chip"
+        style={{'--task-index':Math.min(index,5)} as CSSProperties}
+        data-state={state(row)} data-current={row===selected||undefined}
+        aria-label={[row.title,counts.get(row.title)!>1&&row.path,row.status,row.unread&&'有新回复',row.files&&row.files+' 个附件'].filter(Boolean).join(' · ')}
+        onPointerEnter={e=>{
+          if(e.pointerType!=='mouse')return;
+          cancel();timer.current=window.setTimeout(()=>select(row.key),90);
+        }} onPointerLeave={cancel} onFocus={()=>focus(row)} onClick={()=>open(row,true)} aria-current={row===selected||undefined}>
+        <Icon name={row.attention?'alert':row.done?'check-circle':row.live?'clock':'check-square'} size={16}/>
+        <span>{row.title}</span>
+        {counts.get(row.title)!>1&&<small className="qd-task-scope">{row.path}</small>}
+        <TaskIndicators row={row}/>
+        <Icon name="chevron-right" size={13}/>
+      </button>)}
+    </div>}
+    <TaskPreview key={selected.key} row={selected} close={close} open={read=>open(selected,read)} single={single}/>
   </section>;
+}
+
+// Anchor to the note header, outside both scrollable conversations.
+export function ChatTasks(){
+  const side=useSidebar()!;
+  const {sent,announce}=side;
+  const rows=side.activity?.rows??[];
+  const [open,toggle]=useState(false);
+  const root=useRef<HTMLDivElement>(null);
+  const trigger=useRef<HTMLButtonElement>(null);
+  const missing=sent&&!rows.some(row=>row.key===taskKey(sent.projectId,sent.taskId));
+  const count=rows.length+(missing?1:0);
+  const attention=rows.some(r=>r.attention);
+  const unread=rows.some(r=>r.unread);
+  function close(){toggle(false);trigger.current?.focus({preventScroll:true})}
+  useLayoutEffect(()=>{
+    if(!count||sent)toggle(false);
+  },[sent,count]);
+  useLayoutEffect(()=>{
+    const anchor=root.current;
+    const panel=anchor?.querySelector<HTMLElement>('.qd-task-menu,.qd-task-ack');
+    const workspace=anchor?.closest('.qds-work');
+    if(!anchor||!panel||!workspace)return;
+    const fit=()=>{
+      const bounds=workspace.getBoundingClientRect();
+      const rect=anchor.getBoundingClientRect();
+      const left=Math.max(bounds.left+8,Math.min(rect.left,bounds.right-panel.offsetWidth-8));
+      panel.style.left=Math.round(left-rect.left)+'px';
+      panel.style.maxHeight=Math.max(80,bounds.bottom-rect.bottom-18)+'px';
+    };
+    fit();
+    const resize=new ResizeObserver(fit);
+    resize.observe(workspace);resize.observe(anchor);resize.observe(panel);
+    return ()=>resize.disconnect();
+  },[open,sent]);
+  if(!count)return null;
+  return <div className="qd-task-menu-anchor" ref={root} onBlur={e=>{
+    const next=e.relatedTarget;
+    if(next instanceof Element&&!e.currentTarget.contains(next)&&!next.closest('dialog'))toggle(false);
+  }}>
+    <button type="button" className="qds-text qd-task-trigger" ref={trigger} id={side.id+'-tasks'}
+      aria-label={'本篇任务 · '+count} aria-description={attention?'有待处理任务':unread?'有新回复':undefined}
+      aria-haspopup="dialog" aria-expanded={open} data-update={attention?'attention':unread?'unread':undefined}
+      onKeyDown={e=>{if(e.key==='ArrowDown'&&rows.length){e.preventDefault();announce(undefined);toggle(true)}}}
+      onClick={()=>{
+        if(!rows.length&&sent){side.openReceipt({...sent,originNoteId:side.note.id});return}
+        announce(undefined);toggle(!open);
+      }}>
+      <Icon name="check-square" size={15}/><span>任务</span><span>{count}</span>
+      {(attention||unread)&&<i/>}<Icon name="chevron-down" size={13}/>
+    </button>
+    <Popover label="任务与结果" align="left" className="qd-task-menu" open={open} onClose={()=>toggle(false)}>
+      {open&&<TaskList rows={rows} close={close}/>}
+    </Popover>
+    {sent&&!open&&<div className="qd-note-send-receipt qd-task-ack">
+      <span role="status">{sent.message}</span>
+      <button type="button" onClick={()=>{announce(undefined);side.openReceipt({...sent,originNoteId:side.note.id})}}>
+        {sent.openGroup?'查看子项目':'打开任务继续反馈'}</button>
+      <button type="button" aria-label="关闭发送回执" onClick={()=>{announce(undefined);close()}}><Icon name="close" size={14}/></button>
+    </div>}
+  </div>;
 }

@@ -226,7 +226,12 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
       (first.candidates||first.result)?.shape.places.length)go('ideas');
     wasTravel.current=travel;
   },[travel,studio,tab,edit,plan,note.body,go]);
-  const side=useNoteSidebar({formatting,note,editing:format&&tab==='body',folded,reveal:openChat,edit:openEdit,
+  const side=useNoteSidebar({formatting,note,editing:format&&tab==='body',folded,reveal:openChat,
+    edit:onReady=>{
+      if(!onReady)return openEdit();
+      savePosition();show('body');formattingOpen(true);onReady();
+    },
+    restoreView:()=>{formattingOpen(format);show(tab);hide(collapsed)},
     impact:travel?undefined:{busy:!!job,flush:format?formatting.flush:async()=>note,
       locate:line=>{openEdit();locateFormat({line:line-1})}},
     revealEditor:compact?()=>hide(true):undefined,
@@ -273,7 +278,7 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
     if(main.current&&!positioned){
       main.current.scrollTop=changedDay&&['calendar','schedule'].includes(tab)?0:savedPositions.current[tab]||0;
     }
-  },[tab]);
+  },[tab,format]);
   useLayoutEffect(()=>{
     nav.current?.querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
   },[tab,compactTrip,chatting]);
@@ -409,16 +414,15 @@ function StudioContent({note,library,back,backLabel,formatting,openNote,tripSour
         }
       }}>
       <header className="qds-header">
-        {backLabel?<BackButton label={backLabel} onClick={back}/>:<><button className="qds-text" type="button" onClick={back}>帮你记</button>
+        {backLabel?<BackButton label={backLabel} onClick={back}/>:<><button className="qds-text qds-note-back" type="button" aria-label="帮你记" onClick={back}>
+          <Icon name="chevron-left" size={16}/><span>帮你记</span></button>
           <Icon name="chevron-right" size={12}/></>}
         <button className="qds-name" type="button" onClick={()=>travel&&!completed?configure(note):openEdit()} title={name}>{name}<Icon name="chevron-down" size={12}/></button>
         <ProjectLinkButton className="qds-trip-owner" project={project} calendar={calendar} missing={!!owner&&!project}
           open={projects} disabled={!travel&&!!job} onClick={()=>chooseProject(true)}/>
         {!travel&&<FollowStatus note={note} open={following.controls.manage}/>}
         {!travel&&<PrepareTask notes={notes} disabled={!!job} flush={format?formatting.flush:async()=>note}/>}
-        {!travel&&<div className="qd-impact-actions">
-          <DocumentImpact check={side.check} editing={side.editing}/>
-        </div>}
+        {!travel&&<DocumentImpact check={side.check} editing={side.editing}/>}
         {discovery?<><span className="qds-state">临时探索</span>
           <button className="qds-action" type="button" disabled={saving} title="离开后清空，收藏地点或继续规划会保存为笔记"
             onClick={async()=>{

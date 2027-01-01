@@ -49,6 +49,29 @@
   }
   .qds-work .qds-header:has(.qnc-arrange) .qds-text {font-size:13px;gap:4px}
 }
+/* Leave room for the production actions and the note's task count. */
+@container qds (min-width:721px) {
+  .qd-writing.qd-writing .top:has(.qd-production) button.qd-project-link {flex-shrink:1;min-width:66px}
+}
+@container qds (min-width:721px) and (max-width:1080px) {
+  .qd-writing .top:has(.qd-production) .qd-link-chevron {display:none}
+}
+.qds-header .qds-note-back svg {display:none}
+@container qds (max-width:420px){
+  .qds-work.qds-work .qds-header:has(.qnc-arrange) {
+    padding-inline:5px;
+    &>svg,& .qds-note-back span,& .qnc-arrange svg {display:none}
+    & .qds-note-back svg {display:block}
+    & .qds-note-back,& button.qds-icon {width:27px;justify-content:center;padding-inline:0}
+    & .qds-name {min-width:32px}
+    & .qnc-arrange,& .qf-badge {padding-inline:4px;font-size:12px}
+    & .qd-impact-slot {flex-basis:54px}
+    & .qd-impact-trigger {padding-inline:3px;font-size:12px}
+  }
+}
 @container qds (max-width:365px){
-  .qds-work.qds-work .qds-header:has(.qnc-arrange) .qds-text svg {display:none}
+  .qds-work.qds-work .qds-header:has(.qd-task-trigger) .qnc-arrange {
+    font-size:0;gap:0;width:28px;justify-content:center;
+    & svg {display:block}
+  }
 }

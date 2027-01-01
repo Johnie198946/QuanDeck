@@ -19,7 +19,7 @@ try{
  page.setDefaultTimeout(12000);
  const button=(name,root=page)=>root.getByRole('button',{name,exact:typeof name==='string'});
  const read=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)).notes[0],key);
- const field=page.locator('#work-prompt'),scope=page.locator('.readingButton');
+ const field=page.locator('#work-prompt');
  const shot=async name=>{if(out){await mkdir(out,{recursive:true});await page.screenshot({path:join(out,name+'.png'),animations:'disabled'})}};
  async function open(){
    await page.reload();
@@ -62,10 +62,11 @@ try{
      localStorage.setItem(key,JSON.stringify({schema:1,decisions:[],notes:[note]}));
    },{key,title,project});
    await open();
-   assert.match(await scope.innerText(),/本篇 3 段.*温室展览 项目背景/s);
+   assert.equal(await page.locator('.composer .noteReading,.composer .readingButton,.readingDetails').count(),0);
+   assert.doesNotMatch(await page.locator('.composer').innerText(),/项目背景|发送前保存|本篇 3 段|找出疑问|梳理本篇/);
    await shot('01-start');
    assert.equal(await button('找出疑问').count(),0);
-   await scope.click();
+   await button('更多操作').click();
    await button('找出疑问').click();
    assert.match(await field.inputValue(),/追问/);
    await field.fill('这篇笔记有哪些问题？请做成表格');
@@ -101,7 +102,7 @@ try{
    assert.match(draft.excerpts[0].text,/灯具单独报价/);
    assert.equal((await calls()).length,1);
    console.log('questions, anchors, draft/merge passed');
-   await scope.click();
+   await button('更多操作').click();
    await button('梳理本篇').click();
    await button('发送').click();
    await insert.waitFor();

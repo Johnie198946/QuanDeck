@@ -117,9 +117,12 @@ await withIsolatedPage({viewport:{width:1440,height:940},timezoneId:'Asia/Shangh
   const annotations=page.getByRole('tab',{name:'批注与任务',exact:true});
   const summary=page.getByRole('region',{name:'本篇任务'});
   await conversation.click();
+  const tasks=page.getByRole('button',{name:/^本篇任务 · /});
+  await tasks.click();
   await summary.getByText('待确认',{exact:true}).waitFor();
   assert.deepEqual(await page.evaluate(()=>window.replies),[]);
-  await summary.getByRole('button',{name:'前往权限设置'}).click();
+  await summary.getByRole('button',{name:'处理请求',exact:true}).click();
+  await task.getByRole('button',{name:'前往权限设置'}).click();
   const settings=page.getByRole('dialog',{name:'我的设置'});
   await settings.getByRole('region',{name:'操作授权'}).getByText('工具需要授权').waitFor();
   await settings.getByRole('button',{name:'关闭我的设置'}).click();
@@ -144,9 +147,11 @@ await withIsolatedPage({viewport:{width:1440,height:940},timezoneId:'Asia/Shangh
   assert.deepEqual(await page.evaluate(()=>window.replies),[]);
   await task.getByRole('textbox',{name:/是否已在原窗口处理/}).waitFor();
   await conversation.click();
-  await summary.getByRole('textbox',{name:/是否已在原窗口处理/}).fill('我已拒绝定位，请继续。');
-  await summary.getByRole('button',{name:'发送回答'}).click();
-  await summary.getByText('已处理这项请求').waitFor();
+  await tasks.click();
+  await summary.getByRole('button',{name:'处理请求',exact:true}).click();
+  await task.getByRole('textbox',{name:/是否已在原窗口处理/}).fill('我已拒绝定位，请继续。');
+  await task.getByRole('button',{name:'发送回答'}).click();
+  await task.getByText('已处理这项请求').waitFor();
   assert.deepEqual(await page.evaluate(()=>window.replies),[['live','reply',{requestId:'msg',requestToken:'original-token',answer:{answers:{check:{answers:['我已拒绝定位，请继续。']}}}}]]);
   await page.evaluate(async projectId=>{
     const {localDataSource:api}=await import('/src/data/repository.ts');
@@ -171,9 +176,13 @@ await withIsolatedPage({viewport:{width:1440,height:940},timezoneId:'Asia/Shangh
   await panel.locator('.qn-work-text').getByText('已完成航班比较。').waitFor();
   assert.equal(await task.count(),0);
   await conversation.click();
-  await summary.getByRole('button',{name:'查看回复'}).click();
-  await panel.locator('.qn-work-text').getByText('已完成航班比较。').waitFor();
-  assert.equal(await annotations.getAttribute('aria-selected'),'true');
+  await tasks.click();
+  await summary.getByRole('button',{name:'查看回复',exact:true}).click();
+  await page.getByRole('dialog',{name:'阅读任务回复'}).getByText('已完成航班比较。').waitFor();
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(()=>document.activeElement?.classList.contains('qd-task-trigger'));
+  assert.equal(await conversation.getAttribute('aria-selected'),'true');
+  await annotations.click();
   await panel.getByRole('button',{name:'合并到笔记'}).first().waitFor();
   assert.equal(await page.evaluate(()=>window.replies.length),1);
   assert.deepEqual(errors,[]);

@@ -1,6 +1,6 @@
 {
   "name": "quandeck",
-  "version": "0.34.472",
+  "version": "0.34.473",
   "private": true,
   "type": "module",
   "imports": { "#travel-mcp": "./desktop/app/travel-mcp.mjs" },

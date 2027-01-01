@@ -124,6 +124,7 @@ await withIsolatedPage({},async legacy=>{
   assert.deepEqual(opinions,['','请补齐本版交付后重新提交。'+openIssue+'并请保留旧版下载。']);
   await legacy.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你记',exact:true}).click();
   await legacy.getByRole('button',{name:'旅行准备',exact:true}).first().click();
+  await legacy.getByRole('button',{name:/^本篇任务 · /}).click();
   await legacy.getByRole('button',{name:/^打开任务继续反馈/}).first().click();
   const returned=legacy.locator('dialog.qps-task-drawer[open]');
   await returned.getByRole('tab',{name:'任务处理',selected:true}).waitFor();

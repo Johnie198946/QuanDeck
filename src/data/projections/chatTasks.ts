@@ -15,7 +15,7 @@ import {taskDeadline} from '../agentScheduleTime';
 import {visibleWork} from './visibleWork';
 import {explicitTasks} from './noteConnections';
 
-type Source=Pick<NoteWorkRow,'taskId'|'title'|'done'|'attention'|'latest'|'request'|'material'|'status'|'reviewArtifact'|'progress'|'taskNext'>;
+type Source=Pick<NoteWorkRow,'heading'|'files'|'taskId'|'title'|'done'|'attention'|'latest'|'request'|'material'|'status'|'reviewArtifact'|'progress'|'taskNext'>;
 type Live=ReturnType<typeof noteTaskProgress>[number];
 
 function chatTask(note:KnowledgeNote,snapshot:Snapshot,row:Source,live?:Live){
@@ -42,7 +42,7 @@ function chatTask(note:KnowledgeNote,snapshot:Snapshot,row:Source,live?:Live){
   const taskNext=recent&&!done&&!needsInput&&!live&&row.taskNext&&(!latest||row.taskNext.at>latest.at)?
     row.taskNext.nextStep:undefined;
   const at=[task.createdAt,latest?.at,progress?.at,live?.at,request?.at].filter(Boolean).sort().at(-1)!;
-  return {key,snapshot,task,scope,path:pathLabel(scope),title:row.title,at,status,dispatchNote,attention,unread,done,personal,
+  return {key,snapshot,task,scope,path:pathLabel(scope),title:row.heading??row.title,files:row.files?.length??0,at,status,dispatchNote,attention,unread,done,personal,
     request,latest,live,review,taskNext,deadline:taskDeadline(snapshot,task)?.display,preview:excerpt?resultExcerpt(excerpt,140):''};
 }
 export type ChatTask=ReturnType<typeof chatTask>;

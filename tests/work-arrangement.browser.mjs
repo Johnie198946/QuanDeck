@@ -26,10 +26,15 @@ async function checkControls(limit){
   assert.deepEqual((await tabs.getByRole('tab').allTextContents()).map(s=>s.trim()),['正文','来源','成品']);
   const header=host.locator(':scope>.work>.top');
   assert.doesNotMatch(await header.innerText(),/任务与日程|已存本机|成稿预览/);
-  // The persistent follow and preparation launchers have their own checks.
+  // Follow, assignment and the single combined task/result button each get a separate check.
   assert.ok(await header.locator('button.qf-badge:visible').count()<=1);
   assert.equal(await header.locator('button.qnc-arrange:visible').count(),1);
-  const count=await host.locator(':scope>.work>.top button:visible:not(.qf-badge,.qnc-arrange), .paperArea>.bar button:visible:not([role=tab])').count();
+  assert.equal(await header.locator('button.qd-task-trigger:visible').count(),1);
+  assert.equal(await header.locator('.qnr-results').count(),0);
+  // The formatting menu belongs only to the body toolbar, never the task header.
+  const body=await tabs.getByRole('tab',{name:'正文',exact:true,selected:true}).count();
+  assert.equal(await host.locator('.paperArea>.bar').getByRole('button',{name:'整理格式',exact:true}).count(),body);
+  const count=await host.locator(':scope>.work>.top button:visible:not(.qf-badge,.qnc-arrange,.qd-task-trigger), .paperArea>.bar button:visible:not([role=tab],[aria-label="整理格式"])').count();
   assert.ok(count<=limit,'unexpected extra action in the writing header: '+count);
   assert.equal(await button('整理成',host).count(),0);
 }
@@ -74,7 +79,7 @@ async function checkNoteMenus(){
   assert.equal(await body.innerText(),'');
 }
 async function checkWritingWidths(){
-  for(const width of [1180,1040,981,940,860,801,768,500,390,360,320]){
+  for(const width of [1180,1080,1040,1010,981,940,910,860,821,801,768,500,390,360,320]){
     await page.setViewportSize({width,height:730});
     const header=page.locator('.qd-writing.app>.work>.top');
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
@@ -208,8 +213,9 @@ try{
   await page.setViewportSize({width:1440,height:925});
   await button('确认保存',review).click();
   await button('起草文案').waitFor();
+  await button('本篇任务 · 3').click();
   const updates=page.getByRole('region',{name:'本篇任务'});
-  await updates.getByRole('button',{name:/全部任务.*3/}).waitFor();
+  assert.equal(await updates.locator('.qd-task-chip').count(),3);
   assert.equal(await updates.getByRole('article').count(),1);
   await updates.getByText('我跟进',{exact:true}).waitFor();
   assert.equal(await updates.getByText('我负责',{exact:true}).count(),0,'colleague contributions are followed up locally');
@@ -224,7 +230,7 @@ try{
   assert.equal(before.body,'');assert.equal((await sent()).length,0);
   await button('起草文案').click();
   await page.getByText('已受理，等待回复',{exact:true}).first().waitFor();
-  await button(/^补进展 · 整体进展/).waitFor();
+  assert.equal(await page.locator('.workLive .workDuringReply,.chatHistory .qd-chat-tasks').count(),0);
   await page.evaluate(()=>window.report({source:'reconnecting'}));
   await page.getByText(/正在重连/).first().waitFor();
   await page.evaluate(()=>window.report({source:'responding'}));
@@ -234,7 +240,8 @@ try{
   assert.equal((await notes())[0].studio.work.pending,undefined);
   assert.equal(await button('采用整篇初稿').count(),0);
   await shot('waiting');
-  await button(/项待跟进.*查看分工/).click();
+  await button('更多操作').click();
+  await button('查看分工',dialog('笔记操作')).click();
   const panel=dialog('分工与日程');
   assert.equal(await button('起草本节',panel).first().isDisabled(),true);
   await button('补充进展',panel).first().click();
@@ -244,8 +251,7 @@ try{
   await progress.waitFor({state:'hidden'});
   assert.equal((await notes())[0].body,before.body);
   assert.equal((await notes())[0].revision,before.revision);
-  await page.getByText('1 项已记进展',{exact:true}).waitFor();
-  await button(/^补进展 · 林青/).waitFor();
+  assert.equal(await page.locator('.workLive').getByText(/补进展|项待跟进/).count(),0);
   await button(/分工或材料有更新.*查看变化/).focus();
   await page.keyboard.press('Enter');
   await panel.getByText(/最新进展.*现场动线待补/).first().waitFor();
@@ -317,7 +323,9 @@ try{
   await page.keyboard.press('Escape');
   await button('请 Agent 核对 1 处批注',proof).click();
   // The answer can arrive while a task-only progress dialog owns focus.
-  await button(/^补进展 · 林青/).click();
+  await button('更多操作').click();
+  await button('查看分工',dialog('笔记操作')).click();
+  await button('补充进展',panel.locator('.qd-tracking-task').filter({hasText:'林青'})).click();
   await progress.getByLabel('进展内容').fill('演示设备的数量还在核对。');
   const waitingForEdit=(await notes())[0];
   await page.evaluate(()=>window.finishEdit());

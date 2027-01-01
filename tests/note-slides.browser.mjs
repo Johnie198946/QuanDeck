@@ -80,9 +80,11 @@ try{
         },key);
       }
       await openNote();
-      await button('查看本篇结果 · 1').click();
+      await button('本篇任务 · 1').click();
+      await button(/^放大阅读 · /,page.getByRole('dialog',{name:'任务与结果'})).click();
+      await page.getByRole('dialog',{name:'阅读任务回复'}).waitFor();
       await button(closed?'接着做':'继续追问').waitFor();
-      console.log('Single click result',closed);
+      console.log('Task capsule result',closed);
       const files=page.locator('.qn-work-files:visible').first();
       const file=button('预览附件：讲解稿',files);
       const follow=page.getByRole('textbox',{name:/^追问$|记录进展或补充任务要求/});
@@ -134,6 +136,7 @@ try{
       assert.equal(first.body,'先说清楚木工课的三个步骤。');
       assert.equal(first.studio.turns.length,0);
       assert.ok(reads.filter(([id,file])=>id==='run-deck'&&file==='./'+target).length>=4);
+      if(await button('关闭阅读').isVisible())await button('关闭阅读').click();
       await page.getByRole('tab',{name:/第 2 页 · 讲师示范/}).click();
       const source=button('预览附件：讲解稿',page.locator('.qnp-page-info'));
       await button('管理页面').click();
@@ -149,7 +152,9 @@ try{
       await modal.getByText(/原演示稿已变化/).waitFor();
       await page.keyboard.press('Escape');
       await writeFile(filename,original);
-      await button('查看本篇结果 · 1').click();
+      await button('本篇任务 · 1').click();
+      await button(/^放大阅读 · /,page.getByRole('dialog',{name:'任务与结果'})).click();
+      await page.getByRole('dialog',{name:'阅读任务回复'}).waitFor();
       await button('预览附件：工艺示意',files).click();
       await button('选用 SVG').click();
       await button('复制源码').first().waitFor();
@@ -171,7 +176,9 @@ try{
       await source.click();
       await modal.getByRole('img',{name:'第 2 页简化预览'}).waitFor();
       await page.keyboard.press('Escape');
-      await button('查看本篇结果 · 1').click();
+      await button('本篇任务 · 1').click();
+      await button(/^放大阅读 · /,page.getByRole('dialog',{name:'任务与结果'})).click();
+      await page.getByRole('dialog',{name:'阅读任务回复'}).waitFor();
       await page.getByText('第三轮只提供文字建议。',{exact:true}).first().waitFor();
       assert.equal(await file.count(),0,'no old attachments on the new turn');
       await page.getByLabel('选择历史回复').selectOption({index:1});
