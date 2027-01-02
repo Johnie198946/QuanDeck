@@ -20,7 +20,7 @@ function thumbnail(url:string){
 export type ImageProps={searchThumb?:boolean;dialogue?:boolean;shared?:boolean;photo:ViewPhoto;alt:string;full?:boolean;zoom?:boolean;fail:()=>void;cover?:boolean;onReady?:()=>void};
 
 export function RemoteImage(props:ImageProps){
-  return props.photo.localOnly?<LocalPreview {...props}/>:<PublishedPreview {...props}/>;
+  return props.photo.localOnly?<LocalPreview key={props.photo.url} {...props}/>:<PublishedPreview key={props.photo.url} {...props}/>;
 }
 
 // The verified store may be missing in another installation. In particular
@@ -56,6 +56,11 @@ function PublishedPreview({photo,alt,full,fail,cover,onReady,dialogue,shared,sea
   const [ready,show]=useState(false);
   const attempt=useRef<ReturnType<typeof readAtlas>|undefined>(undefined);
   const mounted=useRef(true);
+  const installed=useRef<Promise<string>|undefined>(undefined);
+  const displayed=useRef(false);
+  // Starting the publisher request at 160 ms must leave the same local
+  // read alive until either image is usable, the URL changes or we close.
+  const reading=rescue===undefined||local&&rescue===''&&!ready;
   useEffect(()=>{
     mounted.current=true;
     return ()=>{mounted.current=false};
@@ -69,18 +74,23 @@ function PublishedPreview({photo,alt,full,fail,cover,onReady,dialogue,shared,sea
   },[atlas,cover,url]);
   useEffect(()=>{
     if(!url){fail();return}
-    if(atlas||rescue!==undefined||local&&!cover&&!full)return;
+    if(atlas||!reading||local&&!cover&&!full)return;
     let live=true;
     // A licensed Commons photo may already be installed at gallery size.
     // Use its exact, verified file before contacting the publisher. Do not
     // promote a thumbnail or wait indefinitely for a missing local store.
-    const timer=local?setTimeout(()=>{if(live)load('')},160):undefined;
+    const timer=local?setTimeout(()=>{if(live)load(value=>value??'')},160):undefined;
     const task=full&&local?desktopHost()?.travelPicture?.(url,'local')
       .then(data=>/^data:image\/(?:jpeg|webp);base64,/.test(data)?data:'',()=>''):thumbnail(url);
-    if(task)void task.then(data=>{if(live)load(data||'')});
+    if(local)installed.current=task;
+    if(task)void task.then(data=>{
+      if(!live)return;
+      clearTimeout(timer);
+      if(!displayed.current)load(current=>current||data||'');
+    });
     else load('');
-    return ()=>{live=false;clearTimeout(timer)};
-  },[url,rescue,atlas,local,cover,full]);
+    return ()=>{live=false;installed.current=undefined;clearTimeout(timer)};
+  },[url,reading,atlas,local,cover,full]);
   // Keep fast originals. If the publisher stalls, Chat and Ideas share
   // one native thumbnail request. Never replace a photo already displayed.
   useEffect(()=>{
@@ -102,7 +112,7 @@ function PublishedPreview({photo,alt,full,fail,cover,onReady,dialogue,shared,sea
   // The public Commons CDN may set its own cookies. Never send those back
   // from the reader, even when the user cycles through the whole album.
   const anonymous=/^https:\/\/(?:thumb|upload)\.wikimedia\.org\//.test(url);
-  return <img key={atlas&&rescue?'thumbnail':'original'} loading={full||cover?'eager':'lazy'} decoding="async" referrerPolicy="no-referrer"
+  return <img key={(atlas||local)&&rescue?'thumbnail':'original'} loading={full||cover?'eager':'lazy'} decoding="async" referrerPolicy="no-referrer"
     crossOrigin={anonymous?'anonymous':undefined} alt={alt}
     src={rescue||url} data-ready={ready||undefined} onLoad={e=>{
       const {naturalWidth:w,naturalHeight:h}=e.currentTarget;
@@ -114,6 +124,7 @@ function PublishedPreview({photo,alt,full,fail,cover,onReady,dialogue,shared,sea
         return;
       }
       if(atlas&&!attempt.current?.decoded(rescue))return;
+      displayed.current=true;
       show(true);onReady?.();
     }} onError={()=>{
       if(atlas){
@@ -122,11 +133,14 @@ function PublishedPreview({photo,alt,full,fail,cover,onReady,dialogue,shared,sea
       }
       const host=desktopHost();
       if(rescue||photo.google||photo.cached&&!full||!host?.travelPicture){fail();return}
-      const retry=full?host.travelPicture(url,true):thumbnail(url);
-      if(!retry){fail();return}
-      // The sheet may have closed or retried the same URL in a new layer.
-      void retry.catch(()=>'').then(data=>{
-        if(mounted.current)data?load(data):fail();
+      // A fast network error cannot invalidate a slower local match.
+      const pending=installed.current;
+      void Promise.resolve(pending).then(async match=>{
+        if(match||pending!==installed.current||!mounted.current||displayed.current)return;
+        const retry=full?host.travelPicture?.(url,true):thumbnail(url);
+        const data=await retry?.catch(()=>'');
+        if(mounted.current&&!displayed.current&&pending===installed.current)
+          data?load(data):failure.current();
       });
     }}/>;
 }

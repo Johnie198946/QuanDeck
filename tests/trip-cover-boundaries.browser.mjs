@@ -1,6 +1,7 @@
 // Saved public cards, local viewing and keyboard-only recovery. Never contact a real provider.
 import assert from 'node:assert/strict';
 import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
+import {checkLatePreview} from './fixtures/commons-preview.mjs';
 import {verifyManualBook} from './fixtures/manual-place-book.mjs';
 import {fixtureCatalog} from './fixtures/atlas/catalog.mjs';
 import {queryPlaces} from '../desktop/app/travel-search.mjs';
@@ -176,6 +177,10 @@ await scenario('commons',async({page,root,read})=>{
   assert((await page.evaluate(()=>window.reads)).includes('local'));
   assert.deepEqual((await read()).userPlaces,before.userPlaces);
 });
+
+for(const delivery of ['pending','failure','fast']){
+  await scenario('commons',context=>checkLatePreview(context,{commons,card,button,waitPaint,delivery}));
+}
 
 await scenario('publisher',async({page,root,read})=>{
   const before=await read();
