@@ -94,4 +94,12 @@ const journal={...sample,studio:{...sample.studio!,kind:'travel' as const,work:u
 const portable=exportStudio(journal,'html',new Map());
 assert.match(portable,/封面插画/);assert.match(portable,/class="journal-art"/);
 assert.doesNotMatch(portable,/<img |<script/);
+assert.doesNotMatch(portable,/href="#contents"|href="#overview"|class="field-strip"/);
+const invalidPaper={mist:'https://example.org/other.webp',ink:'data:font/woff2;base64,ABC</style><script>'};
+const literal=exportStudio({...journal,title:'A <寺> & JR 5'},'html',new Map(),undefined,undefined,invalidPaper);
+assert.match(literal,/A &lt;寺&gt; &amp; JR 5/);
+assert.doesNotMatch(literal,/<script|other\.webp|@font-face|<h1 class="field-columns"/);
+const vertical=exportStudio({...journal,title:'海山 · 雨中'},'html',new Map());
+assert.match(vertical,/<h1 class="field-columns" aria-label="海山 · 雨中"><span>海山<\/span>/);
+assert.ok(!exportStudio(journal,'md').includes('FieldInk'));
 console.log('Work charts · single editable table, accessible offline SVG, sources, validation, travel and distinct templates passed');

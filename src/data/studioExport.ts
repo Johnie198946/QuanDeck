@@ -1,5 +1,7 @@
 import {journalArt,journalLayout} from './travelJournal';
 import {journalStyle} from './journalStyle';
+import {fieldCover,fieldDrawer,fieldPlayback,fieldReel,fieldResources,fieldStrip,type FieldImage,type FieldPaper} from './fieldJournal';
+import {fieldJournalStyle} from './fieldJournalStyle';
 import {tripBrief} from './tripBrief';
 import {tripHighlights} from './tripPace';
 import type {PendingItinerary} from './projections/pendingItinerary';
@@ -94,7 +96,7 @@ function renderDocument(text:string,media:PublicationOptions){
     }).join('');
   }).join('');
 }
-function costIndex({ledger}:TripTable){
+function costIndex({ledger}:TripTable,field=false){
   const {prices,missing,totals,passes}=ledger;
   if(!prices.length&&!missing.length)return '';
   const stays=stayReferences(missing);
@@ -103,7 +105,7 @@ function costIndex({ledger}:TripTable){
     para(p.detail)+link('适用范围与限制 ↗',p.source)+
     '<details><summary>逐段核对</summary>'+p.details.map(r=>'<small>'+esc(r.day)+' · '+esc(r.label)+'　'+r.low.toLocaleString()+'　'+(r.included?'覆盖':'另付')+'</small>').join('')+'</details>'+
     p.windows.map(w=>'<small>'+esc(w.start)+' 至 '+esc(w.end)+' · '+w.count+' 段 · 覆盖 '+esc(p.currency)+' '+w.covered.toLocaleString()+' · 另付 '+w.extra.toLocaleString()+' · 共 '+w.withPass.toLocaleString()+' · 比单买 '+(w.ratio>0?'+':'')+(w.ratio*100).toFixed(1)+'%</small>').join('')+'</details>').join('');
-  return '<aside class="ledger"><b>费用参考</b>'+(ledger.allRails?'<small>'+esc(railCoverage(ledger))+'</small>':'')+
+  return '<aside class="ledger"'+(field?' id="expenses"':'')+'><b>费用参考</b>'+(ledger.allRails?'<small>'+esc(railCoverage(ledger))+'</small>':'')+
     totals.map(x=>'<p>'+esc(money(x))+' / '+priceBasis[x.unit]+'　'+x.count+' 笔'+(optionalCosts(prices,x)?'（含备用）':'')+'</p>'+para(optionalCosts(prices,x))+
       categoryTotals(prices,x).map(t=>'<small>'+expenseType[t.category]+' · '+t.count+' 笔　'+esc(money(t))+'</small>').join('')).join('')+
     '<small>分币种、按计费单位小计。已填的个人预算计入小计，待询价和备选通票不计入。</small>'+
@@ -119,23 +121,24 @@ function dayCost({ledger}:TripTable,i:number){
       (row.source?link(money(row)+' ↗',row.source):esc(money(row)))+' / '+priceBasis[row.unit]+
       '<small>'+esc(row.note)+'</small></p>').join('')+'</aside>':'';
 }
-export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html',images?:ReadonlyMap<string,string>,guides?:PublicationGuides,covers?:ReadonlyMap<string,string>){
-  return renderStudio(note,format,{images,guides,covers});
+export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html',images?:ReadonlyMap<string,string>,guides?:PublicationGuides,covers?:ReadonlyMap<string,string>,paper?:FieldPaper){
+  return renderStudio(note,format,{images,guides,covers,paper});
 }
 
 // Web copies can still link to online photos. Local-only selections must
 // be embedded or omitted. A file never accepts a pending proposal.
-export function linkedHandbook(note:KnowledgeNote,local:ReadonlyMap<string,string>,guides?:PublicationGuides,covers?:ReadonlyMap<string,string>){
-  return renderStudio(note,'html',{local,guides,covers});
+export function linkedHandbook(note:KnowledgeNote,local:ReadonlyMap<string,string>,guides?:PublicationGuides,covers?:ReadonlyMap<string,string>,paper?:FieldPaper){
+  return renderStudio(note,'html',{local,guides,covers,paper});
 }
-export function journalReadingCopy(note:KnowledgeNote,proposal?:PendingItinerary,local?:ReadonlyMap<string,string>,guides?:PublicationGuides,covers?:ReadonlyMap<string,string>){
+export function journalReadingCopy(note:KnowledgeNote,proposal?:PendingItinerary,local?:ReadonlyMap<string,string>,guides?:PublicationGuides,covers?:ReadonlyMap<string,string>,
+  {paper,reduceMotion}:{paper?:FieldPaper;reduceMotion?:boolean}={}){
   const offline=routeOptions(note.projectTripPlan,note.studio).localOnly;
-  return renderStudio(proposal?{...note,projectTripPlan:proposal.plan}:note,'html',{images:offline?local??new Map():undefined,proposal,local,guides,covers});
+  return renderStudio(proposal?{...note,projectTripPlan:proposal.plan}:note,'html',{images:offline?local??new Map():undefined,proposal,local,guides,covers,paper,reduceMotion});
 }
 
 type HandbookOptions={images?:ReadonlyMap<string,string>;proposal?:PendingItinerary;local?:ReadonlyMap<string,string>;
-  guides?:PublicationGuides;covers?:ReadonlyMap<string,string>};
-function renderStudio(note:KnowledgeNote,format:'md'|'csv'|'html',{images,proposal,local,guides,covers}:HandbookOptions){
+  guides?:PublicationGuides;covers?:ReadonlyMap<string,string>;paper?:FieldPaper;reduceMotion?:boolean};
+function renderStudio(note:KnowledgeNote,format:'md'|'csv'|'html',{images,proposal,local,guides,covers,paper,reduceMotion}:HandbookOptions){
   const {title,body,projectTripPlan:plan,studio}=note;
   if(format==='html'&&studio?.work&&studio.kind!=='travel'&&!plan)return workPublication(note,{images,offline:!!images});
   const selected=new Set(studio?.favorites);
@@ -229,7 +232,11 @@ function renderStudio(note:KnowledgeNote,format:'md'|'csv'|'html',{images,propos
     cover=subjectCover(ready,studio.seed,plan);
     if(cover)spare-=imageSource(cover.photo.url).length;
   }
+  const travel=studio?.kind==='travel'||!!plan;
   const layout=journalLayout(studio?.journalLayout).id;
+  const field=travel&&layout==='field'?fieldResources(paper):undefined;
+  const hasDirectory=!!(plan?.days.length||places.length);
+  const back=field&&hasDirectory?'#contents':'#top';
   const highlights=plan?tripHighlights(plan,places,studio?.favorites??[]):[];
   const options=routeOptions(plan,studio);
   const journeys=plan?.days.map(d=>dailyJourney(d.items,places))??[];
@@ -313,7 +320,7 @@ function renderStudio(note:KnowledgeNote,format:'md'|'csv'|'html',{images,propos
     const detail=(issues.length?'<aside class="risk">'+issues.map(x=>para(x.why)).join('')+'</aside>':'')+
       parts+(advice?'<aside class="daily-advice">'+advice+'</aside>':'')+dayCost(report,i);
     const heading='<h2>'+esc(dayHeading(d,i,start))+'</h2>';
-    const folio='<header><small>DAY '+String(i+1).padStart(2,'0')+'</small><a href="#top">返回目录 ↑</a></header>';
+    const folio='<header><small>DAY '+String(i+1).padStart(2,'0')+'</small><a href="'+back+'">返回目录 ↑</a></header>';
     const sectionTitle=layout==='zen'?'<div class="chapter-title">'+heading+leadStops+'</div>':heading+leadStops;
     const timetable=layout==='rail'?'<div class="notebook">'+detail+'</div>':
       layout==='film'?'<div class="frames">'+detail+'</div>':detail;
@@ -323,6 +330,10 @@ function renderStudio(note:KnowledgeNote,format:'md'|'csv'|'html',{images,propos
     const chapter=folio+sectionTitle+jump+(routeLast?timetable+dayRoute:dayRoute+timetable);
     return '<article id="day'+i+'">'+chapter+'</article>';
   }).join('')||'';
+  // Reuse a few public, already selected pictures. No additional requests,
+  // private covers or new source choices for the decorative opening spread.
+  const spread:FieldImage[]=[];
+  let spreadBytes=Math.min(1_500_000,images?spare:remaining);
   const sites=places.map((p,i)=>{
     const v=p.profile,personal=visitPin(plan,p.point);
     const more=(v.links||[]).filter(([,url])=>publicImageLink(url)&&!p.sources.some(s=>s[2]===url));
@@ -336,6 +347,11 @@ function renderStudio(note:KnowledgeNote,format:'md'|'csv'|'html',{images,propos
         external.push('<li>'+link((shot.caption||p.name+' · 图 '+(k+1))+' ↗',shot.url)+
           '<small>'+esc(shot.credit)+(page?'　'+link('原页 ↗',page):'')+'</small>'+license+'</li>');
         return '';
+      }
+      if(field&&!k&&spread.length<3&&!personal&&!protectedCover(p)&&(!plan||!wishesOnly(p))&&
+        src.length<=spreadBytes&&!spread.some(s=>s.src===src)){
+        spread.push({name:p.name,position:i,src});
+        spreadBytes-=src.length;
       }
       const art=k===0?printSlot(p,src):'';
       const badge=atlasBadge(shot);
@@ -364,7 +380,7 @@ function renderStudio(note:KnowledgeNote,format:'md'|'csv'|'html',{images,propos
     const extra=guides?.get(guideIdentity(p));
     const guide=extra&&!personal?printVisitGuide(p.region,extra,data.map(([,text])=>text),pictures.offline||!!v.localPicturesOnly):'';
     return '<article id="site'+i+'"'+(illustration||gallery.length===1?' class="illustrated"':'')+'><header><small>'+esc([p.region,p.kind].filter(Boolean).join(' · '))+'</small>'+
-      '<a href="#top">返回目录 ↑</a></header><h2>'+esc(p.name)+'</h2>'+link(mapLabel+' ↗',pointUrl(personal||p.point))+
+      '<a href="'+back+'">返回目录 ↑</a></header><h2>'+esc(p.name)+'</h2>'+link(mapLabel+' ↗',pointUrl(personal||p.point))+
       '<figure>'+(gallery.join('')||illustration)+'</figure>'+morePhotos+'<dl>'+data.filter(([,v])=>v).map(([h,text])=>'<dt>'+h+'</dt><dd>'+esc(text)+'</dd>').join('')+
       '</dl>'+guide+'<div class="links">'+p.sources.map(([id,name,url])=>link(map&&id==='atlas'?(map.snapshot||'查看地图记录'):name||'原文',url)).join('')+
       (map?.position?link('方位参考 · '+map.position.name,map.position.url):'')+
@@ -372,7 +388,6 @@ function renderStudio(note:KnowledgeNote,format:'md'|'csv'|'html',{images,propos
   }).join('');
   const linked=generatedHandbook(note);
   const text=linked?[changed,lead,...changed?[]:result?.shape.assumptions??[]].filter(Boolean).join('\n'):body;
-  const travel=studio?.kind==='travel'||!!plan;
   const cardCover=travel&&!cover?notePhotos(note)[0]:undefined;
   const coverSrc=cover?imageSource(cover.photo.url):cardCover&&imageSource(cardCover.url);
   const brief=studio?.kind==='travel'?(plan?studio.trip:tripBrief(studio)):undefined;
@@ -385,16 +400,18 @@ function renderStudio(note:KnowledgeNote,format:'md'|'csv'|'html',{images,propos
   const displayTitle=travel&&!linked&&!studio?.fromExisting&&destination&&(title===studio?.seed||title===body)&&title.length>20?
     destination+'旅行手记':title||destination||'旅行手记';
   const wishes=places.flatMap((p,i)=>wishesOnly(p)?['<a href="#site'+i+'">'+esc(p.name)+'</a>']:[]);
-  const wishlist=wishes.length?'<nav class="wishlist"><b>'+(count?'还想去':'想去清单')+'</b><div>'+wishes.join('')+'</div></nav>':'';
+  const directory=field?' id="contents"':'';
+  const wishlist=wishes.length?'<nav class="wishlist"'+(!plan?.days.length?directory:field?' id="wishes"':'')+'><b>'+(count?'还想去':'想去清单')+'</b><div>'+wishes.join('')+'</div></nav>':'';
   const site=cover?'#site'+places.findIndex(p=>p.key===cover.place.key):'';
   const keepsake=!!cover&&!!coverSrc&&(layout==='island'||layout==='rail'||layout==='zen');
   const coverCredit=cover&&coverSrc&&!keepsake?'<a href="'+site+'">'+esc(cover.place.name)+' ↗</a>':
     cardCover&&coverSrc?'<small class="card-credit">'+photoCredit(cardCover)+'</small>':'<small>封面插画</small>';
   const photo=coverSrc?'<img referrerpolicy="no-referrer"'+printSlot(cover?.place,coverSrc)+' alt="'+esc(cover?.photo.caption||cardCover?.subject)+'" src="'+coverSrc+'">':'';
   const picture=keepsake?journalArt(layout)+'<a class="keepsake" href="'+site+'">'+photo+
-    '<span>'+esc(cover!.place.name)+' ↗</span></a>':photo||journalArt(layout);
-  const masthead='<div class="mast"><span>'+esc(detailsLine)+'</span><h1'+(layout==='zen'&&displayTitle.length>18?' class="long"':'')+'>'+esc(displayTitle)+'</h1></div>';
-  const jacket=layout==='rail'?'<div class="print">'+picture+coverCredit+'</div>'+masthead:
+    '<span>'+esc(cover!.place.name)+' ↗</span></a>':photo||(field?.backdrop?'<div class="field-mist" aria-hidden="true"></div>':journalArt(layout));
+  const masthead=field?fieldCover(displayTitle,detailsLine,hasDirectory):'<div class="mast"><span>'+esc(detailsLine)+'</span><h1'+(layout==='zen'&&displayTitle.length>18?' class="long"':'')+'>'+esc(displayTitle)+'</h1></div>';
+  const reel=field&&!reduceMotion&&cover&&coverSrc?fieldReel(spread,spreadBytes,coverSrc,places.findIndex(p=>p.key===cover.place.key)):'';
+  const jacket=field?(reel||picture+coverCredit)+masthead+(reduceMotion?'':fieldPlayback):layout==='rail'?'<div class="print">'+picture+coverCredit+'</div>'+masthead:
     layout==='zen'?'<div class="silk">'+picture+coverCredit+'</div>'+masthead:
     layout==='film'?'<div class="reel">'+picture+coverCredit+'</div>'+masthead:
     layout==='island'?picture+masthead+'<i class="postmark" aria-hidden="true">BON<br>VOYAGE</i>'+coverCredit:
@@ -411,15 +428,19 @@ function renderStudio(note:KnowledgeNote,format:'md'|'csv'|'html',{images,propos
   }).join('')||'';
   const gallery=places.map((p,i)=>wishesOnly(p)?'':'<a href="#site'+i+'">'+esc(p.name)+'</a>').join('');
   const check=plan?checks:result?.shape.check;
-  const index=links?'<nav class="index"><b>每日行程</b>'+(overview?'<a class="map-link" href="#overview">'+overview.title+' ↘</a>':'')+'<div>'+links+'</div></nav>':'';
+  const index=links?'<nav class="index"'+directory+'><b>每日行程</b>'+(overview?'<a class="map-link" href="#overview">'+overview.title+' ↘</a>':'')+'<div>'+links+'</div></nav>':'';
   const bodyCopy='<div class="note-body">'+renderDocument(text,media)+'</div>';
   const artwork=[...prints].map(([p,id])=>{
     const svg=printSketch(p.kind,p.name,p.sources[0]?.[2]);
     return 'img[data-print="'+id+'"]{--place-art:url("data:image/svg+xml,'+encodeURIComponent(svg)+'")}';
   }).join('\n');
-  const introduction=layout==='film'?index+bodyCopy:bodyCopy+index;
+  const introduction=layout==='film'?index+bodyCopy:bodyCopy+fieldStrip(spread)+index;
+  const edge=field&&overview?'<a class="field-edge" href="#overview">'+overview.title+'</a>':'';
+  const placeIndex=gallery?'<nav'+(!links&&!wishlist?directory:field?' id="places"':'')+'><b>地点指南</b><br>'+gallery+'</nav>':'';
+  const costs=costIndex(report,!!field);
+  const drawer=field&&hasDirectory?fieldDrawer(links,overview?.title,!!wishlist,!!gallery,!!costs):'';
   return `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>${esc(title)}</title><meta name="referrer" content="no-referrer">
-<meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${images?'data:':local?.size||personalImages.size||artwork?'data: https:':'https:'}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${images?'data:':local?.size||personalImages.size||artwork||field?.backdrop?'data: https:':'https:'}; ${field?.face?'font-src data:; ':''}style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <style>
 *{box-sizing:border-box}body{font:16px/1.75 system-ui,sans-serif;color:#19211f;max-width:1020px;margin:2.5% auto;padding:0 min(5%,44px) 60px;overflow-wrap:anywhere}
 h1,h2{line-height:1.36;letter-spacing:-.02em;margin:.35em 0 .65em}h1{font-size:clamp(30px,4vw,43px)}h2{font-size:26px}p,dd{white-space:pre-wrap;margin:.4em 0}
@@ -541,12 +562,13 @@ aside.ledger{font-size:14px}.ledger p{border-top:1px solid #e1e5e3;padding:.45em
 ${writtenStyle}
 ${(text.includes('quandeck')||appendix.includes('quandeck'))?sentencePrintStyle:''}
 ${travel?journalStyle:''}
-</style><body id="top" class="${travel?'journal':'document'}"${travel?' data-layout="'+layout+'"':''}>${heading}${introduction}${wishlist}
+${field?field.css+fieldJournalStyle(reduceMotion):''}
+</style><body id="top" class="${travel?'journal':'document'}"${travel?' data-layout="'+layout+'"':''}>${heading}${edge}${introduction}${wishlist}
 ${routeIndex}
 ${check?.length?'<aside><b>出发前核对</b>'+check.map(para).join('')+'</aside>':''}
 ${chapters}${linked?'<div class="note-body">'+renderDocument(appendix,media)+'</div>':''}
-${costIndex(report)}
-${gallery?'<nav><b>地点指南</b><br>'+gallery+'</nav>':''}${sites}</body></html>`;
+${costs}
+${placeIndex}${sites}${drawer}</body></html>`;
 }
 
 function markdownPlace(p:TripTable['places'][number],plan?:KnowledgeNote['projectTripPlan']){

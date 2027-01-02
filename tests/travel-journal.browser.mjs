@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
 import {withIsolatedPage} from './fixtures/isolated-chromium.mjs';
 
@@ -146,12 +147,54 @@ await withIsolatedPage({viewport:{width:1500,height:960},locale:'zh-CN'},async p
     const saved=(await read()).projectTripPlan;
     assert.equal(saved.days[0].items[0].visitTime.start,'07:15');
     await tab('旅行手记');
+    await reader.locator('.field-mist').waitFor();
+    await reader.locator('.mast').evaluate(async el=>{
+      await el.ownerDocument.fonts.ready;
+      await Promise.all(el.getAnimations({subtree:true}).map(animation=>animation.finished));
+    });
+    await shot('field-reader');
+    await btn('导出',article).click();
+    const [download]=await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button',{name:/网页手册 · HTML/}).click()
+    ]);
+    const downloaded=await readFile(await download.path(),'utf8');
+    for(const text of ['data-layout="field"','data:font/woff2;base64,','--forest:url(','#contents','记得带画册','07:15–07:45']){
+      assert.ok(downloaded.includes(text),'missing from downloaded journal: '+text);
+    }
+    assert.equal(downloaded.match(/<section id="day\d+-item\d+"/g)?.length,144);
+    assert.ok(!downloaded.includes('旅行手记 · 草案'));
+    assert.match(downloaded,/@keyframes field-lens/);
+    assert.doesNotMatch(downloaded,/<script/);
+    // The reader is a sandboxed document. Check the app preference even if
+    // the operating system permits motion. The saved copy stays portable.
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await reader.locator('.field-pause').waitFor();
+    await reader.locator('.field-pause input').press('Space');
+    assert.equal(await reader.locator('.field-mist').evaluate(el=>getComputedStyle(el).animationPlayState),'paused');
+    await reader.locator('.field-pause input').press('Space');
+    assert.equal(await reader.locator('.field-mist').evaluate(el=>getComputedStyle(el).animationPlayState),'running');
+    await page.evaluate(()=>document.documentElement.dataset.motion='reduced');
+    await reader.locator('.field-pause').waitFor({state:'detached'});
+    await reader.locator('.field-mist').waitFor();
+    assert.equal(await reader.locator('.cover').evaluate(el=>el.getAnimations({subtree:true}).length),0);
+    await reader.locator('.field-menu').press('Enter');
+    await reader.locator('#chapters:target .field-days a[href="about:srcdoc#day10"]').click();
+    await reader.locator('#day10:target').waitFor();
+    assert.ok(await reader.locator('#day10 h2').evaluate(el=>el.getBoundingClientRect().top<150&&getComputedStyle(el).opacity==='1'));
+    await page.evaluate(()=>document.documentElement.dataset.motion='system');
+    await reader.locator('.field-pause').waitFor();
     const picker=article.locator('.journal-switch');
     await picker.click();
     for(const [label,layout] of [['山野图志','field'],['可爱海岛','island'],['禅意山水','zen'],['日系治愈','rail'],['胶片漫游','film']]){
       const choice=btn(label,article);
       if(layout==='rail')await choice.press('Enter');else await choice.click();
       await reader.locator('body[data-layout='+layout+']').waitFor();
+      if(layout==='field'){
+        await reader.locator('.field-mist').waitFor();
+        assert.equal(await reader.locator('.field-menu[href="about:srcdoc#chapters"]').count(),1);
+        assert.equal(await reader.locator('.field-edge[href="about:srcdoc#overview"]').count(),1);
+      }
       await reader.locator('#day0-item0').getByText(/记得带画册/).waitFor({state:'attached'});
       const stop=await reader.locator('#day0-item0').innerText();
       assert.match(stop,/07:15–07:45/);
@@ -161,6 +204,17 @@ await withIsolatedPage({viewport:{width:1500,height:960},locale:'zh-CN'},async p
       assert.deepEqual((await read()).projectTripPlan,saved);
       assert(await reader.locator('body').evaluate(el=>el.scrollWidth<=el.ownerDocument.documentElement.clientWidth+2));
       await shot(layout);
+      if(layout==='field'){
+        await reader.locator('.field-edge').click();
+        await reader.locator('#overview:target').waitFor();
+        assert.equal(await reader.locator('#overview').evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
+        await shot('field-map');
+        await reader.locator('#day0 header a').click();
+        await reader.locator('#contents:target').waitFor();
+        await reader.locator('#contents a[href="about:srcdoc#day5"]').click();
+        await reader.locator('#day5:target').waitFor();
+        await shot('field-day');
+      }
     }
     await btn('胶片漫游',article).press('Escape');
     assert(await picker.evaluate(e=>document.activeElement===e));

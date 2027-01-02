@@ -1,7 +1,7 @@
 import {journalPlate} from './editionPlates';
 
 export const journalLayouts=[
-  {id:'field',name:'山野图志',detail:'横幅插画与分栏索引'},
+  {id:'field',name:'山野图志',detail:'雾林长卷、墨迹题签与竖排书名'},
   {id:'island',name:'可爱海岛',detail:'海岛明信片与邮票拼贴'},
   {id:'zen',name:'禅意山水',detail:'留白、竖题与水墨长卷'},
   {id:'rail',name:'日系治愈',detail:'海边电车与横线手账'},

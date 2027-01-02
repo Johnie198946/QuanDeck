@@ -25,6 +25,7 @@ import {readGuidePage,readSubjectPortrait} from './VisitGuide';
 import {desktopHost} from '../../../src/integration/desktop';
 import {saveProjectDocument} from '../../../src/integration/projectDocuments';
 import {exportStudio,linkedHandbook} from '../../../src/data/studioExport';
+import {journalLayout} from '../../../src/data/travelJournal';
 import {Picture} from './Pictures';
 import {useStudio,message} from './context';
 import {Choices,Mark} from './StudioTools';
@@ -335,8 +336,12 @@ export function ExportDocument({close}:{close:()=>void}){
   async function save(format:'csv'|'html'|'md',images?:Map<string,string>,summary?:string,linked=false,guides?:PublicationGuides,covers?:Map<string,string>){
     try {
       update('正在保存…');
+      const signal=task.current?.signal;
+      const paper=format==='html'&&(note.studio?.kind==='travel'||note.projectTripPlan)&&journalLayout(note.studio?.journalLayout).id==='field'
+        ?await import('./fieldPaper').then(m=>m.fieldPaper).catch(()=>undefined):undefined;
+      if(signal?.aborted)return;
       const path=await saveProjectDocument({projectId:note.studio?.work?.owner?.project,title:note.title||'笔记',
-        format,text:linked&&images?linkedHandbook(note,images,guides,covers):exportStudio(note,format,images,guides,covers)});
+        format,text:linked&&images?linkedHandbook(note,images,guides,covers,paper):exportStudio(note,format,images,guides,covers,paper)});
       if(path||summary)notify([summary,path&&'已保存到 '+path].filter(Boolean).join(' · '));
       close();
     }catch(e){stop();notify(message(e),true);}

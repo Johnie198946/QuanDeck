@@ -46,23 +46,22 @@ export function publicationArt(mode:EditionKind|'note'){
    (mode==='management'?planPlate():mode==='briefing'?briefPlate():studyPlate())+'</svg>';
 }
 
-// A stylised book jacket, never presented as a place photo or a route map.
+// Scalable fallback and picker preview. The reader overlays its own local
+// mist photograph when available, keeping this plate out of photo galleries.
 export function journalPlate(){
- const glints=series(38,i=>'<path d="M'+(50+(i*267)%1051)+' '+(279+(i*57)%126)+'h'+(10+(i*19)%52)+'"/>');
- const trees=series(19,i=>'<path transform="translate('+(i*15-15)+' '+(305+i*6)+') scale('+(1.4-i*.047).toFixed(2)+')" d="M0 0l-22 -3 14 -27 -9 2 12 -24 -6 1 11 -40 10 40 -5 -1 12 24 -8 -2 13 27Z"/>');
+ const trees=series(76,i=>{
+   const x=1210-i*16,y=Math.round(87+i*5+9*Math.sin(i/4)+5*Math.sin(i*1.23));
+   return '<path transform="translate('+x+' '+y+') scale('+(1+((i*19)%8)*.13).toFixed(2)+')" d="M0-27l-6 19 4-2-7 13 5-2-9 16h24L4 1l5 3-7-15 4 2Z"/>';
+ });
  return '<svg class="journal-art" aria-hidden="true" viewBox="0 0 1200 460" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">'+
-   '<rect width="1200" height="460" fill="#ffd4a1"/><path fill="#ffe5b8" d="M0 0h1200v80q-145 -35 -294 0T540 51 0 90Z"/>'+
-   '<circle cx="857" cy="129" r="82" fill="#fa7850"/>'+
-   '<path fill="#d99675" d="M0 0l160 56 157 88 105 -14 56 10 64 -31 131 72 60 -15 67 7 136 -48 61 8 90 -47 113 6v225H0Z"/>'+
-   '<path fill="#598d88" d="M0 38l182 35 212 116 135 -34 87 19 74 41 77 -23 95 28 220 -70 118 -35v169H0Z"/>'+
-   '<path fill="#b2d8c9" d="M0 248h1200v212H0z"/>'+
-   '<path fill="#58a6a2" d="M0 258H720l-140 5 143 7 -206 19 302 5 -184 28 220 18L0 444ZM1200 274l-286 11 200 10 -148 11 234 44Z"/>'+
-   '<path fill="#fce6b6" d="M786 248h157l-79 10 45 10 -61 10 77 7 -117 2 26 -20 -53 -4 65 -6Z"/>'+
-   '<g stroke="#fff7d4" stroke-width="2.4" stroke-linecap="round" opacity=".8">'+glints+'</g>'+
-   '<path fill="#29636b" d="M0 78l84 11 81 39 95 11 136 65 81 14 109 55L0 265ZM1200 142l-124 45 -63 11 -83 62h270Z"/>'+
-   '<path fill="#18434a" d="M0 183L180 203 363 312l-363 17ZM1200 195l-61 21 -135 68 196 10Z"/>'+
-   '<path fill="#fdf8d6" d="M920 209v95h-42Z M925 238l28 66h-28Z"/><path fill="#8d4b34" d="M870 309h91l-14 10h-64z"/>'+
-   '<g fill="#0f3943">'+trees+'<path d="M0 252q173 124 283 131t249 77H0ZM1200 276q-126 64 -179 71t-187 113h366Z"/></g>'+
-   '<path stroke="#274859" stroke-width="3" fill="none" stroke-linecap="round" d="M627 83q14 -4 20 6 2 -7 16 -11M686 53q11 -3 16 4 3 -6 14 -7M658 110q9 -2 16 3 1 -4 10 -7"/>'+
-   '</svg>';
+   '<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#090f13"/><stop offset=".72" stop-color="#a0a8aa"/></linearGradient>'+
+   '<linearGradient id="mist" x2="0" y2="1"><stop stop-color="#d6dcda" stop-opacity="0"/><stop offset=".6" stop-color="#c6cdcc" stop-opacity=".55"/><stop offset="1" stop-color="#b9bdb7" stop-opacity="0"/></linearGradient></defs>'+
+   '<path d="M0 0H1200V460H0Z" fill="url(#sky)"/>'+
+   '<path d="M0 79l130 48 82-1 114 55 73 9 142 65 139 10 212 113H0Z" fill="#404b50"/>'+
+   '<path d="M0 204l82-13 43 23 86 13 109 61 90 13 137 82H0Z" fill="#1e302f"/>'+
+   '<path d="M1200 0L995 95 840 118 646 244 392 312 98 460H1200Z" fill="#223932"/>'+
+   '<path fill="url(#mist)" d="M0 52L1200 156V397H0Z"/>'+
+   '<g fill="#132822">'+trees+'<path d="M1200 81L5 460H1200Z"/></g>'+
+   '<path d="M0 118q333 218 697 245l258 97H0Z" fill="#0a1a19"/>'+
+   '<path fill="url(#mist)" opacity=".6" d="M0 315L1200 150V396L0 512Z"/></svg>';
 }

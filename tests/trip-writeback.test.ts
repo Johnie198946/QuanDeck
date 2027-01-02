@@ -154,8 +154,10 @@ async function verifyJournal(){
   const [wish]=studioPlaces(ideas.studio!);
   ideas.studio!.favorites=[wish.key];
   const beforePlanning=journalReadingCopy(ideas);
-  assert.match(beforePlanning,/<nav class="wishlist"><b>想去清单<\/b>/);
-  assert.doesNotMatch(beforePlanning,/<nav><b>地点指南<\/b>/);
+  assert.match(beforePlanning,/<nav class="wishlist" id="contents"><b>想去清单<\/b>/);
+  assert.equal(beforePlanning.match(/id="contents"/g)?.length,1);
+  assert.match(beforePlanning,/<a class="field-menu" href="#chapters"/);
+  assert.doesNotMatch(beforePlanning,/<nav[^>]*><b>地点指南<\/b>/);
   assert.match(beforePlanning,/海湾步道/);
   assert.doesNotMatch(beforePlanning,/未选择的沙滩|彩湾小院/);
   assert.doesNotMatch(exportStudio(ideas,'html'),/未选择的沙滩|彩湾小院/);

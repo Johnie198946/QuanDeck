@@ -19,7 +19,9 @@ async function run(newContext,kind){
  const saveExample=async reader=>{
    const html=await page.evaluate(async key=>{
      const {exportStudio}=await import('/src/data/studioExport.ts');
-     return exportStudio(JSON.parse(localStorage.getItem(key)).notes[0],'html',new Map());
+     const note=JSON.parse(localStorage.getItem(key)).notes[0];
+     const paper=note.studio?.kind==='travel'?(await import('/ui/workbench/studio/fieldPaper.ts')).fieldPaper:undefined;
+     return exportStudio(note,'html',new Map(),undefined,undefined,paper);
    },key);
    assert.doesNotMatch(html,/<(?:script|iframe|object|embed)\b|模拟临时中断|按批注修改提纲/);
    assert.equal(await reader.locator('body').getAttribute('class'),kind==='travel'?'journal':kind);
@@ -32,7 +34,7 @@ async function run(newContext,kind){
      assert.deepEqual(resources,[]);
      assert.ok(await doc.locator('body').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
      assert.ok(await doc.locator('h1').innerText());
-     assert.equal(await doc.locator('svg.plate,svg.journal-art').count(),1);
+     assert.equal(await doc.locator(kind==='travel'?'.field-mist':'svg.plate').count(),1);
      if(kind==='study'){
        assert.equal(await doc.locator('figure.chart svg[data-chart]').count(),3);
        assert.equal(await doc.locator('figure.chart details').count(),3);
@@ -143,7 +145,7 @@ async function run(newContext,kind){
      const reader=page.frameLocator('iframe[title="旅行手记阅读版"]');
      await reader.getByRole('heading',{name}).waitFor();
      await reader.getByText('沿旧港散步，傍晚去灯塔看落日。').waitFor();
-     assert.equal(await reader.locator('svg.journal-art').count(),1);
+     await reader.locator('.field-mist').waitFor();
      await reader.getByText('封面插画').waitFor();
      assert.match(await saveExample(reader),/港口书店/);
      await shot('reader');await navigate(reader,'day1');await shot('day');

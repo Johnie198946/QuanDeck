@@ -38796,6 +38796,11 @@
       "category": "product-artwork"
     },
     {
+      "path": "src/assets/field-journal/mist.webp",
+      "sha256": "a24e7e2d10f90e07be386bb4dace9a358ca0161d92ddfd2f44278aa3d83f2f58",
+      "category": "product-artwork"
+    },
+    {
       "path": "src/assets/launch/corona.webp",
       "sha256": "769e85e6b0043799507998e07cfe6aeb0eaa80e4ee750932ab6f3359342004b1",
       "category": "product-artwork"

@@ -8,11 +8,13 @@ import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {currentApproval,currentProduction,productionStep} from '../../../src/data/workProduction';
 import {workPublication} from '../../../src/data/workPublication';
 import {exportStudio,journalReadingCopy} from '../../../src/data/studioExport';
+import type {FieldPaper} from '../../../src/data/fieldJournal';
 import {journalArt,journalLayout,journalLayouts,type JournalLayout} from '../../../src/data/travelJournal';
 import {setJournalLayout} from '../../../src/data/studioStore';
 import {message,StudioContext} from './context';
 import {editionNames} from '../../../src/data/workEditions';
 import {Icon} from '../../../src/components/ui/Icon';
+import {useReducedEffects} from '../../../src/components/ui/useReducedEffects';
 import {publicationFrameHtml} from '../../../src/components/runtime/sanitizeHtmlDocument';
 import './edition-reader.css';
 
@@ -26,7 +28,7 @@ export function EditionStatus({note}:{note:KnowledgeNote}){
  return <span className="editionStatus">{status}</span>;
 }
 
-function JournalPicker({note}:{note:KnowledgeNote}){
+function JournalPicker({note,mist}:{note:KnowledgeNote;mist?:string}){
  const tools=useContext(StudioContext);
  const [opened,show]=useState(false),[waiting,wait]=useState(false);
  const id=useId(),trigger=useRef<HTMLButtonElement>(null);
@@ -54,7 +56,7 @@ function JournalPicker({note}:{note:KnowledgeNote}){
          (at+(e.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length]?.focus();
      }}>
      {journalLayouts.map((s,i)=><button type="button" aria-pressed={s.id===layout.id} key={s.id} aria-disabled={waiting}
-       title={s.detail} onClick={()=>void change(s.id)}><img src={thumbs[i]} alt=""/><b>{s.name}</b>
+       title={s.detail} onClick={()=>void change(s.id)}><img src={s.id==='field'&&mist?mist:thumbs[i]} alt=""/><b>{s.name}</b>
        {s.id===layout.id&&<i><Icon name="check" size={13}/></i>}</button>)}
    </div>}
  </>;
@@ -64,6 +66,16 @@ function JournalPicker({note}:{note:KnowledgeNote}){
 // never passed to the exporter or treated as a published document.
 export function EditionReader({note,project,onEdit,onExport}:Props){
  const studio=note.studio,travel=studio?.kind==='travel',work=studio?.work;
+ const field=travel&&journalLayout(studio.journalLayout).id==='field';
+ const reduceMotion=useReducedEffects()&&field;
+ const [paper,setPaper]=useState<FieldPaper>();
+ useEffect(()=>{
+   if(!field||paper)return;
+   let current=true;
+   // A missing resource chunk still leaves a complete vector edition.
+   void import('./fieldPaper').then(m=>{if(current)setPaper(m.fieldPaper)}).catch(()=>{});
+   return ()=>{current=false};
+ },[field,paper]);
  const tools=useContext(StudioContext);
  const proposal=travel&&tools?.note.id===note.id?tools.proposal:undefined;
  const resources=useMemo(()=>travel?publicationResources(note,proposal):undefined,[travel,note,proposal]);
@@ -91,9 +103,9 @@ export function EditionReader({note,project,onEdit,onExport}:Props){
    !!work?.edition||!!approval||state==='edit'||!plan&&!!note.body.trim();
  const html=useMemo(()=>{
    if(!available)return '';
-   if(travel)return journalReadingCopy(note,proposal,local?.images,local?.guides,local?.covers);
+   if(travel)return journalReadingCopy(note,proposal,local?.images,local?.guides,local?.covers,{paper,reduceMotion});
    return !work?exportStudio(note,'html'):workPublication(approval?{...note,updatedAt:approval.at}:note,{project:approval?.project||project});
- },[note,travel,work,project,available,approval,proposal,local]);
+ },[note,travel,work,project,available,approval,proposal,local,paper,reduceMotion]);
  if(!available)return <section className="qd-edition-empty">
    <Icon name="document" size={36}/>
    <h2>{name}</h2>
@@ -103,11 +115,11 @@ export function EditionReader({note,project,onEdit,onExport}:Props){
  // A fast local read can finish before the first srcdoc navigation commits.
  // Give the illustrated copy its own frame so the earlier navigation cannot
  // leave the placeholder page on screen with the new HTML in the attribute.
- const frameKey=travel?JSON.stringify([note.id,journalLayout(studio.journalLayout).id,!!local]):undefined;
+ const frameKey=travel?JSON.stringify([note.id,journalLayout(studio.journalLayout).id,!!local,field&&!!paper]):undefined;
  return <section className="qd-edition-reader" aria-label={travel?name:name+'成品'}>
    {onExport&&<div className="editionTools">
      <strong>{name}</strong>
-     {travel?<><span className="journal-sync">{proposal?'草案预览':studio.planning?'随行程更新':'图文版'}</span><JournalPicker note={note}/></>:<EditionStatus note={note}/>}
+     {travel?<><span className="journal-sync">{proposal?'草案预览':studio.planning?'随行程更新':'图文版'}</span><JournalPicker note={note} mist={paper?.mist}/></>:<EditionStatus note={note}/>}
      <button type="button" onClick={onEdit}><Icon name="pencil" size={14}/>{travel&&!studio?.generated&&!studio?.fromExisting?'查看行程':'返回正文'}</button>
      {!proposal&&<button type="button" onClick={onExport}><Icon name="box" size={14}/>导出</button>}
    </div>}

@@ -504,8 +504,9 @@ test('reading copy and both export modes share the selected places, photo rights
     assert.ok(!html.includes('src="'+other.url+'"'));
     assert.ok(html.includes(local.credit)&&html.includes(local.license));
     assert.ok(html.includes('展馆的看点')&&html.includes('观看展品'));
-    assert.match(html,/<nav class="wishlist"><b>想去清单<\/b>/);
-    assert.doesNotMatch(html,/<nav><b>地点指南<\/b>/);
+    assert.match(html,/<nav class="wishlist" id="contents"><b>想去清单<\/b>/);
+    assert.equal(html.match(/id="contents"/g)?.length,1);
+    assert.doesNotMatch(html,/<nav[^>]*><b>地点指南<\/b>/);
     assert.ok(!html.includes(extra.name));
   }
   const text=exportStudio(note,'md');
@@ -616,7 +617,7 @@ test('a scheduled stop leads the handbook, while only saved alternatives appear 
   for(const html of [journalReadingCopy(note),exportStudio(note,'html')]){
     assert.ok(html.includes(city.name+' ↗'));
     assert.ok(html.includes('还想去')&&html.includes(art.name)&&!html.includes(extra.name));
-    const directory=html.split('<nav><b>地点指南</b>')[1].split('</nav>')[0];
+    const directory=html.split('<nav id="places"><b>地点指南</b>')[1].split('</nav>')[0];
     assert(directory.includes(city.name)&&!directory.includes(art.name));
   }
   assert.deepEqual(note,before);

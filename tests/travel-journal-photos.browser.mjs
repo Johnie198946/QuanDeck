@@ -24,6 +24,7 @@ await withIsolatedPage({viewport:{width:920,height:784},locale:'zh-CN'},async pa
     const {planFromResult}=await import('/src/data/travelStudio.ts');
     const {exportStudio}=await import('/src/data/studioExport.ts');
     const {journalLayouts}=await import('/src/data/travelJournal.ts');
+    const {fieldPaper}=await import('/ui/workbench/studio/fieldPaper.ts');
     const title='京都散步 · 沿白川走到黄昏',at='2031-05-04T00:00:00Z';
     const studio=newStudio(title,true);
     Object.assign(studio,{trip:{destination:'京都',days:1,when:'初夏',companions:'独行'},activePlanId:'day',planning:true});
@@ -40,12 +41,14 @@ await withIsolatedPage({viewport:{width:920,height:784},locale:'zh-CN'},async pa
       projectTripPlan:planFromResult(result,undefined,studio)};
     return journalLayouts.map(({id})=>{
       studio.journalLayout=id;
-      return [id,exportStudio(note,'html',new Map([[url,image]]))];
+      return [id,exportStudio(note,'html',new Map([[url,image]]),undefined,undefined,fieldPaper)];
     });
   },'data:image/webp;base64,'+sample.toString('base64'));
   assert.equal(copies.length,5);
   requests.length=0;
   for(const [layout,html] of copies){
+    assert.equal(html.includes('data:font/woff2;base64,'),layout==='field',layout+' ink');
+    assert.equal(html.includes('--forest:url('),layout==='field',layout+' forest');
     assert.match(html,/随包插画样本/);
     assert.match(html,/https:\/\/example.org\/album\/gion/);
     assert.doesNotMatch(html,/#site-1|<img [^>]*src="https?:|<script/);
@@ -53,6 +56,15 @@ await withIsolatedPage({viewport:{width:920,height:784},locale:'zh-CN'},async pa
     await page.evaluate(()=>history.replaceState(null,'',location.pathname));
     await page.setContent(html);
     await page.locator('.cover img').evaluate(img=>img.decode());
+    if(layout==='field'){
+      assert.equal(await page.locator('.field-columns span').count(),2);
+      assert.equal(await page.locator('.field-menu[href="#chapters"]').count(),1);
+      assert.equal(await page.locator('#contents').count(),1);
+      assert.deepEqual(await page.evaluate(async()=>{
+        await document.fonts.ready;
+        return [...document.fonts].map(f=>[f.family,f.status]);
+      }),[['FieldInk','loaded']]);
+    }
     assert.equal(await page.locator('.cover').count(),1);
     assert.equal(await page.locator('body .journal-art').count(),['field','film'].includes(layout)?0:1);
     const inset=['island','zen','rail'].includes(layout);
@@ -69,7 +81,9 @@ await withIsolatedPage({viewport:{width:920,height:784},locale:'zh-CN'},async pa
         const {width}=el.getBoundingClientRect();
         const card=el.querySelector('a.keepsake')?.getBoundingClientRect();
         const title=el.querySelector('h1').getBoundingClientRect();
-        return img.top<innerHeight&&img.bottom>0&&img.width>=52&&img.height>=39&&img.width<=width+3&&
+        const zoom=el.closest('[data-layout=field]')&&getComputedStyle(el).overflow==='hidden';
+        return img.top<innerHeight&&img.bottom>0&&img.width>=52&&img.height>=39&&
+          el.querySelector('img').clientWidth<=width+3&&img.width<=width*(zoom?1.15:1)+3&&
           document.documentElement.scrollWidth<=innerWidth+1&&
           (!card||card.bottom<=title.top||card.right<=title.left||card.left>=title.right);
       });

@@ -44,9 +44,6 @@ export const journalStyle=`
 .journal .stop-links{flex:1 1 205px;align-self:flex-start;min-width:0}
 .journal .stop-links summary{cursor:pointer;font-size:14px;padding:8px 0;color:var(--accent)}
 .journal .route:has(.stop-links) .locator{max-width:408px}
-.journal[data-layout=field] .cover{padding-bottom:clamp(34px,5vw,62px)}
-.journal[data-layout=field] .cover h1{letter-spacing:.01em}
-.journal[data-layout=field] .cover .mast:before{display:block;content:"";width:32px;border-top:3px solid;margin-bottom:14px}
 .journal[data-layout=island]{background:#fffaf0;color:#143f4d;--accent:#11655e;--paper:#e3f4e9}
 .journal[data-layout=island] .cover{border-radius:25px;background:#299d99;min-height:clamp(278px,42vw,406px);padding:clamp(16px,3.5vw,38px) 4% 34px;align-items:flex-end}
 .journal[data-layout=island] .cover:after{background:linear-gradient(45deg,#07566982,transparent 48%)}
