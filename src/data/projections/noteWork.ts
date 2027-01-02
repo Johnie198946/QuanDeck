@@ -27,6 +27,7 @@ export interface NoteWorkRow {
   personal?:boolean;
   progress?:ProgressPoint;
   taskNext?:ProgressPoint;
+  steps?:{name:string;done:boolean;detail:string}[];
   done:boolean;
   attention:boolean;
   reviewArtifact?:string;
@@ -127,9 +128,13 @@ export function noteWorkGroups(note:KnowledgeNote, projects:Snapshot[], anchors:
         snapshot.collaboration?.tasks[item.key]?.status==='blocked'||snapshot.collaboration?.tasks[item.key]?.status==='failed'));
       const {progress,taskNext}=progressSummary(updates.get(taskId));
       const personal=personalTask(snapshot,task,state);
+      const steps=children.filter(child=>{
+        const entry=snapshot.collaboration?.tasks[child.key];
+        return !entry?.archived&&entry?.status!=='cancelled';
+      }).map(child=>({name:child.title,done:child.settled,detail:child.label}));
       const status=!done&&request?.blockedSessionId?'受阻':view.label;
       rows.push({taskId,title,heading:readableHeading(task,title),anchor,latest,request:done?undefined:request,replies:replies.size,done,attention,personal,progress,taskNext,
-        status,reviewArtifact:reviewableArtifact(state),
+        ...(steps.length&&{steps}),status,reviewArtifact:reviewableArtifact(state),
         ...(replies.size>1&&{history:[...replies.values()].filter(r=>r.id!==latest?.id).sort((a,b)=>b.at.localeCompare(a.at))}),
         files:latest&&noteResultFiles(snapshot,latest),material:latest&&receiptMaterial(note,latest,title)});
     }

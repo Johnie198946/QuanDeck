@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import type {KnowledgeNote} from '../src/data/knowledgeNotes';
 import {projectNoteReceipts} from '../src/data/noteReceipts';
 import {createEmptySnapshot} from '../src/data/projectStorage';
-import {noteChatActivity} from '../src/data/projections/chatTasks';
+import {chatPreview,noteChatActivity} from '../src/data/projections/chatTasks';
 import {appointmentsByTask,taskAppointments} from '../src/data/projections/progressTargets';
 import type {PlanItem,Session} from '../src/data/types';
 import {taskKey} from '../src/data/workNote';
@@ -50,6 +50,7 @@ const linked:KnowledgeNote={...note,id:'linked',studio:{kind:'note',seed:'',turn
   work:{refs:[],owner:{project:'north',sub:'venue'},intake:{project:'north',linked:['same','same']}}}};
 const link=noteChatActivity(linked,snapshots,[]).rows;
 assert.equal(link.length,1);
+assert.equal(chatPreview(link[0]),undefined);
 assert.equal(link[0].preview,'','linking an existing task must not import another note’s reply');
 linked.studio!.work!.owner!.sub='other';
 assert.equal(noteChatActivity(linked,snapshots,[]).rows.length,0);
@@ -66,6 +67,24 @@ assert.ok(!appointmentsByTask([{...older,workItemId:'child'}]).size,'a child app
 assert.equal(appointmentsByTask([{...older,entry:{...older.entry,done:true}}]).size,0);
 a.tasks.same.manualClosure={manual:'discard',at};
 assert.equal(noteChatActivity(note,snapshots,anchors).rows.length,1,'discarded tasks do not resurface');
+
+const previewProject=sample('public');
+const session=previewProject.sessions.run;
+session.rounds[0].reply='[草稿](./temporary.png)';
+session.rounds[1].reply='- [ ] 分派向导\n- [x] 核对名单';
+const previewRow=(n=note)=>noteChatActivity(n,[previewProject],projectNoteReceipts([previewProject],[n]).get(n.id)!).rows[0];
+const reply=previewRow();
+assert.equal(reply.files,0,'exclude private attachment links');
+assert.equal(chatPreview(reply)?.view.kind,'checks');
+const amended=previewRow({...note,receiptEdits:{[reply.latest!.id]:'- [ ] 分派向导\n- [x] 核对人员名单'}});
+assert.equal(chatPreview(amended)?.view.kind,'edits');
+assert.deepEqual(chatPreview({...reply,result:undefined,preview:'仍在准备',steps:[
+  {name:'准备讲义',done:true,detail:'已完成'},{name:'调试投影',done:false,detail:'待确认'},
+]})?.view.kind,'checks');
+session.status='running';
+session.runtime!.finalReplyId=undefined;
+assert.ok(previewRow().live);
+assert.equal(chatPreview(previewRow()),undefined,'a running task cannot inherit a historical chart or checklist');
 
 const running=sample('run');
 running.sessions.run.status='running';

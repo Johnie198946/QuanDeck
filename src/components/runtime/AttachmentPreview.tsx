@@ -38,7 +38,7 @@ function FileAction({ missing, retry, reveal }: { missing: boolean; retry: () =>
 /** Inline links stay part of the sentence. Only visible local images are read
  * automatically, through the same run-bound service as an explicit preview. */
 type InlineSource = { runId: string; noteFile?: never } | { runId?: never; noteFile: { noteId: string; file: OutputAttachment } };
-export function InlineAttachmentPreview({ runId:ownerRun, noteFile, attachment, featured = false, compact = false, origin }: InlineSource & { attachment: RuntimeAttachment; featured?: boolean;compact?:boolean;origin?:{number:number;version:string} }) {
+export function InlineAttachmentPreview({ runId:ownerRun, noteFile, attachment, featured = false, compact = false, origin, cover }: InlineSource & { attachment: RuntimeAttachment; cover?:React.ReactNode; featured?: boolean;compact?:boolean;origin?:{number:number;version:string} }) {
   const actions=useContext(AttachmentActions);
   const file=ownerRun&&actions?.files?.find(f=>fileIdentity(f.path)===fileIdentity(attachment.path));
   const runId=file?file.runId:ownerRun;
@@ -59,15 +59,18 @@ export function InlineAttachmentPreview({ runId:ownerRun, noteFile, attachment, 
   const markdown=data?.kind==='text'&&/\.(md|markdown)$/i.test(attachment.path);
   const fileType=attachment.path.match(/\.([a-z0-9]{1,5})$/i)?.[1]?.toUpperCase()??'文件';
   const image = featured || /\.(svg|png|jpe?g|gif|webp)(?:[?#]|$)/i.test(attachment.path);
-  const requested = open || image && visible;
+  // A gallery can supply its already loaded thumbnail. Only opening the
+  // original should trigger a second, fresh native read in that case.
+  const lazyThumbnail = image && !cover;
+  const requested = open || lazyThumbnail && visible;
   useEffect(() => {
-    if (!image || !trigger.current) return;
+    if (!lazyThumbnail || !trigger.current) return;
     const observer = new IntersectionObserver(entries => {
       if (entries.some(entry => entry.isIntersecting)) { setVisible(true); observer.disconnect(); }
     }, { rootMargin: '120px' });
     observer.observe(trigger.current);
     return () => observer.disconnect();
-  }, [image, attachment.path]);
+  }, [lazyThumbnail, attachment.path]);
   useEffect(() => {
     if (!requested) return;
     let active = true; setLoading(true); setError(''); setData(null);
@@ -98,12 +101,12 @@ export function InlineAttachmentPreview({ runId:ownerRun, noteFile, attachment, 
   const diagramImage = diagram
     ? <img className="qr-itinerary-diagram" src={diagram} alt={folio?.title + ' · 行程图'}/>
     : <LoadingState>正在载入行程图</LoadingState>;
-  return <span className={['qd-inline-attachment', featured && 'is-figure', folioInline && 'is-folio'].filter(Boolean).join(' ')}>
+  return <span className={cover?'qd-attachment-cover':['qd-inline-attachment', featured && 'is-figure', folioInline && 'is-folio'].filter(Boolean).join(' ')}>
     <button ref={trigger} type="button" title={compact?'预览原件 · '+attachment.name:undefined} className={image ? 'has-picture' : ''} aria-label={`预览附件：${attachment.name}`} aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => { selectSheet(start); setView('diagram'); setOpen(true); }}>
-      {origin?<><Icon name="document" size={14}/>原稿 · 第 {origin.number} 页</>:compact?<span>{fileType}</span>:folioInline ? diagramImage : <>
+      {cover??(origin?<><Icon name="document" size={14}/>原稿 · 第 {origin.number} 页</>:compact?<span>{fileType}</span>:folioInline ? diagramImage : <>
         {thumbnail ? <img src={thumbnail} alt="" onError={() => setThumbnail('')} /> : <span className="qd-inline-attachment-type" aria-hidden="true">{image ? loading ? '读取中' : error ? '预览失败' : '图片' : '文件'}</span>}
         <span>{attachment.name}</span>
-      </>}
+      </>)}
     </button>
     {open && createPortal(<ModalDialog id={id} className={folio ? 'qd-inline-attachment-dialog is-folio' : 'qd-inline-attachment-dialog'} aria-label={`附件：${attachment.name}`}
     onDismiss={() => setOpen(false)} returnFocus={trigger} dismissOnBackdrop>

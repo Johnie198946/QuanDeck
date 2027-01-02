@@ -1,9 +1,12 @@
+import {useFigureMemory,useFigureValue,type FigureMemory} from '../../../ui/workbench/studio/useFigureValue';
+import {TaskFigure} from '../../../ui/workbench/studio/TaskFigure';
+import {receiptPreview} from '../../data/projections/taskPreview';
 import {noteResultFiles} from '../../data/projections/noteResultFiles';
 import {AttachmentActions} from '../runtime/AttachmentActions';
 import {ReplyFiles,ResultActions} from '../../../ui/workbench/studio/ResultActions';
 import type {TaskDraftFocus} from '../../../ui/workbench/ProjectSpaceTaskComposer';
 import {ChatAgentScope,useChatRecipient} from '../chat/ChatAgent';
-import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
+import {useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {useSurfaceChange} from '../ui/surfaceMotion';
 import {effectsReduced} from '../ui/useReducedEffects';
 import {createPortal} from 'react-dom';
@@ -145,10 +148,11 @@ type ResultProps={row?:NoteWorkRow;editHost?:HTMLElement|null;readerTools?:HTMLE
 
 export function NoteWorkResult({row,editHost,readerTools}:ResultProps){
   const {turn,thread}=useReadingDetail()!.work;
+  const memory=useFigureMemory(readerTools!==undefined?turn?.id:undefined);
   if(!turn||!thread)return null;
   return <section className="qn-work-result" data-project-reply={row?true:undefined} aria-label={turn.answer?'笔记回答':'任务结果'}>
     {readerTools===undefined&&<ReplyVersions row={row}/>}
-    <WorkBody key={turn.id} row={row} editHost={editHost} readerTools={readerTools}/>
+    <WorkBody key={turn.id} row={row} editHost={editHost} readerTools={readerTools} memory={memory}/>
   </section>;
 }
 
@@ -156,7 +160,8 @@ function when(at:string){
   return new Date(at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
 }
 
-function WorkBody({row,editHost,readerTools}:ResultProps){
+function WorkBody({row,editHost,readerTools,memory}:ResultProps&{memory:FigureMemory}){
+  const [showSource,show]=useFigureValue(memory,'source',false);
   const {api}=useWorkdeck();
   const reading=useReadingDetail()!;
   const {work}=reading;
@@ -183,6 +188,10 @@ function WorkBody({row,editHost,readerTools}:ResultProps){
       .map(event=>event.body).filter(Boolean).join('\n'):'';
   const original=receipt?receiptNarrative(receipt.entry?.record.text??receipt.text).body:turn.text;
   const body=turn.edited?turn.text:original;
+  const figure=useMemo(()=>inReader&&fileRow&&receipt?receiptPreview(receipt,body,fileRow.files,turn.edited):undefined,
+    [inReader,receipt,body,turn.edited,fileRow?.files]);
+  const gallery=!showSource&&figure?.view.kind==='gallery'?figure.view.pictures:undefined;
+  const attachments=gallery&&fileRow?{...fileRow,files:fileRow.files?.filter(f=>!gallery.includes(f))}:fileRow;
   const reply=latest&&receipt&&project?confirmableNoteReply(project,receipt):undefined;
   const task=receipt&&project?.tasks[receipt.taskId];
   const closed=!!(row?.done||task?.manualClosure||task?.completion||receipt&&project?.collaboration?.tasks[receipt.taskId]?.archived);
@@ -223,12 +232,13 @@ function WorkBody({row,editHost,readerTools}:ResultProps){
     {latest&&receipt?.replyTurn?.sessionId===task?.parallel?.merge?.sessionId&&!!task?.parallel?.merge&&
       !!(task.parallel.merge.pending??task.parallel.merge.omitted).length&&
       <small>汇总时有 {(task.parallel.merge.pending??task.parallel.merge.omitted).length} 份分工需主 Agent 补充核对。</small>}
-    <div className="qn-work-text" ref={content} data-work-turn={turn.id} data-work-note={noteId}
+    {figure&&<TaskFigure preview={figure} content={content} source={showSource} swap={()=>show(!showSource)} memory={memory}/>}
+    <div className="qn-work-text" ref={content} hidden={!!figure&&figure.view.kind!=='outline'&&!showSource} data-work-turn={turn.id} data-work-note={noteId}
       data-clip-note={clip?noteId:undefined} data-clip-receipt={clip?.id}
       data-clip-project={clip?.projectId} data-clip-task={clip?.taskId}>
       <CaptureReceiptSections.Provider value={!!clip}>{document}</CaptureReceiptSections.Provider>
     </div>
-    {inReader&&fileRow&&<ReplyFiles row={fileRow} compact/>}
+    {inReader&&attachments&&<ReplyFiles row={attachments} compact/>}
     {!!answer?.sources?.length&&<AnswerSources sources={answer.sources}/>}
     {turn.edited&&<details className="qnr-origin"><summary>查看 Agent 原文</summary><pre>{original}</pre></details>}
     {row?editHost&&edit&&createPortal(edit,editHost):<div className="qn-work-utilities">

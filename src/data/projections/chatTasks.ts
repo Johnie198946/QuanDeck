@@ -13,9 +13,10 @@ import {pathLabel,taskScope,taskForTodo,progressSummary} from './projectProgress
 import {projectTaskStatuses} from './taskStatus';
 import {taskDeadline} from '../agentScheduleTime';
 import {visibleWork} from './visibleWork';
+import {receiptPreview,type TaskPreview} from './taskPreview';
 import {explicitTasks} from './noteConnections';
 
-type Source=Pick<NoteWorkRow,'heading'|'files'|'taskId'|'title'|'done'|'attention'|'latest'|'request'|'material'|'status'|'reviewArtifact'|'progress'|'taskNext'>;
+type Source=Pick<NoteWorkRow,'heading'|'files'|'taskId'|'title'|'done'|'attention'|'latest'|'request'|'material'|'status'|'reviewArtifact'|'progress'|'taskNext'|'steps'>;
 type Live=ReturnType<typeof noteTaskProgress>[number];
 
 function chatTask(note:KnowledgeNote,snapshot:Snapshot,row:Source,live?:Live){
@@ -37,15 +38,26 @@ function chatTask(note:KnowledgeNote,snapshot:Snapshot,row:Source,live?:Live){
   const status=noteTaskStatus(live,row.status);
   const dispatchNote=scheduled?'待定时派发':saved?'已保存，未派发':undefined;
   const recent=progress&&!review&&(!latest||progress.at>latest.at)?progress:undefined;
+  const current=!!latest&&!needsInput&&!live&&!recent&&(!review||latest.entry?.artifactId===review);
   const excerpt=needsInput?request?.text:live?task.parallel?undefined:[live.progress.stage,live.progress.amount].filter(Boolean).join(' · '):
     review&&latest?.entry?.artifactId!==review?undefined:recent?(recent.nextStep?'下一步 · '+recent.nextStep:recent.text):row.material?.text||latest?.text;
   const taskNext=recent&&!done&&!needsInput&&!live&&row.taskNext&&(!latest||row.taskNext.at>latest.at)?
     row.taskNext.nextStep:undefined;
   const at=[task.createdAt,latest?.at,progress?.at,live?.at,request?.at].filter(Boolean).sort().at(-1)!;
-  return {key,snapshot,task,scope,path:pathLabel(scope),title:row.heading??row.title,files:row.files?.length??0,at,status,dispatchNote,attention,unread,done,personal,
+  return {key,snapshot,task,scope,path:pathLabel(scope),title:row.heading??row.title,files:current?row.files?.length??0:0,at,status,dispatchNote,attention,unread,done,personal,
+    result:current?{body:row.material?.text??'',files:row.files,edited:note.receiptEdits?.[latest.id]!==undefined}:undefined,
+    steps:!done&&!needsInput&&!review?row.steps:undefined,
     request,latest,live,review,taskNext,deadline:taskDeadline(snapshot,task)?.display,preview:excerpt?resultExcerpt(excerpt,140):''};
 }
 export type ChatTask=ReturnType<typeof chatTask>;
+
+// Project visual details only while the menu is open. No previous receipt
+// metadata should compete with a newer update, live request or review.
+export function chatPreview(row:ChatTask):TaskPreview|undefined{
+  const {latest,result,steps}=row;
+  if(result&&latest)return receiptPreview(latest,result.body,result.files,result.edited);
+  if(steps?.length)return {lead:row.preview,view:{kind:'checks',items:steps,source:'任务分工'}};
+}
 
 /** One entry per (project, task). This read model never becomes an Agent turn.
  * Linked existing work has no permission to import a different note's replies. */

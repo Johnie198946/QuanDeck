@@ -15,17 +15,33 @@ export function fileIdentity(path:string){
   try{local=decodeURIComponent(local)}catch{/* keep the original name */}
   return local.replace(/\\/g,'/');
 }
-function links(text:string,runId:string):WorkDocument[]{
+const raster=/\.(?:png|jpe?g|gif|webp)$/iu;
+function links(text:string,runId:string,illustrations=false):WorkDocument[]{
   const result:WorkDocument[]=[];
   for(const {label,address,image} of markdownFileReferences(text,true)){
     // Raster illustrations already render in the body. SVG also offers an
     // explicit import into the note's graphics drawer.
-    if(!localFile(address)||!supported.test(address)||image&&!/\.svg$/i.test(address))continue;
+    if(!localFile(address)||!supported.test(address))continue;
+    if(illustrations?!image||!raster.test(address):image&&!/\.svg$/i.test(address))continue;
     const filename=fileIdentity(address).split('/').at(-1)!;
     const name=label&&!label.includes('/')&&!label.includes('\\')?label:filename;
     result.push({name,path:address,runId});
   }
   return result;
+}
+
+// Inline illustrations belong to the visible reply, not the attachment tray.
+// Reuse its run only on the unedited, public turn. Never infer file authority
+// from the task, previous turns, hand edits or an external image address.
+export function resultPictures(files:WorkDocument[]=[],text='',runId?:string){
+  const inline=runId&&text.includes('![')?links(text,runId,true):[];
+  const pictures=new Map<string,WorkDocument>();
+  for(const file of [...files,...inline]){
+    const path=fileIdentity(file.path);
+    if(!file.runId||!raster.test(path)||!localFile(path)||path.split('/').includes('..')||path.includes('\0'))continue;
+    if(!pictures.has(path))pictures.set(path,file);
+  }
+  return [...pictures.values()];
 }
 
 function sameSource(a:ParallelSource,b:ParallelSource){
